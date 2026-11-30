@@ -287,7 +287,12 @@ export {
 
 export {
   ArtifactPlanSchema,
+  ArtifactManifestSchema,
+  ArtifactReportSchema,
+  ArtifactCollectionSchema,
   type ArtifactPlan,
+  type ArtifactReport,
+  type ArtifactCollection,
   type ArtifactFormula,
 } from './contracts/artifact.ts';
 export {

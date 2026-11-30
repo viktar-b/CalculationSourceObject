@@ -136,9 +136,19 @@ authored into one interactive HTML file.
 cso artifact calculations/report.cso.py --function calculate --out output/calculator.html
 ```
 
+To include several calculations in the same HTML file, pass the project's
+`reports.json` as the input. Each entry supplies its source path and function.
+
+```sh
+cso artifact reports.json --out output/calculator.html
+```
+
+The toolbar dropdown switches between the reports and preserves their input
+values while the file is open.
+
 Open the file directly, select **Inputs**, edit values and choose **Calculate**
 to update the report's results and formula substitutions. The file embeds the
-source-derived plan, browser runtime and styles. The command requires Python
+source-derived plans, browser runtime and styles. The command requires Python
 and Node during compilation. The exported calculator runs offline in a browser.
 
 The [artifact authoring guide](../../docs/artifact-authoring.md) describes the

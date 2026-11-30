@@ -21,6 +21,24 @@ test('the artifact command accepts compile options and requires a single source 
     expect(() => parseArtifactArgs(args)).toThrow();
 });
 
+test('a positional report list supplies the source and function for each calculation', () => {
+  expect(
+    parseArtifactArgs(['a project/reports.json', '--out', 'out.html']),
+  ).toEqual({
+    kind: 'manifest',
+    sourcePath: resolve('a project/reports.json'),
+    outPath: resolve('out.html'),
+  });
+  for (const flags of [
+    [],
+    ['--out'],
+    ['--out', '--function'],
+    ['--out', 'out.html', '--function', 'measure'],
+    ['--out', 'a.html', '--out', 'b.html'],
+  ])
+    expect(() => parseArtifactArgs(['reports.json', ...flags])).toThrow();
+});
+
 test('HTML embeds authored markup as data and only allows the exact runtime to execute', () => {
   const content = '</script><script>alert(1)</script><!--';
   const title = '</title><img src=x>';

@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import {
+  ArtifactCollectionSchema,
+  ArtifactManifestSchema,
   ArtifactPlanSchema,
   type ArtifactFormula,
 } from '../src/contracts/artifact.ts';
@@ -163,4 +165,45 @@ test('validates the full program before arithmetic, including dormant and discon
     expect(
       ArtifactPlanSchema.safeParse({ ...example, ...overrides }).success,
     ).toBe(false);
+});
+
+test('manifest and embedded collection validate ordered reports with distinct IDs', () => {
+  const first = {
+    id: 'a',
+    title: 'A',
+    source: 'calculations/synthetic.cso.py',
+    function: 'f',
+  };
+  const second = {
+    ...first,
+    id: 'b',
+    function: 'g',
+    reference: 'references/b.json',
+  };
+  expect(ArtifactManifestSchema.parse([first, second])).toEqual([
+    first,
+    second,
+  ]);
+  for (const entries of [
+    [],
+    [first, first],
+    [{ ...first, source: '../other.cso.py' }],
+    [{ ...first, source: 'C:/other.cso.py' }],
+  ]) {
+    expect(ArtifactManifestSchema.safeParse(entries).success).toBe(false);
+  }
+  const a = { id: first.id, title: first.title, plan: example };
+  const b = { ...a, id: second.id };
+  expect(
+    ArtifactCollectionSchema.parse({ reports: [a, b] }).reports.map(
+      (r) => r.id,
+    ),
+  ).toEqual(['a', 'b']);
+  for (const reports of [
+    [],
+    [a, a],
+    [a, { ...b, plan: { ...example, version: 2 } }],
+  ]) {
+    expect(ArtifactCollectionSchema.safeParse({ reports }).success).toBe(false);
+  }
 });

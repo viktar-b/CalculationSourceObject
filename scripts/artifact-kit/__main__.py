@@ -29,9 +29,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("guide", help="Print the bundled artifact authoring guide.")
-    build = commands.add_parser("build", help="Export your .cso.py calculation to HTML.")
-    build.add_argument("source")
-    build.add_argument("--function", required=True)
+    build = commands.add_parser("build", help="Export calculations to one HTML file.")
+    build.add_argument("source", help="A .cso.py calculation or the project's reports.json.")
+    build.add_argument("--function", help="Entry function for a single .cso.py source.")
     build.add_argument("--out", required=True)
     args = parser.parse_args()
     if args.command == "guide":
@@ -59,11 +59,9 @@ def main() -> int:
         ).strip()
         (Path(site_path) / "cso-artifact.pth").write_text(str(ROOT) + "\n", encoding="utf-8")
         runtime = runtime_directory(work)
+        function_args = ["--function", args.function] if args.function is not None else []
         return subprocess.run(
-            [
-                node, runtime / "artifact-cli.mjs", args.source,
-                "--function", args.function, "--out", args.out,
-            ],
+            [node, runtime / "artifact-cli.mjs", args.source, *function_args, "--out", args.out],
             env={**os.environ, "PYTHON": str(python)},
         ).returncode
 

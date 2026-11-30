@@ -25,21 +25,21 @@ Start a blank Claude chat or project. Attach **cso-artifact-kit.zip** from this
 draft's CI run (under **Artifacts**). The ZIP includes the library and build
 tools for this branch. Choose a chat with code execution available, then paste:
 
-> Read the attached kit's guide by running `python cso-artifact-kit.zip guide`
-> in your coding environment. Write a new CSO Python calculation for my idea.
-> Build it with the kit and use the generated HTML file as the interactive
-> Artifact. Keep its **Inputs** panel, **Calculate** button and calculation
-> sheet. Give me the Python source so I can revise it.
+> Read the attached kit's guide by running `python cso-artifact-kit.zip guide`.
+> Make me one garden Artifact with two calculations in the report dropdown.
 >
-> My idea: How many litres of rain could I collect from my roof? Let me edit the
-> horizontal roof area in square metres and the rainfall in millimetres. Assume
-> all the rain is collected and show how you worked out the answer.
+> In **Rain collection**, show how much rain I can collect from a roof. Start
+> with a horizontal roof area of 20 m² and 5 mm of rain. Assume all rain is
+> collected. In **Watering cans**, show how many canfuls I can fill from 80 L
+> of water using a 10 L can. Let me change the inputs in each calculation.
+>
+> Build both with the kit and open the generated HTML as the Artifact. Give me
+> the two Python source files and `reports.json` so I can revise them later.
 
-Use your own idea or try the roof. At **20 m²** and **5 mm**, look for **100 L**.
-Open **Inputs**, change the rainfall to **10 mm**, and select **Calculate**.
-Check the substitution and the **200 L** result on the calculation sheet. Then
-ask Claude to add a collection efficiency input to the Python source and rebuild.
-With **80%** efficiency, **20 m²** and **5 mm**, the new result should be **80 L**.
+**Rain collection** should show **100 L**. Open **Inputs**, change the rainfall
+to **10 mm**, and select **Calculate**. Choose **Watering cans** from the
+dropdown to see **8 canfuls**. Switch back to **Rain collection** to see your
+**200 L** result and its formula.
 
 Building uses Python 3.11+ and Node.js 24+ in the authoring environment. The
 generated HTML runs on its own in a browser. See the

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  type ArtifactCollection,
   type ArtifactFormula,
   type ArtifactPlan,
   type SheetDocument,
@@ -13,6 +14,7 @@ import {
   CalculationWorkspace,
   WorkspaceEmpty,
   WorkspaceInputs,
+  WorkspaceReportMenu,
 } from './workspace/CalculationWorkspace.tsx';
 import {
   ReportQuantity,
@@ -169,11 +171,29 @@ function ArtifactReport({
   );
 }
 
-export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
-  const [edits, setEdits] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
-  );
-  const [submitted, setSubmitted] = useState(true);
+interface ReportInputs {
+  edits: ReadonlyMap<string, string>;
+  submitted: boolean;
+}
+
+const defaultInputs: ReportInputs = { edits: new Map(), submitted: true };
+
+export function ArtifactCalculator(
+  props:
+    | { readonly plan: ArtifactPlan }
+    | { readonly collection: ArtifactCollection },
+) {
+  const reports =
+    'collection' in props
+      ? props.collection.reports
+      : [{ id: 'report', title: props.plan.title, plan: props.plan }];
+  const [selectedId, setSelectedId] = useState<string>();
+  const report = reports.find(({ id }) => id === selectedId) ?? reports[0];
+  const { plan } = report;
+  const [inputsByReport, setInputsByReport] = useState<
+    ReadonlyMap<string, ReportInputs>
+  >(() => new Map());
+  const { edits, submitted } = inputsByReport.get(report.id) ?? defaultInputs;
   const run = useMemo(
     () =>
       submitted
@@ -181,7 +201,8 @@ export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
         : undefined,
     [plan, submitted, edits],
   );
-  const [open, setOpen] = useState(() => !run?.ok);
+  const [panelOpen, setPanelOpen] = useState<boolean>();
+  const open = panelOpen ?? !run?.ok;
   const problem = run && !run.ok ? run.message : undefined;
 
   const values = Object.fromEntries(
@@ -191,16 +212,32 @@ export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
         (input.default === undefined ? '' : numberText(input.default)),
     ]),
   );
-  function edit(name: string, text: string) {
-    setEdits((previous) => new Map(previous).set(name, text));
-    setSubmitted(false);
+  function setInputs(next: ReportInputs) {
+    setInputsByReport((previous) => new Map(previous).set(report.id, next));
+  }
+  function calculate() {
+    setInputs({ edits, submitted: true });
+    setPanelOpen(true);
   }
 
   return (
     <CalculationWorkspace
-      reportTitle={plan.title}
-      onInputs={() => setOpen(true)}
-      onClose={() => setOpen(false)}
+      reportTitle={
+        reports.length === 1 ? (
+          report.title
+        ) : (
+          <WorkspaceReportMenu
+            reports={reports}
+            selected={report}
+            onSelect={(next) => {
+              setSelectedId(next.id);
+              setPanelOpen(undefined);
+            }}
+          />
+        )
+      }
+      onInputs={() => setPanelOpen(true)}
+      onClose={() => setPanelOpen(false)}
       panel={
         open
           ? {
@@ -210,8 +247,13 @@ export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
                   <WorkspaceInputs
                     fields={plan.inputs}
                     values={values}
-                    onEdit={edit}
-                    onCalculate={() => setSubmitted(true)}
+                    onEdit={(name, text) =>
+                      setInputs({
+                        edits: new Map(edits).set(name, text),
+                        submitted: false,
+                      })
+                    }
+                    onCalculate={calculate}
                   />
                   {problem && (
                     <p role="alert" className="text-sm text-destructive">

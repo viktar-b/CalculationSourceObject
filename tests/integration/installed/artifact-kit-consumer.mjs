@@ -1,7 +1,7 @@
 // Exercise the distributable ZIP from an empty directory, without installed CSO packages.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -88,6 +88,105 @@ async function assertNoStaleReport(page) {
       .count(),
     0,
     'Draft input values must not appear beside a report from an earlier calculation',
+  );
+}
+
+async function checkReportSwitching(page, curtainSource, guide) {
+  const project = join(work, 'curtain project');
+  const calculations = join(project, 'calculations');
+  const manifest = join(project, 'reports.json');
+  const result = join(work, 'collection.html');
+  const buildCollection = () => run('build', manifest, '--out', result);
+  const registryExample = /```json\r?\n([\s\S]+?)\r?\n```/.exec(guide);
+  assert.ok(registryExample, 'The guide needs a reports.json example');
+  const reports = JSON.parse(registryExample[1]);
+  await mkdir(calculations, { recursive: true });
+  await writeFile(join(calculations, 'curtain.cso.py'), curtainSource);
+  await writeFile(
+    join(calculations, 'tape.cso.py'),
+    `from typing import Annotated
+from cso_python import calculation, section, symbol
+
+@calculation(id="hem", title="Tape for a curtain")
+@section(title="Two hems", root=True)
+def calculate(
+    panel_width: Annotated[float, symbol(glyph="w_{pan}", description="Panel width", unit="m")] = 3.0,
+):
+    tape_length: Annotated[float, symbol(glyph="l_{tape}", description="Total tape length", unit="m")] = 2.0 * panel_width
+    return {"length": tape_length}
+`,
+  );
+  await writeFile(manifest, JSON.stringify(reports));
+  buildCollection();
+  await page.goto(pathToFileURL(result).href);
+  const picker = page.getByRole('button', { name: 'Choose report' });
+  const panel = page.getByRole('dialog', { name: 'Inputs' });
+  const inputs = page.getByRole('button', { name: 'Inputs', exact: true });
+  const width = panel.getByRole('spinbutton', { name: /Panel width/ });
+  const calculate = panel.getByRole('button', { name: 'Calculate' });
+  const area = page.locator('output[data-output="area"]');
+  const length = page.locator('output[data-output="length"]');
+
+  async function choose(title) {
+    await picker.click();
+    await page.getByRole('menuitem', { name: title, exact: true }).click();
+  }
+
+  assert.match(await picker.textContent(), /Fabric area/);
+  assert.equal(await area.textContent(), '6');
+  await inputs.click();
+  await width.fill('5');
+  await calculate.click();
+  assert.equal(await area.textContent(), '15');
+
+  await picker.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), [
+    'Fabric area',
+    'Hem tape',
+  ]);
+  const bounds = await menu.boundingBox();
+  assert.ok(bounds && bounds.x >= -1 && bounds.x + bounds.width <= 361);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page
+    .getByRole('heading', { level: 1, name: 'Tape for a curtain' })
+    .waitFor();
+  assert.equal(await length.textContent(), '6');
+  assert.equal(await area.count(), 0);
+  await inputs.click();
+  assert.equal(await width.inputValue(), '3');
+  await width.fill('7');
+  await assertNoStaleReport(page);
+
+  await choose('Fabric area');
+  assert.equal(await area.textContent(), '15');
+  assert.equal(await length.count(), 0);
+  await choose('Hem tape');
+  await assertNoStaleReport(page);
+  if (!(await panel.isVisible())) await inputs.click();
+  assert.equal(await width.inputValue(), '7');
+  await calculate.click();
+  assert.equal(await length.textContent(), '14');
+  await choose('Fabric area');
+  assert.equal(await area.textContent(), '15');
+
+  const previous = await readFile(result);
+  await rm(join(calculations, 'tape.cso.py'));
+  assert.throws(buildCollection, /tape/i);
+  assert.deepEqual(await readFile(result), previous);
+  await writeFile(manifest, JSON.stringify([reports[0]]));
+  buildCollection();
+  await page.reload();
+  await page
+    .getByRole('heading', { level: 1, name: 'Fabric for a curtain' })
+    .waitFor();
+  assert.equal(await picker.count(), 0);
+  assert.match(
+    await page.locator('.cso-workspace-toolbar').textContent(),
+    /Fabric area/,
   );
 }
 
@@ -307,10 +406,11 @@ try {
     ),
     'At phone width the page must stay within the viewport',
   );
+  await checkReportSwitching(page, example[1], guide);
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(
-    'Installed kit matched the verified HTML report before and after input and source edits in offline Chromium.',
+    'Installed kit matched verified HTML and switched between calculations with independent inputs in offline Chromium.',
   );
 } finally {
   await browser?.close();

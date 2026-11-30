@@ -6,13 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
   CalculationWorkspace,
+  WorkspaceReportMenu,
   WorkspaceInputs,
   WorkspaceEmpty,
 } from '@/components/CalculationWorkspace';
@@ -439,42 +434,14 @@ export default function App() {
   return (
     <CalculationWorkspace
       reportTitle={
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                aria-label="Choose report"
-                disabled={reports.length === 0}
-                className="min-w-0 max-w-[calc(100vw-6rem)] justify-between gap-2 sm:max-w-[min(42vw,24rem)]"
-              />
-            }
-          >
-            <span className="truncate">
-              {selected?.title ?? 'Select report'}
-            </span>
-            <span aria-hidden="true" className="text-muted-foreground">
-              ⌄
-            </span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            sideOffset={16}
-            className="w-max! min-w-64! max-w-[calc(100vw-2rem)] bg-popover!"
-          >
-            {reports.map((report) => (
-              <DropdownMenuItem
-                key={report.id}
-                onClick={() => {
-                  setSelected(report);
-                  setActiveSheet(null);
-                }}
-              >
-                {report.title}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <WorkspaceReportMenu
+          reports={reports}
+          selected={selected}
+          onSelect={(report) => {
+            setSelected(report);
+            setActiveSheet(null);
+          }}
+        />
       }
       onInputs={() => setActiveSheet('inputs')}
       onClose={() => setActiveSheet(null)}

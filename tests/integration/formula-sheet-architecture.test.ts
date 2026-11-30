@@ -11,6 +11,7 @@ const workspaceControlImports = new Set([
   '@base-ui/react/button',
   '@base-ui/react/dialog',
   '@base-ui/react/input',
+  '@base-ui/react/menu',
   '@hugeicons/core-free-icons',
   '@hugeicons/react',
   'class-variance-authority',

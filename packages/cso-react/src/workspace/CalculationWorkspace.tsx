@@ -2,6 +2,12 @@
 
 import { useId, useRef, type ReactNode } from 'react';
 import { Button } from './ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from './ui/sheet';
@@ -17,6 +23,53 @@ interface CalculationWorkspaceProps {
   checks?: ReactNode;
   status?: ReactNode;
   problem?: string;
+}
+
+export function WorkspaceReportMenu<
+  Report extends { id: string; title: string },
+>({
+  reports,
+  selected,
+  onSelect,
+}: {
+  reports: readonly Report[];
+  selected?: Report;
+  onSelect: (report: Report) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            aria-label="Choose report"
+            disabled={reports.length === 0}
+            className="min-w-0 shrink! max-w-[calc(100vw-6rem)] justify-between gap-2 sm:max-w-[min(42vw,24rem)]"
+          />
+        }
+      >
+        <span className="truncate">{selected?.title ?? 'Select report'}</span>
+        <span aria-hidden="true" className="text-muted-foreground">
+          ⌄
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        sideOffset={16}
+        className="w-max! min-w-64! max-w-[calc(100vw-2rem)] bg-popover! font-mono"
+      >
+        {reports.map((report) => (
+          <DropdownMenuItem
+            key={report.id}
+            className="wrap-anywhere"
+            onClick={() => onSelect(report)}
+          >
+            {report.title}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 export function CalculationWorkspace({

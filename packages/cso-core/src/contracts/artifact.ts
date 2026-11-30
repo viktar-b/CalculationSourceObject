@@ -233,3 +233,55 @@ export const ArtifactPlanSchema = z
     }
   });
 export type ArtifactPlan = z.infer<typeof ArtifactPlanSchema>;
+
+const reportIdentity = {
+  id: z.string().regex(/^[a-z][a-z0-9-]*$/, 'Invalid report ID'),
+  title: NonemptyStringSchema,
+};
+
+function uniqueReportIds(reports: { id: string }[], ctx: z.RefinementCtx) {
+  const seen = new Set<string>();
+  for (const [index, report] of reports.entries()) {
+    if (seen.has(report.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'id'],
+        message: `Duplicate report ID ${report.id}`,
+      });
+    }
+    seen.add(report.id);
+  }
+}
+
+// The manifest names source files at build time. Only plans and display names
+// are embedded in the HTML file.
+const manifestEntry = z.strictObject({
+  ...reportIdentity,
+  source: z
+    .string()
+    .refine(
+      (path) =>
+        path.endsWith('.cso.py') &&
+        !/^[a-z]:|^\/|\\/i.test(path) &&
+        !path.split('/').includes('..'),
+      'Use a project-relative .cso.py source path with forward slashes',
+    ),
+  function: PythonIdentifierSchema,
+  reference: z.string().optional(),
+});
+export const ArtifactManifestSchema = z
+  .tuple([manifestEntry], manifestEntry)
+  .superRefine(uniqueReportIds);
+
+export const ArtifactReportSchema = z.strictObject({
+  ...reportIdentity,
+  plan: ArtifactPlanSchema,
+});
+export type ArtifactReport = z.infer<typeof ArtifactReportSchema>;
+
+export const ArtifactCollectionSchema = z.strictObject({
+  reports: z
+    .tuple([ArtifactReportSchema], ArtifactReportSchema)
+    .superRefine(uniqueReportIds),
+});
+export type ArtifactCollection = z.infer<typeof ArtifactCollectionSchema>;

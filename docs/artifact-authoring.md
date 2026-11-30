@@ -1,9 +1,8 @@
 # Author a browser calculator
 
-The CSO artifact kit takes a new Python calculation and builds one editable HTML
-file. Ask the user what they want to calculate, which inputs they want to change,
-and which assumptions to show. Save their calculation as a UTF-8 `.cso.py` file.
-The user can keep the source and ask you to revise it later.
+The CSO artifact kit builds one editable HTML file from one or more calculations.
+Ask the user what they want to calculate, which inputs they want to change,
+and which assumptions to show. Save each calculation as a UTF-8 `.cso.py` file.
 
 ## Write the calculation
 
@@ -65,3 +64,29 @@ The browser clears the previous report when you edit a value and displays the
 new report after a successful calculation.
 Verification against an actual Python execution is a separate CLI workflow.
 When asked to change the calculation itself, edit the Python source and rebuild.
+
+## Put several calculations in one Artifact
+
+Save each calculation under `calculations/` and list the entry functions in
+`reports.json`, using the same format as a generated CSO project. For example,
+the first entry below uses the curtain calculation above. The second could
+calculate the length of tape needed to hem the curtain.
+
+```json
+[
+  { "id": "fabric", "title": "Fabric area", "source": "calculations/curtain.cso.py", "function": "calculate" },
+  { "id": "tape", "title": "Hem tape", "source": "calculations/tape.cso.py", "function": "calculate" }
+]
+```
+
+Use a distinct ID for each entry. Paths are relative to `reports.json`. Pass
+that file to the same builder.
+
+```sh
+python cso-artifact-kit.zip build reports.json --out curtain.html
+```
+
+Open the **generated HTML** as one Artifact and return all source files and
+`reports.json` for revisions. The toolbar lists the reports in the order given.
+Switching reports preserves each one's inputs and working for as long as the
+Artifact stays open. A single report displays its title directly.
