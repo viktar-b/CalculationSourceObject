@@ -17,14 +17,18 @@ With npm create, pass options after --, for example npm create cs-object my-repo
 --skip-install  Write the project files and skip setup or the first Artifact build.
 `;
 
-function createLocalProject(target: string) {
-  for (const entry of readdirSync(template)) {
-    cpSync(join(template, entry), join(target, entry), {
+function copyTemplate(source: string, target: string) {
+  for (const entry of readdirSync(source)) {
+    cpSync(join(source, entry), join(target, entry), {
       recursive: true,
       force: false,
       errorOnExist: true,
     });
   }
+}
+
+function createLocalProject(target: string) {
+  copyTemplate(template, target);
   cpSync(
     fileURLToPath(new URL('./workspace', import.meta.url)),
     join(target, 'src/components'),
@@ -66,14 +70,9 @@ function createLocalProject(target: string) {
 }
 
 function createArtifactProject(target: string) {
-  cpSync(
+  copyTemplate(
     fileURLToPath(new URL('../artifact-template', import.meta.url)),
     target,
-    {
-      recursive: true,
-      force: false,
-      errorOnExist: true,
-    },
   );
   for (const entry of [
     'calculations',
