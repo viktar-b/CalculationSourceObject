@@ -79,6 +79,18 @@ function copyProject(relative: string, name: string) {
 }
 process.stdout.write(`Isolation artifacts: ${output}\n`);
 const dependencies = new Map<string, string>();
+// The initializer embeds the declared Python sources when its npm archive is built.
+const pythonSource = copyProject('packages/cso-python', 'python-source');
+run('python-source', pythonSource, 'npm', [
+  'pack',
+  '--pack-destination',
+  archives,
+]);
+const pythonArchive = readdirSync(archives).find((name) =>
+  name.startsWith('cs-object-python-source-'),
+);
+if (!pythonArchive) throw new Error('Missing Python source package');
+dependencies.set('@cs-object/python-source', join(archives, pythonArchive));
 for (const [name, relative] of [
   ['core', 'packages/cso-core'],
   ['react', 'packages/cso-react'],

@@ -181,6 +181,16 @@ try {
     env: createEnvironment,
     timeoutMs: 15 * 60_000,
   });
+  await run({
+    cwd: root,
+    command: 'npx',
+    args: ['create-cs-object@latest', 'my-calculation', '--artifact'],
+    env: createEnvironment,
+  });
+  assert.match(
+    readFileSync(join(root, 'my-calculation', 'artifact.html'), 'utf8'),
+    /id="cso-artifact"/,
+  );
   await closeRegistry(registry);
   registry = undefined;
   await run({

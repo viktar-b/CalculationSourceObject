@@ -1,60 +1,20 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ArtifactManifestSchema,
   ArtifactPlanSchema,
   type ArtifactCollection,
   type ArtifactPlan,
 } from '@cs-object/core';
-import { parseCliArgs, UsageError } from './arguments.ts';
 import { writeAtomically } from './atomic-file.ts';
 import { stringifyJson } from './json.ts';
 import { runPythonProcess } from './python-process.ts';
 import { parseStrictJson } from './strict-json.ts';
 
-export const artifactHelp = `Usage: cso artifact <file.cso.py> --function <name> --out <path.html>
-       cso artifact reports.json --out <path.html>
-
-Compile one source or a project report list into an interactive, self-contained HTML file.
-Inputs and formulas are evaluated in the browser. Set PYTHON to the interpreter
-with the matching cs-object package installed. Exit codes: 0 success, 1 export
-failure, 2 invalid usage.
-`;
-
-export function parseArtifactArgs(args: readonly string[]) {
-  const [source, ...flags] = args;
-  if (!source || source.startsWith('--'))
-    throw new UsageError('A calculation source or reports.json is required');
-  if (source.toLowerCase().endsWith('.json')) {
-    const [option, out] = flags;
-    if (
-      option !== '--out' ||
-      !out ||
-      out.startsWith('--') ||
-      flags.length !== 2
-    )
-      throw new UsageError(
-        'A report list takes --out <path.html>. Each entry specifies its function.',
-      );
-    return {
-      kind: 'manifest' as const,
-      sourcePath: resolve(source),
-      outPath: resolve(out),
-    };
-  }
-  for (let index = 0; index < flags.length; index += 2) {
-    if (flags[index] !== '--function' && flags[index] !== '--out')
-      throw new UsageError(`Unknown option ${flags[index]}`);
-  }
-  return {
-    kind: 'source' as const,
-    ...parseCliArgs(['--source', source, ...flags]),
-  };
-}
-
 export function buildArtifactHtml(
-  payload: ArtifactPlan | ArtifactCollection,
+  payload: ArtifactCollection,
   runtime: string,
   css: string,
 ): string {
@@ -64,9 +24,7 @@ export function buildArtifactHtml(
   const policy = `default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'`;
   // A JSON script is raw text to the HTML parser, even with a non-JavaScript MIME type.
   const json = stringifyJson(payload).replaceAll('<', '\\u003c');
-  const title = (
-    'reports' in payload ? payload.reports[0].title : payload.title
-  )
+  const title = payload.reports[0].title
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
@@ -84,6 +42,7 @@ export function buildArtifactHtml(
 function compilePlan(sourcePath: string, functionName: string): ArtifactPlan {
   const result = runPythonProcess({
     command: 'artifact-plan',
+    moduleDirectory: fileURLToPath(new URL('./python/', import.meta.url)),
     args: [sourcePath, '--function', functionName],
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -119,8 +78,8 @@ function protectInput(inputPath: string, outPath: string) {
       existsSync(inputPath) &&
       realpathSync(outPath) === realpathSync(inputPath))
   ) {
-    throw new UsageError(
-      `--out must be different from the input file ${inputPath}`,
+    throw new Error(
+      `artifact.html must be different from the input file ${inputPath}`,
     );
   }
 }
@@ -154,34 +113,19 @@ function compileManifest(
   return { reports: [compileReport(first), ...rest.map(compileReport)] };
 }
 
-export function artifactCommand(args: readonly string[]): number {
-  if (args.includes('--help')) {
-    process.stdout.write(artifactHelp);
-    return 0;
-  }
-  try {
-    const options = parseArtifactArgs(args);
-    const { sourcePath, outPath } = options;
-    protectInput(sourcePath, outPath);
-    const payload =
-      options.kind === 'manifest'
-        ? compileManifest(sourcePath, outPath)
-        : compilePlan(sourcePath, options.functionName);
-    const runtime = readFileSync(
-      new URL('./browser/artifact.js', import.meta.url),
-      'utf8',
-    );
-    const css = readFileSync(
-      new URL('./browser/artifact.css', import.meta.url),
-      'utf8',
-    );
-    writeAtomically(outPath, buildArtifactHtml(payload, runtime, css));
-    process.stdout.write(`Interactive calculator written to ${outPath}\n`);
-    return 0;
-  } catch (error) {
-    process.stderr.write(
-      `${error instanceof Error ? error.message : String(error)}\n`,
-    );
-    return error instanceof UsageError ? 2 : 1;
-  }
+export function buildArtifactProject() {
+  const sourcePath = resolve('reports.json');
+  const outPath = resolve('artifact.html');
+  protectInput(sourcePath, outPath);
+  const payload = compileManifest(sourcePath, outPath);
+  const runtime = readFileSync(
+    new URL('./browser/artifact.js', import.meta.url),
+    'utf8',
+  );
+  const css = readFileSync(
+    new URL('./browser/artifact.css', import.meta.url),
+    'utf8',
+  );
+  writeAtomically(outPath, buildArtifactHtml(payload, runtime, css));
+  process.stdout.write(`Interactive calculator written to ${outPath}\n`);
 }

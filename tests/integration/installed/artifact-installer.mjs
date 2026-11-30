@@ -1,4 +1,4 @@
-// Exercise the distributable ZIP from an empty directory, without installed CSO packages.
+// Exercise the packed npm initializer from an empty directory, without installed CSO packages.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -7,19 +7,21 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
-const kit = resolve(process.argv[2]);
+const archive = resolve(process.argv[2]);
 const python = process.env.PYTHON || 'python3';
 const work = await mkdtemp(join(tmpdir(), 'new CSO calculator '));
-const source = join(work, 'curtain.cso.py');
-const html = join(work, 'curtain.html');
+const project = join(work, 'my-calculation');
+const source = join(project, 'calculations', 'curtain.cso.py');
+const html = join(project, 'artifact.html');
 const referenceHtml = join(work, 'verified.html');
 const cli = fileURLToPath(
   new URL('../../../packages/cso-cli/dist/cli.js', import.meta.url),
 );
-const run = (...args) =>
-  execFileSync(python, ['-I', kit, ...args], { cwd: work, encoding: 'utf8' });
 const build = () =>
-  run('build', source, '--function', 'calculate', '--out', html);
+  execFileSync('npm', ['run', 'build'], {
+    cwd: project,
+    encoding: 'utf8',
+  });
 
 // Compare visible rows and mathematical structure. A power or subscript can
 // have the same textContent as two adjacent numbers or letters.
@@ -92,11 +94,9 @@ async function assertNoStaleReport(page) {
 }
 
 async function checkReportSwitching(page, curtainSource, guide) {
-  const project = join(work, 'curtain project');
   const calculations = join(project, 'calculations');
   const manifest = join(project, 'reports.json');
-  const result = join(work, 'collection.html');
-  const buildCollection = () => run('build', manifest, '--out', result);
+  const result = html;
   const registryExample = /```json\r?\n([\s\S]+?)\r?\n```/.exec(guide);
   assert.ok(registryExample, 'The guide needs a reports.json example');
   const reports = JSON.parse(registryExample[1]);
@@ -117,7 +117,7 @@ def calculate(
 `,
   );
   await writeFile(manifest, JSON.stringify(reports));
-  buildCollection();
+  build();
   await page.goto(pathToFileURL(result).href);
   const picker = page.getByRole('button', { name: 'Choose report' });
   const panel = page.getByRole('dialog', { name: 'Inputs' });
@@ -175,10 +175,10 @@ def calculate(
 
   const previous = await readFile(result);
   await rm(join(calculations, 'tape.cso.py'));
-  assert.throws(buildCollection, /tape/i);
+  assert.throws(build, /tape/i);
   assert.deepEqual(await readFile(result), previous);
   await writeFile(manifest, JSON.stringify([reports[0]]));
-  buildCollection();
+  build();
   await page.reload();
   await page
     .getByRole('heading', { level: 1, name: 'Fabric for a curtain' })
@@ -192,7 +192,34 @@ def calculate(
 
 let browser;
 try {
-  const guide = run('guide');
+  execFileSync(
+    'npx',
+    [
+      '--yes',
+      '--offline',
+      '--package',
+      archive,
+      'create-cs-object',
+      'my-calculation',
+      '--artifact',
+    ],
+    {
+      cwd: work,
+      env: { ...process.env, npm_config_cache: join(work, 'empty-cache') },
+    },
+  );
+  const guide = await readFile(join(project, 'README.md'), 'utf8');
+  await writeFile(
+    join(project, 'reports.json'),
+    JSON.stringify([
+      {
+        id: 'fabric',
+        title: 'Fabric area',
+        source: 'calculations/curtain.cso.py',
+        function: 'calculate',
+      },
+    ]),
+  );
   const example = /```python\r?\n([\s\S]+?)\r?\n```/.exec(guide);
   assert.ok(example, 'The guide needs an executable example');
   await writeFile(source, example[1]);
@@ -410,7 +437,7 @@ try {
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(
-    'Installed kit matched verified HTML and switched between calculations with independent inputs in offline Chromium.',
+    'Installed Artifact project matched verified HTML and switched between calculations with independent inputs in offline Chromium.',
   );
 } finally {
   await browser?.close();

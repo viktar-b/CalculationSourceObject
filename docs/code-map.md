@@ -52,7 +52,8 @@ Core [validates it](../packages/cso-core/src/contracts/artifact.ts) and
 and React [renders the resulting formula sheet](../packages/cso-react/src/ArtifactCalculator.tsx).
 The artifact and the initializer share the [calculation workspace](../packages/cso-react/src/workspace/CalculationWorkspace.tsx),
 including its report dropdown and Inputs panel.
-The initializer copies these components and their theme into each generated project for editing.
+The default initializer template copies these components and their theme for editing.
+The Artifact starter includes a self-contained builder and the Python source planner.
 The CLI [packages the runtime](../packages/cso-cli/src/artifact.ts) with a single plan
 or the plans listed in `reports.json`. Switching reports selects a plan already in
 the HTML file. Calculate applies the selected report's inputs in the browser. A verified

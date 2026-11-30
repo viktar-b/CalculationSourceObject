@@ -1,3 +1,10 @@
-import { artifactCommand } from './artifact.ts';
+import { buildArtifactProject } from './artifact.ts';
 
-process.exitCode = artifactCommand(process.argv.slice(2));
+try {
+  buildArtifactProject();
+} catch (error) {
+  process.stderr.write(
+    `${error instanceof Error ? error.message : String(error)}\n`,
+  );
+  process.exitCode = 1;
+}

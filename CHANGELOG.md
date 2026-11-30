@@ -1,16 +1,10 @@
 # Changelog
 
-## Browser calculators (unreleased)
+## create-cs-object 1.1.0 (unreleased)
 
-- Compile an arithmetic `.cso.py` calculation to an interactive, self-contained
-  HTML file with `cso artifact`. The authoring kit packages the matching Python
-  library and CLI for creating calculators from a blank Claude project.
-- Build from a project's `reports.json` to include several calculations in
-  the same offline artifact. The report dropdown switches between their sheets
-  and keeps each calculation's inputs while the file is open.
-
-## create-cs-object 1.0.1 (unreleased)
-
+- Create a browser-only calculation project with `--artifact`. Build one
+  standalone HTML file with editable inputs, formulas and results. Register
+  multiple calculations in `reports.json` to switch sheets in the same file.
 - Keep the shadcn Tailwind utilities in the generated template with MIT
   attribution, removing the full shadcn CLI dependency and its audit findings.
 - Audit generated projects during installed-package acceptance, failing on

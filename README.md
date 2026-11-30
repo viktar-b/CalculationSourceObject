@@ -21,28 +21,21 @@ Give your coding agent this prompt:
 
 ### Make your own calculator in Claude Desktop
 
-Download **cso-artifact-kit.zip** from the **Artifacts** section of this
-branch's latest successful [CI run](https://github.com/viktar-b/CalculationSourceObject/actions/workflows/ci.yml).
-Attach the ZIP to a blank Claude Desktop chat with code execution and paste this prompt.
+The Artifact option is pending release. To try it now, use the preview installer
+and prompt in [draft PR #143](https://github.com/viktar-b/CalculationSourceObject/pull/143).
+After release, give Claude this prompt in a chat with code execution.
 
-> Run `python cso-artifact-kit.zip guide`, then show me something extraordinary
-> about an ordinary object. Use at most ten formulas and let me experiment with
-> the inputs. Choose the object for me and explore two questions about it.
-> Use the kit to build one HTML Artifact with a formula sheet for each question
-> and a dropdown to switch between them. Open the generated HTML as the Artifact
-> and give me the Python sources and `reports.json` so I can revise it later.
+> Run `npx create-cs-object@latest my-calculation --artifact`, then show me something extraordinary about an ordinary object. Use at most ten formulas and let me experiment with the inputs. Choose the object and explore two questions about it. Build and open one interactive Artifact so I can switch between the two formula sheets.
 
-The quickstart uses `npx create-cs-object@latest my-calculation` to create a
-project whose local server runs the Python calculations. For an Artifact,
-Claude uses the CSO library in the attached ZIP. The kit's `guide` command
-prints the authoring instructions. After writing the calculations, Claude runs
-the kit's `build` command to bundle the formulas and calculator into one HTML
-file. The browser can then run both calculations offline.
+The same installer creates both projects. The default project runs calculations
+on a local server. With `--artifact`, Claude edits the Python sources, lists
+the two calculations in `reports.json`, and runs `npm run build` to produce
+`artifact.html`. The file contains both formula sheets and recalculates offline.
+Open **Inputs**, change a value and select **Calculate**. Use the title dropdown
+to switch sheets. Each keeps its inputs while the Artifact is open.
 
-Open **Inputs**, change a value and select **Calculate** to see it substituted
-in the formula. Switch sheets using the title dropdown, then switch back to
-check that your result is still there. Claude's build environment needs Python
-3.11+ and Node.js 24+. [Artifact authoring guide](docs/artifact-authoring.md)
+Building requires Node.js 24+ and Python 3.11+. The browser only needs the HTML
+file.
 
 ## How it works
 

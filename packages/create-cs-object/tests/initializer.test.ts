@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -18,10 +19,11 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const temporary = mkdtempSync(join(tmpdir(), 'create-cs-object-'));
 const consumer = join(temporary, 'consumer');
 const cli = join(consumer, 'node_modules/create-cs-object/dist/cli.js');
-function invoke(args: string[]) {
+function invoke(args: string[], env = process.env) {
   return spawnSync(process.execPath, [cli, ...args], {
     cwd: temporary,
     encoding: 'utf8',
+    env,
     timeout: 15_000,
   });
 }
@@ -125,6 +127,39 @@ test('the installed archive creates a complete project without installing', () =
   );
 });
 
+test('the installed archive creates an offline Artifact project with a working starter', () => {
+  const result = invoke(['artifact-report', '--artifact'], {
+    ...process.env,
+    npm_config_offline: 'true',
+    npm_config_cache: join(temporary, 'empty-cache'),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const project = join(temporary, 'artifact-report');
+  const html = readFileSync(join(project, 'artifact.html'), 'utf8');
+  assert.match(html, /<title>Rectangle area<\/title>/);
+  assert.match(html, /id="cso-plan"/);
+  assert.ok(!existsSync(join(project, 'node_modules')));
+  assert.ok(!existsSync(join(project, 'vite.config.ts')));
+  assert.ok(
+    readFileSync(join(project, 'README.md'), 'utf8').includes('npm run build'),
+  );
+});
+
+test('Artifact builds can be deferred and retried with their original project files', () => {
+  const project = join(temporary, 'deferred-artifact');
+  const result = invoke(['deferred-artifact', '--skip-install', '--artifact']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!existsSync(join(project, 'artifact.html')));
+  assert.ok(existsSync(join(project, '.cso/python/cso_python/__init__.py')));
+  const failure = invoke(['retry-artifact', '--artifact'], {
+    ...process.env,
+    PYTHON: join(temporary, 'missing-python'),
+  });
+  assert.equal(failure.status, 1);
+  assert.match(failure.stderr, /Run npm run build in that directory to retry/);
+  assert.ok(existsSync(join(temporary, 'retry-artifact/reports.json')));
+});
+
 test('invalid names and options fail before creating a destination', () => {
   for (const args of [
     [],
@@ -134,10 +169,11 @@ test('invalid names and options fail before creating a destination', () => {
     ['node_modules'],
     ['valid', '--unknown'],
     ['valid', '--skip-install', '--skip-install'],
+    ['valid', '--artifact', '--artifact'],
   ]) {
     const result = invoke(args);
     assert.equal(result.status, 1, JSON.stringify(args));
-    assert.match(result.stderr, /Usage: npm create cs-object/);
+    assert.match(result.stderr, /Usage: npx create-cs-object/);
   }
   assert.equal(invoke(['--help']).status, 0);
 });
@@ -183,6 +219,7 @@ test('existing files and directories survive unchanged', () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /EEXIST/);
   assert.deepEqual(readdirSync(project), ['brief.md']);
+  assert.equal(invoke(['existing', '--artifact']).status, 1);
   assert.equal(
     readFileSync(join(project, 'brief.md'), 'utf8'),
     'User calculation brief.\n',
