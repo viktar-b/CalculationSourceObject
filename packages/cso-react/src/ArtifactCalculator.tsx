@@ -8,8 +8,12 @@ import {
   type SheetValueNode,
   evaluateArtifactPlan,
 } from '@cs-object/core';
-import { useState } from 'react';
-import { AsciiMathView } from './ascii-math/AsciiMathView.tsx';
+import { useMemo, useState } from 'react';
+import {
+  CalculationWorkspace,
+  WorkspaceEmpty,
+  WorkspaceInputs,
+} from './workspace/CalculationWorkspace.tsx';
 import {
   ReportQuantity,
   ReportSection,
@@ -88,38 +92,35 @@ function artifactSheet(
   };
 }
 
-function quantityNotation(glyph: string, unit: string) {
-  return (
-    <math display="inline">
-      <AsciiMathView expression={glyph} />
-      {unit && (
-        <>
-          <mspace width="0.4em" />
-          <mo>[</mo>
-          <AsciiMathView expression={unit} identifierMathVariant="normal" />
-          <mo>]</mo>
-        </>
-      )}
-    </math>
-  );
-}
+function ArtifactReport({
+  plan,
+  values,
+}: {
+  readonly plan: ArtifactPlan;
+  readonly values: ReadonlyMap<string, number>;
+}) {
+  const sheet = artifactSheet(plan, values);
+  const rows = new Map<
+    string,
+    {
+      symbol: SheetSymbol;
+      index: number;
+      outputNames: string[];
+    }
+  >();
+  for (const [index, symbol] of sheet.symbols.entries()) {
+    rows.set(symbol.id, { symbol, index, outputNames: [] });
+  }
+  for (const { name, symbol } of plan.outputs) {
+    rows.get(symbol)?.outputNames.push(name);
+  }
 
-export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
-  const [edits, setEdits] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
-  );
-  const evaluated = evaluateArtifactPlan(plan, Object.fromEntries(edits));
-  const sheet = evaluated.ok
-    ? artifactSheet(plan, evaluated.values)
-    : undefined;
-  // Keep the browser's native open/close state when the edited calculation becomes valid.
-  const [initiallyOpen] = useState(!evaluated.ok);
-  const rows = new Map(
-    sheet?.symbols.map((symbol, index) => [symbol.id, { symbol, index }]),
-  );
   function quantityRow(name: string, formula?: string) {
     const row = rows.get(name);
-    if (!sheet || !row) return null;
+    const value = values.get(name);
+    if (!row || value === undefined)
+      throw Error(`Missing report quantity ${name}`);
+    const aliases = row.outputNames.filter((output) => output !== name);
     return (
       <ReportQuantity
         key={name}
@@ -127,89 +128,115 @@ export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
         item={row.symbol}
         sheetItemIndex={row.index}
         formula={formula}
-      />
+      >
+        {aliases.length > 0 && (
+          <small className="cso-artifact-alias">
+            Returned as {aliases.join(', ')}
+          </small>
+        )}
+        {row.outputNames.map((output) => (
+          <output
+            key={output}
+            className="sr-only"
+            aria-label={output}
+            data-output={output}
+          >
+            {numberText(value)}
+          </output>
+        ))}
+      </ReportQuantity>
     );
   }
+
   return (
-    <main className="cso-artifact">
-      <details className="cso-artifact-controls" open={initiallyOpen}>
-        <summary>Edit inputs</summary>
-        <div className="cso-artifact-fields">
-          {plan.inputs.map((input) => (
-            <label key={input.name}>
-              {input.description} {quantityNotation(input.glyph, input.unit)}
-              <input
-                type="number"
-                name={input.name}
-                step={input.numericType === 'int' ? '1' : 'any'}
-                value={
-                  edits.get(input.name) ??
-                  (input.default === undefined ? '' : numberText(input.default))
-                }
-                onChange={(event) => {
-                  const text = event.currentTarget.value;
-                  setEdits((previous) =>
-                    new Map(previous).set(input.name, text),
-                  );
-                }}
-              />
-            </label>
-          ))}
-        </div>
-        {!evaluated.ok && <p role="alert">{evaluated.message}</p>}
-      </details>
-      <div className="cso-artifact-report">
-        <ReportSheet title={plan.title}>
-          <ReportSection id="root" title={plan.sectionTitle}>
-            {plan.inputs.map((input) => quantityRow(input.name))}
-            {plan.items.map((item, index) =>
-              item.kind === 'text' ? (
-                <ReportText key={`text-${index}`}>{item.content}</ReportText>
-              ) : (
-                quantityRow(item.name, item.name)
-              ),
-            )}
-          </ReportSection>
-          {evaluated.ok && (
-            <footer className="cso-evidence-note">
-              <p>Calculated in browser.</p>
-            </footer>
+    <div className="cso-workspace-paper cso-artifact-report">
+      <ReportSheet title={plan.title}>
+        <ReportSection id="root" title={plan.sectionTitle}>
+          {plan.inputs.map((input) => quantityRow(input.name))}
+          {plan.items.map((item, index) =>
+            item.kind === 'text' ? (
+              <ReportText key={`text-${index}`}>{item.content}</ReportText>
+            ) : (
+              quantityRow(item.name, item.name)
+            ),
           )}
-        </ReportSheet>
-      </div>
-      {evaluated.ok && (
-        <section className="cso-artifact-results">
-          <h2>Results</h2>
-          <dl>
-            {plan.outputs.map((output) => {
-              const symbol = rows.get(output.symbol)?.symbol;
-              const label =
-                output.name === output.symbol ? symbol?.description : undefined;
-              return (
-                <div key={output.name}>
-                  <dt>{label ?? output.name.replaceAll('_', ' ')}</dt>
-                  <dd>
-                    <output data-output={output.name}>
-                      {numberText(evaluated.outputs[output.name])}
-                    </output>
-                    {symbol?.unit && (
-                      <>
-                        {' '}
-                        <math display="inline">
-                          <AsciiMathView
-                            expression={symbol.unit}
-                            identifierMathVariant="normal"
-                          />
-                        </math>
-                      </>
-                    )}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </section>
+        </ReportSection>
+        <footer className="cso-evidence-note">
+          <p>Calculated in browser.</p>
+        </footer>
+      </ReportSheet>
+    </div>
+  );
+}
+
+export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
+  const [edits, setEdits] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const [submitted, setSubmitted] = useState(true);
+  const run = useMemo(
+    () =>
+      submitted
+        ? evaluateArtifactPlan(plan, Object.fromEntries(edits))
+        : undefined,
+    [plan, submitted, edits],
+  );
+  const [open, setOpen] = useState(() => !run?.ok);
+  const problem = run && !run.ok ? run.message : undefined;
+
+  const values = Object.fromEntries(
+    plan.inputs.map((input) => [
+      input.name,
+      edits.get(input.name) ??
+        (input.default === undefined ? '' : numberText(input.default)),
+    ]),
+  );
+  function edit(name: string, text: string) {
+    setEdits((previous) => new Map(previous).set(name, text));
+    setSubmitted(false);
+  }
+
+  return (
+    <CalculationWorkspace
+      reportTitle={plan.title}
+      onInputs={() => setOpen(true)}
+      onClose={() => setOpen(false)}
+      panel={
+        open
+          ? {
+              title: 'Inputs',
+              content: (
+                <>
+                  <WorkspaceInputs
+                    fields={plan.inputs}
+                    values={values}
+                    onEdit={edit}
+                    onCalculate={() => setSubmitted(true)}
+                  />
+                  {problem && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {problem}
+                    </p>
+                  )}
+                </>
+              ),
+            }
+          : null
+      }
+      status={
+        run?.ok
+          ? 'Report ready.'
+          : !submitted
+            ? 'Inputs changed. Calculate again to update the report.'
+            : undefined
+      }
+      problem={open ? undefined : problem}
+    >
+      {run?.ok ? (
+        <ArtifactReport plan={plan} values={run.values} />
+      ) : (
+        <WorkspaceEmpty>Calculate to preview the report.</WorkspaceEmpty>
       )}
-    </main>
+    </CalculationWorkspace>
   );
 }

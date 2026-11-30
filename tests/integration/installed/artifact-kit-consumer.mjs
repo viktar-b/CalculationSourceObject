@@ -81,6 +81,16 @@ async function compareWithVerifiedReport(artifact, reference, inputs = []) {
   return expected.items;
 }
 
+async function assertNoStaleReport(page) {
+  assert.equal(
+    await page
+      .locator('article[data-formula-sheet], [data-output], .cso-symbol-row')
+      .count(),
+    0,
+    'Draft input values must not appear beside a report from an earlier calculation',
+  );
+}
+
 let browser;
 try {
   const guide = run('guide');
@@ -103,8 +113,28 @@ try {
   await page.goto(pathToFileURL(html).href);
   const width = page.getByRole('spinbutton', { name: /Panel width/ });
   const output = page.locator('output[data-output="area"]');
+  const inputs = page.getByRole('button', { name: 'Inputs', exact: true });
+  const panel = page.getByRole('dialog', { name: 'Inputs' });
+  const calculate = panel.getByRole('button', {
+    name: 'Calculate',
+    exact: true,
+  });
   assert.equal(await output.textContent(), '6');
   assert.ok(await page.locator('article[data-formula-sheet]').isVisible());
+  assert.equal(
+    await page.getByRole('heading', { name: 'Results', exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await page
+      .getByRole('heading', { level: 1, name: 'Fabric for a curtain' })
+      .count(),
+    1,
+  );
+  const serverControls = page.getByText(
+    /\b(API|PDF|WIP)\b|work in progress|download evidence/i,
+  );
+  assert.equal(await serverControls.filter({ visible: true }).count(), 0);
   assert.equal(await width.isVisible(), false);
   const originalItems = await compareWithVerifiedReport(page, reference);
   // Desktop report columns align with the generated project's 190 mm content area.
@@ -122,19 +152,23 @@ try {
   assert.ok(
     actualWidths.every((width, i) => Math.abs(width - expectedWidths[i]) < 1),
   );
-  await page.getByText('Edit inputs', { exact: true }).click();
+  await inputs.click();
+  assert.ok(await panel.isVisible());
   await width.fill('4');
+  await assertNoStaleReport(page);
+  await calculate.click();
   assert.equal(await output.textContent(), '12');
   await compareWithVerifiedReport(page, reference, ['panel_width=4']);
   await width.fill('');
-  assert.ok(await page.getByRole('alert').isVisible());
-  assert.equal(await output.count(), 0);
+  await calculate.click();
   assert.equal(
-    await page.locator('.cso-symbol-row').count(),
-    0,
-    'Clearing an input must remove the previous calculated rows',
+    await width.evaluate((field) => field.validity.valueMissing),
+    true,
   );
+  await assertNoStaleReport(page);
   await width.fill('2');
+  await assertNoStaleReport(page);
+  await width.press('Enter');
   assert.equal(await output.textContent(), '6');
   assert.deepEqual((await reportContent(page)).items, originalItems);
 
@@ -151,7 +185,7 @@ try {
         '    allowance: Annotated[float, symbol(glyph="k_{fab}", description="Allowance fraction", unit="1", comment="Allow for cutting waste.")] = 0.25',
         '    text(id="allowance-note", content="Include the fabric allowance for each panel.")',
         '    total_fabric: Annotated[float, symbol(glyph="A_{tot}", description="Total fabric", unit="m^2")] = fabric_area * panels * (1.0 + allowance)',
-        '    return {"area": fabric_area, "total": total_fabric}',
+        '    return {"area": fabric_area, "total": total_fabric, "order_total": total_fabric}',
       ].join('\n'),
     );
   await writeFile(source, revised);
@@ -159,6 +193,19 @@ try {
   await page.reload();
   const total = page.locator('output[data-output="total"]');
   assert.equal(await total.textContent(), '15');
+  const rowOutputs = page.locator(
+    '[data-symbol-id="total_fabric"] [data-output]',
+  );
+  assert.deepEqual(
+    await rowOutputs.evaluateAll((outputs) =>
+      outputs.map((element) => [element.dataset.output, element.textContent]),
+    ),
+    [
+      ['total', '15'],
+      ['order_total', '15'],
+    ],
+  );
+  assert.equal(await page.locator('[data-output]').count(), 3);
   const revisedItems = await compareWithVerifiedReport(page, reference);
   assert.ok(
     revisedItems.some((item) =>
@@ -190,13 +237,12 @@ try {
       'quantity with working',
     ],
   );
-  await page.getByText('Edit inputs', { exact: true }).click();
+  await inputs.click();
   await page.getByRole('spinbutton', { name: /Number of panels/ }).fill('3');
+  await assertNoStaleReport(page);
+  await calculate.click();
   assert.equal(await total.textContent(), '22.5');
   await compareWithVerifiedReport(page, reference, ['panels=3']);
-  assert.deepEqual(external, []);
-  assert.deepEqual(errors, []);
-
   const previous = await readFile(html);
   await writeFile(
     source,
@@ -207,6 +253,62 @@ try {
   );
   assert.throws(build, /UNSUPPORTED_ARTIFACT_FEATURE/);
   assert.deepEqual(await readFile(html), previous);
+
+  // A tall report must lengthen the paper, so ordinary page scrolling reaches
+  // every row. A fixed A4 aspect ratio previously clipped the final results.
+  await page.setViewportSize({ width: 360, height: 740 });
+  const pageExtent = await page
+    .locator('.cso-artifact-report')
+    .evaluate((paper) => {
+      const bounds = paper.getBoundingClientRect();
+      return {
+        height: bounds.height,
+        onePage: (bounds.width * 297) / 210,
+        bottom: bounds.bottom,
+        footerBottom: paper.querySelector('footer').getBoundingClientRect()
+          .bottom,
+        innerScroll: paper.scrollHeight - paper.clientHeight,
+      };
+    });
+  assert.ok(pageExtent.height > pageExtent.onePage + 1);
+  assert.ok(pageExtent.footerBottom <= pageExtent.bottom + 1);
+  assert.ok(pageExtent.innerScroll <= 1);
+
+  // A fresh project may declare a required input without a default. The
+  // first report must come from the values the reader enters.
+  await writeFile(source, example[1].replace('] = 2.0,', '],'));
+  build();
+  await page.reload();
+  await panel.waitFor({ state: 'visible' });
+  assert.equal(await width.inputValue(), '');
+  assert.match(await panel.getByRole('alert').textContent(), /Panel width/i);
+  await assertNoStaleReport(page);
+  // Valid browser number syntax can still exceed CSO's integer domain.
+  await width.fill('9007199254740992');
+  await calculate.click();
+  assert.ok(await panel.getByRole('alert').isVisible());
+  await assertNoStaleReport(page);
+  await width.fill('5');
+  await assertNoStaleReport(page);
+  const mobilePanel = await panel.boundingBox();
+  assert.ok(
+    mobilePanel &&
+      mobilePanel.x >= -1 &&
+      mobilePanel.x + mobilePanel.width <= 361,
+  );
+  await calculate.click();
+  assert.equal(await output.textContent(), '15');
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  assert.equal(await panel.isVisible(), false);
+  assert.ok(await page.locator('article[data-formula-sheet]').isVisible());
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+    'At phone width the page must stay within the viewport',
+  );
+  assert.deepEqual(external, []);
+  assert.deepEqual(errors, []);
   console.log(
     'Installed kit matched the verified HTML report before and after input and source edits in offline Chromium.',
   );

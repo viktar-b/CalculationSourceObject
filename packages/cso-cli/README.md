@@ -136,15 +136,15 @@ authored into one interactive HTML file.
 cso artifact calculations/report.cso.py --function calculate --out output/calculator.html
 ```
 
-Open the file directly and edit an input to recalculate the displayed results
-and formula substitutions. The file embeds the source-derived plan, browser
-runtime and styles. The command requires Python and Node during compilation.
-The exported calculator runs offline in a browser.
+Open the file directly, select **Inputs**, edit values and choose **Calculate**
+to update the report's results and formula substitutions. The file embeds the
+source-derived plan, browser runtime and styles. The command requires Python
+and Node during compilation. The exported calculator runs offline in a browser.
 
 The [artifact authoring guide](../../docs/artifact-authoring.md) describes the
 supported formulas and report content. Unsupported source produces a diagnostic
-and preserves an existing output file. Results are labeled “Calculated in
-browser.” To check a particular input set against the Python execution, use
+and preserves an existing output file. The report shows the browser's results.
+To check a particular input set against the Python execution, use
 `cso verify` with those inputs.
 
 ## HTML preview

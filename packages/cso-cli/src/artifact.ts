@@ -34,7 +34,7 @@ export function buildArtifactHtml(
   // HTML parsing normalizes CR and CRLF before the browser checks the script hash.
   const script = runtime.replace(/\r\n?/g, '\n');
   const scriptHash = createHash('sha256').update(script).digest('base64');
-  const policy = `default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'`;
+  const policy = `default-src 'none'; script-src 'sha256-${scriptHash}'; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'`;
   // A JSON script is raw text to the HTML parser, even with a non-JavaScript MIME type.
   const json = stringifyJson(plan).replaceAll('<', '\\u003c');
   const title = plan.title

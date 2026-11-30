@@ -1,6 +1,8 @@
 import { ArtifactPlanSchema } from '@cs-object/core';
 import { ArtifactCalculator } from '@cs-object/react/artifact';
 import '@cs-object/react/style.css';
+import '@cs-object/react/workspace.css';
+import './artifact-fonts.css';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 

@@ -27,18 +27,19 @@ tools for this branch. Choose a chat with code execution available, then paste:
 
 > Read the attached kit's guide by running `python cso-artifact-kit.zip guide`
 > in your coding environment. Write a new CSO Python calculation for my idea.
-> Use the kit's build command, present the generated HTML as an interactive
-> HTML Artifact, and give me the Python source so I can revise it.
+> Build it with the kit and use the generated HTML file as the interactive
+> Artifact. Keep its **Inputs** panel, **Calculate** button and calculation
+> sheet. Give me the Python source so I can revise it.
 >
 > My idea: How many litres of rain could I collect from my roof? Let me edit the
 > horizontal roof area in square metres and the rainfall in millimetres. Assume
 > all the rain is collected and show how you worked out the answer.
 
 Use your own idea or try the roof. At **20 m²** and **5 mm**, look for **100 L**.
-Open **Edit inputs**, change the rainfall to **10 mm**, and check the substitution
-and **200 L** result in the calculation sheet. Then ask Claude to
-add a collection efficiency input to the Python source and rebuild. With **80%**
-efficiency, **20 m²** and **5 mm**, the new result should be **80 L**.
+Open **Inputs**, change the rainfall to **10 mm**, and select **Calculate**.
+Check the substitution and the **200 L** result on the calculation sheet. Then
+ask Claude to add a collection efficiency input to the Python source and rebuild.
+With **80%** efficiency, **20 m²** and **5 mm**, the new result should be **80 L**.
 
 Building uses Python 3.11+ and Node.js 24+ in the authoring environment. The
 generated HTML runs on its own in a browser. See the

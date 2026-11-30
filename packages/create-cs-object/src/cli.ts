@@ -40,6 +40,11 @@ try {
         errorOnExist: true,
       });
     }
+    cpSync(
+      fileURLToPath(new URL('./workspace', import.meta.url)),
+      join(target, 'src/components'),
+      { recursive: true, force: false, errorOnExist: true },
+    );
     renameSync(join(target, 'gitignore'), join(target, '.gitignore'));
     writeFileSync(
       join(target, 'package.json'),

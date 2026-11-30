@@ -49,9 +49,11 @@ The interactive HTML exporter takes a separate, source-derived path. Python
 [compiles an arithmetic plan](../packages/cso-python/src/cso_python/artifact_plan.py),
 Core [validates it](../packages/cso-core/src/contracts/artifact.ts) and
 [evaluates new inputs](../packages/cso-core/src/verification/artifact.ts),
-and React [renders editable inputs and substitutions](../packages/cso-react/src/ArtifactCalculator.tsx).
+and React [renders the resulting formula sheet](../packages/cso-react/src/ArtifactCalculator.tsx).
+The artifact and the initializer use the same [toolbar, Inputs panel and Calculate form](../packages/cso-react/src/workspace/CalculationWorkspace.tsx).
+The initializer copies these components and their theme into each generated project for editing.
 The CLI [packages that runtime and plan](../packages/cso-cli/src/artifact.ts)
-into one HTML file. Each edited value is a browser calculation. A verified
+into one HTML file. Calculate applies the entered values in the browser. A verified
 execution still comes from the Python capture and independent Core checks above.
 
 ## Ownership

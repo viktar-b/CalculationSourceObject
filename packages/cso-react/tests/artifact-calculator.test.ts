@@ -60,7 +60,10 @@ const example = {
       ],
     },
   ],
-  outputs: [{ name: 'cut_length', symbol: 'half' }],
+  outputs: [
+    { name: 'cut_length', symbol: 'half' },
+    { name: 'half', symbol: 'half' },
+  ],
 };
 
 test('renders the report sheet in authored order, including numbered input and formula rows', () => {
@@ -70,9 +73,11 @@ test('renders the report sheet in authored order, including numbered input and f
     }),
   );
   expect(html).toContain('Allow no waste.');
-  expect(html).toContain(
-    '<details class="cso-artifact-controls"><summary>Edit inputs</summary>',
-  );
+  expect(html).toContain('cso-workspace-toolbar');
+  expect(html).toContain('aria-expanded="false"');
+  expect(html).toContain('>Inputs</button>');
+  expect(html).toContain('cso-workspace-paper cso-artifact-report');
+  expect(html).not.toContain('<dialog');
   expect(html).toContain(
     '<header class="cso-document-header"><h1>Cut a length</h1>',
   );
@@ -88,10 +93,15 @@ test('renders the report sheet in authored order, including numbered input and f
   expect(html).toContain('Measured before cutting.');
   expect(html).toContain('Use equal pieces.');
   expect(html).toContain('<mtext>2.0</mtext>');
-  expect(html).toContain('name="length"');
   expect(html).toContain('<msub');
   expect(html.match(/<mfrac/g)).toHaveLength(2);
   expect(html).toContain('data-output="cut_length">3</output>');
+  expect(html).toContain('data-output="half">3</output>');
+  expect(html).toContain('Returned as cut_length');
+  expect(html.indexOf('data-symbol-id="half"')).toBeLessThan(
+    html.indexOf('data-output="cut_length"'),
+  );
+  expect(html).not.toContain('<h2>Results</h2>');
   expect(html).toContain('Calculated in browser');
   expect(html).not.toContain('data-prepared-document');
 });
@@ -101,8 +111,8 @@ test('a missing required input leaves no result until a value is supplied', () =
   const html = renderToStaticMarkup(
     createElement(ArtifactCalculator, { plan }),
   );
-  expect(html).toContain('Enter a value for Original length.');
-  expect(html).toContain('<details class="cso-artifact-controls" open="">');
+  expect(html).toContain('aria-expanded="true"');
+  expect(html).toContain('Calculate to preview the report.');
   expect(html).not.toContain('cso-symbol-row');
   expect(html).not.toContain('<output');
 });

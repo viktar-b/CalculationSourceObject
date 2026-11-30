@@ -28,6 +28,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.2",
     "@cs-object/core": "1.0.0",
+    "@cs-object/react": "1.0.0",
     "@types/node": "^26",
     "tsup": "^9.0.0",
     "typescript": "^5",

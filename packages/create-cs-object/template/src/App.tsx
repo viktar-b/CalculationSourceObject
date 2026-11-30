@@ -2,7 +2,7 @@ import {
   type CalculationDefinition,
   CalculationDefinitionSchema,
 } from '@cs-object/core';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,14 +11,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
+  CalculationWorkspace,
+  WorkspaceInputs,
+  WorkspaceEmpty,
+} from '@/components/CalculationWorkspace';
+import '@/components/calculation-workspace/workspace.css';
 
 const CatalogSchema = z.array(z.object({ id: z.string(), title: z.string() }));
 type Report = z.infer<typeof CatalogSchema>[number];
@@ -222,29 +220,22 @@ function ReportPreview({ htmlUrl }: { htmlUrl?: string }) {
     return () => controller.abort();
   }, [htmlUrl]);
 
-  return (
-    <section
-      aria-label="Formula sheet preview"
-      className="flex min-h-[calc(100dvh-4rem)] min-w-0 justify-center overflow-x-auto bg-muted/40 p-4 sm:p-8"
-    >
-      {html ? (
-        <iframe
-          id="report"
-          title="Formula sheet"
-          sandbox=""
-          src={htmlUrl}
-          srcDoc={html}
-          className="block aspect-[210/297] h-auto w-full max-w-[794px] shrink-0 border-0 bg-white shadow-lg"
-        />
-      ) : (
-        <div className="flex min-h-[600px] items-center text-sm text-muted-foreground">
-          {error ??
-            (htmlUrl
-              ? 'Loading formula sheet…'
-              : 'Calculate to preview the report.')}
-        </div>
-      )}
-    </section>
+  return html ? (
+    <iframe
+      id="report"
+      title="Formula sheet"
+      sandbox=""
+      src={htmlUrl}
+      srcDoc={html}
+      className="cso-workspace-paper"
+    />
+  ) : (
+    <WorkspaceEmpty>
+      {error ??
+        (htmlUrl
+          ? 'Loading formula sheet…'
+          : 'Calculate to preview the report.')}
+    </WorkspaceEmpty>
   );
 }
 
@@ -380,8 +371,7 @@ export default function App() {
     };
   }, [selected]);
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
+  function onSubmit() {
     if (definition && selected) void calculate(selected, definition, values);
   }
   function edit(name: string, value: string) {
@@ -447,9 +437,8 @@ export default function App() {
   }
 
   return (
-    <main className="min-h-screen bg-background">
-      <header className="sticky top-0 z-60 flex min-h-16 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-background px-4 py-2 sm:flex-nowrap sm:px-6 sm:py-0">
-        <span className="shrink-0 font-heading text-lg font-semibold">CSO</span>
+    <CalculationWorkspace
+      reportTitle={
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -486,196 +475,147 @@ export default function App() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <div className="ml-auto flex w-full items-center justify-end gap-2 sm:w-auto sm:shrink-0">
-          <Button variant="ghost" onClick={() => setActiveSheet('api')}>
-            API
-          </Button>
-          <Button variant="outline" onClick={() => setActiveSheet('inputs')}>
-            Inputs
-          </Button>
-          <Button
-            id="pdf"
-            disabled={!run || busy}
-            onClick={() => void downloadPdf()}
-          >
-            {run?.checks.visualInspection.status === 'pending'
-              ? 'PDF · review pending'
-              : 'PDF'}
-          </Button>
-        </div>
-      </header>
-      <p id="status" role="status" aria-live="polite" className="sr-only">
-        {status}
-      </p>
-      {problem && (
-        <p
-          id="problem"
-          role="alert"
-          className="mx-auto mt-4 max-w-3xl whitespace-pre-line rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+      }
+      onInputs={() => setActiveSheet('inputs')}
+      onClose={() => setActiveSheet(null)}
+      beforeInputs={
+        <Button
+          variant="ghost"
+          aria-haspopup="dialog"
+          onClick={() => setActiveSheet('api')}
         >
-          {problem}
-        </p>
-      )}
-      <dl
-        id="checks"
-        aria-label="Verification status"
-        className="flex flex-wrap gap-x-5 gap-y-1 border-b px-4 py-2 text-xs sm:px-6"
-      >
-        {visibleChecks.map(([key, label]) => {
-          const value = run?.checks[key].status;
-          return (
-            <div key={key} className="flex items-baseline gap-1">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd
-                className={
-                  value === 'passed'
-                    ? 'font-medium text-primary'
-                    : value === 'failed'
-                      ? 'font-medium text-destructive'
-                      : 'text-muted-foreground'
-                }
-              >
-                {checkText(value)}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
-      <ReportPreview htmlUrl={run?.html} />
-      <Sheet
-        open={activeSheet !== null}
-        onOpenChange={(open) => {
-          if (!open) setActiveSheet(null);
-        }}
-        modal={false}
-        disablePointerDismissal
-      >
-        <SheetContent
-          side="right"
-          showOverlay={false}
-          className="top-24! h-[calc(100dvh-6rem)]! w-[min(92vw,24rem)] sm:top-16! sm:h-[calc(100dvh-4rem)]!"
+          API
+        </Button>
+      }
+      afterInputs={
+        <Button
+          id="pdf"
+          disabled={!run || busy}
+          onClick={() => void downloadPdf()}
         >
-          <SheetHeader className="shrink-0 border-b pr-14">
-            <SheetTitle>
-              {activeSheet === 'api' ? 'API details' : 'Inputs'}
-            </SheetTitle>
-          </SheetHeader>
-          <div
-            id="calculation-sheet-scroll"
-            className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5"
-          >
-            {activeSheet === 'api' ? (
-              <section aria-label="Terminal command" className="space-y-3">
-                <p className="text-xs text-muted-foreground">
-                  Run this command in your terminal. The response contains only
-                  the calculation outputs.
-                </p>
-                <div className="overflow-hidden rounded-md border bg-muted/30">
-                  <div className="flex items-center justify-between border-b px-3 py-2">
-                    <span className="font-mono text-xs text-muted-foreground">
-                      bash
-                    </span>
-                    <Button
-                      id="copy-curl"
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={curl.kind !== 'ready'}
-                      onClick={() => void copyCurl()}
-                    >
-                      {curl.kind === 'ready' &&
-                      copyFeedback?.command === curl.command
-                        ? copyFeedback.kind === 'copied'
-                          ? 'Copied'
-                          : 'Retry copy'
-                        : 'Copy'}
-                    </Button>
-                  </div>
-                  <pre
-                    id="curl"
-                    className="whitespace-pre-wrap break-all px-3 py-4 font-mono text-xs leading-6"
-                  >
-                    {curl.kind === 'ready'
-                      ? curl.fragments.map((fragment, index) => (
-                          <span
-                            key={`${fragment.kind}-${index}`}
-                            data-syntax={fragment.kind}
-                            className={syntaxColor[fragment.kind]}
-                          >
-                            {fragment.text}
-                          </span>
-                        ))
-                      : curl.message}
-                  </pre>
-                </div>
-                {curl.kind === 'ready' &&
-                  copyFeedback?.command === curl.command &&
-                  copyFeedback.kind === 'failed' && (
-                    <p role="alert" className="text-xs text-destructive">
-                      Copy failed. Select the command to copy it manually.
-                    </p>
-                  )}
-              </section>
-            ) : (
-              <>
-                <section
-                  aria-labelledby="parameters-title"
-                  className="space-y-4"
-                >
-                  <h2
-                    id="parameters-title"
-                    className="font-heading text-sm font-medium"
-                  >
-                    Parameters
-                  </h2>
-                  <form id="inputs" onSubmit={onSubmit} className="space-y-4">
-                    <div id="fields" className="space-y-4">
-                      {definition?.inputs.map((input) => (
-                        <div key={input.name} className="space-y-2">
-                          <Label htmlFor={`input-${input.name}`}>
-                            {input.description}{' '}
-                            {input.unit && `(${input.unit})`}
-                          </Label>
-                          <Input
-                            id={`input-${input.name}`}
-                            name={input.name}
-                            type="number"
-                            step={input.numericType === 'int' ? '1' : 'any'}
-                            required
-                            value={values[input.name] ?? ''}
-                            onChange={(event) =>
-                              edit(input.name, event.target.value)
-                            }
-                          />
-                        </div>
-                      ))}
-                    </div>
-                    <Button
-                      id="calculate"
-                      type="submit"
-                      className="w-full"
-                      disabled={!definition || busy}
-                    >
-                      {busy ? 'Calculating…' : 'Calculate'}
-                    </Button>
-                  </form>
-                </section>
-                <a
-                  id="evidence"
-                  hidden={
-                    !run || run.checks.rendering.status === 'not_applicable'
+          {run?.checks.visualInspection.status === 'pending'
+            ? 'PDF · review pending'
+            : 'PDF'}
+        </Button>
+      }
+      status={status}
+      problem={problem}
+      checks={
+        <dl
+          id="checks"
+          aria-label="Verification status"
+          className="flex flex-wrap gap-x-5 gap-y-1 border-b px-4 py-2 text-xs sm:px-6"
+        >
+          {visibleChecks.map(([key, label]) => {
+            const value = run?.checks[key].status;
+            return (
+              <div key={key} className="flex items-baseline gap-1">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd
+                  className={
+                    value === 'passed'
+                      ? 'font-medium text-primary'
+                      : value === 'failed'
+                        ? 'font-medium text-destructive'
+                        : 'text-muted-foreground'
                   }
-                  className="text-xs text-muted-foreground underline [hidden]:hidden"
-                  href={run && selected ? run.evidence : undefined}
-                  download
                 >
-                  Download evidence
-                </a>
-              </>
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
-    </main>
+                  {checkText(value)}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      }
+      panel={
+        activeSheet === null
+          ? null
+          : activeSheet === 'api'
+            ? {
+                title: 'API details',
+                content: (
+                  <section aria-label="Terminal command" className="space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      Run this command in your terminal. The response contains
+                      only the calculation outputs.
+                    </p>
+                    <div className="overflow-hidden rounded-md border bg-muted/30">
+                      <div className="flex items-center justify-between border-b px-3 py-2">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          bash
+                        </span>
+                        <Button
+                          id="copy-curl"
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={curl.kind !== 'ready'}
+                          onClick={() => void copyCurl()}
+                        >
+                          {curl.kind === 'ready' &&
+                          copyFeedback?.command === curl.command
+                            ? copyFeedback.kind === 'copied'
+                              ? 'Copied'
+                              : 'Retry copy'
+                            : 'Copy'}
+                        </Button>
+                      </div>
+                      <pre
+                        id="curl"
+                        className="whitespace-pre-wrap break-all px-3 py-4 font-mono text-xs leading-6"
+                      >
+                        {curl.kind === 'ready'
+                          ? curl.fragments.map((fragment, index) => (
+                              <span
+                                key={`${fragment.kind}-${index}`}
+                                data-syntax={fragment.kind}
+                                className={syntaxColor[fragment.kind]}
+                              >
+                                {fragment.text}
+                              </span>
+                            ))
+                          : curl.message}
+                      </pre>
+                    </div>
+                    {curl.kind === 'ready' &&
+                      copyFeedback?.command === curl.command &&
+                      copyFeedback.kind === 'failed' && (
+                        <p role="alert" className="text-xs text-destructive">
+                          Copy failed. Select the command to copy it manually.
+                        </p>
+                      )}
+                  </section>
+                ),
+              }
+            : {
+                title: 'Inputs',
+                content: (
+                  <>
+                    <WorkspaceInputs
+                      fields={definition?.inputs ?? []}
+                      values={values}
+                      onEdit={edit}
+                      onCalculate={onSubmit}
+                      disabled={!definition}
+                      busy={busy}
+                    />
+                    <a
+                      id="evidence"
+                      hidden={
+                        !run || run.checks.rendering.status === 'not_applicable'
+                      }
+                      className="text-xs text-muted-foreground underline [hidden]:hidden"
+                      href={run && selected ? run.evidence : undefined}
+                      download
+                    >
+                      Download evidence
+                    </a>
+                  </>
+                ),
+              }
+      }
+    >
+      <ReportPreview htmlUrl={run?.html} />
+    </CalculationWorkspace>
   );
 }

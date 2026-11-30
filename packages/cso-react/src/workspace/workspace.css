@@ -1,0 +1,19 @@
+/* A4 preview, shared by the HTML iframe and the interactive report. */
+.cso-workspace-paper {
+  display: block;
+  box-sizing: border-box;
+  aspect-ratio: 210 / 297;
+  flex-shrink: 0;
+  align-self: flex-start;
+  width: 100%;
+  max-width: 794px;
+  height: auto;
+  border: 0;
+  background: white;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+}
+@media print {
+  .cso-workspace-toolbar, .cso-workspace-drawer { display: none; }
+  .cso-workspace-preview { display: block; min-height: 0; overflow: visible; background: white; padding: 0; }
+  .cso-workspace-paper { width: 100%; max-width: none; aspect-ratio: auto; box-shadow: none; }
+}

@@ -1,0 +1,11 @@
+@import "tailwindcss" source(none);
+@import "./workspace/theme.css";
+@import "./workspace/workspace.css";
+@source "./workspace";
+
+@layer base {
+  :where(.cso-workspace, [data-slot="sheet-content"]),
+  :where(.cso-workspace, [data-slot="sheet-content"]) * {
+    @apply border-border outline-ring/50;
+  }
+}

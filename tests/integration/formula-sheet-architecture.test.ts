@@ -7,6 +7,15 @@ const repoRoot = new URL('../..', import.meta.url).pathname;
 const sourceExtensionPattern = /\.tsx?$/;
 const coreExternalPattern = /^(?:zod(?:\/|$)|@noble\/hashes\/sha2\.js$)/;
 const reactExternalPattern = /^(?:react(?:\/.*)?|@cs-object\/core)$/;
+const workspaceControlImports = new Set([
+  '@base-ui/react/button',
+  '@base-ui/react/dialog',
+  '@base-ui/react/input',
+  '@hugeicons/core-free-icons',
+  '@hugeicons/react',
+  'class-variance-authority',
+  'cn',
+]);
 const privateLibrarySourcePattern =
   /^(?:packages\/cso-(?:core|react)\/src\/|@cs-object\/(?:core|react)\/src\/)/;
 
@@ -55,7 +64,7 @@ const moduleSpecifiers = (file: string): string[] => {
 
 const packageImportViolations = (
   packageName: string,
-  allowedExternal: RegExp,
+  allowedExternal: (specifier: string, file: string) => boolean,
 ): string[] => {
   const sourceRoot = join(repoRoot, 'packages', packageName, 'src');
   return collectSourceFiles(sourceRoot).flatMap((file) =>
@@ -64,7 +73,10 @@ const packageImportViolations = (
         ? !relative(sourceRoot, resolve(dirname(file), specifier)).startsWith(
             '..',
           )
-        : allowedExternal.test(specifier);
+        : allowedExternal(
+            specifier,
+            relative(sourceRoot, file).split('\\').join('/'),
+          );
       return allowed ? [] : [`${relative(repoRoot, file)}: ${specifier}`];
     }),
   );
@@ -72,15 +84,23 @@ const packageImportViolations = (
 
 describe('FormulaSheet package boundaries', () => {
   test('core imports only its own source, Zod and the pure SHA implementation', () => {
-    expect(packageImportViolations('cso-core', coreExternalPattern)).toEqual(
-      [],
-    );
+    expect(
+      packageImportViolations('cso-core', (specifier) =>
+        coreExternalPattern.test(specifier),
+      ),
+    ).toEqual([]);
   });
 
-  test('React imports only its own source, React, and public core exports', () => {
-    expect(packageImportViolations('cso-react', reactExternalPattern)).toEqual(
-      [],
-    );
+  test('only the editable workspace controls import UI dependencies in the React library', () => {
+    expect(
+      packageImportViolations(
+        'cso-react',
+        (specifier, file) =>
+          reactExternalPattern.test(specifier) ||
+          (file.startsWith('workspace/ui/') &&
+            workspaceControlImports.has(specifier)),
+      ),
+    ).toEqual([]);
   });
 
   test('demo and development consumers do not import private library source', () => {

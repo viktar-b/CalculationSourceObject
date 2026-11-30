@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @config "../tailwind.config.ts";
+@source not "./workspace";
 
 @layer base {
   [data-formula-sheet],
@@ -224,59 +225,26 @@ math {
   }
 }
 
-/* The calculator owns the controls and page surround. Report content uses
-   the same cso-document and formula-row styles as the prepared HTML report. */
-.cso-artifact {
-  max-width: 210mm;
-  margin: 0 auto;
-  padding: 1rem 0 2rem;
-}
-.cso-artifact-controls {
-  margin-bottom: .75rem;
-  border: 1px solid #d0d5dd;
-  border-radius: .375rem;
-  background: white;
-  font-size: .875rem;
-}
-.cso-artifact-controls summary {
-  padding: .65rem 1rem;
-  cursor: pointer;
-  font-weight: 600;
-}
-.cso-artifact-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: .75rem 1.25rem;
-  padding: .25rem 1rem 1rem;
-}
-.cso-artifact-fields input {
-  display: block;
-  width: 100%;
-  margin-top: .25rem;
-  padding: .45rem .6rem;
-  border: 1px solid #98a2b3;
-  border-radius: .25rem;
-  background: white;
-  color: #101828;
-}
-.cso-artifact [role="alert"] { padding: .5rem 1rem; color: #912018; }
-.cso-artifact-report {
-  overflow-x: auto;
-  background: white;
-  box-shadow: 0 1px 4px #1018281a, 0 6px 18px #1018280a;
+/* The artifact shares its page and toolbar with the generated report workspace. */
+.cso-workspace-paper.cso-artifact-report {
+  aspect-ratio: auto;
+  container-type: inline-size;
 }
 .cso-artifact-report .cso-document {
   width: 100%;
+  /* One A4 page minimum, with ordinary document flow for longer reports. */
+  min-height: 141.4286cqw;
   padding: 10mm;
 }
-.cso-artifact-results { margin: 1rem 0 0; font-size: .875rem; }
-.cso-artifact-results h2 { font-weight: 600; }
-.cso-artifact-results dl { margin-top: .25rem; }
-.cso-artifact-results dl > div { display: flex; align-items: baseline; gap: .75rem; }
-.cso-artifact-results dd { margin: 0; font-variant-numeric: tabular-nums; }
+.cso-artifact-report [data-derivation] { overflow-x: auto; }
+.cso-artifact-alias {
+  display: block;
+  color: #475467;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
 
 @media screen and (max-width: 210mm) {
-  .cso-artifact { padding: .75rem; }
   .cso-artifact-report .cso-document { padding: clamp(.875rem, 4vw, 10mm); }
 }
 /* Give each quantity a full-width description on phones. Preserve the value
@@ -294,7 +262,6 @@ math {
   .cso-artifact-report .cso-quantity-comment { color: #475467; }
 }
 @media print {
-  .cso-artifact { padding: 0; max-width: none; }
-  .cso-artifact-controls { display: none; }
-  .cso-artifact-report { overflow: visible; box-shadow: none; }
+  .cso-artifact-report .cso-document { min-height: 0; }
+  .cso-artifact-report [data-derivation] { overflow: visible; }
 }

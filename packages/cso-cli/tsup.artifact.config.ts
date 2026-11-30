@@ -20,6 +20,8 @@ const files = [
     'LICENSE',
   ),
   join(dirname(react), 'THIRD_PARTY_NOTICES.txt'),
+  resolvePackage('@fontsource-variable/geist-mono/LICENSE'),
+  resolvePackage('@fontsource-variable/raleway/LICENSE'),
 ];
 // The generated HTML and the standalone builder can each leave the npm package.
 const notices = [
@@ -38,6 +40,7 @@ export default defineConfig([
     noExternal: [/.*/],
     banner,
     minify: true,
+    loader: { '.woff2': 'dataurl' },
     define: { 'process.env.NODE_ENV': '"production"' },
     esbuildOptions(options) {
       options.legalComments = 'inline';

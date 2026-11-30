@@ -56,8 +56,12 @@ HTML Artifact and return the Python source. Preserve the HTML, embedded runtime
 and formulas when passing the file to the Artifact viewer. If the viewer cannot
 run the generated file, return it as a download and describe what happened.
 
-The artifact displays the standard CSO calculation sheet. Open **Edit inputs**
-to change a value. Check one default case and one edited case against known
-values, including the numerical substitution under the calculated row. Edits run in the browser.
+The generated file includes the CSO calculation sheet and its input panel.
+Open **Inputs**, change a value and choose **Calculate**. For the curtain
+example, a width of 4 m and a height of 3 m should give 12 m². Check the
+substituted values under the formula and the named result on its quantity row.
+If an input has no default, enter its value before choosing **Calculate**.
+The browser clears the previous report when you edit a value and displays the
+new report after a successful calculation.
 Verification against an actual Python execution is a separate CLI workflow.
 When asked to change the calculation itself, edit the Python source and rebuild.
