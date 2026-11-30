@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @config "../tailwind.config.ts";
+@source not "./workspace";
 
 @layer base {
   [data-formula-sheet],
@@ -222,4 +223,45 @@ math {
     width: var(--cso-print-content-width); min-width: 0; min-height: 0; padding: 0;
     margin: 0; border: none; display: block;
   }
+}
+
+/* The artifact shares its page and toolbar with the generated report workspace. */
+.cso-workspace-paper.cso-artifact-report {
+  aspect-ratio: auto;
+  container-type: inline-size;
+}
+.cso-artifact-report .cso-document {
+  width: 100%;
+  /* One A4 page minimum, with ordinary document flow for longer reports. */
+  min-height: 141.4286cqw;
+  padding: 10mm;
+}
+.cso-artifact-report [data-derivation] { overflow-x: auto; }
+.cso-artifact-alias {
+  display: block;
+  color: #475467;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+@media screen and (max-width: 210mm) {
+  .cso-artifact-report .cso-document { padding: clamp(.875rem, 4vw, 10mm); }
+}
+/* Give each quantity a full-width description on phones. Preserve the value
+   and unit together and let very long equations scroll within the paper. */
+@media screen and (max-width: 38rem) {
+  .cso-artifact-report .cso-quantity-cells {
+    display: grid;
+    grid-template-columns: minmax(3.5rem, max-content) minmax(5.5rem, max-content) minmax(max-content, 1fr);
+  }
+  .cso-artifact-report .cso-quantity-cells > * { width: auto; min-width: 0; }
+  .cso-artifact-report .cso-quantity-spacer,
+  .cso-artifact-report .cso-quantity-comment:empty { display: none; }
+  .cso-artifact-report .cso-quantity-description,
+  .cso-artifact-report .cso-quantity-comment { grid-column: 1 / -1; }
+  .cso-artifact-report .cso-quantity-comment { color: #475467; }
+}
+@media print {
+  .cso-artifact-report .cso-document { min-height: 0; }
+  .cso-artifact-report [data-derivation] { overflow: visible; }
 }

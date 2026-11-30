@@ -10,9 +10,96 @@ import {
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const template = fileURLToPath(new URL('../template', import.meta.url));
+const usage = `Usage: npx create-cs-object <project-name> [--artifact] [--skip-install]
+With npm create, pass options after --, for example npm create cs-object my-report -- --artifact.
+--artifact      Install a standalone HTML calculator project.
+--skip-install  Write the project files and skip setup or the first Artifact build.
+`;
+
+function copyTemplate(source: string, target: string) {
+  for (const entry of readdirSync(source)) {
+    cpSync(join(source, entry), join(target, entry), {
+      recursive: true,
+      force: false,
+      errorOnExist: true,
+    });
+  }
+}
+
+function createLocalProject(target: string) {
+  copyTemplate(template, target);
+  cpSync(
+    fileURLToPath(new URL('./workspace', import.meta.url)),
+    join(target, 'src/components'),
+    { recursive: true },
+  );
+  return {
+    scripts: {
+      setup: 'npm install && node scripts/setup.ts',
+      dev: 'node scripts/dev.ts',
+      build: 'tsc -b && vite build',
+      typecheck: 'tsc -b --pretty false',
+    },
+    dependencies: {
+      '@cs-object/cli': '1.0.0',
+      '@cs-object/core': '1.0.0',
+      '@base-ui/react': '^1.8.0',
+      '@fontsource-variable/geist-mono': '^5.3.0',
+      '@fontsource-variable/raleway': '^5.3.0',
+      '@hugeicons/core-free-icons': '^4.3.5',
+      '@hugeicons/react': '^1.1.10',
+      '@tailwindcss/vite': '^4',
+      'class-variance-authority': '^0.7.1',
+      cn: '^0.4.0',
+      react: '^19.2.8',
+      'react-dom': '^19.2.8',
+      tailwindcss: '^4',
+      'tw-animate-css': '^1.4.0',
+      vite: '^8',
+      zod: '^4.6.5',
+    },
+    devDependencies: {
+      '@types/node': '^24',
+      '@types/react': '^19',
+      '@types/react-dom': '^19',
+      '@vitejs/plugin-react': '^6',
+      typescript: '^5',
+    },
+  };
+}
+
+function createArtifactProject(target: string) {
+  copyTemplate(
+    fileURLToPath(new URL('../artifact-template', import.meta.url)),
+    target,
+  );
+  for (const entry of [
+    'calculations',
+    'reports.json',
+    'brief.md',
+    'gitignore',
+    '.gitattributes',
+  ]) {
+    cpSync(join(template, entry), join(target, entry), { recursive: true });
+  }
+  cpSync(
+    fileURLToPath(new URL('./artifact', import.meta.url)),
+    join(target, '.cso'),
+    {
+      recursive: true,
+    },
+  );
+  return {
+    scripts: {
+      build: 'node .cso/artifact-cli.mjs',
+    },
+  };
+}
+
 const args = process.argv.slice(2);
-const usage = 'Usage: npm create cs-object <project-name> [--skip-install]\n';
 let destination: string | undefined;
+let retry: string | undefined;
 try {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
     process.stdout.write(usage);
@@ -23,8 +110,10 @@ try {
       !/^[a-z0-9][a-z0-9._-]*$/.test(name) ||
       name.length > 214 ||
       ['node_modules', 'favicon.ico'].includes(name) ||
-      options.length > 1 ||
-      options.some((option) => option !== '--skip-install')
+      options.length !== new Set(options).size ||
+      options.some(
+        (option) => !['--artifact', '--skip-install'].includes(option),
+      )
     )
       throw new Error(usage.trim());
     if (Number(process.versions.node.split('.')[0]) < 24)
@@ -32,14 +121,10 @@ try {
     const target = resolve(name);
     mkdirSync(target); // Exclusive creation preserves existing destinations.
     destination = target;
-    const template = fileURLToPath(new URL('../template', import.meta.url));
-    for (const entry of readdirSync(template)) {
-      cpSync(join(template, entry), join(target, entry), {
-        recursive: true,
-        force: false,
-        errorOnExist: true,
-      });
-    }
+    const artifact = options.includes('--artifact');
+    const config = artifact
+      ? createArtifactProject(target)
+      : createLocalProject(target);
     renameSync(join(target, 'gitignore'), join(target, '.gitignore'));
     writeFileSync(
       join(target, 'package.json'),
@@ -50,47 +135,18 @@ try {
           private: true,
           type: 'module',
           engines: { node: '>=24' },
-          scripts: {
-            setup: 'npm install && node scripts/setup.ts',
-            dev: 'node scripts/dev.ts',
-            build: 'tsc -b && vite build',
-            typecheck: 'tsc -b --pretty false',
-          },
-          dependencies: {
-            '@cs-object/cli': '1.0.0',
-            '@cs-object/core': '1.0.0',
-            '@base-ui/react': '^1.8.0',
-            '@fontsource-variable/geist-mono': '^5.3.0',
-            '@fontsource-variable/raleway': '^5.3.0',
-            '@hugeicons/core-free-icons': '^4.3.5',
-            '@hugeicons/react': '^1.1.10',
-            '@tailwindcss/vite': '^4',
-            'class-variance-authority': '^0.7.1',
-            cn: '^0.4.0',
-            react: '^19.2.8',
-            'react-dom': '^19.2.8',
-            tailwindcss: '^4',
-            'tw-animate-css': '^1.4.0',
-            vite: '^8',
-            zod: '^4.6.5',
-          },
-          devDependencies: {
-            '@types/node': '^24',
-            '@types/react': '^19',
-            '@types/react-dom': '^19',
-            '@vitejs/plugin-react': '^6',
-            typescript: '^5',
-          },
+          ...config,
         },
         null,
         2,
       )}\n`,
     );
     if (!options.includes('--skip-install')) {
+      retry = artifact ? 'build' : 'setup';
       const npmPath = process.env.npm_execpath;
       const result = spawnSync(
         npmPath ? process.execPath : 'npm',
-        [...(npmPath ? [npmPath] : []), 'run', 'setup'],
+        [...(npmPath ? [npmPath] : []), 'run', retry],
         {
           cwd: target,
           stdio: 'inherit',
@@ -98,11 +154,12 @@ try {
         },
       );
       if (result.error || result.status !== 0)
-        throw new Error(result.error?.message ?? 'Project setup failed.');
+        throw new Error(result.error?.message ?? `Project ${retry} failed.`);
     }
-    process.stdout.write(
-      `Created ${name}.\n\ncd ${name}\n${options.includes('--skip-install') ? 'npm run setup\n' : ''}npm run dev\n`,
-    );
+    const next = artifact
+      ? 'Edit the calculations and run npm run build to generate artifact.html.'
+      : `${options.includes('--skip-install') ? 'npm run setup\n' : ''}npm run dev`;
+    process.stdout.write(`Created ${name}.\n\ncd ${name}\n${next}\n`);
   }
 } catch (error) {
   process.stderr.write(
@@ -110,7 +167,7 @@ try {
   );
   if (destination)
     process.stderr.write(
-      `Your project remains at ${destination}.\nRun npm run setup in that directory to retry.\n`,
+      `Your project remains at ${destination}.\n${retry ? `Run npm run ${retry} in that directory to retry.\n` : ''}`,
     );
   process.exitCode = 1;
 }

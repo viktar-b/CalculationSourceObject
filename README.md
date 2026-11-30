@@ -19,6 +19,24 @@ Give your coding agent this prompt:
 **[Explore the worked example](https://www.cs-object.com/examples)** ·
 [See the agent workflow](https://www.cs-object.com/docs)
 
+### Make your own calculator in Claude Desktop
+
+The Artifact option is pending release. To try it now, use the preview installer
+and prompt in [draft PR #143](https://github.com/viktar-b/CalculationSourceObject/pull/143).
+After release, give Claude this prompt in a chat with code execution.
+
+> Run `npx create-cs-object@latest my-calculation --artifact`, then show me something extraordinary about an ordinary object. Use at most ten formulas and let me experiment with the inputs. Choose the object and explore two questions about it. Build and open one interactive Artifact so I can switch between the two formula sheets.
+
+The same installer creates both projects. The default project runs calculations
+on a local server. With `--artifact`, Claude edits the Python sources, lists
+the two calculations in `reports.json`, and runs `npm run build` to produce
+`artifact.html`. The file contains both formula sheets and recalculates offline.
+Open **Inputs**, change a value and select **Calculate**. Use the title dropdown
+to switch sheets. Each keeps its inputs while the Artifact is open.
+
+Building requires Node.js 24+ and Python 3.11+. The browser only needs the HTML
+file.
+
 ## How it works
 
 [![Python source beside its generated mathematical document, showing one rectangle calculation reused for two panels.](assets/readme-demo.png)](assets/readme-demo.png)

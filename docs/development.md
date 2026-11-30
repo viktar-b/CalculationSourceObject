@@ -98,6 +98,13 @@ isolation and installed-package suites install the same test-only requirements.
 consumers. These installation checks need build prerequisites and dependency
 access. PDF checks also need Chromium and Poppler.
 
+## Test the Artifact installer before release
+
+Pack the built initializer with `npm pack --workspace create-cs-object --pack-destination artifacts`.
+From an empty directory, run `npx --yes --package=/absolute/path/to/create-cs-object-1.1.0.tgz create-cs-object my-calculation --artifact`.
+Open the generated project's `artifact.html`. CI provides the same npm archive
+for testing in Claude Desktop before the initializer reaches npm.
+
 ## Continuous integration
 
 [CI](../.github/workflows/ci.yml) runs on every pull request and pushes to `main`

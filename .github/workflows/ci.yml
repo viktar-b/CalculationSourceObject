@@ -54,6 +54,17 @@ jobs:
       - run: npm run typecheck
       - name: Build remaining package entrypoints
         run: npm run build --workspace @cs-object/cli && npm run build --workspace create-cs-object
+      - name: Exercise the packed Artifact installer
+        run: |
+          npm pack --workspace create-cs-object --ignore-scripts --pack-destination artifacts
+          node tests/integration/installed/artifact-installer.mjs artifacts/create-cs-object-*.tgz
+      - name: Offer the npm installer for manual Artifact testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: create-cs-object-preview
+          path: artifacts/create-cs-object-*.tgz
+          if-no-files-found: error
+          retention-days: 30
       - run: npm --ignore-scripts test
       - name: Build the demo with the checked packages
         run: npx tsx scripts/demo.ts build

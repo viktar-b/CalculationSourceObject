@@ -1,14 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import {
   type CalculationSourceObject,
   CalculationSourceObjectSchema,
@@ -22,7 +14,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { type DevelopmentOptions, UsageError } from './arguments.ts';
 import { stringifyJson } from './json.ts';
 import { runPythonProcess } from './python-process.ts';
+import { writeAtomically } from './atomic-file.ts';
 
+export { writeAtomically } from './atomic-file.ts';
 export { parseCliArgs } from './arguments.ts';
 export { isolatedEnvironment } from './python-process.ts';
 export type AnnotatedPythonPdfOptions = DevelopmentOptions;
@@ -44,22 +38,6 @@ const escapeHtml = (value: string): string =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-export function writeAtomically(
-  outPath: string,
-  bytes: string | Uint8Array,
-): void {
-  mkdirSync(dirname(outPath), { recursive: true });
-  const temporary = join(
-    dirname(outPath),
-    `.${basename(outPath)}.${randomUUID()}.tmp`,
-  );
-  try {
-    writeFileSync(temporary, bytes, { flag: 'wx' });
-    renameSync(temporary, outPath);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-}
 export const runPythonExporter = ({
   functionName,
   inputs,

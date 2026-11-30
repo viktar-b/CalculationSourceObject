@@ -10,6 +10,20 @@ npm run dev
 
 See the [changelog](../../CHANGELOG.md) for release status and scope.
 
+### Create an Artifact
+
+```sh
+npx create-cs-object@latest my-calculation --artifact
+```
+
+The Artifact starter includes its builder and generates `artifact.html`.
+Edit the calculations and `reports.json`, then run `npm run build` inside the
+project to update the file. Open the HTML in a browser or present it in Claude
+as an interactive Artifact. See the [generated guide](artifact-template/README.md).
+The option is included in the upcoming 1.1.0 release.
+
+### Create a local server project on Windows
+
 In PowerShell 5.1 or 7, select Python 3.11+ and run the setup steps explicitly:
 
 ```powershell

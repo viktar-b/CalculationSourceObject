@@ -45,6 +45,20 @@ starts Vite and one CLI process for each entry in
 The [legacy exporter](../packages/cso-python/src/cso_python/exporter.py)
 still serves older single-file sources. Development output is not verification.
 
+The interactive HTML exporter takes a separate, source-derived path. Python
+[compiles an arithmetic plan](../packages/cso-python/src/cso_python/artifact_plan.py),
+Core [validates it](../packages/cso-core/src/contracts/artifact.ts) and
+[evaluates new inputs](../packages/cso-core/src/verification/artifact.ts),
+and React [renders the resulting formula sheet](../packages/cso-react/src/ArtifactCalculator.tsx).
+The artifact and the initializer share the [calculation workspace](../packages/cso-react/src/workspace/CalculationWorkspace.tsx),
+including its report dropdown and Inputs panel.
+The default initializer template copies these components and their theme for editing.
+The Artifact starter includes a self-contained builder and the Python source planner.
+The CLI [packages the runtime](../packages/cso-cli/src/artifact.ts) with a single plan
+or the plans listed in `reports.json`. Switching reports selects a plan already in
+the HTML file. Calculate applies the selected report's inputs in the browser. A verified
+execution still comes from the Python capture and independent Core checks above.
+
 ## Ownership
 
 Installable libraries and tools live in `packages/`. `apps/demo` is the

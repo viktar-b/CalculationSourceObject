@@ -1,7 +1,10 @@
 # Changelog
 
-## create-cs-object 1.0.1 (unreleased)
+## create-cs-object 1.1.0 (unreleased)
 
+- Create a browser-only calculation project with `--artifact`. Build one
+  standalone HTML file with editable inputs, formulas and results. Register
+  multiple calculations in `reports.json` to switch sheets in the same file.
 - Keep the shadcn Tailwind utilities in the generated template with MIT
   attribution, removing the full shadcn CLI dependency and its audit findings.
 - Audit generated projects during installed-package acceptance, failing on

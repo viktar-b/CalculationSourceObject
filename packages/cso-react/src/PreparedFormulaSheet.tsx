@@ -16,6 +16,12 @@ import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { EngineeringMetadata } from './EngineeringMetadata.tsx';
 import { FormulaSheetItemIndex } from './formula-sheet/FormulaSheetItemIndex.tsx';
 import {
+  ReportSheet,
+  ReportSection,
+  ReportText,
+  ReportQuantity,
+} from './formula-sheet/ReportSheet.tsx';
+import {
   bindingOrigin,
   FormulaSheetSymbolRow,
   type FormulaSheetSymbolRowProps,
@@ -517,17 +523,12 @@ export const PreparedFormulaSheet = ({
     return renderItems(content);
   };
   const renderSection = (section: PreparedDocumentSection): ReactElement => (
-    <section
+    <ReportSection
       key={section.id}
-      data-section-id={section.id}
-      className="cso-section"
+      id={section.id}
+      title={section.title}
+      placement={section.sourcePlacementId}
     >
-      <h2
-        data-source-placement={section.sourcePlacementId}
-        className="cso-section-heading"
-      >
-        {section.title}
-      </h2>
       <EngineeringMetadata entries={section.context} />
       {section.engineeringChecks?.map((check) => (
         <p
@@ -704,14 +705,13 @@ export const PreparedFormulaSheet = ({
           }
           case 'text': {
             return (
-              <div
+              <ReportText
                 key={item.sourcePlacementId}
-                data-source-placement={item.sourcePlacementId}
-                className="cso-text"
+                placement={item.sourcePlacementId}
               >
                 {item.text.content}
                 <EngineeringMetadata entries={item.context} />
-              </div>
+              </ReportText>
             );
           }
           case 'figure': {
@@ -1327,11 +1327,12 @@ export const PreparedFormulaSheet = ({
             const symbol = requiredItem(symbols, symbolId);
             const index = symbolIndex++;
             return (
-              <div
+              <ReportQuantity
                 key={item.sourcePlacementId}
-                data-source-placement={item.sourcePlacementId}
-                data-symbol-id={symbolId}
-                className="cso-symbol-placement"
+                placement={item.sourcePlacementId}
+                sheet={sheet}
+                item={symbol}
+                sheetItemIndex={index}
               >
                 <EngineeringMetadata entries={item.context} />
                 {'applicability' in item && item.applicability ? (
@@ -1357,12 +1358,7 @@ export const PreparedFormulaSheet = ({
                     }
                   />
                 ))}
-                <FormulaSheetSymbolRow
-                  sheet={sheet}
-                  item={symbol}
-                  sheetItemIndex={index}
-                />
-              </div>
+              </ReportQuantity>
             );
           }
           default: {
@@ -1371,20 +1367,18 @@ export const PreparedFormulaSheet = ({
           }
         }
       })}
-    </section>
+    </ReportSection>
   );
   return (
-    <article
-      data-formula-sheet="true"
-      data-prepared-document="true"
-      className="cso-document"
-    >
-      <header className="cso-document-header">
-        <h1>{document.title}</h1>
-        {showSourceDetails && document.source.kind === 'legacy' ? (
+    <ReportSheet
+      title={document.title}
+      prepared
+      headerNote={
+        showSourceDetails && document.source.kind === 'legacy' ? (
           <p>Preview only. Numerical agreement has not been verified.</p>
-        ) : null}
-      </header>
+        ) : null
+      }
+    >
       <EngineeringMetadata entries={document.context} />
       {document.rootSectionIds.map((id) => {
         const section = sections.get(id);
@@ -1428,6 +1422,6 @@ export const PreparedFormulaSheet = ({
           </p>
         ) : null}
       </footer>
-    </article>
+    </ReportSheet>
   );
 };

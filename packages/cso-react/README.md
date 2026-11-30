@@ -1,7 +1,16 @@
 # @cs-object/react
 
 React renders supplied calculation data as mathematical sheets or complete
-engineering documents. It does not execute Python or evaluate formulas.
+engineering documents. The root entry point supports React Server Components.
+For an editable browser calculation, import `ArtifactCalculator` from
+`@cs-object/react/artifact` and pass a validated `ArtifactPlan` as its `plan` prop.
+For several reports, pass a validated `ArtifactCollection` as the `collection`
+prop. The toolbar lists the reports in collection order. Each report keeps its
+inputs while the reader switches between them.
+Import both `@cs-object/react/style.css` and `@cs-object/react/workspace.css`
+for the report page and its controls. The calculator displays valid defaults
+on load. Open **Inputs**, edit the values and choose **Calculate** to update
+the report in the browser. The standalone CLI export embeds both stylesheets.
 
 Import the stylesheet once. For a validated mathematical sheet:
 
