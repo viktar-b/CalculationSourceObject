@@ -30,7 +30,7 @@
     },
     "./package.json": "./package.json",
     "./style.css": "./dist/style.css",
-    "./workspace/source": "./src/workspace/CalculationWorkspace.tsx",
+    "./workspace/source": "./dist/workspace/CalculationWorkspace.tsx",
     "./workspace.css": "./dist/workspace.css"
   },
   "files": [
@@ -38,8 +38,7 @@
     "README.md",
     "LICENSE",
     "NOTICE",
-    "THIRD_PARTY_NOTICES.txt",
-    "src/workspace"
+    "THIRD_PARTY_NOTICES.txt"
   ],
   "sideEffects": [
     "./dist/style.css",

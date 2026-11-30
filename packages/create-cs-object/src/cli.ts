@@ -43,7 +43,7 @@ try {
     cpSync(
       fileURLToPath(new URL('./workspace', import.meta.url)),
       join(target, 'src/components'),
-      { recursive: true, force: false, errorOnExist: true },
+      { recursive: true },
     );
     renameSync(join(target, 'gitignore'), join(target, '.gitignore'));
     writeFileSync(
