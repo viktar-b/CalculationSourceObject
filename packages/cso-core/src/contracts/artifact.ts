@@ -8,6 +8,7 @@ import { NumericKindSchema, numericValueIssue } from './numbers.ts';
 const quantity = {
   name: PythonIdentifierSchema,
   description: NonemptyStringSchema,
+  comment: z.string().optional(),
   glyph: NonemptyStringSchema.refine(
     (glyph) => parseNotation(glyph).ok,
     'Invalid glyph notation',
@@ -60,6 +61,7 @@ const node = z.discriminatedUnion('mode', [
       mode: z.literal('LITERAL'),
       value: z.number(),
       numericKind: NumericKindSchema,
+      draft: z.string().optional(),
     })
     .superRefine((literal, ctx) => {
       const issue = numericValueIssue(literal);
@@ -69,6 +71,17 @@ const node = z.discriminatedUnion('mode', [
           path: ['value'],
           message: issue.message,
         });
+      if (
+        literal.draft !== undefined &&
+        (!/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(literal.draft) ||
+          !Object.is(Number(literal.draft), literal.value))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['draft'],
+          message: 'Literal display text must represent the stored value',
+        });
+      }
     }),
   z.strictObject({
     key: nodeKey,

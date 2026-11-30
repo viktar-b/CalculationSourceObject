@@ -35,13 +35,13 @@ tools for this branch. Choose a chat with code execution available, then paste:
 > all the rain is collected and show how you worked out the answer.
 
 Use your own idea or try the roof. At **20 m²** and **5 mm**, look for **100 L**.
-Change the rainfall to **10 mm** and look for **200 L**. Then ask Claude to
+Open **Edit inputs**, change the rainfall to **10 mm**, and check the substitution
+and **200 L** result in the calculation sheet. Then ask Claude to
 add a collection efficiency input to the Python source and rebuild. With **80%**
 efficiency, **20 m²** and **5 mm**, the new result should be **80 L**.
 
 Building uses Python 3.11+ and Node.js 24+ in the authoring environment. The
-generated HTML runs on its own in a browser. The handoff into Claude Desktop's
-Artifact viewer is the manual test for this draft. See the
+generated HTML runs on its own in a browser. See the
 [artifact authoring guide](docs/artifact-authoring.md) for supported formulas
 and the commands Claude runs.
 

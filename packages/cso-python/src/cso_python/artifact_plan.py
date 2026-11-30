@@ -70,7 +70,7 @@ def display_metadata(
             node,
             "Declare the input's glyph, description and unit in its signature.",
         )
-    extra = spec.keys() - {"glyph", "description", "unit"}
+    extra = spec.keys() - {"glyph", "description", "unit", "comment"}
     if extra:
         unsupported(
             module,
@@ -126,6 +126,7 @@ def formula_nodes(
                     "mode": mode,
                     "value": literal["value"],
                     "numericKind": literal["numericKind"],
+                    **({"draft": node["draft"]} if "draft" in node else {}),
                 }
             )
         elif mode == "SYMBOL":
@@ -168,8 +169,10 @@ def build_artifact_plan(source: Path, function: str) -> Json:
     available = parameters.copy()
     inputs = []
     for name, parameter in definition.parameters.items():
-        display_metadata(module, parameter.node, parameter.declared, glyphs)
+        metadata = display_metadata(module, parameter.node, parameter.declared, glyphs)
         item = describe_input(name, parameter, module.id)
+        if "comment" in metadata:
+            item["comment"] = metadata["comment"]
         if "default" in item:
             item["defaultNumericKind"] = numeric_kind(item["default"])
         inputs.append(item)

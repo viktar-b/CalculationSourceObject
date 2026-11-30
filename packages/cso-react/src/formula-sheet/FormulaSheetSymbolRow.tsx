@@ -85,9 +85,9 @@ export const FormulaSheetSymbolRow = ({
   return (
     <div className="cso-symbol-row flex min-w-0 flex-col">
       <div className="min-w-0">
-        <div className="flex min-w-0 border-t border-gray-300">
-          <FormulaSheetSpacerCell />
-          <FormulaSheetDescriptionCell>
+        <div className="cso-quantity-cells flex min-w-0 border-t border-gray-300">
+          <FormulaSheetSpacerCell className="cso-quantity-spacer" />
+          <FormulaSheetDescriptionCell className="cso-quantity-description">
             <span>
               <FormulaSheetItemIndex index={sheetItemIndex} />{' '}
               {symbolDescription}
@@ -121,9 +121,9 @@ export const FormulaSheetSymbolRow = ({
           <FormulaSheetUnitCell>
             <UnitMathBlock unit={symbolUnit} optional={true} />
           </FormulaSheetUnitCell>
-          <FormulaSheetCommentCell>
+          <FormulaSheetCommentCell className="cso-quantity-comment">
             {origin ? <div>{origin}</div> : null}
-            {symbolComment || ' '}
+            {symbolComment}
           </FormulaSheetCommentCell>
         </div>
 

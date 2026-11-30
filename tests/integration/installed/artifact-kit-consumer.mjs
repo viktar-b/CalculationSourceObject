@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const kit = resolve(process.argv[2]);
@@ -12,9 +12,74 @@ const python = process.env.PYTHON || 'python3';
 const work = await mkdtemp(join(tmpdir(), 'new CSO calculator '));
 const source = join(work, 'curtain.cso.py');
 const html = join(work, 'curtain.html');
+const referenceHtml = join(work, 'verified.html');
+const cli = fileURLToPath(
+  new URL('../../../packages/cso-cli/dist/cli.js', import.meta.url),
+);
 const run = (...args) =>
   execFileSync(python, ['-I', kit, ...args], { cwd: work, encoding: 'utf8' });
-const build = () => run('build', source, '--function', 'calculate', '--out', html);
+const build = () =>
+  run('build', source, '--function', 'calculate', '--out', html);
+
+// Compare visible rows and mathematical structure. A power or subscript can
+// have the same textContent as two adjacent numbers or letters.
+async function reportContent(page) {
+  return page.locator('article[data-formula-sheet]').evaluate((report) => {
+    function mathTree(node) {
+      return [
+        node.localName,
+        node.childElementCount
+          ? Array.from(node.children, mathTree)
+          : node.textContent,
+      ];
+    }
+    return {
+      title: report.querySelector('header h1').textContent,
+      section: report.querySelector('.cso-section-heading').textContent,
+      items: Array.from(
+        report.querySelectorAll(
+          '.cso-section .cso-text, .cso-section .cso-symbol-row',
+        ),
+        (item) => ({
+          kind: item.matches('.cso-text') ? 'text' : 'quantity',
+          text: item.textContent.trim(),
+          math: Array.from(item.querySelectorAll('math'), mathTree),
+          derivation: !!item.querySelector('[data-derivation]'),
+        }),
+      ),
+    };
+  });
+}
+
+async function compareWithVerifiedReport(artifact, reference, inputs = []) {
+  execFileSync(
+    process.execPath,
+    [
+      cli,
+      'html',
+      source,
+      '--function',
+      'calculate',
+      '--out',
+      referenceHtml,
+      '--no-evidence',
+      ...inputs.flatMap((input) => ['--input', input]),
+    ],
+    {
+      cwd: work,
+      env: { ...process.env, PYTHON: python },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  );
+  await reference.goto(pathToFileURL(referenceHtml).href);
+  const expected = await reportContent(reference);
+  assert.deepEqual(
+    await reportContent(artifact),
+    expected,
+    'Calculator must show the same rows, text, notation and substitutions as cso html',
+  );
+  return expected.items;
+}
 
 let browser;
 try {
@@ -33,39 +98,118 @@ try {
     return route.abort();
   });
   const page = await context.newPage();
+  const reference = await context.newPage();
   page.on('pageerror', (error) => errors.push(String(error)));
   await page.goto(pathToFileURL(html).href);
   const width = page.getByRole('spinbutton', { name: /Panel width/ });
   const output = page.locator('output[data-output="area"]');
   assert.equal(await output.textContent(), '6');
+  assert.ok(await page.locator('article[data-formula-sheet]').isVisible());
+  assert.equal(await width.isVisible(), false);
+  const originalItems = await compareWithVerifiedReport(page, reference);
+  // Desktop report columns align with the generated project's 190 mm content area.
+  const columnWidths = (view) =>
+    view
+      .locator('.cso-quantity-cells')
+      .first()
+      .locator(':scope > *')
+      .evaluateAll((cells) =>
+        cells.map((cell) => cell.getBoundingClientRect().width),
+      );
+  const expectedWidths = await columnWidths(reference);
+  const actualWidths = await columnWidths(page);
+  assert.equal(actualWidths.length, expectedWidths.length);
+  assert.ok(
+    actualWidths.every((width, i) => Math.abs(width - expectedWidths[i]) < 1),
+  );
+  await page.getByText('Edit inputs', { exact: true }).click();
   await width.fill('4');
   assert.equal(await output.textContent(), '12');
-  const working = page.locator('[data-formula="fabric_area"] math');
-  assert.ok((await working.allTextContents()).some((math) => math.includes('4') && math.includes('3')));
+  await compareWithVerifiedReport(page, reference, ['panel_width=4']);
   await width.fill('');
   assert.ok(await page.getByRole('alert').isVisible());
   assert.equal(await output.count(), 0);
+  assert.equal(
+    await page.locator('.cso-symbol-row').count(),
+    0,
+    'Clearing an input must remove the previous calculated rows',
+  );
   await width.fill('2');
   assert.equal(await output.textContent(), '6');
+  assert.deepEqual((await reportContent(page)).items, originalItems);
 
-  // This changes the calculation itself. The second export now has a third input.
+  // Rebuild a revised source with an integer input, a constant and a dependent
+  // calculation. The extra paragraph must remain between the authored rows.
   const revised = example[1]
-    .replace('\n):', '\n    panels: Annotated[int, symbol(glyph="n_{pan}", description="Number of panels", unit="1")] = 2,\n):')
-    .replace('= panel_width * panel_height', '= panel_width * panel_height * panels');
+    .replace(
+      '\n):',
+      '\n    panels: Annotated[int, symbol(glyph="n_{pan}", description="Number of panels", unit="1", comment="Count each finished panel.")] = 2,\n):',
+    )
+    .replace(
+      '    return {"area": fabric_area}',
+      [
+        '    allowance: Annotated[float, symbol(glyph="k_{fab}", description="Allowance fraction", unit="1", comment="Allow for cutting waste.")] = 0.25',
+        '    text(id="allowance-note", content="Include the fabric allowance for each panel.")',
+        '    total_fabric: Annotated[float, symbol(glyph="A_{tot}", description="Total fabric", unit="m^2")] = fabric_area * panels * (1.0 + allowance)',
+        '    return {"area": fabric_area, "total": total_fabric}',
+      ].join('\n'),
+    );
   await writeFile(source, revised);
   build();
   await page.reload();
-  assert.equal(await output.textContent(), '12');
+  const total = page.locator('output[data-output="total"]');
+  assert.equal(await total.textContent(), '15');
+  const revisedItems = await compareWithVerifiedReport(page, reference);
+  assert.ok(
+    revisedItems.some((item) =>
+      item.text.includes('Count each finished panel.'),
+    ),
+  );
+  assert.ok(
+    revisedItems.some((item) => item.text.includes('Allow for cutting waste.')),
+  );
+  const literals = await page
+    .locator('[data-formula="total_fabric"] [data-derivation] mtext')
+    .allTextContents();
+  assert.ok(
+    literals.includes('1.0'),
+    'Show the same literal spelling as the source plan',
+  );
+  assert.deepEqual(
+    revisedItems.map(
+      (item) => item.kind + (item.derivation ? ' with working' : ''),
+    ),
+    [
+      'quantity',
+      'quantity',
+      'quantity',
+      'text',
+      'quantity with working',
+      'quantity',
+      'text',
+      'quantity with working',
+    ],
+  );
+  await page.getByText('Edit inputs', { exact: true }).click();
   await page.getByRole('spinbutton', { name: /Number of panels/ }).fill('3');
-  assert.equal(await output.textContent(), '18');
+  assert.equal(await total.textContent(), '22.5');
+  await compareWithVerifiedReport(page, reference, ['panels=3']);
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
 
   const previous = await readFile(html);
-  await writeFile(source, revised.replace('    text(', '    assert panels > 0, "Positive panel count required"\n    text('));
+  await writeFile(
+    source,
+    revised.replace(
+      '    text(',
+      '    assert panels > 0, "Positive panel count required"\n    text(',
+    ),
+  );
   assert.throws(build, /UNSUPPORTED_ARTIFACT_FEATURE/);
   assert.deepEqual(await readFile(html), previous);
-  console.log('Installed kit: build, edit, clear, revise and rebuild passed in offline Chromium.');
+  console.log(
+    'Installed kit matched the verified HTML report before and after input and source edits in offline Chromium.',
+  );
 } finally {
   await browser?.close();
   await rm(work, { recursive: true, force: true });

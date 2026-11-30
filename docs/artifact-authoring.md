@@ -56,7 +56,8 @@ HTML Artifact and return the Python source. Preserve the HTML, embedded runtime
 and formulas when passing the file to the Artifact viewer. If the viewer cannot
 run the generated file, return it as a download and describe what happened.
 
-Check one default case and one edited case against known values. Check that the
-displayed substitution changes with the result. Edits run in the browser.
+The artifact displays the standard CSO calculation sheet. Open **Edit inputs**
+to change a value. Check one default case and one edited case against known
+values, including the numerical substitution under the calculated row. Edits run in the browser.
 Verification against an actual Python execution is a separate CLI workflow.
 When asked to change the calculation itself, edit the Python source and rebuild.

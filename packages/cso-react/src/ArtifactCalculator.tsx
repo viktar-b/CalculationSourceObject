@@ -10,7 +10,12 @@ import {
 } from '@cs-object/core';
 import { useState } from 'react';
 import { AsciiMathView } from './ascii-math/AsciiMathView.tsx';
-import { FormulaSheetValueTree } from './formula-sheet/FormulaSheetValueTree.tsx';
+import {
+  ReportQuantity,
+  ReportSection,
+  ReportSheet,
+  ReportText,
+} from './formula-sheet/ReportSheet.tsx';
 
 function numberText(value: number): string {
   return Object.is(value, -0) ? '-0' : String(value);
@@ -22,6 +27,7 @@ function sheetNode(node: ArtifactFormula['nodes'][number]): SheetValueNode {
       return {
         kind: 'literal',
         key: node.key,
+        draft: node.draft,
         value: {
           kind: 'number',
           value: node.value,
@@ -55,6 +61,7 @@ function artifactSheet(
       id: item.name,
       glyph: item.glyph,
       description: item.description,
+      comment: item.comment,
       unit: item.unit,
       valueTree:
         'kind' in item
@@ -105,74 +112,82 @@ export function ArtifactCalculator({ plan }: { readonly plan: ArtifactPlan }) {
   const sheet = evaluated.ok
     ? artifactSheet(plan, evaluated.values)
     : undefined;
-  const symbols = new Map(sheet?.symbols.map((symbol) => [symbol.id, symbol]));
+  // Keep the browser's native open/close state when the edited calculation becomes valid.
+  const [initiallyOpen] = useState(!evaluated.ok);
+  const rows = new Map(
+    sheet?.symbols.map((symbol, index) => [symbol.id, { symbol, index }]),
+  );
+  function quantityRow(name: string, formula?: string) {
+    const row = rows.get(name);
+    if (!sheet || !row) return null;
+    return (
+      <ReportQuantity
+        key={name}
+        sheet={sheet}
+        item={row.symbol}
+        sheetItemIndex={row.index}
+        formula={formula}
+      />
+    );
+  }
   return (
     <main className="cso-artifact">
-      <h1>{plan.title}</h1>
-      <fieldset>
-        <legend>Inputs</legend>
-        {plan.inputs.map((input) => (
-          <label key={input.name}>
-            {input.description} {quantityNotation(input.glyph, input.unit)}
-            <input
-              type="number"
-              name={input.name}
-              step={input.numericType === 'int' ? '1' : 'any'}
-              value={
-                edits.get(input.name) ??
-                (input.default === undefined ? '' : numberText(input.default))
-              }
-              onChange={(event) => {
-                const text = event.currentTarget.value;
-                setEdits((previous) => new Map(previous).set(input.name, text));
-              }}
-            />
-          </label>
-        ))}
-      </fieldset>
-      {!evaluated.ok && <p role="alert">{evaluated.message}</p>}
-      <section>
-        <h2>{plan.sectionTitle}</h2>
-        {plan.items.map((item, index) => {
-          if (item.kind === 'text')
-            return (
-              <p key={`text-${index}`} style={{ whiteSpace: 'pre-wrap' }}>
-                {item.content}
-              </p>
-            );
-          const symbol = symbols.get(item.name);
-          if (!sheet || !symbol || symbol.valueTree.result.kind !== 'number')
-            return null;
-          return (
-            <div key={item.name} data-formula={item.name}>
-              <h3>{item.description}</h3>
-              <FormulaSheetValueTree sheet={sheet} symbol={symbol} />
-              <p>
-                {quantityNotation(symbol.glyph, '')} ={' '}
-                {numberText(symbol.valueTree.result.value)}{' '}
-                {item.unit && (
-                  <math display="inline">
-                    <AsciiMathView
-                      expression={item.unit}
-                      identifierMathVariant="normal"
-                    />
-                  </math>
-                )}
-              </p>
-            </div>
-          );
-        })}
-      </section>
+      <details className="cso-artifact-controls" open={initiallyOpen}>
+        <summary>Edit inputs</summary>
+        <div className="cso-artifact-fields">
+          {plan.inputs.map((input) => (
+            <label key={input.name}>
+              {input.description} {quantityNotation(input.glyph, input.unit)}
+              <input
+                type="number"
+                name={input.name}
+                step={input.numericType === 'int' ? '1' : 'any'}
+                value={
+                  edits.get(input.name) ??
+                  (input.default === undefined ? '' : numberText(input.default))
+                }
+                onChange={(event) => {
+                  const text = event.currentTarget.value;
+                  setEdits((previous) =>
+                    new Map(previous).set(input.name, text),
+                  );
+                }}
+              />
+            </label>
+          ))}
+        </div>
+        {!evaluated.ok && <p role="alert">{evaluated.message}</p>}
+      </details>
+      <div className="cso-artifact-report">
+        <ReportSheet title={plan.title}>
+          <ReportSection id="root" title={plan.sectionTitle}>
+            {plan.inputs.map((input) => quantityRow(input.name))}
+            {plan.items.map((item, index) =>
+              item.kind === 'text' ? (
+                <ReportText key={`text-${index}`}>{item.content}</ReportText>
+              ) : (
+                quantityRow(item.name, item.name)
+              ),
+            )}
+          </ReportSection>
+          {evaluated.ok && (
+            <footer className="cso-evidence-note">
+              <p>Calculated in browser.</p>
+            </footer>
+          )}
+        </ReportSheet>
+      </div>
       {evaluated.ok && (
-        <section>
+        <section className="cso-artifact-results">
           <h2>Results</h2>
-          <p>Calculated in browser</p>
           <dl>
             {plan.outputs.map((output) => {
-              const symbol = symbols.get(output.symbol);
+              const symbol = rows.get(output.symbol)?.symbol;
+              const label =
+                output.name === output.symbol ? symbol?.description : undefined;
               return (
                 <div key={output.name}>
-                  <dt>{output.name}</dt>
+                  <dt>{label ?? output.name.replaceAll('_', ' ')}</dt>
                   <dd>
                     <output data-output={output.name}>
                       {numberText(evaluated.outputs[output.name])}

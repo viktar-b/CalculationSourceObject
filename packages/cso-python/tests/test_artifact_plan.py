@@ -7,6 +7,7 @@ from pathlib import Path
 
 from cso_python.__main__ import main
 from cso_python.artifact_plan import build_artifact_plan
+from cso_python.execution import execute
 from cso_python.source import SourceError
 
 SOURCE = """from typing import Annotated, TypeAlias
@@ -75,7 +76,13 @@ class ArtifactPlanTest(unittest.TestCase):
                     "args": ["n3"],
                 },
                 {"key": "n3", "mode": "SYMBOL", "name": "scaled"},
-                {"key": "n4", "mode": "LITERAL", "value": 2.0, "numericKind": "float"},
+                {
+                    "key": "n4",
+                    "mode": "LITERAL",
+                    "value": 2.0,
+                    "numericKind": "float",
+                    "draft": "2.0",
+                },
             ],
         )
         self.assertEqual(second["rootKey"], second["nodes"][0]["key"])
@@ -86,6 +93,37 @@ class ArtifactPlanTest(unittest.TestCase):
                 {"name": "factor", "symbol": "ratio"},
             ],
         )
+
+    def test_comments_and_literal_display_text_match_the_captured_source(self):
+        self.source.write_text(
+            SOURCE.replace(
+                'description="Ratio"', 'description="Ratio", comment="Measured ratio"'
+            )
+            .replace(
+                'description="Adjusted count"',
+                'description="Adjusted count", comment="Rounded at display only"',
+            )
+            .replace("-scaled / 2.0", "-scaled / 2.000e0")
+        )
+        plan = build_artifact_plan(self.source, "calculate")
+        response = execute(self.source, "calculate", {"count": 4})
+        self.assertTrue(response["ok"], response["diagnostics"])
+        normal_symbols = {
+            item["symbol"]["description"]: item["symbol"]
+            for item in response["execution"]["cso"]["sections"][0]["items"]
+            if item["kind"] == "symbol"
+        }
+        for quantity in [
+            *plan["inputs"],
+            *[i for i in plan["items"] if i["kind"] == "formula"],
+        ]:
+            normal = normal_symbols[quantity["description"]]
+            self.assertEqual(quantity.get("comment", ""), normal.get("comment", ""))
+            if "nodes" in quantity:
+                self.assertEqual(
+                    [(n["key"], n.get("draft")) for n in quantity["nodes"]],
+                    [(n["key"], n.get("draft")) for n in normal["valueTree"]["nodes"]],
+                )
 
     def test_rejects_unsupported_source_without_silently_losing_its_meaning(self):
         for before, after, code in [
@@ -107,7 +145,7 @@ class ArtifactPlanTest(unittest.TestCase):
             ),
             (
                 'description="Scaled count"',
-                'comment="Review this", description="Scaled count"',
+                'notation_scope="unused", description="Scaled count"',
                 "UNSUPPORTED_ARTIFACT_FEATURE",
             ),
             (
