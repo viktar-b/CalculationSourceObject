@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-11-30)
+
+All five public packages shipped on npm and PyPI in the [1.1.0 release workflow](https://github.com/viktar-b/CalculationSourceObject/actions/runs/46466024272).
 
 - Create a browser-only calculation project with `--artifact`. Build one
   standalone HTML file with editable inputs, formulas and results. Register

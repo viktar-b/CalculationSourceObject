@@ -21,9 +21,7 @@ Give your coding agent this prompt:
 
 ### Make your own calculator in Claude Desktop
 
-The Artifact option is pending release. To try it now, use the preview installer
-and prompt in [draft PR #143](https://github.com/viktar-b/CalculationSourceObject/pull/143).
-After release, give Claude this prompt in a chat with code execution.
+Give Claude this prompt in a chat with code execution.
 
 > Run `npx create-cs-object@latest my-calculation --artifact`, then show me something extraordinary about an ordinary object. Use at most ten formulas and let me experiment with the inputs. Choose the object and explore two questions about it. Build and open one interactive Artifact so I can switch between the two formula sheets.
 
@@ -170,7 +168,7 @@ reports. To explore the example locally, run `npm run dev` after setup.
 ## Project status and documentation
 
 CSO's supported calculation, verification, report and project-initializer
-features are coordinated at version `1.0.0`. The authoring guide defines the
+features are coordinated at version `1.1.0`. The authoring guide defines the
 supported Python subset and the package schemas define the versioned data
 contracts. The [compatibility policy](CONTRIBUTING.md#compatibility-and-versioning)
 defines package versioning; the [security policy](SECURITY.md#supported-versions)
