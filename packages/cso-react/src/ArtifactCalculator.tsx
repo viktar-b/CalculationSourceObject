@@ -1,3 +1,5 @@
+'use client';
+
 import {
   type ArtifactFormula,
   type ArtifactPlan,

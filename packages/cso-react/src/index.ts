@@ -23,5 +23,3 @@ export {
   type PrepareExecutionDocumentOptions,
   type PrepareLegacyDocumentOptions,
 } from './prepare-document.ts';
-
-export { ArtifactCalculator } from './ArtifactCalculator.tsx';

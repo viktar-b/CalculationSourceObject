@@ -1,8 +1,20 @@
+import { execFileSync } from 'node:child_process';
 import { ArtifactPlanSchema } from '@cs-object/core';
-import { ArtifactCalculator } from '@cs-object/react';
+import { ArtifactCalculator } from '@cs-object/react/artifact';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
+
+test('the published report entry loads with React Server Component exports', () => {
+  const script =
+    "import {PreparedFormulaSheet} from '@cs-object/react'; process.stdout.write(typeof PreparedFormulaSheet);";
+  const output = execFileSync(
+    process.execPath,
+    ['--conditions=react-server', '--input-type=module', '--eval', script],
+    { cwd: new URL('..', import.meta.url), encoding: 'utf8' },
+  );
+  expect(output).toBe('function');
+});
 
 const example = {
   version: 1,

@@ -18,6 +18,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./artifact": {
+      "import": {
+        "types": "./dist/artifact.d.ts",
+        "default": "./dist/artifact.js"
+      },
+      "require": {
+        "types": "./dist/artifact.d.cts",
+        "default": "./dist/artifact.cjs"
+      }
+    },
     "./package.json": "./package.json",
     "./style.css": "./dist/style.css"
   },
