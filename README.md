@@ -21,30 +21,28 @@ Give your coding agent this prompt:
 
 ### Make your own calculator in Claude Desktop
 
-Start a blank Claude chat or project. Attach **cso-artifact-kit.zip** from this
-draft's CI run (under **Artifacts**). The ZIP includes the library and build
-tools for this branch. Choose a chat with code execution available, then paste:
+Download **cso-artifact-kit.zip** from the **Artifacts** section of this
+branch's latest successful [CI run](https://github.com/viktar-b/CalculationSourceObject/actions/workflows/ci.yml).
+Attach the ZIP to a blank Claude Desktop chat with code execution and paste this prompt.
 
-> Read the attached kit's guide by running `python cso-artifact-kit.zip guide`.
-> Make me one garden Artifact with two calculations in the report dropdown.
->
-> In **Rain collection**, show how much rain I can collect from a roof. Start
-> with a horizontal roof area of 20 m² and 5 mm of rain. Assume all rain is
-> collected. In **Watering cans**, show how many canfuls I can fill from 80 L
-> of water using a 10 L can. Let me change the inputs in each calculation.
->
-> Build both with the kit and open the generated HTML as the Artifact. Give me
-> the two Python source files and `reports.json` so I can revise them later.
+> Run `python cso-artifact-kit.zip guide`, then show me something extraordinary
+> about an ordinary object. Use at most ten formulas and let me experiment with
+> the inputs. Choose the object for me and explore two questions about it.
+> Use the kit to build one HTML Artifact with a formula sheet for each question
+> and a dropdown to switch between them. Open the generated HTML as the Artifact
+> and give me the Python sources and `reports.json` so I can revise it later.
 
-**Rain collection** should show **100 L**. Open **Inputs**, change the rainfall
-to **10 mm**, and select **Calculate**. Choose **Watering cans** from the
-dropdown to see **8 canfuls**. Switch back to **Rain collection** to see your
-**200 L** result and its formula.
+The quickstart uses `npx create-cs-object@latest my-calculation` to create a
+project whose local server runs the Python calculations. For an Artifact,
+Claude uses the CSO library in the attached ZIP. The kit's `guide` command
+prints the authoring instructions. After writing the calculations, Claude runs
+the kit's `build` command to bundle the formulas and calculator into one HTML
+file. The browser can then run both calculations offline.
 
-Building uses Python 3.11+ and Node.js 24+ in the authoring environment. The
-generated HTML runs on its own in a browser. See the
-[artifact authoring guide](docs/artifact-authoring.md) for supported formulas
-and the commands Claude runs.
+Open **Inputs**, change a value and select **Calculate** to see it substituted
+in the formula. Switch sheets using the title dropdown, then switch back to
+check that your result is still there. Claude's build environment needs Python
+3.11+ and Node.js 24+. [Artifact authoring guide](docs/artifact-authoring.md)
 
 ## How it works
 
