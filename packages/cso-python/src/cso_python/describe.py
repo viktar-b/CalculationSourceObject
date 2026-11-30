@@ -30,7 +30,7 @@ def _quantity(
     }
 
 
-def _input(name: str, parameter: ParameterDefinition, module_id: str) -> Json:
+def describe_input(name: str, parameter: ParameterDefinition, module_id: str) -> Json:
     item = _quantity(
         name,
         parameter.documented,
@@ -75,7 +75,7 @@ def describe(source: Path, function: str) -> Json:
                 "sourceManifest": manifest,
                 "sourceClosureHash": capture.closure_hash(),
                 "inputs": [
-                    _input(name, parameter, definition.module.id)
+                    describe_input(name, parameter, definition.module.id)
                     for name, parameter in definition.parameters.items()
                 ],
                 "outputs": [

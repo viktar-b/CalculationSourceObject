@@ -127,6 +127,26 @@ The CLI captures reference bytes once. Source edits, including numerically
 equivalent edits, invalidate reference bindings until an explicit reviewed
 revision. Never regenerate expected numbers from the execution being verified.
 
+## Interactive HTML calculators
+
+With the matching `cs-object` wheel installed, compile a calculation you have
+authored into one interactive HTML file.
+
+```sh
+cso artifact calculations/report.cso.py --function calculate --out output/calculator.html
+```
+
+Open the file directly and edit an input to recalculate the displayed results
+and formula substitutions. The file embeds the source-derived plan, browser
+runtime and styles. The command requires Python and Node during compilation.
+The exported calculator runs offline in a browser.
+
+The [artifact authoring guide](../../docs/artifact-authoring.md) describes the
+supported formulas and report content. Unsupported source produces a diagnostic
+and preserves an existing output file. Results are labeled “Calculated in
+browser.” To check a particular input set against the Python execution, use
+`cso verify` with those inputs.
+
 ## HTML preview
 
 `cso html` writes a standalone page with embedded CSS and captured images. Open it

@@ -156,7 +156,7 @@ export function executionTimeout(value: string): number {
   return milliseconds;
 }
 
-export const help = `Usage: cso <verify|html|pdf|bindings|dev|dev-export|dev-render> [arguments]
+export const help = `Usage: cso <verify|html|pdf|artifact|bindings|dev|dev-export|dev-render> [arguments]
 Use cso <command> --help for usage. dev-export and dev-render require
 --source <file.cso.py> --function <name> --out <path>.
 
@@ -165,6 +165,7 @@ Development export/render establishes no numerical verification or independent
 reference agreement. Inspect every PDF page before delivery.
 
 Commands:
+  artifact               Compile an interactive HTML calculator that runs in a browser.
   dev                    Serve a verified calculation, editable inputs and report on localhost.
   bindings               Generate typed calculation handles; --check reports stale files without writing.
   dev-export             Export CSO JSON using the selected installed Python module.

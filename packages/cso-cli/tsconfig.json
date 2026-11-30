@@ -2,7 +2,7 @@
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
-    "tsup.config.ts"
+    "tsup*.config.ts"
   ],
   "compilerOptions": {
     "allowImportingTsExtensions": true,

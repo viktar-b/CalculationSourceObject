@@ -54,6 +54,18 @@ jobs:
       - run: npm run typecheck
       - name: Build remaining package entrypoints
         run: npm run build --workspace @cs-object/cli && npm run build --workspace create-cs-object
+      - name: Build and exercise the Claude Desktop authoring kit
+        run: |
+          python scripts/build-artifact-kit.py --wheel artifacts/cs_object-*-py3-none-any.whl --out artifacts/cso-artifact-kit.zip
+          node tests/integration/installed/artifact-kit-consumer.mjs artifacts/cso-artifact-kit.zip
+          unzip -q artifacts/cso-artifact-kit.zip -d "$RUNNER_TEMP/cso-artifact-kit"
+      - name: Offer the authoring kit for manual Artifact testing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cso-artifact-kit
+          path: ${{ runner.temp }}/cso-artifact-kit/
+          if-no-files-found: error
+          retention-days: 30
       - run: npm --ignore-scripts test
       - name: Build the demo with the checked packages
         run: npx tsx scripts/demo.ts build

@@ -1,5 +1,11 @@
 # Changelog
 
+## Browser calculators (unreleased)
+
+- Compile an arithmetic `.cso.py` calculation to an interactive, self-contained
+  HTML file with `cso artifact`. The authoring kit packages the matching Python
+  library and CLI for creating calculators from a blank Claude project.
+
 ## create-cs-object 1.0.1 (unreleased)
 
 - Keep the shadcn Tailwind utilities in the generated template with MIT

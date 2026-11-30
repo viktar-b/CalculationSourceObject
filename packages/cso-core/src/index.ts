@@ -284,3 +284,13 @@ export {
   PreparedOutcomeRowSchema,
   type PreparedOutcomeRow,
 } from './contracts/table-outcomes.ts';
+
+export {
+  ArtifactPlanSchema,
+  type ArtifactPlan,
+  type ArtifactFormula,
+} from './contracts/artifact.ts';
+export {
+  evaluateArtifactPlan,
+  type ArtifactEvaluation,
+} from './verification/artifact.ts';

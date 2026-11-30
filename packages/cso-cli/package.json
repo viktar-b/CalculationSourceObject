@@ -18,7 +18,7 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsup --config tsup.artifact.config.ts",
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit --pretty false",
     "lint": "biome lint src tests",

@@ -1,0 +1,16 @@
+import { ArtifactPlanSchema } from '@cs-object/core';
+import { ArtifactCalculator } from '@cs-object/react';
+import '@cs-object/react/style.css';
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+
+const container = document.getElementById('cso-artifact');
+if (container) {
+  try {
+    const json = document.getElementById('cso-plan')?.textContent ?? '';
+    const plan = ArtifactPlanSchema.parse(JSON.parse(json));
+    createRoot(container).render(createElement(ArtifactCalculator, { plan }));
+  } catch (error) {
+    container.textContent = `Cannot open this calculator. ${error instanceof Error ? error.message : String(error)}`;
+  }
+}

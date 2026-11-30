@@ -279,6 +279,22 @@ intermediates remain documented, observed and verified.
 
 ## Supported source and document content
 
+### Browser artifacts
+
+For an interactive browser calculation, use one `@calculation(id=..., title=...)`
+with one root `@section(title=..., root=True)`. Declare each parameter and
+assignment with `Annotated[float, symbol(glyph=..., description=..., unit=...)]`
+or its `int` equivalent. Keep assumptions in
+`text(id=..., content=...)` statements. Write arithmetic using `+`, `-`, `*`,
+`/`, `**`, unary minus, numeric literals and previously declared quantities.
+Return a dictionary that maps public output names to those quantities.
+The artifact exporter reports a source error for features outside this subset.
+
+`python -m cso_python artifact-plan SOURCE --function NAME` compiles the
+formulas, presentation order and input defaults without running the calculation.
+Browser edits evaluate this plan. The Python execution and verification commands
+remain available for checking specific inputs against the source.
+
 ### External functions
 
 Declare an ordinary single-file Python adapter in a local metadata module with

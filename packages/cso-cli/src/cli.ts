@@ -8,7 +8,10 @@ import { verifyCommand } from './verification.ts';
 import { bindingsCommand, bindingsHelp } from './bindings.ts';
 
 const [command, ...args] = process.argv.slice(2);
-if (
+if (command === 'artifact') {
+  const { artifactCommand } = await import('./artifact.ts');
+  process.exitCode = artifactCommand(args);
+} else if (
   command === '--help' ||
   command === undefined ||
   ([

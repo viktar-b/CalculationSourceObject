@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
 type PythonProcessRequest = {
-  command: 'execute' | 'describe' | 'bindings' | 'export';
+  command: 'execute' | 'describe' | 'bindings' | 'export' | 'artifact-plan';
   args: string[];
   maxBuffer: number;
   timeout?: number;

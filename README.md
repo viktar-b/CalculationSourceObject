@@ -19,6 +19,32 @@ Give your coding agent this prompt:
 **[Explore the worked example](https://www.cs-object.com/examples)** ·
 [See the agent workflow](https://www.cs-object.com/docs)
 
+### Make your own calculator in Claude Desktop
+
+Start a blank Claude chat or project. Attach **cso-artifact-kit.zip** from this
+draft's CI run (under **Artifacts**). The ZIP includes the library and build
+tools for this branch. Choose a chat with code execution available, then paste:
+
+> Read the attached kit's guide by running `python cso-artifact-kit.zip guide`
+> in your coding environment. Write a new CSO Python calculation for my idea.
+> Use the kit's build command, present the generated HTML as an interactive
+> HTML Artifact, and give me the Python source so I can revise it.
+>
+> My idea: How many litres of rain could I collect from my roof? Let me edit the
+> horizontal roof area in square metres and the rainfall in millimetres. Assume
+> all the rain is collected and show how you worked out the answer.
+
+Use your own idea or try the roof. At **20 m²** and **5 mm**, look for **100 L**.
+Change the rainfall to **10 mm** and look for **200 L**. Then ask Claude to
+add a collection efficiency input to the Python source and rebuild. With **80%**
+efficiency, **20 m²** and **5 mm**, the new result should be **80 L**.
+
+Building uses Python 3.11+ and Node.js 24+ in the authoring environment. The
+generated HTML runs on its own in a browser. The handoff into Claude Desktop's
+Artifact viewer is the manual test for this draft. See the
+[artifact authoring guide](docs/artifact-authoring.md) for supported formulas
+and the commands Claude runs.
+
 ## How it works
 
 [![Python source beside its generated mathematical document, showing one rectangle calculation reused for two panels.](assets/readme-demo.png)](assets/readme-demo.png)

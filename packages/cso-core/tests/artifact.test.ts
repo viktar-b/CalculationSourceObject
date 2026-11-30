@@ -1,0 +1,166 @@
+import { expect, test } from 'vitest';
+import {
+  ArtifactPlanSchema,
+  type ArtifactFormula,
+} from '../src/contracts/artifact.ts';
+import { evaluateArtifactPlan } from '../src/verification/artifact.ts';
+
+const calculation: ArtifactFormula = {
+  kind: 'formula',
+  name: 'share',
+  description: 'Share',
+  glyph: 's',
+  unit: 'm',
+  numericType: 'float',
+  rootKey: 'ratio',
+  nodes: [
+    {
+      key: 'ratio',
+      mode: 'FUNCTION',
+      functionId: 'fg.divide',
+      args: ['a', 'b'],
+    },
+    { key: 'a', mode: 'SYMBOL', name: 'length' },
+    { key: 'b', mode: 'SYMBOL', name: 'parts' },
+  ],
+};
+const example = {
+  version: 1,
+  title: 'Share a length',
+  sectionTitle: 'Equal parts',
+  inputs: [
+    {
+      name: 'length',
+      description: 'Length',
+      glyph: 'L',
+      unit: 'm',
+      numericType: 'float',
+      default: 6,
+    },
+    {
+      name: 'parts',
+      description: 'Number of parts',
+      glyph: 'n',
+      unit: '',
+      numericType: 'int',
+      default: 2,
+    },
+  ],
+  items: [calculation],
+  outputs: [{ name: 'per_piece', symbol: 'share' }],
+};
+
+test('rebinds inputs, evaluates dependencies and selects the declared output', () => {
+  const plan = ArtifactPlanSchema.parse(example);
+  for (const [value, expected] of [
+    [2, 3],
+    [3, 2],
+    [2, 3],
+  ]) {
+    expect(evaluateArtifactPlan(plan, { parts: value })).toMatchObject({
+      ok: true,
+      outputs: { per_piece: expected },
+    });
+  }
+  expect(evaluateArtifactPlan(plan, { parts: 0 })).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('zero'),
+  });
+  expect(evaluateArtifactPlan(plan, { parts: 1.5 })).toMatchObject({
+    ok: false,
+  });
+  expect(evaluateArtifactPlan(plan, { arbitrary: 2 })).toMatchObject({
+    ok: false,
+  });
+  delete plan.inputs[0].default;
+  expect(evaluateArtifactPlan(plan)).toEqual({
+    ok: false,
+    message: 'Enter a value for Length.',
+  });
+});
+
+test('checks double precision values and exact Python integer arithmetic independently', () => {
+  const plan = ArtifactPlanSchema.parse({
+    ...example,
+    inputs: [
+      {
+        ...example.inputs[0],
+        default: Number.MAX_SAFE_INTEGER,
+        defaultNumericKind: 'int',
+      },
+    ],
+    items: [
+      {
+        ...calculation,
+        nodes: [
+          {
+            key: 'ratio',
+            mode: 'FUNCTION',
+            functionId: 'fg.add',
+            args: ['a', 'b'],
+          },
+          { key: 'a', mode: 'SYMBOL', name: 'length' },
+          { key: 'b', mode: 'LITERAL', value: 1, numericKind: 'int' },
+        ],
+      },
+    ],
+  });
+  expect(evaluateArtifactPlan(plan)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('range'),
+  });
+  expect(
+    evaluateArtifactPlan(plan, { length: Number.MAX_SAFE_INTEGER }),
+  ).toMatchObject({ ok: true, outputs: { per_piece: 2 ** 53 } });
+  expect(
+    evaluateArtifactPlan(plan, { length: String(Number.MAX_SAFE_INTEGER) }),
+  ).toMatchObject({ ok: false, message: expect.stringContaining('range') });
+  expect(
+    evaluateArtifactPlan(plan, { length: Number.MAX_SAFE_INTEGER + '.0' }),
+  ).toMatchObject({ ok: true, outputs: { per_piece: 2 ** 53 } });
+  const integerResult = ArtifactPlanSchema.parse({
+    ...example,
+    items: [{ ...calculation, numericType: 'int' }],
+  });
+  expect(evaluateArtifactPlan(integerResult)).toMatchObject({
+    ok: false,
+    message: 'Share requires an integer result.',
+  });
+  expect(evaluateArtifactPlan(integerResult, { parts: '2.0' })).toMatchObject({
+    ok: false,
+    message: 'Number of parts requires an integer input.',
+  });
+  expect(evaluateArtifactPlan(integerResult, { length: '3a' })).toMatchObject({
+    ok: false,
+    message: 'Enter a number for Length.',
+  });
+});
+
+test('validates the full program before arithmetic, including dormant and disconnected nodes', () => {
+  const valid = calculation.nodes;
+  const invalid = [
+    [valid[0], valid[1]],
+    [...valid, valid[1]],
+    [...valid, { key: 'extra', mode: 'LITERAL', value: 9, numericKind: 'int' }],
+    [{ ...valid[0], args: ['a', 'ratio'] }, ...valid.slice(1)],
+    [{ ...valid[0], args: ['a'] }, ...valid.slice(1)],
+    [{ ...valid[0], functionId: 'fg.log' }, ...valid.slice(1)],
+    [valid[0], { ...valid[1], name: 'share' }, valid[2]],
+  ];
+  for (const nodes of invalid)
+    expect(
+      ArtifactPlanSchema.safeParse({
+        ...example,
+        items: [{ ...calculation, nodes }],
+      }).success,
+    ).toBe(false);
+  for (const overrides of [
+    { version: 2 },
+    { unknown: true },
+    { inputs: [...example.inputs, example.inputs[0]] },
+    { outputs: [{ name: 'x', symbol: 'unknown' }] },
+  ])
+    expect(
+      ArtifactPlanSchema.safeParse({ ...example, ...overrides }).success,
+    ).toBe(false);
+});

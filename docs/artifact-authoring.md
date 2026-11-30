@@ -1,0 +1,62 @@
+# Author a browser calculator
+
+The CSO artifact kit takes a new Python calculation and builds one editable HTML
+file. Ask the user what they want to calculate, which inputs they want to change,
+and which assumptions to show. Save their calculation as a UTF-8 `.cso.py` file.
+The user can keep the source and ask you to revise it later.
+
+## Write the calculation
+
+Use one function decorated with `@calculation(id=..., title=...)` and one
+`@section(title=..., root=True)`. Use descriptive Python names. Annotate every
+input and formula with its numeric type, display glyph, description and unit.
+Give each glyph a distinct meaning. Return named outputs that point to inputs or
+earlier named quantities. For example:
+
+```python
+from typing import Annotated
+from cso_python import calculation, section, symbol, text
+
+
+@calculation(id="fabric", title="Fabric for a curtain")
+@section(title="Panel area", root=True)
+def calculate(
+    panel_width: Annotated[float, symbol(glyph="w_{pan}", description="Panel width", unit="m")] = 2.0,
+    panel_height: Annotated[float, symbol(glyph="h_{pan}", description="Panel height", unit="m")] = 3.0,
+):
+    text(id="assumption", content="The panel is rectangular. The dimensions include the hems.")
+    fabric_area: Annotated[float, symbol(glyph="A_{pan}", description="Fabric area", unit="m^2")] = panel_width * panel_height
+    return {"area": fabric_area}
+```
+
+The browser subset accepts `int` and `float` inputs, numeric literals, earlier
+quantity names, parentheses, `+`, `-`, `*`, `/`, `**` and unary minus. Put
+assumptions and explanations in `text(id=..., content=...)` in reading order.
+Units label quantities. Write any required conversion explicitly in the formula.
+An input without a default starts blank. The exporter reports unsupported
+features such as assertions, helper calls, external functions, figures and
+tables. If a requested condition is essential, explain the limitation to the
+user. Removing the condition would change their calculation.
+
+## Build and try it
+
+The kit includes the CSO Python library, CLI, browser runtime and styles. Its
+build environment needs Python 3.11+ with the standard `venv` module and Node.js
+24+. Package downloads and a local server are unnecessary. Run these commands
+in the authoring environment, substituting the paths and function name you used:
+
+```sh
+python cso-artifact-kit.zip guide
+python cso-artifact-kit.zip build curtain.cso.py --function calculate --out curtain.html
+```
+
+If the environment extracted the ZIP, use `python path/to/__main__.py` in place of
+`python cso-artifact-kit.zip`. Present the **generated HTML** as an interactive
+HTML Artifact and return the Python source. Preserve the HTML, embedded runtime
+and formulas when passing the file to the Artifact viewer. If the viewer cannot
+run the generated file, return it as a download and describe what happened.
+
+Check one default case and one edited case against known values. Check that the
+displayed substitution changes with the result. Edits run in the browser.
+Verification against an actual Python execution is a separate CLI workflow.
+When asked to change the calculation itself, edit the Python source and rebuild.

@@ -98,6 +98,22 @@ isolation and installed-package suites install the same test-only requirements.
 consumers. These installation checks need build prerequisites and dependency
 access. PDF checks also need Chromium and Poppler.
 
+## Build the Claude Desktop test kit
+
+After the wheel and CLI builds in [Setup](#setup), package the built CLI,
+browser runtime and wheel from this checkout. Select the wheel produced by
+that build. On the current branch:
+
+```sh
+python3 scripts/build-artifact-kit.py --wheel artifacts/cs_object-1.0.0-py3-none-any.whl --out artifacts/cso-artifact-kit.zip
+node tests/integration/installed/artifact-kit-consumer.mjs artifacts/cso-artifact-kit.zip
+```
+
+The check authors a calculation in a temporary directory, exercises it with the
+network disabled in Chromium, changes the source, and rebuilds. It checks that
+a failed export preserves the last working file. CI makes the standalone ZIP
+available for the [Claude Desktop walkthrough](../README.md#make-your-own-calculator-in-claude-desktop).
+
 ## Continuous integration
 
 [CI](../.github/workflows/ci.yml) runs on every pull request and pushes to `main`
