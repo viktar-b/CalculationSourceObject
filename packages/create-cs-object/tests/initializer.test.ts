@@ -74,8 +74,8 @@ test('the installed archive creates a complete project without installing', () =
     .parse(JSON.parse(readFileSync(join(project, 'package.json'), 'utf8')));
   assert.equal(manifest.name, 'area-report');
   assert.equal(manifest.scripts.dev, 'node scripts/dev.ts');
-  assert.equal(manifest.dependencies['@cs-object/cli'], '1.0.0');
-  assert.equal(manifest.dependencies['@cs-object/core'], '1.0.0');
+  assert.equal(manifest.dependencies['@cs-object/cli'], '1.1.0');
+  assert.equal(manifest.dependencies['@cs-object/core'], '1.1.0');
   assert.equal(manifest.dependencies['@base-ui/react'], '^1.8.0');
   assert.equal(manifest.dependencies.vite, '^8');
   assert.equal(manifest.scripts.build, 'tsc -b && vite build');
@@ -123,7 +123,7 @@ test('the installed archive creates a complete project without installing', () =
   assert.match(setup.stderr, /run npm run setup again/);
   assert.equal(
     readFileSync(join(project, 'requirements.txt'), 'utf8'),
-    'cs-object==1.0.0\n',
+    'cs-object==1.1.0\n',
   );
 });
 

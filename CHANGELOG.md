@@ -1,6 +1,6 @@
 # Changelog
 
-## create-cs-object 1.1.0 (unreleased)
+## 1.1.0 (unreleased)
 
 - Create a browser-only calculation project with `--artifact`. Build one
   standalone HTML file with editable inputs, formulas and results. Register
