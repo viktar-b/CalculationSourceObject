@@ -20,7 +20,7 @@ The Artifact starter includes its builder and generates `artifact.html`.
 Edit the calculations and `reports.json`, then run `npm run build` inside the
 project to update the file. Open the HTML in a browser or present it in Claude
 as an interactive Artifact. See the [generated guide](artifact-template/README.md).
-The option is included in the upcoming 1.1.0 release.
+The Artifact option is available from version 1.1.0.
 
 ### Create a local server project on Windows
 
