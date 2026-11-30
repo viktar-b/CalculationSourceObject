@@ -48,8 +48,8 @@
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.0.5",
-    "@cs-object/core": "1.0.0",
-    "@cs-object/react": "1.0.0",
+    "@cs-object/core": "1.1.0",
+    "@cs-object/react": "1.1.0",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   }

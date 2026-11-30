@@ -42,8 +42,8 @@ function createLocalProject(target: string) {
       typecheck: 'tsc -b --pretty false',
     },
     dependencies: {
-      '@cs-object/cli': '1.0.0',
-      '@cs-object/core': '1.0.0',
+      '@cs-object/cli': '1.1.0',
+      '@cs-object/core': '1.1.0',
       '@base-ui/react': '^1.8.0',
       '@fontsource-variable/geist-mono': '^5.3.0',
       '@fontsource-variable/raleway': '^5.3.0',

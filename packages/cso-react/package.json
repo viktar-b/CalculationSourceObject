@@ -1,6 +1,6 @@
 {
   "name": "@cs-object/react",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "Apache-2.0",
   "description": "CalculationSourceObject React rendering, mathematical notation and printing.",
   "type": "module",
@@ -77,7 +77,7 @@
     "vitest": "^5.0.5"
   },
   "dependencies": {
-    "@cs-object/core": "1.0.0",
+    "@cs-object/core": "1.1.0",
     "use-sync-external-store": "^1.7.0"
   },
   "peerDependencies": {
