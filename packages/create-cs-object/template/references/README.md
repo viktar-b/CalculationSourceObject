@@ -6,7 +6,7 @@ rectangle area relation and has no external engineering reference case.
 
 ## Bind an independent case
 
-A CLI reference file contains `referenceVersion: "1"` and a `cases` array.
+A CLI reference file contains `referenceVersion` (`"1"`, `"2"`, or `"3"`) and a `cases` array.
 Each case records an ID, revision, independent basis, source/input binding,
 and expected values for every calculated symbol, including intermediates.
 Each expected entry needs the captured symbol ID, independently established
@@ -124,6 +124,23 @@ symbol. To use the case in the browser, add
 `"reference": "references/rectangle-reference.json"` to the starter entry in
 `reports.json`, restart `npm run dev`, and calculate with width 2 and height 3.
 The same `--reference` option works with `cso html` and `cso pdf`.
+
+### Optional reference tolerances
+
+When an independent reference uses approximate numerical values or a specific
+near-zero allowance, set `referenceVersion: "3"` and add an optional
+`tolerance` object (`{ "absolute": ..., "relative": ... }`, with at least one
+non-negative finite number and no `-0`) on a case or on an individual `expected`
+entry. Agreement checks
+`abs(actual - expected) <= max(absolute, relative * max(abs(actual), abs(expected)))`.
+An entry `tolerance` replaces the case `tolerance` for that entry, any omitted
+field defaults to `0`, and `absolute` applies in the entry's declared unit.
+Scale `absolute` whenever you scale a quantity's units. Set
+`"numericKind": "int"` on an `expected` entry when you require exact integer
+matching against an integer symbol; pairs where both values have
+`numericKind: "int"` ignore `tolerance` and remain exact. Files marked
+`referenceVersion: "1"` or `"2"` continue working unchanged and reject
+`tolerance` fields.
 
 For a replacement calculation, establish expected values for all calculated
 symbols from a cited method or independent implementation. Use the symbol IDs

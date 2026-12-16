@@ -1569,6 +1569,7 @@ const verifyLegacyReferences = ({
       graph.definition.kind === 'formula' &&
       root?.mode !== 'LITERAL' &&
       formula.ok;
+    const tolerance = expected.tolerance ?? reference.tolerance;
     let passed = true;
 
     if (!formulaAvailable) {
@@ -1589,6 +1590,7 @@ const verifyLegacyReferences = ({
         purpose: 'reference-agreement',
         actualKind: formula.numericKind,
         expectedKind: expected.numericKind,
+        tolerance,
       });
       if (!compared.matches) {
         passed = false;
@@ -1652,6 +1654,7 @@ const verifyLegacyReferences = ({
         purpose: requireExactInt ? 'exact-copy' : 'reference-agreement',
         actualKind: observation.numericKind,
         expectedKind: expected.numericKind,
+        tolerance,
       });
       if (!compared.matches) {
         passed = false;
@@ -1763,6 +1766,7 @@ const verifyExternalReference = (
       purpose: 'reference-agreement',
       actualKind: output.numericKind,
       expectedKind: expected.numericKind,
+      tolerance: expected.tolerance ?? reference.tolerance,
     });
     record(counts, compared.matches);
     if (!compared.matches)

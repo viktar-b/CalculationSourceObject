@@ -2,6 +2,7 @@ import {
   DEFAULT_RELATIVE_TOLERANCE,
   NUMERIC_POLICY_ID,
   derivedAbsoluteError,
+  derivedEffectiveTolerance,
   normalizeZero,
   type ComparisonPurpose,
   type ComparisonRule,
@@ -9,6 +10,7 @@ import {
   type ScaleAwareComparison,
 } from '../contracts/common.ts';
 import { type NumericKind, numericValueIssue } from '../contracts/numbers.ts';
+import type { ReferenceTolerance } from '../contracts/reference.ts';
 import type { ScaleAwareNumericPolicy } from '../contracts/reports.ts';
 import { roundToDigits } from './round.ts';
 
@@ -714,6 +716,7 @@ export interface CompareNumbersOptions {
   readonly actualKind?: NumericKind;
   readonly expectedKind?: NumericKind;
   readonly additiveScale?: number;
+  readonly tolerance?: ReferenceTolerance;
 }
 
 export interface CompareNumbersResult {
@@ -721,6 +724,12 @@ export interface CompareNumbersResult {
   readonly comparison: ScaleAwareComparison;
 }
 
+/**
+ * Compares two numbers under `scale-aware-typed-v1`.
+ * Assumes callers pass pre-validated finite binary64 values and
+ * `ReferenceToleranceSchema`-valid tolerances; invalid or non-finite inputs
+ * return `matches: false`.
+ */
 export function compareNumbers(
   actual: number,
   expected: number,
@@ -729,6 +738,8 @@ export function compareNumbers(
   const purpose: ComparisonPurpose = options.purpose ?? 'formula-evaluation';
   const bothInt =
     options.actualKind === 'int' && options.expectedKind === 'int';
+  const referenceTolerance =
+    purpose === 'reference-agreement' ? options.tolerance : undefined;
   const kindFields = {
     ...(options.actualKind === undefined
       ? {}
@@ -742,6 +753,7 @@ export function compareNumbers(
     matches,
     rule,
     absoluteError,
+    absoluteTolerance = 0,
     relativeTolerance,
     scale,
     effectiveTolerance,
@@ -749,9 +761,10 @@ export function compareNumbers(
     readonly matches: boolean;
     readonly rule: ComparisonRule;
     readonly absoluteError: number | 'overflow';
+    readonly absoluteTolerance?: number;
     readonly relativeTolerance: number;
     readonly scale: number;
-    readonly effectiveTolerance: number;
+    readonly effectiveTolerance: number | 'overflow';
   }): CompareNumbersResult => ({
     matches,
     comparison: {
@@ -762,20 +775,24 @@ export function compareNumbers(
       expected,
       ...kindFields,
       absoluteError,
-      absoluteTolerance: 0,
+      absoluteTolerance,
       relativeTolerance,
       scale,
       effectiveTolerance,
     },
   });
 
-  if (!Number.isFinite(actual) || !Number.isFinite(expected)) {
-    const rule: ComparisonRule =
-      purpose === 'exact-copy'
-        ? 'exact-copy'
-        : bothInt
-          ? 'exact-integer'
+  const baseRule = (): ComparisonRule =>
+    purpose === 'exact-copy'
+      ? 'exact-copy'
+      : bothInt
+        ? 'exact-integer'
+        : referenceTolerance !== undefined
+          ? 'explicit-reference-tolerance'
           : 'relative-float';
+
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) {
+    const rule = baseRule();
     return buildResult({
       matches: false,
       rule,
@@ -787,45 +804,97 @@ export function compareNumbers(
     });
   }
 
-  const magnitude = normalizeZero(Math.max(Math.abs(actual), Math.abs(expected)));
+  const magnitude = normalizeZero(
+    Math.max(Math.abs(actual), Math.abs(expected)),
+  );
   const additiveScale = options.additiveScale;
-  let rule: ComparisonRule;
+  let rule = baseRule();
+  let absoluteTolerance = 0;
   let relativeTolerance = 0;
   let scale = magnitude;
 
-  if (purpose === 'exact-copy') {
-    rule = 'exact-copy';
-  } else if (bothInt) {
-    rule = 'exact-integer';
-  } else if (
-    purpose === 'formula-evaluation' &&
-    additiveScale !== undefined &&
-    Number.isFinite(additiveScale) &&
-    additiveScale > magnitude
-  ) {
-    rule = 'additive-scale';
+  if (rule === 'explicit-reference-tolerance') {
+    if (
+      referenceTolerance === null ||
+      typeof referenceTolerance !== 'object'
+    ) {
+      return buildResult({
+        matches: false,
+        rule,
+        absoluteError: derivedAbsoluteError(actual, expected),
+        relativeTolerance: 0,
+        scale: magnitude,
+        effectiveTolerance: 0,
+      });
+    }
+    const hasAbsolute = referenceTolerance.absolute !== undefined;
+    const hasRelative = referenceTolerance.relative !== undefined;
+    const rawAbsolute = hasAbsolute ? referenceTolerance.absolute : 0;
+    const rawRelative = hasRelative ? referenceTolerance.relative : 0;
+    if (
+      (!hasAbsolute && !hasRelative) ||
+      typeof rawAbsolute !== 'number' ||
+      !Number.isFinite(rawAbsolute) ||
+      rawAbsolute < 0 ||
+      typeof rawRelative !== 'number' ||
+      !Number.isFinite(rawRelative) ||
+      rawRelative < 0
+    ) {
+      return buildResult({
+        matches: false,
+        rule,
+        absoluteError: derivedAbsoluteError(actual, expected),
+        relativeTolerance: 0,
+        scale: magnitude,
+        effectiveTolerance: 0,
+      });
+    }
+    absoluteTolerance = normalizeZero(rawAbsolute);
+    relativeTolerance = normalizeZero(rawRelative);
+  } else if (rule === 'relative-float') {
     relativeTolerance = DEFAULT_RELATIVE_TOLERANCE;
-    scale = normalizeZero(additiveScale);
-  } else {
-    rule = 'relative-float';
-    relativeTolerance = DEFAULT_RELATIVE_TOLERANCE;
+    if (
+      purpose === 'formula-evaluation' &&
+      additiveScale !== undefined &&
+      Number.isFinite(additiveScale) &&
+      additiveScale > magnitude
+    ) {
+      rule = 'additive-scale';
+      scale = normalizeZero(additiveScale);
+    }
   }
 
   const absoluteError = derivedAbsoluteError(actual, expected);
-  // relativeTolerance is 0 or 1e-12 and scale is finite, so the product is finite.
-  const effectiveTolerance = normalizeZero(relativeTolerance * scale);
+  const effectiveTolerance = derivedEffectiveTolerance(
+    absoluteTolerance,
+    relativeTolerance,
+    scale,
+  );
 
-  const matches =
-    actual === expected
-      ? true
-      : relativeTolerance === 0 || absoluteError === 'overflow'
-        ? false
-        : absoluteError <= effectiveTolerance;
+  let matches: boolean;
+  if (actual === expected) {
+    matches = true;
+  } else if (absoluteTolerance === 0 && relativeTolerance === 0) {
+    matches = false;
+  } else if (effectiveTolerance === 'overflow') {
+    // relativeTolerance * scale overflowed, so relativeTolerance > 1 and
+    // exceeds any finite absoluteTolerance; halve both sides.
+    matches =
+      relativeTolerance >= 2
+        ? true
+        : Math.abs(actual * 0.5 - expected * 0.5) <=
+          relativeTolerance * 0.5 * scale;
+  } else if (absoluteError === 'overflow') {
+    matches = false;
+  } else {
+    matches = absoluteError <= effectiveTolerance;
+  }
 
   return buildResult({
     matches,
     rule,
     absoluteError,
+    absoluteTolerance,
     relativeTolerance,
     scale,
     effectiveTolerance,

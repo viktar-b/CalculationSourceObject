@@ -3,6 +3,7 @@ import {
   ComparisonSchema,
   NUMERIC_POLICY_ID,
 } from '../src/contracts/common.ts';
+import type { ReferenceTolerance } from '../src/contracts/reference.ts';
 import { computeAdditiveScale } from '../src/verification/evaluate.ts';
 import {
   compareNumbers,
@@ -437,6 +438,129 @@ describe('numeric comparison evidence', () => {
     expect(
       ComparisonSchema.parse(JSON.parse(JSON.stringify(extreme.comparison))),
     ).toEqual(extreme.comparison);
+  });
+
+  it('applies explicit reference tolerances with overflow-safe checks while keeping int pairs exact', () => {
+    const absOnly = compareNumbers(0, 5e-18, {
+      purpose: 'reference-agreement',
+      actualKind: 'float',
+      expectedKind: 'float',
+      tolerance: { absolute: 1e-17 },
+    });
+    expect(absOnly.matches).toBe(true);
+    expect(absOnly.comparison).toMatchObject({
+      rule: 'explicit-reference-tolerance',
+      absoluteTolerance: 1e-17,
+      relativeTolerance: 0,
+      effectiveTolerance: 1e-17,
+    });
+    expect(
+      compareNumbers(100, 100 + 1e-11, {
+        purpose: 'reference-agreement',
+        tolerance: { absolute: 1e-12 },
+      }).matches,
+    ).toBe(false);
+    expect(
+      compareNumbers(100, 100.005, {
+        purpose: 'reference-agreement',
+        tolerance: { relative: 1e-4 },
+      }).matches,
+    ).toBe(true);
+    const ignoredOnFormula = compareNumbers(0, 5e-18, {
+      purpose: 'formula-evaluation',
+      tolerance: { absolute: 1e-17 },
+    });
+    expect(ignoredOnFormula.matches).toBe(false);
+    expect(ignoredOnFormula.comparison.rule).toBe('relative-float');
+    const intPair = compareNumbers(10, 11, {
+      purpose: 'reference-agreement',
+      actualKind: 'int',
+      expectedKind: 'int',
+      tolerance: { absolute: 5 },
+    });
+    expect(intPair.matches).toBe(false);
+    expect(intPair.comparison.rule).toBe('exact-integer');
+    const exactFloatZero = compareNumbers(1.0, 1.0 + Number.EPSILON, {
+      purpose: 'reference-agreement',
+      actualKind: 'float',
+      expectedKind: 'float',
+      tolerance: { absolute: 0 },
+    });
+    expect(exactFloatZero.matches).toBe(false);
+    expect(
+      compareNumbers(Number.MAX_VALUE, -Number.MAX_VALUE, {
+        purpose: 'reference-agreement',
+        tolerance: { relative: 1.5 },
+      }).matches,
+    ).toBe(false);
+    const overflowHalvedPass = compareNumbers(Number.MAX_VALUE, 0, {
+      purpose: 'reference-agreement',
+      tolerance: { relative: 1.5 },
+    });
+    expect(overflowHalvedPass.matches).toBe(true);
+    expect(overflowHalvedPass.comparison.effectiveTolerance).toBe('overflow');
+    expect(
+      ComparisonSchema.parse(
+        JSON.parse(JSON.stringify(overflowHalvedPass.comparison)),
+      ),
+    ).toEqual(overflowHalvedPass.comparison);
+    const overflowPass = compareNumbers(Number.MAX_VALUE, -Number.MAX_VALUE, {
+      purpose: 'reference-agreement',
+      tolerance: { relative: 2 },
+    });
+    expect(overflowPass.matches).toBe(true);
+    expect(overflowPass.comparison.effectiveTolerance).toBe('overflow');
+    expect(
+      ComparisonSchema.parse(JSON.parse(JSON.stringify(overflowPass.comparison))),
+    ).toEqual(overflowPass.comparison);
+    const combined = compareNumbers(100, 100.05, {
+      purpose: 'reference-agreement',
+      tolerance: { absolute: 0.01, relative: 1e-3 },
+    });
+    expect(combined.matches).toBe(true);
+    expect(combined.comparison.effectiveTolerance).toBe(100.05 * 1e-3);
+    const ignoredOnExactCopy = compareNumbers(1.0, 1.0 + Number.EPSILON, {
+      purpose: 'exact-copy',
+      tolerance: { absolute: 10 },
+    });
+    expect(ignoredOnExactCopy.matches).toBe(false);
+    expect(ignoredOnExactCopy.comparison.rule).toBe('exact-copy');
+    const negZeroNormalized = compareNumbers(1, 1, {
+      purpose: 'reference-agreement',
+      tolerance: { absolute: -0, relative: -0 },
+    });
+    expect(negZeroNormalized.matches).toBe(true);
+    expect(Object.is(negZeroNormalized.comparison.absoluteTolerance, 0)).toBe(
+      true,
+    );
+    expect(Object.is(negZeroNormalized.comparison.relativeTolerance, 0)).toBe(
+      true,
+    );
+    for (const invalidTolerance of [
+      { absolute: Number.POSITIVE_INFINITY },
+      { relative: -1 },
+      { absolute: Number.NaN },
+      {} as ReferenceTolerance,
+      null as unknown as ReferenceTolerance,
+      false as unknown as ReferenceTolerance,
+      { absolute: null } as unknown as ReferenceTolerance,
+      { absolute: null, relative: 0.1 } as unknown as ReferenceTolerance,
+    ]) {
+      expect(
+        compareNumbers(1, 1, {
+          purpose: 'reference-agreement',
+          tolerance: invalidTolerance,
+        }).matches,
+      ).toBe(false);
+    }
+    const nonFiniteWithTol = compareNumbers(Number.POSITIVE_INFINITY, 1, {
+      purpose: 'reference-agreement',
+      tolerance: { absolute: 1 },
+    });
+    expect(nonFiniteWithTol.matches).toBe(false);
+    expect(nonFiniteWithTol.comparison.rule).toBe(
+      'explicit-reference-tolerance',
+    );
   });
 });
 

@@ -1,16 +1,20 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   ExecutionResponseSchema,
+  ExternalOutputReferenceCaseSchema,
   NUMERIC_POLICY_ID,
   ReferenceCaseSchema,
+  ReferenceFileSchema,
   VerificationReportSchema,
   executionBindingFrom,
+  externalReferenceBindingFrom,
   verifyExecution,
 } from '@cs-object/core';
 import { afterEach, describe, expect, it } from 'vitest';
+import { executeAndVerify } from '../../packages/cso-cli/src/verification.ts';
 
 const directories: string[] = [];
 const python = () => process.env.PYTHON ?? 'python3';
@@ -872,5 +876,421 @@ assert zero["displacement"] == 0.0 and zero["residual"] == 0.0, zero
     execFileSync(python(), ['-I', '-c', script, equilibriumPath], {
       encoding: 'utf8',
     });
+  });
+
+  it('keeps decisions invariant when reference values and explicit tolerances are scaled together', () => {
+    const runScaled = (value: number, expected: number, absolute: number) => {
+      const execution = capture(
+        'scaled_ref',
+        `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="sr", title="ScaledRef")
+@section(id="main", title="Main", root=True)
+def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] = ${value}):
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="")] = x * 1.0
+    return {"y": y}
+`,
+      );
+      const output = execution.authoring?.outputs[0];
+      if (!output) throw new Error('Missing output');
+      const refFile = ReferenceFileSchema.parse({
+        referenceVersion: '3',
+        cases: [
+          {
+            id: 'scaled-case',
+            revision: '1',
+            basis: {
+              method: 'Scaled tolerance proof',
+              derivation: 'Values and tolerance scale by the same factor.',
+              sourceDescription: 'Synthetic scaling check',
+            },
+            binding: executionBindingFrom(execution),
+            expected: [
+              {
+                symbolId: output.symbolId,
+                value: expected,
+                numericKind: 'float',
+                unit: '',
+                tolerance: { absolute },
+              },
+            ],
+          },
+        ],
+      });
+      return VerificationReportSchema.parse(
+        verifyExecution({ execution, referenceCases: refFile.cases }),
+      );
+    };
+
+    expect(runScaled(1e-10, 1e-10 + 5e-13, 1e-12).ok).toBe(true);
+    expect(runScaled(0.1, 0.1 + 5e-4, 1e-3).ok).toBe(true);
+    expect(runScaled(1e-10, 1e-10 + 2e-12, 1e-12).ok).toBe(false);
+    expect(runScaled(0.1, 0.1 + 2e-3, 1e-3).ok).toBe(false);
+
+    expect(runScaled(5e-19, 0, 1e-18).ok).toBe(true);
+    expect(runScaled(5e-10, 0, 1e-9).ok).toBe(true);
+    expect(runScaled(2e-18, 0, 1e-18).ok).toBe(false);
+    expect(runScaled(2e-9, 0, 1e-9).ok).toBe(false);
+  });
+
+  it('lets entry tolerance replace case tolerance while keeping int pairs exact and supports referenceVersion 3 in CLI', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cso-ref-v3-cli-'));
+    directories.push(directory);
+    const sourcePath = join(directory, 'mixed.cso.py');
+    writeFileSync(
+      sourcePath,
+      `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="mixed", title="Mixed")
+@section(id="main", title="Main", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="")] = 100.0,
+    n: Annotated[int, symbol(glyph="n", description="N", unit="")] = 1000000000000,
+):
+    a: Annotated[float, symbol(glyph="a", description="A", unit="")] = x * 1.0
+    b: Annotated[float, symbol(glyph="b", description="B", unit="")] = x * 1.0
+    c: Annotated[int, symbol(glyph="c", description="C", unit="")] = n + 1
+    return {"a": a, "b": b, "c": c}
+`,
+    );
+    const raw = execFileSync(
+      process.env.PYTHON ?? 'python3',
+      ['-I', '-m', 'cso_python', 'execute', sourcePath, '--function', 'calculate'],
+      { encoding: 'utf8' },
+    );
+    const parsed = ExecutionResponseSchema.parse(JSON.parse(raw));
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+    const byName = new Map(
+      parsed.execution.authoring?.outputs.map((o) => [o.name, o.symbolId]),
+    );
+    const requireId = (name: string) => {
+      const id = byName.get(name);
+      if (!id) throw new Error(`Missing output ${name}`);
+      return id;
+    };
+    const idA = requireId('a');
+    const idB = requireId('b');
+    const idC = requireId('c');
+    const refCase = {
+      id: 'mixed-v3',
+      revision: '1',
+      basis: {
+        method: 'Mixed tolerance check',
+        derivation: 'Case relative tolerance overridden on b; c is exact int.',
+        sourceDescription: 'Synthetic',
+      },
+      binding: executionBindingFrom(parsed.execution),
+      tolerance: { relative: 1e-4 },
+      expected: [
+        { symbolId: idA, value: 100.005, numericKind: 'float', unit: '' },
+        {
+          symbolId: idB,
+          value: 100.005,
+          numericKind: 'float',
+          unit: '',
+          tolerance: { absolute: 1e-6 },
+        },
+        { symbolId: idC, value: 1000000000000, numericKind: 'int', unit: '' },
+      ],
+    };
+    const v3Path = join(directory, 'ref-v3.json');
+    writeFileSync(
+      v3Path,
+      JSON.stringify({ referenceVersion: '3', cases: [refCase] }),
+    );
+    const cliResult = executeAndVerify({
+      command: 'verify',
+      sourcePath,
+      functionName: 'calculate',
+      inputs: {},
+      referencePath: v3Path,
+    });
+    expect(cliResult.kind).toBe('failed');
+    if (cliResult.kind === 'failed') {
+      const mismatches = cliResult.outcome.report.diagnostics.filter(
+        (d) => d.code === 'REFERENCE_FORMULA_MISMATCH',
+      );
+      expect(mismatches.map((d) => d.symbolId).sort()).toEqual(
+        [idB, idC].sort(),
+      );
+      expect(
+        mismatches.find((d) => d.symbolId === idB)?.comparison,
+      ).toMatchObject({
+        rule: 'explicit-reference-tolerance',
+        absoluteTolerance: 1e-6,
+        relativeTolerance: 0,
+      });
+      expect(
+        mismatches.find((d) => d.symbolId === idC)?.comparison,
+      ).toMatchObject({
+        rule: 'exact-integer',
+        effectiveTolerance: 0,
+      });
+    }
+    const passingV3Path = join(directory, 'ref-v3-pass.json');
+    writeFileSync(
+      passingV3Path,
+      JSON.stringify({
+        referenceVersion: '3',
+        cases: [
+          {
+            ...refCase,
+            expected: [
+              { symbolId: idA, value: 100.005, numericKind: 'float', unit: '' },
+              {
+                symbolId: idB,
+                value: 100.0000005,
+                numericKind: 'float',
+                unit: '',
+                tolerance: { absolute: 1e-6 },
+              },
+              {
+                symbolId: idC,
+                value: 1000000000001,
+                numericKind: 'int',
+                unit: '',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const passedV3 = executeAndVerify({
+      command: 'verify',
+      sourcePath,
+      functionName: 'calculate',
+      inputs: {},
+      referencePath: passingV3Path,
+    });
+    expect(passedV3.kind, JSON.stringify(passedV3)).toBe('verified');
+    if (passedV3.kind === 'verified') {
+      expect(passedV3.report.checks.independentReferenceAgreement.status).toBe(
+        'passed',
+      );
+    }
+
+    for (const version of ['1', '2'] as const) {
+      const rejectedPath = join(directory, `ref-v${version}.json`);
+      writeFileSync(
+        rejectedPath,
+        JSON.stringify({ referenceVersion: version, cases: [refCase] }),
+      );
+      const rejected = executeAndVerify({
+        command: 'verify',
+        sourcePath,
+        functionName: 'calculate',
+        inputs: {},
+        referencePath: rejectedPath,
+      });
+      expect(rejected.kind, `v${version}`).toBe('failed');
+      if (rejected.kind === 'failed') {
+        expect(rejected.outcome.exitCode).toBe(1);
+        expect(rejected.outcome.report.diagnostics).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              code: 'SCHEMA_UNRECOGNIZED_KEYS',
+              stage: 'reference',
+            }),
+          ]),
+        );
+      }
+    }
+
+    const obsWithin = structuredClone(parsed.execution);
+    const obsAWithin = obsWithin.observations.find((o) => o.symbolId === idA);
+    if (!obsAWithin) throw new Error('Missing observation for a');
+    obsAWithin.value = 100.005;
+    const withinRef = ReferenceCaseSchema.parse({
+      ...refCase,
+      expected: [
+        { symbolId: idA, value: 100.0, numericKind: 'float', unit: '' },
+        { symbolId: idB, value: 100.0, numericKind: 'float', unit: '' },
+        { symbolId: idC, value: 1000000000001, numericKind: 'int', unit: '' },
+      ],
+    });
+    const runtimeWithinReport = verifyExecution({
+      execution: obsWithin,
+      referenceCases: [withinRef],
+    });
+    expect(runtimeWithinReport.checks.formulaConsistency.status).toBe('failed');
+    expect(
+      runtimeWithinReport.checks.independentReferenceAgreement.status,
+    ).toBe('passed');
+    const obsOutside = structuredClone(parsed.execution);
+    const obsAOutside = obsOutside.observations.find((o) => o.symbolId === idA);
+    if (!obsAOutside) throw new Error('Missing observation for a');
+    obsAOutside.value = 101.0;
+    const runtimeOutsideReport = verifyExecution({
+      execution: obsOutside,
+      referenceCases: [withinRef],
+    });
+    expect(
+      runtimeOutsideReport.checks.independentReferenceAgreement.status,
+    ).toBe('failed');
+    expect(
+      runtimeOutsideReport.diagnostics.find(
+        (d) => d.code === 'REFERENCE_RUNTIME_MISMATCH',
+      )?.comparison,
+    ).toMatchObject({
+      rule: 'explicit-reference-tolerance',
+      relativeTolerance: 1e-4,
+    });
+  });
+
+  it('supports explicit tolerance on externalOutputs and keeps examples/two-panel/reference.json passing', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cso-ext-tol-'));
+    directories.push(directory);
+    writeFileSync(
+      join(directory, 'solver.py'),
+      `def approx(*, x):\n    return {"y": float(x + 1e-6), "steps": 7}\n`,
+    );
+    writeFileSync(
+      join(directory, 'methods.py'),
+      `from typing import Annotated\nfrom cso_python import external_function, symbol\napprox = external_function(\n    path="solver.py",\n    function="approx",\n    inputs={"x": Annotated[float, symbol(glyph="x", description="X", unit="m")]},\n    outputs={\n        "y": Annotated[float, symbol(glyph="y", description="Y", unit="m")],\n        "steps": Annotated[int, symbol(glyph="k", description="Steps", unit="")],\n    },\n    description="Coarse test adapter.",\n)\n`,
+    );
+    const sourcePath = join(directory, 'calc.cso.py');
+    writeFileSync(
+      sourcePath,
+      `from typing import Annotated\nfrom cso_python import calculation, section, symbol\nfrom _cso_bindings._external.methods import approx\n@calculation(id="ext", title="Ext")\n@section(id="main", title="Main", root=True)\ndef calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="m")] = 1.0):\n    solved = approx(x=x)\n    y: Annotated[float, symbol(glyph="y", description="Y", unit="m")] = solved["y"]\n    return {"y": y}\n`,
+    );
+    execFileSync(python(), ['-I', '-m', 'cso_python', 'bindings', directory], {
+      encoding: 'utf8',
+    });
+    const raw = execFileSync(
+      python(),
+      [
+        '-I',
+        '-m',
+        'cso_python',
+        'execute',
+        sourcePath,
+        '--function',
+        'calculate',
+        '--supported-execution-protocol',
+        '5',
+      ],
+      { encoding: 'utf8' },
+    );
+    const parsed = ExecutionResponseSchema.parse(JSON.parse(raw));
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+    const call = parsed.execution.externalCalls?.[0];
+    if (!call) throw new Error('Missing external call');
+    const baseRef = {
+      kind: 'externalOutputs' as const,
+      id: 'ext-approx',
+      revision: '1',
+      basis: {
+        method: 'Synthetic external reference',
+        derivation: 'Adapter returns x + 1e-6 and steps = 7.',
+        sourceDescription: 'Synthetic',
+      },
+      binding: externalReferenceBindingFrom(parsed.execution),
+      expected: [
+        {
+          externalCallId: call.id,
+          outputName: 'y',
+          value: 1.0,
+          numericKind: 'float' as const,
+          unit: 'm',
+        },
+        {
+          externalCallId: call.id,
+          outputName: 'steps',
+          value: 7,
+          numericKind: 'int' as const,
+          unit: '',
+        },
+      ],
+    };
+    const extDefaultFail = verifyExecution({
+      execution: parsed.execution,
+      referenceCases: [ExternalOutputReferenceCaseSchema.parse(baseRef)],
+    });
+    expect(extDefaultFail.ok).toBe(false);
+    expect(extDefaultFail.checks.independentReferenceAgreement.status).toBe(
+      'failed',
+    );
+    expect(
+      verifyExecution({
+        execution: parsed.execution,
+        referenceCases: [
+          ExternalOutputReferenceCaseSchema.parse({
+            ...baseRef,
+            tolerance: { absolute: 1e-5 },
+          }),
+        ],
+      }).ok,
+    ).toBe(true);
+    const extOverrideFail = verifyExecution({
+      execution: parsed.execution,
+      referenceCases: [
+        ExternalOutputReferenceCaseSchema.parse({
+          ...baseRef,
+          tolerance: { absolute: 1e-5 },
+          expected: [
+            { ...baseRef.expected[0], tolerance: { absolute: 1e-8 } },
+            baseRef.expected[1],
+          ],
+        }),
+      ],
+    });
+    expect(extOverrideFail.ok).toBe(false);
+    expect(
+      extOverrideFail.diagnostics.find((d) => d.comparison !== undefined)
+        ?.comparison,
+    ).toMatchObject({
+      rule: 'explicit-reference-tolerance',
+      absoluteTolerance: 1e-8,
+    });
+    const extIntExactFail = verifyExecution({
+      execution: parsed.execution,
+      referenceCases: [
+        ExternalOutputReferenceCaseSchema.parse({
+          ...baseRef,
+          tolerance: { absolute: 10 },
+          expected: [
+            baseRef.expected[0],
+            { ...baseRef.expected[1], value: 8 },
+          ],
+        }),
+      ],
+    });
+    expect(extIntExactFail.ok).toBe(false);
+    expect(
+      extIntExactFail.diagnostics.find((d) => d.comparison !== undefined)
+        ?.comparison,
+    ).toMatchObject({
+      rule: 'exact-integer',
+      effectiveTolerance: 0,
+    });
+
+    const twoPanelRef = ReferenceFileSchema.parse(
+      JSON.parse(readFileSync(resolve('examples/two-panel/reference.json'), 'utf8')),
+    );
+    expect(twoPanelRef.referenceVersion).toBe('1');
+    const twoPanelDir = mkdtempSync(join(tmpdir(), 'cso-two-panel-'));
+    directories.push(twoPanelDir);
+    const twoPanelCopy = join(twoPanelDir, 'two-panel');
+    cpSync(resolve('examples/two-panel'), twoPanelCopy, {
+      recursive: true,
+      filter: (path) =>
+        !path.includes('_cso_bindings') && !path.includes('__pycache__'),
+    });
+    execFileSync(python(), ['-I', '-m', 'cso_python', 'bindings', twoPanelCopy], {
+      encoding: 'utf8',
+    });
+    const twoPanelResult = executeAndVerify({
+      command: 'verify',
+      sourcePath: join(twoPanelCopy, 'estimate.cso.py'),
+      functionName: 'estimate',
+      inputs: { width: 2 },
+      referencePath: join(twoPanelCopy, 'reference.json'),
+    });
+    expect(twoPanelResult.kind, JSON.stringify(twoPanelResult)).toBe('verified');
+    if (twoPanelResult.kind === 'verified') {
+      expect(
+        twoPanelResult.report.checks.independentReferenceAgreement.status,
+      ).toBe('passed');
+    }
   });
 });

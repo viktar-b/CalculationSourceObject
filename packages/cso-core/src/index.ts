@@ -218,6 +218,7 @@ export {
   ReferenceCaseSchema,
   ReferenceCasesSchema,
   ReferenceFileSchema,
+  ReferenceToleranceSchema,
   VerifyExecutionInputSchema,
   referenceBindingKey,
   referenceSourceBindingFrom,
@@ -229,6 +230,7 @@ export {
   type ExternalOutputReferenceCase,
   type ReferenceCase,
   type ReferenceFile,
+  type ReferenceTolerance,
   type VerifyExecution,
   type VerifyExecutionInput,
 } from './contracts/reference.ts';

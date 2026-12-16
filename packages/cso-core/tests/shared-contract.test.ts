@@ -17,6 +17,7 @@ import {
 } from '../src/contracts/common.ts';
 import {
   ReferenceFileSchema,
+  ReferenceToleranceSchema,
   referenceBindingKey,
 } from '../src/contracts/reference.ts';
 
@@ -374,6 +375,242 @@ describe('shared contract boundaries', () => {
       expect(badType.error.issues).toEqual([
         expect.objectContaining({ code: 'invalid_type', path: ['actual'] }),
       ]);
+    }
+    expectCustomIssue(
+      {
+        ...valid,
+        purpose: 'formula-evaluation',
+        rule: 'explicit-reference-tolerance',
+        absoluteTolerance: 1e-6,
+        relativeTolerance: 0,
+        effectiveTolerance: 1e-6,
+      },
+      ['rule'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        ...valid,
+        purpose: 'reference-agreement',
+        rule: 'explicit-reference-tolerance',
+        actualKind: 'int',
+        expectedKind: 'int',
+        absoluteTolerance: 1e-6,
+        relativeTolerance: 0,
+        effectiveTolerance: 1e-6,
+      },
+      ['rule'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        ...valid,
+        purpose: 'reference-agreement',
+        rule: 'explicit-reference-tolerance',
+        absoluteTolerance: 1e-6,
+        relativeTolerance: 0,
+        scale: 1000,
+        effectiveTolerance: 1e-6,
+      },
+      ['scale'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expect(
+      ComparisonSchema.safeParse({
+        ...valid,
+        purpose: 'reference-agreement',
+        rule: 'explicit-reference-tolerance',
+        absoluteTolerance: 1e-6,
+        relativeTolerance: 0,
+        effectiveTolerance: 1e-6,
+      }).success,
+    ).toBe(true);
+  });
+  it('validates ReferenceToleranceSchema and restricts tolerances to referenceVersion 3', () => {
+    const emptyTol = ReferenceToleranceSchema.safeParse({});
+    expect(emptyTol.success).toBe(false);
+    if (!emptyTol.success) {
+      expect(emptyTol.error.issues).toEqual([
+        expect.objectContaining({
+          code: 'custom',
+          params: { diagnosticCode: 'REFERENCE_TOLERANCE_REQUIRED' },
+        }),
+      ]);
+    }
+    const negTol = ReferenceToleranceSchema.safeParse({ absolute: -1e-9 });
+    expect(negTol.success).toBe(false);
+    if (!negTol.success) {
+      expect(negTol.error.issues).toEqual([
+        expect.objectContaining({ code: 'too_small', path: ['absolute'] }),
+      ]);
+    }
+    const infTol = ReferenceToleranceSchema.safeParse({
+      relative: Number.POSITIVE_INFINITY,
+    });
+    expect(infTol.success).toBe(false);
+    if (!infTol.success) {
+      expect(infTol.error.issues).toEqual([
+        expect.objectContaining({ code: 'invalid_type', path: ['relative'] }),
+      ]);
+    }
+    for (const field of ['absolute', 'relative'] as const) {
+      const negZeroTol = ReferenceToleranceSchema.safeParse({ [field]: -0 });
+      expect(negZeroTol.success).toBe(false);
+      if (!negZeroTol.success) {
+        expect(negZeroTol.error.issues).toEqual([
+          expect.objectContaining({
+            code: 'custom',
+            path: [field],
+            params: { diagnosticCode: 'NEGATIVE_ZERO_NOT_ALLOWED' },
+          }),
+        ]);
+      }
+    }
+    expect(ReferenceToleranceSchema.parse({ absolute: 0 })).toEqual({
+      absolute: 0,
+    });
+    const baseCase = {
+      id: 'case-1',
+      revision: '1',
+      basis: {
+        method: 'Hand arithmetic',
+        derivation: '1 * 2 = 2',
+        sourceDescription: 'Synthetic',
+      },
+      binding: {
+        entryModuleId: 'calc.cso.py',
+        entrySourceHash: hash,
+        sourceClosureHash: hash,
+        function: 'calculate',
+        resolvedInputs: { x: 1 },
+      },
+      expected: [{ symbolId: '["symbol","root","y"]', value: 2, unit: 'm' }],
+    };
+    const withCaseTolerance = { ...baseCase, tolerance: { relative: 1e-6 } };
+    const withEntryTolerance = {
+      ...baseCase,
+      expected: [
+        {
+          symbolId: '["symbol","root","y"]',
+          value: 2,
+          unit: 'm',
+          tolerance: { absolute: 1e-9 },
+        },
+      ],
+    };
+    for (const version of ['1', '2'] as const) {
+      expect(
+        ReferenceFileSchema.safeParse({
+          referenceVersion: version,
+          cases: [baseCase],
+        }).success,
+      ).toBe(true);
+      for (const candidate of [
+        withCaseTolerance,
+        withEntryTolerance,
+        { ...baseCase, tolerance: undefined },
+        { ...baseCase, tolerance: null },
+        { ...baseCase, tolerance: { absolute: 'bad' } },
+      ]) {
+        const parsed = ReferenceFileSchema.safeParse({
+          referenceVersion: version,
+          cases: [candidate],
+        });
+        expect(parsed.success, `v${version}`).toBe(false);
+        if (!parsed.success) {
+          expect(parsed.error.issues).toEqual([
+            expect.objectContaining({
+              code: 'unrecognized_keys',
+              keys: ['tolerance'],
+            }),
+          ]);
+        }
+      }
+    }
+    const baseExternalCase = {
+      kind: 'externalOutputs' as const,
+      id: 'ext-1',
+      revision: '1',
+      basis: baseCase.basis,
+      binding: {
+        ...baseCase.binding,
+        resolvedInputKinds: { x: 'int' as const },
+        pythonInterpreter: '/usr/bin/python3',
+        environment: {
+          pythonVersion: '3.11.0',
+          pythonImplementation: 'CPython',
+          distributions: [],
+        },
+        calls: [],
+      },
+      expected: [
+        {
+          externalCallId: 'call-1',
+          outputName: 'y',
+          value: 2,
+          numericKind: 'float' as const,
+          unit: 'm',
+        },
+      ],
+    };
+    const extWithCaseTol = { ...baseExternalCase, tolerance: { absolute: 1e-4 } };
+    const extWithEntryTol = {
+      ...baseExternalCase,
+      expected: [
+        { ...baseExternalCase.expected[0], tolerance: { relative: 1e-5 } },
+      ],
+    };
+    for (const candidate of [extWithCaseTol, extWithEntryTol]) {
+      const v2Ext = ReferenceFileSchema.safeParse({
+        referenceVersion: '2',
+        cases: [candidate],
+      });
+      expect(v2Ext.success).toBe(false);
+      if (!v2Ext.success) {
+        expect(v2Ext.error.issues).toEqual([
+          expect.objectContaining({
+            code: 'unrecognized_keys',
+            keys: ['tolerance'],
+          }),
+        ]);
+      }
+      expect(
+        ReferenceFileSchema.safeParse({
+          referenceVersion: '3',
+          cases: [candidate],
+        }).success,
+      ).toBe(true);
+    }
+    expect(
+      ReferenceFileSchema.safeParse({
+        referenceVersion: '3',
+        cases: [withCaseTolerance],
+      }).success,
+    ).toBe(true);
+    expect(
+      ReferenceFileSchema.safeParse({
+        referenceVersion: '3',
+        cases: [withEntryTolerance],
+      }).success,
+    ).toBe(true);
+    const v2KindUndefDup = ReferenceFileSchema.safeParse({
+      referenceVersion: '2',
+      cases: [
+        { ...baseCase, id: 'c1', kind: undefined },
+        { ...baseCase, id: 'c2' },
+      ],
+    });
+    expect(v2KindUndefDup.success).toBe(false);
+    if (!v2KindUndefDup.success) {
+      expect(v2KindUndefDup.error.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: 'unrecognized_keys', keys: ['kind'] }),
+          expect.objectContaining({
+            code: 'custom',
+            params: { diagnosticCode: 'DUPLICATE_REFERENCE_BINDING' },
+          }),
+        ]),
+      );
     }
   });
   it('validates derived absolute error without changing compared values', () => {
