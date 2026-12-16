@@ -88,18 +88,30 @@ formulas; division and square roots produce floats. Older captures without kind
 evidence retain the conservative integer-valued range limit. Conditional formulas
 evaluate only their selected branch after checking the complete graph structure.
 The [authoring guide](../../docs/authoring.md#supported-source-and-document-content)
-lists supported functions. The fixed comparison is:
+lists supported functions. Comparison policy `scale-aware-typed-v1` drops the
+global `1e-9` absolute floor and chooses the rule by comparison purpose and
+numeric kind:
 
-```text
-abs(actual - expected) <= max(1e-9, 1e-12 * max(abs(actual), abs(expected)))
-```
+- Copied literal values, non-formula bindings, and pairs where both values have
+  `numericKind: "int"` require exact equality (`0` tolerance).
+- Floating-point and mixed `int`/`float` comparisons use
+  `abs(actual - expected) <= 1e-12 * scale`, with `scale = max(abs(actual), abs(expected))`.
+- Cross-runtime addition and subtraction in formula verification widen `scale`
+  to the largest operand magnitude (propagated through negation, absolute value,
+  and finite multiplication or division) so single-ULP cancellation drift does
+  not require a global absolute floor while keeping comparisons scale-invariant.
+- Positive and negative zero match in numeric result comparisons (`+0 == -0`),
+  while staying distinct in execution and reference binding keys.
 
 An absolute difference outside the finite binary64 range is reported as
 `absoluteError: "overflow"` and fails agreement. Reference expected values may
 include `numericKind: "float"` for finite values beyond the safe integer range.
 
-Mismatch diagnostics retain compared values, error, tolerances, symbol and
-available source location. The absolute tolerance applies in the declared unit.
+Mismatch diagnostics retain policy identity, purpose, rule, compared values and
+available numeric kinds, error, tolerances, scale, effective tolerance, symbol,
+and available source location. Historical reports recorded under the earlier
+fixed `1e-9` and `1e-12` policy remain readable. Tolerance agreement does not
+establish solver accuracy, measurement confidence, or human engineering approval.
 There is no automatic unit conversion or dimensional/capacity assessment.
 Unsupported formulas, invalid intermediate values and `documented_result` cannot
 pass verified generation. Rendering supports more notation than this evaluator.

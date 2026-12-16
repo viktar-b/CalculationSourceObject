@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ComparisonSchema } from '../src/contracts/common.ts';
+import {
+  ComparisonSchema,
+  NUMERIC_POLICY_ID,
+} from '../src/contracts/common.ts';
 import {
   compareNumbers,
   evaluateOperation,
-  validateNumber,
+  numericPolicy,
   resolveOperation,
+  validateNumber,
 } from '../src/verification/numeric.ts';
 
 describe('numeric verification', () => {
@@ -228,24 +232,137 @@ describe('numeric verification', () => {
 });
 
 describe('numeric comparison evidence', () => {
-  it.each([
-    [0, 1e-9, true],
-    [0, 1.000000000000001e-9, false],
-    [5_000_000_000_004, 5_000_000_000_000, true],
-    [5_000_000_000_006, 5_000_000_000_000, false],
-  ] satisfies [number, number, boolean][])(
-    'compares %s with %s at the absolute and relative tolerance boundaries',
-    (actual, expected, matches) => {
-      expect(compareNumbers(actual, expected).matches).toBe(matches);
-    },
-  );
+  it('publishes the scale-aware typed policy identity', () => {
+    expect(numericPolicy).toEqual({
+      policy: NUMERIC_POLICY_ID,
+      absoluteTolerance: 0,
+      relativeTolerance: 1e-12,
+      numberDomain: 'finite-real-typed-safe-integer',
+      exactIntegerPair: true,
+      signedZeroEqual: true,
+      cancellationScale: 'additive-operand-magnitude',
+    });
+  });
+
+  it('rejects tiny-scale divergence and uses pure relative tolerance when no additive scale applies', () => {
+    expect(compareNumbers(0, 1e-34).matches).toBe(false);
+    expect(compareNumbers(0, 1e-9).matches).toBe(false);
+    expect(compareNumbers(0, Number.MIN_VALUE).matches).toBe(false);
+    expect(compareNumbers(Number.MIN_VALUE, Number.MIN_VALUE).matches).toBe(
+      true,
+    );
+    expect(compareNumbers(4e-10, -4e-10).matches).toBe(false);
+    expect(compareNumbers(1e-10, 5e-10).matches).toBe(false);
+    expect(compareNumbers(1, 1 + 9.99e-10).matches).toBe(false);
+    expect(compareNumbers(1, 1 + 5e-13).matches).toBe(true);
+    expect(
+      compareNumbers(5_000_000_000_004, 5_000_000_000_000, {
+        actualKind: 'float',
+        expectedKind: 'float',
+      }).matches,
+    ).toBe(true);
+    expect(
+      compareNumbers(5_000_000_000_006, 5_000_000_000_000, {
+        actualKind: 'float',
+        expectedKind: 'float',
+      }).matches,
+    ).toBe(false);
+  });
+
+  it('enforces exact equality for typed integer pairs and exact-copy while keeping mixed int/float numeric', () => {
+    const intDiff = compareNumbers(1_000_000_000_001, 1_000_000_000_000, {
+      actualKind: 'int',
+      expectedKind: 'int',
+    });
+    expect(intDiff.matches).toBe(false);
+    expect(intDiff.comparison).toMatchObject({
+      rule: 'exact-integer',
+      absoluteTolerance: 0,
+      relativeTolerance: 0,
+      effectiveTolerance: 0,
+      absoluteError: 1,
+    });
+    expect(
+      compareNumbers(9_007_199_254_740_991, 9_007_199_254_731_984, {
+        actualKind: 'int',
+        expectedKind: 'int',
+      }).matches,
+    ).toBe(false);
+    expect(
+      compareNumbers(6, 6.0, {
+        actualKind: 'int',
+        expectedKind: 'float',
+      }).matches,
+    ).toBe(true);
+    const copyDiff = compareNumbers(1.0, 1.0 + 1e-15, {
+      purpose: 'exact-copy',
+      actualKind: 'float',
+      expectedKind: 'float',
+      additiveScale: 100,
+    });
+    expect(copyDiff.matches).toBe(false);
+    expect(copyDiff.comparison.rule).toBe('exact-copy');
+  });
+
+  it('matches signed zero in numeric comparisons and guards non-finite inputs', () => {
+    expect(compareNumbers(0, -0).matches).toBe(true);
+    expect(compareNumbers(0, -0, { purpose: 'exact-copy' }).matches).toBe(true);
+    expect(compareNumbers(Infinity, -Infinity).matches).toBe(false);
+    expect(compareNumbers(-Infinity, Infinity).matches).toBe(false);
+    expect(compareNumbers(Infinity, 1).matches).toBe(false);
+    expect(compareNumbers(Infinity, Infinity).matches).toBe(false);
+    expect(compareNumbers(NaN, NaN).matches).toBe(false);
+  });
+
+  it('applies additive operand scale only for formula-evaluation float cancellation', () => {
+    const cancelled = compareNumbers(0, -1.1102230246251565e-16, {
+      purpose: 'formula-evaluation',
+      actualKind: 'float',
+      expectedKind: 'float',
+      additiveScale: 0.9950041652780258,
+    });
+    expect(cancelled.matches).toBe(true);
+    expect(cancelled.comparison).toMatchObject({
+      rule: 'additive-scale',
+      scale: 0.9950041652780258,
+      effectiveTolerance: 0.9950041652780258 * 1e-12,
+    });
+    const ignoredOnReference = compareNumbers(0, -1.1102230246251565e-16, {
+      purpose: 'reference-agreement',
+      actualKind: 'float',
+      expectedKind: 'float',
+      additiveScale: 0.9950041652780258,
+    });
+    expect(ignoredOnReference.matches).toBe(false);
+    expect(ignoredOnReference.comparison.rule).toBe('relative-float');
+    const ignoredWhenNonFinite = compareNumbers(0, 1e-34, {
+      purpose: 'formula-evaluation',
+      additiveScale: Number.POSITIVE_INFINITY,
+    });
+    expect(ignoredWhenNonFinite.matches).toBe(false);
+    expect(ignoredWhenNonFinite.comparison.rule).toBe('relative-float');
+  });
 
   it('retains actual and expected values and produces serializable overflow evidence', () => {
     const ordinary = compareNumbers(999, 8);
     expect(ordinary).toMatchObject({
       matches: false,
-      comparison: { actual: 999, expected: 8, absoluteError: 991 },
+      comparison: {
+        policy: NUMERIC_POLICY_ID,
+        purpose: 'formula-evaluation',
+        rule: 'relative-float',
+        actual: 999,
+        expected: 8,
+        absoluteError: 991,
+        absoluteTolerance: 0,
+        relativeTolerance: 1e-12,
+        scale: 999,
+        effectiveTolerance: 999 * 1e-12,
+      },
     });
+    expect(ComparisonSchema.parse(ordinary.comparison)).toEqual(
+      ordinary.comparison,
+    );
     const extreme = compareNumbers(Number.MAX_VALUE, -Number.MAX_VALUE);
     expect(extreme.matches).toBe(false);
     expect(extreme.comparison.absoluteError).toBe('overflow');

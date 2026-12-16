@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { sourceClosureHash } from '../src/contracts/common.ts';
+import { NUMERIC_POLICY_ID, sourceClosureHash } from '../src/contracts/common.ts';
 import {
   CheckSchema,
   CommandReportSchema,
@@ -586,6 +586,108 @@ describe('standalone inspection evidence', () => {
         pages: [pages[0], { page: 2, status: 'failed', findings: [] }],
       },
       'INSPECTION_FINDING_REQUIRED',
+    );
+  });
+});
+
+describe('numeric policy compatibility and consistency', () => {
+  const scaleAwarePolicy = {
+    policy: NUMERIC_POLICY_ID,
+    absoluteTolerance: 0,
+    relativeTolerance: 1e-12,
+    numberDomain: 'finite-real-typed-safe-integer',
+    exactIntegerPair: true,
+    signedZeroEqual: true,
+    cancellationScale: 'additive-operand-magnitude',
+  };
+  const legacyComparison = {
+    actual: 9,
+    expected: 8,
+    absoluteError: 1,
+    absoluteTolerance: 1e-9,
+    relativeTolerance: 1e-12,
+  };
+  const scaleAwareComparison = {
+    policy: NUMERIC_POLICY_ID,
+    purpose: 'formula-evaluation',
+    rule: 'relative-float',
+    actual: 9,
+    expected: 8,
+    absoluteError: 1,
+    absoluteTolerance: 0,
+    relativeTolerance: 1e-12,
+    scale: 9,
+    effectiveTolerance: 9 * 1e-12,
+  };
+  const failedFormulaReport = (policy: unknown, comparison: unknown) => ({
+    ...verificationReport(),
+    ok: false,
+    numericPolicy: policy,
+    checks: {
+      ...verificationReport().checks,
+      formulaConsistency: {
+        status: 'failed',
+        counts: { checked: 1, passed: 0, failed: 1 },
+      },
+      sourceToDocumentConsistency: { status: 'failed' },
+    },
+    diagnostics: [
+      {
+        code: 'FORMULA_MISMATCH',
+        message: 'Mismatch.',
+        stage: 'verification',
+        check: 'formulaConsistency',
+        comparison,
+      },
+    ],
+  });
+
+  it('accepts matching legacy and scale-aware report policies and rejects mixed policy pairs', () => {
+    expect(
+      VerificationReportSchema.safeParse(
+        failedFormulaReport(numericPolicy, legacyComparison),
+      ).success,
+    ).toBe(true);
+    expect(
+      VerificationReportSchema.safeParse(
+        failedFormulaReport(scaleAwarePolicy, scaleAwareComparison),
+      ).success,
+    ).toBe(true);
+    expectCode(
+      VerificationReportSchema,
+      failedFormulaReport(numericPolicy, scaleAwareComparison),
+      'REPORT_COMPARISON_POLICY_MISMATCH',
+    );
+    expectCode(
+      VerificationReportSchema,
+      failedFormulaReport(scaleAwarePolicy, legacyComparison),
+      'REPORT_COMPARISON_POLICY_MISMATCH',
+    );
+    expectCode(
+      CommandReportSchema,
+      {
+        ...pdfReport(),
+        ok: false,
+        numericPolicy: scaleAwarePolicy,
+        checks: {
+          ...pdfReport().checks,
+          formulaConsistency: {
+            status: 'failed',
+            counts: { checked: 1, passed: 0, failed: 1 },
+          },
+          sourceToDocumentConsistency: { status: 'failed' },
+        },
+        diagnostics: [
+          {
+            code: 'FORMULA_MISMATCH',
+            message: 'Mismatch.',
+            stage: 'verification',
+            check: 'formulaConsistency',
+            comparison: legacyComparison,
+          },
+        ],
+      },
+      'REPORT_COMPARISON_POLICY_MISMATCH',
     );
   });
 });

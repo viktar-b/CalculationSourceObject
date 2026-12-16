@@ -11,6 +11,16 @@ def solve_equilibrium(*, force, linear_stiffness, cubic_coefficient):
     lower, upper = 0.0, force / linear_stiffness
     for iterations in range(1, 201):
         displacement = (lower + upper) / 2.0
+        if displacement in (lower, upper):
+            return {
+                "displacement": float(displacement),
+                "residual": float(
+                    linear_stiffness * displacement
+                    + cubic_coefficient * displacement**3
+                    - force
+                ),
+                "iterations": iterations,
+            }
         restoring = (
             linear_stiffness * displacement + cubic_coefficient * displacement**3
         )
@@ -20,7 +30,7 @@ def solve_equilibrium(*, force, linear_stiffness, cubic_coefficient):
             lower = displacement
         else:
             upper = displacement
-        if upper - lower <= 1e-12:
+        if upper - lower <= 1e-15 * max(abs(lower), abs(upper)):
             displacement = (lower + upper) / 2.0
             return {
                 "displacement": float(displacement),

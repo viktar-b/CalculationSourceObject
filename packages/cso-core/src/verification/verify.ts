@@ -7,10 +7,13 @@ import {
 import {
   type CheckName,
   type Comparison,
+  type ComparisonPurpose,
   type Diagnostic,
   NodeAddressSchema,
+  type ScaleAwareComparison,
   SourceSpanSchema,
   collectCsoSymbols,
+  exactCaptureHash,
   resolvedInputKind,
 } from '../contracts/common.ts';
 import {
@@ -84,7 +87,7 @@ const validatedEvaluation = (
 ): EvaluationResult => {
   const validated = validateNumber(value, numericKind);
   return validated.ok
-    ? validated
+    ? { ...validated, exact: true }
     : {
         ok: false,
         diagnostics: [
@@ -635,29 +638,42 @@ const checkedDiagnostics = (
 
 const compare = ({
   actual,
+  actualKind,
+  additiveScale,
   check,
   code,
   definition,
   evaluator,
   expected,
+  expectedKind,
   invocation,
   message,
+  purpose,
   relatedLocations,
 }: {
   readonly actual: number;
+  readonly actualKind?: NumericKind;
+  readonly additiveScale?: number;
   readonly check: ConsistencyCheckName;
   readonly code: string;
   readonly definition: SymbolDefinition;
   readonly evaluator: FormulaEvaluator;
   readonly expected: number;
+  readonly expectedKind?: NumericKind;
   readonly invocation: Invocation;
   readonly message: string;
+  readonly purpose: ComparisonPurpose;
   readonly relatedLocations?: readonly NonNullable<Diagnostic['location']>[];
 }): {
   readonly passed: boolean;
   readonly diagnostics: readonly Diagnostic[];
 } => {
-  const result = compareNumbers(actual, expected);
+  const result = compareNumbers(actual, expected, {
+    purpose,
+    actualKind,
+    expectedKind,
+    additiveScale,
+  });
   return result.matches
     ? { passed: true, diagnostics: [] }
     : {
@@ -758,7 +774,12 @@ const checkBinding = ({
     };
   }
   const resolved = invocation.resolvedInputs[binding.parameterName];
-  const comparison = compareNumbers(resolved, expected.value);
+  const comparison = compareNumbers(resolved, expected.value, {
+    purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
+    actualKind: capturedKind ?? entryKind,
+    expectedKind: expected.numericKind,
+    additiveScale: expected.additiveScale,
+  });
   if (comparison.matches) {
     return { expected, passed: true, diagnostics: [] };
   }
@@ -855,7 +876,12 @@ const checkCachedValue = ({
     );
     return;
   }
-  const compared = compareNumbers(cachedValue.value, evaluated.value);
+  const compared = compareNumbers(cachedValue.value, evaluated.value, {
+    purpose: evaluated.exact ? 'exact-copy' : 'formula-evaluation',
+    actualKind: cachedValue.numericKind,
+    expectedKind: evaluated.numericKind,
+    additiveScale: evaluated.additiveScale,
+  });
   record(state.cacheCounts, compared.matches);
   if (!compared.matches) {
     state.diagnostics.push({
@@ -955,7 +981,12 @@ const checkOperationObservations = ({
       diagnostics.push(...checkedDiagnostics(evaluated.diagnostics, check));
       continue;
     }
-    const compared = compareNumbers(observation.value, evaluated.value);
+    const compared = compareNumbers(observation.value, evaluated.value, {
+      purpose: evaluated.exact ? 'exact-copy' : 'formula-evaluation',
+      actualKind: observation.numericKind,
+      expectedKind: evaluated.numericKind,
+      additiveScale: evaluated.additiveScale,
+    });
     if (!compared.matches) {
       passed = false;
       diagnostics.push({
@@ -1092,7 +1123,11 @@ const verifyFormulaDefinition = ({
   } else if (observation !== undefined) {
     const compared = compare({
       actual: observation.value,
+      actualKind: observation.numericKind,
       expected: evaluated.value,
+      expectedKind: evaluated.numericKind,
+      additiveScale: evaluated.additiveScale,
+      purpose: evaluated.exact ? 'exact-copy' : 'formula-evaluation',
       check,
       code: 'FORMULA_MISMATCH',
       message:
@@ -1175,7 +1210,11 @@ const verifySourceValueDefinition = ({
     } else {
       const graphComparison = compare({
         actual: evaluated.value,
+        actualKind: evaluated.numericKind,
         expected: expected.value,
+        expectedKind: expected.numericKind,
+        additiveScale: expected.additiveScale,
+        purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
         check,
         code:
           definition.kind === 'input' ? 'INPUT_MISMATCH' : 'CONSTANT_MISMATCH',
@@ -1193,7 +1232,11 @@ const verifySourceValueDefinition = ({
     if (observation !== undefined) {
       const runtimeComparison = compare({
         actual: observation.value,
+        actualKind: observation.numericKind,
         expected: expected.value,
+        expectedKind: expected.numericKind,
+        additiveScale: expected.additiveScale,
+        purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
         check,
         code:
           definition.kind === 'input' ? 'INPUT_MISMATCH' : 'CONSTANT_MISMATCH',
@@ -1360,12 +1403,20 @@ const verifyDefinitions = ({
 };
 
 const referenceComparison = (
-  comparison: Comparison,
-  formulaValue: number | undefined,
+  comparison: ScaleAwareComparison,
   revision: string,
-): Comparison => ({
+  extra?: {
+    readonly formulaValue?: number;
+    readonly observedValue?: number;
+  },
+): ScaleAwareComparison => ({
   ...comparison,
-  ...(formulaValue === undefined ? {} : { formulaValue }),
+  ...(extra?.formulaValue === undefined
+    ? {}
+    : { formulaValue: extra.formulaValue }),
+  ...(extra?.observedValue === undefined
+    ? {}
+    : { observedValue: extra.observedValue }),
   referenceRevision: revision,
 });
 
@@ -1465,13 +1516,13 @@ const verifyLegacyReferences = ({
         }),
       );
     } else {
-      const compared = compareNumbers(formula.value, expected.value);
+      const compared = compareNumbers(formula.value, expected.value, {
+        purpose: 'reference-agreement',
+        actualKind: formula.numericKind,
+        expectedKind: expected.numericKind,
+      });
       if (!compared.matches) {
         passed = false;
-        const observedComparison =
-          observation === undefined
-            ? undefined
-            : compareNumbers(observation.value, expected.value).comparison;
         diagnostics.push(
           definitionDiagnostic({
             check: 'independentReferenceAgreement',
@@ -1481,15 +1532,14 @@ const verifyLegacyReferences = ({
             definition: graph.definition,
             evaluator,
             invocation: graph.invocation,
-            ...(observedComparison === undefined
-              ? {}
-              : {
-                  comparison: referenceComparison(
-                    observedComparison,
-                    formula.value,
-                    reference.revision,
-                  ),
-                }),
+            comparison: referenceComparison(
+              compared.comparison,
+              reference.revision,
+              {
+                formulaValue: formula.value,
+                observedValue: observation?.value,
+              },
+            ),
           }),
         );
       }
@@ -1509,7 +1559,11 @@ const verifyLegacyReferences = ({
         }),
       );
     } else {
-      const compared = compareNumbers(observation.value, expected.value);
+      const compared = compareNumbers(observation.value, expected.value, {
+        purpose: 'reference-agreement',
+        actualKind: observation.numericKind,
+        expectedKind: expected.numericKind,
+      });
       if (!compared.matches) {
         passed = false;
         diagnostics.push(
@@ -1523,8 +1577,8 @@ const verifyLegacyReferences = ({
             invocation: graph.invocation,
             comparison: referenceComparison(
               compared.comparison,
-              formulaAvailable ? formula.value : undefined,
               reference.revision,
+              { formulaValue: formulaAvailable ? formula.value : undefined },
             ),
           }),
         );
@@ -1616,7 +1670,11 @@ const verifyExternalReference = (
       });
       continue;
     }
-    const compared = compareNumbers(output.value, expected.value);
+    const compared = compareNumbers(output.value, expected.value, {
+      purpose: 'reference-agreement',
+      actualKind: output.numericKind,
+      expectedKind: expected.numericKind,
+    });
     record(counts, compared.matches);
     if (!compared.matches)
       diagnostics.push({
@@ -1627,11 +1685,7 @@ const verifyExternalReference = (
         invocationId: call.id,
         symbolId: output.symbolId,
         location: call.callSite,
-        comparison: referenceComparison(
-          compared.comparison,
-          undefined,
-          reference.revision,
-        ),
+        comparison: referenceComparison(compared.comparison, reference.revision),
       });
   }
   return {
@@ -1733,7 +1787,7 @@ const uniqueDiagnostics = (
 ): Diagnostic[] => {
   const seen = new Set<string>();
   return diagnostics.filter((diagnostic) => {
-    const key = JSON.stringify(diagnostic);
+    const key = exactCaptureHash(diagnostic);
     if (seen.has(key)) {
       return false;
     }
@@ -1751,7 +1805,12 @@ const verifyOutputs = (
   for (const output of execution.authoring?.outputs ?? []) {
     const expected = evaluator.evaluateSymbol(output.symbolId);
     const comparison = expected.ok
-      ? compareNumbers(output.value, expected.value)
+      ? compareNumbers(output.value, expected.value, {
+          purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
+          actualKind: output.numericKind,
+          expectedKind: expected.numericKind,
+          additiveScale: expected.additiveScale,
+        })
       : undefined;
     const passed = comparison?.matches === true;
     record(counts, passed);

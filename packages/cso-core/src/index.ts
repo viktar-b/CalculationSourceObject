@@ -145,7 +145,11 @@ export type {
 } from './notation/types.ts';
 
 export {
+  NUMERIC_POLICY_ID,
   type Comparison,
+  type ComparisonPurpose,
+  type ComparisonRule,
+  type ScaleAwareComparison,
   type DiagnosticStage,
   type CheckName,
   type SourceManifest,
@@ -154,6 +158,8 @@ export {
   type ExecutionBinding,
   AssetRecordSchema,
   CheckNameSchema,
+  ComparisonPurposeSchema,
+  ComparisonRuleSchema,
   ComparisonSchema,
   DiagnosticSchema,
   DiagnosticStageSchema,
@@ -236,6 +242,7 @@ export {
   type CommandReport,
   type InspectionEvidence,
   type NumericPolicy,
+  type ScaleAwareNumericPolicy,
   type VerificationReport,
 } from './contracts/reports.ts';
 export {
@@ -265,6 +272,12 @@ export {
 } from './contracts/document.ts';
 export { verifyExecution } from './verification/verify.ts';
 export { deriveApplicability } from './verification/applicability.ts';
+export {
+  compareNumbers,
+  numericPolicy,
+  type CompareNumbersOptions,
+  type CompareNumbersResult,
+} from './verification/numeric.ts';
 
 export {
   AuthoringEvidenceSchema,

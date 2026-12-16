@@ -177,29 +177,279 @@ export const VersionsSchema = z.strictObject({
   pythonInterpreter: NonemptyStringSchema,
   pythonVersion: NonemptyStringSchema,
 });
+export const NUMERIC_POLICY_ID = 'scale-aware-typed-v1' as const;
+export const DEFAULT_RELATIVE_TOLERANCE = 1e-12 as const;
+
+export const ComparisonPurposeSchema = z.enum([
+  'exact-copy',
+  'formula-evaluation',
+  'reference-agreement',
+]);
+export type ComparisonPurpose = z.infer<typeof ComparisonPurposeSchema>;
+
+export const ComparisonRuleSchema = z.enum([
+  'exact-copy',
+  'exact-integer',
+  'relative-float',
+  'additive-scale',
+]);
+export type ComparisonRule = z.infer<typeof ComparisonRuleSchema>;
+
+export const derivedAbsoluteError = (
+  actual: number,
+  expected: number,
+): number | 'overflow' => {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) return 'overflow';
+  const difference = Math.abs(actual - expected);
+  return Number.isFinite(difference) ? difference : 'overflow';
+};
+
+export const derivedEffectiveTolerance = (
+  absoluteTolerance: number,
+  relativeTolerance: number,
+  scale: number,
+): number | 'overflow' => {
+  if (
+    !Number.isFinite(absoluteTolerance) ||
+    !Number.isFinite(relativeTolerance) ||
+    !Number.isFinite(scale)
+  ) {
+    return 'overflow';
+  }
+  const effective = Math.max(absoluteTolerance, relativeTolerance * scale);
+  return Number.isFinite(effective) ? effective : 'overflow';
+};
+
+const LegacyComparisonObjectSchema = z.strictObject({
+  actual: z.number(),
+  expected: z.number(),
+  absoluteError: z.union([z.number().nonnegative(), z.literal('overflow')]),
+  absoluteTolerance: z.literal(1e-9),
+  relativeTolerance: z.literal(1e-12),
+  formulaValue: z.number().optional(),
+  referenceRevision: NonemptyStringSchema.optional(),
+});
+
+const ScaleAwareComparisonObjectSchema = z.strictObject({
+  policy: z.literal(NUMERIC_POLICY_ID),
+  purpose: ComparisonPurposeSchema,
+  rule: ComparisonRuleSchema,
+  actual: z.number(),
+  expected: z.number(),
+  actualKind: NumericKindSchema.optional(),
+  expectedKind: NumericKindSchema.optional(),
+  absoluteError: z.union([z.number().nonnegative(), z.literal('overflow')]),
+  absoluteTolerance: z.number().nonnegative(),
+  relativeTolerance: z.number().nonnegative(),
+  scale: z.number().nonnegative(),
+  effectiveTolerance: z.union([
+    z.number().nonnegative(),
+    z.literal('overflow'),
+  ]),
+  formulaValue: z.number().optional(),
+  observedValue: z.number().optional(),
+  referenceRevision: NonemptyStringSchema.optional(),
+});
+
+export type ScaleAwareComparison = z.infer<
+  typeof ScaleAwareComparisonObjectSchema
+>;
+
 export const ComparisonSchema = z
-  .strictObject({
-    actual: z.number(),
-    expected: z.number(),
-    absoluteError: z.union([z.number().nonnegative(), z.literal('overflow')]),
-    absoluteTolerance: z.literal(1e-9),
-    relativeTolerance: z.literal(1e-12),
-    formulaValue: z.number().optional(),
-    referenceRevision: NonemptyStringSchema.optional(),
-  })
-  .refine(
-    (comparison) =>
-      comparison.absoluteError ===
-      (Number.isFinite(Math.abs(comparison.actual - comparison.expected))
-        ? Math.abs(comparison.actual - comparison.expected)
-        : 'overflow'),
-    {
-      message:
-        'Absolute error must equal the absolute difference of the compared values',
-      path: ['absoluteError'],
-      params: { diagnosticCode: 'COMPARISON_ERROR_MISMATCH' },
-    },
-  );
+  .union([LegacyComparisonObjectSchema, ScaleAwareComparisonObjectSchema])
+  .superRefine((comparison, ctx) => {
+    if (
+      comparison.absoluteError !==
+      derivedAbsoluteError(comparison.actual, comparison.expected)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Absolute error must equal the absolute difference of the compared values',
+        path: ['absoluteError'],
+        params: { diagnosticCode: 'COMPARISON_ERROR_MISMATCH' },
+      });
+    }
+    if (!('policy' in comparison)) return;
+
+    if (comparison.actualKind !== undefined) {
+      const issue = numericValueIssue({
+        value: comparison.actual,
+        numericKind: comparison.actualKind,
+      });
+      if (issue) {
+        ctx.addIssue({
+          code: 'custom',
+          message: issue.message,
+          path: ['actual'],
+          params: { diagnosticCode: issue.code },
+        });
+      }
+    }
+    if (comparison.expectedKind !== undefined) {
+      const issue = numericValueIssue({
+        value: comparison.expected,
+        numericKind: comparison.expectedKind,
+      });
+      if (issue) {
+        ctx.addIssue({
+          code: 'custom',
+          message: issue.message,
+          path: ['expected'],
+          params: { diagnosticCode: issue.code },
+        });
+      }
+    }
+
+    const expectedEffective = derivedEffectiveTolerance(
+      comparison.absoluteTolerance,
+      comparison.relativeTolerance,
+      comparison.scale,
+    );
+    if (comparison.effectiveTolerance !== expectedEffective) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Effective tolerance must equal max(absoluteTolerance, relativeTolerance * scale)',
+        path: ['effectiveTolerance'],
+        params: { diagnosticCode: 'COMPARISON_TOLERANCE_MISMATCH' },
+      });
+    }
+
+    const magnitude = Math.max(
+      Math.abs(comparison.actual),
+      Math.abs(comparison.expected),
+    );
+    const bothInt =
+      comparison.actualKind === 'int' && comparison.expectedKind === 'int';
+    const toleranceIssue = (
+      path: string[],
+      message: string,
+      diagnosticCode = 'COMPARISON_TOLERANCE_MISMATCH',
+    ) => {
+      ctx.addIssue({
+        code: 'custom',
+        message,
+        path,
+        params: { diagnosticCode },
+      });
+    };
+
+    switch (comparison.rule) {
+      case 'exact-copy':
+        if (comparison.purpose !== 'exact-copy') {
+          toleranceIssue(
+            ['rule'],
+            'Exact copy comparison requires purpose exact-copy',
+          );
+        }
+        if (
+          comparison.absoluteTolerance !== 0 ||
+          comparison.relativeTolerance !== 0
+        ) {
+          toleranceIssue(['rule'], 'Exact copy comparison requires zero tolerances');
+        }
+        if (comparison.scale !== magnitude) {
+          toleranceIssue(
+            ['scale'],
+            'Exact copy scale must equal max(abs(actual), abs(expected))',
+          );
+        }
+        break;
+      case 'exact-integer':
+        if (comparison.purpose === 'exact-copy') {
+          toleranceIssue(
+            ['rule'],
+            'Purpose exact-copy must use rule exact-copy',
+          );
+        }
+        if (!bothInt) {
+          toleranceIssue(
+            ['rule'],
+            'Exact integer comparison requires int numeric kinds on both values',
+            'NUMERIC_KIND_MISMATCH',
+          );
+        }
+        if (
+          comparison.absoluteTolerance !== 0 ||
+          comparison.relativeTolerance !== 0
+        ) {
+          toleranceIssue(
+            ['rule'],
+            'Exact integer comparison requires zero tolerances',
+          );
+        }
+        if (comparison.scale !== magnitude) {
+          toleranceIssue(
+            ['scale'],
+            'Exact integer scale must equal max(abs(actual), abs(expected))',
+          );
+        }
+        break;
+      case 'relative-float':
+        if (comparison.purpose === 'exact-copy') {
+          toleranceIssue(
+            ['rule'],
+            'Purpose exact-copy must use rule exact-copy',
+          );
+        }
+        if (bothInt) {
+          toleranceIssue(
+            ['rule'],
+            'Typed integer pairs must use exact-integer or exact-copy',
+          );
+        }
+        if (
+          comparison.absoluteTolerance !== 0 ||
+          comparison.relativeTolerance !== DEFAULT_RELATIVE_TOLERANCE
+        ) {
+          toleranceIssue(
+            ['relativeTolerance'],
+            'Relative float comparison must use absoluteTolerance 0 and default relativeTolerance',
+          );
+        }
+        if (comparison.scale !== magnitude) {
+          toleranceIssue(
+            ['scale'],
+            'Relative float scale must equal max(abs(actual), abs(expected))',
+          );
+        }
+        break;
+      case 'additive-scale':
+        if (comparison.purpose !== 'formula-evaluation') {
+          toleranceIssue(
+            ['rule'],
+            'Additive scale comparison requires purpose formula-evaluation',
+          );
+        }
+        if (bothInt) {
+          toleranceIssue(
+            ['rule'],
+            'Typed integer pairs must use exact-integer or exact-copy',
+          );
+        }
+        if (
+          comparison.absoluteTolerance !== 0 ||
+          comparison.relativeTolerance !== DEFAULT_RELATIVE_TOLERANCE
+        ) {
+          toleranceIssue(
+            ['relativeTolerance'],
+            'Additive scale comparison must use absoluteTolerance 0 and default relativeTolerance',
+          );
+        }
+        if (!(comparison.scale > magnitude)) {
+          toleranceIssue(
+            ['scale'],
+            'Additive scale must exceed max(abs(actual), abs(expected))',
+          );
+        }
+        break;
+      default: {
+        const exhaustive: never = comparison.rule;
+        void exhaustive;
+      }
+    }
+  });
 export const DiagnosticStageSchema = z.enum([
   'usage',
   'source',

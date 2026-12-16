@@ -1,6 +1,15 @@
-import type { Comparison, Diagnostic } from '../contracts/common.ts';
+import {
+  DEFAULT_RELATIVE_TOLERANCE,
+  NUMERIC_POLICY_ID,
+  derivedAbsoluteError,
+  derivedEffectiveTolerance,
+  type ComparisonPurpose,
+  type ComparisonRule,
+  type Diagnostic,
+  type ScaleAwareComparison,
+} from '../contracts/common.ts';
 import { type NumericKind, numericValueIssue } from '../contracts/numbers.ts';
-import type { NumericPolicy } from '../contracts/reports.ts';
+import type { ScaleAwareNumericPolicy } from '../contracts/reports.ts';
 import { roundToDigits } from './round.ts';
 
 export type NumericResult =
@@ -18,10 +27,14 @@ export type NumericResult =
 export type NumericFailure = Extract<NumericResult, { readonly ok: false }>;
 export type OperationValidationResult = { readonly ok: true } | NumericFailure;
 
-export const numericPolicy: NumericPolicy = Object.freeze({
-  absoluteTolerance: 1e-9,
-  relativeTolerance: 1e-12,
+export const numericPolicy: ScaleAwareNumericPolicy = Object.freeze({
+  policy: NUMERIC_POLICY_ID,
+  absoluteTolerance: 0,
+  relativeTolerance: DEFAULT_RELATIVE_TOLERANCE,
   numberDomain: 'finite-real-typed-safe-integer',
+  exactIntegerPair: true,
+  signedZeroEqual: true,
+  cancellationScale: 'additive-operand-magnitude',
 });
 
 const maximumSafeInteger = BigInt(Number.MAX_SAFE_INTEGER);
@@ -696,26 +709,127 @@ export function evaluateOperation(
   }
 }
 
+export interface CompareNumbersOptions {
+  readonly purpose?: ComparisonPurpose;
+  readonly actualKind?: NumericKind;
+  readonly expectedKind?: NumericKind;
+  readonly additiveScale?: number;
+}
+
+export interface CompareNumbersResult {
+  readonly matches: boolean;
+  readonly comparison: ScaleAwareComparison;
+}
+
 export function compareNumbers(
   actual: number,
   expected: number,
-): { matches: boolean; comparison: Comparison } {
-  const absoluteError = Math.abs(actual - expected);
-  const effectiveTolerance = Math.max(
-    numericPolicy.absoluteTolerance,
-    numericPolicy.relativeTolerance *
-      Math.max(Math.abs(actual), Math.abs(expected)),
+  options: CompareNumbersOptions = {},
+): CompareNumbersResult {
+  const purpose: ComparisonPurpose = options.purpose ?? 'formula-evaluation';
+  const bothInt =
+    options.actualKind === 'int' && options.expectedKind === 'int';
+  const kindFields = {
+    ...(options.actualKind === undefined
+      ? {}
+      : { actualKind: options.actualKind }),
+    ...(options.expectedKind === undefined
+      ? {}
+      : { expectedKind: options.expectedKind }),
+  };
+
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) {
+    const rule: ComparisonRule =
+      purpose === 'exact-copy'
+        ? 'exact-copy'
+        : bothInt
+          ? 'exact-integer'
+          : 'relative-float';
+    const relativeTolerance =
+      rule === 'exact-copy' || rule === 'exact-integer'
+        ? 0
+        : DEFAULT_RELATIVE_TOLERANCE;
+    return {
+      matches: false,
+      comparison: {
+        policy: NUMERIC_POLICY_ID,
+        purpose,
+        rule,
+        actual,
+        expected,
+        ...kindFields,
+        absoluteError: 'overflow',
+        absoluteTolerance: 0,
+        relativeTolerance,
+        scale: 0,
+        effectiveTolerance: 0,
+      },
+    };
+  }
+
+  const magnitude = Math.max(Math.abs(actual), Math.abs(expected));
+  const additiveScale = options.additiveScale;
+  let rule: ComparisonRule;
+  const absoluteTolerance = 0;
+  let relativeTolerance = 0;
+  let scale = magnitude;
+
+  if (purpose === 'exact-copy') {
+    rule = 'exact-copy';
+  } else if (bothInt) {
+    rule = 'exact-integer';
+  } else if (
+    purpose === 'formula-evaluation' &&
+    additiveScale !== undefined &&
+    Number.isFinite(additiveScale) &&
+    additiveScale > magnitude
+  ) {
+    rule = 'additive-scale';
+    relativeTolerance = DEFAULT_RELATIVE_TOLERANCE;
+    scale = additiveScale;
+  } else {
+    rule = 'relative-float';
+    relativeTolerance = DEFAULT_RELATIVE_TOLERANCE;
+  }
+
+  const absoluteError = derivedAbsoluteError(actual, expected);
+  const effectiveTolerance = derivedEffectiveTolerance(
+    absoluteTolerance,
+    relativeTolerance,
+    scale,
   );
+
+  let matches: boolean;
+  if (actual === expected) {
+    matches = true;
+  } else if (absoluteTolerance === 0 && relativeTolerance === 0) {
+    matches = false;
+  } else if (effectiveTolerance === 'overflow') {
+    matches =
+      relativeTolerance >= 2
+        ? true
+        : Math.abs(actual * 0.5 - expected * 0.5) <=
+          Math.max(absoluteTolerance * 0.5, relativeTolerance * 0.5 * scale);
+  } else if (absoluteError === 'overflow') {
+    matches = false;
+  } else {
+    matches = absoluteError <= effectiveTolerance;
+  }
+
   return {
-    matches: absoluteError <= effectiveTolerance,
+    matches,
     comparison: {
+      policy: NUMERIC_POLICY_ID,
+      purpose,
+      rule,
       actual,
       expected,
-      absoluteError: Number.isFinite(absoluteError)
-        ? absoluteError
-        : 'overflow',
-      absoluteTolerance: numericPolicy.absoluteTolerance,
-      relativeTolerance: numericPolicy.relativeTolerance,
+      ...kindFields,
+      absoluteError,
+      absoluteTolerance,
+      relativeTolerance,
+      scale,
+      effectiveTolerance,
     },
   };
 }

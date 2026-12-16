@@ -4,6 +4,7 @@ import type {
   CalculationSourceValueNode,
 } from '../calculation-source/object-schema.ts';
 import {
+  DEFAULT_RELATIVE_TOLERANCE,
   type Diagnostic,
   type NodeAddress,
   SourceSpanSchema,
@@ -28,6 +29,8 @@ export type EvaluationResult =
       readonly ok: true;
       readonly value: number;
       readonly numericKind?: NumericKind;
+      readonly exact?: boolean;
+      readonly additiveScale?: number;
     }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
 
@@ -56,6 +59,8 @@ type EvaluationState =
       readonly kind: 'resolved';
       readonly value: number;
       readonly numericKind?: NumericKind;
+      readonly exact?: boolean;
+      readonly additiveScale?: number;
     }
   | { readonly kind: 'failed'; readonly diagnostics: readonly Diagnostic[] };
 
@@ -114,6 +119,10 @@ const memoized = (
       ...(state.numericKind === undefined
         ? {}
         : { numericKind: state.numericKind }),
+      ...(state.exact === undefined ? {} : { exact: state.exact }),
+      ...(state.additiveScale === undefined
+        ? {}
+        : { additiveScale: state.additiveScale }),
     };
   }
   if (state?.kind === 'failed') {
@@ -136,6 +145,10 @@ const store = (
           ...(result.numericKind === undefined
             ? {}
             : { numericKind: result.numericKind }),
+          ...(result.exact === undefined ? {} : { exact: result.exact }),
+          ...(result.additiveScale === undefined
+            ? {}
+            : { additiveScale: result.additiveScale }),
         }
       : { kind: 'failed', diagnostics: result.diagnostics },
   );
@@ -243,9 +256,15 @@ export const createFormulaEvaluator = (
   const numericEvaluation = (
     address: NodeAddress,
     result: NumericResult,
+    exact?: boolean,
+    additiveScale?: number,
   ): EvaluationResult =>
     result.ok
-      ? result
+      ? {
+          ...result,
+          ...(exact === undefined ? {} : { exact }),
+          ...(additiveScale === undefined ? {} : { additiveScale }),
+        }
       : failure(
           diagnostic({
             address,
@@ -254,6 +273,67 @@ export const createFormulaEvaluator = (
             valueDisplay: result.valueDisplay,
           }),
         );
+
+  const computeAdditiveScale = (
+    functionId: string,
+    operands: readonly number[],
+    operandScales: readonly (number | undefined)[],
+    resultValue: number,
+    resultKind?: NumericKind,
+  ): number | undefined => {
+    if (resultKind === 'int' || !Number.isFinite(resultValue)) return undefined;
+    const magnitude = Math.abs(resultValue);
+    let candidate: number | undefined;
+    switch (functionId) {
+      case 'fg.add':
+      case 'fg.subtract':
+        candidate = Math.max(
+          Math.abs(operands[0]),
+          Math.abs(operands[1]),
+          operandScales[0] ?? 0,
+          operandScales[1] ?? 0,
+        );
+        break;
+      case 'fg.uminus':
+      case 'fg.abs':
+        candidate = operandScales[0];
+        break;
+      case 'fg.multiply': {
+        const [leftScale, rightScale] = operandScales;
+        if (leftScale !== undefined || rightScale !== undefined) {
+          const left = Math.abs(operands[0]);
+          const right = Math.abs(operands[1]);
+          const cross =
+            leftScale !== undefined && rightScale !== undefined
+              ? DEFAULT_RELATIVE_TOLERANCE * leftScale * rightScale
+              : 0;
+          candidate = Math.max(
+            (leftScale ?? left) * right,
+            left * (rightScale ?? right),
+            cross,
+          );
+        }
+        break;
+      }
+      case 'fg.divide': {
+        const numeratorScale = operandScales[0];
+        if (numeratorScale !== undefined) {
+          candidate = numeratorScale / Math.abs(operands[1]);
+        }
+        break;
+      }
+      default:
+        return undefined;
+    }
+    if (
+      candidate === undefined ||
+      !Number.isFinite(candidate) ||
+      candidate <= magnitude
+    ) {
+      return undefined;
+    }
+    return candidate;
+  };
 
   function validateStructure(
     address: NodeAddress,
@@ -402,6 +482,7 @@ export const createFormulaEvaluator = (
     return numericEvaluation(
       address,
       validateNumber(node.literal.value, node.literal.numericKind),
+      true,
     );
   }
 
@@ -466,14 +547,24 @@ export const createFormulaEvaluator = (
     const operands = results.flatMap((result) =>
       result.ok ? [result.value] : [],
     );
-    return numericEvaluation(
-      address,
-      evaluateOperation(
-        node.funcSpec.id,
-        operands,
-        results.flatMap((result) => (result.ok ? [result.numericKind] : [])),
-      ),
+    const operandScales = results.flatMap((result) =>
+      result.ok ? [result.additiveScale] : [],
     );
+    const evaluated = evaluateOperation(
+      node.funcSpec.id,
+      operands,
+      results.flatMap((result) => (result.ok ? [result.numericKind] : [])),
+    );
+    const additiveScale = evaluated.ok
+      ? computeAdditiveScale(
+          node.funcSpec.id,
+          operands,
+          operandScales,
+          evaluated.value,
+          evaluated.numericKind,
+        )
+      : undefined;
+    return numericEvaluation(address, evaluated, false, additiveScale);
   }
 
   function evaluatePredicate(
@@ -663,6 +754,7 @@ export const createFormulaEvaluator = (
           definition.givenSource.value,
           definition.givenSource.numericKind,
         ),
+        true,
       );
     }
     const parameterName = definition.givenSource.parameterName;
@@ -684,6 +776,7 @@ export const createFormulaEvaluator = (
     return numericEvaluation(
       address,
       validateNumber(binding.value, binding.numericKind),
+      true,
     );
   }
 
@@ -734,6 +827,7 @@ export const createFormulaEvaluator = (
           ? numericEvaluation(
               address,
               validateNumber(output.value, output.numericKind),
+              true,
             )
           : failure(
               diagnostic({
@@ -754,6 +848,7 @@ export const createFormulaEvaluator = (
             definition.literal.value,
             definition.literal.numericKind,
           ),
+          true,
         );
         break;
       case 'formula': {

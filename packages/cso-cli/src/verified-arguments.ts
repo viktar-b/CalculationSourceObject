@@ -137,7 +137,7 @@ Repeat --input for distinct parameters. Duplicate, unknown and invalid inputs fa
 ${command === 'pdf' ? '--no-evidence writes only the PDF; no sibling evidence bundle or stderr locator.\n' : ''}--help shows this command help without executing Python.
 Paths resolve against the caller directory. PYTHON selects the installed interpreter.
 Exit codes: 0 success, 1 verification/generation failure, 2 invalid usage.
-Tolerance: abs(actual - expected) <= max(1e-9, 1e-12 * max(abs(actual), abs(expected))).
+Tolerance: scale-aware-typed-v1 (exact for copied values and int/int pairs; abs(actual - expected) <= 1e-12 * scale for floats, where scale is max(abs(actual), abs(expected)) or additive operand magnitude; +0 matches -0).
 Document, rendering and visual checks do not apply to verify.
 ${command === 'pdf' ? 'PDF evidence is retained at <output>.evidence/<manifest-hash>/ unless --no-evidence is set; its locator/hash goes to stderr.\nGenerated PDFs have pending visual inspection. Evidence alone is not proof of PDF publication.\n' : ''}`;
 }

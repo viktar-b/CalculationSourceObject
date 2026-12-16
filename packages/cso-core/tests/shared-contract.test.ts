@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   ComparisonSchema,
   ModuleIdSchema,
+  NUMERIC_POLICY_ID,
   NodeAddressSchema,
   ProvenanceSchema,
   ResolvedInputsSchema,
@@ -117,18 +118,140 @@ describe('shared contract boundaries', () => {
     Number.POSITIVE_INFINITY,
     Number.NEGATIVE_INFINITY,
     Number.NaN,
-    9007199254740992,
-  ])('rejects unsupported numeric evidence %s', (value) => {
+  ])('rejects non-finite numeric evidence %s', (value) => {
     expect(SupportedNumberSchema.safeParse(value).success).toBe(false);
     expect(
       ComparisonSchema.safeParse({
         actual: value,
         expected: 1,
-        absoluteError: 1,
+        absoluteError: 'overflow',
         absoluteTolerance: 1e-9,
         relativeTolerance: 1e-12,
       }).success,
     ).toBe(false);
+    expect(
+      ComparisonSchema.safeParse({
+        policy: NUMERIC_POLICY_ID,
+        purpose: 'formula-evaluation',
+        rule: 'relative-float',
+        actual: value,
+        expected: 1,
+        absoluteError: 'overflow',
+        absoluteTolerance: 0,
+        relativeTolerance: 1e-12,
+        scale: 1,
+        effectiveTolerance: 1e-12,
+      }).success,
+    ).toBe(false);
+  });
+  it('enforces safe-integer bounds on SupportedNumberSchema and int-typed comparisons without tripping error mismatch', () => {
+    const unsafeInt = 9007199254740992;
+    expect(SupportedNumberSchema.safeParse(unsafeInt).success).toBe(false);
+    const asFloat = ComparisonSchema.safeParse({
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'formula-evaluation',
+      rule: 'relative-float',
+      actual: unsafeInt,
+      expected: 1,
+      actualKind: 'float',
+      expectedKind: 'int',
+      absoluteError: unsafeInt - 1,
+      absoluteTolerance: 0,
+      relativeTolerance: 1e-12,
+      scale: unsafeInt,
+      effectiveTolerance: unsafeInt * 1e-12,
+    });
+    expect(asFloat.success).toBe(true);
+    const asInt = ComparisonSchema.safeParse({
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'formula-evaluation',
+      rule: 'exact-integer',
+      actual: unsafeInt,
+      expected: 1,
+      actualKind: 'int',
+      expectedKind: 'int',
+      absoluteError: unsafeInt - 1,
+      absoluteTolerance: 0,
+      relativeTolerance: 0,
+      scale: unsafeInt,
+      effectiveTolerance: 0,
+    });
+    expect(asInt.success).toBe(false);
+    if (!asInt.success) {
+      expect(asInt.error.issues).toEqual([
+        expect.objectContaining({
+          params: { diagnosticCode: 'UNSUPPORTED_NUMERIC_RANGE' },
+        }),
+      ]);
+    }
+    const fractionalInt = ComparisonSchema.safeParse({
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'formula-evaluation',
+      rule: 'exact-integer',
+      actual: 1.5,
+      expected: 1,
+      actualKind: 'int',
+      expectedKind: 'int',
+      absoluteError: 0.5,
+      absoluteTolerance: 0,
+      relativeTolerance: 0,
+      scale: 1.5,
+      effectiveTolerance: 0,
+    });
+    expect(fractionalInt.success).toBe(false);
+    if (!fractionalInt.success) {
+      expect(fractionalInt.error.issues).toEqual([
+        expect.objectContaining({
+          params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
+        }),
+      ]);
+    }
+  });
+  it('validates scale-aware comparison invariants and rejects illegal rule combinations', () => {
+    const valid = {
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'formula-evaluation',
+      rule: 'relative-float',
+      actual: 999,
+      expected: 8,
+      absoluteError: 991,
+      absoluteTolerance: 0,
+      relativeTolerance: 1e-12,
+      scale: 999,
+      effectiveTolerance: 999 * 1e-12,
+    };
+    expect(ComparisonSchema.parse(valid)).toEqual(valid);
+    const badEffective = ComparisonSchema.safeParse({
+      ...valid,
+      effectiveTolerance: 1e-9,
+    });
+    expect(badEffective.success).toBe(false);
+    const intPairAsFloat = ComparisonSchema.safeParse({
+      ...valid,
+      actualKind: 'int',
+      expectedKind: 'int',
+    });
+    expect(intPairAsFloat.success).toBe(false);
+    const additiveWithoutInflation = ComparisonSchema.safeParse({
+      ...valid,
+      rule: 'additive-scale',
+    });
+    expect(additiveWithoutInflation.success).toBe(false);
+    const additiveOnReference = ComparisonSchema.safeParse({
+      ...valid,
+      purpose: 'reference-agreement',
+      rule: 'additive-scale',
+      scale: 2000,
+      effectiveTolerance: 2000 * 1e-12,
+    });
+    expect(additiveOnReference.success).toBe(false);
+    const nonZeroExactCopy = ComparisonSchema.safeParse({
+      ...valid,
+      purpose: 'exact-copy',
+      rule: 'exact-copy',
+      relativeTolerance: 1e-12,
+    });
+    expect(nonZeroExactCopy.success).toBe(false);
   });
   it('validates derived absolute error without changing compared values', () => {
     const comparison = {
