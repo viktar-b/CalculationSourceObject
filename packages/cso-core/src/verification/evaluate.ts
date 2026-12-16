@@ -30,6 +30,7 @@ export type EvaluationResult =
       readonly value: number;
       readonly numericKind?: NumericKind;
       readonly exact?: boolean;
+      readonly deterministic?: boolean;
       readonly additiveScale?: number;
     }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
@@ -60,6 +61,7 @@ type EvaluationState =
       readonly value: number;
       readonly numericKind?: NumericKind;
       readonly exact?: boolean;
+      readonly deterministic?: boolean;
       readonly additiveScale?: number;
     }
   | { readonly kind: 'failed'; readonly diagnostics: readonly Diagnostic[] };
@@ -120,6 +122,9 @@ const memoized = (
         ? {}
         : { numericKind: state.numericKind }),
       ...(state.exact === undefined ? {} : { exact: state.exact }),
+      ...(state.deterministic === undefined
+        ? {}
+        : { deterministic: state.deterministic }),
       ...(state.additiveScale === undefined
         ? {}
         : { additiveScale: state.additiveScale }),
@@ -146,6 +151,9 @@ const store = (
             ? {}
             : { numericKind: result.numericKind }),
           ...(result.exact === undefined ? {} : { exact: result.exact }),
+          ...(result.deterministic === undefined
+            ? {}
+            : { deterministic: result.deterministic }),
           ...(result.additiveScale === undefined
             ? {}
             : { additiveScale: result.additiveScale }),
@@ -154,6 +162,24 @@ const store = (
   );
   return result;
 };
+
+// Operations that are bit-for-bit identical between CPython and ECMAScript on
+// finite IEEE-754 operands (exact or mandated round-to-nearest-even).
+const deterministicOperations = new Set([
+  'fg.add',
+  'fg.subtract',
+  'fg.multiply',
+  'fg.divide',
+  'fg.sqrt',
+  'fg.uminus',
+  'fg.abs',
+  'fg.min',
+  'fg.max',
+  'fg.floor',
+  'fg.ceil',
+  'fg.round',
+  'fg.pi',
+]);
 
 export const computeAdditiveScale = (
   functionId: string,
@@ -187,20 +213,24 @@ export const computeAdditiveScale = (
       if (leftScale !== undefined || rightScale !== undefined) {
         const left = Math.abs(operands[0]);
         const right = Math.abs(operands[1]);
-        const terms = [
-          (leftScale ?? left) * right,
-          left * (rightScale ?? right),
-        ];
-        if (leftScale !== undefined && rightScale !== undefined) {
-          terms.push(
-            DEFAULT_RELATIVE_TOLERANCE *
+        const leftLinear = (leftScale ?? left) * right;
+        const rightLinear = left * (rightScale ?? right);
+        if (Number.isFinite(leftLinear) && Number.isFinite(rightLinear)) {
+          candidate = Math.max(leftLinear, rightLinear);
+          if (
+            leftScale !== undefined &&
+            rightScale !== undefined &&
+            leftScale > 0 &&
+            rightScale > 0
+          ) {
+            const cross =
+              DEFAULT_RELATIVE_TOLERANCE *
               Math.max(leftScale, rightScale) *
-              Math.min(leftScale, rightScale),
-          );
-        }
-        const finiteTerms = terms.filter(Number.isFinite);
-        if (finiteTerms.length > 0) {
-          candidate = Math.max(...finiteTerms);
+              Math.min(leftScale, rightScale);
+            if (Number.isFinite(cross)) {
+              candidate = Math.max(candidate, cross);
+            }
+          }
         }
       }
       break;
@@ -344,11 +374,13 @@ export const createFormulaEvaluator = (
     result: NumericResult,
     exact?: boolean,
     additiveScale?: number,
+    deterministic: boolean | undefined = exact,
   ): EvaluationResult =>
     result.ok
       ? {
           ...result,
           ...(exact === undefined ? {} : { exact }),
+          ...(deterministic === undefined ? {} : { deterministic }),
           ...(additiveScale === undefined ? {} : { additiveScale }),
         }
       : failure(
@@ -571,13 +603,13 @@ export const createFormulaEvaluator = (
     }
     const operands: number[] = [];
     const operandScales: (number | undefined)[] = [];
-    const operandExact: boolean[] = [];
+    const operandDeterministic: boolean[] = [];
     const operandKinds: (NumericKind | undefined)[] = [];
     for (const result of results) {
       if (!result.ok) continue;
       operands.push(result.value);
       operandScales.push(result.additiveScale);
-      operandExact.push(result.exact === true);
+      operandDeterministic.push(result.deterministic === true);
       operandKinds.push(result.numericKind);
     }
     const evaluated = evaluateOperation(
@@ -585,17 +617,28 @@ export const createFormulaEvaluator = (
       operands,
       operandKinds,
     );
+    const deterministic =
+      evaluated.ok &&
+      (evaluated.numericKind === 'int' ||
+        deterministicOperations.has(node.funcSpec.id)) &&
+      operandDeterministic.every(Boolean);
     const additiveScale = evaluated.ok
       ? computeAdditiveScale(
           node.funcSpec.id,
           operands,
           operandScales,
-          operandExact,
+          operandDeterministic,
           evaluated.value,
           evaluated.numericKind,
         )
       : undefined;
-    return numericEvaluation(address, evaluated, false, additiveScale);
+    return numericEvaluation(
+      address,
+      evaluated,
+      false,
+      additiveScale,
+      deterministic,
+    );
   }
 
   function evaluatePredicate(

@@ -13,7 +13,6 @@ import {
   type ScaleAwareComparison,
   SourceSpanSchema,
   collectCsoSymbols,
-  compareUtf8,
   resolvedInputKind,
 } from '../contracts/common.ts';
 import {
@@ -642,7 +641,9 @@ const captureComparisonPurpose = (
   expected: ResolvedEvaluation,
   actualKind?: NumericKind,
 ): ComparisonPurpose =>
-  expected.exact || (expected.numericKind === 'int' && actualKind === undefined)
+  expected.exact ||
+  (expected.numericKind === 'int' && actualKind === undefined) ||
+  (actualKind === 'int' && expected.numericKind === undefined)
     ? 'exact-copy'
     : 'formula-evaluation';
 
@@ -815,7 +816,7 @@ const checkBinding = ({
     expectedKind: expected.numericKind,
     additiveScale: expected.additiveScale,
   });
-  if (comparison.matches) {
+  if (expected.exact ? Object.is(resolved, expected.value) : comparison.matches) {
     return { expected, passed: true, diagnostics: [] };
   }
   return {
@@ -1642,14 +1643,14 @@ const verifyLegacyReferences = ({
         }),
       );
     } else {
+      const requireExactInt =
+        formulaAvailable &&
+        formula.numericKind === 'int' &&
+        observation.numericKind === undefined &&
+        expected.numericKind === 'int';
       const compared = compareNumbers(observation.value, expected.value, {
-        purpose: 'reference-agreement',
-        actualKind:
-          formulaAvailable &&
-          formula.numericKind === 'int' &&
-          observation.numericKind === undefined
-            ? 'int'
-            : observation.numericKind,
+        purpose: requireExactInt ? 'exact-copy' : 'reference-agreement',
+        actualKind: observation.numericKind,
         expectedKind: expected.numericKind,
       });
       if (!compared.matches) {
@@ -1870,34 +1871,44 @@ const verifyReferences = ({
   };
 };
 
-const diagnosticKey = (value: unknown): string => {
-  const encode = (item: unknown): unknown => {
-    if (typeof item === 'number') {
-      return ['n', Object.is(item, -0) ? '-0' : String(item)];
-    }
-    if (Array.isArray(item)) {
-      return ['a', item.map(encode)];
-    }
-    if (item !== null && typeof item === 'object') {
-      return [
-        'o',
-        Object.entries(item)
-          .filter(([, entry]) => entry !== undefined)
-          .sort(([left], [right]) => compareUtf8(left, right))
-          .map(([key, entry]) => [key, encode(entry)]),
-      ];
-    }
-    return [typeof item, item];
-  };
-  return JSON.stringify(encode(value));
-};
+const comparePropertyKey = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0;
 
 const uniqueDiagnostics = (
   diagnostics: readonly Diagnostic[],
 ): Diagnostic[] => {
+  const encoded = new WeakMap<object, string>();
+  const intern = new Map<string, string>();
+  const internObject = (item: object, body: string): string => {
+    let token = intern.get(body);
+    if (token === undefined) {
+      token = `@${intern.size}`;
+      intern.set(body, token);
+    }
+    encoded.set(item, token);
+    return token;
+  };
+  const encode = (item: unknown): string => {
+    if (typeof item === 'number') {
+      return Object.is(item, -0) ? 'n:-0' : `n:${item}`;
+    }
+    if (item === null) return 'null';
+    if (typeof item === 'string') return `s:${JSON.stringify(item)}`;
+    if (typeof item !== 'object') return `${typeof item}:${String(item)}`;
+    const cached = encoded.get(item);
+    if (cached !== undefined) return cached;
+    if (Array.isArray(item)) {
+      return internObject(item, `[${item.map(encode).join(',')}]`);
+    }
+    const entries = Object.entries(item)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([left], [right]) => comparePropertyKey(left, right))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${encode(entry)}`);
+    return internObject(item, `{${entries.join(',')}}`);
+  };
   const seen = new Set<string>();
   return diagnostics.filter((diagnostic) => {
-    const key = diagnosticKey(diagnostic);
+    const key = encode(diagnostic);
     if (seen.has(key)) {
       return false;
     }

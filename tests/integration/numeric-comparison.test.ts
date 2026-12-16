@@ -472,10 +472,45 @@ def calculate(n: Annotated[int, symbol(glyph="n", description="N", unit="")] = 9
         (d) => d.code === 'REFERENCE_RUNTIME_MISMATCH',
       )?.comparison,
     ).toMatchObject({
-      rule: 'exact-integer',
-      actualKind: 'int',
+      rule: 'exact-copy',
       expectedKind: 'int',
     });
+
+    const fractionalStripped = rewriteOutputKind(bigInt, 1.5, 'strip');
+    for (const refKind of ['int', 'float'] as const) {
+      const fracReport = VerificationReportSchema.parse(
+        verifyExecution({
+          execution: fractionalStripped,
+          referenceCases: [referenceFor(bigInt, 9007199254740001, refKind)],
+        }),
+      );
+      expect(fracReport.ok).toBe(false);
+      expect(fracReport.checks.independentReferenceAgreement.status).toBe(
+        'failed',
+      );
+      expect(
+        fracReport.diagnostics.some(
+          (d) => d.code === 'REFERENCE_RUNTIME_MISMATCH',
+        ),
+      ).toBe(true);
+    }
+
+    const { copy: bindingStripped } = tamperOutputValues(
+      bigInt,
+      9007199254740005,
+    );
+    const rootBinding = bindingStripped.invocations[0]?.inputBindings[0];
+    if (rootBinding && 'numericKind' in rootBinding) {
+      delete rootBinding.numericKind;
+    }
+    const bindingStripReport = VerificationReportSchema.parse(
+      verifyExecution({ execution: bindingStripped }),
+    );
+    expect(bindingStripReport.ok).toBe(false);
+    expect(
+      bindingStripReport.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'exact-copy', actualKind: 'int' });
 
     const floored = capture(
       'floor_bypass',
@@ -575,6 +610,27 @@ def calculate(a: Annotated[float, symbol(glyph="a", description="A", unit="")] =
         ?.comparison,
     ).toMatchObject({ rule: 'relative-float' });
 
+    const wrappedCancel = capture(
+      'wrapped_cancel',
+      `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="wc", title="WrappedCancel")
+@section(id="main", title="Main", root=True)
+def calculate(a: Annotated[float, symbol(glyph="a", description="A", unit="")] = 1e20):
+    diff: Annotated[float, symbol(glyph="d", description="Diff", unit="")] = (a + 0.0) - abs(a)
+    return {"diff": diff}
+`,
+    );
+    const { copy: wrappedTamper } = tamperOutputValues(wrappedCancel, 1e8);
+    const wrappedReport = VerificationReportSchema.parse(
+      verifyExecution({ execution: wrappedTamper }),
+    );
+    expect(wrappedReport.ok).toBe(false);
+    expect(
+      wrappedReport.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'relative-float' });
+
     const maxCancel = capture(
       'max_cancel',
       `import math
@@ -652,6 +708,32 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] =
         execution: negZero,
         referenceCases: [referenceFor(negZero, 0.0, 'float')],
       }).ok,
+    ).toBe(true);
+
+    const atan2NegZero = capture(
+      'atan2_neg_zero',
+      `import math
+from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="az", title="Atan2Zero")
+@section(id="main", title="Main", root=True)
+def calculate(y: Annotated[float, symbol(glyph="y", description="Y", unit="")] = -0.0):
+    ang: Annotated[float, symbol(glyph="a", description="Angle", unit="")] = math.atan2(y, -1.0)
+    return {"ang": ang}
+`,
+    );
+    const signFlippedBinding = structuredClone(atan2NegZero);
+    const binding = signFlippedBinding.invocations[0]?.inputBindings[0];
+    if (!binding || !('value' in binding))
+      throw new Error('Missing value binding');
+    binding.value = 0.0;
+    const signBindingReport = VerificationReportSchema.parse(
+      verifyExecution({ execution: signFlippedBinding }),
+    );
+    expect(signBindingReport.ok).toBe(false);
+    expect(signBindingReport.checks.inputConsistency.status).toBe('failed');
+    expect(
+      signBindingReport.diagnostics.some((d) => d.code === 'INPUT_MISMATCH'),
     ).toBe(true);
 
     const copied = capture(

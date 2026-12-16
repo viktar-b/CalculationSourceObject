@@ -101,13 +101,15 @@ numeric kind:
   (entries omitting `numericKind`) use `abs(actual - expected) <= 1e-12 * scale`,
   with `scale = max(abs(actual), abs(expected))`.
 - Cross-runtime addition and subtraction in formula verification widen `scale`
-  to the largest operand magnitude whenever at least one operand is computed
-  (not an exact literal, constant, non-formula binding, or external result),
-  propagating through negation, absolute value, finite multiplication, division
-  (from the numerator only), and `min`/`max` when a scaled operand sits within
-  its additive tolerance of the result.
+  to the largest operand magnitude whenever at least one operand depends on an
+  inexact cross-runtime function (rather than exact literals, constants,
+  non-formula bindings, external results, integers, or IEEE-754 correctly
+  rounded arithmetic), propagating through negation, absolute value, finite
+  multiplication, division (from the numerator only), and `min`/`max` when a
+  scaled operand sits within its additive tolerance of the result.
 - Positive and negative zero match in numeric result comparisons (`+0 == -0`),
-  while staying distinct in execution and reference binding keys.
+  while staying distinct in execution and reference binding keys and in exact
+  input-binding checks.
 
 An absolute difference outside the finite binary64 range is reported as
 `absoluteError: "overflow"` and fails agreement. Reference expected values may

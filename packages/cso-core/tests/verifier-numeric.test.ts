@@ -389,6 +389,12 @@ describe('numeric comparison evidence', () => {
       computeAdditiveScale('fg.multiply', [0, 1], [1e200, 1e200], [false, false], 0, 'float'),
     ).toBe(1e200);
     expect(
+      computeAdditiveScale('fg.multiply', [0, 2], [1e308, 1], [false, false], 0, 'float'),
+    ).toBeUndefined();
+    expect(
+      computeAdditiveScale('fg.multiply', [0, 0], [-5, -10], [false, false], 0, 'float'),
+    ).toBeUndefined();
+    expect(
       computeAdditiveScale('fg.multiply', [0, 10], [1e308, undefined], [false, true], 0, 'float'),
     ).toBeUndefined();
     expect(
