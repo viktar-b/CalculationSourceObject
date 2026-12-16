@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   ExecutionResponseSchema,
   NUMERIC_POLICY_ID,
@@ -13,6 +13,11 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 
 const directories: string[] = [];
+const python = () => process.env.PYTHON ?? 'python3';
+const equilibriumPath = resolve(
+  process.cwd(),
+  'examples/vibration-isolation/helpers/equilibrium.py',
+);
 afterEach(() => {
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true });
@@ -25,13 +30,48 @@ function capture(name: string, code: string) {
   const sourcePath = join(directory, `${name}.cso.py`);
   writeFileSync(sourcePath, code);
   const raw = execFileSync(
-    process.env.PYTHON ?? 'python3',
+    python(),
     ['-I', '-m', 'cso_python', 'execute', sourcePath, '--function', 'calculate'],
     { encoding: 'utf8' },
   );
   const response = ExecutionResponseSchema.parse(JSON.parse(raw));
   if (!response.ok) {
     throw new Error(`${name} failed: ${JSON.stringify(response.diagnostics)}`);
+  }
+  return response.execution;
+}
+
+function captureProject(
+  files: Readonly<Record<string, string>>,
+  entryFile: string,
+  fnName = 'calculate',
+) {
+  const directory = mkdtempSync(join(tmpdir(), 'cso-numeric-project-'));
+  directories.push(directory);
+  for (const [relativePath, content] of Object.entries(files)) {
+    writeFileSync(join(directory, relativePath), content);
+  }
+  execFileSync(python(), ['-I', '-m', 'cso_python', 'bindings', directory], {
+    encoding: 'utf8',
+  });
+  const raw = execFileSync(
+    python(),
+    [
+      '-I',
+      '-m',
+      'cso_python',
+      'execute',
+      join(directory, entryFile),
+      '--function',
+      fnName,
+    ],
+    { encoding: 'utf8' },
+  );
+  const response = ExecutionResponseSchema.parse(JSON.parse(raw));
+  if (!response.ok) {
+    throw new Error(
+      `${entryFile} failed: ${JSON.stringify(response.diagnostics)}`,
+    );
   }
   return response.execution;
 }
@@ -61,6 +101,19 @@ function referenceFor(
       },
     ],
   });
+}
+
+function findSymbol(
+  execution: ReturnType<typeof capture>,
+  symbolId: string,
+) {
+  const items = [
+    ...execution.cso.sections.flatMap((section) => section.items),
+    ...(execution.cso.detachedItems ?? []),
+  ];
+  return items.find(
+    (item) => item.kind === 'symbol' && item.symbol.id === symbolId,
+  );
 }
 
 function tamperOutputValues(
@@ -166,12 +219,21 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] =
     return {"y": y}
 `,
     );
-    expect(
+    const signFlipReport = VerificationReportSchema.parse(
       verifyExecution({
         execution: signFlip,
         referenceCases: [referenceFor(signFlip, -4e-10, 'float')],
-      }).ok,
-    ).toBe(false);
+      }),
+    );
+    expect(signFlipReport.ok).toBe(false);
+    expect(signFlipReport.checks.independentReferenceAgreement.status).toBe(
+      'failed',
+    );
+    expect(
+      signFlipReport.diagnostics.find(
+        (d) => d.code === 'REFERENCE_FORMULA_MISMATCH',
+      )?.comparison,
+    ).toMatchObject({ rule: 'relative-float', actual: 4e-10, expected: -4e-10 });
 
     const meters = capture(
       'meters',
@@ -195,18 +257,31 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] =
     return {"y": y}
 `,
     );
+    const metersFail = verifyExecution({
+      execution: meters,
+      referenceCases: [referenceFor(meters, 5e-10, 'float')],
+    });
+    expect(metersFail.ok).toBe(false);
+    expect(metersFail.checks.independentReferenceAgreement.status).toBe(
+      'failed',
+    );
     expect(
-      verifyExecution({
-        execution: meters,
-        referenceCases: [referenceFor(meters, 5e-10, 'float')],
-      }).ok,
-    ).toBe(false);
+      metersFail.diagnostics.find((d) => d.code === 'REFERENCE_FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'relative-float' });
+    const nanometersFail = verifyExecution({
+      execution: nanometers,
+      referenceCases: [referenceFor(nanometers, 0.5, 'float')],
+    });
+    expect(nanometersFail.ok).toBe(false);
+    expect(nanometersFail.checks.independentReferenceAgreement.status).toBe(
+      'failed',
+    );
     expect(
-      verifyExecution({
-        execution: nanometers,
-        referenceCases: [referenceFor(nanometers, 0.5, 'float')],
-      }).ok,
-    ).toBe(false);
+      nanometersFail.diagnostics.find(
+        (d) => d.code === 'REFERENCE_FORMULA_MISMATCH',
+      )?.comparison,
+    ).toMatchObject({ rule: 'relative-float' });
     expect(
       verifyExecution({
         execution: meters,
@@ -231,12 +306,19 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] =
     return {"y": y}
 `,
     );
+    const unitScaleFail = verifyExecution({
+      execution: unitScale,
+      referenceCases: [referenceFor(unitScale, 1.000000000999, 'float')],
+    });
+    expect(unitScaleFail.ok).toBe(false);
+    expect(unitScaleFail.checks.independentReferenceAgreement.status).toBe(
+      'failed',
+    );
     expect(
-      verifyExecution({
-        execution: unitScale,
-        referenceCases: [referenceFor(unitScale, 1.000000000999, 'float')],
-      }).ok,
-    ).toBe(false);
+      unitScaleFail.diagnostics.find(
+        (d) => d.code === 'REFERENCE_FORMULA_MISMATCH',
+      )?.comparison,
+    ).toMatchObject({ rule: 'relative-float' });
   });
 
   it('requires exact equality for typed integer pairs while keeping mixed int and float comparable', () => {
@@ -268,7 +350,13 @@ def calculate(n: Annotated[int, symbol(glyph="n", description="N", unit="")] = 1
     });
 
     const { copy } = tamperOutputValues(exactInt, 1000000000000);
-    expect(verifyExecution({ execution: copy }).ok).toBe(false);
+    const tamperIntReport = verifyExecution({ execution: copy });
+    expect(tamperIntReport.ok).toBe(false);
+    expect(tamperIntReport.checks.formulaConsistency.status).toBe('failed');
+    expect(
+      tamperIntReport.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'exact-integer', absoluteError: 1 });
 
     const mixedIntFloat = capture(
       'mixed_int_float',
@@ -289,7 +377,131 @@ def calculate(n: Annotated[int, symbol(glyph="n", description="N", unit="")] = 2
     ).toBe(true);
   });
 
-  it('accepts cross-runtime additive cancellation including scaled residuals while rejecting large tampering', () => {
+  it('blocks numericKind flip and strip bypasses on integer formulas including math.floor', () => {
+    const rewriteOutputKind = (
+      execution: ReturnType<typeof capture>,
+      replacement: number,
+      mode: 'float' | 'strip',
+    ) => {
+      const { copy } = tamperOutputValues(execution, replacement);
+      const outId = copy.authoring?.outputs[0]?.symbolId;
+      if (!outId) throw new Error('Missing output symbol');
+      const apply = (record: { numericKind?: 'int' | 'float' }) => {
+        if (mode === 'float') record.numericKind = 'float';
+        else delete record.numericKind;
+      };
+      for (const obs of copy.observations) {
+        if (obs.symbolId === outId) apply(obs);
+      }
+      for (const out of copy.authoring?.outputs ?? []) {
+        if (out.symbolId === outId) apply(out);
+      }
+      for (const op of copy.operationObservations ?? []) {
+        if (op.address.symbolId === outId) apply(op);
+      }
+      const symItem = findSymbol(copy, outId);
+      if (symItem?.kind !== 'symbol')
+        throw new Error('Missing output symbol in CSO');
+      const sym = symItem.symbol;
+      if (sym.valueTree.result?.kind === 'number') apply(sym.valueTree.result);
+      const rootNode = sym.valueTree.nodes.find(
+        (n) => n.key === sym.valueTree.rootKey,
+      );
+      if (rootNode?.result?.kind === 'number') apply(rootNode.result);
+      return copy;
+    };
+
+    const bigInt = capture(
+      'big_int_bypass',
+      `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="bib", title="BigInt")
+@section(id="main", title="Main", root=True)
+def calculate(n: Annotated[int, symbol(glyph="n", description="N", unit="")] = 9007199254740000):
+    total: Annotated[int, symbol(glyph="T", description="Total", unit="")] = n + 1
+    return {"total": total}
+`,
+    );
+    const flipped = rewriteOutputKind(bigInt, 9007199254735000, 'float');
+    const flippedReport = VerificationReportSchema.parse(
+      verifyExecution({
+        execution: flipped,
+        referenceCases: [referenceFor(bigInt, 9007199254740001, 'int')],
+      }),
+    );
+    expect(flippedReport.ok).toBe(false);
+    expect(flippedReport.checks.formulaConsistency.status).toBe('failed');
+    expect(flippedReport.checks.outputConsistency?.status).toBe('failed');
+    expect(flippedReport.checks.independentReferenceAgreement.status).toBe(
+      'failed',
+    );
+    expect(
+      flippedReport.diagnostics.some(
+        (d) =>
+          d.code === 'NUMERIC_KIND_MISMATCH' &&
+          d.check === 'formulaConsistency',
+      ),
+    ).toBe(true);
+    expect(
+      flippedReport.diagnostics.some(
+        (d) =>
+          d.code === 'NUMERIC_KIND_MISMATCH' &&
+          d.check === 'independentReferenceAgreement' &&
+          d.stage === 'reference',
+      ),
+    ).toBe(true);
+
+    const stripped = rewriteOutputKind(bigInt, 9007199254735000, 'strip');
+    const strippedReport = VerificationReportSchema.parse(
+      verifyExecution({
+        execution: stripped,
+        referenceCases: [referenceFor(bigInt, 9007199254740001, 'int')],
+      }),
+    );
+    expect(strippedReport.ok).toBe(false);
+    expect(strippedReport.checks.formulaConsistency.status).toBe('failed');
+    expect(strippedReport.checks.independentReferenceAgreement.status).toBe(
+      'failed',
+    );
+    expect(
+      strippedReport.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'exact-copy', expectedKind: 'int' });
+    expect(
+      strippedReport.diagnostics.find(
+        (d) => d.code === 'REFERENCE_RUNTIME_MISMATCH',
+      )?.comparison,
+    ).toMatchObject({
+      rule: 'exact-integer',
+      actualKind: 'int',
+      expectedKind: 'int',
+    });
+
+    const floored = capture(
+      'floor_bypass',
+      `import math
+from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="fb", title="Floor")
+@section(id="main", title="Main", root=True)
+def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] = 9007199254740001.0):
+    k: Annotated[int, symbol(glyph="k", description="K", unit="")] = math.floor(x)
+    return {"k": k}
+`,
+    );
+    const floorStripped = rewriteOutputKind(floored, 9007199254735000, 'strip');
+    const floorReport = VerificationReportSchema.parse(
+      verifyExecution({ execution: floorStripped }),
+    );
+    expect(floorReport.ok).toBe(false);
+    expect(floorReport.checks.formulaConsistency.status).toBe('failed');
+    expect(
+      floorReport.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'exact-copy', expectedKind: 'int' });
+  });
+
+  it('accepts cross-runtime additive cancellation including scaled residuals, max, and nested caller symbols while rejecting tampering', () => {
     const cancel = capture(
       'cancel',
       `import math
@@ -306,15 +518,31 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] =
     const okReport = verifyExecution({ execution: cancel });
     expect(okReport.ok, JSON.stringify(okReport.diagnostics)).toBe(true);
 
+    // Host-independent drift within the propagated additive tolerance (~9.95e-43).
+    const { copy: smallCopy } = tamperOutputValues(cancel, 1e-46);
+    const smallReport = verifyExecution({ execution: smallCopy });
+    expect(smallReport.ok, JSON.stringify(smallReport.diagnostics)).toBe(true);
+
     const { copy } = tamperOutputValues(cancel, 1e-40);
     const tampered = verifyExecution({ execution: copy });
     expect(tampered.ok).toBe(false);
-    expect(
-      tampered.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
-        ?.comparison,
-    ).toMatchObject({
-      rule: 'additive-scale',
-    });
+    expect(tampered.checks.formulaConsistency.status).toBe('failed');
+    const additiveComparison = tampered.diagnostics.find(
+      (d) => d.code === 'FORMULA_MISMATCH',
+    )?.comparison;
+    expect(additiveComparison).toBeDefined();
+    expect(additiveComparison && 'rule' in additiveComparison && additiveComparison.rule).toBe(
+      'additive-scale',
+    );
+    if (additiveComparison && 'scale' in additiveComparison) {
+      expect(additiveComparison.scale).toBeCloseTo(
+        0.9950041652780258 * 1e-30,
+        42,
+      );
+      expect(additiveComparison.effectiveTolerance).toBe(
+        additiveComparison.scale * 1e-12,
+      );
+    }
     const { copy: largeCopy } = tamperOutputValues(cancel, 1e-30);
     const largeTampered = verifyExecution({ execution: largeCopy });
     expect(largeTampered.ok).toBe(false);
@@ -325,6 +553,85 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] =
       rule: 'relative-float',
       scale: 1e-30,
     });
+
+    const exactCancel = capture(
+      'exact_cancel',
+      `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="ec", title="ExactCancel")
+@section(id="main", title="Main", root=True)
+def calculate(a: Annotated[float, symbol(glyph="a", description="A", unit="")] = 1e20, b: Annotated[float, symbol(glyph="b", description="B", unit="")] = 1e20):
+    diff: Annotated[float, symbol(glyph="d", description="Diff", unit="")] = a - b
+    return {"diff": diff}
+`,
+    );
+    const { copy: exactTamper } = tamperOutputValues(exactCancel, 1e8);
+    const exactReport = VerificationReportSchema.parse(
+      verifyExecution({ execution: exactTamper }),
+    );
+    expect(exactReport.ok).toBe(false);
+    expect(
+      exactReport.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'relative-float' });
+
+    const maxCancel = capture(
+      'max_cancel',
+      `import math
+from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="mc", title="MaxCancel")
+@section(id="main", title="Main", root=True)
+def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] = 0.1):
+    delta: Annotated[float, symbol(glyph="d", description="Delta", unit="")] = math.cos(x) - 0.9950041652780258
+    clamped: Annotated[float, symbol(glyph="m", description="Max", unit="")] = max(0.0, delta)
+    return {"clamped": clamped}
+`,
+    );
+    expect(verifyExecution({ execution: maxCancel }).ok).toBe(true);
+    const { copy: maxTamper } = tamperOutputValues(maxCancel, 1e-10);
+    const maxReport = verifyExecution({ execution: maxTamper });
+    expect(maxReport.ok).toBe(false);
+    expect(
+      maxReport.diagnostics.find((d) => d.code === 'FORMULA_MISMATCH')
+        ?.comparison,
+    ).toMatchObject({ rule: 'additive-scale' });
+
+    const nested = captureProject(
+      {
+        'helper.cso.py': `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="h", title="Helper")
+@section(id="h", title="Helper")
+def helper(
+    c: Annotated[float, symbol(glyph="c", description="C", unit="")],
+    d: Annotated[float, symbol(glyph="d", description="D", unit="")],
+):
+    shifted: Annotated[float, symbol(glyph="s", description="S", unit="")] = (c - 0.9950041652780258) + d
+    return {"shifted": shifted}
+`,
+        'main.cso.py': `import math
+from typing import Annotated
+from _cso_bindings.helper import helper
+from cso_python import calculation, section, symbol
+@calculation(id="m", title="Main")
+@section(id="m", title="Main", root=True)
+def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] = 0.1):
+    c: Annotated[float, symbol(glyph="c", description="C", unit="")] = math.cos(x)
+    d: Annotated[float, symbol(glyph="d", description="D", unit="")] = c - 0.9950041652780258
+    res = helper(c=c, d=d)
+    out: Annotated[float, symbol(glyph="o", description="Out", unit="")] = res["shifted"] * 1e-30
+    return {"out": out}
+`,
+      },
+      'main.cso.py',
+    );
+    const nestedReport = VerificationReportSchema.parse(
+      verifyExecution({ execution: nested }),
+    );
+    expect(nestedReport.ok, JSON.stringify(nestedReport.diagnostics)).toBe(true);
+    const { copy: nestedSmall } = tamperOutputValues(nested, 1e-46);
+    expect(verifyExecution({ execution: nestedSmall }).ok).toBe(true);
   });
 
   it('rejects 1-ULP tampering on exact-copy input bindings and matches signed zero in results', () => {
@@ -339,6 +646,7 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] =
     return {"y": y}
 `,
     );
+    expect(Object.is(negZero.authoring?.outputs[0]?.value, -0)).toBe(true);
     expect(
       verifyExecution({
         execution: negZero,
@@ -386,7 +694,8 @@ def calculate(x: Annotated[int, symbol(glyph="x", description="X", unit="")] = 2
     const outId = execution.authoring?.outputs[0]?.symbolId;
     const altered = structuredClone(execution);
     const obs = altered.observations.find((item) => item.symbolId === outId);
-    if (obs) obs.value = 9;
+    if (!obs) throw new Error('Missing runtime observation');
+    obs.value = 9;
     const report = VerificationReportSchema.parse(
       verifyExecution({
         execution: altered,
@@ -407,7 +716,7 @@ def calculate(x: Annotated[int, symbol(glyph="x", description="X", unit="")] = 2
     });
   });
 
-  it('preserves distinct diagnostics when only the sign of zero differs', () => {
+  it('preserves distinct diagnostics on the same symbol and node when only the sign of zero differs', () => {
     const execution = capture(
       'signed_zero_diag',
       `from typing import Annotated
@@ -416,25 +725,70 @@ from cso_python import calculation, section, symbol
 @section(id="main", title="Main", root=True)
 def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")] = 1.0):
     a: Annotated[float, symbol(glyph="a", description="A", unit="")] = x * 2.0
-    b: Annotated[float, symbol(glyph="b", description="B", unit="")] = x * 2.0
-    return {"a": a, "b": b}
+    return {"a": a}
 `,
     );
     const tampered = structuredClone(execution);
-    const outA = tampered.authoring?.outputs.find((o) => o.name === 'a');
-    const outB = tampered.authoring?.outputs.find((o) => o.name === 'b');
-    if (outA) outA.value = 0;
-    if (outB) outB.value = -0;
-    const report = verifyExecution({ execution: tampered });
-    const outputMismatches = report.diagnostics.filter(
-      (d) => d.code === 'OUTPUT_MISMATCH',
+    const outId = tampered.authoring?.outputs[0]?.symbolId;
+    if (!outId) throw new Error('Missing output symbol');
+    const symbolItem = findSymbol(tampered, outId);
+    if (symbolItem?.kind !== 'symbol')
+      throw new Error('Missing symbol a in CSO');
+    const symbolA = symbolItem.symbol;
+    const rootNode = symbolA.valueTree.nodes.find(
+      (n) => n.key === symbolA.valueTree.rootKey,
     );
-    expect(outputMismatches).toHaveLength(2);
+    if (!rootNode) throw new Error('Missing root node for symbol a');
+    rootNode.result = { kind: 'number', value: 0, numericKind: 'float' };
+    symbolA.valueTree.result = {
+      kind: 'number',
+      value: -0,
+      numericKind: 'float',
+    };
+    const report = VerificationReportSchema.parse(
+      verifyExecution({ execution: tampered }),
+    );
+    const cacheMismatches = report.diagnostics.filter(
+      (d) =>
+        d.code === 'CACHE_MISMATCH' &&
+        d.symbolId === outId &&
+        d.nodeKey === symbolA.valueTree.rootKey,
+    );
+    expect(cacheMismatches).toHaveLength(2);
     expect(
-      Object.is(outputMismatches.find((d) => d.symbolId === outA?.symbolId)?.comparison?.actual, 0),
+      cacheMismatches.some((d) => Object.is(d.comparison?.actual, 0)),
     ).toBe(true);
     expect(
-      Object.is(outputMismatches.find((d) => d.symbolId === outB?.symbolId)?.comparison?.actual, -0),
+      cacheMismatches.some((d) => Object.is(d.comparison?.actual, -0)),
     ).toBe(true);
+  });
+
+  it('keeps solve_equilibrium finite and accurate on extreme bounds', () => {
+    const script = `import importlib.util, math, sys
+spec = importlib.util.spec_from_file_location("eq", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+for kwargs in (
+    {"force": 1e308, "linear_stiffness": 0.5, "cubic_coefficient": 0.0},
+    {"force": math.nan, "linear_stiffness": 1.0, "cubic_coefficient": 0.0},
+    {"force": math.inf, "linear_stiffness": 1.0, "cubic_coefficient": 0.0},
+    {"force": 1.0, "linear_stiffness": math.inf, "cubic_coefficient": 0.0},
+    {"force": 1.0, "linear_stiffness": 1.0, "cubic_coefficient": math.nan},
+):
+    try:
+        out = mod.solve_equilibrium(**kwargs)
+    except ArithmeticError:
+        pass
+    else:
+        raise AssertionError(f"Expected ArithmeticError for {kwargs}, got {out}")
+tiny = mod.solve_equilibrium(force=5e-324, linear_stiffness=1.0, cubic_coefficient=0.0)
+assert tiny["displacement"] == 5e-324, tiny
+assert tiny["residual"] == 0.0, tiny
+zero = mod.solve_equilibrium(force=0.0, linear_stiffness=1.0, cubic_coefficient=0.0)
+assert zero["displacement"] == 0.0 and zero["residual"] == 0.0, zero
+`;
+    execFileSync(python(), ['-I', '-c', script, equilibriumPath], {
+      encoding: 'utf8',
+    });
   });
 });

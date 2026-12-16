@@ -3,10 +3,10 @@ import {
   ComparisonSchema,
   NUMERIC_POLICY_ID,
 } from '../src/contracts/common.ts';
+import { computeAdditiveScale } from '../src/verification/evaluate.ts';
 import {
   compareNumbers,
   evaluateOperation,
-  numericPolicy,
   resolveOperation,
   validateNumber,
 } from '../src/verification/numeric.ts';
@@ -232,18 +232,6 @@ describe('numeric verification', () => {
 });
 
 describe('numeric comparison evidence', () => {
-  it('publishes the scale-aware typed policy identity', () => {
-    expect(numericPolicy).toEqual({
-      policy: NUMERIC_POLICY_ID,
-      absoluteTolerance: 0,
-      relativeTolerance: 1e-12,
-      numberDomain: 'finite-real-typed-safe-integer',
-      exactIntegerPair: true,
-      signedZeroEqual: true,
-      cancellationScale: 'additive-operand-magnitude',
-    });
-  });
-
   it('rejects tiny-scale divergence and uses pure relative tolerance when no additive scale applies', () => {
     expect(compareNumbers(0, 1e-34).matches).toBe(false);
     expect(compareNumbers(0, 1e-9).matches).toBe(false);
@@ -294,6 +282,12 @@ describe('numeric comparison evidence', () => {
         expectedKind: 'float',
       }).matches,
     ).toBe(true);
+    const mixedUnequal = compareNumbers(1_000_000_000_001, 1_000_000_000_000.0, {
+      actualKind: 'int',
+      expectedKind: 'float',
+    });
+    expect(mixedUnequal.matches).toBe(true);
+    expect(mixedUnequal.comparison.rule).toBe('relative-float');
     const copyDiff = compareNumbers(1.0, 1.0 + 1e-15, {
       purpose: 'exact-copy',
       actualKind: 'float',
@@ -307,6 +301,11 @@ describe('numeric comparison evidence', () => {
   it('matches signed zero in numeric comparisons and guards non-finite inputs', () => {
     expect(compareNumbers(0, -0).matches).toBe(true);
     expect(compareNumbers(0, -0, { purpose: 'exact-copy' }).matches).toBe(true);
+    const bothNegZero = compareNumbers(-0, -0);
+    expect(bothNegZero.matches).toBe(true);
+    expect(Object.is(bothNegZero.comparison.scale, 0)).toBe(true);
+    expect(Object.is(bothNegZero.comparison.absoluteError, 0)).toBe(true);
+    expect(Object.is(bothNegZero.comparison.effectiveTolerance, 0)).toBe(true);
     expect(compareNumbers(Infinity, -Infinity).matches).toBe(false);
     expect(compareNumbers(-Infinity, Infinity).matches).toBe(false);
     expect(compareNumbers(Infinity, 1).matches).toBe(false);
@@ -341,6 +340,69 @@ describe('numeric comparison evidence', () => {
     });
     expect(ignoredWhenNonFinite.matches).toBe(false);
     expect(ignoredWhenNonFinite.comparison.rule).toBe('relative-float');
+  });
+
+  it('propagates additive scale across computed operations while keeping exact subtraction tight', () => {
+    expect(
+      computeAdditiveScale('fg.subtract', [1e20, 1e20], [undefined, undefined], [true, true], 0, 'float'),
+    ).toBeUndefined();
+    expect(
+      computeAdditiveScale('fg.subtract', [1e20, 1e20], [undefined, undefined], [false, true], 0, 'float'),
+    ).toBe(1e20);
+    expect(
+      computeAdditiveScale('fg.add', [1e10, -1e10 + 1e-6], [undefined, undefined], [false, true], 1e-6, 'float'),
+    ).toBe(1e10);
+    expect(
+      computeAdditiveScale('fg.subtract', [1e20, 1e20], [undefined, undefined], [false, false], 0, 'int'),
+    ).toBeUndefined();
+    expect(
+      computeAdditiveScale('fg.uminus', [-1e-16], [1], [false], 1e-16, 'float'),
+    ).toBe(1);
+    expect(
+      computeAdditiveScale('fg.abs', [-1e-16], [1], [false], 1e-16, 'float'),
+    ).toBe(1);
+    expect(
+      computeAdditiveScale('fg.divide', [1e-16, 2], [1e10, undefined], [false, true], 5e-17, 'float'),
+    ).toBe(5e9);
+    expect(
+      computeAdditiveScale('fg.divide', [1, 1e-16], [undefined, 1e10], [true, false], 1e16, 'float'),
+    ).toBeUndefined();
+    const forward = computeAdditiveScale(
+      'fg.multiply',
+      [0, 0],
+      [1e-315, 1e300],
+      [false, false],
+      0,
+      'float',
+    );
+    const reversed = computeAdditiveScale(
+      'fg.multiply',
+      [0, 0],
+      [1e300, 1e-315],
+      [false, false],
+      0,
+      'float',
+    );
+    expect(forward).toBe(reversed);
+    expect(forward).toBe(1e-12 * 1e300 * 1e-315);
+    expect(
+      computeAdditiveScale('fg.multiply', [0, 1], [1e200, 1e200], [false, false], 0, 'float'),
+    ).toBe(1e200);
+    expect(
+      computeAdditiveScale('fg.multiply', [0, 10], [1e308, undefined], [false, true], 0, 'float'),
+    ).toBeUndefined();
+    expect(
+      computeAdditiveScale('fg.divide', [0, 0.5], [1e308, undefined], [false, true], 0, 'float'),
+    ).toBeUndefined();
+    expect(
+      computeAdditiveScale('fg.max', [0, -1e-16], [undefined, 1], [true, false], 0, 'float'),
+    ).toBe(1);
+    expect(
+      computeAdditiveScale('fg.max', [10, -1e-16], [undefined, 1], [true, false], 10, 'float'),
+    ).toBeUndefined();
+    expect(
+      computeAdditiveScale('fg.min', [0, 1e-16], [undefined, 2], [true, false], 0, 'float'),
+    ).toBe(2);
   });
 
   it('retains actual and expected values and produces serializable overflow evidence', () => {

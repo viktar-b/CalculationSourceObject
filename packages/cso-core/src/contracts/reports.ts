@@ -94,6 +94,7 @@ export const CheckSchema = z
 export type Check = z.infer<typeof CheckSchema>;
 
 const LegacyNumericPolicySchema = z.strictObject({
+  policy: z.undefined().optional(),
   absoluteTolerance: z.literal(1e-9),
   relativeTolerance: z.literal(1e-12),
   numberDomain: z.enum([
@@ -104,7 +105,10 @@ const LegacyNumericPolicySchema = z.strictObject({
 
 const ScaleAwareNumericPolicySchema = z.strictObject({
   policy: z.literal(NUMERIC_POLICY_ID),
-  absoluteTolerance: z.literal(0),
+  absoluteTolerance: z.literal(0).refine((value) => !Object.is(value, -0), {
+    message: 'Expected zero without negative zero',
+    params: { diagnosticCode: 'NEGATIVE_ZERO_NOT_ALLOWED' },
+  }),
   relativeTolerance: z.literal(DEFAULT_RELATIVE_TOLERANCE),
   numberDomain: z.literal('finite-real-typed-safe-integer'),
   exactIntegerPair: z.literal(true),
@@ -116,10 +120,21 @@ export type ScaleAwareNumericPolicy = z.infer<
   typeof ScaleAwareNumericPolicySchema
 >;
 
-export const NumericPolicySchema = z.union([
-  LegacyNumericPolicySchema,
-  ScaleAwareNumericPolicySchema,
-]);
+export const NumericPolicySchema = z
+  .discriminatedUnion('policy', [
+    LegacyNumericPolicySchema,
+    ScaleAwareNumericPolicySchema,
+  ])
+  .superRefine((policy, ctx) => {
+    if (policy.policy === undefined && Object.hasOwn(policy, 'policy')) {
+      reportIssue(
+        ctx,
+        ['policy'],
+        'REPORT_NUMERIC_POLICY_INVALID',
+        'Legacy numeric policy must omit the policy field.',
+      );
+    }
+  });
 export type NumericPolicy = z.infer<typeof NumericPolicySchema>;
 
 const VerificationChecksSchema = z.strictObject({
@@ -412,12 +427,10 @@ function validateComparisonPolicyConsistency(
   report: VerificationData,
   ctx: z.RefinementCtx,
 ) {
-  const reportPolicy =
-    'policy' in report.numericPolicy ? report.numericPolicy.policy : 'legacy';
+  const reportPolicy = report.numericPolicy.policy ?? 'legacy';
   for (const [index, diagnostic] of report.diagnostics.entries()) {
     if (diagnostic.comparison === undefined) continue;
-    const comparisonPolicy =
-      'policy' in diagnostic.comparison ? diagnostic.comparison.policy : 'legacy';
+    const comparisonPolicy = diagnostic.comparison.policy ?? 'legacy';
     if (comparisonPolicy !== reportPolicy) {
       reportIssue(
         ctx,

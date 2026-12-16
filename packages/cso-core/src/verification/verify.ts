@@ -13,7 +13,7 @@ import {
   type ScaleAwareComparison,
   SourceSpanSchema,
   collectCsoSymbols,
-  exactCaptureHash,
+  compareUtf8,
   resolvedInputKind,
 } from '../contracts/common.ts';
 import {
@@ -636,6 +636,24 @@ const checkedDiagnostics = (
   check: ConsistencyCheckName,
 ): Diagnostic[] => diagnostics.map((diagnostic) => ({ ...diagnostic, check }));
 
+type ResolvedEvaluation = Extract<EvaluationResult, { readonly ok: true }>;
+
+const captureComparisonPurpose = (
+  expected: ResolvedEvaluation,
+  actualKind?: NumericKind,
+): ComparisonPurpose =>
+  expected.exact || (expected.numericKind === 'int' && actualKind === undefined)
+    ? 'exact-copy'
+    : 'formula-evaluation';
+
+const hasCapturedKindMismatch = (
+  actualKind: NumericKind | undefined,
+  expectedKind: NumericKind | undefined,
+): boolean =>
+  actualKind !== undefined &&
+  expectedKind !== undefined &&
+  actualKind !== expectedKind;
+
 const compare = ({
   actual,
   actualKind,
@@ -668,6 +686,22 @@ const compare = ({
   readonly passed: boolean;
   readonly diagnostics: readonly Diagnostic[];
 } => {
+  if (hasCapturedKindMismatch(actualKind, expectedKind)) {
+    return {
+      passed: false,
+      diagnostics: [
+        definitionDiagnostic({
+          check,
+          code: 'NUMERIC_KIND_MISMATCH',
+          message: `Captured numeric kind '${actualKind}' differs from authoritative '${expectedKind}'.`,
+          definition,
+          evaluator,
+          invocation,
+          relatedLocations,
+        }),
+      ],
+    };
+  }
   const result = compareNumbers(actual, expected, {
     purpose,
     actualKind,
@@ -774,9 +808,10 @@ const checkBinding = ({
     };
   }
   const resolved = invocation.resolvedInputs[binding.parameterName];
+  const actualKind = capturedKind ?? entryKind;
   const comparison = compareNumbers(resolved, expected.value, {
-    purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
-    actualKind: capturedKind ?? entryKind,
+    purpose: captureComparisonPurpose(expected, actualKind),
+    actualKind,
     expectedKind: expected.numericKind,
     additiveScale: expected.additiveScale,
   });
@@ -876,8 +911,24 @@ const checkCachedValue = ({
     );
     return;
   }
+  if (hasCapturedKindMismatch(cachedValue.numericKind, evaluated.numericKind)) {
+    record(state.cacheCounts, false);
+    state.diagnostics.push({
+      ...definitionDiagnostic({
+        check,
+        code: 'NUMERIC_KIND_MISMATCH',
+        message: `Stored result at node '${address.nodeKey}' has numeric kind '${cachedValue.numericKind}' instead of '${evaluated.numericKind}'.`,
+        definition: graph.definition,
+        evaluator,
+        invocation: graph.invocation,
+      }),
+      nodeKey: address.nodeKey,
+      location: evaluator.location(address),
+    });
+    return;
+  }
   const compared = compareNumbers(cachedValue.value, evaluated.value, {
-    purpose: evaluated.exact ? 'exact-copy' : 'formula-evaluation',
+    purpose: captureComparisonPurpose(evaluated, cachedValue.numericKind),
     actualKind: cachedValue.numericKind,
     expectedKind: evaluated.numericKind,
     additiveScale: evaluated.additiveScale,
@@ -981,8 +1032,25 @@ const checkOperationObservations = ({
       diagnostics.push(...checkedDiagnostics(evaluated.diagnostics, check));
       continue;
     }
+    if (
+      hasCapturedKindMismatch(observation.numericKind, evaluated.numericKind)
+    ) {
+      passed = false;
+      diagnostics.push({
+        code: 'NUMERIC_KIND_MISMATCH',
+        message: `Observed operation '${observation.address.nodeKey}' has numeric kind '${observation.numericKind}' instead of '${evaluated.numericKind}'.`,
+        stage: 'verification',
+        check,
+        symbolId: graph.symbol.id,
+        nodeKey: observation.address.nodeKey,
+        invocationId: graph.invocation.id,
+        location: observation.location,
+        ...callChainFields(evaluator, graph.invocation.id),
+      });
+      continue;
+    }
     const compared = compareNumbers(observation.value, evaluated.value, {
-      purpose: evaluated.exact ? 'exact-copy' : 'formula-evaluation',
+      purpose: captureComparisonPurpose(evaluated, observation.numericKind),
       actualKind: observation.numericKind,
       expectedKind: evaluated.numericKind,
       additiveScale: evaluated.additiveScale,
@@ -1127,7 +1195,7 @@ const verifyFormulaDefinition = ({
       expected: evaluated.value,
       expectedKind: evaluated.numericKind,
       additiveScale: evaluated.additiveScale,
-      purpose: evaluated.exact ? 'exact-copy' : 'formula-evaluation',
+      purpose: captureComparisonPurpose(evaluated, observation.numericKind),
       check,
       code: 'FORMULA_MISMATCH',
       message:
@@ -1214,7 +1282,7 @@ const verifySourceValueDefinition = ({
         expected: expected.value,
         expectedKind: expected.numericKind,
         additiveScale: expected.additiveScale,
-        purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
+        purpose: captureComparisonPurpose(expected, evaluated.numericKind),
         check,
         code:
           definition.kind === 'input' ? 'INPUT_MISMATCH' : 'CONSTANT_MISMATCH',
@@ -1236,7 +1304,7 @@ const verifySourceValueDefinition = ({
         expected: expected.value,
         expectedKind: expected.numericKind,
         additiveScale: expected.additiveScale,
-        purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
+        purpose: captureComparisonPurpose(expected, observation.numericKind),
         check,
         code:
           definition.kind === 'input' ? 'INPUT_MISMATCH' : 'CONSTANT_MISMATCH',
@@ -1558,10 +1626,30 @@ const verifyLegacyReferences = ({
           invocation: graph.invocation,
         }),
       );
+    } else if (
+      formulaAvailable &&
+      hasCapturedKindMismatch(observation.numericKind, formula.numericKind)
+    ) {
+      passed = false;
+      diagnostics.push(
+        definitionDiagnostic({
+          check: 'independentReferenceAgreement',
+          code: 'NUMERIC_KIND_MISMATCH',
+          message: `Python runtime result has numeric kind '${observation.numericKind}' instead of '${formula.numericKind}'.`,
+          definition: graph.definition,
+          evaluator,
+          invocation: graph.invocation,
+        }),
+      );
     } else {
       const compared = compareNumbers(observation.value, expected.value, {
         purpose: 'reference-agreement',
-        actualKind: observation.numericKind,
+        actualKind:
+          formulaAvailable &&
+          formula.numericKind === 'int' &&
+          observation.numericKind === undefined
+            ? 'int'
+            : observation.numericKind,
         expectedKind: expected.numericKind,
       });
       if (!compared.matches) {
@@ -1782,12 +1870,34 @@ const verifyReferences = ({
   };
 };
 
+const diagnosticKey = (value: unknown): string => {
+  const encode = (item: unknown): unknown => {
+    if (typeof item === 'number') {
+      return ['n', Object.is(item, -0) ? '-0' : String(item)];
+    }
+    if (Array.isArray(item)) {
+      return ['a', item.map(encode)];
+    }
+    if (item !== null && typeof item === 'object') {
+      return [
+        'o',
+        Object.entries(item)
+          .filter(([, entry]) => entry !== undefined)
+          .sort(([left], [right]) => compareUtf8(left, right))
+          .map(([key, entry]) => [key, encode(entry)]),
+      ];
+    }
+    return [typeof item, item];
+  };
+  return JSON.stringify(encode(value));
+};
+
 const uniqueDiagnostics = (
   diagnostics: readonly Diagnostic[],
 ): Diagnostic[] => {
   const seen = new Set<string>();
   return diagnostics.filter((diagnostic) => {
-    const key = exactCaptureHash(diagnostic);
+    const key = diagnosticKey(diagnostic);
     if (seen.has(key)) {
       return false;
     }
@@ -1804,9 +1914,25 @@ const verifyOutputs = (
   const diagnostics: Diagnostic[] = [];
   for (const output of execution.authoring?.outputs ?? []) {
     const expected = evaluator.evaluateSymbol(output.symbolId);
+    if (
+      expected.ok &&
+      hasCapturedKindMismatch(output.numericKind, expected.numericKind)
+    ) {
+      record(counts, false);
+      diagnostics.push({
+        code: 'NUMERIC_KIND_MISMATCH',
+        stage: 'verification',
+        check: 'outputConsistency',
+        message: `Returned output '${output.name}' has numeric kind '${output.numericKind}' instead of '${expected.numericKind}'.`,
+        invocationId: output.invocationId,
+        symbolId: output.symbolId,
+        location: output.location,
+      });
+      continue;
+    }
     const comparison = expected.ok
       ? compareNumbers(output.value, expected.value, {
-          purpose: expected.exact ? 'exact-copy' : 'formula-evaluation',
+          purpose: captureComparisonPurpose(expected, output.numericKind),
           actualKind: output.numericKind,
           expectedKind: expected.numericKind,
           additiveScale: expected.additiveScale,

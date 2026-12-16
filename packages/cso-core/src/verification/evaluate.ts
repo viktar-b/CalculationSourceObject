@@ -155,6 +155,92 @@ const store = (
   return result;
 };
 
+export const computeAdditiveScale = (
+  functionId: string,
+  operands: readonly number[],
+  operandScales: readonly (number | undefined)[],
+  operandExact: readonly boolean[],
+  resultValue: number,
+  resultKind?: NumericKind,
+): number | undefined => {
+  if (resultKind === 'int' || !Number.isFinite(resultValue)) return undefined;
+  const magnitude = Math.abs(resultValue);
+  let candidate: number | undefined;
+  switch (functionId) {
+    case 'fg.add':
+    case 'fg.subtract':
+      if (!operandExact[0] || !operandExact[1]) {
+        candidate = Math.max(
+          Math.abs(operands[0]),
+          Math.abs(operands[1]),
+          operandScales[0] ?? 0,
+          operandScales[1] ?? 0,
+        );
+      }
+      break;
+    case 'fg.uminus':
+    case 'fg.abs':
+      candidate = operandScales[0];
+      break;
+    case 'fg.multiply': {
+      const [leftScale, rightScale] = operandScales;
+      if (leftScale !== undefined || rightScale !== undefined) {
+        const left = Math.abs(operands[0]);
+        const right = Math.abs(operands[1]);
+        const terms = [
+          (leftScale ?? left) * right,
+          left * (rightScale ?? right),
+        ];
+        if (leftScale !== undefined && rightScale !== undefined) {
+          terms.push(
+            DEFAULT_RELATIVE_TOLERANCE *
+              Math.max(leftScale, rightScale) *
+              Math.min(leftScale, rightScale),
+          );
+        }
+        const finiteTerms = terms.filter(Number.isFinite);
+        if (finiteTerms.length > 0) {
+          candidate = Math.max(...finiteTerms);
+        }
+      }
+      break;
+    }
+    case 'fg.divide': {
+      const numeratorScale = operandScales[0];
+      if (numeratorScale !== undefined) {
+        candidate = numeratorScale / Math.abs(operands[1]);
+      }
+      break;
+    }
+    case 'fg.min':
+    case 'fg.max': {
+      let widest: number | undefined;
+      for (let index = 0; index < operands.length; index++) {
+        const scale = operandScales[index];
+        if (scale === undefined) continue;
+        if (
+          Math.abs(operands[index] - resultValue) <=
+          DEFAULT_RELATIVE_TOLERANCE * scale
+        ) {
+          widest = widest === undefined ? scale : Math.max(widest, scale);
+        }
+      }
+      candidate = widest;
+      break;
+    }
+    default:
+      return undefined;
+  }
+  if (
+    candidate === undefined ||
+    !Number.isFinite(candidate) ||
+    candidate <= magnitude
+  ) {
+    return undefined;
+  }
+  return candidate;
+};
+
 export const createFormulaEvaluator = (
   execution: ExecutionPayload,
 ): FormulaEvaluator => {
@@ -273,67 +359,6 @@ export const createFormulaEvaluator = (
             valueDisplay: result.valueDisplay,
           }),
         );
-
-  const computeAdditiveScale = (
-    functionId: string,
-    operands: readonly number[],
-    operandScales: readonly (number | undefined)[],
-    resultValue: number,
-    resultKind?: NumericKind,
-  ): number | undefined => {
-    if (resultKind === 'int' || !Number.isFinite(resultValue)) return undefined;
-    const magnitude = Math.abs(resultValue);
-    let candidate: number | undefined;
-    switch (functionId) {
-      case 'fg.add':
-      case 'fg.subtract':
-        candidate = Math.max(
-          Math.abs(operands[0]),
-          Math.abs(operands[1]),
-          operandScales[0] ?? 0,
-          operandScales[1] ?? 0,
-        );
-        break;
-      case 'fg.uminus':
-      case 'fg.abs':
-        candidate = operandScales[0];
-        break;
-      case 'fg.multiply': {
-        const [leftScale, rightScale] = operandScales;
-        if (leftScale !== undefined || rightScale !== undefined) {
-          const left = Math.abs(operands[0]);
-          const right = Math.abs(operands[1]);
-          const cross =
-            leftScale !== undefined && rightScale !== undefined
-              ? DEFAULT_RELATIVE_TOLERANCE * leftScale * rightScale
-              : 0;
-          candidate = Math.max(
-            (leftScale ?? left) * right,
-            left * (rightScale ?? right),
-            cross,
-          );
-        }
-        break;
-      }
-      case 'fg.divide': {
-        const numeratorScale = operandScales[0];
-        if (numeratorScale !== undefined) {
-          candidate = numeratorScale / Math.abs(operands[1]);
-        }
-        break;
-      }
-      default:
-        return undefined;
-    }
-    if (
-      candidate === undefined ||
-      !Number.isFinite(candidate) ||
-      candidate <= magnitude
-    ) {
-      return undefined;
-    }
-    return candidate;
-  };
 
   function validateStructure(
     address: NodeAddress,
@@ -544,22 +569,28 @@ export const createFormulaEvaluator = (
     if (diagnostics.length > 0) {
       return { ok: false, diagnostics };
     }
-    const operands = results.flatMap((result) =>
-      result.ok ? [result.value] : [],
-    );
-    const operandScales = results.flatMap((result) =>
-      result.ok ? [result.additiveScale] : [],
-    );
+    const operands: number[] = [];
+    const operandScales: (number | undefined)[] = [];
+    const operandExact: boolean[] = [];
+    const operandKinds: (NumericKind | undefined)[] = [];
+    for (const result of results) {
+      if (!result.ok) continue;
+      operands.push(result.value);
+      operandScales.push(result.additiveScale);
+      operandExact.push(result.exact === true);
+      operandKinds.push(result.numericKind);
+    }
     const evaluated = evaluateOperation(
       node.funcSpec.id,
       operands,
-      results.flatMap((result) => (result.ok ? [result.numericKind] : [])),
+      operandKinds,
     );
     const additiveScale = evaluated.ok
       ? computeAdditiveScale(
           node.funcSpec.id,
           operands,
           operandScales,
+          operandExact,
           evaluated.value,
           evaluated.numericKind,
         )

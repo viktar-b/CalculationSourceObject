@@ -109,7 +109,7 @@ export function assertOutputs(
     });
     assert(
       result.matches,
-      `${name}: expected ${expectedValue}, received ${actualValue}`,
+      `${name}: expected ${expectedValue}, received ${actualValue} (${JSON.stringify(result.comparison)})`,
     );
   }
 }

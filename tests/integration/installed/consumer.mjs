@@ -29,6 +29,7 @@ for (const width of [2, 4]) {
       const result = api.compareNumbers(actual.value, target, {
         purpose: 'reference-agreement',
         actualKind: actual.numericKind,
+        expectedKind: actual.numericKind === 'int' ? 'int' : undefined,
       });
       assert(
         result.matches,
@@ -38,8 +39,6 @@ for (const width of [2, 4]) {
         values.push({
           width,
           glyph: symbol.glyph,
-          actual: actual.value,
-          expected: target,
           ...result.comparison,
         });
     }
