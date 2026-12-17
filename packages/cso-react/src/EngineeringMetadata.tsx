@@ -57,12 +57,20 @@ const ContextValue = ({
 export const EngineeringMetadata = ({
   entries,
   subject,
+  variant = 'default',
 }: {
   readonly entries: readonly PreparedContextField[];
   readonly subject?: ReactElement;
+  readonly variant?: 'default' | 'header';
 }): ReactElement | null =>
   entries.length > 0 ? (
-    <dl className="cso-engineering-context">
+    <dl
+      className={
+        variant === 'header'
+          ? 'cso-engineering-context cso-engineering-context--header'
+          : 'cso-engineering-context'
+      }
+    >
       {entries.map(({ label, path, value }) => (
         <div key={path} data-engineering-field={path}>
           <dt>

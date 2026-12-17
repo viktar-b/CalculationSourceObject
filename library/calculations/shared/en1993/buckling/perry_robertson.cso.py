@@ -37,18 +37,12 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Perry-Robertson buckling reduction factor chi for flexural, "
-            "torsional, or torsional-flexural buckling per BS EN 1993-1-1 "
-            "Cl. 6.3.1.2, eq. (6.49) (and Cl. 6.3.1.4 for torsional and "
-            "torsional-flexural modes), evaluated from the non-dimensional "
-            "slenderness (λ̄_rel ≡ λ̄) and the Table 6.1 imperfection factor "
-            "alpha (a0 = 0.13, a = 0.21, b = 0.34, c = 0.49, d = 0.76). Caps "
-            "chi <= 1.0, and sets chi = 1.0 for λ̄_rel <= 0.2 where "
-            "buckling effects may be ignored per Cl. 6.3.1.2(4). Design "
-            "buckling resistance N_b,Rd = chi * A * f_y / gamma_M1 (Class 1–3) "
-            "or N_b,Rd = chi * A_eff * f_y / gamma_M1 (Class 4) per "
-            "BS EN 1993-1-1 Cl. 6.3.1.1(3) is evaluated by the calling member "
-            "check."
+            "Buckling reduction factor χ per BS EN 1993-1-1 Cl. 6.3.1.2, eq. (6.49), "
+            "and Cl. 6.3.1.4.\n\n"
+            "- Covers flexural, torsional, and torsional-flexural modes.\n"
+            "- Table 6.1 α is 0.13 (a0), 0.21 (a), 0.34 (b), 0.49 (c), or 0.76 (d).\n"
+            "- Ignores buckling for λ̄_rel ≤ 0.2 per Cl. 6.3.1.2(4).\n"
+            "- Excludes buckling resistance N_b,Rd per Cl. 6.3.1.1(3)."
         ),
     )
 

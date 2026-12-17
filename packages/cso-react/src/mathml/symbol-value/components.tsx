@@ -12,6 +12,11 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { AsciiMathView } from '../../ascii-math/AsciiMathView.tsx';
 import { renderNumericalMathmlContent } from '../../formula-sheet/NumericalValue.tsx';
 import type { MathMLGlobalAttributes } from '../attributes.ts';
+import {
+  parseScientific,
+  renderScientificMathml,
+  toUnicodeMinus,
+} from '../scientific.tsx';
 
 interface SymbolValueBinaryOperatorMathmlViewProps {
   readonly operator: SheetBinaryOperator;
@@ -33,6 +38,7 @@ interface SymbolValueGroupMathmlViewProps {
   readonly children: readonly ReactNode[];
   readonly cursor?: unknown;
   readonly empty?: 'omit' | 'fence';
+  readonly stretchy?: boolean;
 }
 
 interface SymbolValueLiteralMathmlViewProps {
@@ -85,18 +91,46 @@ export const SymbolValueRootMathmlView = ({
   return <math>{children ?? 'Tree Without Root'}</math>;
 };
 
+const TRAILING_ZERO_DECIMAL_PATTERN = /^[\u2212-]?\d+\.0+$/u;
+const PLAIN_NUMERIC_DRAFT_PATTERN = /^[\u2212-]?\d+(?:\.\d+)?$/u;
+const NEGATIVE_ZERO_INTEGER_PATTERN = /^[\u2212-]0+$/u;
+const COMPARISON_OPERATORS = new Set(['=', '≠', '<', '≤', '>', '≥']);
+
+const formatNumericDraft = (draft: string): string => {
+  const trimmed = draft.trim();
+  if (TRAILING_ZERO_DECIMAL_PATTERN.test(trimmed)) {
+    const stripped = trimmed.replace(/\.0+$/u, '');
+    return NEGATIVE_ZERO_INTEGER_PATTERN.test(stripped)
+      ? '0'
+      : toUnicodeMinus(stripped);
+  }
+  if (PLAIN_NUMERIC_DRAFT_PATTERN.test(trimmed)) {
+    return NEGATIVE_ZERO_INTEGER_PATTERN.test(trimmed)
+      ? '0'
+      : toUnicodeMinus(trimmed);
+  }
+  return draft;
+};
+
 export const SymbolValueDraftMathmlView = ({
   draft,
   position,
 }: SymbolValueDraftMathmlViewProps): ReactElement => {
-  return position !== undefined && isDraftPositionValid({ draft, position }) ? (
+  if (position !== undefined && isDraftPositionValid({ draft, position })) {
+    return (
+      <mrow>
+        {position > 0 && <mtext>{draft.substring(0, position)}</mtext>}
+        {position < draft.length && <mtext>{draft.substring(position)}</mtext>}
+      </mrow>
+    );
+  }
+  const trimmed = draft.trim();
+  if (parseScientific(trimmed)) {
+    return renderScientificMathml(trimmed);
+  }
+  return (
     <mrow>
-      {position > 0 && <mtext>{draft.substring(0, position)}</mtext>}
-      {position < draft.length && <mtext>{draft.substring(position)}</mtext>}
-    </mrow>
-  ) : (
-    <mrow>
-      <mtext>{draft}</mtext>
+      <mtext>{formatNumericDraft(draft)}</mtext>
     </mrow>
   );
 };
@@ -131,16 +165,20 @@ export const SymbolValueGroupMathmlView = ({
   children,
   cursor,
   empty = 'omit',
+  stretchy,
 }: SymbolValueGroupMathmlViewProps): ReactElement => {
   const mathProps: MathMLGlobalAttributes = {
     mathbackground: cursor ? 'lightgray' : undefined,
   };
+  const stretchyAttr = stretchy ? 'true' : undefined;
   return (
     <mrow {...mathProps}>
       {prefix}
       {(children.length > 0 || empty === 'fence') && (
         <>
-          <mo fence={'true'}>{'('}</mo>
+          <mo fence={'true'} stretchy={stretchyAttr}>
+            {'('}
+          </mo>
           {children.flatMap((child, argIndex, arr) => {
             const next = arr[argIndex + 1];
             const separatorKey = `sep-${stableReactNodeKey(child)}-to-${stableReactNodeKey(next)}`;
@@ -155,7 +193,9 @@ export const SymbolValueGroupMathmlView = ({
                 : []),
             ];
           })}
-          <mo fence={'true'}>{')'}</mo>
+          <mo fence={'true'} stretchy={stretchyAttr}>
+            {')'}
+          </mo>
         </>
       )}
     </mrow>
@@ -167,12 +207,17 @@ export const SymbolValueBinaryOperatorMathmlView = ({
   argLeft,
   argRight,
 }: SymbolValueBinaryOperatorMathmlViewProps): ReactElement => {
-  const spacing =
-    operator.id === 'fg.and' || operator.id === 'fg.or' ? '0.3em' : undefined;
+  const isLogical = operator.id === 'fg.and' || operator.id === 'fg.or';
+  const isComparison = COMPARISON_OPERATORS.has(operator.glyph);
+  const spacing = isLogical ? '0.3em' : isComparison ? '0.2778em' : undefined;
   return (
     <mrow>
       {argLeft}
-      <mo lspace={spacing} rspace={spacing}>
+      <mo
+        form={isComparison ? 'infix' : undefined}
+        lspace={spacing}
+        rspace={spacing}
+      >
         {operator.glyph}
       </mo>
       {argRight}

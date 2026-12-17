@@ -36,24 +36,23 @@ def calculate(
         bounds(gt=0),
     ] = 10.0,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a solid rectangular cross-section of vertical "
-            "depth a_t and horizontal breadth b_t with sharp corners. Axes x and y "
-            "pass through the centroid C; reference axes x_1 and y_1 lie along the "
-            "bottom and left edges, with out-of-plane axes z at C and z_1 at the "
-            "bottom-left vertex (x_1 and y_1 intersection). J_z and J_z1 are geometric "
-            "polar moments of inertia, distinct from the Saint-Venant torsion constant. "
-            "Geometric properties only; does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Solid rectangular cross-section showing depth a_t, breadth b_t, and centroidal/edge reference axes (schematic, not to scale).",
+        caption=(
+            "Solid rectangular cross-section with centroid C and axes x, y, x_1, and "
+            "y_1 (not to scale)."
+        ),
         alt="Solid rectangular cross-section of vertical depth a_t and horizontal breadth b_t with centroid C, centroidal axes x and y, edge axes x_1 and y_1, and out-of-plane axes z and z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Solid rectangular section with sharp corners.\n\n"
+            "- Out-of-plane z is at C, and z_1 is at the bottom-left vertex.\n"
+            "- Excludes corner radii and I_T (J_z and J_z1 are polar inertia)."
+        ),
     )
 
     area: Annotated[

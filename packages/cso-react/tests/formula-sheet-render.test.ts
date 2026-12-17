@@ -117,7 +117,7 @@ const namedFunctionMarkup = (
 test.each([
   { parent: 'fg.and', nested: 'fg.or', arity: 2, fences: 1 },
   { parent: 'fg.and', nested: 'fg.or', arity: 3, fences: 1 },
-  { parent: 'fg.or', nested: 'fg.and', arity: 2, fences: 0 },
+  { parent: 'fg.or', nested: 'fg.and', arity: 2, fences: 1 },
   { parent: 'fg.and', nested: 'fg.and', arity: 2, fences: 1 },
 ])(
   'logical continuation lines preserve $parent / $nested grouping with $arity operands',
@@ -178,11 +178,11 @@ test.each([
       }),
     );
     expect(htmlText(markup).replaceAll('&lt;', '<')).toBe(
-      `1.00 < 2.00 ${parent === 'fg.and' ? 'and' : 'or'} ${fences ? '( ' : ''}1.00 < 2.00 ${nested === 'fg.and' ? 'and' : 'or'} 1.00 < 2.00${fences ? ' )' : ''}${arity === 3 ? ' and 1.00 < 2.00' : ''}`,
+      `1 < 2 ${parent === 'fg.and' ? 'and' : 'or'} ${fences ? '( ' : ''}1 < 2 ${nested === 'fg.and' ? 'and' : 'or'} 1 < 2${fences ? ' )' : ''}${arity === 3 ? ' and 1 < 2' : ''}`,
     );
-    expect(markup.match(/<mo fence="true">\(<\/mo>/g) ?? []).toHaveLength(
-      fences,
-    );
+    expect(
+      markup.match(/<mo fence="true" stretchy="true">\(<\/mo>/g) ?? [],
+    ).toHaveLength(fences);
     expect(markup.match(/data-logical-lines="true"/g)).toHaveLength(2);
   },
 );
@@ -192,8 +192,8 @@ describe('FormulaSheet rendering', () => {
     const html = renderToStaticMarkup(createElement(FormulaSheet, { sheet }));
     const text = htmlText(html);
 
-    expect(text).toContain('0. Square');
-    expect(text).toContain('1. Side length');
+    expect(text).toContain('1. Square');
+    expect(text).toContain('2. Side length');
     expect(html).toContain('data-formula-sheet-item-index="true"');
   });
 
@@ -216,8 +216,8 @@ describe('FormulaSheet rendering', () => {
     );
     const text = htmlText(html);
 
-    expect(text).toContain('0. Side length');
     expect(text).toContain('1. Side length');
+    expect(text).toContain('2. Side length');
   });
 });
 
@@ -273,11 +273,11 @@ test.each(['fg.pow', 'fg.uminus'])(
     );
     const formulas = (
       markup.match(/<math\b[^>]*>[\s\S]*?<\/math>/g) ?? []
-    ).filter((math) => htmlText(math).includes('5.00'));
+    ).filter((math) => htmlText(math).includes('5'));
     expect(formulas.length).toBeGreaterThan(0);
     for (const formula of formulas) {
       expect(htmlText(formula)).toContain(
-        functionId === 'fg.pow' ? '( 5.00 - 3.00 ) 2.00' : '- ( 5.00 - 3.00 )',
+        functionId === 'fg.pow' ? '( 5 − 3 ) 2' : '− ( 5 − 3 )',
       );
       expect(formula.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
       expect(formula.match(/<mo fence="true">\)<\/mo>/g)).toHaveLength(1);
@@ -286,8 +286,8 @@ test.each(['fg.pow', 'fg.uminus'])(
 );
 
 test.each([
-  { name: 'literal', value: -2, draft: undefined, expected: '( -2.00 ) 2.00' },
-  { name: 'draft', value: 2, draft: '-2', expected: '( -2 ) 2.00' },
+  { name: 'literal', value: -2, draft: undefined, expected: '( −2 ) 2' },
+  { name: 'draft', value: 2, draft: '-2', expected: '( −2 ) 2' },
 ])('fences a negative $name power base', ({ value, draft, expected }) => {
   const negative = SheetDocumentSchema.parse({
     ...sheet,
@@ -329,7 +329,7 @@ test.each([
 
 describe.each([
   { functionId: 'fg.multiply', operator: '⋅' },
-  { functionId: 'fg.subtract', operator: '-' },
+  { functionId: 'fg.subtract', operator: '−' },
   { functionId: 'fg.add', operator: '+' },
 ])('$functionId signed operands', ({ functionId, operator }) => {
   const cases: {
@@ -348,7 +348,7 @@ describe.each([
         value: { kind: 'number', value: -2 },
       },
       left: 5,
-      expected: [`5.00 ${operator} ( -2.00 )`],
+      expected: [`5 ${operator} ( −2 )`],
       fences: [1],
     },
     {
@@ -360,7 +360,7 @@ describe.each([
         draft: '  -2',
       },
       left: 5,
-      expected: [`5.00 ${operator} ( -2 )`],
+      expected: [`5 ${operator} ( −2 )`],
       fences: [1],
     },
     {
@@ -368,7 +368,7 @@ describe.each([
       right: { kind: 'symbol', key: 'right', symbolId: 'operand' },
       left: 5,
       referencedValue: -2,
-      expected: [`5.00 ${operator} b`, `5.00 ${operator} ( -2.00 )`],
+      expected: [`5 ${operator} b`, `5 ${operator} ( −2 )`],
       fences: [0, 1],
     },
     {
@@ -379,7 +379,7 @@ describe.each([
         value: { kind: 'number', value: 2 },
       },
       left: 5,
-      expected: [`5.00 ${operator} 2.00`],
+      expected: [`5 ${operator} 2`],
       fences: [0],
     },
     {
@@ -391,7 +391,7 @@ describe.each([
         argKeys: ['magnitude', 'one'],
       },
       left: 5,
-      expected: [`5.00 ${operator} ( 2.00 - 1.00 )`],
+      expected: [`5 ${operator} ( 2 − 1 )`],
       fences: [1],
     },
   ];
@@ -460,7 +460,7 @@ describe.each([
       );
       const formulas = (
         markup.match(/<math\b[^>]*>[\s\S]*?<\/math>/g) ?? []
-      ).filter((math) => htmlText(math).includes('5.00'));
+      ).filter((math) => htmlText(math).includes('5'));
 
       expect(formulas.map(htmlText)).toEqual(
         expected.map((value) => `= ${value}`),
@@ -480,8 +480,8 @@ describe.each([
 });
 
 test.each([
-  { name: 'literal', value: -2, draft: undefined, expected: '+ ( -2.00 )' },
-  { name: 'draft', value: 2, draft: '-2', expected: '+ ( -2 )' },
+  { name: 'literal', value: -2, draft: undefined, expected: '+ ( −2 )' },
+  { name: 'draft', value: 2, draft: '-2', expected: '+ ( −2 )' },
 ])(
   'groups negative $name continuation terms in long sums without fencing the first term',
   ({ value, draft, expected }) => {
@@ -559,19 +559,21 @@ test.each([
       .map(htmlText)
       .filter((formula) => /[+=]/.test(formula));
 
+    const lhs = markup.match(/<div class="cso-eq-lhs">[\s\S]*?<\/div>/g) ?? [];
+    expect(lhs.map(htmlText)).toEqual(['s']);
     expect(formulas).toEqual([
-      's = -5.00',
+      '= −5',
       expected,
       '+ b',
-      '+ ( - 2.00 )',
-      '+ 2.00',
-      '+ ( 2.00 - 1.00 )',
-      's = -5.00',
+      '+ ( − 2 )',
+      '+ 2',
+      '+ ( 2 − 1 )',
+      '= −5',
       expected,
-      '+ ( -3.00 )',
-      '+ ( - 2.00 )',
-      '+ 2.00',
-      '+ ( 2.00 - 1.00 )',
+      '+ ( −3 )',
+      '+ ( − 2 )',
+      '+ 2',
+      '+ ( 2 − 1 )',
     ]);
   },
 );
@@ -612,7 +614,13 @@ test.each([
         id === 'fg.atan2' ? 'atan 2' : id.slice(3),
         '(',
         ...(values.length > 0
-          ? [values.map((value) => value.toFixed(2)).join(' , ')]
+          ? [
+              values
+                .map((value) =>
+                  value < 0 ? `−${Math.abs(value)}` : String(value),
+                )
+                .join(' , '),
+            ]
           : []),
         ')',
       ].join(' '),
@@ -694,7 +702,7 @@ test.each([false, true])(
     );
     expect(htmlText(html)).toBe(
       numerical
-        ? 'not ( ( 50.00 &gt; 0 ) xor ( not ( 50.00 &lt; 0 ) ) )'
+        ? 'not ( ( 50 &gt; 0 ) xor ( not ( 50 &lt; 0 ) ) )'
         : 'not ( ( a t &gt; 0 ) xor ( not ( a t &lt; 0 ) ) )',
     );
     expect(html.match(/form="prefix"/g)).toHaveLength(2);
@@ -758,7 +766,7 @@ test.each(['fg.and', 'fg.or'])(
       }),
     );
     expect(htmlText(html)).toBe(
-      `( ( 1.00 ) xor ( 2.00 ) ) ${functionId === 'fg.and' ? 'and' : 'or'} 3.00`,
+      `( ( 1 ) xor ( 2 ) ) ${functionId === 'fg.and' ? 'and' : 'or'} 3`,
     );
   },
 );
@@ -847,9 +855,7 @@ test('renders a chained-comparison DAG with shared operand key', () => {
     }),
   );
 
-  expect(htmlText(html).replaceAll('&lt;', '<')).toBe(
-    '0 < a t and a t < 100.00',
-  );
+  expect(htmlText(html).replaceAll('&lt;', '<')).toBe('0 < a t and a t < 100');
 });
 
 test('renders sheets when a user section collides with the default synthetic root ID', () => {
@@ -889,7 +895,7 @@ test('renders sheets when a user section collides with the default synthetic roo
   expect(csoText).toContain('S2');
 });
 
-test('formats integer numericKind without trailing decimals while keeping floats and untyped numbers', () => {
+test('keeps integer numericKind exact without scientific rounding while stripping trailing float zeros', () => {
   const numericSheet = SheetDocumentSchema.parse({
     ...sheet,
     sections: [
@@ -899,7 +905,9 @@ test('formats integer numericKind without trailing decimals while keeping floats
         items: [
           { kind: 'symbol', id: 'int-input' },
           { kind: 'symbol', id: 'int-sum' },
+          { kind: 'symbol', id: 'int-large' },
           { kind: 'symbol', id: 'float-input' },
+          { kind: 'symbol', id: 'float-frac' },
         ],
       },
     ],
@@ -944,6 +952,22 @@ test('formats integer numericKind without trailing decimals while keeping floats
         },
       },
       {
+        id: 'int-large',
+        glyph: 'N',
+        description: 'Large count',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 1_234_567, numericKind: 'int' },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: 1_234_567, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+      {
         id: 'float-input',
         glyph: 'k',
         description: 'Unit factor',
@@ -952,6 +976,22 @@ test('formats integer numericKind without trailing decimals while keeping floats
           result: { kind: 'number', value: 1 },
           nodes: [
             { kind: 'literal', key: 'v', value: { kind: 'number', value: 1 } },
+          ],
+        },
+      },
+      {
+        id: 'float-frac',
+        glyph: 'c',
+        description: 'Fractional factor',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 1.25 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: 1.25 },
+            },
           ],
         },
       },
@@ -965,11 +1005,15 @@ test('formats integer numericKind without trailing decimals while keeping floats
 
   expect(text).not.toContain('355.00');
   expect(text).not.toContain('356.00');
+  expect(text).not.toContain('1.00');
   expect(html).toContain('>355<');
   expect(html).toContain('>356<');
+  expect(html).toContain('>1\u2009234\u2009567<');
+  expect(html).not.toContain('1.235');
   expect(html).toContain('<mn>355</mn>');
   expect(html).toContain('<mn>1</mn>');
-  expect(text).toContain('Unit factor k 1.00');
+  expect(text).toContain('Unit factor k 1');
+  expect(text).toContain('Fractional factor c 1.25');
 });
 
 test('formats scientific notation in substitutions without double parentheses and fences power bases', () => {
@@ -1075,7 +1119,7 @@ test('formats scientific notation in substitutions without double parentheses an
   expect(bigHtml).not.toContain('e+');
 
   const sumHtml = renderSym(2);
-  expect(htmlText(sumHtml)).toBe('5.00 + ( -1.953 × 10 7 )');
+  expect(htmlText(sumHtml)).toBe('5 + ( −1.953 × 10 7 )');
   expect(sumHtml).not.toContain('((');
   expect(sumHtml).not.toContain('e+');
   expect(sumHtml.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
@@ -1236,8 +1280,8 @@ test('wraps only the leading negative factor in added or subtracted products and
       noRootContainer: true,
     }),
   );
-  expect(htmlText(addNumeric)).toBe('10.00 + ( -4.35 ) ⋅ 59.01');
-  expect(htmlText(addNumeric)).not.toContain('+ -');
+  expect(htmlText(addNumeric)).toBe('10 + ( −4.35 ) ⋅ 59.01');
+  expect(htmlText(addNumeric)).not.toContain('+ −');
   expect(addNumeric.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
 
   const subNumeric = renderToStaticMarkup(
@@ -1248,8 +1292,8 @@ test('wraps only the leading negative factor in added or subtracted products and
       noRootContainer: true,
     }),
   );
-  expect(htmlText(subNumeric)).toBe('10.00 - ( -0.00444 ) ⋅ 3');
-  expect(htmlText(subNumeric)).not.toContain('- -');
+  expect(htmlText(subNumeric)).toBe('10 − ( −0.00444 ) ⋅ 3');
+  expect(htmlText(subNumeric)).not.toContain('− −');
   expect(subNumeric.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
 
   const nestedNumeric = renderToStaticMarkup(
@@ -1260,7 +1304,7 @@ test('wraps only the leading negative factor in added or subtracted products and
       noRootContainer: true,
     }),
   );
-  expect(htmlText(nestedNumeric)).toBe('10.00 + ( -4.35 ) ⋅ 59.01 ⋅ 2');
+  expect(htmlText(nestedNumeric)).toBe('10 + ( −4.35 ) ⋅ 59.01 ⋅ 2');
   expect(nestedNumeric.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
 
   const negNode: SheetValueNode = {

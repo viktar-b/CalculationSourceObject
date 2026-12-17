@@ -326,7 +326,8 @@ export function renderComparisonParts(
       context.setAttribute('data-comparison-context', '');
       const title = document.createElement('strong');
       title.textContent =
-        comparison.querySelector(':scope > h3')?.textContent || 'Comparison';
+        comparison.querySelector(':scope > :is(h3, h4, h5, h6)')?.textContent ||
+        'Comparison';
       if (plan.groups.length > 1)
         title.textContent += `. Part ${partIndex + 1} of ${plan.groups.length}`;
       context.appendChild(title);

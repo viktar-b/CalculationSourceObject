@@ -74,46 +74,33 @@ def calculate(
         "Section width must exceed the sum of web thickness and root radius."
     )
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a hot-rolled parallel flange channel (PFC) "
-            "per SCI P363 (Blue Book) and BS EN 1993-1-1, using y-y as the major "
-            "axis and z-z as the minor axis. Default parameters represent a "
-            "430 × 100 × 64 PFC when run standalone. Centroid coordinates C_y and "
-            "C_z are measured from the outer back face of the web (along y-y, "
-            "including both root fillets A_II) and an outer flange face (along z-z). "
-            "Symbol convention relative to EN 1993-1-1 / SCI P363: K_yy and K_zz "
-            "denote radii of gyration (i_y, i_z); S_yy and S_zz denote elastic "
-            "section moduli (W_el,y, W_el,z); and Z_yy and Z_zz denote plastic "
-            "section moduli (W_pl,y, W_pl,z) — note that S (elastic) and Z (plastic) "
-            "are inverted relative to BS 5950, where S is plastic and Z is elastic. "
-            "Root fillets use the SCI P363 centroid offsets 0.2234 r_t and "
-            "0.7766 r_t with fillet self-inertia neglected; the L-junction torsion "
-            "coefficient α_1 uses the El Darwish–Johnston / SCI P363 regression for "
-            "rolled channels with t_w ≤ t_f; and Z_zz follows the two-branch plastic "
-            "neutral axis check (inside the web, or in the flanges outside the "
-            "web-and-fillet zone). When I_zz ≥ I_yy, g and U clamp to 0 "
-            "(lateral-torsional buckling about y-y is inapplicable) and X is not "
-            "used for LTB about y-y. The shear centre S lies on the y-y axis outside "
-            "the back of the web and is shown schematically. Geometric properties "
-            "only; does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic parallel flange channel (PFC) showing h_t, b_t, d_t, t_f, "
-            "t_w, r_t, centroid C at distance C_y from the back of the web, shear "
-            "centre S, and EN 1993-1-1 axes y-y (major) and z-z (minor)."
+            "Parallel flange channel (PFC) with EN 1993-1-1 axes y-y (major) "
+            "and z-z (minor). Point C marks the centroid and S marks the shear centre."
         ),
         alt=(
             "Schematic parallel flange channel cross-section with depth h_t, width "
             "b_t, web thickness t_w, flange thickness t_f, root radius r_t, depth "
             "between fillets d_t, centroid C at C_y from the outer web face, shear "
             "centre S outside the web on axis y-y, and principal axes y and z."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for a hot-rolled PFC per SCI P363 and "
+            "BS EN 1993-1-1.\n\n"
+            "- Measures C_y from the outer web back and C_z from an outer flange face.\n"
+            "- Maps K to i, S to W_el, and Z to W_pl (opposite BS 5950).\n"
+            "- Omits fillet self-inertia, limits α_1 to t_w ≤ t_f, and checks "
+            "web or flange PNA only for Z_zz.\n"
+            "- Clamps g and U to 0 when I_zz ≥ I_yy (X invalid for LTB).\n"
+            "- Excludes shear-centre offset, classification, and buckling."
         ),
     )
 

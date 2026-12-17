@@ -84,44 +84,27 @@ def calculate(
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
 
-    text(
-        id="scope",
-        content=(
-            "Effective section properties in pure bending for a cold-formed "
-            "square hollow section (SHS) per BS EN 1993-1-1, BS EN 1993-1-5, "
-            "BS EN 10219-1/-2:2006, and SCI P363, valid for wall thickness "
-            "t_t <= 40 mm. By symmetry, properties are identical about "
-            "principal axes y-y and z-z. Gross geometry uses BS EN 10219-2:2006 "
-            "Annex B cold-formed concentric corner radii. Hot-finished hollow "
-            "sections to BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling "
-            "curves a/a0) are a separate product standard and are excluded. "
-            "Cold-formed hollow-section yield strengths are governed by "
-            "BS EN 10219-1 (t_t <= 40 mm), which matches EN 10025 values up to "
-            "40 mm for the covered grades and should be verified directly "
-            "against the product standard or mill certificate. Classification "
-            "uses the governing compression-flange limits 33/38/42 epsilon "
-            "(BS EN 1993-1-1 Table 5.2, sheet 1), reported as C_sec (1 to 4). "
-            "Flat widths follow c_f = c_w = h_t - 3 t_t (conservative vs "
-            "straight flat h_t - 2 r_out for t_t > 6 mm). Embedded "
-            "plate-reduction call suffixes are fp (compression flange) and wp "
-            "(webs). For Class 4 sections, the single-pass BS EN 1993-1-5 "
-            "Cl. 4.3(4) sequence reduces the compression flange (psi_t,f = 1.0), "
-            "finds intermediate shift e_N,f and web stress ratio "
-            "psi_t,w = -(c_w/2 - e_N,f)/(c_w/2 + e_N,f), and reduces both webs "
-            "over b_c,w (optional second iteration omitted). Here A_eff is the "
-            "pure-bending effective area (not pure compression). Class 1 to 3 "
-            "sections retain exact gross A_t, e_N = 0, I_xx, and W_eff = S_t "
-            "per Cl. 5.5.2(1); use plastic modulus Z_t for Class 1 to 2 M_c,Rd. "
-            "Effective section properties only; does not verify bending "
-            "resistance, shear resistance, or member buckling."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic square hollow section showing side dimension h_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 centroidal axes y-y and z-z.",
+        caption="Square hollow section with side h_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
         alt="Schematic square hollow section of outer width and depth h_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and orthogonal centroidal axes y and z.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Covers cold-formed SHS class and effective bending properties "
+            "per BS EN 1993-1-1, BS EN 1993-1-5, BS EN 10219, and SCI P363.\n\n"
+            "- Applies for t_t ≤ 40 mm with BS EN 10219-2 radii, equal about "
+            "y-y and z-z.\n"
+            "- Reduces the compression flange, then both webs in one pass. "
+            "A_eff is for bending only.\n"
+            "- Verify yield strength against BS EN 10219-1. Use Z_t for Class "
+            "1 and 2 M_c,Rd.\n"
+            "- Excludes hot-finished BS EN 10210-2, resistance, shear, and "
+            "buckling."
+        ),
     )
 
     profile = section_properties(
@@ -224,7 +207,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator flag (1 if Class 1, else 0)",
                 unit="",
             ),
@@ -234,7 +217,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator flag (1 if Class 2, else 0)",
                 unit="",
             ),
@@ -244,7 +227,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator flag (1 if Class 3, else 0)",
                 unit="",
             ),
@@ -254,7 +237,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator flag (1 if Class 4, else 0)",
                 unit="",
             ),

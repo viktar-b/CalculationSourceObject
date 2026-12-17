@@ -139,64 +139,31 @@ def calculate(
         "S235 is only covered under EN 10025-2"
     )
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section design compression resistance and member buckling "
-            "resistance (major-axis flexural y-y, minor-axis flexural z-z, and "
-            "torsional T) for a doubly symmetric hot-formed rolled I-section in "
-            "uniform axial compression per BS EN 1993-1-1 Cl. 6.2.4 (eqs. 6.10 "
-            "and 6.11), Cl. 6.3.1.1-6.3.1.4 (eqs. 6.47-6.53, Tables 6.1 and 6.2), "
-            "BS EN 1993-1-5 Cl. 4.4, and SCI P363 (Blue Book). Standalone default "
-            "inputs represent a 1016x305x584 UKB (h_t = 1056 mm, b_t = 314 mm, "
-            "t_w = 36 mm, t_f = 64 mm, r_t = 30 mm) in S355 (EN 10025-2) with "
-            "gamma_M0 = gamma_M1 = 1.0 and L_cr,y = L_cr,z = L_cr,t = 14000 mm, "
-            "using EN 1993-1-1 axes (y-y major, z-z minor). Allowed discrete "
-            "choices: steel grade g_st in {235, 275, 355, 420, 460} (S235-S460) "
-            "and product standard part p_std in {2, 3, 4} (2 = EN 10025-2, "
-            "3 = EN 10025-3, 4 = EN 10025-4). Gross properties, thickness-stepped "
-            "nominal yield strengths, Table 5.2 classification, and effective "
-            "area A_eff (qualifier es; A_eff = A_t for Class 1-3, reduced for "
-            "Class 4) are evaluated once using gross-section stiffnesses for "
-            "elastic critical loads and single-reduction slenderness "
-            "sqrt(A_eff * f_y,sec / N_cr) per eqs. (6.50)-(6.51) and (6.52)-(6.53). "
-            "Perry-Robertson buckling reduction factors chi are evaluated for "
-            "major-axis (suffix by), minor-axis (suffix bz), and torsional "
-            "(suffix bt) modes, setting chi = 1.0 for non-dimensional slenderness "
-            "<= 0.2 per Cl. 6.3.1.2(4). Subscript qualifiers: c denotes "
-            "cross-section compression, b denotes member buckling, cr denotes "
-            "elastic critical force or buckling length, Rd denotes design "
-            "resistance, hb denotes h_t / b_t, d1 and w1 denote h_t/b_t > 1.2 "
-            "and <= 1.2 branches for S235-S420, d2 and w2 denote the "
-            "corresponding S460 branches, 1 and 2 denote selected S235-S420 and "
-            "S460 imperfection factors, T or t denotes torsional buckling, and "
-            "wm/fm, wp/fp, sec, red, and eff denote web/flange material, "
-            "web/flange plate, governing section, reduction, and effective "
-            "quantities. Because a rolled I-section is doubly symmetric "
-            "(y_0 = z_0 = 0), torsional buckling decouples from flexural buckling "
-            "with i_0^2 = K_yy^2 + K_zz^2, and per BS EN 1993-1-1 Cl. 6.3.1.4(3) "
-            "uses the z-z axis imperfection factor alpha_z. BS EN 1993-1-1 "
-            "Table 6.2 covers rolled I-sections with h_t / b_t > 1.2 only up to "
-            "t_f <= 100 mm; deeper sections with t_f > 100 mm are rejected by "
-            "the input requirement above. Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
-            "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
-            "Uniform pure axial compression only; excludes bending, shear, "
-            "torsional-flexural coupling, and connection checks, and does not "
-            "replace independent verification or engineering approval."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic hot-formed I-section showing h_t, b_t, d_t, t_f, t_w, "
-            "r_t and EN 1993-1-1 axes y-y (major) and z-z (minor)."
+            "Hot-formed I-section with depth h_t, width b_t, depth between fillets d_t, "
+            "thicknesses t_f and t_w, and root radius r_t. "
+            "EN 1993-1-1 defines y-y as the major axis and z-z as the minor axis."
         ),
         alt=(
             "Schematic hot-formed I-section with depth h_t, width b_t, web "
             "thickness t_w, flange thickness t_f, root radius r_t, depth "
             "between fillets d_t, and principal axes y and z."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of a hot-formed rolled I-section "
+            "to BS EN 1993-1-1 Cl. 6.2.4, 6.3.1.1 to 6.3.1.4, and SCI P363.\n\n"
+            "- EN 1993-1-1 axes define y-y as major and z-z as minor.\n"
+            "- Tables 6.1 and 6.2 select curves a0 to d by h_t / b_t, t_f, and grade. Torsion uses α_z.\n"
+            "- Double symmetry (y_0 = z_0 = 0) decouples torsional buckling from flexural buckling.\n"
+            "- Table 6.2 covers sections with h_t / b_t > 1.2 only up to t_f ≤ 100 mm.\n"
+            "- Excludes welded sections, bending, shear, combined actions, and connections."
         ),
     )
 

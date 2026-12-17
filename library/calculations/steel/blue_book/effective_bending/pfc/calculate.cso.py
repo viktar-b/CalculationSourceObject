@@ -96,50 +96,33 @@ def calculate(
         ),
     ] = 2,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Effective cross-section properties for a hot-rolled parallel flange "
-            "channel (PFC) under pure major-axis bending (y-y) per BS EN 1993-1-1 "
-            "Cl. 5.5.2 and Table 5.2, BS EN 1993-1-5 Cl. 4.3(4), Cl. 4.4(2) and "
-            "Tables 4.1–4.2, and SCI P363 (default 430 × 100 × 64 PFC in S275, "
-            "EN 10025-2). Call qualifiers wm, fm, fp, and wp identify web yield "
-            "strength, flange yield strength, compression-flange outstand reduction, "
-            "and web internal-element reduction. In the composed gross section, "
-            "S_yy and Z_yy denote elastic (W_el,y) and plastic (W_pl,y) moduli.\n\n"
-            "Bending is evaluated about the shifted horizontal y-y axis assuming "
-            "loading passes through the shear centre (no torsion or warping), "
-            "neglecting minor principal-axis inclination from asymmetric flange "
-            "loss. A PFC has one compression flange outstand (c_f = b_t - t_w - r_t, "
-            "ψ = 1.0) and one internal web (c_w = d_t = h_t - 2 t_f - 2 r_t). "
-            "Classification uses element-specific EN 10025-2/-3/-4 yield strengths "
-            "f_y,w(t_w) and f_y,fl(t_f) (web: 72/83/124 ε; flange: 9/10/14 ε).\n\n"
-            "For Class 4 sections, the non-iterative EN 1993-1-5 Cl. 4.3(4) "
-            "sequence reduces the compression flange first to obtain e_N,f toward "
-            "the tension flange, evaluates ψ_t,web = (e_N,f - c_w/2) / "
-            "(c_w/2 + e_N,f), and then reduces the web (including local "
-            "self-inertias). For Classes 1–3, effective widths are gated to zero "
-            "loss so A_eff = A_t, I_eff = I_yy, and W_eff = S_yy. Minor-axis "
-            "bending, shear, lateral-torsional buckling, and combined loading are "
-            "outside scope."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic parallel flange channel (PFC) showing h_t, b_t, d_t, t_f, "
-            "t_w, r_t, centroid C at distance C_y from the back of the web, shear "
-            "centre S, and EN 1993-1-1 axes y-y (major bending axis) and z-z "
-            "(minor axis). Pure major-axis bending puts one flange outstand in "
-            "uniform compression and the opposite flange in tension."
+            "Parallel flange channel with centroid C at C_y from the web back "
+            "and shear centre S. EN 1993-1-1 axes are major y-y and minor z-z."
         ),
         alt=(
             "Schematic parallel flange channel cross-section with depth h_t, width "
             "b_t, web thickness t_w, flange thickness t_f, root radius r_t, depth "
             "between fillets d_t, centroid C at C_y from the outer web face, shear "
             "centre S outside the web on axis y-y, and principal axes y and z."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Covers hot-rolled PFC class and effective y-y properties "
+            "per BS EN 1993-1-1, BS EN 1993-1-5 Cl. 4.3, and SCI P363.\n\n"
+            "- Assumes load acts at shear centre S and ignores principal-axis "
+            "rotation.\n"
+            "- Uses separate EN 10025 values f_y,w and f_y,fl.\n"
+            "- Reduces the compression flange, then the web in one pass. Classes "
+            "1 to 3 return gross values.\n"
+            "- Excludes z-z bending, torsion, warping, shear, and lateral-torsional "
+            "buckling."
         ),
     )
 

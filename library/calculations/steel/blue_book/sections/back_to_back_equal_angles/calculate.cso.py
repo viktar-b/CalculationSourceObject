@@ -87,40 +87,15 @@ def calculate(
         root_radius + toe_radius <= side_length - thickness
     ), "Root and toe radii must fit along the inner leg face (r_root + r_toe ≤ h_t − t_t)."
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for two hot-rolled equal leg angles "
-            "arranged back-to-back (T-configuration, horizontal legs at top, "
-            "vertical legs separated by gusset gap s_t ≥ 0) to BS EN 10056-1, "
-            "SCI P363 (Blue Book), and BS EN 1993-1-1. Default parameters "
-            "represent 2 × 65 × 65 × 7 (r_root = r_1 = 9 mm, r_toe = r_2 = 4.5 mm, "
-            "s_t = 0 mm) when run standalone. Retains legacy BS 5950 axis names: "
-            "x-x is the horizontal centroidal axis (corresponding to EN 1993-1-1 "
-            "y-y) and y-y is the vertical axis of symmetry through the gap "
-            "(corresponding to EN 1993-1-1 z-z). Symbol convention relative to "
-            "EN 1993-1-1 / SCI P363: K denotes radius of gyration (i) and S "
-            "denotes elastic section modulus (W_el) — not BS 5950 plastic modulus "
-            "S. Single-angle centroid coordinates C_y and C_x are measured from "
-            "the outer leg toes (so distance from the outer back is h_t − C_x), "
-            "and exact circular-spandrel local inertia factor γ_sp,local is used "
-            "for root and toe fillets. Material properties E_t, ν_t, and G_t are "
-            "included for reference only; all section properties are purely "
-            "geometric. Assumes the two angles act compositely as a compound "
-            "section (interconnection spacing checks are out of scope). Does not "
-            "establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic back-to-back equal leg angles showing overall breadth "
-            "b_total, leg length h_t, thickness t_t, root radius r_root (r_1), "
-            "toe radius r_toe (r_2), gap s_t (shown open for s_t > 0), compound "
-            "centroid C, single-angle centroid coordinates C_x and C_y, centroid "
-            "offset d_x, and compound axes x-x and y-y."
+            "Back-to-back equal leg angles with horizontal x-x and vertical "
+            "symmetry y-y axes (EN 1993-1-1 y-y and z-z), r_root = r_1, and "
+            "r_toe = r_2. Filled dot C is the compound centroid, open circles "
+            "are single-angle centroids, and gap s_t appears for s_t > 0."
         ),
         alt=(
             "Schematic pair of equal leg angles arranged back-to-back in a T "
@@ -130,6 +105,19 @@ def calculate(
             "compound centroid C, single-angle centroids at distances C_x and C_y "
             "from the outer toes, horizontal offset d_x from the symmetry axis, "
             "horizontal centroidal axis x-x, and vertical symmetry axis y-y."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for back-to-back equal leg angles per "
+            "BS EN 10056-1, SCI P363, and BS EN 1993-1-1.\n\n"
+            "- Retains BS 5950 axes x-x (EN 1993-1-1 y-y) and y-y (EN 1993-1-1 z-z).\n"
+            "- Maps K to i and S to W_el, not BS 5950 plastic S.\n"
+            "- Measures C_x and C_y from outer leg toes, with exact fillet inertia γ_sp,local.\n"
+            "- Assumes composite action across gap s_t ≥ 0.\n"
+            "- Excludes pack spacing, classification, and buckling."
         ),
     )
 

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="560" height="400" viewBox="0 0 560 400" role="img" aria-label="Unequal tapered I-beam cross-section showing depth d_t, web thickness t_w, top flange width b_f,top, outer and inner top flange thicknesses s_f,top and n_t,top, bottom flange width b_f,bot, outer and inner bottom flange thicknesses s_f,bot and n_t,bot, centroid C with axes x and y, centroid offsets C_x and C_y, edge axes x_1 and y_1, and lower section boundary Y_0">
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="390" viewBox="0 0 560 390" role="img" aria-label="Unequal tapered I-beam cross-section showing depth d_t, web thickness t_w, top flange width b_f,top, outer and inner top flange thicknesses s_f,top and n_t,top, bottom flange width b_f,bot, outer and inner bottom flange thicknesses s_f,bot and n_t,bot, centroid C with axes x and y, centroid offsets C_x and C_y, edge axes x_1 and y_1, and lower section boundary Y_0">
   <title>Unequal tapered I-beam cross-section (schematic)</title>
-  <rect width="560" height="400" fill="#ffffff"/>
+  <rect width="560" height="390" fill="#ffffff"/>
   <!-- Edge reference axes x_1 (along Y_0) and y_1 (along leftmost edge) -->
   <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
     <line x1="152" y1="320" x2="398" y2="320"/>
@@ -67,7 +67,7 @@
     <path d="M257 220.5L265 224l-8 3.5M295 220.5L287 224l8 3.5"/>
   </g>
   <!-- Labels -->
-  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="15" font-style="italic">
+  <g fill="#101828" font-family="Plus Jakarta Sans, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="15" font-style="italic">
     <text x="276" y="30" text-anchor="middle">b<tspan baseline-shift="sub" font-size="10.5" font-style="normal">f,top</tspan></text>
     <text x="223.5" y="60" text-anchor="middle" font-size="13.5">C<tspan baseline-shift="sub" font-size="9.5" font-style="normal">x</tspan></text>
     <text x="276" y="367" text-anchor="middle">b<tspan baseline-shift="sub" font-size="10.5" font-style="normal">f,bot</tspan></text>
@@ -85,5 +85,4 @@
     <text x="163" y="148" text-anchor="end" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="294" y="162" text-anchor="start" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
   </g>
-  <text x="280" y="392" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale (x₁ along lower boundary Y₀; y₁ along leftmost edge of wider flange)</text>
 </svg>

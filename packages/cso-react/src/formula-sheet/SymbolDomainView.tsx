@@ -6,6 +6,9 @@ import {
 } from '@cs-object/core';
 import type { CSSProperties, ReactElement } from 'react';
 import { NotationMathmlView } from '../ascii-math/NotationMathmlView.tsx';
+import { renderScientificMathml } from '../mathml/scientific.tsx';
+
+export { renderScientificMathml };
 
 export type SymbolDomain = {
   readonly kind: 'bounds';
@@ -41,32 +44,8 @@ const INLINE_MATH_STYLE: CSSProperties = {
   mathStyle: 'compact',
 };
 
-const SCIENTIFIC_PATTERN = /^(-?[\d.]+)[eE]([+-]?\d+)$/u;
-
-export const renderScientificMathml = (
-  text: string,
-  key?: string,
-): ReactElement | undefined => {
-  const match = SCIENTIFIC_PATTERN.exec(text);
-  if (!match) return undefined;
-  return (
-    <mrow key={key}>
-      <mn>{match[1]}</mn>
-      <mo lspace="0.15em" rspace="0.15em">
-        ×
-      </mo>
-      <msup>
-        <mn>10</mn>
-        <mn>{String(Number(match[2]))}</mn>
-      </msup>
-    </mrow>
-  );
-};
-
-const renderBoundNumber = (value: number): ReactElement => {
-  const text = formatBoundValue(value);
-  return renderScientificMathml(text) ?? <mn>{text}</mn>;
-};
+const renderBoundNumber = (value: number): ReactElement =>
+  renderScientificMathml(formatBoundValue(value));
 
 const renderGlyph = (glyph: string): ReactElement => {
   const parsed = parseNotation(glyph);

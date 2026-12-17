@@ -123,50 +123,14 @@ def calculate(
         "S235 is only covered under EN 10025-2."
     )
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective section properties in pure "
-            "bending about y-y for a hot-rolled tee split from an I- or H-section "
-            "per BS EN 1993-1-1 Cl. 5.5.2 / Table 5.2 (sheet 2), BS EN 1993-1-5 "
-            "Cl. 4.4 / Table 4.2, and SCI P363. Call qualifiers wm, fm, stp, fp, "
-            "and srp identify web yield strength, flange yield strength, stem-tip, "
-            "flange, and stem-root outstand reductions. Note that ε_w uses f_y(t_w) "
-            "while ε_f uses f_y(t_f) (conservative on the stem when t_w < t_f vs a "
-            "single governing f_y(t_f)), and U_t in the gross section requires "
-            "I_yy > I_zz.\n\n"
-            "Coordinate z runs downward from the outer flange face (z = 0) through "
-            "the fillet root end (z_rt = t_f + r_t) to the stem toe (z = h_t). "
-            "Both bending senses are evaluated: Case A (stem tip in compression, "
-            "M_y,-) and Case B (flange in compression, M_y,+). While the composed "
-            "gross tee reports full-depth h_t / t_w, this calculation "
-            "classifies and reduces the stem consistently on the clear flat "
-            "outstand c_w,clr = h_t - t_f - r_t (and flange outstand c_f = "
-            "(b_t - t_w - 2 r_t) / 2). Equal-area y_pna is clamped at t_f when the "
-            "true PNA falls inside the fillet zone (conservative for Case A, "
-            "slightly unconservative for Case B—and similarly where f_y,fm ≠ "
-            "f_y,wm—though the clear stem remains wholly in plastic tension while "
-            "y_pna <= z_rt).\n\n"
-            "In Case A, per BS EN 1993-1-5:2006 Table 4.2, for Class 4 stems "
-            "b_eff,st lies at the free tip when ψ_w,tip < 0 (b_lost,st omitted "
-            "next to C_y) and at the root z_rt when ψ_w,tip >= 0 (b_lost,st "
-            "omitted at the free tip). In Case B, per EN 1993-1-5 Cl. 4.4(3), the flange outstands are "
-            "reduced first (gated on cls_f,fl = 4) to obtain the intermediate "
-            "centroid C_y,fl (equal to gross C_y when cls_f,fl <= 3). The "
-            "root-compressed stem zone b_c,rt = max(0, C_y,fl - z_rt) is then "
-            "checked in mode 2 with ψ_w,rt conservatively clamped at Table 4.2's "
-            "lower bound -1.0 (k_σ = 23.8). Class 1–3 cases return exact gross "
-            "A_t, I_yy, S_yy,flange, and S_yy,toe. Section properties only."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic tee split from an I-section showing b_t, h_t, t_f, t_w, "
-            "root fillets r_t, centroid C at distance C_y from the outer flange "
-            "face, and EN 1993-1-1 axes y-y and z-z."
+            "Tee split from an I-section with centroid C at C_y from the outer "
+            "flange face and shear centre S. EN 1993-1-1 axes are flange y-y "
+            "and symmetry z-z."
         ),
         alt=(
             "Schematic T-section cross-section with horizontal flange of breadth "
@@ -174,6 +138,21 @@ def calculate(
             "h_t, two concave root fillets of radius r_t, centroid C at distance "
             "C_y below the top flange face, horizontal axis y-y, and vertical "
             "symmetry axis z-z."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Covers hot-rolled split-tee class and effective y-y properties "
+            "per BS EN 1993-1-1, BS EN 1993-1-5 Cl. 4.4, and SCI P363.\n\n"
+            "- Measures z down from the outer flange for Case A (tip) and "
+            "Case B (flange).\n"
+            "- Uses clear stem c_w,clr and separate yield values for ε_w and "
+            "ε_f.\n"
+            "- Clamps y_pna at t_f in the fillet zone and mode 2 ψ_w,rt at "
+            "−1.0.\n"
+            "- Excludes z-z bending, resistance, shear, axial loads, and "
+            "lateral-torsional buckling."
         ),
     )
 
@@ -308,14 +287,8 @@ def calculate(
         text(
             id="case-a-note",
             content=(
-                "Bending sense M_y,-: the flange acts in tension (Class 1), so the "
-                "clear flat stem governs classification per EN 1993-1-1 Table 5.2 "
-                "(sheet 2, tip in compression). For Class 4, per BS EN 1993-1-5:2006 "
-                "Table 4.2, b_eff,st lies at the free stem tip when ψ_w,tip < 0 "
-                "(b_lost,st omitted adjacent to the gross neutral axis C_y) and at "
-                "the root z_rt when ψ_w,tip >= 0 (b_lost,st omitted at the free "
-                "stem tip, z = h_t), shifting the effective neutral axis by e_N,st "
-                "toward the flange (decreasing z)."
+                "The flange is in tension, so the clear stem governs. Class 4 "
+                "puts b_eff,st at the tip for ψ_w,tip < 0 and at z_rt otherwise."
             ),
         )
 
@@ -556,14 +529,8 @@ def calculate(
         text(
             id="case-b-note",
             content=(
-                "Bending sense M_y,+: both flange outstands act in uniform "
-                "compression (ψ = 1.0) and are reduced when cls_f,fl = 4 to obtain "
-                "intermediate centroid C_y,fl per EN 1993-1-5 Cl. 4.4(3) (C_y,fl = "
-                "C_y when cls_f,fl <= 3). Any compressed clear stem below z_rt "
-                "(b_c,rt = max(0, C_y,fl - z_rt)) is then checked in mode 2; for "
-                "Class 4, b_lost,rt is omitted adjacent to C_y,fl alongside both "
-                "flange losses b_lost,f, shifting the neutral axis by e_N,fl toward "
-                "the stem toe (increasing z)."
+                "Both flange outstands act in compression at ψ = 1.0 and update "
+                "C_y,fl when Class 4. Any compressed stem below z_rt uses mode 2."
             ),
         )
 

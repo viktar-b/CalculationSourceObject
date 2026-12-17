@@ -63,54 +63,32 @@ def calculate(
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
+    figure(
+        id="diagram",
+        path="diagram.svg",
+        media_type="image/svg+xml",
+        caption="Rectangular hollow section with depth h_t, width b_t, thickness t_t, and corner radii r_in and r_out. EN 1993-1-1 axes are major y-y and minor z-z.",
+        alt="Schematic rectangular hollow section of depth h_t, width b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
+    )
     text(
         id="scope",
         content=(
-            "Cross-section classification and effective section properties for a "
-            "cold-formed rectangular hollow section (RHS) in pure y-y bending "
-            "(across depth h_t; major axis when h_t >= b_t, formulas remain "
-            "valid about y-y for any h_t, b_t) per BS EN 1993-1-1 Cl. 5.5.2 "
-            "(Table 5.2), Cl. 6.2.2.5, BS EN 1993-1-5 Cl. 4.3(4), Cl. 4.4(2) "
-            "and Table 4.1, BS EN 10219-1/-2:2006, and SCI P363, valid for wall "
-            "thickness t_t <= 40 mm. Minor-axis (z-z) effective bending is not "
-            "evaluated. Gross geometry uses BS EN 10219-2:2006 Annex B "
-            "cold-formed concentric corner radii; hot-finished hollow sections "
-            "to BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling curves "
-            "a/a0) are a separate product standard and are excluded. Cold-formed "
-            "yield strengths are governed by BS EN 10219-1 (t_t <= 40 mm), which "
-            "matches EN 10025 values up to 40 mm for the covered grades and "
-            "should be verified directly against the product standard or mill "
-            "certificate."
+            "Covers cold-formed RHS class and effective y-y properties "
+            "per BS EN 1993-1-1, BS EN 1993-1-5, BS EN 10219, and SCI P363.\n\n"
+            "- Applies for t_t ≤ 40 mm with BS EN 10219-2 concentric radii.\n"
+            "- Verify yield strength against BS EN 10219-1.\n"
+            "- Excludes hot-finished BS EN 10210-2, z-z bending, shear, and "
+            "buckling."
         ),
     )
     text(
         id="method-notes",
         content=(
-            "Gross-section notation uses S_yy = W_el,y (elastic), Z_yy = W_pl,y "
-            "(plastic), and K_yy = i_y (radius of gyration) — opposite to "
-            "BS 5950, where S is plastic and Z is elastic. Governing class is "
-            "reported as C_cl (1 to 4). Flat widths follow EN 1993-1-1 "
-            "Table 5.2, c_f = b_t - 3 t_t and c_w = h_t - 3 t_t (conservative vs "
-            "geometric straight flats for t_t > 6 mm). Embedded plate-reduction "
-            "call suffixes are fp (compression flange) and wp (webs); unclamped "
-            "rho_0 applies only when lambda_p > lambda_p,lim. For Class 1-3 "
-            "sections (c_f/t_t <= 42 epsilon_t and c_w/t_t <= 124 epsilon_t), "
-            "reductions are gated off, returning exact gross A_t, e_N = 0, I_yy, "
-            "and W_eff = S_yy (use Z_yy for Class 1-2 M_c,Rd). For Class 4 "
-            "sections, the single-pass EN 1993-1-5 Cl. 4.3(4) sequence reduces "
-            "the compression flange (psi_t,f = 1.0), finds e_N,f and web stress "
-            "ratio psi_t,w, reduces both webs over b_c,w, and deducts "
-            "ineffective strips including local bending inertias; e_N is "
-            "positive toward the tension flange. Section properties only; does "
-            "not establish M_c,Rd, shear/buckling checks, or code compliance."
+            "- S_yy is W_el,y and Z_yy is W_pl,y, opposite to BS 5950.\n"
+            "- Reduces the compression flange, then both webs in one pass.\n"
+            "- Positive e_N shifts toward tension. Classes 1 to 3 return gross "
+            "values."
         ),
-    )
-    figure(
-        id="diagram",
-        path="diagram.svg",
-        media_type="image/svg+xml",
-        caption="Schematic rectangular hollow section showing depth h_t, width b_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y (major bending axis) and z-z.",
-        alt="Schematic rectangular hollow section of depth h_t, width b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
     )
 
     profile = section_properties(
@@ -164,7 +142,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator (1 if c_w/t_t > 124 epsilon_t or c_f/t_t > 42 epsilon_t, else 0)",
                 unit="",
             ),
@@ -181,7 +159,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator (1 if not Class 4 and c_w/t_t > 83 epsilon_t or c_f/t_t > 38 epsilon_t, else 0)",
                 unit="",
             ),
@@ -202,7 +180,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator (1 if not Class 3-4 and c_w/t_t > 72 epsilon_t or c_f/t_t > 33 epsilon_t, else 0)",
                 unit="",
             ),
@@ -223,7 +201,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator (1 if c_w/t_t <= 72 epsilon_t and c_f/t_t <= 33 epsilon_t, else 0)",
                 unit="",
             ),

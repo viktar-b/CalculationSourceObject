@@ -136,76 +136,32 @@ def calculate(
         "S235 is only covered under EN 10025-2"
     )
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section compression resistance and member buckling capacity for "
-            "a hot-rolled parallel flange channel (PFC) under uniform concentric "
-            "axial compression per BS EN 1993-1-1 Cl. 6.2.4, Cl. 6.3.1.1 to "
-            "6.3.1.4 (Tables 6.1 and 6.2), BS EN 1993-1-5 Cl. 4.4(2), NCCI "
-            "SN001a, and SCI P363 (Blue Book). Standalone default inputs "
-            "represent a 430x100x64 PFC in S275 (EN 10025-2) with L_cr,y = "
-            "L_cr,z = L_cr,t = 14000 mm and gamma_M0 = gamma_M1 = 1.0, using EN "
-            "1993-1-1 axes (y-y major axis of symmetry, z-z minor axis). Allowed "
-            "discrete choices: steel grade g_st in {235, 275, 355, 420, 460} "
-            "(S235-S460) and product standard part p_std in {2, 3, 4} "
-            "(2 = EN 10025-2, 3 = EN 10025-3, 4 = EN 10025-4). Gross section "
-            "properties, thickness-stepped nominal yield strengths, "
-            "classification, effective area A_eff, and Class 4 centroid shift "
-            "e_N,z are evaluated once (qualifier es; governing yield strength "
-            "f_y,sec = min(f_y,wm, f_y,fm); A_eff equals the gross area A_t for "
-            "Class 1-3 sections). Non-dimensional slendernesses use gross-section "
-            "critical loads and single-reduction A_eff per Cl. 6.3.1.3(1) "
-            "eqs. (6.50)-(6.51) and Cl. 6.3.1.4(2) eqs. (6.52)-(6.53). "
-            "Perry-Robertson buckling reduction factors chi are evaluated for "
-            "major-axis flexural (suffix by), minor-axis flexural (suffix bz), "
-            "pure torsional (suffix bt, reference), and coupled "
-            "torsional-flexural (suffix btf) buckling using curve c "
-            "(alpha_c = 0.49), which applies to channel sections for all steel "
-            "grades (S235-S460) and both axes per BS EN 1993-1-1 Table 6.2, and "
-            "to torsional and torsional-flexural buckling via the z-axis curve "
-            "per Cl. 6.3.1.4(3), capping chi = 1.0 for slenderness <= 0.2 per "
-            "Cl. 6.3.1.2(4). Because a PFC is monosymmetric about y-y (y_0 != 0, "
-            "z_0 = 0), major-axis bending (deflection along z, N_cr,y) couples "
-            "with torsion (N_cr,T) so N_cr,TF is strictly less than "
-            "min(N_cr,y, N_cr,T) and always governs over pure torsion. The "
-            "shear-centre offset e_0 outside the web centreline uses the "
-            "thin-walled Vlasov/SCI P363 formula "
-            "3*b_0^2*t_f / (6*b_0*t_f + h_0*t_w) with h_0 = h_t - t_f and "
-            "b_0 = b_t - t_w / 2 (neglecting root-fillet effects); y_0 is "
-            "reported as a positive distance magnitude while shear centre S lies "
-            "on the -y side of centroid C. N_cr,TF uses the NCCI SN001a / "
-            "Timoshenko closed form with D_TF = (N_cr,y - N_cr,T)^2 + "
-            "4*(1 - beta_TF)*N_cr,y*N_cr,T, assuming coincident pinned, "
-            "fork-supported modes (L_cr,y = L_cr,t). The governing buckling "
-            "resistance is N_b,Rd = min(N_b,y,Rd, N_b,z,Rd, N_b,TF,Rd); N_b,T,Rd "
-            "is reported for reference. Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
-            "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
-            "For Class 4 PFCs, the centroid shift e_N,z (shift of the minor z-z "
-            "centroidal axis measured along y-y, C_y,eff - C_y, positive toward "
-            "flange tips, per BS EN 1993-1-1 Cl. 6.2.2.5(4) and Cl. 6.2.9.3(2); "
-            "0 for Class 1-3) induces an additional minor-axis bending moment "
-            "Delta M_Ed,z = N_Ed * e_N,z that must be checked separately under "
-            "combined axial compression and bending per Cl. 6.2.4(4) / 6.2.9.3 "
-            "and Cl. 6.3.1.1(4) / 6.3.3. Uniform concentric axial compression "
-            "only; excludes combined bending interaction from e_N,z, shear, "
-            "bearing, connections, or overall code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic parallel flange channel (PFC) showing h_t, b_t, d_t, t_f, "
-            "t_w, r_t, centroid C at distance C_y from the back of the web, shear "
-            "centre S on axis y-y, and EN 1993-1-1 axes y-y (major) and z-z (minor)."
+            "Parallel flange channel (PFC) with h_t, b_t, d_t, t_f, t_w, r_t, "
+            "and centroid C at C_y from the web back. "
+            "Shear centre S lies on EN 1993-1-1 major axis y-y, and z-z is the minor axis."
         ),
         alt=(
             "Schematic parallel flange channel cross-section with depth h_t, width "
             "b_t, web thickness t_w, flange thickness t_f, root radius r_t, depth "
             "between fillets d_t, centroid C at C_y from the outer web face, shear "
             "centre S outside the web on axis y-y, and principal axes y and z."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of a hot-rolled PFC "
+            "to BS EN 1993-1-1 Cl. 6.2.4, 6.3.1.1 to 6.3.1.4, NCCI SN001a, and SCI P363.\n\n"
+            "- Curve c (α_c = 0.49) applies to all grades, both axes, and torsional modes.\n"
+            "- Symmetry axis y-y couples with torsion. Pure torsional N_b,T,Rd is a reference outside N_b,Rd.\n"
+            "- N_cr,TF assumes pinned, fork-supported ends with L_cr,y = L_cr,t.\n"
+            "- Thin-walled e_0 omits root fillets. Magnitude y_0 places S on the negative y side of C.\n"
+            "- Excludes Class 4 e_N,z moment ΔM_Ed,z (Cl. 6.2.9.3 and 6.3.3), shear, bearing, and connections."
         ),
     )
 

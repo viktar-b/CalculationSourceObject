@@ -80,34 +80,25 @@ def calculate(
         or (section_thickness > 10.0 and section_width > 6.0 * section_thickness)
     ), "Section width must exceed twice the BS EN 10219-2 outer corner radius"
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a cold-formed rectangular hollow "
-            "section (RHS) per BS EN 10219-2:2006 Annex B (Annex A in 2019) and "
-            "SCI P363, valid for t_t <= 40 mm. Assumes concentric corners "
-            "(r_out - r_in = t_t): r_in = t_t, 1.5 t_t, 2 t_t and r_out = 2 t_t, "
-            "2.5 t_t, 3 t_t for t_t <= 6 mm, 6 < t_t <= 10 mm, and t_t > 10 mm. "
-            "Hot-finished hollow sections to BS EN 10210-2 (r_in = t_t, "
-            "r_out = 1.5 t_t, buckling curves a/a0) are a separate product "
-            "standard and are excluded. Local buckling ratios use EN 1993-1-1 "
-            "Table 5.2 flat widths c_w = h_t - 3 t_t and c_f = b_t - 3 t_t. "
-            "Centroidal axes follow EN 1993-1-1: y-y (across h_t; major when "
-            "h_t >= b_t) and z-z (across b_t; minor when h_t >= b_t). Symbol "
-            "convention: S_yy, S_zz = W_el,y, W_el,z (elastic), Z_yy, Z_zz = "
-            "W_pl,y, W_pl,z (plastic), K_yy, K_zz = i_y, i_z (radii of gyration) "
-            "— opposite to BS 5950, where S is plastic and Z is elastic. "
-            "Intermediate values are evaluated at full precision. Geometric "
-            "properties only; does not establish structural capacity or code "
-            "compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic rectangular hollow section showing depth h_t, width b_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
+        caption="Cold-formed rectangular hollow section (RHS) with EN 1993-1-1 axes y-y (major) and z-z (minor).",
         alt="Schematic rectangular hollow section of depth h_t, width b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for a cold-formed RHS (t_t ≤ 40 mm) "
+            "per BS EN 10219-2:2006 Annex B (2019 Annex A) and SCI P363.\n\n"
+            "- Uses EN 1993-1-1 axes, with y-y major when h_t ≥ b_t.\n"
+            "- Maps K to i, S to W_el, and Z to W_pl (opposite BS 5950).\n"
+            "- Assumes concentric corners (r_out − r_in = t_t) and Table 5.2 "
+            "flat widths h_t − 3 t_t and b_t − 3 t_t.\n"
+            "- Excludes hot-finished RHS (BS EN 10210-2), classification, and buckling."
+        ),
     )
 
     with document_section(id="material", title="Material properties"):

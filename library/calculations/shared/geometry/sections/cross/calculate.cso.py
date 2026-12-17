@@ -50,27 +50,24 @@ def calculate(
         section_depth > flange_thickness
     ), "Section depth must exceed flange thickness"
     assert section_breadth > web_thickness, "Section breadth must exceed web thickness"
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a doubly symmetric, square-cornered cross "
-            "(cruciform) section of overall depth d_t, overall breadth b_t, horizontal "
-            "flange thickness s_t, and vertical web thickness t_t, without root "
-            "fillets. Axes x and y are principal centroidal axes passing through C "
-            "(product of inertia I_xy = 0). Reference axes x_1 and y_1 lie along the "
-            "bottom and left edges of the bounding box; out-of-plane axis z passes "
-            "through C and z_1 lies at the intersection of x_1 and y_1 (the empty "
-            "bottom-left bounding-box corner). J_z and J_z1 are polar second moments "
-            "of area (not Saint-Venant torsion constants I_T). Geometric properties "
-            "only; does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Cross (cruciform) section showing d_t, b_t, s_t, t_t, axes x, y, x_1, y_1, and z_1.",
+        caption=(
+            "Cross (cruciform) section with centroid C and axes x, y, x_1, y_1, and "
+            "z_1."
+        ),
         alt="Cross (cruciform) section of depth d_t, breadth b_t, horizontal flange thickness s_t, and vertical web thickness t_t, with centroid C, centroidal axes x and y, bounding-box edge axes x_1 and y_1, and bounding-box corner z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Doubly symmetric, sharp-cornered cruciform section.\n\n"
+            "- Axes x and y are principal. Out-of-plane z is at C, and z_1 is at the "
+            "bounding corner.\n"
+            "- Excludes fillets and I_T (J_z and J_z1 are polar inertia)."
+        ),
     )
 
     area: Annotated[

@@ -44,37 +44,27 @@ def calculate(
     assert thickness < section_depth, "Thickness must be less than section depth"
     assert thickness < section_breadth, "Thickness must be less than section breadth"
 
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a rectangular angle (L-section) of uniform "
-            "thickness t_t, overall vertical leg depth h_t, and overall horizontal "
-            "leg breadth b_t, with the vertical leg along the left edge and the "
-            "horizontal leg along the bottom edge (square corners, no fillets). "
-            "Orthogonal geometric axes x and y pass through the centroid C parallel "
-            "to the legs; they are not principal axes because the section lacks "
-            "symmetry about x and y (I_xy ≠ 0). Reference axes x_1 and y_1 lie along "
-            "the bottom and left outer edges; out-of-plane axis z passes through C "
-            "and z_1 passes through the bottom-left outer corner vertex where x_1 and "
-            "y_1 meet. Centroid offsets C_x and C_y are measured along x and y from "
-            "y_1 and x_1, while y_t and z_t are in-plane distances from the top and "
-            "right outer tips to C. Elastic moduli S_x and S_y (minimum values at the "
-            "free leg tips) and plastic moduli Z_x and Z_y apply strictly to restrained "
-            "bending about geometric axes x and y. I_xy and principal-axis properties "
-            "(I_u, I_v, K_v) are excluded; do not use geometric-axis K_y for unrestrained "
-            "compression buckling (K_v < K_y). J_z and J_z1 are polar second moments "
-            "of area (I_x + I_y and I_x1 + I_y1), not Saint-Venant torsional constants "
-            "I_T (for an open angle, J_z greatly overestimates I_T — roughly 29× at "
-            "the default dimensions). Geometric properties only; does not establish "
-            "structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic rectangular angle cross-section of uniform thickness t_t showing h_t, b_t, L_t, c_t, centroid C, axes x, y, x_1, y_1, and outer corner z_1.",
+        caption=(
+            "Rectangular angle cross-section with axes x, y, x_1, and y_1 (z through C "
+            "and z_1 at outer corner, out of plane)."
+        ),
         alt="Rectangular angle (L-section) cross-section with vertical leg of depth h_t on the left, horizontal leg of breadth b_t on the bottom, uniform thickness t_t, clear vertical leg depth L_t, clear horizontal leg outstand c_t, centroid C located by C_x, C_y, y_t and z_t, geometric centroidal axes x and y, outer-edge axes x_1 and y_1, and outer corner z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Sharp-cornered angle of uniform thickness.\n\n"
+            "- Axes x and y parallel the legs and are not principal (I_xy ≠ 0).\n"
+            "- In-plane y_t and z_t run from C to the top and right tips.\n"
+            "- S_x, S_y, Z_x, and Z_y apply only to restrained bending. Do not use K_y "
+            "for unrestrained buckling (K_v < K_y).\n"
+            "- Excludes fillets, I_xy, I_u, I_v, K_v, and I_T (J_z and J_z1 are polar "
+            "inertia)."
+        ),
     )
 
     outstand_breadth: Annotated[

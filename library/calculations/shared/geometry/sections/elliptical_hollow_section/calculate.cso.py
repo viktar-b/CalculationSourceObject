@@ -75,34 +75,26 @@ def calculate(
     assert (
         minor_outer_diameter > 2.0 * wall_thickness
     ), "Minor outer diameter must exceed twice the section thickness"
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a hot-finished elliptical hollow section "
-            "per BS EN 10210-2 and SCI P363, modelled as concentric outer and inner "
-            "ellipses with dimensions h_t by b_t and (h_t - 2 t_t) by (b_t - 2 t_t). "
-            "Uses EN 1993-1-1 principal centroidal axes: y-y is the horizontal major "
-            "bending axis (spanning b_t) and z-z is the vertical minor bending axis "
-            "(spanning h_t). Symbol convention relative to EC3 / SCI P363: S_yy, S_zz "
-            "= elastic moduli W_el,y, W_el,z; Z_yy, Z_zz = plastic moduli W_pl,y, "
-            "W_pl,z (note: opposite of legacy BS 5950 Z/S); K_yy, K_zz = radii of "
-            "gyration i_y, i_z; W_t ≡ C_t (BS EN 10210-2 torsional modulus); E_t, "
-            "ν_t, G_t, ρ_t = reference elastic modulus E (not tangent modulus), "
-            "Poisson's ratio ν, shear modulus G (computed directly, vs EC3 Cl. 3.2.6 "
-            "nominal 81000 N/mm²) and density ρ. Outer perimeter P_t uses Ramanujan's "
-            "first approximation; mean perimeter p uses the two-term Gauss-Kummer "
-            "series; torsional constant I_T and modulus W_t use the BS EN 10210-2 "
-            "closed thin-walled approximation with finite-thickness term (accuracy "
-            "reduces for very thick walls as b_t approaches 2 t_t). Geometric "
-            "properties only; does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Elliptical hollow section showing h_t, b_t, t_t, mean perimeter p, and EN 1993-1-1 axes y-y and z-z.",
+        caption=(
+            "Elliptical hollow section with EN 1993-1-1 axes y-y (major) and z-z "
+            "(minor)."
+        ),
         alt="Elliptical hollow section with outer major diameter h_t, outer minor diameter b_t, wall thickness t_t, mean perimeter p, centroid C, and EN 1993-1-1 principal axes y and z.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Hot-finished elliptical hollow section per BS EN 10210-2 and SCI P363.\n\n"
+            "- S, Z, and K match EN 1993-1-1 W_el, W_pl, and i (reverse of BS 5950 S "
+            "and Z). W_t ≡ C_t.\n"
+            "- G_t uses E_t and ν_t, not EN 1993-1-1 Cl. 3.2.6 nominal 81000 N/mm².\n"
+            "- P_t uses Ramanujan's first formula, and p uses two-term Gauss-Kummer.\n"
+            "- Thin-walled I_T and W_t lose accuracy near b_t = 2 t_t."
+        ),
     )
 
     with document_section(id="material", title="Material properties"):

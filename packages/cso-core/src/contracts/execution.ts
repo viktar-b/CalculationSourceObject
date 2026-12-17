@@ -25,7 +25,13 @@ import {
   VersionsSchema,
 } from './common.ts';
 import { scopedGlyph } from './glyphs.ts';
-import { addInputBoundsIssues, boundsEqual } from './input-parameter.ts';
+import {
+  InputBoundsSchema,
+  type InputChoice,
+  addInputParameterIssues,
+  boundsEqual,
+  inputParameterShape,
+} from './input-parameter.ts';
 import {
   branchLabel,
   reproduceBranches,
@@ -46,6 +52,27 @@ import {
   methodInvocationBindings,
   validateMethodBindings,
 } from '../verification/method-bindings.ts';
+
+const ParameterConstraintsSchema = z
+  .object({
+    numericType: NumericKindSchema,
+    choices: inputParameterShape.choices,
+    bounds: InputBoundsSchema.optional(),
+  })
+  .superRefine(addInputParameterIssues);
+
+const choicesEqual = (
+  a: readonly InputChoice[] | undefined,
+  b: readonly InputChoice[] | undefined,
+): boolean => {
+  if (a === undefined || b === undefined) return a === b;
+  if (a.length !== b.length) return false;
+  return a.every(
+    (choice, index) =>
+      Object.is(choice.value, b[index]?.value) &&
+      choice.label === b[index]?.label,
+  );
+};
 
 const invalidUnicodePattern = /[\uD800-\uDFFF]/u;
 const IdentityStringSchema = NonemptyStringSchema.refine(
@@ -1429,11 +1456,20 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         );
         const symbol = csoSymbols.get(parameter.symbolId);
         location(parameter.location, [...path, 'location'], owner?.moduleId);
-        if (parameter.bounds !== undefined) {
-          addInputBoundsIssues(parameter.bounds, parameter.numericType, ctx, [
-            ...path,
-            'bounds',
-          ]);
+        if (parameter.choices !== undefined || parameter.bounds !== undefined) {
+          const checked = ParameterConstraintsSchema.safeParse({
+            numericType: parameter.numericType,
+            choices: parameter.choices,
+            bounds: parameter.bounds,
+          });
+          if (!checked.success) {
+            for (const constraintIssue of checked.error.issues) {
+              ctx.addIssue({
+                ...constraintIssue,
+                path: [...path, ...constraintIssue.path],
+              });
+            }
+          }
         }
         if (
           !owner ||
@@ -1483,6 +1519,13 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
               'INVALID_PARAMETER_SOURCE',
               path,
               'Local parameters require their own input definition',
+            );
+          if (!choicesEqual(parameter.choices, symbol.choices))
+            issue(
+              'INVALID_INPUT_CHOICES',
+              [...path, 'choices'],
+              'Local parameter choices must match its documented symbol choices',
+              { symbolId: parameter.symbolId },
             );
           if (!boundsEqual(parameter.bounds, symbol.bounds))
             issue(

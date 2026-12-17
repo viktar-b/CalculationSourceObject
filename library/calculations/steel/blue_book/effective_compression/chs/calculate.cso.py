@@ -92,49 +92,29 @@ def calculate(
         ),
     ] = 1,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective area in uniform pure "
-            "compression for a circular hollow section (CHS) per BS EN 1993-1-1 "
-            "Table 5.2 (sheet 3 of 3), BS EN 1993-1-6:2007 Cl. 8.5.2 and "
-            "Annex D.1.2, and SCI P363. Default inputs represent a CHS 42.4 x 3.2 "
-            "in S275 (EN 10025-2), with L_sh = 3000 mm, Q_wk = 16 (Class C), and "
-            "C_xb = 1 (BC2–BC2 axially free, u ≠ 0, per Table 5.1: radially and "
-            "circumferentially restrained with unrestrained meridional "
-            "displacement). Gross geometry is identical for "
-            "hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) CHS. "
-            "Allowed discrete inputs: g_st in 235/275/355/420/460, p_std in 2/3/4, "
-            "Q_wk in 16/25/40 (Class C/B/A), and C_xb in 1/3/6 (BC2–BC2 axially "
-            "free / BC1–BC2 / BC1–BC1 axially restrained). Nominal yield strength "
-            "follows EN 10025-2/-3/-4; verify against BS EN 10210-1 (hot-finished, "
-            "up to 65 mm) or BS EN 10219-1 (cold-formed, up to 40 mm) before "
-            "project use, especially for t_t > 40 mm and S420/S460. Governing "
-            "class C_sec (1 to 4, with mutually exclusive 0/1 flags "
-            "isClassOne..isClassFour) retains full A_eff = A_t for Class 1 to 3 "
-            "(d_out / t_t <= 90 ε_t^2). For Class 4 (d_out / t_t > 90 ε_t^2), "
-            "meridional shell buckling per BS EN 1993-1-6:2007 gives A_eff = "
-            "χ_x A_t, preserving σ_x,Rk A_t = χ_x f_y A_t. Limitations: implements "
-            "the BS EN 1993-1-6:2007 Annex D.1.2 baseline (β_x = 0.60, η = 1.0, "
-            "λ̄_x,0 = 0.20); BS EN 1993-1-6:2007+A1:2017 revises the meridional "
-            "imperfection and interaction parameters—check +A1:2017 for current "
-            "UK projects. Eq. (D.2) uses 0.605 (ν_t = 0.3) and covers unstiffened "
-            "constant-thickness cylinders under uniform meridional compression "
-            "with BC1 or BC2 ends (excluding BC3, pressure, shear, and bending). "
-            "For Class 4 CHS, downstream design checks must apply shell partial "
-            "factor γ_M1 per BS EN 1993-1-6 Cl. 8.5.2(1)–(2) (recommended >= 1.1; "
-            "check UK NA) rather than γ_M0 = 1.0 from BS EN 1993-1-1 Cl. 6.2.4 "
-            "Eq. (6.11), and must also check global flexural buckling. Effective "
-            "section properties only; does not establish compression resistance "
-            "or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic circular hollow section showing outside diameter d_out, wall thickness t_t, and EN 1993-1-1 centroidal axes y-y and z-z.",
+        caption="Circular hollow section (CHS) with EN 1993-1-1 axes y-y and z-z.",
         alt="Schematic circular hollow section of outside diameter d_out and wall thickness t_t with orthogonal centroidal axes y and z.",
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Classifies a circular hollow section and computes A_eff in "
+            "uniform compression per BS EN 1993-1-1, BS EN 1993-1-6:2007, "
+            "and SCI P363.\n\n"
+            "- Uses BS EN 10025 yield strengths, not BS EN 10210-1 or "
+            "BS EN 10219-1 (check t_t > 40 mm and S420 or S460).\n"
+            "- Applies Table 5.2 sheet 3 and the 2007 Annex D.1.2 baseline "
+            "(ν_t = 0.3), not amendment A1:2017.\n"
+            "- Requires shell factor γ_M1 (recommended ≥ 1.1, Cl. 8.5.2) "
+            "instead of γ_M0 for Class 4 checks.\n"
+            "- Excludes stiffened shells, BC3 ends, pressure, shear, bending, "
+            "and global buckling."
+        ),
     )
 
     profile = section_properties(
@@ -185,7 +165,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator (1 if d/t <= 50 epsilon^2, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -196,7 +176,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator (1 if 50 epsilon^2 < d/t <= 70 epsilon^2, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -207,7 +187,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator (1 if 70 epsilon^2 < d/t <= 90 epsilon^2, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -218,7 +198,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator (1 if d/t > 90 epsilon^2, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3); governs EN 1993-1-6",
@@ -232,9 +212,8 @@ def calculate(
         text(
             id="shell-buckling-note",
             content=(
-                "BS EN 1993-1-6:2007 Cl. 8.5.2 & Annex D.1.2: short (ω_x < 1.7), "
-                "medium (1.7 <= ω_x <= 0.5 r_m / t_t), long (ω_x > 0.5 r_m / t_t). "
-                "Governs A_eff for Class 4 only (d_out / t_t > 90 ε_t^2); reference otherwise."
+                "Governs A_eff for Class 4 only (d_out/t_t > 90 ε_t^2). "
+                "Class 1 to 3 sections show these Annex D.1.2 steps for reference."
             ),
         )
 

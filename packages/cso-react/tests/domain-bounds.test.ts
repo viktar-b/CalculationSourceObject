@@ -103,7 +103,7 @@ describe('SymbolDomainView', () => {
       }),
     );
     expect(leUpper).toContain('<circle cx="22" cy="5" r="2.6" fill="#334155"');
-    expect(leUpper).toContain('<mo>≤</mo><mn>-3</mn>');
+    expect(leUpper).toContain('<mo>≤</mo><mn>−3</mn>');
     expect(leUpper).toContain('<span class="cso-domain-unit">m</span>');
   });
 
@@ -210,7 +210,7 @@ describe('SymbolDomainView', () => {
       }),
     );
     expect(html).toContain('<mn>1.25</mn>');
-    expect(html).toContain('<msup><mn>10</mn><mn>-7</mn></msup>');
+    expect(html).toContain('<msup><mn>10</mn><mn>−7</mn></msup>');
     expect(html).toContain('<span class="cso-domain-reason">EN 10025-2 Table 7</span>');
 
     const hidden = render(

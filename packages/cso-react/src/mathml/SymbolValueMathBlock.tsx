@@ -1,10 +1,12 @@
+import type { SheetDocument, SheetSymbol } from '@cs-object/core';
+import type { ReactElement } from 'react';
 import { AsciiMathView } from '../ascii-math/AsciiMathView.tsx';
 import type { MathMathMLAttributes } from './attributes.ts';
-import { MATHML_FONT_SIZE } from './constants.ts';
-import { defaultMathBlockProps } from './props.ts';
-import { SymbolValueMathmlView } from './symbol-value/SymbolValueMathmlView.tsx';
-import type { SheetDocument, SheetSymbol } from '@cs-object/core';
-import type { HTMLAttributes, ReactElement } from 'react';
+import { mergeMathBlockProps } from './props.ts';
+import {
+  ValueTreeMathmlRenderer,
+  resolveSheetBranchMap,
+} from './symbol-value/ValueTreeMathmlRenderer.tsx';
 
 interface IProps {
   readonly sheet: SheetDocument;
@@ -16,6 +18,15 @@ interface IProps {
   readonly showNumeric?: boolean;
 }
 
+const equalsOperator = (
+  <>
+    <mo form="infix" lspace="0.2em" rspace="0">
+      =
+    </mo>
+    <mspace width="0.25em" />
+  </>
+);
+
 export const SymbolValueMathBlock = ({
   sheet,
   symbol,
@@ -25,38 +36,22 @@ export const SymbolValueMathBlock = ({
   showNumeric,
 }: IProps): ReactElement => {
   const baseMathProps: MathMathMLAttributes = {
-    ...defaultMathBlockProps,
-    ...mathProps,
+    ...mergeMathBlockProps(mathProps),
     // Use MathML display attribute (not CSS) for cross-browser compatibility
     display: 'inline',
-    style: {
-      ...defaultMathBlockProps.style,
-      ...mathProps?.style,
-      // Remove CSS display since we're using MathML display attribute
-      display: undefined,
-      fontSize:
-        defaultMathBlockProps.style?.fontSize ||
-        mathProps?.style?.fontSize ||
-        MATHML_FONT_SIZE,
-    },
   };
+  const branchMap = showNumeric
+    ? resolveSheetBranchMap(sheet, symbol.valueTree)
+    : undefined;
+  const hasRhs = Boolean(showSymbolic || showNumeric);
 
-  const divProps: HTMLAttributes<HTMLDivElement> = {
-    style: {
-      display: 'inline-flex',
-      alignItems: 'flex-start',
-      margin: '5px 0px',
-      minWidth: '0',
-      flexShrink: '0',
-    },
-  };
-
-  // Safari and Firefox don't support CSS flexbox on MathML elements (mrow)
-  // Use HTML divs for flexbox layout, with each formula section in its own math element
+  // Safari and Firefox don't support CSS flexbox on MathML elements (mrow).
+  // Use HTML wrappers inside a two-column equation grid so wrapped
+  // substitutions align under the leading equals sign.
   return (
-    <div>
+    <div className="cso-eq-grid">
       {showGlyph && (
-        <div {...divProps}>
+        <div className="cso-eq-lhs">
           <math {...baseMathProps}>
             <mrow>
               <AsciiMathView expression={symbol.glyph} />
@@ -65,35 +60,41 @@ export const SymbolValueMathBlock = ({
         </div>
       )}
 
-      {showSymbolic && (
-        <div {...divProps}>
-          <math {...baseMathProps}>
-            <mrow>
-              {showGlyph && <mo className="px-1 py-2">=</mo>}
-              <SymbolValueMathmlView
-                sheet={sheet}
-                valueTree={symbol.valueTree}
-                noRootContainer={true}
-                viewOptions={{ literalsAsDrafts: true }}
-              />
-            </mrow>
-          </math>
-        </div>
-      )}
+      {hasRhs && (
+        <div className="cso-eq-rhs">
+          {showSymbolic && (
+            <span className="cso-eq-part">
+              <math {...baseMathProps}>
+                <mrow>
+                  {showGlyph && equalsOperator}
+                  <ValueTreeMathmlRenderer
+                    sheet={sheet}
+                    valueTree={symbol.valueTree}
+                    noRootContainer={true}
+                    viewOptions={{ literalsAsDrafts: true }}
+                    branchMap={branchMap}
+                  />
+                </mrow>
+              </math>
+            </span>
+          )}
 
-      {showNumeric && (
-        <div {...divProps}>
-          <math {...baseMathProps}>
-            <mrow>
-              {(showGlyph || showSymbolic) && <mo className="px-1 py-2">=</mo>}
-              <SymbolValueMathmlView
-                sheet={sheet}
-                valueTree={symbol.valueTree}
-                noRootContainer={true}
-                viewOptions={{ numerical: true, literalsAsDrafts: true }}
-              />
-            </mrow>
-          </math>
+          {showNumeric && (
+            <span className="cso-eq-part">
+              <math {...baseMathProps}>
+                <mrow>
+                  {(showGlyph || showSymbolic) && equalsOperator}
+                  <ValueTreeMathmlRenderer
+                    sheet={sheet}
+                    valueTree={symbol.valueTree}
+                    noRootContainer={true}
+                    viewOptions={{ numerical: true, literalsAsDrafts: true }}
+                    branchMap={branchMap}
+                  />
+                </mrow>
+              </math>
+            </span>
+          )}
         </div>
       )}
     </div>

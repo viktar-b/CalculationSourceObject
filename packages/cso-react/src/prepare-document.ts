@@ -1214,7 +1214,7 @@ export const prepareExecutionDocument = (
     );
   }
   const seenFigureHashes = new Set<string>();
-  const seenPreconditions = new Set<string>();
+  const seenTexts = new Set<string>();
   type AuthoringParameter = NonNullable<
     ExecutionPayload['authoring']
   >['parameters'][number];
@@ -1227,6 +1227,18 @@ export const prepareExecutionDocument = (
   const symbolById = new Map(
     symbolDefinitions(cso).map((symbol) => [symbol.id, symbol]),
   );
+  const rootInvocationId = execution.entry.invocationId;
+  const outputSymbolIds = [
+    ...new Set(
+      (execution.authoring?.outputs ?? [])
+        .filter(
+          (output) =>
+            output.invocationId === rootInvocationId &&
+            symbolById.has(output.symbolId),
+        )
+        .map((output) => output.symbolId),
+    ),
+  ];
   const shownBoundsBySymbol = new Map<string, InputBounds[]>();
   const sections = filteredSections.map((section) => {
     const sectionInvocationId =
@@ -1352,16 +1364,11 @@ export const prepareExecutionDocument = (
             seenFigureHashes.add(sha);
           }
         }
-        if (
-          item.kind === 'text' &&
-          typeof item.metadata?.localId === 'string' &&
-          item.metadata.localId.startsWith('input-precondition-') &&
-          typeof item.text?.content === 'string'
-        ) {
+        if (item.kind === 'text' && typeof item.text?.content === 'string') {
           const key = item.text.content.trim().replace(/\s+/gu, ' ');
           if (key) {
-            if (isChildItem && seenPreconditions.has(key)) return [];
-            seenPreconditions.add(key);
+            if (isChildItem && seenTexts.has(key)) return [];
+            seenTexts.add(key);
           }
         }
         return [
@@ -1421,6 +1428,7 @@ export const prepareExecutionDocument = (
     rootSectionIds: cso.rootSectionIds,
     sections,
     detachedSymbols: definitions.filter((symbol) => !displayed.has(symbol.id)),
+    ...(outputSymbolIds.length > 0 ? { outputSymbolIds } : {}),
     assets,
     historicalReviews: [
       parseHistoricalReview({

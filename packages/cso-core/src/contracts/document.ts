@@ -805,6 +805,7 @@ export const PreparedDocumentSchema = z
     rootSectionIds: z.array(NonemptyStringSchema).min(1),
     sections: z.array(PreparedDocumentSectionSchema).min(1),
     detachedSymbols: z.array(CalculationSourceSymbolSchema),
+    outputSymbolIds: z.array(NonemptyStringSchema).optional(),
     assets: z.array(ResolvedAssetSchema),
     historicalReviews: z.array(HistoricalReviewSchema),
   })
@@ -1835,6 +1836,16 @@ const validateSymbols = (document: PreparedDocument, ctx: z.RefinementCtx) => {
         'UNRESOLVED_DOCUMENT_SYMBOL',
         'Symbol reference must resolve',
         path,
+      );
+    }
+  }
+  for (const [index, id] of (document.outputSymbolIds ?? []).entries()) {
+    if (!symbolIds.has(id)) {
+      addIssue(
+        ctx,
+        'UNRESOLVED_DOCUMENT_SYMBOL',
+        'Output symbol ID must resolve',
+        ['outputSymbolIds', index],
       );
     }
   }

@@ -162,7 +162,7 @@ const { sheet } = createSheetFromCalculationSourceObject(source, { id: 'syntheti
 for (const api of [esm, cjs]) {
   const html = renderToStaticMarkup(React.createElement(api.FormulaSheet, { sheet }));
   assert(html.includes('<math'), 'FormulaSheet emits MathML');
-  assert(html.includes('8.00'), 'FormulaSheet renders the synthetic area');
+  assert(html.includes('>8<'), 'FormulaSheet renders the synthetic area');
   assert.equal(api.printFormulaSheet(), false, 'Browser print helper is safe during SSR');
 }
 for (const dependency of ['next', 'playwright']) {

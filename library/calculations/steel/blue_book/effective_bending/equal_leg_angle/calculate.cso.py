@@ -114,59 +114,14 @@ def calculate(
         root_radius < side_length - thickness
     ), "Flat outstand width h_t - t_t - r_root must be positive"
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective section properties in pure "
-            "bending for a hot-rolled equal leg angle to BS EN 1993-1-1 Cl. 5.5.2 / "
-            "Table 5.2 (sheet 2), BS EN 1993-1-5 Cl. 4.3–4.4 / Table 4.2, and SCI "
-            "P363. Default inputs are 100 × 100 × 10 in S275 (EN 10025-2) with "
-            "non-standard default radii r_root = 16 mm and r_toe = 8 mm (standard "
-            "BS EN 10056-1 catalogue radii for 100 × 100 × 10 are r_1 = 12 mm and "
-            "r_2 = 6 mm; 16/8 mm corresponds to 150 × 150). Call qualifiers twp, "
-            "hfp, and hwp identify the tip-compressed vertical leg, heel-compressed "
-            "horizontal leg, and heel-compressed vertical leg outstand reductions.\n\n"
-            "Coordinates follow the diagram with the outer heel at z = 0, the "
-            "horizontal leg along z = 0 to t_t, the vertical leg along z = 0 to "
-            "h_t, and the horizontal centroidal axis y-y at z = c_t (in the composed "
-            "gross section, I_xy corresponds to I_yz). Because I_xy ≠ 0, pure "
-            "bending about geometric axis y-y (or z-z, identical by symmetry) "
-            "applies only when continuously restrained against bending about the "
-            "perpendicular geometric axis; unrestrained angles bend about principal "
-            "axes u-u and v-v (gross S_uu and S_vv are reported in the composed "
-            "gross section and forwarded in the public outputs).\n\n"
-            "Both uniaxial bending senses about y-y are evaluated using flat "
-            "outstand width c = h_t - t_t - r_root: (a) vertical-leg tip in "
-            "compression (horizontal leg in tension; vertical leg checked in mode 1 "
-            "with α_p,tip = 1.0 since the PNA lies below t_t + r_root), and "
-            "(b) heel and horizontal leg in compression (horizontal leg at ψ = 1.0, "
-            "k_σ = 0.43; vertical-leg root checked in mode 2 when c_t > t_t + "
-            "r_root, conservatively clamped at Table 4.2's lower bound ψ = -1.0, "
-            "k_σ = 23.8). Elastic stress ratios ψ are evaluated in a single pass "
-            "from the gross centroid c_t without iteration for both bending senses: "
-            "for very slender Class 4 angles with tip in compression, iterating to "
-            "the shifted centroid further lowers W_eff,y,tip; for heel in "
-            "compression, the vertical-leg root-compressed zone likewise uses gross "
-            "c_t rather than an intermediate effective-flange centroid per EN "
-            "1993-1-5 Cl. 4.3(4). Per BS EN 1993-1-5:2006 Table 4.2, for tip in "
-            "compression b_eff,tip lies adjacent to the free tip when ψ_tip < 0 "
-            "(so b_lost,tip is deducted next to the neutral axis) and adjacent to "
-            "the supported root when ψ_tip >= 0 (b_lost,tip deducted at the free "
-            "tip). Ineffective strips are deducted as rectangles of "
-            "thickness t_t (ignoring minor toe-fillet overlap), and W_eff uses the "
-            "gross extreme-fibre distance max(z_eff, h_t - z_eff). Does not check "
-            "LTB, shear, axial interaction, or principal-axis Class 4 reductions."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic equal leg angle showing leg length h_t, thickness t_t, "
-            "root radius r_root (r_1), toe radius r_toe (r_2), centroid "
-            "distance c_t, orthogonal axes y-y and z-z, and principal axes "
-            "u-u and v-v."
+            "Equal leg angle with leg h_t, thickness t_t, r_root = r_1, "
+            "r_toe = r_2, and centroid C at c_t. Axes y-y and z-z parallel the "
+            "legs, with major u-u and minor v-v."
         ),
         alt=(
             "Schematic equal leg angle cross-section with sharp outer heel at "
@@ -175,6 +130,21 @@ def calculate(
             "c_t from both outer faces, horizontal axis y, vertical axis z, "
             "major principal axis u along the 45-degree symmetry line, and "
             "minor principal axis v perpendicular to u."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Covers equal leg angle class and effective y-y properties "
+            "per BS EN 1993-1-1, BS EN 1993-1-5 Cl. 4.3 and 4.4, and SCI P363.\n\n"
+            "- Sets z = 0 at the outer heel. Because I_xy ≠ 0, y-y bending needs "
+            "continuous restraint about z-z.\n"
+            "- Checks both senses in one un-iterated pass from gross c_t. Mode 2 "
+            "clamps ψ at −1.0.\n"
+            "- Deducts rectangular strips of thickness t_t without toe-fillet "
+            "overlap. W_eff uses gross extreme fibres.\n"
+            "- Excludes shear, axial loads, principal-axis Class 4 reductions, "
+            "and lateral-torsional buckling."
         ),
     )
 
@@ -865,10 +835,8 @@ def calculate(
         text(
             id="principal-axes-note",
             content=(
-                "For unrestrained bending, use the principal-axis gross elastic moduli "
-                "S_uu and S_vv from the composed equal leg angle section calculation "
-                "(forwarded in the public outputs) rather than the restrained geometric-"
-                "axis values above."
+                "For unrestrained bending, use gross principal-axis moduli S_uu "
+                "and S_vv instead of the restrained y-y values."
             ),
         )
 

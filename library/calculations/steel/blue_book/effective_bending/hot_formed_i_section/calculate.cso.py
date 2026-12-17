@@ -120,51 +120,32 @@ def calculate(
         section_width - web_thickness - 2.0 * root_radius > 0.0
     ), "Clear flange outstand width must be positive"
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective major-axis (y-y) elastic "
-            "section properties for a doubly symmetric hot-rolled I-section in "
-            "pure bending per BS EN 1993-1-1 Cl. 5.5.2 and Table 5.2, BS EN "
-            "1993-1-5 Cl. 4.3–4.4 and Tables 4.1–4.2, and SCI P363. Call "
-            "qualifiers wm, fm, fr, and wr identify web yield strength, flange "
-            "yield strength, compression-flange outstand reduction, and web "
-            "internal-element reduction. In the composed gross section, S_yy and "
-            "Z_yy denote elastic (W_el,y) and plastic (W_pl,y) section moduli.\n\n"
-            "Nominal yield strengths are evaluated separately per element using "
-            "EN 10025-2/-3/-4 thickness steps: f_y,w at t_w and f_y,fl at t_f "
-            "(conservative for web slenderness ε_w when t_w < t_f compared with "
-            "SCI P363's single governing f_y taken at t_f). Downstream bending "
-            "resistance checks M_c,Rd should adopt the governing section yield "
-            "strength (typically f_y,fl for t_f >= t_w).\n\n"
-            "Follows the non-iterative EN 1993-1-5 Cl. 4.3(4) sequence: the single "
-            "compression flange (two flat outstands c_f at ψ_f = 1.0) is reduced "
-            "first to obtain the intermediate neutral-axis shift e_N,f toward the "
-            "tension flange, updating the web edge stress ratio ψ_w = (e_N,f - "
-            "c_w/2) / (c_w/2 + e_N,f) and compressed depth b_c,w = min(c_w, "
-            "c_w/2 + e_N,f). Lever arms d_f and d_w are measured from the gross "
-            "centroid toward the compression flange; e_N,f and e_N are positive "
-            "toward the tension flange. Classification uses mutually exclusive "
-            "0/1 integers alongside C_cls (1–4). For Classes 1–3, effective widths "
-            "are gated to c_f and b_c,w and lost areas to zero, returning exact "
-            "gross A_t, I_yy, and S_yy (default 1016 × 305 × 393 UKB in S355 is "
-            "Class 1, so all loss terms are zero and d_w is unused). Effective "
-            "section properties only; verify bending resistance, shear, buckling, "
-            "and combined actions separately."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic hot-formed I-section showing h_t, b_t, d_t (= c_w), t_f, "
-            "t_w, r_t, and EN 1993-1-1 axes y-y (major bending axis) and z-z."
+            "Hot-formed I-section with h_t, b_t, d_t = c_w, t_f, t_w, and r_t. "
+            "EN 1993-1-1 axes are major y-y and minor z-z."
         ),
         alt=(
             "Schematic hot-formed I-section with depth h_t, width b_t, web thickness "
             "t_w, flange thickness t_f, root radius r_t, depth between fillets d_t, "
             "and principal axes y and z."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Covers hot-rolled I-section class and effective y-y properties "
+            "per BS EN 1993-1-1, BS EN 1993-1-5 Cl. 4.3, and SCI P363.\n\n"
+            "- Uses separate EN 10025 values f_y,w and f_y,fl. Use the governing "
+            "value for M_c,Rd.\n"
+            "- Reduces the compression flange, then the web in one pass. Positive "
+            "e_N shifts toward tension.\n"
+            "- Classes 1 to 3 return gross values.\n"
+            "- Excludes z-z bending, resistance, shear, buckling, and combined "
+            "actions."
         ),
     )
 
@@ -274,7 +255,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Indicator (1 if Class 4, else 0) per EN 1993-1-1 Table 5.2",
                 unit="",
             ),
@@ -291,7 +272,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Indicator (1 if Class 3, else 0) per EN 1993-1-1 Table 5.2",
                 unit="",
             ),
@@ -310,7 +291,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Indicator (1 if Class 2, else 0) per EN 1993-1-1 Table 5.2",
                 unit="",
             ),
@@ -329,7 +310,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Indicator (1 if Class 1, else 0) per EN 1993-1-1 Table 5.2",
                 unit="",
             ),

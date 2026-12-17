@@ -66,34 +66,12 @@ def calculate(
         web_thickness <= bottom_flange_width
     ), "Web thickness must not exceed bottom flange width"
 
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a sharp-cornered (no root fillets) unequal "
-            "I-beam symmetric about the vertical centroidal y-axis, with flanges "
-            "centred on the web. Axes x, y, and out-of-plane z pass through the "
-            "centroid C; reference edges x_1 and y_1 lie along the bottom of the "
-            "lower flange and the leftmost edge of the wider flange, so "
-            "C_x = max(b_f,bot, b_f,top) / 2 and C_y and the candidate plastic "
-            "neutral axis heights y_pna,1..3 are measured upward from x_1. S_x uses "
-            "the farther extreme-fibre distance max(C_y, d_t - C_y) to return the "
-            "governing minimum elastic modulus. I_zz = I_xx + I_yy is the geometric "
-            "polar second moment of area about the centroidal z-axis, not the "
-            "Saint-Venant torsion constant. All three PNA regimes are evaluated "
-            "unconditionally as candidates; Z_x,final selects the active branch "
-            "(assigning an exact flange-web boundary to the web regime). Results are "
-            "computed at full unrounded precision. Geometric properties only; does "
-            "not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic unequal I-beam cross-section showing d_t, h_w, t_w, "
-            "b_f,top, t_f,top, b_f,bot, t_f,bot, centroid coordinates "
-            "C_x and C_y, centroidal axes x and y, and bounding-edge axes x_1 and y_1."
+            "Unequal I-beam cross-section with centroid C and axes x, y, x_1, and y_1."
         ),
         alt=(
             "Unequal I-beam cross-section with wider top flange b_f,top of "
@@ -101,6 +79,18 @@ def calculate(
             "t_f,bot, web of depth h_w and thickness t_w, overall depth d_t, "
             "centroid C at (C_x, C_y) from bounding-edge axes x_1 and y_1, and "
             "centroidal axes x and y."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Sharp-cornered unequal I-beam symmetric about y.\n\n"
+            "- Axis x_1 sits on the bottom flange, and y_1 sits on the wider flange "
+            "left edge.\n"
+            "- Measure C_y and PNA heights upward from x_1. Exact flange-web "
+            "boundaries use the web branch.\n"
+            "- The farther extreme fibre governs S_x.\n"
+            "- Excludes fillets and I_T (I_zz is polar inertia)."
         ),
     )
 

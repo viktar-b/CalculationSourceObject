@@ -29,14 +29,17 @@ export const FormulaSheet = ({ sheet }: FormulaSheetProps): ReactElement => {
     >
       <FormulaSheetHeader />
 
-      {sheetItems.map((item, sheetItemIndex) => (
-        <FormulaSheetItem
-          sheet={sheet}
-          key={getFormulaSheetItemKey(item, sheetItemIndex)}
-          item={item}
-          sheetItemIndex={sheetItemIndex}
-        />
-      ))}
+      {sheetItems.map((item, index) => {
+        const sheetItemIndex = index + 1;
+        return (
+          <FormulaSheetItem
+            sheet={sheet}
+            key={getFormulaSheetItemKey(item, sheetItemIndex)}
+            item={item}
+            sheetItemIndex={sheetItemIndex}
+          />
+        );
+      })}
     </article>
   );
 };

@@ -13,6 +13,20 @@ interface SpecialValueFunctionRenderProps {
   readonly argReactNodes: readonly ReactNode[];
 }
 
+export type PiecewiseBranchState = 'active' | 'inactive' | 'neutral';
+
+export interface PiecewiseBranch {
+  readonly key?: string;
+  readonly value: ReactNode;
+  readonly condition?: ReactNode;
+  readonly conditionHasIf?: boolean;
+  readonly state: PiecewiseBranchState;
+}
+
+interface PiecewiseFunctionMathmlProps {
+  readonly branches: readonly PiecewiseBranch[];
+}
+
 interface ConditionalFunctionMathmlProps {
   readonly argCnd: ReactNode;
   readonly argTrue: ReactNode;
@@ -20,37 +34,86 @@ interface ConditionalFunctionMathmlProps {
 }
 
 const baseStyle = { textAlign: 'left' as const };
-const branchStyle = { ...baseStyle, paddingBlock: '0.4em' };
+const valueCellStyle = {
+  ...baseStyle,
+  paddingBlock: '0.35em',
+  paddingRight: '0.6em',
+  verticalAlign: 'top' as const,
+};
+const conditionCellStyle = {
+  ...baseStyle,
+  paddingBlock: '0.35em',
+  verticalAlign: 'top' as const,
+};
+
+const rowClassName = (state: PiecewiseBranchState): string | undefined =>
+  state === 'active'
+    ? 'cso-cnd-row--active'
+    : state === 'inactive'
+      ? 'cso-cnd-row--inactive'
+      : undefined;
+
+export const PiecewiseFunctionMathml = ({
+  branches,
+}: PiecewiseFunctionMathmlProps): ReactElement => {
+  return (
+    <mrow style={baseStyle}>
+      <mo stretchy="true" fence="true">
+        {'{'}
+      </mo>
+      <mtable className="cso-cnd-table" columnalign="left" style={baseStyle}>
+        {branches.map((branch, index) => (
+          <mtr
+            key={branch.key ?? `branch-${index}`}
+            className={rowClassName(branch.state)}
+          >
+            <mtd style={valueCellStyle}>{branch.value}</mtd>
+            <mtd className="cso-cnd-cond" style={conditionCellStyle}>
+              {branch.condition !== undefined ? (
+                <mrow>
+                  {!branch.conditionHasIf && (
+                    <>
+                      <mtext>if</mtext>
+                      <mspace width="0.4em" />
+                    </>
+                  )}
+                  {branch.condition}
+                  {branch.state === 'active' && (
+                    <>
+                      <mspace width="0.35em" />
+                      <mo className="cso-cnd-marker">◂</mo>
+                    </>
+                  )}
+                </mrow>
+              ) : branch.state === 'active' ? (
+                <mrow>
+                  <mtext>otherwise</mtext>
+                  <mspace width="0.35em" />
+                  <mo className="cso-cnd-marker">◂</mo>
+                </mrow>
+              ) : (
+                <mtext>otherwise</mtext>
+              )}
+            </mtd>
+          </mtr>
+        ))}
+      </mtable>
+    </mrow>
+  );
+};
 
 const ConditionalFunctionMathml = ({
   argCnd,
   argTrue,
   argFalse,
-}: ConditionalFunctionMathmlProps): ReactElement => {
-  return (
-    <mrow style={baseStyle}>
-      <mo>{'{'}</mo>
-      <mtable columnalign={'left'} style={baseStyle}>
-        <mtr>
-          <mtd style={{ ...branchStyle, paddingRight: '0.5em' }}>{argTrue}</mtd>
-          <mtd style={branchStyle}>
-            <mtext>{'if '}</mtext>
-            <mspace width={'5px'} />
-            {argCnd}
-          </mtd>
-        </mtr>
-        <mtr>
-          <mtd style={{ ...branchStyle, paddingRight: '0.5em' }}>
-            {argFalse}
-          </mtd>
-          <mtd style={branchStyle}>
-            <mtext>otherwise.</mtext>
-          </mtd>
-        </mtr>
-      </mtable>
-    </mrow>
-  );
-};
+}: ConditionalFunctionMathmlProps): ReactElement => (
+  <PiecewiseFunctionMathml
+    branches={[
+      { key: 'then', value: argTrue, condition: argCnd, state: 'neutral' },
+      { key: 'else', value: argFalse, state: 'neutral' },
+    ]}
+  />
+);
 
 const FractionFunctionMathml = ({
   numerator,
@@ -119,7 +182,7 @@ const UnaryMinusFunctionMathml = ({
 }): ReactElement => {
   return (
     <mrow>
-      <mo>{'-'}</mo>
+      <mo>{'\u2212'}</mo>
       {value}
     </mrow>
   );

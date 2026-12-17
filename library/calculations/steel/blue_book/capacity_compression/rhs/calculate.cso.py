@@ -140,49 +140,27 @@ def calculate(
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section compression resistance and member buckling resistance "
-            "(major-axis flexural y-y, minor-axis flexural z-z, and torsional T) "
-            "under uniform concentric axial compression for a cold-formed "
-            "rectangular hollow section (RHS) per BS EN 1993-1-1 Cl. 6.2.4 and "
-            "6.3.1.1-6.3.1.4, BS EN 1993-1-5 Cl. 4.4(2), BS EN 10219-1/-2:2006, "
-            "and SCI P363, valid for wall thickness t_t <= 40 mm (default "
-            "gamma_M0 = gamma_M1 = 1.0 per UK National Annex). Gross geometry "
-            "uses BS EN 10219-2:2006 Annex B cold-formed concentric corner radii. "
-            "Hot-finished hollow sections to BS EN 10210-2 (r_in = t_t, "
-            "r_out = 1.5 t_t, buckling curves a/a0) are a separate product "
-            "standard and are excluded. Cold-formed hollow-section yield "
-            "strengths are governed by BS EN 10219-1 (t_t <= 40 mm), which "
-            "matches EN 10025 values up to 40 mm for the covered grades and "
-            "should be verified directly against the product standard or mill "
-            "certificate. Buckling curve selection follows BS EN 1993-1-1 "
-            "Table 6.2 for cold-formed hollow sections using basic yield "
-            "strength f_yb: curve c (alpha_b = 0.49) for all steel grades S235 "
-            "to S460 about any axis, and for torsional buckling per "
-            "Cl. 6.3.1.4(3). Using the increased average yield strength f_ya "
-            "from BS EN 1993-1-3 gives curve b and is not implemented here. "
-            "Embedded buckling-reduction blocks use call suffixes by (y-y "
-            "flexural), bz (z-z flexural), and bt (torsional). For a closed "
-            "doubly symmetric RHS, y_0 = z_0 = 0, i_0^2 = K_yy^2 + K_zz^2, and "
-            "the small warping constant I_w is conservatively neglected (taken "
-            "as 0), giving N_cr,T = G_t I_T / (K_yy^2 + K_zz^2) independent of "
-            "L_cr,T. Non-dimensional slendernesses use A_eff directly without "
-            "double reduction per Cl. 6.3.1.3(1) Eq. (6.50)-(6.51) and "
-            "Cl. 6.3.1.4(2) Eq. (6.52)-(6.53). Default 100 x 50 x 6.3 RHS "
-            "(S355) with L_cr,y = L_cr,z = L_cr,T = 14000 mm represents a very "
-            "slender column (λ̄_zz approx 9.6). Pure concentric axial "
-            "compression only; does not cover bending, shear, combined "
-            "axial-bending interaction, or independent engineering approval."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic rectangular hollow section showing depth h_t, width b_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
+        caption=(
+            "Rectangular hollow section (RHS) with depth h_t, width b_t, "
+            "wall thickness t_t, and corner radii r_in and r_out. "
+            "EN 1993-1-1 defines y-y as the major axis and z-z as the minor axis."
+        ),
         alt="Schematic rectangular hollow section of depth h_t, width b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of a cold-formed RHS (BS EN 10219-1 and Part 2) "
+            "to BS EN 1993-1-1 Cl. 6.2.4, 6.3.1.1 to 6.3.1.4, and SCI P363.\n\n"
+            "- Applies to t_t ≤ 40 mm. Check nominal yield strength against BS EN 10219-1.\n"
+            "- Curve c (α_b = 0.49) applies to all grades, axes, and torsion with basic yield f_yb.\n"
+            "- Double symmetry decouples torsion, and warping I_w = 0 leaves L_cr,T unused.\n"
+            "- Excludes hot-finished BS EN 10210-2, average yield f_ya (curve b), bending, shear, and combined actions."
+        ),
     )
 
     effective = effective_compression_properties(

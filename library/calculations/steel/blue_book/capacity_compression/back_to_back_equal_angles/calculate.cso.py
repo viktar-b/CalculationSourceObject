@@ -146,80 +146,15 @@ def calculate(
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section design compression resistance and member buckling "
-            "resistance (flexural x-x, flexural y-y, and coupled "
-            "torsional-flexural TF) under uniform concentric axial compression "
-            "for two hot-rolled equal leg angles arranged back-to-back "
-            "(T-configuration, horizontal legs at top, vertical legs pointing "
-            "down separated by gap s_t >= 0) per BS EN 1993-1-1 Cl. 6.2.4, "
-            "Cl. 6.3.1.1-6.3.1.4, and Cl. 6.4.4 / Table 6.9, BS EN 1993-1-5 "
-            "Cl. 4.4(2) and Table 4.2, and SCI P363 (Blue Book). Standalone "
-            "default inputs represent 2 x 65 x 65 x 7 angles (r_root = 9 mm, "
-            "r_toe = 4.5 mm, s_t = 0 mm) in S355 (EN 10025-2) with gamma_M0 = "
-            "gamma_M1 = 1.0 and L_cr,x = L_cr,y = L_cr,t = 1000 mm. Allowed "
-            "discrete choices: steel grade g_st in {235, 275, 355, 420, 460} "
-            "(S235-S460) and product standard part p_std in {2, 3, 4} "
-            "(2 = EN 10025-2, 3 = EN 10025-3, 4 = EN 10025-4). Compound axis "
-            "convention: x-x is the horizontal centroidal axis parallel to the "
-            "outstanding horizontal flanges (EN 1993-1-1 y-y) and y-y is the "
-            "vertical axis of symmetry through the gap (EN 1993-1-1 z-z). "
-            "Gross compound properties, thickness-stepped yield strength, "
-            "Table 5.2 classification, effective area A_eff, and Class 4 "
-            "centroid shift e_N,x are evaluated once (qualifier es; nested "
-            "gross properties es,gp). Single-angle I_T and minor principal "
-            "radius of gyration K_vv are evaluated separately in the single-angle "
-            "local y-z frame (qualifier sa). Perry-Robertson reduction factors "
-            "chi are evaluated for x-x flexural (suffix bx), y-y flexural "
-            "(suffix by), and TF buckling (suffix bt), setting chi = 1.0 for "
-            "slenderness <= 0.2 per Cl. 6.3.1.2(4). Imperfection factor "
-            "alpha_b = 0.49 follows BS EN 1993-1-1 Tables 6.1 and 6.2 curve c "
-            "for compound back-to-back sections (and for TF buckling via the "
-            "EN 1993-1-1 z-z axis, here y-y, per Cl. 6.3.1.4(3)). "
-            "Non-dimensional slendernesses use gross-section critical loads and "
-            "single-reduction sqrt(A_eff * f_y / N_cr) per Cl. 6.3.1.3(1) "
-            "Eqs. (6.50)-(6.51) and Cl. 6.3.1.4(2) Eqs. (6.52)-(6.53). "
-            "Because the section is monosymmetric about y-y, x-x flexural "
-            "buckling is uncoupled while y-y flexure couples with torsion T. "
-            "The pair St Venant torsional constant is I_T,pair = 2 I_T "
-            "(intermittently connected angles) and warping stiffness I_w = 0 is "
-            "conservatively neglected (so N_cr,T does not depend on L_cr,t); the "
-            "closed-form N_cr,TF assumes matching pin-ended modes "
-            "(L_cr,y = L_cr,t). Because C_y is measured upward from the bottom "
-            "stem toe, c_back = h_t - C_y is the distance from the top outer "
-            "flange face to the centroid, giving thin-walled shear-centre "
-            "eccentricity z_0 = |c_back - t_t / 2| along y-y (= y_0 in sheet "
-            "x-y axes; x_0 = 0). Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
-            "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
-            "Closely spaced built-up member requirement: N_b,y,Rd and N_b,TF,Rd "
-            "neglect shear deformation only when bolted or welded "
-            "interconnections are spaced at most s_conn,max = 15 K_vv "
-            "(i_min = K_vv of one angle) per BS EN 1993-1-1 Cl. 6.4.4 / "
-            "Table 6.9 (with interconnection shear checked per Cl. 6.4.4(2)); "
-            "the packing thickness limit s_t <= 3 t_t is supplementary detailing "
-            "practice (not an explicit Table 6.9 value) enforced above; "
-            "otherwise Cl. 6.4.2-6.4.3 laced or battened member checks govern. "
-            "Class 4 centroid shift: asymmetric four-leg toe reduction remains "
-            "symmetric about y-y but shifts the x-x centroidal axis by e_N,x "
-            "toward the outer horizontal-leg backs (0 for Class 3), introducing "
-            "an additional moment Delta M_Ed,x = N_Ed * e_N,x about x-x that "
-            "must be checked separately per BS EN 1993-1-1 Cl. 6.2.4(4) / "
-            "6.2.9.3 and Cl. 6.3.1.1(4) / 6.3.3. Pure concentric axial "
-            "compression only; excludes Class 4 Delta M_Ed,x bending, shear, "
-            "connection detailing, and independent engineering approval."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic back-to-back equal leg angles showing overall breadth "
-            "b_total, leg length h_t, thickness t_t, root radius r_root (r_1), "
-            "toe radius r_toe (r_2), gap s_t, single-angle centroid coordinates "
-            "C_x and C_y, centroid offset d_x, and compound axes x-x and y-y."
+            "Back-to-back equal leg angles with b_total, h_t, t_t, r_root = r_1, "
+            "r_toe = r_2, C_x, C_y, d_x, and gap s_t (drawn for s_t > 0). "
+            "Filled C and open circles mark the compound and single-angle centroids, "
+            "with horizontal axis x-x and vertical symmetry axis y-y."
         ),
         alt=(
             "Schematic pair of equal leg angles arranged back-to-back in a T "
@@ -229,6 +164,18 @@ def calculate(
             "single-angle centroid distances C_x and C_y from the outer toes, "
             "horizontal offset d_x from the symmetry axis, horizontal centroidal "
             "axis x-x, and vertical symmetry axis y-y."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of two back-to-back equal leg angles "
+            "to BS EN 1993-1-1 Cl. 6.2.4, 6.3.1.1 to 6.3.1.4, 6.4.4, and SCI P363.\n\n"
+            "- Compound x-x matches EN 1993-1-1 y-y, and symmetry axis y-y matches z-z.\n"
+            "- Curve c (α_b = 0.49) governs x-x, y-y, and coupled y-y torsional-flexural modes.\n"
+            "- Warping I_w = 0 leaves L_cr,t unused. N_cr,TF assumes pinned modes with L_cr,y = L_cr,t.\n"
+            "- Neglects shear deformation only for spacing within s_conn,max = 15 K_vv (Table 6.9) and s_t ≤ 3 t_t.\n"
+            "- Excludes Class 4 e_N,x moment ΔM_Ed,x (Cl. 6.2.9.3 and 6.3.3), interconnection shear, bending, and shear."
         ),
     )
 

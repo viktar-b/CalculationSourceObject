@@ -34,19 +34,12 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Thickness-stepped nominal minimum yield strength R_eH per "
-            "BS EN 10025-2:2019 (S235, S275, S355, S460), BS EN 10025-3:2019 "
-            "(S275N/NL, S355N/NL, S420N/NL, S460N/NL), and BS EN 10025-4:2019 "
-            "(Table 4: S275M/ML, S355M/ML, S420M/ML, S460M/ML), supporting the "
-            "UK National Annex (NA.2.4) to BS EN 1993-1-1. Covers nominal "
-            "thicknesses up to 150 mm for all listed grades. Product-form "
-            "notes: BS EN 10025-2:2019 S460JR/J0/J2/K2 covers long products "
-            "with 3 <= t <= 150 mm only; BS EN 10025-4:2019 Table 4 covers "
-            "S275M/ML through S460M/ML up to 150 mm (superseded EN 10025-4:2004 "
-            "capped flat products at 120 mm and long products at 150 mm — "
-            "verify product form and project-specified edition). Verify against "
-            "published BS EN product standards and BS EN 10210-1 / BS EN 10219-1 "
-            "for hollow sections before project use."
+            "Nominal yield strength R_eH per BS EN 10025-2:2019, -3:2019, and "
+            "-4:2019 (Table 4) for UK NA.2.4 to BS EN 1993-1-1.\n\n"
+            "- Covers nominal thickness up to 150 mm.\n"
+            "- Part 2 S460 applies only to long products with 3 ≤ t ≤ 150 mm.\n"
+            "- Superseded EN 10025-4:2004 capped flat products at 120 mm.\n"
+            "- Excludes hollow sections in BS EN 10210-1 and BS EN 10219-1."
         ),
     )
 
@@ -67,24 +60,6 @@ def calculate(
         if thickness > 16.0
         else 235.0
     )
-    fy_275_100: Annotated[
-        float,
-        symbol(
-            id="f_y275_100",
-            glyph="f_{y,275,100}",
-            description="Yield strength for S275 at 80 < t <= 100 mm",
-            unit="N/mm^2",
-        ),
-    ] = 245.0 if en10025_part == 4 else 235.0
-    fy_275_hi: Annotated[
-        float,
-        symbol(
-            id="f_y275_hi",
-            glyph="f_{y,275,hi}",
-            description="Yield strength for S275 at 100 < t <= 150 mm",
-            unit="N/mm^2",
-        ),
-    ] = 240.0 if en10025_part == 4 else 225.0
     fy_275: Annotated[
         float,
         symbol(
@@ -94,9 +69,13 @@ def calculate(
             unit="N/mm^2",
         ),
     ] = (
-        fy_275_hi
+        240.0
+        if thickness > 100.0 and en10025_part == 4
+        else 225.0
         if thickness > 100.0
-        else fy_275_100
+        else 245.0
+        if thickness > 80.0 and en10025_part == 4
+        else 235.0
         if thickness > 80.0
         else 245.0
         if thickness > 63.0
@@ -106,24 +85,6 @@ def calculate(
         if thickness > 16.0
         else 275.0
     )
-    fy_355_100: Annotated[
-        float,
-        symbol(
-            id="f_y355_100",
-            glyph="f_{y,355,100}",
-            description="Yield strength for S355 at 80 < t <= 100 mm",
-            unit="N/mm^2",
-        ),
-    ] = 325.0 if en10025_part == 4 else 315.0
-    fy_355_hi: Annotated[
-        float,
-        symbol(
-            id="f_y355_hi",
-            glyph="f_{y,355,hi}",
-            description="Yield strength for S355 at 100 < t <= 150 mm",
-            unit="N/mm^2",
-        ),
-    ] = 320.0 if en10025_part == 4 else 295.0
     fy_355: Annotated[
         float,
         symbol(
@@ -133,9 +94,13 @@ def calculate(
             unit="N/mm^2",
         ),
     ] = (
-        fy_355_hi
+        320.0
+        if thickness > 100.0 and en10025_part == 4
+        else 295.0
         if thickness > 100.0
-        else fy_355_100
+        else 325.0
+        if thickness > 80.0 and en10025_part == 4
+        else 315.0
         if thickness > 80.0
         else 325.0
         if thickness > 63.0
@@ -194,7 +159,7 @@ def calculate(
             glyph="f_{y,460,2}",
             description="Yield strength for S460 (BS EN 10025-2:2019)",
             unit="N/mm^2",
-            comment="Long products, 3 <= t <= 150 mm only",
+            comment="Long products, 3 ≤ t ≤ 150 mm only",
         ),
     ] = (
         390.0
@@ -207,15 +172,6 @@ def calculate(
         if thickness > 16.0
         else 460.0
     )
-    fy_460_fg_hi: Annotated[
-        float,
-        symbol(
-            id="f_y460_hi",
-            glyph="f_{y,460,hi}",
-            description="Yield strength for S460 fine-grain at 100 < t <= 150 mm",
-            unit="N/mm^2",
-        ),
-    ] = 385.0 if en10025_part == 4 else 380.0
     fy_460_fg: Annotated[
         float,
         symbol(
@@ -225,7 +181,9 @@ def calculate(
             unit="N/mm^2",
         ),
     ] = (
-        fy_460_fg_hi
+        385.0
+        if thickness > 100.0 and en10025_part == 4
+        else 380.0
         if thickness > 100.0
         else 400.0
         if thickness > 80.0
@@ -237,24 +195,6 @@ def calculate(
         if thickness > 16.0
         else 460.0
     )
-    fy_420: Annotated[
-        float,
-        symbol(
-            id="f_y420",
-            glyph="f_{y,420}",
-            description="Yield strength for S420 (selected fine-grain part)",
-            unit="N/mm^2",
-        ),
-    ] = fy_420_m if en10025_part == 4 else fy_420_n
-    fy_460: Annotated[
-        float,
-        symbol(
-            id="f_y460",
-            glyph="f_{y,460}",
-            description="Yield strength for S460 (selected EN 10025 part)",
-            unit="N/mm^2",
-        ),
-    ] = fy_460_p2 if en10025_part == 2 else fy_460_fg
     yield_strength: Annotated[
         float,
         symbol(
@@ -270,16 +210,13 @@ def calculate(
         if steel_grade == 275
         else fy_355
         if steel_grade == 355
-        else fy_420
+        else fy_420_m
+        if steel_grade == 420 and en10025_part == 4
+        else fy_420_n
         if steel_grade == 420
-        else fy_460
+        else fy_460_p2
+        if en10025_part == 2
+        else fy_460_fg
     )
 
-    return {
-        "fy_235": fy_235,
-        "fy_275": fy_275,
-        "fy_355": fy_355,
-        "fy_420": fy_420,
-        "fy_460": fy_460,
-        "yield_strength": yield_strength,
-    }
+    return {"yield_strength": yield_strength}

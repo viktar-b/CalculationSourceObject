@@ -5,6 +5,7 @@ import type { MathMathMLAttributes } from '../mathml/attributes.ts';
 
 interface NotationRenderOptions {
   readonly identifierMathVariant?: 'normal';
+  readonly fractionStyle?: 'stacked' | 'inline';
 }
 
 interface NotationMathmlViewProps
@@ -24,7 +25,7 @@ const fenceCharacters = {
   square: ['[', ']'],
 } as const;
 
-const flattenTransparentGroups = (
+export const flattenTransparentGroups = (
   expression: NotationExpression,
 ): readonly NotationNode[] =>
   expression.flatMap((node) =>
@@ -33,9 +34,27 @@ const flattenTransparentGroups = (
       : [node],
   );
 
+const needsInlineDenominatorParens = (node: NotationNode): boolean => {
+  if (node.kind === 'fraction') {
+    return true;
+  }
+  if (node.kind === 'group') {
+    if (node.fence !== 'none') {
+      return false;
+    }
+    const flat = flattenTransparentGroups(node.body);
+    if (flat.length === 1 && flat[0] !== undefined) {
+      return needsInlineDenominatorParens(flat[0]);
+    }
+    return flat.length > 1;
+  }
+  return false;
+};
+
 export const NotationMathmlView = ({
   expression,
   identifierMathVariant,
+  fractionStyle = 'stacked',
   ...mathProps
 }: NotationMathmlViewProps): ReactElement => (
   <mrow {...mathProps}>
@@ -44,6 +63,7 @@ export const NotationMathmlView = ({
         key={`${node.kind}-${index}`}
         node={node}
         identifierMathVariant={identifierMathVariant}
+        fractionStyle={fractionStyle}
       />
     ))}
   </mrow>
@@ -52,6 +72,7 @@ export const NotationMathmlView = ({
 const NotationGroupMathmlView = ({
   group,
   identifierMathVariant,
+  fractionStyle,
 }: NotationRenderOptions & { readonly group: NotationGroup }): ReactElement => {
   if (group.fence === 'none') {
     const nodes = flattenTransparentGroups(group.body);
@@ -61,6 +82,7 @@ const NotationGroupMathmlView = ({
         <NotationNodeMathmlView
           node={onlyNode}
           identifierMathVariant={identifierMathVariant}
+          fractionStyle={fractionStyle}
         />
       );
     }
@@ -68,6 +90,7 @@ const NotationGroupMathmlView = ({
       <NotationMathmlView
         expression={group.body}
         identifierMathVariant={identifierMathVariant}
+        fractionStyle={fractionStyle}
       />
     );
   }
@@ -79,20 +102,23 @@ const NotationGroupMathmlView = ({
       <NotationMathmlView
         expression={group.body}
         identifierMathVariant={identifierMathVariant}
+        fractionStyle={fractionStyle}
       />
       <mo fence="true">{closing}</mo>
     </mrow>
   );
 };
 
-const NotationNodeMathmlView = ({
+export const NotationNodeMathmlView = ({
   node,
   identifierMathVariant,
+  fractionStyle = 'stacked',
 }: NotationNodeMathmlViewProps): ReactElement => {
   const renderNode = (child: NotationNode): ReactElement => (
     <NotationNodeMathmlView
       node={child}
       identifierMathVariant={identifierMathVariant}
+      fractionStyle={fractionStyle}
     />
   );
 
@@ -110,9 +136,30 @@ const NotationNodeMathmlView = ({
         <NotationGroupMathmlView
           group={node}
           identifierMathVariant={identifierMathVariant}
+          fractionStyle={fractionStyle}
         />
       );
     case 'fraction':
+      if (fractionStyle === 'inline') {
+        const denominator = renderNode(node.denominator);
+        return (
+          <mrow>
+            {renderNode(node.numerator)}
+            <mo lspace="0.06em" rspace="0.06em">
+              /
+            </mo>
+            {needsInlineDenominatorParens(node.denominator) ? (
+              <mrow>
+                <mo fence="true">(</mo>
+                {denominator}
+                <mo fence="true">)</mo>
+              </mrow>
+            ) : (
+              denominator
+            )}
+          </mrow>
+        );
+      }
       return (
         <mfrac>
           <mrow>{renderNode(node.numerator)}</mrow>

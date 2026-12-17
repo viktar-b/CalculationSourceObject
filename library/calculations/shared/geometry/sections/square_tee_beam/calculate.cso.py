@@ -53,39 +53,29 @@ def calculate(
         web_thickness <= section_breadth
     ), "Web thickness must not exceed section breadth"
 
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a sharp-cornered (no root fillets) tee-beam "
-            "with a horizontal top flange of breadth b_t and thickness s_t centred "
-            "on a vertical web of clear depth a_t = d_t - s_t and thickness t_t. "
-            "Axes x and y are principal centroidal axes passing through C (I_xy = 0, "
-            "symmetric about y). Reference axis x_1 lies along the bottom edge of the "
-            "web (so C_y is measured upward from x_1), and reference axis y_1 coincides "
-            "with the vertical symmetry axis y (so C_x = 0 and I_y1 = I_y). Out-of-plane "
-            "axis z passes through C; reference axis z_1 sits at the intersection of x_1 "
-            "and y_1 at the web base centre. Because b_t ≥ t_t, C_y ≥ d_t/2 always holds, "
-            "so C_y is the farther extreme-fibre distance governing the minimum elastic "
-            "modulus S_x = I_x / C_y. J_z and J_z1 are polar second moments of area, not "
-            "the Saint-Venant torsional constant I_T; warping properties are excluded. "
-            "Geometric properties only; does not establish structural capacity or code "
-            "compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic square tee-beam cross-section showing d_t, b_t, s_t, t_t, "
-            "a_t, centroid height C_y, centroidal axes x and y, and reference axes "
-            "x_1 and y_1 (with y_1 coinciding with y, so C_x = 0)."
+            "Square tee-beam cross-section with centroid C, where y_1 coincides with y "
+            "(C_x = 0)."
         ),
         alt=(
             "Tee-beam cross-section with top flange breadth b_t and thickness s_t, "
             "web depth a_t and thickness t_t, overall depth d_t, centroid C at "
             "height C_y above bottom edge axis x_1, and coinciding vertical axes "
             "y and y_1 along the symmetry centreline."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Sharp-cornered, symmetric tee-beam.\n\n"
+            "- Axes x and y are principal. Axis x_1 sits on the web base, and z_1 sits "
+            "at its centre.\n"
+            "- Bottom web tip governs minimum S_x.\n"
+            "- Excludes fillets, warping, and I_T (J_z and J_z1 are polar inertia)."
         ),
     )
 

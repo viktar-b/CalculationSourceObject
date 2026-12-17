@@ -59,42 +59,27 @@ def calculate(
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective area in uniform pure "
-            "compression (psi = 1.0) for a cold-formed square hollow section "
-            "(SHS) per BS EN 1993-1-1 Table 5.2 (sheet 1 of 3), BS EN 1993-1-5 "
-            "Cl. 4.4(2) and Table 4.1, BS EN 10219-1/-2:2006, and SCI P363, "
-            "valid for wall thickness t_t <= 40 mm. Gross section properties use "
-            "BS EN 10219-2:2006 Annex B cold-formed concentric corner radii "
-            "(r_in = t_t, 1.5 t_t, 2 t_t and r_out = 2 t_t, 2.5 t_t, 3 t_t for "
-            "t_t <= 6, 6 < t_t <= 10, and t_t > 10 mm). Hot-finished hollow "
-            "sections to BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling "
-            "curves a/a0) are a separate product standard and are excluded. "
-            "Cold-formed hollow-section yield strengths are governed by "
-            "BS EN 10219-1 (t_t <= 40 mm), which matches EN 10025 values up to "
-            "40 mm for the covered grades and should be verified directly "
-            "against the product standard or mill certificate. Flat width "
-            "follows EN 1993-1-1 Table 5.2, c = h_t - 3 t_t (conservatively "
-            "exceeding the straight flat h_t - 2 r_out for t_t > 6 mm). "
-            "Cross-section class is reported as C_sec (1 to 4). For Class 4 "
-            "sections (c/t > 42 epsilon), A_eff = A_t - 4 t_t^2 (c/t) (1 - rho) "
-            "reduces all four identical faces; Class 1 to 3 sections retain "
-            "full gross area A_t even when c/t falls between lambda_p = 0.6732 "
-            "and 42 epsilon. In the embedded plate-reduction step, unclamped "
-            "rho_0 applies only when lambda_p > lambda_p,lim (clamped to "
-            "rho = 1.0 otherwise). Effective section properties only; does not "
-            "establish compression resistance, buckling capacity, or code "
-            "compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic square hollow section showing side dimension h_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 centroidal axes y-y and z-z.",
+        caption="Cold-formed square hollow section (SHS) with EN 1993-1-1 axes y-y and z-z.",
         alt="Schematic square hollow section of outer width and depth h_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and orthogonal centroidal axes y and z.",
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Classifies a cold-formed SHS (t_t ≤ 40 mm) and computes A_eff "
+            "in uniform compression per BS EN 1993-1-1, BS EN 1993-1-5, and "
+            "SCI P363.\n\n"
+            "- Uses BS EN 10025 yield strengths (equal to BS EN 10219-1 up to "
+            "40 mm) and BS EN 10219-2:2006 concentric corners.\n"
+            "- Applies Table 5.2 flat width h_t − 3 t_t, conservative "
+            "relative to h_t − 2 r_out above t_t = 6 mm.\n"
+            "- Keeps A_eff = A_t for Class 1 to 3, even when λ_p > 0.6732.\n"
+            "- Excludes hot-finished SHS (BS EN 10210-2), resistance, and buckling."
+        ),
     )
 
     profile = section_properties(
@@ -139,7 +124,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator (1 if c/t <= 33 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 1 of 3)",
@@ -150,7 +135,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator (1 if 33 epsilon < c/t <= 38 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 1 of 3)",
@@ -161,7 +146,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator (1 if 38 epsilon < c/t <= 42 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 1 of 3)",
@@ -172,7 +157,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator (1 if c/t > 42 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 1 of 3)",

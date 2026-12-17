@@ -57,21 +57,14 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Effective-width reduction factor rho and buckling factor k_sigma for "
-            "unstiffened outstand compression elements per BS EN 1993-1-5 Cl. 4.4(2) "
-            "and Table 4.2. The ratio psi = sigma_2 / sigma_1 takes compression "
-            "positive with sigma_1 as the maximum compressive edge stress. Mode 1 "
-            "(maximum compression at the free tip) covers -3 <= psi <= 1; mode 2 "
-            "(maximum compression at the supported root) covers -1 <= psi <= 1. "
-            "Candidate branch factors are shown and the active factor is selected "
-            "by m_sigma; k_sigma,root clamps to 23.8 for psi <= -1 when mode 1 is "
-            "run with psi < -1 (candidate branches outside their stated psi domain "
-            "are inactive). Downstream callers compute b_eff = rho * b_bar for "
-            "psi >= 0 and b_eff = rho * b_c with b_c = b_bar / (1 - psi) for "
-            "psi < 0, where b_bar = c for outstand flanges and b_bar = h for "
-            "angles. Per Table 4.2, b_eff lies adjacent to the supported edge for "
-            "psi >= 0 and for root-compressed elements with psi < 0, and adjacent "
-            "to the free tip for tip-compressed elements with psi < 0."
+            "Unstiffened outstand element reduction per BS EN 1993-1-5 Cl. 4.4(2) and "
+            "Table 4.2.\n\n"
+            "- Compression is positive, where σ_1 is the maximum compressive edge "
+            "stress.\n"
+            "- Excludes b_eff. Use ρ b̄ for ψ ≥ 0 and ρ b̄ / (1 - ψ) for ψ < 0 (b̄ = c "
+            "for flanges, h for angles).\n"
+            "- Place b_eff at the supported edge, or at the free tip when m_σ = 1 and "
+            "ψ < 0."
         ),
     )
 

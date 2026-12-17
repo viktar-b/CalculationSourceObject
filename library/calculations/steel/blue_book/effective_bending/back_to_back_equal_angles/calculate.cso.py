@@ -119,62 +119,15 @@ def calculate(
         root_radius + toe_radius <= side_length - thickness
     ), "Root and toe radii must fit along the inner leg face"
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and Class 4 effective properties in pure "
-            "bending about the horizontal centroidal axis x-x (parallel to the "
-            "flanges; EN 1993-1-1 y-y) for two hot-rolled equal leg angles arranged "
-            "back-to-back in a T-configuration (horizontal flanges at top, vertical "
-            "stems pointing down across gap s_t >= 0) to BS EN 1993-1-1 Cl. 5.5.2 / "
-            "Table 5.2 (sheet 2), BS EN 1993-1-5 Cl. 4.3–4.4 / Table 4.2, and SCI "
-            "P363 (default 2 × 65 × 65 × 7, S355). Section axes follow the composed "
-            "profile: x-x is horizontal (EN 1993-1-1 y-y) and y-y is the vertical "
-            "symmetry axis (EN 1993-1-1 z-z). Centroid distance C_y is measured "
-            "upward from the bottom stem toe, so z_c = h_t - C_y is measured "
-            "downward from the outer top flange face. Assumes composite action "
-            "between the angles (so x-x bending properties are independent of s_t). "
-            "Call qualifiers stp, fp, and srp identify the stem-tip, flange, and "
-            "stem-root outstand-reduction checks.\n\n"
-            "Both bending senses about x-x are evaluated. Case 1 (stem tips in "
-            "compression, subscript sc) checks the two vertical stem outstands "
-            "(c_out = h_t - t_t - r_root) with maximum compression at the free tip "
-            "(mode 1). Because 2 (c_out t_t + A_toe) < A_t / 2 for every valid "
-            "equal-leg angle pair, the plastic neutral axis lies above z_r = t_t + "
-            "r_root, giving plastic compression fraction α_pl,sc = 1.0 for Class 1/2 "
-            "limits (9 ε, 10 ε), while elastic ψ_sc governs Class 3 "
-            "(21 ε √k_σ) and effective width; the flanges stay in elastic tension "
-            "for all practical angles (t_t / h_t <= 0.382; in plastic bending the "
-            "PNA can lie slightly inside t_t when t_t^2 > A_root, placing a thin "
-            "inner flange sliver in compression). Per BS EN 1993-1-5:2006 "
-            "Table 4.2, for Class 4 stems b_eff,sc lies adjacent to the free tip "
-            "when ψ_sc < 0 (b_lost,sc removed next to the neutral axis z_c) and "
-            "adjacent to the root z_r when ψ_sc >= 0 (b_lost,sc removed at the "
-            "free tip).\n\n"
-            "Case 2 (flanges in compression, subscript fc) treats the two flange "
-            "outstands as uniformly compressed (ψ = 1.0, mode 1; Class 1/2/3 limits "
-            "9/10/14 ε) and checks any root-compressed stem strip b_c,sf below z_r "
-            "using the effective-flange centroid z_c,fl (EN 1993-1-5 Cl. 4.4(3)) "
-            "and mode 2; ψ_sf is conservatively clamped at Table 4.2's lower bound "
-            "ψ = -1.0 (k_σ = 23.8) since Table 4.2 spans -1 <= ψ <= 1, while under "
-            "plastic bending the flat stems are wholly in tension. Class 1–3 "
-            "elements zero their lost widths to return exact gross A_t, I_xx, and "
-            "S_xx. Ineffective strips are deducted as rectangles of thickness t_t "
-            "(neglecting minor toe-fillet overlap), and W_eff uses distances to the "
-            "gross extreme fibres (z = 0, z = h_t) per EN 1993-1-5 Cl. 4.3. "
-            "Interconnection spacing (EN 1993-1-1 Cl. 6.4.4), y-y bending, shear, "
-            "axial/combined actions, and lateral-torsional buckling are out of scope."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic back-to-back equal leg angles showing overall breadth "
-            "b_total, leg length h_t, thickness t_t, root radius r_root (r_1), "
-            "toe radius r_toe (r_2), gap s_t, single-angle centroid coordinates "
-            "C_x and C_y, centroid offset d_x, and compound axes x-x and y-y."
+            "Back-to-back equal leg angles with horizontal x-x (EN 1993-1-1 y-y), "
+            "vertical symmetry y-y (EN 1993-1-1 z-z), r_root = r_1, and r_toe = r_2. "
+            "Filled circle C marks the compound centroid, open circles mark "
+            "single-angle centroids, and gap s_t is drawn for s_t > 0."
         ),
         alt=(
             "Schematic pair of equal leg angles arranged back-to-back in a T "
@@ -184,6 +137,20 @@ def calculate(
             "single-angle centroid distances C_x and C_y from the outer toes, "
             "horizontal offset d_x from the symmetry axis, horizontal centroidal "
             "axis x-x, and vertical symmetry axis y-y."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Covers class and effective x-x properties for two equal leg angles "
+            "per BS EN 1993-1-1, BS EN 1993-1-5 Cl. 4.3 and 4.4, and SCI P363.\n\n"
+            "- Measures z down from the outer top flange. Composite action keeps "
+            "x-x properties independent of s_t.\n"
+            "- Checks both senses and clamps Case 2 mode 2 at ψ_sf = −1.0.\n"
+            "- Deducts rectangular strips of thickness t_t without toe-fillet "
+            "overlap. W_eff uses gross extreme fibres.\n"
+            "- Excludes interconnection spacing, y-y bending, shear, axial loads, "
+            "and lateral-torsional buckling."
         ),
     )
 
@@ -464,8 +431,13 @@ def calculate(
                 unit="mm",
             ),
         ] = (
-            stem_sc_lost_area * (stem_sc_lost_centroid - centroid_from_flange)
-        ) / stem_sc_effective_area
+            0.0
+            if stem_sc_is_class4 == 0
+            else (
+                stem_sc_lost_area * (stem_sc_lost_centroid - centroid_from_flange)
+            )
+            / stem_sc_effective_area
+        )
 
         stem_sc_effective_centroid: Annotated[
             float,
@@ -547,10 +519,8 @@ def calculate(
     text(
         id="flange-comp-note",
         content=(
-            "Case 2 evaluates bending with the two horizontal flange outstands in "
-            "uniform compression (psi = 1.0, mode 1) and the vertical stems primarily "
-            "in tension; the small stem strip compressed near the root fillet is "
-            "checked using mode 2 after updating the centroid for any flange reduction."
+            "Case 2 puts both flange outstands in compression at ψ = 1.0. "
+            "Any compressed stem below z_r uses mode 2 from z_c,fl."
         ),
     )
 
@@ -855,9 +825,14 @@ def calculate(
                 unit="mm",
             ),
         ] = (
-            flange_fc_lost_area * (centroid_from_flange - flange_fc_lost_centroid)
-            + stem_fc_lost_area * (centroid_from_flange - stem_fc_lost_centroid)
-        ) / flange_fc_effective_area
+            0.0
+            if flange_fc_section_is_class4 == 0
+            else (
+                flange_fc_lost_area * (centroid_from_flange - flange_fc_lost_centroid)
+                + stem_fc_lost_area * (centroid_from_flange - stem_fc_lost_centroid)
+            )
+            / flange_fc_effective_area
+        )
 
         flange_fc_effective_centroid: Annotated[
             float,

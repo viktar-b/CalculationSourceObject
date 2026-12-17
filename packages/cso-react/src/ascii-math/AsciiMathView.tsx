@@ -7,20 +7,26 @@ interface AsciiMathViewProps extends MathMathMLAttributes {
   readonly expression: string;
   readonly identifierMathVariant?: 'normal';
   readonly optional?: boolean;
+  readonly fractionStyle?: 'stacked' | 'inline';
 }
 
 export const AsciiMathView = ({
   expression,
   identifierMathVariant,
   optional,
+  fractionStyle = 'stacked',
   ...mathProps
-}: AsciiMathViewProps): ReactElement => {
+}: AsciiMathViewProps): ReactElement | null => {
+  if (optional && expression.length === 0) {
+    return null;
+  }
+
   const parsed = parseNotation(expression);
 
   if (!parsed.ok) {
     return (
       <mi mathcolor="red" {...mathProps}>
-        {optional && expression.length === 0 ? '' : '?'}
+        ?
       </mi>
     );
   }
@@ -29,6 +35,7 @@ export const AsciiMathView = ({
     <NotationMathmlView
       expression={parsed.value}
       identifierMathVariant={identifierMathVariant}
+      fractionStyle={fractionStyle}
       {...mathProps}
     />
   );

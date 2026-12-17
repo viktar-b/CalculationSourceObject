@@ -68,30 +68,26 @@ def calculate(
     assert (
         outer_minor_axis > inner_minor_axis
     ), "Outer minor axis must be greater than inner minor axis"
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of two concentric, axis-aligned ellipses forming a "
-            "hollow elliptical cross-section (wall thickness need not be uniform). "
-            "Inputs a_out, a_in (along x) and b_out, b_in (along y) are full axis "
-            "diameters, valid for any a_out > a_in > 0 and b_out > b_in > 0 "
-            "(a_out >= b_out is not enforced). Axes x, y, and out-of-plane z pass "
-            "through the centroid C; reference axes x_1 and y_1 are tangent to the "
-            "bottom and left outer edges, meeting at the bounding-box vertex for z_1. "
-            "Perimeters P_t (outer only, excluding inner) and P_t,inner use "
-            "Ramanujan's first approximation (within 0.0003% at a / b = 2; approaches "
-            "-0.42% in the slender limit). J_z and J_z1 are geometric polar moments of "
-            "inertia (I_x + I_y and I_x1 + I_y1), not the Saint-Venant torsion "
-            "constant. Geometric properties only; does not establish structural "
-            "capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Hollow elliptical cross-section showing outer/inner full axis diameters and reference axes (schematic, not to scale).",
+        caption=(
+            "Hollow elliptical cross-section with outer and inner diameters and axes "
+            "x, y, x_1, y_1, and z_1 (not to scale)."
+        ),
         alt="Hollow elliptical cross-section with outer diameters a_out and b_out, inner diameters a_in and b_in, centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and bounding-box vertex z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Concentric hollow ellipse with full diameters.\n\n"
+            "- Wall thickness may vary, and a_out ≥ b_out is not enforced.\n"
+            "- Out-of-plane z is at C, and z_1 is at the tangent corner.\n"
+            "- P_t excludes the inner perimeter. P_t and P_t,inner use Ramanujan's "
+            "first formula (to -0.42% when slender).\n"
+            "- Excludes I_T (J_z and J_z1 are polar inertia)."
+        ),
     )
 
     area: Annotated[

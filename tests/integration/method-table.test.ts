@@ -927,8 +927,8 @@ test('typesets methods, notes and table values like ordinary formula rows', () =
   expect(areaRow).not.toContain('<mn>6</mn>');
   expect(areaRow).toContain('<math');
   expect(areaRow).toContain('<msup');
-  expect(html).toMatch(/data-quantity="area"[^>]*data-value="6"[^>]*>6\.00</);
-  expect(html).toMatch(/data-quantity="width"[^>]*data-value="2"[^>]*>2\.00</);
+  expect(html).toMatch(/data-quantity="area"[^>]*data-value="6"[^>]*>6</);
+  expect(html).toMatch(/data-quantity="width"[^>]*data-value="2"[^>]*>2</);
   const areaHeading = elementWith(html, 'scope="row" data-quantity="area"');
   expect(areaHeading).toContain('<msup');
   expect(areaHeading).not.toContain('m^2');
@@ -1162,7 +1162,8 @@ test('publishes verified conditional notes without rerunning dormant branches', 
   expect(htmlText).toContain('data-formula="w"');
   expect(htmlText).toContain('data-branch-note="Wide"');
   expect(htmlText).toContain('data-formula="h"');
-  expect(htmlText.match(/otherwise\./g)).toHaveLength(6);
+  expect(htmlText.match(/<mtext>otherwise<\/mtext>/g)).toHaveLength(4);
+  expect(htmlText).not.toContain('otherwise.');
   expect(htmlText).toContain(
     'scope="row" data-comparison-label="" data-case-heading="Narrow"',
   );
@@ -1259,7 +1260,7 @@ test('keeps a failed engineering check beside the unchanged number', async () =>
   expect(htmlText).toContain('data-check-result="pass"');
   expect(htmlText).toContain('Area exceeds 20 square metres.');
   expect(htmlText).toContain('data-value="24"');
-  expect(htmlText).toContain('>24.00<');
+  expect(htmlText).toContain('>24<');
   const pdfPath = join(directory, 'checked.pdf');
   const pdf = publish('pdf', 'checked_compare.cso.py', 'compare', pdfPath);
   expect(pdf.status, pdf.stdout || pdf.stderr).toBe(0);

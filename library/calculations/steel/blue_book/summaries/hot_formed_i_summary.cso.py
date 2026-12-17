@@ -67,16 +67,14 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Summary of gross section properties, thickness-stepped nominal "
-            "yield strengths, and gross plastic axial resistance for a doubly "
-            "symmetric hot-rolled I- or H-section. Default parameters represent "
-            "UKB 1016×305×584 in S355 (BS EN 10025-2). Call qualifiers in the "
-            "yield-strength sections denote wm (web material, evaluated at t_w) "
-            "and fm (flange material, evaluated at t_f). The governing yield "
-            "strength f_y,sec is the minimum of the web and flange values, and "
-            "N_pl,Rd is computed on the gross area A_t; cross-section "
-            "classification and buckling belong in dedicated BS EN 1993-1-1 "
-            "checks."
+            "Summarizes gross properties, yield strengths, and plastic axial "
+            "resistance for a hot-rolled I- or H-section per BS EN 1993-1-1 "
+            "and SCI P363.\n\n"
+            "- Steps web and flange yield strengths separately at t_w and t_f "
+            "per BS EN 10025-2 to 10025-4.\n"
+            "- Computes N_pl,Rd on gross area A_t with minimum f_y,sec and "
+            "γ_M0 = 1.0.\n"
+            "- Excludes classification, Class 4 effective areas, and buckling."
         ),
     )
 

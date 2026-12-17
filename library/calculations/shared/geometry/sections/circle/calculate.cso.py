@@ -31,24 +31,24 @@ def calculate(
         bounds(gt=0),
     ] = 5.0,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a solid circular cross-section of radius r_t. "
-            "Axes x and y pass through the centroid C; reference axes x_1 and y_1 are "
-            "tangent to the bottom and left edges, meeting at the bottom-left "
-            "bounding-box vertex (tangent intersection) for z_1. Out-of-plane axis z "
-            "passes through C. J_z equals the Saint-Venant torsion constant about C, "
-            "whereas J_z1 is a purely geometric polar moment of inertia. Geometric "
-            "properties only; does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Solid circular cross-section showing radius r_t, diameter D_t, and centroidal/tangent reference axes.",
+        caption=(
+            "Solid circular cross-section with centroid C and axes x, y, x_1, y_1, z, "
+            "and z_1."
+        ),
         alt="Solid circular cross-section of radius r_t and diameter D_t with centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and out-of-plane axes z and z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Solid circular section.\n\n"
+            "- Out-of-plane z is at C, and z_1 is at the tangent corner.\n"
+            "- J_z equals the Saint-Venant torsion constant. J_z1 is polar inertia "
+            "only."
+        ),
     )
 
     diameter: Annotated[

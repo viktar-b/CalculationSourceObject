@@ -136,75 +136,15 @@ def calculate(
         "S235 is only covered under EN 10025-2."
     )
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section resistance and member buckling resistance in uniform "
-            "pure concentric compression for a parallel-flange rolled structural "
-            "tee split from an I- or H-section, per BS EN 1993-1-1 Cl. 6.2.4, "
-            "Cl. 6.3.1.1 to 6.3.1.4, and Tables 6.1 and 6.2, BS EN 1993-1-5 "
-            "Cl. 4.4(2), NCCI SN001a (elastic critical torsional and "
-            "torsional-flexural buckling forces), and SCI P363 (Blue Book). "
-            "Standalone default dimensions (b_t = 253 mm, h_t = 338.9 mm, "
-            "t_w = 11.7 mm, t_f = 16.2 mm, r_t = 15.2 mm) correspond to a "
-            "T 254 x 343 x 63 split from a UKB 686 x 254 x 125, in S355 "
-            "(EN 10025-2), with L_cr,y = L_cr,z = L_cr,t = 14000 mm and "
-            "gamma_M0 = gamma_M1 = 1.0 per the UK National Annex. Allowed "
-            "discrete choices: steel grade g_st in {235, 275, 355, 420, 460} "
-            "(S235-S460) and product standard part p_std in {2, 3, 4} "
-            "(2 = EN 10025-2, 3 = EN 10025-3, 4 = EN 10025-4). Gross properties, "
-            "element yield strengths, classification, effective area A_eff, and "
-            "effective centroid shift e_N,z are evaluated once (qualifier eff). "
-            "Non-dimensional slendernesses use gross-section critical loads and "
-            "single-reduction A_eff, sqrt(A_eff * f_y,section / N_cr), per "
-            "BS EN 1993-1-1 Cl. 6.3.1.3(1), eq. (6.50)-(6.51) and "
-            "Cl. 6.3.1.4(2), eq. (6.52)-(6.53). Perry-Robertson buckling "
-            "reduction factors chi are evaluated for flexural buckling about y-y "
-            "(suffix by), flexural buckling about z-z (suffix bz), pure "
-            "torsional buckling T (suffix tb, reference), and coupled "
-            "torsional-flexural buckling TF (suffix tf), setting chi = 1.0 for "
-            "slenderness <= 0.2 per Cl. 6.3.1.2(4). Per BS EN 1993-1-1 "
-            "Table 6.2, rolled T-sections use buckling curve c (alpha = 0.49 "
-            "from Table 6.1) for all steel grades about both principal axes, and "
-            "for torsional and torsional-flexural buckling per Cl. 6.3.1.4(3). "
-            "A tee is monosymmetric about z-z (y_0 = 0, z_0 != 0, where "
-            "z_0 = C_y - t_f / 2 is the distance from the gross centroid to the "
-            "shear centre on the flange mid-plane). Flexural buckling about y-y "
-            "(deflection in the symmetry plane z-z) is uncoupled from torsion, "
-            "whereas flexural buckling about z-z (lateral deflection along y, "
-            "N_cr,z) couples with torsion (N_cr,T) through i_0^2 = "
-            "K_yy^2 + K_zz^2 + z_0^2 and beta = 1 - z_0^2 / i_0^2, yielding "
-            "the lower quadratic root N_cr,TF <= min(N_cr,z, N_cr,T) per NCCI "
-            "SN001a / Timoshenko (using gross-section stiffnesses and assuming "
-            "matching pinned, fork-supported warping boundary conditions with "
-            "L_cr,z = L_cr,t). Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
-            "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
-            "IMPORTANT CLASS 4 CAVEAT: For Class 4 tees (C_sec = 4), asymmetric "
-            "stem reduction shifts the effective centroid toward the outer "
-            "flange face by e_N,z = C_y - C_y,eff. Under an applied axial load "
-            "N_Ed, this shift induces an additional bending moment "
-            "Delta M_Ed,y = N_Ed * e_N,z about y-y that requires combined axial "
-            "compression and bending verification per BS EN 1993-1-1 "
-            "Cl. 6.2.4(4) / 6.2.9.3 and Cl. 6.3.1.1(4) / 6.3.3. The values "
-            "N_c,Rd and N_b,Rd reported here are concentric effective-area "
-            "resistances only and exclude the Delta M_Ed,y interaction. "
-            "Note: the reported section buckling parameter U_t uses "
-            "max(0, 1 - I_zz / I_yy)^0.25 (returning 0 for shallow wide tees "
-            "with I_zz >= I_yy, where lateral-torsional buckling about y-y is "
-            "inapplicable) and is not used in these compression checks. "
-            "Concentric effective-area compression resistance only; does not "
-            "cover combined axial-bending interaction for N_Ed * e_N,z, shear, "
-            "connections, or independent engineering approval."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic tee split from an I-section showing b_t, h_t, t_f, t_w, "
-            "root fillets r_t, centroid C at distance C_y from the outer flange "
-            "face, and EN 1993-1-1 axes y-y and z-z."
+            "Tee split from an I-section with b_t, h_t, t_f, t_w, r_t, "
+            "and centroid C at C_y from the outer flange face. "
+            "Shear centre S sits on the flange mid-plane, with EN 1993-1-1 axis y-y "
+            "parallel to the flange and symmetry axis z-z."
         ),
         alt=(
             "Schematic T-section cross-section with horizontal flange of breadth "
@@ -212,6 +152,17 @@ def calculate(
             "h_t, two concave root fillets of radius r_t, centroid C at distance "
             "C_y below the top flange face, horizontal axis y-y, and vertical "
             "symmetry axis z-z."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of a rolled tee split from an I-section or H-section "
+            "to BS EN 1993-1-1 Cl. 6.2.4, 6.3.1.1 to 6.3.1.4, and SCI P363.\n\n"
+            "- Curve c (α = 0.49) applies to all grades, both axes, and torsional modes.\n"
+            "- Symmetry axis z-z couples with torsion (NCCI SN001a), while y-y stays uncoupled.\n"
+            "- N_cr,TF assumes pinned, fork-supported ends with L_cr,z = L_cr,t. N_b,T,Rd is a reference outside N_b,Rd.\n"
+            "- Excludes Class 4 e_N,z moment ΔM_Ed,y (Cl. 6.2.9.3 and 6.3.3), shear, and connections."
         ),
     )
 

@@ -1,6 +1,6 @@
 import { AsciiMathView } from '../ascii-math/AsciiMathView.tsx';
 import type { MathMathMLAttributes } from './attributes.ts';
-import { defaultMathBlockProps } from './props.ts';
+import { mergeMathBlockProps } from './props.ts';
 import type { ReactElement } from 'react';
 
 interface IProps {
@@ -13,12 +13,18 @@ export const UnitMathBlock = ({
   unit,
   mathProps,
   optional,
-}: IProps): ReactElement => (
-  <math {...defaultMathBlockProps} {...mathProps}>
-    <AsciiMathView
-      expression={unit}
-      identifierMathVariant="normal"
-      optional={optional}
-    />
-  </math>
-);
+}: IProps): ReactElement | null => {
+  if (optional && unit.length === 0) {
+    return null;
+  }
+  return (
+    <math {...mergeMathBlockProps(mathProps, 'cso-math--unit')}>
+      <AsciiMathView
+        expression={unit}
+        identifierMathVariant="normal"
+        optional={optional}
+        fractionStyle="inline"
+      />
+    </math>
+  );
+};

@@ -84,47 +84,14 @@ def calculate(
         "Section depth must exceed flange thickness plus the root radius."
     )
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a parallel-flange structural tee split "
-            "longitudinally from a rolled I- or H-section, following SCI P363 "
-            "(Blue Book) and BS EN 1993-1-1. Default parameters represent "
-            "T 254 × 343 × 63 (split from UKB 686 × 254 × 125). Uses EN 1993-1-1 "
-            "axes: y-y parallel to the flange and z-z along the web axis of "
-            "symmetry. Symbol convention relative to EN 1993-1-1 / SCI P363: "
-            "C_y denotes centroid distance from the outer flange face along z-z; "
-            "K denotes radius of gyration (i); S denotes elastic section modulus "
-            "(W_el); and Z denotes plastic section modulus (W_pl) — note that "
-            "S (elastic) and Z (plastic) are inverted relative to BS 5950, where "
-            "S is plastic and Z is elastic. Root fillets use the exact concave "
-            "circular-spandrel centroidal second moment of area I_r,0 in both "
-            "I_yy and I_zz. The two-regime plastic modulus Z_yy assumes both root "
-            "fillets lie on one side of the plastic neutral axis (using the "
-            "standard 0.2234 r_t fillet-centroid factor); when the true plastic "
-            "neutral axis lies inside the root-fillet zone (t_f, t_f + r_t), the "
-            "unfilleted web trial branch Z_yy,web is slightly conservative. "
-            "The T-junction torsion coefficient α_1 uses the El Darwish–Johnston / "
-            "SCI P363 regression for rolled sections with t_w ≤ t_f. For z_0, x, "
-            "and ψ_a, the sign convention takes +z from the centroid toward the "
-            "flange (positive ψ_a = flange in compression; negative = stem toe in "
-            "compression). When I_zz ≥ I_yy (for example, shallow tees split from "
-            "UKCs/H-sections), U_t clamps to 0 (indicating LTB about y-y is "
-            "inapplicable) and X_t is not used for LTB. Material properties E_t, "
-            "ν_t, and G_t are included for reference only (X_t uses the fixed "
-            "0.566 factor). Geometric properties only; does not establish "
-            "structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic tee split from an I- or H-section showing b_t, h_t, t_f, "
-            "t_w, root fillets r_t, centroid C at distance C_y from the outer "
-            "flange face, shear centre S at the flange mid-plane, and EN 1993-1-1 "
-            "axes y-y and z-z."
+            "Structural tee split from an I- or H-section with EN 1993-1-1 axes "
+            "y-y (flange) and z-z (symmetry). Point C marks the centroid (C_y "
+            "from outer flange face) and S marks the shear centre."
         ),
         alt=(
             "Schematic T-section cross-section with horizontal flange of breadth "
@@ -133,6 +100,20 @@ def calculate(
             "C_y below the top flange face, shear centre S at the flange mid-plane "
             "and z-z intersection, horizontal axis y-y, and vertical symmetry "
             "axis z-z."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for a rolled tee split from an I- or "
+            "H-section per SCI P363 and BS EN 1993-1-1.\n\n"
+            "- Maps K to i, S to W_el, and Z to W_pl (opposite BS 5950).\n"
+            "- Takes +z toward the flange for z_0, x, and ψ_a (positive compresses flange).\n"
+            "- Uses exact I_r,0 and limits α_1 to t_w ≤ t_f. Z_yy keeps fillets "
+            "on one side of the PNA.\n"
+            "- Clamps U_t to 0 when I_zz ≥ I_yy (X_t invalid for LTB).\n"
+            "- Excludes welded tees, classification, and buckling."
         ),
     )
 

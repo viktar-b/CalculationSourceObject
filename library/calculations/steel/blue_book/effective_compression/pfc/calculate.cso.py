@@ -98,67 +98,35 @@ def calculate(
         "S235 is only covered under EN 10025-2"
     )
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification, effective area, and centroid shift for "
-            "a hot-rolled parallel flange channel (PFC) in uniform pure axial "
-            "compression (ψ = 1.0) per BS EN 1993-1-1 Cl. 5.5.2 (Table 5.2, "
-            "sheets 1 and 2 of 3) and Cl. 6.2.2.5, BS EN 1993-1-5 Cl. 4.4(2) "
-            "(Tables 4.1 and 4.2), and SCI P363 (Blue Book). Default inputs "
-            "represent a 430x100x64 PFC in S275 (EN 10025-2), using EN 1993-1-1 "
-            "axes (y-y major axis of symmetry, z-z minor axis). Allowed discrete "
-            "inputs: g_st in 235/275/355/420/460 and p_std in 2/3/4 "
-            "(EN 10025-2/-3/-4). Qualifiers wm and fm denote web and flange "
-            "thickness-stepped nominal yield strength (supporting UK NA.2.4 to "
-            "BS EN 1993-1-1); qualifiers wp and fp denote internal web plate "
-            "(ψ = 1.0, k_σ = 4.0) and outstand flange plate (ψ = 1.0, "
-            "tip-compressed m_σ = 1, k_σ = 0.43) reductions. Each element uses "
-            "its own nominal yield strength for ε = sqrt(235 / f_y) in "
-            "classification and plate slenderness, while f_y,sec = min(f_y,wm, "
-            "f_y,fm) is reported as the governing section yield strength for "
-            "downstream resistance checks; using element-thickness f_y,wm for "
-            "ε_wp rather than flange-thickness f_y,fm is conservative and can be "
-            "slightly stricter than SCI P363's flange-thickness f_y convention "
-            "on borderline webs. A channel has 1 internal web of flat depth "
-            "c_w = d_t = h_t - 2 t_f - 2 r_t and 2 outstand flanges of flat "
-            "width c_f = b_t - t_w - r_t. Class 1 to 3 sections retain the full "
-            "gross area A_t even when a plate sits between the Winter slenderness "
-            "limit (λ_p = 0.6732 for the web, 0.748 for the flange) and the "
-            "Table 5.2 Class 4 threshold. When the section is Class 4 (c_w/t_w > "
-            "42 ε_wp or c_f/t_f > 14 ε_fp), both ρ_wp and ρ_fp are applied per "
-            "BS EN 1993-1-5 Cl. 4.4(2), leaving root fillets and the two corner "
-            "zones (t_w + r_t) by t_f fully effective; if a Class 4 flange "
-            "governs while 38.24 ε_wp < c_w/t_w <= 42 ε_wp the web is also "
-            "reduced, and symmetrically if a Class 4 web governs while "
-            "13.93 ε_fp < c_f/t_f <= 14 ε_fp the flanges are also reduced. "
-            "Because a PFC is monosymmetric about y-y, Class 4 loss of web area "
-            "(centred at t_w / 2 from the back of the web) and/or flange-tip "
-            "area (centred at b_t - b_loss,f / 2 from the back of the web) "
-            "shifts the z-z centroidal axis along the y-axis by e_N,z = "
-            "C_y,eff - C_y (positive toward the flange tips; zero shift along z "
-            "by symmetry). Per BS EN 1993-1-1 Cl. 6.2.2.5(4) and Cl. 6.2.9.3(2) "
-            "Eq. (6.44), this induces an additional minor-axis moment "
-            "ΔM_Ed,z = N_Ed · e_N,z about z-z that downstream Class 4 checks "
-            "must include. Effective section properties only; does not establish "
-            "compression resistance, buckling capacity, combined axial-and-moment "
-            "interaction from e_N,z, or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic parallel flange channel (PFC) showing h_t, b_t, d_t, t_f, "
-            "t_w, r_t, centroid C at distance C_y from the back of the web, shear "
-            "centre S, and EN 1993-1-1 axes y-y (major) and z-z (minor)."
+            "Parallel flange channel (PFC) with EN 1993-1-1 axes y-y (major) "
+            "and z-z (minor). Point C marks the centroid and S marks the shear centre."
         ),
         alt=(
             "Schematic parallel flange channel cross-section with depth h_t, width "
             "b_t, web thickness t_w, flange thickness t_f, root radius r_t, depth "
             "between fillets d_t, centroid C at C_y from the outer web face, shear "
             "centre S outside the web on axis y-y, and principal axes y and z."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Classifies a hot-rolled PFC and computes A_eff and e_N,z in "
+            "uniform compression per BS EN 1993-1-1, BS EN 1993-1-5, and SCI P363.\n\n"
+            "- Uses each element's f_y for ε (stricter on borderline webs than "
+            "flange f_y) and exports minimum f_y,sec.\n"
+            "- Reduces web and flanges above their Winter limits when Class 4 "
+            "(Table 5.2, Cl. 4.4(2)).\n"
+            "- Keeps root fillets and corner zones effective.\n"
+            "- Takes e_N,z positive toward flange tips along y for "
+            "N_Ed · e_N,z about z-z (Cl. 6.2.2.5(4)).\n"
+            "- Excludes resistance, axial-bending interaction, and buckling."
         ),
     )
 
@@ -261,7 +229,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator in pure compression (1 if both web and flange are Class 1, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2",
@@ -272,7 +240,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator in pure compression (1 if governing class is 2, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2",
@@ -283,7 +251,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator in pure compression (1 if governing class is 3, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2",
@@ -294,7 +262,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator in pure compression (1 if web or flange exceeds Class 3 limit, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2",

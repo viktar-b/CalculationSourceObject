@@ -126,7 +126,7 @@ export {
   sheetLiteralToDisplayString,
 } from './sheet-model/literals.ts';
 export { assertNever } from './shared/assertNever.ts';
-export { formatNumerical } from './shared/formatNumerical.ts';
+export { formatNumerical, groupThousands } from './shared/formatNumerical.ts';
 export type { NumericKind } from './contracts/numbers.ts';
 export {
   InputBoundsSchema,
@@ -289,6 +289,16 @@ export {
   type ResolvedAsset,
 } from './contracts/document.ts';
 export { verifyExecution } from './verification/verify.ts';
+export {
+  collectSheetSymbolDependencies,
+  referencedSymbolIds,
+  reproduceBranches,
+  reproduceSheetBranches,
+  usedSymbolIds,
+  type FormulaNode,
+  type ReproducedBranch,
+  type SheetSymbolDependencies,
+} from './verification/branches.ts';
 export {
   deriveApplicability,
   type ApplicabilityReason,

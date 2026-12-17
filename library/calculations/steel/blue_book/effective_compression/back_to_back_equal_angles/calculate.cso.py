@@ -65,64 +65,15 @@ def calculate(
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification, effective cross-sectional area, and "
-            "Class 4 centroid shift e_N,x in uniform pure compression (ψ = 1.0) "
-            "for two hot-rolled equal leg angles (BS EN 10056-1) arranged "
-            "back-to-back (T-configuration, horizontal legs at top, vertical "
-            "legs separated by gusset gap s_t >= 0) per BS EN 1993-1-1 "
-            "Table 5.2 (sheet 3 of 3), BS EN 1993-1-5:2006 Cl. 4.4(2) and "
-            "Table 4.2, and SCI P363 (Blue Book). Default inputs represent "
-            "2 x 65 x 65 x 7 (r_root = 9 mm, r_toe = 4.5 mm, s_t = 0 mm) in "
-            "S355 (EN 10025-2). Allowed discrete inputs: g_st in "
-            "235/275/355/420/460 and p_std in 2/3/4 (EN 10025-2/-3/-4, "
-            "supporting UK NA.2.4). Axis labels: x-x is the horizontal "
-            "centroidal axis (EN 1993-1-1 y-y) and y-y is the vertical axis of "
-            "symmetry through the gap (EN 1993-1-1 z-z). Assumes the two angles "
-            "are in intermittent contact (or separated by gusset packs/gap "
-            "s_t); angles in continuous contact with other components are "
-            "excluded from BS EN 1993-1-1 Table 5.2 (sheet 3 of 3). Table 5.2 "
-            "(sheet 3 of 3) defines only Class 3 limits for angles in uniform "
-            "compression (h/t <= 15 ε and (b + h)/(2 t) <= 11.5 ε), with no "
-            "Class 1 or Class 2 categories (isClassOne = isClassTwo = 0; C_sec "
-            "is 3 or 4). For equal-leg angles (b = h = h_t), h_t/t_t <= 11.5 ε "
-            "strictly governs over 15 ε. Per BS EN 1993-1-5:2006 Cl. 4.4(2), "
-            "the appropriate width b_bar for equal-leg angles is the overall "
-            "leg length h_t (not the clear flat width c = h_t - t_t - r_root "
-            "used for I/H/T flange outstands). Outstand plate buckling is "
-            "evaluated at ψ = 1.0, tip-compressed mode m_σ = 1 (k_σ = 0.43). "
-            "When Class 4, each of the four legs loses an ineffective tip strip "
-            "b_loss = h_t (1 - ρ) (area A_loss = b_loss · t_t), giving "
-            "A_eff = A_t - 4 A_loss, valid while the removed strip remains "
-            "clear of the root fillet and heel (h_t · ρ >= t_t + r_root). For "
-            "11.5 ε < h_t/t_t <= 0.748 × 28.4 sqrt(0.43) ε (~13.93 ε), the "
-            "section is formally Class 4 while λ_p <= 0.748 gives ρ = 1.0 and "
-            "A_eff = A_t. Class 3 sections retain A_eff = A_t and e_N,x = 0. "
-            "Because the gross centroid lies at c_b = h_t - C_y below the outer "
-            "top face of the horizontal legs, Class 4 tip loss from the two "
-            "horizontal legs (at t_t / 2) and two vertical legs (at "
-            "y_v,loss = h_t - b_loss / 2) shifts the centroid to c_b,eff, "
-            "giving e_N,x = c_b - c_b,eff (positive upward toward the outer "
-            "face of the horizontal legs) and inducing an additional bending "
-            "moment ΔM_Ed,x = N_Ed · e_N,x about x-x (EN 1993-1-1 y-y) per "
-            "BS EN 1993-1-1 Cl. 6.2.2.5(4) and Cl. 6.2.9.3(2). Effective "
-            "section properties and centroid shift only; compression "
-            "resistance, combined axial-and-moment interaction from ΔM_Ed,x, "
-            "buckling capacity, fastener spacing, and code compliance are out "
-            "of scope."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic back-to-back equal leg angles showing overall breadth "
-            "b_total, leg length h_t, thickness t_t, root radius r_root (r_1), "
-            "toe radius r_toe (r_2), gap s_t, single-angle centroid coordinates "
-            "C_x and C_y, centroid offset d_x, and compound axes x-x and y-y."
+            "Back-to-back equal leg angles with horizontal x-x and vertical "
+            "symmetry y-y axes (EN 1993-1-1 y-y and z-z), r_root = r_1, and "
+            "r_toe = r_2. Filled dot C is the compound centroid, open circles "
+            "are single-angle centroids, and gap s_t appears for s_t > 0."
         ),
         alt=(
             "Schematic pair of equal leg angles arranged back-to-back in a T "
@@ -132,6 +83,23 @@ def calculate(
             "single-angle centroid distances C_x and C_y from the outer toes, "
             "horizontal offset d_x from the symmetry axis, horizontal centroidal "
             "axis x-x, and vertical symmetry axis y-y."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Classifies back-to-back equal leg angles and computes A_eff and "
+            "e_N,x in uniform compression per BS EN 1993-1-1, "
+            "BS EN 1993-1-5:2006, and SCI P363.\n\n"
+            "- Applies Table 5.2 sheet 3 (Class 3 or 4 only, "
+            "δ_c,1 = δ_c,2 = 0) and keeps A_eff = A_t while λ_p ≤ 0.748.\n"
+            "- Uses full leg h_t as outstand width (Cl. 4.4(2)), valid while "
+            "h_t · ρ ≥ t_t + r_root.\n"
+            "- Takes e_N,x positive toward the outer top face for "
+            "N_Ed · e_N,x about x-x (Cl. 6.2.2.5(4)).\n"
+            "- Excludes continuous contact, fastener spacing, axial-bending "
+            "interaction, and buckling."
         ),
     )
 
@@ -197,7 +165,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator (always 0; Table 5.2 sheet 3 defines only Class 3/4 for angles)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -208,7 +176,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator (always 0; Table 5.2 sheet 3 defines only Class 3/4 for angles)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -219,7 +187,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator (1 if h_t/t_t <= 11.5 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -230,7 +198,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator (1 if h_t/t_t > 11.5 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",

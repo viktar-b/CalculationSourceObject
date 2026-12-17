@@ -41,7 +41,7 @@
     <path d="M72.8 155L76 148l3.2 7M72.8 196L76 203l3.2-7"/>
   </g>
   <!-- Labels -->
-  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="16" font-style="italic">
+  <g fill="#101828" font-family="Plus Jakarta Sans, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="16" font-style="italic">
     <text x="232" y="264" text-anchor="middle">a<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
     <text x="426" y="153" text-anchor="start">b<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
     <text x="177" y="52" text-anchor="middle">C<tspan baseline-shift="sub" font-size="11" font-style="normal">x</tspan></text>

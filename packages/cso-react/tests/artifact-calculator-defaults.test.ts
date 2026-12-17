@@ -304,9 +304,11 @@ test('preserves evaluated numericKind in rendered artifact report values and sub
 
   expect(rowText('width')).toContain('4m');
   expect(rowText('width')).not.toContain('4.00');
-  expect(rowText('height')).toContain('3.00m');
+  expect(rowText('height')).toContain('3m');
+  expect(rowText('height')).not.toContain('3.00');
   expect(rowText('panels')).not.toContain('2.00');
-  expect(rowText('area')).toContain('4⋅3.00');
-  expect(rowText('area')).toContain('12.00m2');
+  expect(rowText('area')).toContain('4⋅3');
+  expect(rowText('area')).not.toContain('3.00');
+  expect(rowText('area')).toContain('12m2');
   expect(rowText('total_panels')).not.toContain('3.00');
 });

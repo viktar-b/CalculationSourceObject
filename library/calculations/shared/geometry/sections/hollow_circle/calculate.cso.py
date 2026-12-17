@@ -37,25 +37,24 @@ def calculate(
     ] = 5.0,
 ) -> CalculationResults:
     assert outer_radius > inner_radius, "Outer radius must be greater than inner radius"
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a concentric hollow circular (annular) "
-            "cross-section with outer radius R_out and inner radius r_in. Axes x and "
-            "y pass through the centroid C; reference axes x_1 and y_1 are tangent to "
-            "the bottom and left outer edges, meeting at the bottom-left bounding-box "
-            "vertex (tangent intersection) for z_1. Out-of-plane axis z passes through "
-            "C. J_z equals the Saint-Venant torsion constant about C, whereas J_z1 is "
-            "a purely geometric polar moment of inertia. Geometric properties only; "
-            "does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Hollow circular cross-section showing outer radius R_out, inner radius r_in, and centroidal/tangent reference axes (schematic, not to scale).",
+        caption=(
+            "Hollow circular cross-section with centroid C and axes x, y, x_1, y_1, z, "
+            "and z_1 (not to scale)."
+        ),
         alt="Hollow circular cross-section of outer radius R_out and inner radius r_in with centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and out-of-plane axes z and z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Concentric hollow circular section.\n\n"
+            "- Out-of-plane z is at C, and z_1 is at the tangent corner.\n"
+            "- J_z equals the Saint-Venant torsion constant. J_z1 is polar inertia "
+            "only."
+        ),
     )
 
     area: Annotated[

@@ -59,33 +59,28 @@ def calculate(
         major_web_thickness >= minor_web_thickness
     ), "Major web thickness must be at least minor web thickness"
 
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a symmetric tapered tee-beam cross-section "
-            "consisting of a rectangular top flange (breadth b_t, thickness s_t) "
-            "and a trapezoidal web tapering symmetrically from major thickness T_t "
-            "at the flange junction to minor thickness t_t at the bottom tip over "
-            "clear web depth a_t = d_t - s_t (no root fillets). Axes x and y are "
-            "principal centroidal axes passing through C (I_xy = 0, singly symmetric "
-            "about y); reference axis x_1 lies along the bottom tip of the web and "
-            "y_1 aligns with the left edge of the flange. Vertical coordinates y_f, "
-            "y_w and C_y are measured upward from x_1, whereas y_PNA is measured "
-            "downward from the top fibre of the flange. Because b_t ≥ T_t ≥ t_t, "
-            "C_y ≥ d_t/2 and S_x = I_x / C_y is the minimum elastic modulus at the "
-            "bottom web tip. Weak-axis elastic properties (I_y, I_y1, K_y, S_y) and "
-            "torsional/warping properties (including Saint-Venant I_T) are excluded. "
-            "Here S, Z and K denote elastic section modulus, plastic section modulus "
-            "and radius of gyration (EC3 equivalents: W_el, W_pl and i). Geometric "
-            "properties only; does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic tapered tee-beam cross-section showing d_t, b_t, s_t, a_t, T_t, t_t, centroid C, and centroidal/edge reference axes.",
+        caption=(
+            "Tapered tee-beam cross-section with centroid C and axes x, y, x_1, and "
+            "y_1."
+        ),
         alt="Tapered tee-beam cross-section with top flange of breadth b_t and thickness s_t, trapezoidal web of depth a_t tapering from T_t at the flange junction to t_t at the bottom tip, total depth d_t, centroid C located by C_x and C_y, centroidal axes x and y, and edge axes x_1 and y_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Sharp-cornered, symmetric tapered tee-beam.\n\n"
+            "- Principal axes x and y meet at C. Axis x_1 sits at the web tip, and y_1 "
+            "sits on the left flange edge.\n"
+            "- Measure y_f, y_w, and C_y upward from x_1, and y_PNA downward from the "
+            "top fibre.\n"
+            "- Web tip governs S_x. S, Z, and K match W_el, W_pl, and i.\n"
+            "- Excludes fillets, weak-axis terms (I_y, I_y1, K_y, S_y), warping, and "
+            "I_T."
+        ),
     )
 
     web_depth: Annotated[
@@ -277,9 +272,8 @@ def calculate(
         text(
             id="pna-web-note",
             content=(
-                "The web-segment parameters z_PNA through Z_w,b below apply only "
-                "when the plastic neutral axis lies in the web (y_PNA > s_t); "
-                "otherwise they are inactive."
+                "Parameters z_PNA to Z_w,b are active only when the PNA lies in the "
+                "web (y_PNA > s_t)."
             ),
         )
         pna_depth_in_web: Annotated[

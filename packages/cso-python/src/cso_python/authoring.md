@@ -53,7 +53,7 @@ remains `method(...)`. Keep meaningful engineering names and qualified notation.
 Each reusable calculation definition, including a nested calculation, has its
 own left rule. External-function tables use their grid without a separate rule,
 both within reusable definitions and for evaluated calls.
-Definition quantity rows retain the value column and display × where no case
+Definition quantity rows retain the value column and display — where no case
 value is defined. Each function explains
 this briefly: "Reusable function for downstream use. Values are not defined yet."
 The explanation also applies when no downstream cases have run. Zero is a value,
@@ -178,7 +178,7 @@ comparisons remain supported. This prevents silently discarding report facts.
 | Table cell | Meaning and display |
 | --- | --- |
 | Number | Recorded number with its declared unit; retain it beside any qualification |
-| Undefined reusable value | × with the brief reason in that function's scope |
+| Undefined reusable value | — with the brief reason in that function's scope |
 | Boolean | True or False, without implying acceptance |
 | Engineering check | Pass or Fail against the authored criterion; Not applicable when qualified |
 | Applicability | Applicable or Not applicable, with its condition and originating reason |

@@ -340,7 +340,7 @@ describe('execution preparation and footer formatting', () => {
   const sha256 = (content: string) =>
     createHash('sha256').update(content).digest('hex');
 
-  test('disambiguates repeated child headings, deduplicates child figures/preconditions, and formats footer codes', () => {
+  test('disambiguates repeated child headings, deduplicates child figures/text blocks, and formats footer codes', () => {
     const moduleId = 'synthetic.cso.py';
     const moduleHash = sha256('synthetic-module');
     const sourceManifest = [{ moduleId, sha256: moduleHash }];
@@ -784,22 +784,34 @@ describe('execution preparation and footer formatting', () => {
     const flangeItems = byId.get(flangeSectionId)?.items ?? [];
     expect(flangeItems.map((item) => item.localId)).toEqual([
       'input-precondition-16',
-      'note-13',
       'fig-2',
     ]);
     expect(flangeItems.map((item) => item.sourcePlacementId)).toEqual([
       JSON.stringify([flangeSectionId, 2]),
-      JSON.stringify([flangeSectionId, 3]),
       JSON.stringify([flangeSectionId, 4]),
     ]);
     expect(document.assets).toHaveLength(3);
 
     const html = render(document);
-    expect(html).toContain('EN 10025 part = 2');
+    expect(html).toContain('Standard part = 2');
     expect(html).not.toContain('En10025');
     expect(html).toContain('Section depth = 300 mm');
-    expect(html.match(/Authored note/g)).toHaveLength(2);
-    expect(html.match(/Requires\s+t &gt; 0\./g)).toHaveLength(1);
+    expect(
+      html.match(
+        /<div class="cso-prose-body"[^>]*><p>Authored note<\/p><\/div>/g,
+      ),
+    ).toHaveLength(1);
+    expect(
+      html.match(/<span class="sr-only">Authored note<\/span>/g),
+    ).toHaveLength(1);
+    expect(
+      html.match(
+        /<div class="cso-prose-body"[^>]*><p>Requires\s+t &gt; 0\.<\/p><\/div>/g,
+      ),
+    ).toHaveLength(1);
+    expect(
+      html.match(/<span class="sr-only">Requires\s+t &gt; 0\.<\/span>/g),
+    ).toHaveLength(1);
     expect(html).toContain('Requires grade valid.');
   });
 });

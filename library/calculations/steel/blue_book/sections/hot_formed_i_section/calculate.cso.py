@@ -74,42 +74,31 @@ def calculate(
         "Section width must exceed web thickness plus twice the root radius."
     )
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a doubly symmetric hot-rolled "
-            "parallel-flange I- or H-section to BS EN 10365 / BS 4-1, SCI P363 "
-            "(Blue Book), and BS EN 1993-1-1. Default parameters represent a "
-            "UKB 1016 × 305 × 584 when run standalone. Uses EN 1993-1-1 principal "
-            "centroidal axes: y-y (major, parallel to flanges) and z-z (minor, "
-            "along the web). Symbol convention relative to EN 1993-1-1 / SCI P363: "
-            "K_yy and K_zz denote radii of gyration (i_y, i_z); S_yy and S_zz "
-            "denote elastic section moduli (W_el,y, W_el,z); and Z_Pyy and Z_Pzz "
-            "denote plastic section moduli (W_pl,y, W_pl,z) — note that S (elastic) "
-            "and Z (plastic) are inverted relative to BS 5950, where S is plastic "
-            "and Z is elastic. Root fillets use the SCI P363 centroid offsets "
-            "0.7766 r_t and 0.2234 r_t with negligible fillet self-inertia omitted; "
-            "I_w = I_zz (h_t − t_f)² / 4 includes web and fillet contributions to "
-            "I_zz (rather than the flange-only expression t_f b_t³ (h_t − t_f)² / 24); "
-            "and α_1 applies to rolled sections with t_w ≤ t_f. When I_zz ≥ I_yy, "
-            "g and U clamp to 0 (lateral-torsional buckling about y-y is inapplicable) "
-            "and X is not used for LTB about y-y. Intermediate values are carried at "
-            "full floating-point precision. Geometric properties only; does not "
-            "establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic hot-rolled I-section showing h_t, b_t, d_t, t_f, t_w, r_t "
-            "and EN 1993-1-1 axes y-y and z-z."
+            "Hot-rolled I- or H-section with EN 1993-1-1 axes y-y (major) "
+            "and z-z (minor)."
         ),
         alt=(
             "Schematic hot-rolled I-section with depth h_t, width b_t, web thickness "
             "t_w, flange thickness t_f, root radius r_t, depth between fillets d_t, "
             "and principal axes y and z."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for a hot-rolled parallel-flange I- or "
+            "H-section per BS EN 10365, BS 4-1, SCI P363, and BS EN 1993-1-1.\n\n"
+            "- Maps K to i, S to W_el, and Z_Pyy, Z_Pzz to W_pl (opposite BS 5950).\n"
+            "- Omits fillet self-inertia and computes I_w from full I_zz.\n"
+            "- Limits α_1 to t_w ≤ t_f, and clamps g and U to 0 when "
+            "I_zz ≥ I_yy (X invalid for LTB).\n"
+            "- Excludes welded or tapered sections, classification, and buckling."
         ),
     )
 

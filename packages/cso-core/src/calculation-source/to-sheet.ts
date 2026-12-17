@@ -96,6 +96,7 @@ const convertSourceSymbol = (symbol: CalculationSourceSymbol): SheetSymbol => ({
   description: symbol.description ?? '',
   unit: symbol.unit ?? '',
   comment: symbol.comment ?? '',
+  ...(symbol.choices !== undefined ? { choices: symbol.choices } : {}),
   ...(symbol.bounds !== undefined ? { bounds: symbol.bounds } : {}),
   valueTree: {
     rootKey: symbol.valueTree.rootKey,

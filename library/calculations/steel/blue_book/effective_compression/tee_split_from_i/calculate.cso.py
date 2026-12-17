@@ -65,63 +65,15 @@ def calculate(
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective section properties in "
-            "uniform pure compression (ψ = 1.0) for a parallel-flange hot-rolled "
-            "structural tee split from an I- or H-section, per BS EN 1993-1-1 "
-            "Table 5.2 (sheet 2 of 3), BS EN 1993-1-5 Cl. 4.4(2) and Table 4.2, "
-            "and SCI P363 (Blue Book). Default dimensions (b_t = 253 mm, "
-            "h_t = 338.9 mm, t_w = 11.7 mm, t_f = 16.2 mm, r_t = 15.2 mm) "
-            "represent a UKT 254 x 343 x 63 split from a UKB 686 x 254 x 125 "
-            "in S355 (EN 10025-2). Allowed discrete inputs: g_st in "
-            "235/275/355/420/460 and p_std in 2/3/4 (EN 10025-2/-3/-4, "
-            "supporting UK NA.2.4). Qualifiers wm and fm denote stem (web) and "
-            "flange thickness-stepped nominal yield strengths; wp and fp denote "
-            "stem (web) and flange outstand plate-buckling reductions. "
-            "Both the two flange outstands (c_f = (b_t - t_w) / 2 - r_t) and the "
-            "single stem (web) outstand (c_w = h_t, matching the rolled tee "
-            "diagram in BS EN 1993-1-1 Table 5.2 sheet 2) are classified and "
-            "reduced as unstiffened outstand compression elements (Class 1 <= "
-            "9 ε, Class 2 <= 10 ε, Class 3 <= 14 ε; tip-compressed mode "
-            "m_σ = 1, k_σ = 0.43 for ψ = 1.0; each using its own element yield "
-            "strength, with governing class C_sec = 1 to 4 and mutually "
-            "exclusive 0/1 flags isClassOne..isClassFour). When Class 4, A_eff "
-            "deducts ineffective strips from both free flange tips and the free "
-            "stem toe: A_eff = A_t - c_w t_w (1 - ρ_wp) - 2 c_f t_f (1 - ρ_fp). "
-            "Using the full depth c_w = h_t is conservative relative to the "
-            "clear flat stem width h_t - t_f - r_t under BS EN 1993-1-5 Cl. 4.4 "
-            "(for extreme stem slenderness where h_t · ρ_wp < t_f + r_t, the "
-            "removed strip boundary enters the fillet/flange-junction zone; the "
-            "t_f t_w overlap cancels algebraically in A_t, so A_eff > 0 for all "
-            "valid geometries). Class 1 to 3 sections retain A_eff = A_t even "
-            "in the narrow band 13.93 ε < c/t <= 14 ε (between λ_p = 0.748 and "
-            "the Class 3 limit). Note that f_y,section = min(f_y,wm, f_y,fm) is "
-            "exported for downstream N_c,Rd checks while plate reductions use "
-            "each element's own yield strength (slightly conservative relative "
-            "to using flange-thickness f_y for the stem). Distances C_y, "
-            "y_w,loss, and C_y,eff are measured downward from the outer flange "
-            "face; asymmetric Class 4 reduction shifts the y-y centroidal axis "
-            "along z-z by e_N,z = C_y - C_y,eff (positive upward toward the "
-            "outer flange face, matching z_0 > 0), inducing an additional "
-            "bending moment ΔM_Ed,y = N_Ed · e_N,z about y-y that increases "
-            "compression at the stem toe (BS EN 1993-1-1 Cl. 6.2.2.5(4), "
-            "Cl. 6.2.4(4), Cl. 6.2.9.3, and Cl. 6.3.3). Effective section "
-            "properties only; does not establish compression resistance, "
-            "combined axial-bending capacity for N_Ed · e_N,z, buckling "
-            "capacity, or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic tee split from an I-section showing b_t, h_t, t_f, t_w, "
-            "root fillets r_t, centroid C at distance C_y measured downward from "
-            "the outer flange face, and EN 1993-1-1 axes y-y and z-z (e_N,z is "
-            "taken positive upward toward the outer flange face)."
+            "Structural tee split from an I- or H-section with EN 1993-1-1 axes "
+            "y-y (flange) and z-z (symmetry). Point C marks the centroid, S "
+            "marks the shear centre, and e_N,z is positive upward toward the "
+            "outer flange face."
         ),
         alt=(
             "Schematic T-section cross-section with horizontal flange of breadth "
@@ -129,6 +81,22 @@ def calculate(
             "h_t, two concave root fillets of radius r_t, centroid C at distance "
             "C_y below the top flange face, horizontal axis y-y, and vertical "
             "symmetry axis z-z."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Classifies a rolled tee and computes A_eff and e_N,z in uniform "
+            "compression per BS EN 1993-1-1, BS EN 1993-1-5, and SCI P363.\n\n"
+            "- Takes full stem c_w = h_t (Table 5.2 sheet 2). The removed "
+            "strip clears fillets if h_t · ρ_wp ≥ t_f + r_t.\n"
+            "- Uses each element's f_y for ε and exports minimum f_y,section.\n"
+            "- Keeps A_eff = A_t for Class 1 to 3, even when 13.93 ε < c/t ≤ 14 ε.\n"
+            "- Sets e_N,z positive toward the outer flange for N_Ed · e_N,z "
+            "about y-y (Cl. 6.2.2.5(4)).\n"
+            "- Excludes welded tees, resistance, axial-bending interaction, "
+            "and buckling."
         ),
     )
 
@@ -214,7 +182,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator (1 if both stem and flange satisfy c/t <= 9 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 2 of 3)",
@@ -225,7 +193,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator (1 if governing element lies in 9 epsilon < c/t <= 10 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 2 of 3)",
@@ -236,7 +204,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator (1 if governing element lies in 10 epsilon < c/t <= 14 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 2 of 3)",
@@ -247,7 +215,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator (1 if stem or flange exceeds 14 epsilon, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 2 of 3)",

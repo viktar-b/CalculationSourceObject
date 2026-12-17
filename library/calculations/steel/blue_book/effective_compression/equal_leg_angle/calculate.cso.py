@@ -62,52 +62,14 @@ def calculate(
     steel_grade: SteelGrade = 275,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective cross-sectional area "
-            "in uniform pure compression (ψ = 1.0) for a hot-rolled equal "
-            "leg angle (BS EN 10056-1) per BS EN 1993-1-1 Cl. 5.5.2 and "
-            "Table 5.2 (sheet 3 of 3), BS EN 1993-1-5 Cl. 4.4(2) and "
-            "Table 4.2, and SCI P363 (Blue Book). Default inputs represent an "
-            "L 150 x 150 x 10 in S275 (EN 10025-2, r_root = r_1 = 16 mm, "
-            "r_toe = r_2 = 8 mm). Orthogonal centroidal axes y-y and z-z run "
-            "parallel to the legs; principal axes are u-u (major, along the "
-            "45-degree heel symmetry axis) and v-v (minor). Allowed discrete "
-            "inputs: g_st in 235/275/355/420/460 and p_std in 2/3/4 "
-            "(EN 10025-2/-3/-4, supporting UK NA.2.4); outstand plate-buckling "
-            "uses ψ = 1.0, tip-compressed mode m_σ = 1, k_σ = 0.43. Under "
-            "BS EN 1993-1-1 Table 5.2 (sheet 3 of 3), angles in uniform "
-            "compression not in continuous contact with other components are "
-            "Class 3 when h/t <= 15 ε and (b + h)/(2 t) <= 11.5 ε, and Class 4 "
-            "otherwise; no Class 1 or Class 2 applies (isClassOne = isClassTwo "
-            "= 0; C_sec is 3 or 4). For an equal leg angle (b = h = h_t), "
-            "h_t/t_t <= 11.5 ε strictly governs and also satisfies the "
-            "Table 5.2 sheet 2 outstand flange check (h_t - t_t - r_root)/t_t "
-            "<= 14 ε. Per BS EN 1993-1-5 Cl. 4.4(2), the relevant plate width "
-            "for equal-leg angles is the full leg length b_bar = h_t (not the "
-            "clear flat outstand h_t - t_t - r_root); for Class 4 sections an "
-            "ineffective strip of width (1 - ρ) h_t is deducted from each leg: "
-            "A_eff = A_t - 2 h_t t_t (1 - ρ). Class 3 sections retain A_eff = "
-            "A_t. Between 11.5 ε and the Winter outstand threshold "
-            "0.748 × 28.4 sqrt(0.43) ε (~13.93 ε), the angle is Class 4 while "
-            "ρ = 1.0 gives A_eff = A_t. Effective section area only; does not "
-            "evaluate the Class 4 centroid shift e_N along u-u (BS EN 1993-1-1 "
-            "Cl. 6.2.2.5(4)), which induces an additional minor-axis moment "
-            "ΔM_Ed,v = N_Ed · e_N about v-v when using A_eff (check separately "
-            "per Cl. 6.2.4(4) / Cl. 6.2.9.3 and Cl. 6.3.3), nor compression "
-            "resistance, buckling capacity, or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic equal leg angle showing leg length h_t, thickness t_t, "
-            "root radius r_root (r_1), toe radius r_toe (r_2), centroid "
-            "distance c_t, orthogonal axes y-y and z-z, and principal axes "
-            "u-u and v-v."
+            "Equal leg angle with axes y-y and z-z parallel to the legs, major "
+            "axis u-u (45° through heel), and minor axis v-v. Point C marks "
+            "the centroid, with r_root = r_1 and r_toe = r_2."
         ),
         alt=(
             "Schematic equal leg angle cross-section with sharp outer heel at "
@@ -116,6 +78,22 @@ def calculate(
             "c_t from both outer faces, horizontal axis y, vertical axis z, "
             "major principal axis u along the 45-degree symmetry line, and "
             "minor principal axis v perpendicular to u."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Classifies a hot-rolled equal leg angle and computes A_eff in "
+            "uniform compression per BS EN 1993-1-1, BS EN 1993-1-5, and SCI P363.\n\n"
+            "- Applies Table 5.2 sheet 3 (Class 3 or 4 only, "
+            "δ_c,1 = δ_c,2 = 0), where h_t/t_t ≤ 11.5 ε governs.\n"
+            "- Uses full leg h_t as outstand width (Cl. 4.4(2)), not the clear "
+            "flat outstand.\n"
+            "- Keeps A_eff = A_t for Class 3, and for Class 4 while "
+            "λ_p ≤ 0.748 (about 13.93 ε).\n"
+            "- Excludes continuous contact, Class 4 shift e_N along u-u "
+            "(moment about v-v), and buckling."
         ),
     )
 
@@ -198,7 +176,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator (always 0 for angles in uniform compression)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -209,7 +187,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator (always 0 for angles in uniform compression)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -220,7 +198,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator (1 if h_t/t_t <= 15 ε and (b + h)/(2 t) <= 11.5 ε, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
@@ -231,7 +209,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator (1 if Class 3 angle slenderness limit is exceeded, else 0)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",

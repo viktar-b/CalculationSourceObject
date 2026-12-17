@@ -187,15 +187,15 @@ export const sheetFunctionSpecs = [
   { id: 'fg.stub', glyph: '' },
   {
     id: 'fg.subtract',
-    glyph: '-',
+    glyph: '\u2212',
     operator: binaryOperator(
       'fg.subtract',
-      '-',
+      '\u2212',
       '-',
       SheetOperatorPriority.AddSubtract,
     ),
   },
-  { id: 'fg.uminus', glyph: '-' },
+  { id: 'fg.uminus', glyph: '\u2212' },
   { id: 'fg.tan', glyph: 'tan' },
   { id: 'fg.tanh', glyph: 'tanh' },
 ] as const satisfies readonly SheetFunctionSpec[];

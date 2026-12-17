@@ -7,8 +7,13 @@ import {
 } from '@cs-object/core';
 import type { ReactElement } from 'react';
 import { AsciiMathView } from '../ascii-math/AsciiMathView.tsx';
+import { defaultMathBlockProps } from '../mathml/props.ts';
 import { SymbolValueMathBlock } from '../mathml/SymbolValueMathBlock.tsx';
 import { SymbolValueMathmlView } from '../mathml/symbol-value/SymbolValueMathmlView.tsx';
+import {
+  resolveEffectiveValueNode,
+  resolveSheetBranchMap,
+} from '../mathml/symbol-value/ValueTreeMathmlRenderer.tsx';
 import { requiresExplicitOperandGroup } from '../mathml/symbol-value/operand-grouping.ts';
 
 interface FormulaSheetValueTreeProps {
@@ -65,10 +70,25 @@ export const FormulaSheetValueTree = ({
   const showSymbolic = hasActiveSymbol(symbol.valueTree);
   const terms = additionTerms(symbol.valueTree, symbol.valueTree.rootKey);
   if (terms.length > 4) {
+    const branchMap = symbolicOnly
+      ? undefined
+      : resolveSheetBranchMap(sheet, symbol.valueTree);
+    const passes = symbolicOnly
+      ? [false]
+      : showSymbolic
+        ? [false, true]
+        : [true];
     return (
-      <div className="cso-long-formula">
-        {(symbolicOnly ? [false] : showSymbolic ? [false, true] : [true]).map(
-          (numerical) => (
+      <div className="cso-long-formula cso-eq-grid">
+        <div className="cso-eq-lhs">
+          <math {...defaultMathBlockProps} display="inline">
+            <mrow>
+              <AsciiMathView expression={symbol.glyph} />
+            </mrow>
+          </math>
+        </div>
+        <div className="cso-eq-rhs">
+          {passes.map((numerical) => (
             // biome-ignore lint/a11y/useSemanticElements: This labels a formula group, not a fieldset of form controls.
             <div
               key={String(numerical)}
@@ -80,9 +100,18 @@ export const FormulaSheetValueTree = ({
                 const node = symbol.valueTree.nodes.find(
                   (node) => node.key === rootKey,
                 );
+                const effectiveNode =
+                  node !== undefined
+                    ? resolveEffectiveValueNode(
+                        symbol.valueTree,
+                        node,
+                        numerical,
+                        branchMap,
+                      )
+                    : undefined;
                 const operator =
-                  node?.kind === 'function'
-                    ? getFunctionBinaryOperatorById(node.functionId)
+                  effectiveNode?.kind === 'function'
+                    ? getFunctionBinaryOperatorById(effectiveNode.functionId)
                     : undefined;
                 const grouped =
                   (operator !== undefined &&
@@ -90,10 +119,10 @@ export const FormulaSheetValueTree = ({
                       (index > 0 &&
                         operator.priority ===
                           SheetOperatorPriority.AddSubtract))) ||
-                  (node !== undefined &&
+                  (effectiveNode !== undefined &&
                     requiresExplicitOperandGroup({
                       sheet,
-                      node,
+                      node: effectiveNode,
                       numerical,
                       literalsAsDrafts: true,
                       parentFunctionId: 'fg.add',
@@ -104,11 +133,16 @@ export const FormulaSheetValueTree = ({
                     className="cso-formula-term"
                     key={`${index}-${rootKey}`}
                   >
-                    <math display="inline">
-                      {index === 0 && (
-                        <AsciiMathView expression={symbol.glyph} />
+                    <math {...defaultMathBlockProps} display="inline">
+                      {index === 0 ? (
+                        <mo form="infix" lspace="0.25em" rspace="0.25em">
+                          =
+                        </mo>
+                      ) : (
+                        <mo form="infix" lspace="0.22em" rspace="0.22em">
+                          +
+                        </mo>
                       )}
-                      <mo>{index === 0 ? '=' : '+'}</mo>
                       {grouped && <mo>(</mo>}
                       <SymbolValueMathmlView
                         sheet={sheet}
@@ -116,10 +150,14 @@ export const FormulaSheetValueTree = ({
                         noRootContainer={true}
                         groupLeadingNegative={
                           index > 0 &&
-                          node?.kind === 'function' &&
-                          node.functionId === 'fg.multiply'
+                          effectiveNode?.kind === 'function' &&
+                          effectiveNode.functionId === 'fg.multiply'
                         }
-                        viewOptions={{ numerical, literalsAsDrafts: true }}
+                        viewOptions={{
+                          numerical,
+                          literalsAsDrafts: true,
+                          branchMap,
+                        }}
                       />
                       {grouped && <mo>)</mo>}
                     </math>
@@ -127,8 +165,8 @@ export const FormulaSheetValueTree = ({
                 );
               })}
             </div>
-          ),
-        )}
+          ))}
+        </div>
       </div>
     );
   }

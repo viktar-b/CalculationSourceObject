@@ -53,34 +53,29 @@ def calculate(
         section_breadth > web_thickness
     ), "Section breadth must exceed web thickness"
 
-    text(
-        id="scope",
-        content=(
-            "Doubly symmetric parallel-flange I-beam cross-section of overall depth "
-            "d_t, breadth b_t, equal parallel flange thickness s_t, and central web "
-            "thickness t_t, neglecting root fillets and rounded tips (sharp corners). "
-            "Axes x, y, and out-of-plane z pass through the centroid C; reference "
-            "axes x_1 and y_1 lie along the bottom flange outer face and left flange "
-            "tip, intersecting at the bottom-left bounding vertex for z_1. J_z and "
-            "J_z1 are geometric polar moments of inertia (I_x + I_y and I_x1 + I_y1), "
-            "not the Saint-Venant torsion constant. Geometric properties only; does "
-            "not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Parallel-flange I-beam cross-section showing depth d_t, breadth b_t, "
-            "flange thickness s_t, web thickness t_t, clear web depth h_t, and "
-            "centroidal/edge reference axes."
+            "Parallel-flange I-beam cross-section with centroid C and axes x, y, x_1, "
+            "y_1, and z_1."
         ),
         alt=(
             "Parallel-flange I-beam cross-section with depth d_t, breadth b_t, flange "
             "thickness s_t, web thickness t_t, web depth h_t, centroid C at "
             "(C_x, C_y), centroidal axes x and y, edge axes x_1 and y_1, and "
             "bottom-left vertex z_1."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Doubly symmetric, parallel-flange I-beam.\n\n"
+            "- Axes x and y are principal. Out-of-plane z is at C, and z_1 is at the "
+            "bounding vertex.\n"
+            "- Excludes fillets, rounded tips, and I_T (J_z and J_z1 are polar "
+            "inertia)."
         ),
     )
 

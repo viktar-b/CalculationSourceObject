@@ -438,9 +438,9 @@ class Planner:
                         "INPUT_UNIT_MISMATCH",
                         "Caller and callee input units differ",
                     )
-            described_bounds = (
-                definition.parameters[name].declared.value_type.describe_bounds()
-            )
+            value_type = definition.parameters[name].declared.value_type
+            described_choices = value_type.describe_choices()
+            described_bounds = value_type.describe_bounds()
             inv.parameters_v2.append(
                 {
                     "invocationId": inv.id,
@@ -450,6 +450,7 @@ class Planner:
                     "unit": symbol.cso["unit"],
                     "location": span(module.id, param),
                     "origin": origin,
+                    **({"choices": described_choices} if described_choices else {}),
                     **(
                         {"bounds": described_bounds}
                         if described_bounds is not None
@@ -567,6 +568,7 @@ class Planner:
             "kind": "input",
             "givenSource": {"kind": "parameter", "parameterName": name},
         }
+        described_choices = declared.value_type.describe_choices()
         described_bounds = declared.value_type.describe_bounds()
         cso = {
             "id": sid,
@@ -580,6 +582,7 @@ class Planner:
             "description": spec["description"],
             "unit": spec["unit"],
             "comment": spec.get("comment", ""),
+            **({"choices": described_choices} if described_choices else {}),
             **(
                 {"bounds": described_bounds}
                 if described_bounds is not None
@@ -837,6 +840,7 @@ class Planner:
                     "definitionLocation": span(inv.module.id, node),
                 }
                 expr = node.value
+                parameter_choices = None
                 parameter_bounds = None
                 if isinstance(expr, ast.Call) and authoring_name(expr.func) == "given":
                     arg = expr.args[0]
@@ -847,6 +851,9 @@ class Planner:
                         )
                         param_def = inv_def.parameters.get(arg.id)
                         if param_def is not None:
+                            parameter_choices = (
+                                param_def.declared.value_type.describe_choices()
+                            )
                             parameter_bounds = (
                                 param_def.declared.value_type.describe_bounds()
                             )
@@ -890,6 +897,7 @@ class Planner:
                     "description": spec["description"],
                     "unit": spec["unit"],
                     "comment": spec.get("comment", ""),
+                    **({"choices": parameter_choices} if parameter_choices else {}),
                     **(
                         {"bounds": parameter_bounds}
                         if parameter_bounds is not None

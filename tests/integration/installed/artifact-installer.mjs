@@ -345,8 +345,8 @@ try {
     .locator('[data-formula="total_fabric"] [data-derivation] mtext')
     .allTextContents();
   assert.ok(
-    literals.includes('1.0'),
-    'Show the same literal spelling as the source plan',
+    literals.includes('1'),
+    'Show the normalized literal spelling matching the rendered report',
   );
   assert.deepEqual(
     revisedItems.map(

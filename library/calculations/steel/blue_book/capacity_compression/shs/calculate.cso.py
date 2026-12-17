@@ -118,46 +118,26 @@ def calculate(
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section resistance and member buckling resistance in uniform "
-            "pure compression for a cold-formed square hollow section (SHS) per "
-            "BS EN 1993-1-1 Cl. 6.2.4 and 6.3.1.1 to 6.3.1.4, BS EN 1993-1-5 "
-            "Cl. 4.4(2), BS EN 10219-1/-2:2006, and SCI P363, valid for wall "
-            "thickness t_t <= 40 mm (default gamma_M0 = gamma_M1 = 1.0 per UK "
-            "National Annex). Gross properties use BS EN 10219-2:2006 Annex B "
-            "cold-formed concentric corner radii. Hot-finished hollow sections "
-            "to BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling curves "
-            "a/a0) are a separate product standard and are excluded. "
-            "Cold-formed hollow-section yield strengths are governed by "
-            "BS EN 10219-1 (t_t <= 40 mm), which matches EN 10025 values up to "
-            "40 mm for the covered grades and should be verified directly "
-            "against the product standard or mill certificate. Buckling curve "
-            "selection follows BS EN 1993-1-1 Table 6.2 for cold-formed hollow "
-            "sections using basic yield strength f_yb: curve c (alpha = 0.49) "
-            "for all steel grades S235 to S460 about any axis, and for torsional "
-            "buckling per Cl. 6.3.1.4(3) (note Cl. 6.3.1.4 strictly targets open "
-            "sections). Using the increased average yield strength f_ya from "
-            "BS EN 1993-1-3 gives curve b and is not implemented here. Embedded "
-            "buckling-reduction blocks use call suffixes fb (flexural) and tb "
-            "(torsional). Enter L_cr,y = max(L_cr,y, L_cr,z) when restraint "
-            "lengths differ about y-y and z-z. Because an SHS is closed and "
-            "doubly symmetric, y_0 = z_0 = 0, i_0^2 = 2 K_t^2, and warping "
-            "stiffness is neglected (I_w = 0), so N_cr,t = G_t I_T / (2 K_t^2) "
-            "is independent of L_cr,t. Non-dimensional slendernesses use A_eff "
-            "directly without double reduction per Eq. (6.50)-(6.51) and "
-            "Eq. (6.52)-(6.53). Concentric axial compression only; does not "
-            "cover bending, shear, combined axial-bending interaction, "
-            "connections, or independent engineering approval."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic square hollow section showing side dimension h_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 centroidal axes y-y and z-z.",
+        caption=(
+            "Square hollow section (SHS) with side h_t, wall thickness t_t, "
+            "corner radii r_in and r_out, and EN 1993-1-1 centroidal axes y-y and z-z."
+        ),
         alt="Schematic square hollow section of outer width and depth h_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and orthogonal centroidal axes y and z.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of a cold-formed SHS (BS EN 10219-1 and Part 2) "
+            "to BS EN 1993-1-1 Cl. 6.2.4, 6.3.1.1 to 6.3.1.4, and SCI P363.\n\n"
+            "- Applies to t_t ≤ 40 mm. Check nominal yield strength against BS EN 10219-1.\n"
+            "- Curve c (α = 0.49) applies to all grades, axes, and torsion with basic yield f_yb.\n"
+            "- Enter the larger length as L_cr,y when restraints differ. Warping I_w = 0 leaves L_cr,t unused.\n"
+            "- Excludes hot-finished BS EN 10210-2, average yield f_ya (curve b), bending, shear, combined actions, and connections."
+        ),
     )
 
     eff = effective_compression(

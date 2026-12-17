@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="540" height="415" viewBox="0 0 540 415" role="img" aria-label="Schematic equal leg angle cross-section with leg length h_t, thickness t_t, root radius r_root, toe radius r_toe, centroid C at distance c_t, orthogonal axes y and z, and principal axes u and v">
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="406" viewBox="0 0 540 406" role="img" aria-label="Schematic equal leg angle cross-section with leg length h_t, thickness t_t, root radius r_root, toe radius r_toe, centroid C at distance c_t, orthogonal axes y and z, and principal axes u and v">
   <title>Equal leg angle cross-section (schematic)</title>
-  <rect width="540" height="415" fill="#ffffff"/>
+  <rect width="540" height="406" fill="#ffffff"/>
   <!-- Rolled equal leg angle profile with concave root fillet and convex toe fillets -->
   <path d="M165 295V85H187A12 12 0 0 1 199 97V237A24 24 0 0 0 223 261H363A12 12 0 0 1 375 273V295H165Z" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2"/>
   <!-- Centroidal axes: orthogonal y-y, z-z and principal u-u (major, 45 deg), v-v (minor) -->
@@ -48,7 +48,7 @@
     <path d="M377.9 258.5L371.5 264.5l8.7 0.6" stroke="#1e3a5f"/>
   </g>
   <!-- Labels matching Python glyphs -->
-  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="16" font-style="italic">
+  <g fill="#101828" font-family="Plus Jakarta Sans, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="16" font-style="italic">
     <text x="72" y="195" text-anchor="end">h<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
     <text x="114" y="268" text-anchor="end">c<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
     <text x="197" y="320" text-anchor="middle">c<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
@@ -63,8 +63,7 @@
     <text x="116" y="119" text-anchor="end" font-size="14" fill="#334155">v</text>
     <text x="313" y="320" font-size="14" fill="#334155">v</text>
   </g>
-  <g fill="#1e3a5f" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="600">
+  <g fill="#1e3a5f" font-family="Plus Jakarta Sans, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="600">
     <text x="240" y="208" text-anchor="middle">C</text>
   </g>
-  <text x="270" y="403" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale (y-y, z-z parallel to legs; u-u major, v-v minor; C centroid; r_root = r_1, r_toe = r_2)</text>
 </svg>

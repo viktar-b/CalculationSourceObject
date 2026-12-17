@@ -56,7 +56,7 @@ for (const width of [2, 4]) {
         React.createElement(renderer.FormulaSheet, { sheet }),
       );
       assert(html.includes('<math'));
-      assert(html.includes(width === 2 ? '6.00' : '12.00'));
+      assert(html.includes(width === 2 ? '>6<' : '>12<'));
       const css = readFileSync(
         require.resolve('@cs-object/react/style.css'),
         'utf8',

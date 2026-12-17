@@ -139,86 +139,15 @@ def calculate(
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section design compression resistance and member buckling "
-            "resistance under uniform concentric axial compression for a "
-            "hot-formed equal leg angle (BS EN 10056-1) per BS EN 1993-1-1 "
-            "Cl. 6.2.4 (eqs. 6.10 and 6.11) and Cl. 6.3.1.1-6.3.1.4 "
-            "(eqs. 6.47-6.53, Tables 6.1 and 6.2), BS EN 1993-1-5 Cl. 4.4(2), "
-            "NCCI SN001a, and SCI P363 (Blue Book). Standalone default inputs "
-            "represent a 200 x 200 x 24 angle in S275 (EN 10025-2) with "
-            "r_root = r_1 = 18 mm, r_toe = r_2 = 9 mm, gamma_M0 = gamma_M1 = 1.0, "
-            "and buckling lengths L_cr = 1000 mm. Allowed discrete choices: "
-            "steel grade g_st in {235, 275, 355, 420, 460} (S235-S460) and "
-            "product standard part p_std in {2, 3, 4} (2 = EN 10025-2, "
-            "3 = EN 10025-3, 4 = EN 10025-4). Gross section properties, "
-            "thickness-stepped nominal yield strength f_y, Table 5.2 (sheet 3) "
-            "classification (Class 3 or 4 only), and effective area A_eff "
-            "(qualifier es; equal to gross A_t for Class 3 and reduced for "
-            "Class 4) are evaluated once. Non-dimensional slendernesses use "
-            "gross-section critical loads and single-reduction A_eff, "
-            "sqrt(A_eff * f_y / N_cr), per BS EN 1993-1-1 Cl. 6.3.1.3(1) "
-            "eqs. (6.50)-(6.51) and Cl. 6.3.1.4(2) eqs. (6.52)-(6.53). "
-            "Perry-Robertson buckling reduction factors chi are evaluated for "
-            "minor principal axis flexural buckling v-v (suffix bv), major "
-            "principal axis flexural buckling u-u (suffix bu), coupled "
-            "torsional-flexural buckling TF (suffix btf), and geometric-axis "
-            "restrained reference buckling y-y (suffix by), capping chi = 1.0 "
-            "for non-dimensional slenderness <= 0.2 per Cl. 6.3.1.2(4). Per "
-            "BS EN 1993-1-1 Table 6.2, L-sections use buckling curve b "
-            "(alpha_b = 0.34) for all steel grades and all axes, and for "
-            "torsional-flexural buckling per Cl. 6.3.1.4(3). Subscript "
-            "qualifiers: c denotes cross-section compression, b denotes member "
-            "buckling, cr denotes elastic critical force or buckling length, Rd "
-            "denotes design resistance, vv and uu denote minor and major "
-            "principal axes, yy denotes the leg-parallel geometric axis, T "
-            "denotes pure torsion about the shear centre, TF denotes coupled "
-            "torsional-flexural buckling, and 0 denotes quantities referenced to "
-            "the shear centre. Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
-            "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
-            "Because an equal leg angle is monosymmetric about the major principal "
-            "axis u-u (passing at 45 degrees through the sharp outer heel at "
-            "(0, 0) and the centroid at (c_t, c_t)), the shear centre sits at the "
-            "intersection of the two leg centrelines (t_t/2, t_t/2), giving "
-            "shear-centre offset u_0 = (c_t - t_t/2)*sqrt(2) along u-u (v_0 = 0) "
-            "and squared polar radius of gyration i_0^2 = K_uu^2 + K_vv^2 + u_0^2 "
-            "(K_uu^2 + K_vv^2 = 2*K_yy^2). Primary warping stiffness is "
-            "negligible (I_w is taken as zero), so N_cr,T = G_t*I_T/i_0^2 does "
-            "not depend on L_cr,t. Bending about the symmetry axis u-u "
-            "(deflection along v, N_cr,u) couples with torsion about the shear "
-            "centre per NCCI SN001a with beta_TF = 1 - u_0^2/i_0^2 (assuming "
-            "pinned, fork-restrained ends with L_cr,u = L_cr,t), while flexural "
-            "buckling about v-v (deflection along u) remains uncoupled. Because "
-            "0 < beta_TF < 1 gives N_cr,TF < min(N_cr,u, N_cr,T), the governing "
-            "unrestrained member buckling resistance is "
-            "N_b,Rd = min(N_b,u,Rd, N_b,v,Rd, N_b,TF,Rd). Geometric-axis "
-            "resistance N_b,y,Rd is reported strictly as a reference for members "
-            "continuously restrained against deflection along y-y (buckling "
-            "about z-z) and twist, and is excluded from N_b,Rd. "
-            "Scope caveats: (a) BS EN 1993-1-1 Annex BB.1.2 effective slenderness "
-            "rules for angles connected through one leg in triangulated trusses "
-            "are not applied automatically (a concentrically loaded, pin-ended "
-            "member is assumed); (b) for Class 4 angles, the centroid shift e_N "
-            "of the effective cross-section along u-u induces an additional "
-            "bending moment Delta M_Ed,v = N_Ed * e_N about the minor principal "
-            "axis v-v, requiring combined axial-bending verification per "
-            "BS EN 1993-1-1 Cl. 6.2.4(4), 6.2.9.3, 6.3.1.1(4) and 6.3.3 (not "
-            "evaluated here); and (c) this sheet covers uniform axial compression "
-            "only and does not replace independent numerical verification, "
-            "connection design, or human engineering approval."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic equal leg angle showing leg length h_t, thickness t_t, "
-            "root radius r_root (r_1), toe radius r_toe (r_2), centroid "
-            "distance c_t, orthogonal axes y-y and z-z, and principal axes "
-            "u-u and v-v."
+            "Equal leg angle with leg h_t, thickness t_t, r_root = r_1, r_toe = r_2, "
+            "and centroid C at c_t from each outer face. "
+            "Axes y-y and z-z run parallel to the legs, with major principal axis u-u "
+            "and minor principal axis v-v."
         ),
         alt=(
             "Schematic equal leg angle cross-section with sharp outer heel at "
@@ -227,6 +156,18 @@ def calculate(
             "c_t from both outer faces, horizontal axis y, vertical axis z, "
             "major principal axis u along the 45-degree symmetry line, and "
             "minor principal axis v perpendicular to u."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of an equal leg angle (BS EN 10056-1) "
+            "to BS EN 1993-1-1 Cl. 6.2.4, 6.3.1.1 to 6.3.1.4, and SCI P363.\n\n"
+            "- Curve b (α_b = 0.34) applies to all grades, axes, and torsional-flexural modes.\n"
+            "- Symmetry axis u-u couples with torsion (NCCI SN001a), while v-v stays uncoupled.\n"
+            "- Warping I_w = 0 leaves L_cr,t unused. N_cr,TF assumes pinned, fork-restrained ends with L_cr,u = L_cr,t.\n"
+            "- N_b,y,Rd needs continuous y-y deflection and twist restraint, and sits outside N_b,Rd.\n"
+            "- Excludes Annex BB.1.2 truss rules, Class 4 e_N moment ΔM_Ed,v (Cl. 6.2.9.3 and 6.3.3), and bending."
         ),
     )
 

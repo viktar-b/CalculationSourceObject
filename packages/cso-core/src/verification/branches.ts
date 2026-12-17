@@ -1,6 +1,8 @@
 import type { NumericKind } from '../contracts/numbers.ts';
+import type { SheetSymbol, SheetValueNode } from '../sheet-model/schema.ts';
 import { evaluateOperation, validateNumber } from './numeric.ts';
-type FormulaNode = {
+
+export type FormulaNode = {
   readonly key: string;
   readonly mode?: string;
   readonly draft?: unknown;
@@ -339,6 +341,91 @@ export function reproduceBranches(
       );
     });
   return visit(rootKey) ? branches : undefined;
+}
+
+const sheetNodesToFormulaNodes = (
+  nodes: readonly SheetValueNode[],
+): FormulaNode[] =>
+  nodes.map((node): FormulaNode => {
+    if (node.kind === 'literal') {
+      return {
+        key: node.key,
+        mode: 'LITERAL',
+        ...(node.value.kind === 'number'
+          ? {
+              literal: {
+                value: node.value.value,
+                ...(node.value.numericKind === undefined
+                  ? {}
+                  : { numericKind: node.value.numericKind }),
+              },
+            }
+          : {}),
+      };
+    }
+    if (node.kind === 'symbol') {
+      return {
+        key: node.key,
+        mode: 'SYMBOL',
+        symbol: { id: node.symbolId },
+      };
+    }
+    return {
+      key: node.key,
+      mode: 'FUNCTION',
+      funcSpec: { id: node.functionId },
+      funcArgs: node.argKeys.map((key) => ({ key })),
+    };
+  });
+
+const sheetSymbolValues = (
+  symbols: readonly SheetSymbol[],
+): {
+  readonly values: Map<string, number>;
+  readonly numericKinds: Map<string, NumericKind>;
+} => {
+  const values = new Map<string, number>();
+  const numericKinds = new Map<string, NumericKind>();
+  for (const symbol of symbols) {
+    if (symbol.valueTree.result.kind !== 'number') continue;
+    values.set(symbol.id, symbol.valueTree.result.value);
+    if (symbol.valueTree.result.numericKind !== undefined) {
+      numericKinds.set(symbol.id, symbol.valueTree.result.numericKind);
+    }
+  }
+  return { values, numericKinds };
+};
+
+export function reproduceSheetBranches(
+  nodes: readonly SheetValueNode[],
+  rootKey: string,
+  symbols: readonly SheetSymbol[],
+): ReproducedBranch[] | undefined {
+  const { values, numericKinds } = sheetSymbolValues(symbols);
+  return reproduceBranches(
+    sheetNodesToFormulaNodes(nodes),
+    rootKey,
+    values,
+    numericKinds,
+  );
+}
+
+export type SheetSymbolDependencies = {
+  readonly referenced: readonly string[];
+  readonly used: readonly string[] | undefined;
+};
+
+export function collectSheetSymbolDependencies(
+  nodes: readonly SheetValueNode[],
+  rootKey: string,
+  symbols: readonly SheetSymbol[],
+): SheetSymbolDependencies {
+  const formulaNodes = sheetNodesToFormulaNodes(nodes);
+  const { values, numericKinds } = sheetSymbolValues(symbols);
+  return {
+    referenced: referencedSymbolIds(formulaNodes, rootKey),
+    used: usedSymbolIds(formulaNodes, rootKey, values, numericKinds),
+  };
 }
 
 export function reproducePredicate(

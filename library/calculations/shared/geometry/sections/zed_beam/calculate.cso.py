@@ -45,28 +45,26 @@ def calculate(
         section_depth > 2.0 * thickness
     ), "Section depth must exceed twice the thickness"
     assert flange_breadth > thickness, "Flange breadth must exceed the thickness"
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a square-cornered, point-symmetric zed beam of "
-            "depth d_t, flange breadth b_t (including web), overall width 2 b_t - t_t, "
-            "and uniform thickness t_t (no root fillets). Geometric centroidal axes x "
-            "and y are not principal axes (I_xy ≠ 0); S_x, S_y, Z_x and Z_y apply only "
-            "to restrained bending, and I_xy and principal-axis properties (I_u, I_v, "
-            "K_v) are excluded — do not use K_y for unrestrained buckling (K_v < K_y). "
-            "Axes x_1 and y_1 lie along the bottom outer face and leftmost top flange "
-            "tip; out-of-plane axis z passes through C and z_1 lies at their empty "
-            "bottom-left bounding-box corner. J_z and J_z1 are polar second moments of "
-            "area, not Saint-Venant torsional constants I_T. Geometric properties only; "
-            "does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Zed beam cross-section showing d_t, d_w, b_t, c_t, t_t, axes x, y, x_1, y_1, and z_1.",
+        caption=(
+            "Zed beam cross-section with centroid C and axes x, y, x_1, y_1, and z_1."
+        ),
         alt="Zed beam cross-section of depth d_t, clear web depth d_w, flange breadth b_t, inner flange breadth c_t, and thickness t_t, with centroid C, centroidal axes x and y, edge axes x_1 and y_1, and bounding-box corner z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Point-symmetric, sharp-cornered zed beam (b_t includes the web).\n\n"
+            "- Axes x and y are not principal (I_xy ≠ 0). Out-of-plane z is at C, and "
+            "z_1 is at the empty corner.\n"
+            "- S_x, S_y, Z_x, and Z_y apply only to restrained bending. Do not use K_y "
+            "for unrestrained buckling (K_v < K_y).\n"
+            "- Excludes fillets, I_xy, I_u, I_v, K_v, and I_T (J_z and J_z1 are polar "
+            "inertia)."
+        ),
     )
 
     web_depth: Annotated[

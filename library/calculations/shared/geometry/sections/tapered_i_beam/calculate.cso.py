@@ -59,32 +59,13 @@ def calculate(
         section_depth > 2.0 * inner_flange_thickness
     ), "Section depth must exceed twice the inner flange thickness"
 
-    text(
-        id="scope",
-        content=(
-            "Prismatic (uniform along the member length, not web-tapered), doubly "
-            "symmetric tapered-flange I-beam cross-section of overall depth d_t, "
-            "breadth b_t, outer flange thickness s_t at the tips, inner flange "
-            "thickness n_t at the web faces, and central web thickness t_w, "
-            "neglecting root fillets and rounded tips. Each flange is decomposed into "
-            "an outer rectangle and an isosceles trapezoid bridging the web. Axes x, "
-            "y, and out-of-plane z pass through the centroid C; reference axes x_1 "
-            "and y_1 lie along the bottom flange outer face and left flange tip, "
-            "intersecting at the bottom-left bounding vertex for z_1. J_z and J_z1 "
-            "are geometric polar moments of inertia (I_xx + I_yy and I_x1 + I_y1), "
-            "not the Saint-Venant torsion constant. Results are computed at full "
-            "unrounded precision. Geometric properties only; does not establish "
-            "structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Tapered-flange I-beam cross-section showing depth d_t, breadth b_t, "
-            "flange thicknesses s_t and n_t, web thickness t_w, clear web depth L_t, "
-            "taper outstand a_trapz, rise h_trapz, angle alpha, and reference axes."
+            "Tapered-flange I-beam cross-section with taper angle α, centroid C, and "
+            "axes x, y, x_1, y_1, and z_1."
         ),
         alt=(
             "Doubly symmetric tapered-flange I-beam cross-section with depth d_t, "
@@ -92,6 +73,17 @@ def calculate(
             "web thickness t_w, clear web depth L_t, taper outstand a_trapz, taper "
             "rise h_trapz, taper angle alpha, centroid C at (C_x, C_y), centroidal "
             "axes x and y, edge axes x_1 and y_1, and bottom-left vertex z_1."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Prismatic, doubly symmetric, tapered-flange I-beam.\n\n"
+            "- The section is uniform along the member (not web-tapered).\n"
+            "- Axes x and y are principal. Out-of-plane z is at C, and z_1 is at the "
+            "bounding vertex.\n"
+            "- Excludes fillets, rounded tips, and I_T (J_z and J_z1 are polar "
+            "inertia)."
         ),
     )
 

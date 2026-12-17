@@ -50,13 +50,11 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Effective-width reduction factor rho, buckling factor k_sigma, and "
-            "effective-width split fractions for unstiffened internal compression "
-            "elements per BS EN 1993-1-5:2006+A2:2019 Cl. 4.4(2) and Table 4.1 "
-            "over -3 <= psi <= 1. The ratio psi = sigma_2 / sigma_1 takes "
-            "compression positive with sigma_1 as the maximum compressive edge "
-            "stress. Downstream callers compute b_eff = rho * c for psi >= 0 and "
-            "b_eff = rho * b_c with b_c = c / (1 - psi) for psi < 0."
+            "Unstiffened internal element reduction per BS EN 1993-1-5:2006+A2:2019 "
+            "Cl. 4.4(2) and Table 4.1.\n\n"
+            "- Compression is positive, where σ_1 is the maximum compressive edge "
+            "stress.\n"
+            "- Excludes b_eff. Use ρ c for ψ ≥ 0 and ρ c / (1 - ψ) for ψ < 0."
         ),
     )
 

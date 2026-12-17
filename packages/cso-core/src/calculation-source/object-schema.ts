@@ -6,6 +6,8 @@ import {
 import {
   InputBoundsSchema,
   addInputBoundsIssues,
+  addInputParameterIssues,
+  inputParameterShape,
 } from '../contracts/input-parameter.ts';
 import { NumericValueSchema } from '../contracts/numbers.ts';
 import { parseNotation } from '../notation/parse.ts';
@@ -226,6 +228,7 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
   description: z.string().optional(),
   unit: z.string().optional(),
   comment: z.string().optional(),
+  choices: inputParameterShape.choices,
   bounds: InputBoundsSchema.optional(),
   aliases: z.unknown().optional(),
   metadata: JsonObjectSchema.optional(),
@@ -249,7 +252,16 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
         });
       }
     }
-    if (symbol.bounds !== undefined) {
+    if (symbol.choices !== undefined) {
+      addInputParameterIssues(
+        {
+          numericType: 'float',
+          choices: symbol.choices,
+          ...(symbol.bounds !== undefined ? { bounds: symbol.bounds } : {}),
+        },
+        ctx,
+      );
+    } else if (symbol.bounds !== undefined) {
       addInputBoundsIssues(symbol.bounds, undefined, ctx);
     }
   });

@@ -66,35 +66,25 @@ def calculate(
         or (section_thickness > 10.0 and section_depth > 6.0 * section_thickness)
     ), "Section depth must exceed twice the BS EN 10219-2 outer corner radius"
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a cold-formed square hollow section "
-            "(SHS) per BS EN 10219-2:2006 Annex B (Annex A in 2019) and SCI P363, "
-            "valid for wall thickness t_t <= 40 mm. Assumes concentric rounded "
-            "corners (r_out - r_in = t_t) with r_in = t_t, 1.5 t_t, 2 t_t and "
-            "r_out = 2 t_t, 2.5 t_t, 3 t_t for t_t <= 6 mm, 6 < t_t <= 10 mm, "
-            "and t_t > 10 mm, respectively. Hot-finished hollow sections to "
-            "BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling curves a/a0) "
-            "are a separate product standard and are excluded. The local buckling "
-            "ratio uses the EN 1993-1-1 Table 5.2 flat width c = h_t - 3 t_t. "
-            "Centroidal principal axes follow EN 1993-1-1 (y-y and z-z). Symbol "
-            "convention: S_t = W_el (elastic modulus), Z_t = W_pl (plastic "
-            "modulus), and K_t = i (radius of gyration) — opposite to BS 5950, "
-            "where S is plastic and Z is elastic; I_xx denotes the equal flexural "
-            "second moment of area about y-y and z-z (I_y = I_z, distinct from "
-            "the EN 1993-1-1 longitudinal x-axis). Intermediate values are "
-            "evaluated at full precision before display rounding. Geometric "
-            "properties only; does not establish structural capacity or code "
-            "compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic square hollow section showing side dimension h_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 centroidal axes y-y and z-z.",
+        caption="Cold-formed square hollow section (SHS) with EN 1993-1-1 axes y-y and z-z.",
         alt="Schematic square hollow section of outer width and depth h_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and orthogonal centroidal axes y and z.",
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for a cold-formed SHS (t_t ≤ 40 mm) "
+            "per BS EN 10219-2:2006 Annex B (2019 Annex A) and SCI P363.\n\n"
+            "- Maps K_t to i, S_t to W_el, and Z_t to W_pl (opposite BS 5950).\n"
+            "- Uses I_xx for flexural inertia I_y = I_z, not the longitudinal axis.\n"
+            "- Assumes concentric corners (r_out − r_in = t_t) and Table 5.2 "
+            "flat width h_t − 3 t_t.\n"
+            "- Excludes hot-finished SHS (BS EN 10210-2), classification, and buckling."
+        ),
     )
 
     with document_section(id="material", title="Material properties"):

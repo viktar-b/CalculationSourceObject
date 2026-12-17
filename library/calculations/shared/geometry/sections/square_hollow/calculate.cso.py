@@ -37,25 +37,23 @@ def calculate(
     ] = 9.0,
 ) -> CalculationResults:
     assert inner_depth < outer_depth, "Inner depth must be less than outer depth"
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a concentric square hollow cross-section with "
-            "outer side a_outer, inner side a_inner, and sharp corners (no corner radii). "
-            "Axes x and y pass through the centroid C; reference axes x_1 and y_1 lie "
-            "along the bottom and left outer edges, with out-of-plane axes z at C and "
-            "z_1 at the bottom-left vertex (x_1 and y_1 intersection). J_z and J_z1 are "
-            "geometric polar moments of inertia, distinct from the Saint-Venant torsion "
-            "constant. Geometric properties only; does not establish structural capacity "
-            "or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Square hollow cross-section showing outer depth a_outer, inner depth a_inner, wall thickness t_t, and centroidal/edge reference axes (schematic, not to scale).",
+        caption=(
+            "Square hollow cross-section with centroid C and axes x, y, x_1, and y_1 "
+            "(not to scale)."
+        ),
         alt="Concentric square hollow cross-section with outer depth a_outer, inner depth a_inner, wall thickness t_t, centroid C, centroidal axes x and y, outer edge axes x_1 and y_1, and out-of-plane axes z and z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Concentric square hollow section.\n\n"
+            "- Out-of-plane z is at C, and z_1 is at the bottom-left vertex.\n"
+            "- Excludes corner radii and I_T (J_z and J_z1 are polar inertia)."
+        ),
     )
 
     wall_thickness: Annotated[

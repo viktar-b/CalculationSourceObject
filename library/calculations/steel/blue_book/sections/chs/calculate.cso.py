@@ -66,33 +66,25 @@ def calculate(
         section_thickness < outside_diameter / 2
     ), "Section thickness must be less than half the outside diameter (t_t < d_out / 2)."
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a circular hollow section (CHS) to "
-            "BS EN 10210-2, BS EN 10219-2, BS EN 1993-1-1, and SCI P363 (Blue Book). "
-            "Unlike rectangular and square hollow sections, a circular profile has "
-            "no corner radii, so the geometric formulas apply identically to "
-            "hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) CHS of "
-            "equal outside diameter d_out and wall thickness t_t. Uses EN 1993-1-1 "
-            "principal centroidal axes y-y and z-z; by circular symmetry I, K_t, "
-            "S_t, and Z_t are equal about both axes. Symbol convention relative to "
-            "EN 1993-1-1 / SCI P363: I denotes flexural second moment of area "
-            "(I_y = I_z); K_t denotes radius of gyration (i); S_t denotes elastic "
-            "section modulus (W_el); Z_t denotes plastic section modulus (W_pl) — "
-            "note that S (elastic) and Z (plastic) are inverted relative to BS 5950, "
-            "where S is plastic and Z is elastic; and I_T denotes the torsional "
-            "constant (I_t in EN 1993-1-1). Material properties E_t, ν_t, and G_t "
-            "are included for reference only; all section properties are purely "
-            "geometric. Does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic circular hollow section showing outside diameter d_out, wall thickness t_t, and EN 1993-1-1 centroidal axes y-y and z-z.",
+        caption="Circular hollow section (CHS) with EN 1993-1-1 axes y-y and z-z.",
         alt="Schematic circular hollow section of outside diameter d_out and wall thickness t_t with orthogonal centroidal axes y and z.",
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for a circular hollow section per "
+            "BS EN 10210-2, BS EN 10219-2, BS EN 1993-1-1, and SCI P363.\n\n"
+            "- Covers hot-finished and cold-formed tubes equally because a "
+            "circle has no corner radii.\n"
+            "- Maps I to I_y, K_t to i, I_T to I_t, S_t to W_el, and Z_t to "
+            "W_pl (opposite BS 5950).\n"
+            "- Excludes classification, shell buckling, and member resistance."
+        ),
     )
 
     with document_section(id="material", title="Material properties"):

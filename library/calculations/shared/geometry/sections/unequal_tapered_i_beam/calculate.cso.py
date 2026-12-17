@@ -88,38 +88,30 @@ def calculate(
         section_depth >= inner_top_flange_thickness + inner_bot_flange_thickness
     ), "Section depth must be at least the sum of inner flange thicknesses; overlapping flanges are unsupported."
 
-    text(
-        id="scope",
-        content=(
-            "Geometric properties for a sharp-cornered (no root fillets) unequal tapered "
-            "I-beam cross-section symmetric about the vertical y-axis. Axes x and y are "
-            "principal centroidal axes through C (I_xy = 0). Reference axes x_1 and y_1 "
-            "lie along the lower section boundary Y_0 and the leftmost edge of the wider "
-            "flange. Out-of-plane axis z passes through C; z_1 passes through the "
-            "intersection of x_1 and y_1 at the bottom-left bounding-box corner outside the "
-            "section. J_z and J_z1 are polar second moments of area (I_xx + I_yy and "
-            "I_xx,1 + I_yy,1), not the Saint-Venant torsional constant I_T; warping "
-            "properties are excluded. S_x is governed by the farther extreme fibre. Y_0 "
-            "translates absolute boundary, candidate PNA and selected PNA coordinates; "
-            "component centroids and section properties remain relative to the lower "
-            "boundary. These geometric properties do not establish structural capacity or "
-            "design compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Unequal tapered I-beam cross-section showing depth d_t, web thickness t_w, "
-            "flange widths b_f,top and b_f,bot, outer and inner flange thicknesses "
-            "s_f,top, n_t,top, s_f,bot and n_t,bot, centroid C with offsets C_x and C_y, "
-            "centroidal axes x and y, edge axes x_1 and y_1, and lower boundary Y_0."
+            "Unequal tapered I-beam cross-section with x_1 along lower boundary Y_0 "
+            "and y_1 along the leftmost edge of the wider flange."
         ),
         alt=(
             "Schematic unequal tapered I-beam cross-section labelled with d_t, t_w, "
             "b_f,top, b_f,bot, s_f,top, n_t,top, s_f,bot, n_t,bot, C, C_x, C_y, Y_0, "
             "centroidal axes x and y, and edge reference axes x_1 and y_1."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Sharp-cornered unequal tapered I-beam symmetric about y.\n\n"
+            "- Axes x and y are principal. Out-of-plane z is at C, and z_1 is at the "
+            "outer corner.\n"
+            "- Y_0 shifts only absolute boundary and PNA coordinates. All other "
+            "outputs stay relative to Y_0.\n"
+            "- The farther extreme fibre governs S_x.\n"
+            "- Excludes fillets, warping, and I_T (J_z and J_z1 are polar inertia)."
         ),
     )
 
@@ -1072,10 +1064,9 @@ def calculate(
         text(
             id="bottom-wedge-domain",
             content=(
-                "The following bottom-taper PNA width, wedge areas, lever arms and wedge terms "
-                "apply only when the PNA lies within the bottom taper, including its boundaries. "
-                "Outside this interval these quantities are inapplicable and show zero "
-                "placeholders. The whole-trapezoid term below uses its own applicable branch."
+                "Bottom-taper wedge terms apply only when the PNA lies in or on the "
+                "bottom taper. Otherwise they show zero. The whole-trapezoid term is "
+                "separate."
             ),
         )
 
@@ -1307,10 +1298,8 @@ def calculate(
         text(
             id="top-wedge-domain",
             content=(
-                "The following top-taper PNA width, wedge areas, lever arms and wedge terms "
-                "apply only when the PNA lies within the top taper, including its boundaries. "
-                "Outside this interval these quantities are inapplicable and show zero "
-                "placeholders. The whole-trapezoid term below uses its own applicable branch."
+                "Top-taper wedge terms apply only when the PNA lies in or on the top "
+                "taper. Otherwise they show zero. The whole-trapezoid term is separate."
             ),
         )
 

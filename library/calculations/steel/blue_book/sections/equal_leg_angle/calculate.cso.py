@@ -78,41 +78,14 @@ def calculate(
         root_radius + toe_radius <= side_length - thickness
     ), "Root and toe radii must fit along the inner leg face (r_root + r_toe ≤ h_t − t_t)."
 
-    text(
-        id="scope",
-        content=(
-            "Gross section properties for a hot-rolled equal leg angle to "
-            "BS EN 10056-1, SCI P363 (Blue Book), and BS EN 1993-1-1. Default "
-            "parameters represent L 200 × 200 × 24 (r_root = r_1 = 18 mm, "
-            "r_toe = r_2 = 9 mm) when run standalone. Orthogonal centroidal axes "
-            "y-y and z-z run parallel to the horizontal and vertical legs; by "
-            "symmetry I_zz = I_yy, K_zz = K_yy, and S_zz = S_yy. Principal "
-            "centroidal axes are u-u (major, along the 45° axis of symmetry "
-            "through the heel) and v-v (minor, perpendicular to u-u). Symbol "
-            "convention relative to EN 1993-1-1 / SCI P363: K denotes radius of "
-            "gyration (i) and S denotes elastic section modulus (W_el) — not BS 5950 "
-            "plastic modulus S. Legacy subscript xy is retained on I_xy and "
-            "δ_xy,local for the product of area ∫y′z′ dA about centroidal axes "
-            "y-y (+ right) and z-z (+ up), so I_uu = I_yy − I_xy and "
-            "I_vv = I_yy + I_xy. Root-junction coefficient α_1 corresponds to "
-            "SCI P363 α_3 for equal angles, and exact circular-spandrel local "
-            "inertia factors are used for root and toe fillets. Elastic moduli use "
-            "true extreme-fibre distances: h_t / √2 for S_uu and y_v,max (greater "
-            "of heel distance c_t √2 and rounded inner-toe distance) for S_vv. "
-            "Material properties E_t, ν_t, and G_t are included for reference only; "
-            "all section properties are purely geometric. Does not establish "
-            "structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic equal leg angle showing leg length h_t, thickness t_t, "
-            "root radius r_root (r_1), toe radius r_toe (r_2), centroid C at "
-            "distance c_t, orthogonal axes y-y and z-z, and principal axes "
-            "u-u and v-v."
+            "Equal leg angle with axes y-y and z-z parallel to the legs, major "
+            "axis u-u (45° through heel), and minor axis v-v. Point C marks "
+            "the centroid, with r_root = r_1 and r_toe = r_2."
         ),
         alt=(
             "Schematic equal leg angle cross-section with sharp outer heel at "
@@ -121,6 +94,21 @@ def calculate(
             "c_t from both outer faces, horizontal axis y, vertical axis z, "
             "major principal axis u along the 45-degree symmetry line, and "
             "minor principal axis v perpendicular to u."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Computes gross properties for a hot-rolled equal leg angle per "
+            "BS EN 10056-1, SCI P363, and BS EN 1993-1-1.\n\n"
+            "- Maps K to i, S to W_el (not BS 5950 plastic S), and α_1 to "
+            "SCI P363 α_3.\n"
+            "- Keeps xy on I_xy and δ_xy,local for the y-z product of area "
+            "(y right, z up).\n"
+            "- Uses exact fillet inertia and the governing heel or rounded-toe "
+            "distance for S_vv.\n"
+            "- Excludes classification, centroid shift, and buckling."
         ),
     )
 

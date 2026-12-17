@@ -53,37 +53,29 @@ def calculate(
         web_thickness < section_breadth
     ), "Web thickness must be less than the section breadth"
 
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a square-flange channel (C-section) with equal top "
-            "and bottom flanges of thickness t_f, web thickness t_web, overall depth d_t, "
-            "and overall breadth b_t, opening in the positive x-direction with sharp "
-            "corners (no root fillets). Axes x and y are principal centroidal axes "
-            "passing through C (I_xy = 0, symmetric about x); reference axes x_1 and y_1 "
-            "lie along the bottom outer face and left outer web face, respectively. "
-            "Out-of-plane axis z passes through C, and z_1 passes through the bottom-left "
-            "outer corner where x_1 and y_1 intersect. Because 2 t_f < d_t and "
-            "t_web < b_t, C_x < b_t/2 so S_y is governed by the flange tips at distance "
-            "b_t from y_1. J_z and J_z1 are polar second moments of area (I_x + I_y and "
-            "I_x1 + I_y1), not the Saint-Venant torsional constant I_T; shear-centre "
-            "offset and warping properties are excluded for this open channel. Geometric "
-            "properties only; does not establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Square channel cross-section showing depth d_t, breadth b_t, flange thickness "
-            "t_f, web thickness t_web, clear web depth a_t, centroid C, and reference axes."
+            "Square channel cross-section with centroid C and axes x, y, x_1, and y_1."
         ),
         alt=(
             "Square channel cross-section opening to the right with outer depth d_t, "
             "breadth b_t, equal flange thickness t_f, web thickness t_web, clear web depth "
             "a_t, centroid C at offsets C_x and C_y, centroidal axes x and y, and edge "
             "axes x_1 and y_1."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "Sharp-cornered, equal-flange channel opening in +x.\n\n"
+            "- Axes x and y are principal. Out-of-plane z is at C, and z_1 is at the "
+            "outer corner.\n"
+            "- Flange tips govern minimum S_y.\n"
+            "- Excludes fillets, shear centre, warping, and I_T (J_z and J_z1 are "
+            "polar inertia)."
         ),
     )
 

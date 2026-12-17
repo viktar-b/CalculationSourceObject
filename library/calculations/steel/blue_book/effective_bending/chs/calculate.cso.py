@@ -129,37 +129,25 @@ def calculate(
         bounds(gt=0, lt=1),
     ] = 0.6,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and equivalent effective section properties "
-            "in pure bending for a circular hollow section (CHS) per BS EN 1993-1-1, "
-            "BS EN 1993-1-6:2007 Cl. 8.5.2 and Annex D.1.2, and SCI P363 (default "
-            "42.4 × 3.2 CHS, S275; identical about y-y and z-z). In the composed "
-            "gross section, I is bending inertia, S_t and Z_t are elastic (W_el) "
-            "and plastic (W_pl) moduli, and K_t is radius of gyration; verify yield "
-            "strength against BS EN 10210-1 or BS EN 10219-1 where applicable. "
-            "Table 5.2 (sheet 3) classifies d/t against 50, 70, and 90 ε^2; Classes "
-            "1–3 return exact gross A_t, I, and S_t even when χ_x < 1.\n\n"
-            "For Class 4, BS EN 1993-1-6:2007 meridional shell buckling applies "
-            "(short-cylinder branch ω_t <= 1.7 per Cl. D.1.2.1(3); ω_l < 1.7 only "
-            "for thick non-Class-4 tubes). σ_x,Rcr = 0.605 E_t C_x (t_t / r_m) "
-            "embeds ν = 0.3 and radially restrained ends (BC1/BC2; BC3 excluded). "
-            "Default C_xb = 1 is BC2–BC2 (axially free, u ≠ 0, not merely pinned); "
-            "C_xb = 3 or 6 requires verified axial restraint u = 0 (Table D.1). "
-            "Verify tolerance class per Cl. 8.4 before using Q_wk = 40. Uses the "
-            "2007 baseline (λ̄_x0 = 0.20, β = 0.60, η = 1.0; check +A1:2017 for "
-            "current UK projects). W_eff = χ_x S_t gives M_c,Rd = χ_x f_y S_t / "
-            "γ_M1 with γ_M1 >= 1.1 per Cl. 8.5.2(1)–(2) (UK NA); I_eff = χ_x I "
-            "is strength-basis only. Effective section properties only."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic circular hollow section showing outside diameter d_out, wall thickness t_t, and EN 1993-1-1 centroidal axes y-y and z-z.",
+        caption="Circular hollow section with outside diameter d_out, wall thickness t_t, and EN 1993-1-1 axes y-y and z-z.",
         alt="Schematic circular hollow section of outside diameter d_out and wall thickness t_t with orthogonal centroidal axes y and z.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Covers CHS class and effective bending properties per BS EN 1993-1-1, "
+            "BS EN 1993-1-6:2007 Cl. 8.5.2, and SCI P363.\n\n"
+            "- Applies equally to y-y and z-z. Classes 1 to 3 return gross values "
+            "even when χ_x < 1.\n"
+            "- Uses the 2007 shell baseline (ν = 0.3) for BC1 or BC2 ends. C_xb of "
+            "3 or 6 needs axial restraint u = 0.\n"
+            "- Apply γ_M1 ≥ 1.1 with W_eff. I_eff is strength-basis only.\n"
+            "- Excludes BC3 ends, yield checks, shear, and buckling."
+        ),
     )
 
     profile = section_properties(
@@ -238,7 +226,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_one",
-                glyph='"isClassOne"',
+                glyph="δ_{c,1}",
                 description="Class 1 indicator flag (1 if Class 1, else 0)",
                 unit="",
             ),
@@ -248,7 +236,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_two",
-                glyph='"isClassTwo"',
+                glyph="δ_{c,2}",
                 description="Class 2 indicator flag (1 if Class 2, else 0)",
                 unit="",
             ),
@@ -258,7 +246,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_three",
-                glyph='"isClassThree"',
+                glyph="δ_{c,3}",
                 description="Class 3 indicator flag (1 if Class 3, else 0)",
                 unit="",
             ),
@@ -268,7 +256,7 @@ def calculate(
             int,
             symbol(
                 id="is_class_four",
-                glyph='"isClassFour"',
+                glyph="δ_{c,4}",
                 description="Class 4 indicator flag (1 if Class 4, else 0)",
                 unit="",
             ),

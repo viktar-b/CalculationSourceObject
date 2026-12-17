@@ -106,6 +106,33 @@ class ChoiceInputsTest(unittest.TestCase):
         )
         self.assertTrue(ok_response["ok"], ok_response)
 
+        execution = ok_response["execution"]
+        params_by_name = {
+            param["parameterName"]: param
+            for param in execution["authoring"]["parameters"]
+        }
+        self.assertEqual(params_by_name["grade"]["choices"], inputs["grade"]["choices"])
+        self.assertEqual(
+            params_by_name["factor"]["choices"], inputs["factor"]["choices"]
+        )
+        self.assertNotIn("choices", params_by_name["area"])
+
+        symbols_by_id = {
+            item["symbol"]["id"]: item["symbol"]
+            for section in execution["cso"]["sections"]
+            for item in section["items"]
+            if item["kind"] == "symbol"
+        }
+        self.assertEqual(
+            symbols_by_id[params_by_name["grade"]["symbolId"]]["choices"],
+            inputs["grade"]["choices"],
+        )
+        self.assertEqual(
+            symbols_by_id[params_by_name["factor"]["symbolId"]]["choices"],
+            inputs["factor"]["choices"],
+        )
+        self.assertNotIn("choices", symbols_by_id[params_by_name["area"]["symbolId"]])
+
         # Valid int passed to float choice preserves ADR-0003 behavior.
         int_for_float = execute(
             source, "calculate", {"grade": 355, "factor": 1}, root=self.root
@@ -451,6 +478,43 @@ class ChoiceInputsTest(unittest.TestCase):
                     expected_code,
                     f"{name}: {response}",
                 )
+
+    def test_legacy_given_emits_choices_on_symbol_and_parameter(self) -> None:
+        source = self.write(
+            "legacy_choices.cso.py",
+            '''
+            from typing import Annotated, Literal
+            from cso_python import CalculationResults, calculation, given, section, symbol
+
+            @calculation(id="legacy_choices", title="Legacy choices")
+            @section(id="legacy_choices", title="Legacy choices", root=True)
+            def calculate(code: Literal[1, 2], plain: int) -> CalculationResults:
+                c: Annotated[int, symbol(glyph="c_{in}", description="Code", unit="")] = given(code)
+                p: Annotated[int, symbol(glyph="p_{in}", description="Plain", unit="")] = given(plain)
+                total: Annotated[int, symbol(glyph="t_{out}", description="Total", unit="")] = c + p
+                return {"total": total}
+            ''',
+        )
+        response = execute(source, "calculate", {"code": 2, "plain": 3}, root=self.root)
+        self.assertTrue(response["ok"], response)
+        execution = response["execution"]
+        params = {
+            param["parameterName"]: param
+            for param in execution["authoring"]["parameters"]
+        }
+        symbols = {
+            item["symbol"]["id"]: item["symbol"]
+            for section in execution["cso"]["sections"]
+            for item in section["items"]
+            if item["kind"] == "symbol"
+        }
+        self.assertEqual(params["code"]["choices"], [{"value": 1}, {"value": 2}])
+        self.assertEqual(
+            symbols[params["code"]["symbolId"]]["choices"],
+            [{"value": 1}, {"value": 2}],
+        )
+        self.assertNotIn("choices", params["plain"])
+        self.assertNotIn("choices", symbols[params["plain"]["symbolId"]])
 
     def test_rejects_external_function_choice_parameter(self) -> None:
         self.write("adapter.py", "def helper(*, a):\n    return {'out': a}\n")

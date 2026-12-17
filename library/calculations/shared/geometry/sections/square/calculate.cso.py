@@ -31,26 +31,20 @@ def calculate(
         bounds(gt=0),
     ] = 50.0,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a solid square cross-section of side length a_t. "
-            "Axes x and y pass through the centroid C; reference axes x_1 and y_1 lie "
-            "along the bottom and left edges, with out-of-plane axes z at C and z_1 at "
-            "the bottom-left vertex (x_1 and y_1 intersection). J_z and J_z1 are "
-            "geometric polar moments of inertia (I_x + I_y and I_x1 + I_y1), not the "
-            "Saint-Venant torsion constant (for a solid square, I_T \u2248 0.1406 a_t^4, "
-            "about 15.6% lower than J_z = a_t^4 / 6; using J_z for torsion is "
-            "unconservative). Geometric properties only; does not establish structural "
-            "capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Solid square cross-section showing side length a_t and centroidal/edge reference axes.",
+        caption="Solid square cross-section (not to scale).",
         alt="Solid square cross-section of side length a_t with centroid C, centroidal axes x and y, edge axes x_1 and y_1, and out-of-plane axes z and z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Solid square section with sharp corners.\n\n"
+            "- Out-of-plane z is at C, and z_1 is at the bottom-left vertex.\n"
+            "- Excludes I_T (I_T ≈ 0.1406 a_t^4, 15.6% below polar inertia J_z)."
+        ),
     )
 
     area: Annotated[

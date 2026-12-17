@@ -40,28 +40,26 @@ def calculate(
         bounds(gt=0),
     ] = 5.0,
 ) -> CalculationResults:
-    text(
-        id="scope",
-        content=(
-            "Geometric properties of a solid elliptical cross-section defined by full "
-            "axis diameters a_t along the x-axis and b_t along the y-axis (twice the "
-            "semi-axes), valid for any positive a_t and b_t (a_t >= b_t is not "
-            "enforced). Axes x and y pass through the centroid C and out-of-plane "
-            "axis z passes through C; reference axes x_1 and y_1 are tangent to the "
-            "bottom and left edges, meeting at the bounding-box vertex for z_1. "
-            "Perimeter P_t uses Ramanujan's first approximation (within 0.0003% at "
-            "a_t / b_t = 2; approaches -0.42% in the slender limit). J_z and J_z1 are "
-            "geometric polar moments of inertia (I_x + I_y and I_x1 + I_y1), not the "
-            "Saint-Venant torsion constant. Geometric properties only; does not "
-            "establish structural capacity or code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Solid elliptical cross-section showing full axis diameters a_t and b_t and centroidal/tangent reference axes.",
+        caption=(
+            "Solid elliptical cross-section with diameters a_t and b_t and axes x, y, "
+            "x_1, y_1, and z_1."
+        ),
         alt="Solid elliptical cross-section with horizontal diameter a_t, vertical diameter b_t, centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and bounding-box vertex z_1.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Solid ellipse with full diameters a_t and b_t.\n\n"
+            "- Condition a_t ≥ b_t is not enforced. Out-of-plane z is at C, and z_1 is "
+            "at the tangent corner.\n"
+            "- P_t uses Ramanujan's first formula (0.0003% at ratio 2, -0.42% when "
+            "slender).\n"
+            "- Excludes I_T (J_z and J_z1 are polar inertia)."
+        ),
     )
 
     area: Annotated[

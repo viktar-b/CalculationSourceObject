@@ -98,54 +98,35 @@ def calculate(
         "S235 is only covered under EN 10025-2"
     )
 
-    text(
-        id="scope",
-        content=(
-            "Cross-section classification and effective cross-sectional area for a "
-            "doubly symmetric hot-formed rolled I-section under uniform axial "
-            "compression per BS EN 1993-1-1 Table 5.2 (sheets 1 and 2 of 3), "
-            "BS EN 1993-1-5 Cl. 4.4 (Tables 4.1 and 4.2), and SCI P363 (Blue Book). "
-            "Default inputs represent a 1016x305x393 UKB in S355 (EN 10025-2), using "
-            "EN 1993-1-1 axes (y-y major, z-z minor). Allowed discrete inputs: steel "
-            "grade g_st in 235/275/355/420/460 (S235–S460) and EN 10025 part p_std "
-            "in 2/3/4 (EN 10025-2/-3/-4). Nominal yield strengths f_y,wm (web) and "
-            "f_y,fm (flange) are stepped independently by element thickness across "
-            "EN 10025-2/-3/-4 (supporting UK NA.2.4 to BS EN 1993-1-1), and each "
-            "element uses its own material factor ε = sqrt(235 / f_y) for "
-            "classification and plate slenderness. The governing section yield "
-            "strength is f_y,sec = min(f_y,wm, f_y,fm); downstream checks must pair "
-            "A_eff with f_y,sec (not f_y,wm) when evaluating N_c,Rd per BS EN "
-            "1993-1-1 Cl. 6.2.4 Eq. (6.11). Plate-buckling reduction factors ρ_wp "
-            "(internal web, ψ = 1.0, k_σ = 4.0) and ρ_fp (outstand flange, ψ = 1.0, "
-            "tip-compressed, k_σ = 0.43) follow BS EN 1993-1-5 Cl. 4.4(2), where "
-            "qualifiers wm/fm denote web/flange yield strength, wp/fp denote "
-            "web/flange plate reduction, δ_c,1..δ_c,4 denote mutually exclusive 0/1 "
-            "class indicators, and C_sec denotes the governing section class "
-            "(1 to 4). When the section is Class 4 (c_w/t_w > 42 ε_wp or c_f/t_f > "
-            "14 ε_fp), both ρ_wp and ρ_fp are applied to their respective flat "
-            "widths per BS EN 1993-1-5 Cl. 4.4(2), retaining root fillets and the "
-            "central flange zone t_w + 2 r_t at full effectiveness; for Class 1, 2, "
-            "or 3 sections, A_eff = A_t. If a Class 4 flange governs while "
-            "38.24 ε_wp < c_w/t_w <= 42 ε_wp (λ_p,wp > 0.6732), the internal web is "
-            "also reduced when applying Cl. 4.4(2) to all compression elements of a "
-            "Class 4 section. Because the section is doubly symmetric in uniform "
-            "compression, there is no neutral-axis shift. Effective section "
-            "properties only; does not establish member compression or buckling "
-            "resistance or overall code compliance."
-        ),
-    )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic hot-formed I-section showing h_t, b_t, d_t, t_f, t_w, "
-            "r_t and EN 1993-1-1 axes y-y (major) and z-z (minor)."
+            "Hot-formed I-section with EN 1993-1-1 axes y-y (major) "
+            "and z-z (minor)."
         ),
         alt=(
             "Schematic hot-formed I-section with depth h_t, width b_t, web "
             "thickness t_w, flange thickness t_f, root radius r_t, depth "
             "between fillets d_t, and principal axes y and z."
+        ),
+    )
+
+    text(
+        id="scope",
+        content=(
+            "Classifies a hot-rolled I-section and computes A_eff in uniform "
+            "compression per BS EN 1993-1-1, BS EN 1993-1-5, and SCI P363.\n\n"
+            "- Steps web and flange yield strengths separately (BS EN 10025, "
+            "UK NA.2.4) with element-specific ε.\n"
+            "- Reduces both plates above their Winter limits when Class 4 "
+            "(Table 5.2, Cl. 4.4).\n"
+            "- Keeps fillets and zone t_w + 2 r_t fully effective, with zero "
+            "centroid shift.\n"
+            "- Requires minimum f_y,sec (not f_y,wm) with A_eff in downstream "
+            "Cl. 6.2.4 checks.\n"
+            "- Excludes resistance, bending, and member buckling."
         ),
     )
 
