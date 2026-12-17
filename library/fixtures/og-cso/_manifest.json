@@ -1,0 +1,582 @@
+[
+  {
+    "index": 1,
+    "file": "01-basic-section-properties-square-wsw29e8fc72.json",
+    "category": "basic-section-properties",
+    "subcategory": "square",
+    "title": "GLOBAL: Structural Shape - Square",
+    "sourceId": "wsw29e8fc72",
+    "rootSectionId": "wss911cf4de2c",
+    "description": "The square structural shape is a solid, continuous form defined by four equal-length sides meeting at right angles. Unlike hollow or tubular profiles, this square is completely filled throughout—imagine a solid block of material, such as concrete, with no voids or inner cavities. Its uniform geometry makes it easy to manufacture and calculate, offering consistent strength in both vertical and horizontal directions. The shape provides strong resistance to compressive forces, making it ideal for load-bearing columns, piers, or foundational supports in construction. Its simplicity and stability allow it to transfer loads evenly, and when made from dense materials like concrete, it also offers good resistance to bending and buckling under pressure.",
+    "notes": []
+  },
+  {
+    "index": 2,
+    "file": "02-basic-section-properties-square-hollow-wsw5263dcdc.json",
+    "category": "basic-section-properties",
+    "subcategory": "square-hollow",
+    "title": "GLOBAL: Structural Shape - Square Hollow",
+    "sourceId": "wsw5263dcdc",
+    "rootSectionId": "wss2af5823856",
+    "description": "The square hollow structural shape (HSS) features four equal-length sides forming a square profile with a hollow interior. This design offers excellent resistance to torsional (twisting) forces and provides high strength and stability against buckling, especially when used as columns. Compared to solid square sections of similar outer dimensions, square hollow sections are more material-efficient for resisting bending and compressive loads, making them ideal for applications such as columns, beams, and elements in truss structures where a good strength-to-weight ratio is beneficial.",
+    "notes": []
+  },
+  {
+    "index": 3,
+    "file": "03-basic-section-properties-rectangle-wsw5c7e1953.json",
+    "category": "basic-section-properties",
+    "subcategory": "rectangle",
+    "title": "GLOBAL: Structural Shape - Rectangle",
+    "sourceId": "wsw5c7e1953",
+    "rootSectionId": "wss9c03868f64",
+    "description": "The solid rectangular structural shape is defined by four sides with opposite sides being equal in length, meeting at right angles, and a completely filled cross-section. Its primary advantage lies in its differing bending strengths about its major and minor axes, allowing for optimised orientation based on load direction. It offers good compressive strength and is commonly used for beams (when oriented to maximise moment resistance), columns, lintels, and other load-bearing elements in construction.",
+    "notes": []
+  },
+  {
+    "index": 4,
+    "file": "04-basic-section-properties-rectangle-hollow-wsw3c0cd6ae.json",
+    "category": "basic-section-properties",
+    "subcategory": "rectangle-hollow",
+    "title": "GLOBAL: Structural Shape - Hollow Rectangle",
+    "sourceId": "wsw3c0cd6ae",
+    "rootSectionId": "wss40b84f692f",
+    "description": "The rectangular hollow structural shape (HSS) has a rectangular profile with a hollow interior. It provides excellent torsional resistance and is highly efficient for resisting bending and compression, particularly when the primary load direction is known and the section can be oriented optimally. Its closed form offers good stability against buckling, making it suitable for columns, beams, and frames in various structural applications, balancing strength with material efficiency.",
+    "notes": []
+  },
+  {
+    "index": 5,
+    "file": "05-basic-section-properties-circle-wsw2e67b7da.json",
+    "category": "basic-section-properties",
+    "subcategory": "circle",
+    "title": "GLOBAL: Structural Shape - Circle",
+    "sourceId": "wsw2e67b7da",
+    "rootSectionId": "wss42923ed0c5",
+    "description": "The solid circular structural shape has a completely filled, round cross-section. Its key characteristic is isotropic behaviour in bending, meaning its resistance to bending is uniform in all directions perpendicular to its axis. It possesses good compressive strength and is also effective in resisting torsional loads, although hollow circular sections are generally more efficient for torsion per unit of material. Common applications include shafts, pins, columns, and foundation piles.",
+    "notes": [
+      "C_y description reads \"Distance to centroid (x-axis)\" in original export."
+    ]
+  },
+  {
+    "index": 6,
+    "file": "06-basic-section-properties-hollow-circle-wsw9281d050.json",
+    "category": "basic-section-properties",
+    "subcategory": "hollow-circle",
+    "title": "GLOBAL: Structural Shape - Hollow Circle",
+    "sourceId": "wsw9281d050",
+    "rootSectionId": "wss7b39c8b564",
+    "description": "The hollow circular structural shape, often referred to as a pipe or circular HSS, features an annular cross-section. It is exceptionally efficient in resisting torsional loads and offers excellent resistance to buckling when used as a compression member (column). Its uniform strength in all directions makes it versatile for beams and members in truss systems. This shape provides a high strength-to-weight ratio and is widely used in pipelines, columns, and various structural frameworks.",
+    "notes": []
+  },
+  {
+    "index": 7,
+    "file": "07-basic-section-properties-ellipse-wsw30884d59.json",
+    "category": "basic-section-properties",
+    "subcategory": "ellipse",
+    "title": "GLOBAL: Structural Shape - Ellipse",
+    "sourceId": "wsw30884d59",
+    "rootSectionId": "wss10f0e36d95",
+    "description": "The solid elliptical structural shape has a filled cross-section bounded by an ellipse. It exhibits anisotropic bending properties, with different strengths about its major and minor axes, which can be leveraged for specific loading conditions. While less common than rectangular or circular solid sections, its smooth, continuous curve can be aesthetically pleasing, leading to its use in architectural elements, custom furniture, and some specialised mechanical components where directional strength needs align with its geometry.",
+    "notes": []
+  },
+  {
+    "index": 8,
+    "file": "08-basic-section-properties-hollow-ellipse-wsw5d4a65c3.json",
+    "category": "basic-section-properties",
+    "subcategory": "hollow-ellipse",
+    "title": "GLOBAL: Structural Shape - Hollow Ellipse",
+    "sourceId": "wsw5d4a65c3",
+    "rootSectionId": "wss2633afbb35",
+    "description": "The hollow elliptical structural shape features an elliptical outer profile with a hollow interior. This closed section provides good torsional resistance and directional bending strength, similar to solid ellipses, but with improved material efficiency and a better strength-to-weight ratio. Its unique aesthetic qualities make it a choice for architecturally expressive columns, beams, and decorative structural elements where visual appeal is as important as performance.",
+    "notes": []
+  },
+  {
+    "index": 9,
+    "file": "09-basic-section-properties-i-beam-wsw6712fc08.json",
+    "category": "basic-section-properties",
+    "subcategory": "i-beam",
+    "title": "GLOBAL: Structural Shape - Squared I-beam",
+    "sourceId": "wsw6712fc08",
+    "rootSectionId": "wss4dbd2ffe8d",
+    "description": "I-sections consist of two parallel flanges connected by a central web, providing high efficiency in resisting bending about its strong axis and shear forces through the web. The flanges and web can be of different sizes, depending on the application and requirements for the strength and stiffness in the minor and major axis.",
+    "notes": []
+  },
+  {
+    "index": 10,
+    "file": "10-basic-section-properties-tapered-i-beam-wsw2d52fddf.json",
+    "category": "basic-section-properties",
+    "subcategory": "tapered-i-beam",
+    "title": "GLOBAL: Structural Shape - Tapered I-beam",
+    "sourceId": "wsw2d52fddf",
+    "rootSectionId": "wss838eb17f26",
+    "description": "The tapered I-beam is an I-section where the depth of the web, and sometimes the width of the flanges, varies along its length. This design optimises material usage by providing greater depth and strength in regions of high bending moment or shear, and less material where stresses are lower. Common applications include crane girders, portal frames, and cantilever beams, allowing for efficient and economical structural solutions.",
+    "notes": []
+  },
+  {
+    "index": 11,
+    "file": "11-basic-section-properties-unequal-i-beam-wsw8282df5d.json",
+    "category": "basic-section-properties",
+    "subcategory": "unequal-i-beam",
+    "title": "GLOBAL: Structural Shape - Unequal I-beam",
+    "sourceId": "wsw8282df5d",
+    "rootSectionId": "wss810381eb3a",
+    "description": "The unequal I-beam features flanges of different widths or thicknesses. This specialised profile is designed for applications where stress distribution is asymmetrical, such as in composite beams where the top flange interacts with a concrete slab, effectively shifting the neutral axis. It can also be used for crane runway beams or other members subjected to eccentric loads or specific connection requirements, optimising material for unbalanced loading conditions.",
+    "notes": []
+  },
+  {
+    "index": 12,
+    "file": "12-basic-section-properties-unequal-tapered-i-beam-wsw45ef1741.json",
+    "category": "basic-section-properties",
+    "subcategory": "unequal-tapered-i-beam",
+    "title": "GLOBAL: Structural Shape - Unequal Tapered I-beam",
+    "sourceId": "wsw45ef1741",
+    "rootSectionId": "wss5665caaf1d",
+    "description": "The unequal-tapered I-beam combines the characteristics of varying depth (tapered) and dissimilar flanges (unequal). This highly specialised section is engineered for complex loading scenarios where both stress distribution along the member's length and stress asymmetry across the section need to be addressed efficiently. Such beams are found in custom-designed structures like complex bridge elements or specialised industrial equipment requiring maximal material optimisation.",
+    "notes": [
+      "Original export contains four known geometric formula errors documented in examples/section-properties/README.md; frozen verbatim here as a regression baseline."
+    ]
+  },
+  {
+    "index": 13,
+    "file": "13-basic-section-properties-square-channel-wsw8d0e0b3b.json",
+    "category": "basic-section-properties",
+    "subcategory": "square-channel",
+    "title": "GLOBAL: Structural Shape - Squared Channel",
+    "sourceId": "wsw8d0e0b3b",
+    "rootSectionId": "wss662a1adeb7",
+    "description": "The square channel section, or C-section (where web height and flange width may be similar), features a central web with two flanges extending from one side. It is an open section, making it less efficient in torsion than closed sections. Channels are primarily designed to resist bending about the axis parallel to the web. Due to its asymmetry, it tends to twist if not loaded through its shear centre, often requiring use in pairs or with bracing. Common applications include purlins, girts, studs in light steel framing, and chassis components.",
+    "notes": []
+  },
+  {
+    "index": 14,
+    "file": "14-basic-section-properties-tapered-channel-wsw7a6b58e2.json",
+    "category": "basic-section-properties",
+    "subcategory": "tapered-channel",
+    "title": "GLOBAL: Structural Shape - Tapered Channel",
+    "sourceId": "wsw7a6b58e2",
+    "rootSectionId": "wss5f2fd8c413",
+    "description": "The tapered channel section is a C-shaped profile where the web depth or flange dimensions vary along its length. This allows for material optimisation, concentrating material in areas of higher stress, similar to tapered I-beams but with the open geometry of a channel. It is used in applications like vehicle frames, support brackets, and structural members where loading varies and weight reduction is a design goal.",
+    "notes": []
+  },
+  {
+    "index": 15,
+    "file": "15-basic-section-properties-square-tee-beam-wsw2dc9d93a.json",
+    "category": "basic-section-properties",
+    "subcategory": "square-tee-beam",
+    "title": "GLOBAL: Structural Shape - Squared Tee Beam",
+    "sourceId": "wsw2dc9d93a",
+    "rootSectionId": "wss8b638b14ff",
+    "description": "The square tee-beam (T-section), potentially with flange width and stem depth being comparable, consists of a horizontal flange and a vertical web (stem) forming a 'T' shape. It is efficient when the flange is in compression, as in floor systems where the T-beam is part of a slab-beam construction, or as lintels. It's an open section with limited torsional resistance. Applications include built-up members, stiffeners, hangers, and elements in truss structures.",
+    "notes": []
+  },
+  {
+    "index": 16,
+    "file": "16-basic-section-properties-tapered-tee-beam-wsw1ecc831d.json",
+    "category": "basic-section-properties",
+    "subcategory": "tapered-tee-beam",
+    "title": "GLOBAL: Structural Shape - Tapered Tee Beam",
+    "sourceId": "wsw1ecc831d",
+    "rootSectionId": "wss767e4d5e1d",
+    "description": "The tapered tee-beam is a T-section where the depth of the stem or the width of the flange varies along its length. This design provides material efficiency by adapting the section's capacity to the varying stress demands along the member. It's often used for cantilevered brackets, supporting elements with non-uniform loads, or as stiffeners where the force transitions.",
+    "notes": []
+  },
+  {
+    "index": 17,
+    "file": "17-basic-section-properties-rectangle-angle-wsw37b7710a.json",
+    "category": "basic-section-properties",
+    "subcategory": "rectangle-angle",
+    "title": "GLOBAL: Structural Shape - Rectangular Angle",
+    "sourceId": "wsw37b7710a",
+    "rootSectionId": "wss3f4097eac4",
+    "description": "The rectangle angle section, or L-section with unequal leg lengths, features two perpendicular legs of different dimensions. This asymmetry provides different section properties about its principal axes, allowing for more tailored strength characteristics compared to equal angles. Common applications include bracing, connecting members, frames for light structures, shelf supports, and situations where directional stiffness is a key design consideration.",
+    "notes": []
+  },
+  {
+    "index": 18,
+    "file": "18-basic-section-properties-zed-beam-wsw33a420d7.json",
+    "category": "basic-section-properties",
+    "subcategory": "zed-beam",
+    "title": "GLOBAL: Structural Shape - Zed Beam",
+    "sourceId": "wsw33a420d7",
+    "rootSectionId": "wss7c6959942f",
+    "description": "The zed-beam (Z-section) has a Z-shaped profile, consisting of a web and two flanges that extend in opposite directions from the web. This point-symmetric shape offers advantages in certain applications, such as purlins, where they can be lapped at supports to create a continuous line. They are designed to resist bending and are commonly used in cold-formed steel construction for roof and wall support systems.",
+    "notes": []
+  },
+  {
+    "index": 19,
+    "file": "19-basic-section-properties-cross-wsw37d7af0d.json",
+    "category": "basic-section-properties",
+    "subcategory": "cross",
+    "title": "GLOBAL: Structural Shape - Cross",
+    "sourceId": "wsw37d7af0d",
+    "rootSectionId": "wss79823dade5",
+    "description": "The cross-sectional shape, resembling a plus sign (+), typically consists of four legs or plates radiating from a common central point, or formed by two intersecting members. This cruciform shape provides good biaxial bending resistance and is relatively stable against buckling when used as a compression member. Common applications include columns, stanchions, and compression elements in towers or lattice structures where load can come from multiple directions.",
+    "notes": []
+  },
+  {
+    "index": 20,
+    "file": "20-basic-section-properties-hot-formed-I-sections-wsw755a0a50.json",
+    "category": "basic-section-properties",
+    "subcategory": "hot-formed-I-sections",
+    "title": "GLOBAL: Blue Book - Rolled I Sections",
+    "sourceId": "wsw755a0a50",
+    "rootSectionId": "wss60601f8afc",
+    "description": "Hot-formed I-sections are structural steel shapes produced by hot rolling, giving them an \"I\" shaped cross-section with parallel flanges and a central web, optimised for carrying bending and shear in buildings and civil works.",
+    "notes": []
+  },
+  {
+    "index": 21,
+    "file": "21-basic-section-properties-cold-and-hot-formed-circular-hollow-sections-wsw5d170d5f.json",
+    "category": "basic-section-properties",
+    "subcategory": "cold-and-hot-formed-circular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Cold Formed Circular Hollow Sections",
+    "sourceId": "wsw5d170d5f",
+    "rootSectionId": "wss57fa3a5c26",
+    "description": "Circular Hollow Sections (CHS) include both cold-formed and hot-finished tubular profiles. Cold-formed sections are produced at ambient temperatures and are cost-effective for many applications, while hot-finished sections are formed at elevated temperatures, offering uniform strength in all directions and superior torsional resistance.",
+    "notes": []
+  },
+  {
+    "index": 22,
+    "file": "22-basic-section-properties-cold-and-hot-formed-square-hollow-sections-wsw7bfe10b7.json",
+    "category": "basic-section-properties",
+    "subcategory": "cold-and-hot-formed-square-hollow-sections",
+    "title": "GLOBAL: Blue Book - Square Hollow Sections",
+    "sourceId": "wsw7bfe10b7",
+    "rootSectionId": "wss2ab7f8a132",
+    "description": "Square Hollow Sections include both cold-formed and hot-finished box-section profiles. Cold-formed sections are produced at ambient temperatures, while hot-finished sections are manufactured at elevated temperatures, offering excellent torsional resistance and column strength. Both types offer efficient structural performance for columns and bracing.",
+    "notes": []
+  },
+  {
+    "index": 23,
+    "file": "23-basic-section-properties-cold-and-hot-formed-rectangular-hollow-sections-wsw857e4637.json",
+    "category": "basic-section-properties",
+    "subcategory": "cold-and-hot-formed-rectangular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Cold Formed Rectangular Hollow Sections",
+    "sourceId": "wsw857e4637",
+    "rootSectionId": "wss6473d6de89",
+    "description": "Rectangular Hollow Sections include both cold-formed and hot-finished rectangular box profiles. Cold-formed sections are manufactured at ambient temperatures, while hot-finished sections are formed at elevated temperatures, providing lower residual stresses. Both types are widely used for structural frames, beams, columns, and trusses.",
+    "notes": []
+  },
+  {
+    "index": 24,
+    "file": "24-basic-section-properties-cold-and-hot-formed-elliptical-hollow-sections-wsw30681bd7.json",
+    "category": "basic-section-properties",
+    "subcategory": "cold-and-hot-formed-elliptical-hollow-sections",
+    "title": "GLOBAL: Blue Book - Hot-Finished Elliptical Hollow Section",
+    "sourceId": "wsw30681bd7",
+    "rootSectionId": "wss1b8c9292de",
+    "description": "Elliptical Hollow Sections include both cold-formed and hot-finished profiles featuring an oval/elliptical cross-section. These sections offer unique aesthetics and provide a structural compromise between circular and rectangular sections, with directional strength characteristics.",
+    "notes": []
+  },
+  {
+    "index": 25,
+    "file": "25-basic-section-properties-parallel-flange-channels-wsw85bf4be7.json",
+    "category": "basic-section-properties",
+    "subcategory": "parallel-flange-channels",
+    "title": "GLOBAL: Blue Book - PFC Section",
+    "sourceId": "wsw85bf4be7",
+    "rootSectionId": "wss54db92e19d",
+    "description": "Parallel Flange Channels (PFC) are C-shaped sections with parallel inner and outer flange surfaces, simplifying connections. Used for columns, lintels, and beams.",
+    "notes": []
+  },
+  {
+    "index": 26,
+    "file": "26-basic-section-properties-equal-leg-angles-wsw7b44ffe6.json",
+    "category": "basic-section-properties",
+    "subcategory": "equal-leg-angles",
+    "title": "GLOBAL: Blue Book - Equal Leg Angles (L)",
+    "sourceId": "wsw7b44ffe6",
+    "rootSectionId": "wss3465a948d7",
+    "description": "Equal Leg Angles (L) are L-shaped sections with equal length legs, versatile for bracing, trusses, and connections.",
+    "notes": []
+  },
+  {
+    "index": 27,
+    "file": "27-basic-section-properties-back-to-back-equal-angles-wsw6216df5d.json",
+    "category": "basic-section-properties",
+    "subcategory": "back-to-back-equal-angles",
+    "title": "GLOBAL: Blue Book - Back To Back Equal Angles (L)",
+    "sourceId": "wsw6216df5d",
+    "rootSectionId": "wss42564bcb4d",
+    "description": "Back-to-Back Equal Angles consist of two equal leg angles connected together to form a T-shape or star-shape profile, improving stability for compression members.",
+    "notes": []
+  },
+  {
+    "index": 28,
+    "file": "28-basic-section-properties-tees-split-from-I-section-wsw95c79ef3.json",
+    "category": "basic-section-properties",
+    "subcategory": "tees-split-from-I-section",
+    "title": "GLOBAL: Blue Book - Tees Split from I Section",
+    "sourceId": "wsw95c79ef3",
+    "rootSectionId": "wss6074f6bad9",
+    "description": "Tees split from Universal Columns (UC) are T-shaped sections created by cutting a UC section longitudinally. Used for truss chords or stiffeners.",
+    "notes": []
+  },
+  {
+    "index": 29,
+    "file": "29-pure-compression-effective-section-properties-hot-formed-I-sections-wsw97c4d10e.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-I-sections",
+    "title": "GLOBAL: Blue Book - Rolled I Sections - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw97c4d10e",
+    "rootSectionId": "wss5234494e3e",
+    "description": "Hot-formed I-sections are structural steel shapes produced by hot rolling, giving them an \"I\" shaped cross-section with parallel flanges and a central web, optimised for carrying bending and shear in buildings and civil works.",
+    "notes": []
+  },
+  {
+    "index": 30,
+    "file": "30-pure-compression-effective-section-properties-hot-formed-square-hollow-sections-wsw18d572f5.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-square-hollow-sections",
+    "title": "GLOBAL: Blue Book - Square Hollow Sections - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw18d572f5",
+    "rootSectionId": "wss988bdc6ef3",
+    "description": "Hot-formed Square Hollow Sections are box-section profiles formed at elevated temperatures. They offer efficient structural performance for columns and bracing.",
+    "notes": []
+  },
+  {
+    "index": 31,
+    "file": "31-pure-compression-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw8b2bf41b.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-rectangular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Hot Formed Rectangular Hollow Sections - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw8b2bf41b",
+    "rootSectionId": "wss6a73baf502",
+    "description": "Hot-formed Rectangular Hollow Sections are rectangular profiles formed at elevated temperatures, providing lower residual stresses. Suitable for columns, beams, and trusses.",
+    "notes": []
+  },
+  {
+    "index": 32,
+    "file": "32-pure-compression-effective-section-properties-hot-formed-circular-hollow-sections-wsw3ec2300e.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-circular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Hot Formed Circular Hollow Section - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw3ec2300e",
+    "rootSectionId": "wss1421aafea2",
+    "description": "Hot-formed Circular Hollow Sections (CHS) are tubular profiles formed at high temperatures, offering uniform strength in all directions and superior torsional resistance.",
+    "notes": []
+  },
+  {
+    "index": 33,
+    "file": "33-pure-compression-effective-section-properties-hot-formed-parallel-flange-channels-wsw813d25ef.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-parallel-flange-channels",
+    "title": "GLOBAL: Blue Book - PFC - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw813d25ef",
+    "rootSectionId": "wss784898b726",
+    "description": "Hot-formed Parallel Flange Channels (PFC) are C-shaped sections with parallel inner and outer flange surfaces, simplifying connections. Used for columns, lintels, and beams.",
+    "notes": []
+  },
+  {
+    "index": 34,
+    "file": "34-pure-compression-effective-section-properties-hot-formed-equal-leg-angles-wsw747a0751.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-equal-leg-angles",
+    "title": "GLOBAL: Blue Book - Equal Leg Angles (L) - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw747a0751",
+    "rootSectionId": "wss566b038616",
+    "description": "Hot-formed Equal Leg Angles (L) are L-shaped sections with equal length legs, versatile for bracing, trusses, and connections.",
+    "notes": []
+  },
+  {
+    "index": 35,
+    "file": "35-pure-compression-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw7de957c3.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-back-to-back-equal-angles",
+    "title": "GLOBAL: Blue Book - Back To Back Equal Angles (L) - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw7de957c3",
+    "rootSectionId": "wss1f4efb8808",
+    "description": "Hot-formed Back-to-Back Equal Angles consist of two equal leg angles connected together to form a T-shape or star-shape profile, improving stability for compression members.",
+    "notes": []
+  },
+  {
+    "index": 36,
+    "file": "36-pure-compression-effective-section-properties-hot-formed-tees-split-from-I-section-wsw4cfbd74c.json",
+    "category": "pure-compression-effective-section-properties",
+    "subcategory": "hot-formed-tees-split-from-I-section",
+    "title": "GLOBAL: Blue Book - Tees Split from I Section - Pure Compression - Effective Section Properties",
+    "sourceId": "wsw4cfbd74c",
+    "rootSectionId": "wss985c20195f",
+    "description": "Hot-formed Tees split from Universal Columns (UC) are T-shaped sections created by cutting a UC section longitudinally. Used for truss chords or stiffeners.",
+    "notes": []
+  },
+  {
+    "index": 37,
+    "file": "37-pure-compression-section-capacity-hot-formed-I-sections-wsw597dca95.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-I-sections",
+    "title": "GLOBAL: Blue Book - Rolled I Sections - Pure Compression Section Capacity",
+    "sourceId": "wsw597dca95",
+    "rootSectionId": "wss86ce887293",
+    "description": "Hot-formed I-sections are structural steel shapes produced by hot rolling, giving them an \"I\" shaped cross-section with parallel flanges and a central web, optimised for carrying bending and shear in buildings and civil works.",
+    "notes": []
+  },
+  {
+    "index": 38,
+    "file": "38-pure-compression-section-capacity-hot-formed-square-hollow-sections-wsw2bc7311b.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-square-hollow-sections",
+    "title": "GLOBAL: Blue Book - Square Hollow Sections - Pure Compression - Section Capacity",
+    "sourceId": "wsw2bc7311b",
+    "rootSectionId": "wss409b658219",
+    "description": "Hot-formed Square Hollow Sections are box-section profiles formed at elevated temperatures. They offer efficient structural performance for columns and bracing.",
+    "notes": []
+  },
+  {
+    "index": 39,
+    "file": "39-pure-compression-section-capacity-hot-formed-rectangular-hollow-sections-wsw4b0e25bd.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-rectangular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Hot Formed Rectangular Hollow Sections - Pure Compression - Section Capacity",
+    "sourceId": "wsw4b0e25bd",
+    "rootSectionId": "wss9e90dcaac7",
+    "description": "Hot-formed Rectangular Hollow Sections are rectangular profiles formed at elevated temperatures, providing lower residual stresses. Suitable for columns, beams, and trusses.",
+    "notes": []
+  },
+  {
+    "index": 40,
+    "file": "40-pure-compression-section-capacity-hot-formed-circular-hollow-sections-wsw6b6127de.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-circular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Hot Formed Circular Hollow Section - Pure Compression - Section Capacity",
+    "sourceId": "wsw6b6127de",
+    "rootSectionId": "wss24e5de46c7",
+    "description": "Hot-formed Circular Hollow Sections (CHS) are tubular profiles formed at high temperatures, offering uniform strength in all directions and superior torsional resistance.",
+    "notes": []
+  },
+  {
+    "index": 41,
+    "file": "41-pure-compression-section-capacity-hot-formed-parallel-flange-channels-wsw2f2c7798.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-parallel-flange-channels",
+    "title": "GLOBAL: Blue Book - PFC - Pure Compression - Section Capacity",
+    "sourceId": "wsw2f2c7798",
+    "rootSectionId": "wss5d195ac423",
+    "description": "Hot-formed Parallel Flange Channels (PFC) are C-shaped sections with parallel inner and outer flange surfaces, simplifying connections. Used for columns, lintels, and beams.",
+    "notes": []
+  },
+  {
+    "index": 42,
+    "file": "42-pure-compression-section-capacity-hot-formed-equal-leg-angles-wsw464a1fa7.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-equal-leg-angles",
+    "title": "GLOBAL: Blue Book - Equal Leg Angles (L) - Pure Compression - Section Capacity",
+    "sourceId": "wsw464a1fa7",
+    "rootSectionId": "wss90e2216131",
+    "description": "Hot-formed Equal Leg Angles (L) are L-shaped sections with equal length legs, versatile for bracing, trusses, and connections.",
+    "notes": []
+  },
+  {
+    "index": 43,
+    "file": "43-pure-compression-section-capacity-hot-formed-tees-split-from-I-section-wsw425c0d04.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-tees-split-from-I-section",
+    "title": "GLOBAL: Blue Book - Tees Split from I Section - Pure Compression - Section Capacity",
+    "sourceId": "wsw425c0d04",
+    "rootSectionId": "wss7f0e11d966",
+    "description": "Hot-formed Tees split from Universal Columns (UC) are T-shaped sections created by cutting a UC section longitudinally. Used for truss chords or stiffeners.",
+    "notes": []
+  },
+  {
+    "index": 44,
+    "file": "44-pure-compression-section-capacity-hot-formed-back-to-back-equal-angles-wsw52579a78.json",
+    "category": "pure-compression-section-capacity",
+    "subcategory": "hot-formed-back-to-back-equal-angles",
+    "title": "GLOBAL: Blue Book - Back To Back Equal Angles (L) - Pure Compression - Section Capacity",
+    "sourceId": "wsw52579a78",
+    "rootSectionId": "wss95842b93ab",
+    "description": "Hot-formed Back-to-Back Equal Angles consist of two equal leg angles connected together to form a T-shape or star-shape profile, improving stability for compression members.",
+    "notes": []
+  },
+  {
+    "index": 45,
+    "file": "45-pure-bending-effective-section-properties-hot-formed-I-sections-wsw2e0f7600.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-I-sections",
+    "title": "GLOBAL: Blue Book - Rolled I Sections - Pure Bending - Effective Section Properties",
+    "sourceId": "wsw2e0f7600",
+    "rootSectionId": "wss124cb17791",
+    "description": "Hot-formed I-sections are structural steel shapes produced by hot rolling, giving them an \"I\" shaped cross-section with parallel flanges and a central web, optimised for carrying bending and shear in buildings and civil works.",
+    "notes": [
+      "Primary root section is titled \"Effective Section Properties - Compression\" in original export (copy-paste from #29)."
+    ]
+  },
+  {
+    "index": 46,
+    "file": "46-pure-bending-effective-section-properties-hot-formed-square-hollow-sections-wsw8935cfd3.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-square-hollow-sections",
+    "title": "GLOBAL: Blue Book - Square Hollow Sections - Pure Bending - Effective Section Properties",
+    "sourceId": "wsw8935cfd3",
+    "rootSectionId": "wss79b7af027b",
+    "description": "Hot-formed Square Hollow Sections are box-section profiles formed at elevated temperatures. They offer efficient structural performance for columns and bracing.",
+    "notes": []
+  },
+  {
+    "index": 47,
+    "file": "47-pure-bending-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw66830f36.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-rectangular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Hot Formed Rectangular Hollow Sections - Pure Bending - Effective Section Properties ",
+    "sourceId": "wsw66830f36",
+    "rootSectionId": "wss22162e669c",
+    "description": "Hot-formed Rectangular Hollow Sections are rectangular profiles formed at elevated temperatures, providing lower residual stresses. Suitable for columns, beams, and trusses.",
+    "notes": []
+  },
+  {
+    "index": 48,
+    "file": "48-pure-bending-effective-section-properties-hot-formed-circular-hollow-sections-wsw330c01b4.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-circular-hollow-sections",
+    "title": "GLOBAL: Blue Book - Hot Formed Circular Hollow Section - Pure Bending - Effective Section Properties",
+    "sourceId": "wsw330c01b4",
+    "rootSectionId": "wss99700b118e",
+    "description": "Hot-formed Circular Hollow Sections (CHS) are tubular profiles formed at high temperatures, offering uniform strength in all directions and superior torsional resistance.",
+    "notes": []
+  },
+  {
+    "index": 49,
+    "file": "49-pure-bending-effective-section-properties-hot-formed-parallel-flange-channels-wsw8c8b5ccb.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-parallel-flange-channels",
+    "title": "GLOBAL: Blue Book - PFC - Pure Bending - Effective Section Properties",
+    "sourceId": "wsw8c8b5ccb",
+    "rootSectionId": "wss6adbe0cc20",
+    "description": "Hot-formed Parallel Flange Channels (PFC) are C-shaped sections with parallel inner and outer flange surfaces, simplifying connections. Used for columns, lintels, and beams.",
+    "notes": []
+  },
+  {
+    "index": 50,
+    "file": "50-pure-bending-effective-section-properties-hot-formed-equal-leg-angles-wsw168a1987.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-equal-leg-angles",
+    "title": "GLOBAL: Blue Book - Equal Leg Angles (L) - Pure Bending - Effective Section Properties",
+    "sourceId": "wsw168a1987",
+    "rootSectionId": "wss492b16a9ba",
+    "description": "Hot-formed Equal Leg Angles (L) are L-shaped sections with equal length legs, versatile for bracing, trusses, and connections.",
+    "notes": []
+  },
+  {
+    "index": 51,
+    "file": "51-pure-bending-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw83cae5b5.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-back-to-back-equal-angles",
+    "title": "GLOBAL: Blue Book - Back To Back Equal Angles (L) - Pure Bending - Effective Section Properties",
+    "sourceId": "wsw83cae5b5",
+    "rootSectionId": "wss9f64fecb0d",
+    "description": "Hot-formed Back-to-Back Equal Angles consist of two equal leg angles connected together to form a T-shape or star-shape profile, improving stability for compression members.",
+    "notes": []
+  },
+  {
+    "index": 52,
+    "file": "52-pure-bending-effective-section-properties-hot-formed-tees-split-from-I-section-wsw2533a7de.json",
+    "category": "pure-bending-effective-section-properties",
+    "subcategory": "hot-formed-tees-split-from-I-section",
+    "title": "GLOBAL: Blue Book - Tees Split from I Section - Pure Bending - Effective Section Properties",
+    "sourceId": "wsw2533a7de",
+    "rootSectionId": "wss359e69f092",
+    "description": "Hot-formed Tees split from Universal Columns (UC) are T-shaped sections created by cutting a UC section longitudinally. Used for truss chords or stiffeners.",
+    "notes": [
+      "Original export section title includes \"(WIP)\"; review before promoting to published library."
+    ]
+  }
+]
