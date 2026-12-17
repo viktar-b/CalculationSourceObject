@@ -267,8 +267,9 @@ class Execution:
         self.modules[module.path] = namespace
 
         def imported(name, globals=None, locals=None, fromlist=(), level=0):
-            if name in module.local_imports:
-                dependency = self.planner.capture.modules[module.local_imports[name]]
+            target = module.local_imports.get((level, name))
+            if target is not None:
+                dependency = self.planner.capture.modules[target]
                 proxy = types.ModuleType(name)
                 proxy.__dict__.update(self.load_module(dependency))
                 return proxy
