@@ -28,7 +28,7 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
 });
 
-function fixture(assetPath = 'diagram.svg') {
+function fixture(assetPath = 'diagram.svg', content = svg) {
   const directory = mkdtempSync(join(tmpdir(), 'cso-assets-'));
   roots.push(directory);
   const root = join(directory, 'calculation');
@@ -36,7 +36,7 @@ function fixture(assetPath = 'diagram.svg') {
   const imagePath = join(root, assetPath);
   mkdirSync(dirname(imagePath), { recursive: true });
   writeFileSync(sourcePath, 'pass\n');
-  writeFileSync(imagePath, svg);
+  writeFileSync(imagePath, content);
   const hash = (path: string) =>
     createHash('sha256').update(readFileSync(path)).digest('hex');
   const moduleId = 'report.cso.py';
@@ -139,4 +139,32 @@ test('rejects a matching hash with an incorrect declared media signature', () =>
   expect(() => captureAssets(sourcePath, execution)).toThrow(
     'Declared PNG has the wrong media signature',
   );
+});
+
+test('allows XML declaration and prolog comments while rejecting extra processing instructions', () => {
+  const commented =
+    '<?xml version="1.0" encoding="UTF-8"?>\n<!-- header --><!-- a-b -->\n<svg xmlns="http://www.w3.org/2000/svg"/>';
+  const valid = fixture('commented.svg', commented);
+  expect(captureAssets(valid.sourcePath, valid.execution)).toHaveLength(1);
+
+  for (const invalid of [
+    '<?xml-custom a="1"?><svg xmlns="http://www.w3.org/2000/svg"/>',
+    ' <?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>',
+    '<?xml version="1.0"?><?custom?><svg xmlns="http://www.w3.org/2000/svg"/>',
+    '<svg xmlns="http://www.w3.org/2000/svg"><?custom?></svg>',
+    '<!-- bad -- comment --><svg xmlns="http://www.w3.org/2000/svg"/>',
+  ]) {
+    const entry = fixture('bad.svg', invalid);
+    expect(() => captureAssets(entry.sourcePath, entry.execution)).toThrow(
+      'SVG requires UTF-8 SVG markup without document types or entities',
+    );
+  }
+
+  const manyComments = `${'<!---->'.repeat(5000)}x`;
+  const entry = fixture('many.svg', manyComments);
+  const started = performance.now();
+  expect(() => captureAssets(entry.sourcePath, entry.execution)).toThrow(
+    'SVG requires UTF-8 SVG markup without document types or entities',
+  );
+  expect(performance.now() - started).toBeLessThan(1000);
 });

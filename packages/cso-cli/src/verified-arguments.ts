@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { parseCliArgs, UsageError } from './arguments.ts';
+import { protectEvidenceInput, protectInput } from './atomic-file.ts';
 
 export type VerifiedOptions = {
   readonly executionTimeoutMs?: number;
@@ -105,6 +106,19 @@ export function parseVerifiedArgs(
       ? {}
       : { executionTimeoutMs: parsed.executionTimeoutMs }),
   };
+  if (command === 'html' || command === 'pdf') {
+    const usage = (message: string) => new UsageError(message);
+    protectInput(common.sourcePath, parsed.outPath, parsed.outPath, usage);
+    if (common.referencePath) {
+      protectInput(common.referencePath, parsed.outPath, parsed.outPath, usage);
+    }
+    if (retainEvidence) {
+      protectEvidenceInput(common.sourcePath, parsed.outPath, usage);
+      if (common.referencePath) {
+        protectEvidenceInput(common.referencePath, parsed.outPath, usage);
+      }
+    }
+  }
   if (command === 'html') {
     return {
       ...common,

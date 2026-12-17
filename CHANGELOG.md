@@ -1,8 +1,10 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 1.2.0 (unreleased)
 
-Coordinated major bump for all five public packages (`@cs-object/core`, `@cs-object/react`, `@cs-object/cli`, `create-cs-object`, and `cs-object`) introducing the `scale-aware-typed-v1` numerical comparison policy and optional `referenceVersion: "3"` reference-case tolerances.
+Coordinated minor release for all five public packages (`@cs-object/core`, `@cs-object/react`, `@cs-object/cli`, `create-cs-object`, and `cs-object`) introducing the `scale-aware-typed-v1` numerical comparison policy, optional `referenceVersion: "3"` reference-case tolerances, contract and parser hardening, and tighter asset, symlink, and local dev-proxy checks.
+
+> **Versioning note (one-time semver waiver):** These changes were temporarily staged on `main` as `2.0.0`, which was never published. This release intentionally waives the major-version rule in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-and-versioning) so the unreleased changes ship as `1.2.0`; the breaking behavior changes are listed below.
 
 ### Breaking changes
 
@@ -10,13 +12,24 @@ Coordinated major bump for all five public packages (`@cs-object/core`, `@cs-obj
 - Update `ComparisonSchema` and `NumericPolicySchema` to strict `policy`-discriminated unions accepting both legacy `1e-9`/`1e-12` reports and `scale-aware-typed-v1` records (`policy`, `purpose`, `rule`, optional `actualKind`/`expectedKind`, `scale`, `effectiveTolerance`, optional `observedValue`), enforcing `REPORT_COMPARISON_POLICY_MISMATCH` when a report mixes policies. Historical `reportVersion: "1"` fixtures remain readable.
 - Change `REFERENCE_FORMULA_MISMATCH` so `comparison.actual` reports the evaluated formula value alongside `formulaValue`, optional `observedValue`, and `referenceRevision` instead of reporting the runtime observation as `actual`.
 - Reject conflicting captured `numericKind` values with `NUMERIC_KIND_MISMATCH` (`INPUT_NUMERIC_KIND_MISMATCH` on input bindings) and require exact equality when either side is `int` and the other omits `numericKind`.
+- Reject unimported `check`, `applicable`, and `boolean` calls (`UNSUPPORTED_SYNTAX`), and require declared `method(...)` coverage for `check()` and `applicable()` (`CHECK_REQUIRES_METHOD`, `APPLICABLE_REQUIRES_METHOD`) while keeping `boolean()` scoped to `table(...)` (`BOOLEAN_REQUIRES_TABLE`).
+
+### Upgrade note
+
+- `create-cs-object` copies `template/vite.config.ts` into each generated project at scaffold time, so upgrading `create-cs-object` does not update existing `1.0.0` or `1.1.0` projects. Update their copied `vite.config.ts` to match the `1.2.0` template (disabling Vite default CORS, validating `Host`/`Origin` on `/api/reports`, and removing upstream `Origin` forwarding).
 
 ### Additions and fixes
 
 - Export `NUMERIC_POLICY_ID`, `numericPolicy`, `compareNumbers`, `ReferenceToleranceSchema`, and `ReferenceTolerance` from `@cs-object/core`.
 - Add `referenceVersion: "3"` in `ReferenceFileSchema` supporting optional per-case and per-entry `tolerance` objects (`absolute` and/or `relative`, finite non-negative numbers without `-0`, entry replacing case tolerance, ignored on `int`/`int` pairs), with overflow-safe evaluation (`effectiveTolerance: "overflow"`). Files marked `referenceVersion: "1"` or `"2"` remain readable and reject `tolerance` fields with `SCHEMA_UNRECOGNIZED_KEYS`.
+- Remove the redundant `_` alternative from `PythonIdentifierSchema` to eliminate exponential regex backtracking on invalid underscore-heavy inputs.
+- Harden `@cs-object/core` and `@cs-object/react` contracts and verification: thread `numericKind`, active-stack cycle guards, and `Map` lookups in branch evaluation; reject `LITERAL` roots on `callerSymbol` inputs; isolate parameter-targeted helper `applicable()` taints across shared caller symbols and preserve passing sibling row labels; reject duplicate method/table IDs and placements, `helper.id === method.id`, duplicate table inputs/outputs, mismatched `cell.heading`, invalid `literal.draft`, and shared-parent artifact DAG nodes; prevent uncaught throws in external reference binding, `safeParse`, and `verifyExecution`; reject `-0` integers in `NumericValueSchema`; guard cycles in value-tree helpers; and preserve float formatting (including `-0.0` and unsafe integer floats) for `ArtifactCalculator` defaults.
+- Harden `cs-object` capture, planning, and comparisons: support `fg.pi` and lazy comparison dispatch with numeric guards; resolve imported `method()` handles in source closures; key relative local imports by `(level, module)`; reject annotated rebinding of parameters unless legacy `x = given(x)`; emit optional `defaultNumericKind` in `describe`; reject unsupported subscripts and valueless annotated assignments with `UNSUPPORTED_SYNTAX`; and reject executing an `external_function` directly as root with `EXTERNAL_CONTEXT_REQUIRED`.
+- Preserve numeric token spelling across `@cs-object/cli`, `cso dev`, and UI helpers (accepting finite floats `>= 2^53` while rejecting bare unsafe integers; CLI bare `-0` behavior remains unchanged).
+- Tighten `@cs-object/cli` and `create-cs-object` checks: anchor SVG XML declarations and reject unexpected processing instructions, disallowed DOM nodes, and CSS escape/comment syntax in unnamespaced SVG attributes while allowing XML prolog comments; disable default Vite CORS, enforce same-origin `127.0.0.1` `Host`/`Origin` checks on `/api/reports`, and omit upstream `Origin` in the template Vite config; refuse to overwrite `--source`, `--reference`, transitive source modules, assets, or evidence directories; reject escaping `reports.json` `source` symlinks and symlinked `<out>.evidence` directories; treat empty/whitespace `PYTHON` as unset without uncaught `spawnSync` throws in `cso bindings`; and normalize CRLF/CR newlines in presentation inspection and external-description paragraph splitting.
+- Clarify the trusted-local-author trust boundary in [SECURITY.md](SECURITY.md) and [CONTEXT.md](CONTEXT.md), and document method-scoped (`check()`, `applicable()`) vs. table-scoped (`boolean()`) declarations.
 - Record [ADR-0015](docs/adr/0015-scientific-evaluation-backend-assessment.md) retaining the TypeScript formula evaluator in `@cs-object/core`.
-- Tighten `examples/vibration-isolation/helpers/equilibrium.py` to a relative `1e-15` bracket tolerance with finiteness guards and best-endpoint midpoint selection, and update `examples/vibration-isolation/methods.py` to match.
+- Tighten `examples/vibration-isolation/helpers/equilibrium.py` to a relative `1e-15` bracket tolerance with finiteness guards and best-endpoint midpoint selection, update `examples/vibration-isolation/methods.py`, and replace two dead standalone `applicable()` calls in `examples/section-properties/unequal_tapered_i_beam/calculate.cso.py` with `text()` notes.
 - Update workspace npm and GitHub Actions dependencies.
 
 ## 1.1.0 (2026-11-30)

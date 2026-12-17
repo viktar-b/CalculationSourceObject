@@ -50,7 +50,6 @@ async function forwardRun(
       {
         method: request.method,
         headers: {
-          Origin: origin,
           ...(request.method === 'POST'
             ? { 'Content-Type': request.headers['content-type'] ?? '' }
             : {}),
@@ -91,6 +90,29 @@ export default defineConfig({
       name: 'cso-report-catalog',
       configureServer(server) {
         server.middlewares.use('/api/reports', (request, response, next) => {
+          const address = server.httpServer?.address();
+          const expected =
+            address && typeof address === 'object'
+              ? new URL(`http://127.0.0.1:${address.port}`)
+              : undefined;
+          if (
+            !expected ||
+            request.headers.host !== expected.host ||
+            (request.headers.origin !== undefined &&
+              request.headers.origin !== expected.origin)
+          ) {
+            response.writeHead(403, {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff',
+            });
+            response.end(
+              JSON.stringify({
+                error: 'Only same-origin localhost requests are accepted',
+              }),
+            );
+            return;
+          }
           if (request.url === '/' && request.method === 'GET') {
             response.setHeader(
               'Content-Type',
@@ -125,6 +147,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     host: '127.0.0.1',
+    cors: false,
     proxy: Object.fromEntries(
       backends.map(({ id, origin }) => [
         `^/api/reports/${id}/`,
@@ -134,7 +157,7 @@ export default defineConfig({
           rewrite: (url: string) => url.replace(`/api/reports/${id}/`, '/api/'),
           configure(proxy) {
             proxy.on('proxyReq', (request) =>
-              request.setHeader('Origin', origin),
+              request.removeHeader('origin'),
             );
           },
         },

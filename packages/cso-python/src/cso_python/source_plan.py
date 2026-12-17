@@ -8,6 +8,7 @@ import hashlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NoReturn
 
 from .annotations import symbol_annotation
 from .definitions import Definitions
@@ -213,7 +214,13 @@ def _statements(
         child_steps = None
         if isinstance(node, ast.With):
             child_steps = _statements(module, node.body, True, register)
-        if isinstance(node, ast.AnnAssign) and node.value is not None:
+        if isinstance(node, ast.AnnAssign):
+            if node.value is None:
+                raise SourceError(
+                    "UNSUPPORTED_SYNTAX",
+                    "Annotated symbols require an assigned value",
+                    location=span(module.id, node),
+                )
             register(node.value, given=True)
         steps.append(PlanStep(node, child_steps))
     return steps
@@ -292,6 +299,12 @@ def _collect(
     for step in steps:
         node = step.node
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.value is None:
+                raise SourceError(
+                    "UNSUPPORTED_SYNTAX",
+                    "Annotated symbols require an assigned value",
+                    location=span(module.id, node),
+                )
             declared = symbol_annotation(node, module.id, module.aliases)
             spec = declared.metadata
             assert spec is not None
@@ -388,7 +401,7 @@ def lower_expression(
 ) -> list[Json]:
     nodes: list[Json] = []
 
-    def fail(node: ast.AST, code: str, message: str, **details: object) -> None:
+    def fail(node: ast.AST, code: str, message: str, **details: object) -> NoReturn:
         raise SourceError(code, message, location=span(module.id, node), **details)
 
     def lower(node: ast.expr, *, condition: bool = False) -> str:
@@ -504,6 +517,16 @@ def lower_expression(
                 if node.id in parameters:
                     item["parameterName"] = node.id
             else:
+                if not (
+                    isinstance(node.value, ast.Name)
+                    and isinstance(node.slice, ast.Constant)
+                    and isinstance(node.slice.value, str)
+                ):
+                    fail(
+                        node,
+                        "UNSUPPORTED_SYNTAX",
+                        "Subscripts must reference a named call output with a string key",
+                    )
                 item.update(
                     mode="SYMBOL",
                     ref={

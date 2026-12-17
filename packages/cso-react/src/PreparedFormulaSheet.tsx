@@ -350,6 +350,7 @@ export const PreparedFormulaSheet = ({
                     <th colSpan={2}>Calculation procedure</th>
                   </tr>
                   {item.declaration.interface.description
+                    .replace(/\r\n?/g, '\n')
                     .split(/\n\s*\n/u)
                     .map((paragraph, paragraphIndex) => (
                       <tr key={`paragraph-${paragraphIndex}`}>
@@ -629,6 +630,7 @@ export const PreparedFormulaSheet = ({
                       <th colSpan={2}>Calculation procedure</th>
                     </tr>
                     {item.call.description
+                      .replace(/\r\n?/g, '\n')
                       .split(/\n\s*\n/u)
                       .map((paragraph, index) => (
                         <tr key={`method-${index}`}>

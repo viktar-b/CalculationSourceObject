@@ -33,6 +33,14 @@ function assertPassiveSvgAssetsInPage(
       parsed.documentElement.namespaceURI !== 'http://www.w3.org/2000/svg'
     )
       throw new Error('Invalid SVG XML');
+    const walker = parsed.createTreeWalker(
+      parsed,
+      NodeFilter.SHOW_PROCESSING_INSTRUCTION |
+        NodeFilter.SHOW_DOCUMENT_TYPE |
+        NodeFilter.SHOW_ENTITY_REFERENCE,
+    );
+    const disallowed = walker.nextNode();
+    if (disallowed) throw new Error(`Active SVG node ${disallowed.nodeName}`);
     const forbidden = new Set([
       'script',
       'foreignobject',
@@ -64,6 +72,10 @@ function assertPassiveSvgAssetsInPage(
           name === 'base' ||
           ((name === 'href' || name === 'src') &&
             !/^#[^\s]*$/.test(attr.value)) ||
+          (attr.namespaceURI === null &&
+            !name.startsWith('aria-') &&
+            !name.startsWith('data-') &&
+            /\\|\/\*/.test(attr.value)) ||
           (/url\s*\(/i.test(attr.value) &&
             !/^url\(\s*#[A-Za-z_][\w.-]*\s*\)$/.test(attr.value))
         )
@@ -157,6 +169,7 @@ function presentationInput(preparedDocument: PreparedDocument) {
 function inspectPreparedPresentationInPage(
   prepared: ReturnType<typeof presentationInput>,
 ): PresentationMapping[] {
+  const normalize = (value: string) => value.replace(/\r\n?/g, '\n');
   const mappings: PresentationMapping[] = [
     { pointer: '/title', role: 'document title', selector: 'h1' },
   ];
@@ -175,7 +188,11 @@ function inspectPreparedPresentationInPage(
     const itemSelector = `[data-source-placement=${JSON.stringify(item.sourcePlacementId)}]`;
     switch (item.kind) {
       case 'text':
-        if (!element.textContent?.includes(item.text ?? ''))
+        if (
+          !normalize(element.textContent ?? '').includes(
+            normalize(item.text ?? ''),
+          )
+        )
           throw new Error('Missing authored text');
         mappings.push({
           pointer: `${itemPointer}/text/content`,
@@ -183,9 +200,12 @@ function inspectPreparedPresentationInPage(
           selector: itemSelector,
         });
         break;
-      case 'figure':
+      case 'figure': {
+        const image = element.querySelector('img');
         if (
-          element.querySelector('img')?.alt !== item.figure?.alt ||
+          !image ||
+          item.figure?.alt === undefined ||
+          normalize(image.alt) !== normalize(item.figure.alt) ||
           element.dataset.assetSha256 !==
             prepared.assets.find((asset) => asset.id === item.figure?.assetId)
               ?.sha256
@@ -197,6 +217,7 @@ function inspectPreparedPresentationInPage(
           selector: itemSelector,
         });
         break;
+      }
       case 'symbol':
       case 'symbolRef':
         if (!element.querySelector('math'))
@@ -216,8 +237,10 @@ function inspectPreparedPresentationInPage(
         const external = item.external;
         if (!external || element.dataset.externalCall !== external.id)
           throw new Error('External call identity mismatch');
-        const text = element.textContent ?? '';
-        for (const paragraph of external.description.split(/\n\s*\n/u)) {
+        const text = normalize(element.textContent ?? '');
+        for (const paragraph of normalize(external.description).split(
+          /\n\s*\n/u,
+        )) {
           if (!text.includes(paragraph))
             throw new Error('Missing external method paragraph');
         }
@@ -241,10 +264,11 @@ function inspectPreparedPresentationInPage(
               row.dataset.externalIndex === String(quantity.index) &&
               row.dataset.symbolId === quantity.symbolId,
           );
+          const rowText = row ? normalize(row.textContent ?? '') : '';
           if (
             !row?.querySelector('.cso-symbol-row math') ||
-            !row.textContent?.includes(quantity.description) ||
-            (quantity.comment && !row.textContent.includes(quantity.comment))
+            !rowText.includes(normalize(quantity.description)) ||
+            (quantity.comment && !rowText.includes(normalize(quantity.comment)))
           )
             throw new Error(
               'External quantity must preserve its indexed row, description and comment',
@@ -256,7 +280,7 @@ function inspectPreparedPresentationInPage(
           });
         }
         for (const warning of external.warnings)
-          if (!text.includes(warning))
+          if (!text.includes(normalize(warning)))
             throw new Error('Missing captured external warning');
         mappings.push({
           pointer: `${itemPointer}/call/description`,
@@ -288,7 +312,10 @@ function inspectPreparedPresentationInPage(
       (element) =>
         element.dataset.sourcePlacement === section.sourcePlacementId,
     );
-    if (!heading || heading.textContent !== section.title)
+    if (
+      !heading ||
+      normalize(heading.textContent ?? '') !== normalize(section.title)
+    )
       throw new Error(`Missing section ${section.id}`);
     const selector = `[data-source-placement=${JSON.stringify(section.sourcePlacementId)}]`;
     mappings.push({

@@ -40,17 +40,22 @@ in columns or rows.
 
 **Engineering check**:
 An authored criterion applied to a calculated result. A failed check can describe
-a valid numerical result that does not meet the criterion.
+a valid numerical result that does not meet the criterion. Engineering checks are
+method-scoped and require a declared calculation method rather than membership in
+a comparison table.
 
 **Boolean report value**:
 An authored True or False answer to a condition. It describes a fact about a
 case without assigning a Pass or Fail verdict. It is separate from numerical
-quantities and applicability conditions.
+quantities and applicability conditions. Boolean report values are table-scoped
+and require membership in a comparison table.
 
 **Applicability condition**:
 An authored condition identifying when a calculation result can be used within
 its stated assumptions and limits. An inapplicable result is distinct from a
-valid result that fails an engineering check.
+valid result that fails an engineering check. Applicability conditions are
+method-scoped and require a declared calculation method rather than membership in
+a comparison table.
 
 **Inapplicable result**:
 A result outside its authored applicability conditions, or dependent on an
@@ -88,6 +93,8 @@ PDF can present the same report; the verification report is a separate record.
 Agreement between the authored calculation's runtime results and the values
 obtained by evaluating documented formulas or matching captured external results.
 External-result consistency excludes the external algorithm from formula verification.
+Verification assumes a trusted local author and returns structured diagnostics rather
+than throwing; it does not sandbox Python code or authenticate tampered unsigned payloads.
 _Avoid_: treating structural validation as numerical agreement.
 
 **Independent numerical reference case**:

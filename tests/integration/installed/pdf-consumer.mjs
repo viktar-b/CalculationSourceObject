@@ -145,6 +145,9 @@ for (const [name, env] of [['asset-removed-after-execution', { CSO_TEST_ASSET_RE
 }
 for (const [name, bytes] of [
   ['active-svg', '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><script>alert(1)</script></svg>'],
+  ['active-svg-pi', '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><?custom?></svg>'],
+  ['active-svg-css-escape', '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect fill="a\\b"/></svg>'],
+  ['active-svg-css-comment', '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect fill="/*c*/red"/></svg>'],
   ['active-svg-discard', discardControl.replace('</svg>', '<discard begin="0s" href="#diagram"/></svg>')],
   ['active-svg-discard-xlink', discardControl.replace('xmlns="http://www.w3.org/2000/svg"', 'xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"').replace('</svg>', '<discard begin="0s" xlink:href="#diagram"/></svg>')],
   ['active-svg-discard-parent', discardControl.replace('</g>', '<discard begin="0s"/></g>')],

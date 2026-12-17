@@ -59,3 +59,5 @@ The following are not treated as security reports:
 - correctness of a user's own engineering calculation
 - agreement with an independent numerical reference case
 - human approval of a generated PDF
+- malicious `.cso.py` calculations or external adapter code executed locally by the user
+- tampered unsigned execution, document or report JSON payloads; `@cs-object/core` verifies source-to-document consistency and returns structured errors rather than enforcing cryptographic authenticity or sandboxing

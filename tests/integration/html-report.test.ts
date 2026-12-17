@@ -1,6 +1,7 @@
 import { spawnSync, execFileSync } from 'node:child_process';
 import {
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   writeFileSync,
@@ -315,3 +316,65 @@ test('rejects title text beyond the sheet even when it fits the browser viewport
     issues.every((item) => item.layout?.selector === '[data-formula-sheet]'),
   ).toBe(true);
 }, 30_000);
+
+test('html --check-layout accepts CRLF in external text, warnings, and metadata', () => {
+  const project = join(directory, 'crlf-external');
+  mkdirSync(project, { recursive: true });
+  writeFileSync(
+    join(project, 'adapter.py'),
+    [
+      'import warnings',
+      'def step(*, x):',
+      '    warnings.warn("warn one\\r\\nwarn two")',
+      '    return {"y": x + 1.0}',
+      '',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(project, 'methods.py'),
+    [
+      'from typing import Annotated, TypeAlias',
+      'from cso_python import external_function, symbol',
+      'X: TypeAlias = Annotated[float, symbol(glyph="x_{1}", description="In\\r\\ndesc", unit="m", comment="In\\r\\nnote")]',
+      'Y: TypeAlias = Annotated[float, symbol(glyph="y_{1}", description="Out\\r\\ndesc", unit="m")]',
+      'step = external_function(path="adapter.py", function="step", inputs={"x": X}, outputs={"y": Y}, description="Para one.\\r\\n\\r\\nPara two.")',
+      '',
+    ].join('\n'),
+  );
+  const source = join(project, 'calc.cso.py');
+  writeFileSync(
+    source,
+    [
+      'from typing import Annotated',
+      'from cso_python import calculation, section, symbol, text',
+      'from methods import X',
+      'from _cso_bindings._external.methods import step',
+      '@calculation(id="crlf", title="CRLF check")',
+      '@section(title="Sec\\r\\ntitle", root=True)',
+      'def calc(x: X = 2.0):',
+      '    text(id="note", content="Body\\r\\nline")',
+      '    r = step(x=x)',
+      '    y: Annotated[float, symbol(glyph="y_{2}", description="Final", unit="m")] = r["y"]',
+      '    return {"y": y}',
+      '',
+    ].join('\n'),
+  );
+  execFileSync(python, ['-I', '-m', 'cso_python', 'bindings', project]);
+  const out = join(project, 'report.html');
+  const checked = run('html', source, 'calc', out, ['--check-layout']);
+  expect(checked.status, checked.stdout).toBe(0);
+  const adapter = join(project, 'adapter.py');
+  const adapterBefore = readFileSync(adapter);
+  const overwrite = run('html', source, 'calc', adapter);
+  expect(overwrite.status).not.toBe(0);
+  expect(readFileSync(adapter).equals(adapterBefore)).toBe(true);
+}, 30_000);
+
+test('html refuses to overwrite a transitive source module or figure asset', () => {
+  const source = join(panels, 'estimate.cso.py');
+  const asset = join(panels, 'panels.svg');
+  const assetBefore = readFileSync(asset);
+  const blocked = run('html', source, 'estimate', asset);
+  expect(blocked.status).not.toBe(0);
+  expect(readFileSync(asset).equals(assetBefore)).toBe(true);
+}, 15_000);

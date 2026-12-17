@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { stringifyJson } from './json.ts';
 import { help, parseCliArgs, UsageError } from './arguments.ts';
+import { protectInput } from './atomic-file.ts';
 import { initialReport, usageReport } from './reports.ts';
 import { CommandReportSchema } from '@cs-object/core';
 import { parseVerifiedArgs, verifiedHelp } from './verified-arguments.ts';
@@ -42,7 +43,22 @@ if (
     process.exitCode = error instanceof UsageError ? 2 : 1;
   }
 } else if (command === 'bindings') {
-  process.exitCode = bindingsCommand(args);
+  try {
+    process.exitCode = bindingsCommand(args);
+  } catch (error: unknown) {
+    process.stdout.write(
+      `${stringifyJson({
+        ok: false,
+        diagnostics: [
+          {
+            code: 'PYTHON_PROCESS_FAILED',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        ],
+      })}\n`,
+    );
+    process.exitCode = 1;
+  }
 } else if (command === 'verify' || command === 'pdf' || command === 'html') {
   let outcome: ReturnType<typeof verifyCommand> & {
     stdoutBytes?: Buffer;
@@ -80,6 +96,12 @@ if (
 } else if (['dev-export', 'dev-render'].includes(command)) {
   try {
     const options = parseCliArgs(args);
+    protectInput(
+      options.sourcePath,
+      options.outPath,
+      options.outPath,
+      (message) => new UsageError(message),
+    );
     const development = await import('./development.ts');
     if (command === 'dev-export') {
       development.writeAtomically(

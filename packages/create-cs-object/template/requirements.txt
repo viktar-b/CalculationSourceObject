@@ -1,1 +1,1 @@
-cs-object==2.0.0
+cs-object==1.2.0

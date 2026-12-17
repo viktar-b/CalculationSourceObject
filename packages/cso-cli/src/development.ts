@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { type DevelopmentOptions, UsageError } from './arguments.ts';
 import { stringifyInputJson } from './json.ts';
 import { runPythonProcess } from './python-process.ts';
-import { writeAtomically } from './atomic-file.ts';
+import { protectInput, writeAtomically } from './atomic-file.ts';
 
 export { writeAtomically } from './atomic-file.ts';
 export { parseCliArgs } from './arguments.ts';
@@ -148,6 +148,7 @@ export const readCompiledFormulaSheetCss = (): string => {
 export const renderAnnotatedPythonPdf = async (
   options: AnnotatedPythonPdfOptions,
 ): Promise<void> => {
+  protectInput(options.sourcePath, options.outPath);
   const source = runPythonExporter(options);
   const omissions = new Map<string, number>();
   for (const item of [

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ArtifactManifestSchema,
@@ -8,7 +8,7 @@ import {
   type ArtifactCollection,
   type ArtifactPlan,
 } from '@cs-object/core';
-import { writeAtomically } from './atomic-file.ts';
+import { protectInput, writeAtomically } from './atomic-file.ts';
 import { stringifyJson } from './json.ts';
 import { runPythonProcess } from './python-process.ts';
 import { parseStrictJson } from './strict-json.ts';
@@ -71,20 +71,7 @@ function compilePlan(sourcePath: string, functionName: string): ArtifactPlan {
   return ArtifactPlanSchema.parse(response.plan);
 }
 
-function protectInput(inputPath: string, outPath: string) {
-  if (
-    inputPath === outPath ||
-    (existsSync(outPath) &&
-      existsSync(inputPath) &&
-      realpathSync(outPath) === realpathSync(inputPath))
-  ) {
-    throw new Error(
-      `artifact.html must be different from the input file ${inputPath}`,
-    );
-  }
-}
-
-function compileManifest(
+export function compileManifest(
   manifestPath: string,
   outPath: string,
 ): ArtifactCollection {
@@ -95,13 +82,31 @@ function compileManifest(
   );
   const [first, ...rest] = ArtifactManifestSchema.parse(manifest);
   const project = dirname(manifestPath);
+  const projectRoot = realpathSync(project);
+  function resolveContainedSource(source: string): string {
+    const resolved = realpathSync(resolve(project, source));
+    const within = relative(projectRoot, resolved);
+    if (
+      within === '..' ||
+      within.startsWith(`..${sep}`) ||
+      isAbsolute(within)
+    ) {
+      throw new Error('Source resolves outside the project directory');
+    }
+    if (!statSync(resolved).isFile()) {
+      throw new Error('Source is not a regular file');
+    }
+    return resolved;
+  }
   function compileReport(report: typeof first) {
     const sourcePath = resolve(project, report.source);
-    protectInput(sourcePath, outPath);
+    protectInput(sourcePath, outPath, 'artifact.html');
     if (report.reference)
-      protectInput(resolve(project, report.reference), outPath);
+      protectInput(resolve(project, report.reference), outPath, 'artifact.html');
     try {
-      const plan = compilePlan(sourcePath, report.function.normalize('NFKC'));
+      const realSource = resolveContainedSource(report.source);
+      protectInput(realSource, outPath, 'artifact.html');
+      const plan = compilePlan(realSource, report.function.normalize('NFKC'));
       return { id: report.id, title: report.title, plan };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
@@ -116,7 +121,7 @@ function compileManifest(
 export function buildArtifactProject() {
   const sourcePath = resolve('reports.json');
   const outPath = resolve('artifact.html');
-  protectInput(sourcePath, outPath);
+  protectInput(sourcePath, outPath, 'artifact.html');
   const payload = compileManifest(sourcePath, outPath);
   const runtime = readFileSync(
     new URL('./browser/artifact.js', import.meta.url),

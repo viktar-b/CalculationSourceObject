@@ -48,11 +48,16 @@ export function captureAssets(
         throw new Error('Declared JPEG has the wrong media signature');
       if (asset.mediaType === 'image/svg+xml') {
         const xml = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        const xmlDecl = /^<\?xml[ \t\r\n][^?]*\?>/;
+        const svgProlog =
+          /^(?:[ \t\r\n]|<!--(?:[^-]|-(?!-))*-->)*<svg[ \t\r\n>]/;
+        const body = xml.replace(xmlDecl, '');
         if (
           png ||
           jpeg ||
           /<!DOCTYPE|<!ENTITY/i.test(xml) ||
-          !/^\s*(?:<\?xml[^?]*\?>\s*)?<svg[\s>]/i.test(xml)
+          body.includes('<?') ||
+          !svgProlog.test(body)
         )
           throw new Error(
             'SVG requires UTF-8 SVG markup without document types or entities',
