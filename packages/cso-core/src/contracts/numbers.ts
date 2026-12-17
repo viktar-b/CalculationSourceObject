@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 export const NumericKindSchema = z.enum(['int', 'float']);
 export type NumericKind = z.infer<typeof NumericKindSchema>;
+
+const numericDraftPattern = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+export const isMatchingNumericDraft = (draft: string, value: number): boolean =>
+  numericDraftPattern.test(draft) && Object.is(Number(draft), value);
 /** Shared by contract adapters and independent arithmetic evaluation. */
 export const numericValueIssue = (record: {
   readonly value: number;

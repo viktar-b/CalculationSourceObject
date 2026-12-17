@@ -3,7 +3,11 @@ import { parseNotation } from '../notation/parse.ts';
 import { validateOperation } from '../verification/numeric.ts';
 import { NonemptyStringSchema, PythonIdentifierSchema } from './common.ts';
 import { addSymbolDisplayIssues } from './glyphs.ts';
-import { NumericKindSchema, numericValueIssue } from './numbers.ts';
+import {
+  isMatchingNumericDraft,
+  NumericKindSchema,
+  numericValueIssue,
+} from './numbers.ts';
 
 const quantity = {
   name: PythonIdentifierSchema,
@@ -73,8 +77,7 @@ const node = z.discriminatedUnion('mode', [
         });
       if (
         literal.draft !== undefined &&
-        (!/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(literal.draft) ||
-          !Object.is(Number(literal.draft), literal.value))
+        !isMatchingNumericDraft(literal.draft, literal.value)
       ) {
         ctx.addIssue({
           code: 'custom',

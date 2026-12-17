@@ -738,12 +738,18 @@ describe('execution evidence contract', () => {
     };
 
     for (const [literal, expectedCode] of [
-      [{ kind: 'number', numericKind: 'int', value: 1.5 }, 'NUMERIC_KIND_MISMATCH'],
+      [
+        { kind: 'number', numericKind: 'int', value: 1.5 },
+        'NUMERIC_KIND_MISMATCH',
+      ],
       [
         { kind: 'number', numericKind: 'int', value: 1e20 },
         'UNSUPPORTED_NUMERIC_RANGE',
       ],
-      [{ kind: 'number', numericKind: 'int', value: -0 }, 'NUMERIC_KIND_MISMATCH'],
+      [
+        { kind: 'number', numericKind: 'int', value: -0 },
+        'NUMERIC_KIND_MISMATCH',
+      ],
     ] as const) {
       expect(literalIssues(literal)).toEqual([
         expect.objectContaining({
@@ -796,6 +802,645 @@ describe('execution evidence contract', () => {
       );
       expect(diagnostic?.valueDisplay?.kind).toBe('unsupported');
       expect(diagnostic?.valueDisplay?.text.length).toBeGreaterThan(0);
+    }
+  });
+
+  test('rejects duplicate method/table IDs, placements, colliding helper IDs, and invalid table bindings', () => {
+    const mod = 'compare.cso.py';
+    const hash = 'a'.repeat(64);
+    const loc = (line: number) => span(mod, line);
+    const xId = symbolId('root/a', 'x');
+    const yId = symbolId('root/a', 'y');
+    const kId = symbolId('root', 'k');
+    const methodId = namespacedId('method', 'root', 'm');
+    const tableId = namespacedId('table', 'root', 't');
+    const rootSec = sectionId('root');
+    const caseSec = sectionId('root/a');
+    const sourceManifest = [{ moduleId: mod, sha256: hash }];
+    const base = ExecutionPayloadSchema.parse({
+      cso: {
+        schemaVersion: '1.1.0',
+        title: 'Compare',
+        source: { id: 'compare', metadata: {} },
+        rootSectionIds: [rootSec],
+        sections: [
+          {
+            id: rootSec,
+            title: 'Root',
+            metadata: { invocationId: 'root' },
+            items: [
+              { kind: 'method', id: methodId },
+              { kind: 'section', id: caseSec },
+              { kind: 'table', id: tableId },
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: kId,
+                  glyph: 'k',
+                  unit: '',
+                  valueTree: {
+                    rootKey: 'k0',
+                    result: { kind: 'number', numericKind: 'int', value: 1 },
+                    nodes: [
+                      {
+                        key: 'k0',
+                        mode: 'LITERAL',
+                        draft: '1',
+                        literal: {
+                          kind: 'number',
+                          numericKind: 'int',
+                          value: 1,
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+          {
+            id: caseSec,
+            title: 'Case A',
+            metadata: { invocationId: 'root/a' },
+            items: [
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: xId,
+                  glyph: scopedGlyph('x', 'a'),
+                  unit: '',
+                  valueTree: {
+                    rootKey: 'x0',
+                    result: { kind: 'number', numericKind: 'int', value: 3 },
+                    nodes: [
+                      {
+                        key: 'x0',
+                        mode: 'LITERAL',
+                        literal: {
+                          kind: 'number',
+                          numericKind: 'int',
+                          value: 3,
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: yId,
+                  glyph: scopedGlyph('y', 'a'),
+                  unit: '',
+                  valueTree: {
+                    rootKey: 'y0',
+                    result: { kind: 'number', numericKind: 'int', value: 5 },
+                    nodes: [
+                      {
+                        key: 'y0',
+                        mode: 'FUNCTION',
+                        funcSpec: { id: 'fg.add' },
+                        funcArgs: [{ key: 'y1' }, { key: 'y2' }],
+                        result: {
+                          kind: 'number',
+                          numericKind: 'int',
+                          value: 5,
+                        },
+                      },
+                      {
+                        key: 'y1',
+                        mode: 'SYMBOL',
+                        symbol: { id: xId },
+                        metadata: { parameterName: 'x', location: loc(3) },
+                      },
+                      {
+                        key: 'y2',
+                        mode: 'LITERAL',
+                        draft: '2',
+                        literal: {
+                          kind: 'number',
+                          numericKind: 'int',
+                          value: 2,
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+      authoring: {
+        version: '2',
+        parameters: [
+          {
+            invocationId: 'root/a',
+            parameterName: 'x',
+            symbolId: xId,
+            numericType: 'int',
+            unit: '',
+            location: loc(2),
+            origin: { kind: 'local' },
+          },
+        ],
+        uses: [
+          {
+            invocationId: 'root/a',
+            parameterName: 'x',
+            address: { symbolId: yId, nodeKey: 'y1' },
+            location: loc(3),
+          },
+        ],
+        outputDeclarations: [
+          {
+            invocationId: 'root',
+            name: 'k',
+            symbolId: kId,
+            source: { kind: 'symbol', symbolId: kId },
+            location: loc(10),
+          },
+          {
+            invocationId: 'root/a',
+            name: 'y',
+            symbolId: yId,
+            source: { kind: 'symbol', symbolId: yId },
+            location: loc(4),
+          },
+        ],
+        outputs: [
+          {
+            invocationId: 'root',
+            name: 'k',
+            symbolId: kId,
+            value: 1,
+            numericKind: 'int',
+            source: { kind: 'symbol', symbolId: kId },
+            location: loc(10),
+          },
+          {
+            invocationId: 'root/a',
+            name: 'y',
+            symbolId: yId,
+            value: 5,
+            numericKind: 'int',
+            source: { kind: 'symbol', symbolId: yId },
+            location: loc(4),
+          },
+        ],
+      },
+      entry: {
+        moduleId: mod,
+        function: 'compare',
+        sourceHash: hash,
+        invocationId: 'root',
+        resolvedInputs: {},
+        resolvedInputKinds: {},
+      },
+      sourceManifest,
+      sourceClosureHash: sourceClosureHash(sourceManifest),
+      invocations: [
+        {
+          id: 'root',
+          moduleId: mod,
+          function: 'compare',
+          resolvedInputs: {},
+          resolvedInputKinds: {},
+          inputBindings: [],
+          symbols: [
+            {
+              symbolId: kId,
+              localId: 'k',
+              variableName: 'k',
+              definitionLocation: loc(9),
+              kind: 'constant',
+              literal: { value: 1, numericKind: 'int', location: loc(9) },
+            },
+          ],
+        },
+        {
+          id: 'root/a',
+          parentInvocationId: 'root',
+          callBindingName: 'a',
+          callSite: loc(7),
+          moduleId: mod,
+          function: 'step',
+          resolvedInputs: { x: 3 },
+          resolvedInputKinds: { x: 'int' },
+          inputBindings: [
+            {
+              kind: 'callerLiteral',
+              parameterName: 'x',
+              parameterLocation: loc(2),
+              callerLocation: loc(7),
+              value: 3,
+              numericKind: 'int',
+            },
+          ],
+          symbols: [
+            {
+              symbolId: xId,
+              localId: 'x',
+              variableName: 'x',
+              definitionLocation: loc(2),
+              kind: 'input',
+              givenSource: { kind: 'parameter', parameterName: 'x' },
+            },
+            {
+              symbolId: yId,
+              localId: 'y',
+              variableName: 'y',
+              definitionLocation: loc(3),
+              kind: 'formula',
+              address: { symbolId: yId, nodeKey: 'y0' },
+            },
+          ],
+        },
+      ],
+      observations: [
+        {
+          symbolId: kId,
+          invocationId: 'root',
+          kind: 'constant',
+          value: 1,
+          numericKind: 'int',
+          definitionLocation: loc(9),
+        },
+        {
+          symbolId: xId,
+          invocationId: 'root/a',
+          kind: 'input',
+          value: 3,
+          numericKind: 'int',
+          definitionLocation: loc(2),
+        },
+        {
+          symbolId: yId,
+          invocationId: 'root/a',
+          kind: 'formula',
+          value: 5,
+          numericKind: 'int',
+          definitionLocation: loc(3),
+        },
+      ],
+      operationObservations: [
+        {
+          address: { symbolId: yId, nodeKey: 'y0' },
+          invocationId: 'root/a',
+          value: 5,
+          numericKind: 'int',
+          location: loc(3),
+        },
+      ],
+      methods: [
+        {
+          id: methodId,
+          localId: 'm',
+          invocationId: 'root',
+          title: 'Step',
+          moduleId: mod,
+          function: 'step',
+          sourceHash: hash,
+          interfaceFingerprint: hash,
+          revision: hash,
+          parameterNames: ['x'],
+          outputNames: ['y'],
+          quantities: [
+            {
+              variableName: 'x',
+              localId: 'x',
+              kind: 'input',
+              role: 'input',
+              selectionName: 'x',
+              glyph: 'x',
+              description: 'X',
+              unit: '',
+              formulaText: 'x',
+              nodes: [
+                {
+                  key: 'x0',
+                  location: loc(2),
+                  mode: 'GIVEN_PARAMETER',
+                  parameter: 'x',
+                },
+              ],
+            },
+            {
+              variableName: 'y',
+              localId: 'y',
+              kind: 'formula',
+              role: 'output',
+              selectionName: 'y',
+              glyph: 'y',
+              description: 'Y',
+              unit: '',
+              formulaText: 'x + 2',
+              nodes: [
+                {
+                  key: 'y0',
+                  location: loc(3),
+                  mode: 'FUNCTION',
+                  funcSpec: { id: 'fg.add' },
+                  funcArgs: [{ key: 'y1' }, { key: 'y2' }],
+                },
+                {
+                  key: 'y1',
+                  location: loc(3),
+                  mode: 'SYMBOL',
+                  ref: { kind: 'name', name: 'x' },
+                },
+                {
+                  key: 'y2',
+                  location: loc(3),
+                  mode: 'LITERAL',
+                  draft: '2',
+                  literal: { kind: 'number', numericKind: 'int', value: 2 },
+                },
+              ],
+            },
+          ],
+          content: [
+            { kind: 'quantity', variableName: 'x' },
+            { kind: 'quantity', variableName: 'y' },
+          ],
+          helpers: [],
+          location: loc(6),
+        },
+      ],
+      tables: [
+        {
+          id: tableId,
+          localId: 't',
+          invocationId: 'root',
+          title: 'Cases',
+          methodId,
+          casesAxis: 'columns',
+          inputs: ['x'],
+          outputs: ['y'],
+          cases: [{ heading: 'A', invocationId: 'root/a', sectionId: caseSec }],
+          cells: [
+            {
+              caseInvocationId: 'root/a',
+              heading: 'A',
+              quantity: 'x',
+              role: 'input',
+              symbolId: xId,
+              unit: '',
+            },
+            {
+              caseInvocationId: 'root/a',
+              heading: 'A',
+              quantity: 'y',
+              role: 'output',
+              symbolId: yId,
+              unit: '',
+            },
+          ],
+          location: loc(8),
+        },
+      ],
+      assets: [],
+      versions: {
+        pythonPackage: '0.1.0',
+        pythonInterpreter: 'python3',
+        pythonVersion: '3.12.0',
+      },
+    });
+    expect(verifyExecution({ execution: base }).ok).toBe(true);
+
+    const mutate = (fn: (draft: ExecutionPayload) => void) => {
+      const copy = structuredClone(base);
+      fn(copy);
+      return codes(copy);
+    };
+    expect(
+      mutate((e) => {
+        e.methods = [
+          {
+            ...structuredClone(required(e.methods?.[0])),
+            sourceHash: '0'.repeat(64),
+          },
+          required(e.methods?.[0]),
+        ];
+      }),
+    ).toContain('DUPLICATE_METHOD_ID');
+    expect(
+      mutate((e) => {
+        e.tables = [
+          { ...structuredClone(required(e.tables?.[0])), cases: [], cells: [] },
+          required(e.tables?.[0]),
+        ];
+      }),
+    ).toContain('DUPLICATE_TABLE_ID');
+    expect(
+      mutate((e) => {
+        required(e.cso.sections[0]).items.push({
+          kind: 'method',
+          id: methodId,
+        });
+      }),
+    ).toContain('DUPLICATE_ITEM_ID');
+    expect(
+      mutate((e) => {
+        required(e.cso.sections[0]).items.push({ kind: 'table', id: tableId });
+      }),
+    ).toContain('DUPLICATE_ITEM_ID');
+
+    const method = required(base.methods?.[0]);
+    const helper = {
+      id: methodId,
+      moduleId: mod,
+      function: 'step',
+      sourceHash: hash,
+      revision: hash,
+      parameterNames: method.parameterNames,
+      outputNames: method.outputNames,
+      quantities: method.quantities,
+      content: method.content,
+      helpers: [],
+    };
+    expect(
+      mutate((e) => {
+        required(e.methods?.[0]).helpers.push(structuredClone(helper));
+      }),
+    ).toContain('CALL_MAPPING_MISMATCH');
+    expect(
+      mutate((e) => {
+        required(e.methods?.[0]).helpers.push({
+          ...structuredClone(helper),
+          id: 'helper-1',
+          helpers: [structuredClone(helper)],
+        });
+      }),
+    ).toContain('CALL_MAPPING_MISMATCH');
+
+    expect(
+      mutate((e) => {
+        const table = required(e.tables?.[0]);
+        table.inputs = ['x', 'x'];
+        table.cells = [
+          required(table.cells[0]),
+          required(table.cells[0]),
+          required(table.cells[1]),
+        ];
+      }),
+    ).toContain('DUPLICATE_QUANTITY');
+    expect(
+      mutate((e) => {
+        const table = required(e.tables?.[0]);
+        table.outputs = ['y', 'y'];
+        table.cells = [
+          required(table.cells[0]),
+          required(table.cells[1]),
+          required(table.cells[1]),
+        ];
+      }),
+    ).toContain('DUPLICATE_QUANTITY');
+    expect(
+      mutate((e) => {
+        required(required(e.tables?.[0]).cells[0]).heading = 'WRONG';
+      }),
+    ).toContain('CELL_BINDING_MISMATCH');
+  });
+
+  test('validates literal.draft against stored numeric values across CSO and symbolic nodes', () => {
+    const withCsoDraft = (value: number, draft: string | undefined) => {
+      const execution = makeExecution(value);
+      const item = required(required(execution.cso.sections[0]).items[0]);
+      if (item.kind !== 'symbol') throw new Error('Expected symbol');
+      const node = required(item.symbol.valueTree.nodes[0]);
+      if (draft === undefined) delete node.draft;
+      else node.draft = draft;
+      return codes(execution);
+    };
+    for (const [value, draft] of [
+      [2, '2'],
+      [2, '2.0'],
+      [1e6, '1e6'],
+      [-0, '-0.0'],
+      [2, undefined],
+    ] as const) {
+      expect(withCsoDraft(value, draft)).toEqual([]);
+    }
+    for (const [value, draft] of [
+      [2, '999'],
+      [0, '-0'],
+      [-0, '0'],
+      [2, ''],
+      [1000, '1_000'],
+      [2, ' 2'],
+    ] as const) {
+      expect(withCsoDraft(value, draft)).toContain('LITERAL_DRAFT_MISMATCH');
+    }
+
+    const symbolicDraftCodes = (nodeOverride: Record<string, unknown>) => {
+      const execution = makeExecution();
+      const parsed = ExecutionPayloadSchema.safeParse({
+        ...execution,
+        methods: [
+          {
+            id: namespacedId('method', 'root', 'm'),
+            localId: 'm',
+            invocationId: 'root',
+            title: 'M',
+            moduleId: 'estimate.cso.py',
+            function: 'calculate',
+            sourceHash: 'a'.repeat(64),
+            interfaceFingerprint: 'a'.repeat(64),
+            revision: 'a'.repeat(64),
+            parameterNames: [],
+            outputNames: [],
+            quantities: [
+              {
+                variableName: 'y',
+                localId: 'y',
+                kind: 'formula',
+                role: 'output',
+                selectionName: 'y',
+                glyph: 'y',
+                description: 'Y',
+                unit: '',
+                formulaText: '2',
+                nodes: [
+                  {
+                    key: 'n1',
+                    location: span('estimate.cso.py', 1),
+                    mode: 'LITERAL',
+                    ...nodeOverride,
+                  },
+                ],
+              },
+            ],
+            content: [{ kind: 'quantity', variableName: 'y' }],
+            helpers: [],
+            checks: [
+              {
+                id: 'ck',
+                targets: ['y'],
+                explanation: 'check',
+                predicateText: '2',
+                nodes: [
+                  {
+                    key: 'c1',
+                    location: span('estimate.cso.py', 2),
+                    mode: 'LITERAL',
+                    ...nodeOverride,
+                  },
+                ],
+              },
+            ],
+            location: span('estimate.cso.py', 1),
+          },
+        ],
+      });
+      return parsed.success
+        ? []
+        : parsed.error.issues.flatMap((issue) =>
+            issue.code === 'custom' && issue.path.at(-1) === 'draft'
+              ? [
+                  {
+                    path: issue.path.join('.'),
+                    code: issue.params?.diagnosticCode,
+                  },
+                ]
+              : [],
+          );
+    };
+    for (const override of [
+      {
+        literal: { kind: 'number', numericKind: 'int', value: 2 },
+        draft: '999',
+      },
+      {
+        literal: { kind: 'number', numericKind: 'float', value: 0 },
+        draft: '-0',
+      },
+      { draft: '999' },
+    ]) {
+      expect(symbolicDraftCodes(override)).toEqual([
+        {
+          path: 'methods.0.quantities.0.nodes.0.draft',
+          code: 'LITERAL_DRAFT_MISMATCH',
+        },
+        {
+          path: 'methods.0.checks.0.nodes.0.draft',
+          code: 'LITERAL_DRAFT_MISMATCH',
+        },
+      ]);
+    }
+    for (const override of [
+      { literal: { kind: 'number', numericKind: 'int', value: 2 }, draft: '2' },
+      {
+        literal: { kind: 'number', numericKind: 'float', value: 2 },
+        draft: '2.0',
+      },
+      {
+        literal: { kind: 'number', numericKind: 'float', value: 1e6 },
+        draft: '1e6',
+      },
+      { literal: { kind: 'number', numericKind: 'int', value: 2 } },
+    ]) {
+      expect(symbolicDraftCodes(override)).toEqual([]);
     }
   });
 });

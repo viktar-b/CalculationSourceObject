@@ -1434,7 +1434,11 @@ const validateContentIds = (
   );
   const contentIds = new Set<string>();
   for (const { placement, path } of placements) {
-    if (placement.kind !== 'text' && placement.kind !== 'figure') {
+    if (
+      placement.kind !== 'text' &&
+      placement.kind !== 'figure' &&
+      placement.kind !== 'table'
+    ) {
       continue;
     }
     const identity = JSON.stringify([placement.kind, placement.id]);
@@ -1442,7 +1446,7 @@ const validateContentIds = (
       addIssue(
         ctx,
         'DUPLICATE_DOCUMENT_CONTENT',
-        'Authored text and figure IDs must be unique within their kind',
+        'Authored text, figure, and table IDs must be unique within their kind',
         [...path, 'id'],
       );
     }

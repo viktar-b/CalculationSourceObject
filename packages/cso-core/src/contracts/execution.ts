@@ -31,6 +31,7 @@ import {
   reproducePredicate,
 } from '../verification/branches.ts';
 import {
+  isMatchingNumericDraft,
   type NumericKind,
   NumericKindSchema,
   NumericValueSchema,
@@ -196,28 +197,44 @@ export const OperationObservationSchema = NumericValueSchema.safeExtend({
   location: SourceSpanSchema,
 });
 
-const SymbolicFormulaNodeSchema = z.strictObject({
-  key: NonemptyStringSchema,
-  location: SourceSpanSchema,
-  mode: z.enum(['LITERAL', 'SYMBOL', 'FUNCTION', 'GIVEN_PARAMETER']),
-  draft: z.string().optional(),
-  literal: NumericValueSchema.safeExtend({
-    kind: z.literal('number'),
-    numericKind: NumericKindSchema,
-  }).optional(),
-  ref: z
-    .strictObject({
-      kind: z.enum(['name', 'output']),
-      name: z.string().optional(),
-      call: z.string().optional(),
-      output: z.string().optional(),
-    })
-    .optional(),
-  parameterName: z.string().optional(),
-  parameter: z.string().optional(),
-  funcSpec: z.strictObject({ id: NonemptyStringSchema }).optional(),
-  funcArgs: z.array(z.strictObject({ key: NonemptyStringSchema })).optional(),
-});
+const SymbolicFormulaNodeSchema = z
+  .strictObject({
+    key: NonemptyStringSchema,
+    location: SourceSpanSchema,
+    mode: z.enum(['LITERAL', 'SYMBOL', 'FUNCTION', 'GIVEN_PARAMETER']),
+    draft: z.string().optional(),
+    literal: NumericValueSchema.safeExtend({
+      kind: z.literal('number'),
+      numericKind: NumericKindSchema,
+    }).optional(),
+    ref: z
+      .strictObject({
+        kind: z.enum(['name', 'output']),
+        name: z.string().optional(),
+        call: z.string().optional(),
+        output: z.string().optional(),
+      })
+      .optional(),
+    parameterName: z.string().optional(),
+    parameter: z.string().optional(),
+    funcSpec: z.strictObject({ id: NonemptyStringSchema }).optional(),
+    funcArgs: z.array(z.strictObject({ key: NonemptyStringSchema })).optional(),
+  })
+  .superRefine((node, ctx) => {
+    if (
+      node.mode === 'LITERAL' &&
+      node.draft !== undefined &&
+      (node.literal === undefined ||
+        !isMatchingNumericDraft(node.draft, node.literal.value))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['draft'],
+        message: 'Literal display text must represent the stored value',
+        params: { diagnosticCode: 'LITERAL_DRAFT_MISMATCH' },
+      });
+    }
+  });
 const MethodQuantitySchema = z.strictObject({
   variableName: PythonIdentifierSchema,
   localId: NonemptyStringSchema,
@@ -786,7 +803,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
     const csoSymbolPaths = new Map<string, Path>();
     const checkPlacedIdentity = (
       id: string,
-      kind: 'text' | 'figure',
+      kind: 'text' | 'figure' | 'method' | 'table',
       path: Path,
       metadata?: Record<string, unknown>,
     ): void => {
@@ -795,7 +812,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         issue(
           'DUPLICATE_ITEM_ID',
           path,
-          'Text and figure placements must have unique identities',
+          'Document item placements must have unique identities',
         );
       }
       itemIdentities.add(id);
@@ -842,7 +859,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
             ['cso', 'sections', sectionIndex, 'items', itemIndex, 'metadata'],
           );
         } else if (item.kind === 'method' || item.kind === 'table') {
-          checkNamespace(
+          checkPlacedIdentity(
             item.id,
             item.kind,
             ['cso', 'sections', sectionIndex, 'items', itemIndex, 'id'],
@@ -881,6 +898,23 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
     const csoSymbols = new Map(
       collectCsoSymbols(execution.cso).map((symbol) => [symbol.id, symbol]),
     );
+    for (const symbol of csoSymbols.values()) {
+      const symbolPath = csoSymbolPaths.get(symbol.id) ?? ['cso'];
+      for (const [nodeIndex, node] of symbol.valueTree.nodes.entries()) {
+        if (
+          node.mode === 'LITERAL' &&
+          node.draft !== undefined &&
+          node.literal?.kind === 'number' &&
+          !isMatchingNumericDraft(node.draft, node.literal.value)
+        ) {
+          issue(
+            'LITERAL_DRAFT_MISMATCH',
+            [...symbolPath, 'valueTree', 'nodes', nodeIndex, 'draft'],
+            'Literal display text must represent the stored value',
+          );
+        }
+      }
+    }
     if (execution.authoring) {
       for (const symbol of csoSymbols.values()) {
         const path = csoSymbolPaths.get(symbol.id) ?? ['cso'];
@@ -1689,18 +1723,36 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         'Comparison evidence requires authoring records',
       );
     }
-    const methodRecords = new Map(
-      (execution.methods ?? []).map((method, index) => [
-        method.id,
-        { method, index },
-      ]),
-    );
-    const tableRecords = new Map(
-      (execution.tables ?? []).map((table, index) => [
-        table.id,
-        { table, index },
-      ]),
-    );
+    const methodRecords = new Map<
+      string,
+      { method: NonNullable<Payload['methods']>[number]; index: number }
+    >();
+    for (const [index, method] of (execution.methods ?? []).entries()) {
+      if (methodRecords.has(method.id)) {
+        issue(
+          'DUPLICATE_METHOD_ID',
+          ['methods', index, 'id'],
+          'Method IDs must be unique',
+        );
+        continue;
+      }
+      methodRecords.set(method.id, { method, index });
+    }
+    const tableRecords = new Map<
+      string,
+      { table: NonNullable<Payload['tables']>[number]; index: number }
+    >();
+    for (const [index, table] of (execution.tables ?? []).entries()) {
+      if (tableRecords.has(table.id)) {
+        issue(
+          'DUPLICATE_TABLE_ID',
+          ['tables', index, 'id'],
+          'Table IDs must be unique',
+        );
+        continue;
+      }
+      tableRecords.set(table.id, { table, index });
+    }
     const placedMethods = new Set<string>();
     const placedTables = new Set<string>();
     for (const section of execution.cso.sections) {
@@ -1731,6 +1783,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       helpers: MethodHelperRecord[],
       path: (string | number)[],
       into: Map<string, MethodHelperRecord>,
+      ownerId: string,
     ): void => {
       for (const [helperIndex, helper] of helpers.entries()) {
         const helperModule = execution.sourceManifest.find(
@@ -1743,15 +1796,22 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
             'Helper source hash must match the captured module',
           );
         }
-        if (into.has(helper.id)) {
+        if (helper.id === ownerId || into.has(helper.id)) {
           issue(
             'CALL_MAPPING_MISMATCH',
             [...path, helperIndex, 'id'],
-            'Helper identities must be unique within a method',
+            helper.id === ownerId
+              ? 'Helper identity must differ from its owning method identity'
+              : 'Helper identities must be unique within a method',
           );
         }
-        into.set(helper.id, helper);
-        collectHelpers(helper.helpers, [...path, helperIndex, 'helpers'], into);
+        if (helper.id !== ownerId) into.set(helper.id, helper);
+        collectHelpers(
+          helper.helpers,
+          [...path, helperIndex, 'helpers'],
+          into,
+          ownerId,
+        );
       }
     };
     const walkMethodContent = (
@@ -1930,7 +1990,12 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         );
       }
       const helpers = new Map<string, MethodHelperRecord>();
-      collectHelpers(method.helpers, ['methods', index, 'helpers'], helpers);
+      collectHelpers(
+        method.helpers,
+        ['methods', index, 'helpers'],
+        helpers,
+        method.id,
+      );
       walkMethodContent(
         method.content,
         ['methods', index, 'content'],
@@ -2342,6 +2407,20 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
     const ownedCases = new Set<string>();
     for (const { table, index } of tableRecords.values()) {
       const method = methodRecords.get(table.methodId)?.method;
+      if (new Set(table.inputs).size !== table.inputs.length) {
+        issue(
+          'DUPLICATE_QUANTITY',
+          ['tables', index, 'inputs'],
+          'Selected input rows must name distinct quantities',
+        );
+      }
+      if (new Set(table.outputs).size !== table.outputs.length) {
+        issue(
+          'DUPLICATE_QUANTITY',
+          ['tables', index, 'outputs'],
+          'Selected output rows must name distinct quantities',
+        );
+      }
       const booleanNames = table.booleans ?? [];
       if (
         new Set(booleanNames).size !== booleanNames.length ||
@@ -2392,11 +2471,13 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       const expectedCells = table.cases.flatMap((item) => [
         ...table.inputs.map((quantity) => ({
           invocationId: item.invocationId,
+          heading: item.heading,
           quantity,
           role: 'input' as const,
         })),
         ...table.outputs.map((quantity) => ({
           invocationId: item.invocationId,
+          heading: item.heading,
           quantity,
           role: 'output' as const,
         })),
@@ -2430,6 +2511,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         if (
           !expected ||
           expected.invocationId !== cell.caseInvocationId ||
+          expected.heading !== cell.heading ||
           expected.quantity !== cell.quantity ||
           expected.role !== cell.role ||
           !quantity ||
