@@ -6,6 +6,7 @@ import {
   NUMERIC_POLICY_ID,
   NodeAddressSchema,
   ProvenanceSchema,
+  PythonIdentifierSchema,
   ResolvedInputsSchema,
   SourceSpanSchema,
   SupportedNumberSchema,
@@ -114,6 +115,30 @@ describe('shared contract boundaries', () => {
     expect(Object.keys(parsed)).toEqual(Object.keys(raw));
     expect(parsed).toEqual(raw);
     expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+  });
+  it('validates underscore Python identifiers without catastrophic backtracking', () => {
+    for (const valid of [
+      '_',
+      '__',
+      '_x',
+      'x_',
+      '__init__',
+      'a_b_1',
+      '材料_1',
+      '_'.repeat(40),
+    ]) {
+      expect(PythonIdentifierSchema.safeParse(valid).success, valid).toBe(true);
+    }
+    for (const invalid of ['', '1_', 'a-b', 'a b', '_!', 'a_!', '_\ud800']) {
+      expect(PythonIdentifierSchema.safeParse(invalid).success, invalid).toBe(
+        false,
+      );
+    }
+    const start = performance.now();
+    expect(PythonIdentifierSchema.safeParse(`${'_'.repeat(40)}!`).success).toBe(
+      false,
+    );
+    expect(performance.now() - start).toBeLessThan(100);
   });
   it.each([
     Number.POSITIVE_INFINITY,
