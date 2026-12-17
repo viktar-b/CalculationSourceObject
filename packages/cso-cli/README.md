@@ -112,7 +112,10 @@ numeric kind:
   input-binding checks.
 
 An absolute difference outside the finite binary64 range is reported as
-`absoluteError: "overflow"` and fails agreement. Reference expected values may
+`absoluteError: "overflow"` and fails agreement unless an explicit reference
+tolerance yields `effectiveTolerance: "overflow"` with `relative >= 2` or the
+halved check `abs(actual * 0.5 - expected * 0.5) <= relative * 0.5 * scale`
+succeeds. Reference expected values may
 include `numericKind: "float"` for finite values beyond the safe integer range.
 
 Mismatch diagnostics retain policy identity, purpose, rule, compared values and
@@ -132,8 +135,17 @@ Use Core's `externalReferenceBindingFrom(execution)` to bind their independently
 authored expectations to captured source, adapter, inputs and environment.
 Select each expected output by external call ID and output name. The binding
 excludes observed answers and run IDs. Matching failures block success; unchecked
-external outputs remain listed as pending coverage. Version 1 keeps its complete
-formula-coverage semantics. See the [external examples](../../examples/external-functions/README.md)
+external outputs remain listed as pending coverage. Version 3 adds optional
+`tolerance` objects (`{ "absolute"?: number, "relative"?: number }`, requiring
+at least one non-negative finite field without `-0`) on individual cases and
+`expected` entries, checking
+`abs(actual - expected) <= max(absolute, relative * max(abs(actual), abs(expected)))`.
+An entry `tolerance` replaces the case `tolerance` for that entry, any omitted
+component defaults to `0`, `absolute` applies in the entry's declared unit, and
+comparisons where both values have `numericKind: "int"` stay exact. Versions 1
+and 2 reject `tolerance` fields, and version 1 keeps its complete
+formula-coverage semantics. See the
+[external examples](../../examples/external-functions/README.md)
 and [reference schema](../cso-core/src/contracts/reference.ts).
 
 [Reference binding](../../packages/cso-core/src/contracts/reference.ts) uses the

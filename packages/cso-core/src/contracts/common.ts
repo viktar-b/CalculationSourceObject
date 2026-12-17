@@ -192,6 +192,7 @@ export const ComparisonRuleSchema = z.enum([
   'exact-integer',
   'relative-float',
   'additive-scale',
+  'explicit-reference-tolerance',
 ]);
 export type ComparisonRule = z.infer<typeof ComparisonRuleSchema>;
 
@@ -254,7 +255,7 @@ const ScaleAwareComparisonObjectSchema = z.strictObject({
   absoluteTolerance: NonNegativeNumberSchema,
   relativeTolerance: NonNegativeNumberSchema,
   scale: NonNegativeNumberSchema,
-  effectiveTolerance: NonNegativeNumberSchema,
+  effectiveTolerance: z.union([NonNegativeNumberSchema, z.literal('overflow')]),
   formulaValue: z.number().optional(),
   observedValue: z.number().optional(),
   referenceRevision: NonemptyStringSchema.optional(),
@@ -414,6 +415,21 @@ export const ComparisonSchema = z
             'Additive scale must exceed max(abs(actual), abs(expected))',
           );
         }
+        break;
+      case 'explicit-reference-tolerance':
+        if (comparison.purpose !== 'reference-agreement') {
+          addIssue(
+            ['rule'],
+            'Explicit reference tolerance requires purpose reference-agreement',
+          );
+        }
+        if (bothInt) {
+          addIssue(
+            ['rule'],
+            'Typed integer pairs must use exact-integer or exact-copy',
+          );
+        }
+        checkMagnitudeScale('Explicit reference tolerance');
         break;
       default: {
         const exhaustive: never = comparison.rule;

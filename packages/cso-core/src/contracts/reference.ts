@@ -5,6 +5,7 @@ import {
   exactCaptureHash,
   executionBindingKey,
   NonemptyStringSchema,
+  NonNegativeNumberSchema,
   ResolvedInputEvidenceSchema,
 } from './common.ts';
 import {
@@ -29,15 +30,48 @@ const basisSchema = z.strictObject({
   derivation: NonemptyStringSchema,
   sourceDescription: NonemptyStringSchema,
 });
-const expectedSymbolSchema = NumericValueSchema.safeExtend({
+export type ReferenceTolerance =
+  | { readonly absolute: number; readonly relative?: number }
+  | { readonly absolute?: number; readonly relative: number };
+
+export const ReferenceToleranceSchema = z
+  .strictObject({
+    absolute: NonNegativeNumberSchema.optional(),
+    relative: NonNegativeNumberSchema.optional(),
+  })
+  .refine(
+    (tolerance): tolerance is ReferenceTolerance =>
+      tolerance.absolute !== undefined || tolerance.relative !== undefined,
+    {
+      message: 'Reference tolerance must specify an absolute or relative value',
+      params: { diagnosticCode: 'REFERENCE_TOLERANCE_REQUIRED' },
+    },
+  );
+
+const expectedSymbolBaseFields = {
   symbolId: NonemptyStringSchema,
   unit: z.string(),
+};
+const UntolerancedExpectedSymbolSchema = NumericValueSchema.safeExtend(
+  expectedSymbolBaseFields,
+);
+const expectedSymbolSchema = NumericValueSchema.safeExtend({
+  ...expectedSymbolBaseFields,
+  tolerance: ReferenceToleranceSchema.optional(),
 });
-export const LegacyReferenceCaseSchema = z.strictObject({
+const legacyReferenceCaseFields = {
   id: NonemptyStringSchema,
   revision: NonemptyStringSchema,
   basis: basisSchema,
   binding: ReferenceBindingSchema,
+};
+const UntolerancedLegacyReferenceCaseSchema = z.strictObject({
+  ...legacyReferenceCaseFields,
+  expected: z.array(UntolerancedExpectedSymbolSchema),
+});
+export const LegacyReferenceCaseSchema = z.strictObject({
+  ...legacyReferenceCaseFields,
+  tolerance: ReferenceToleranceSchema.optional(),
   expected: z.array(expectedSymbolSchema),
 });
 const ExternalCallReferenceBindingSchema = z.strictObject({
@@ -77,41 +111,82 @@ export const ExternalReferenceBindingSchema = ReferenceBindingSchema.safeExtend(
       params: { diagnosticCode: 'REFERENCE_INPUT_KINDS_REQUIRED' },
     });
 });
-export const ExternalOutputReferenceCaseSchema = z.strictObject({
+const expectedExternalBaseFields = {
+  externalCallId: NonemptyStringSchema,
+  outputName: NonemptyStringSchema,
+  unit: z.string(),
+};
+const externalOutputCaseFields = {
   kind: z.literal('externalOutputs'),
   id: NonemptyStringSchema,
   revision: NonemptyStringSchema,
   basis: basisSchema,
   binding: ExternalReferenceBindingSchema,
+};
+const UntolerancedExternalOutputReferenceCaseSchema = z.strictObject({
+  ...externalOutputCaseFields,
+  expected: z
+    .array(NumericValueSchema.safeExtend(expectedExternalBaseFields))
+    .min(1),
+});
+export const ExternalOutputReferenceCaseSchema = z.strictObject({
+  ...externalOutputCaseFields,
+  tolerance: ReferenceToleranceSchema.optional(),
   expected: z
     .array(
       NumericValueSchema.safeExtend({
-        externalCallId: NonemptyStringSchema,
-        outputName: NonemptyStringSchema,
-        unit: z.string(),
+        ...expectedExternalBaseFields,
+        tolerance: ReferenceToleranceSchema.optional(),
       }),
     )
     .min(1),
 });
+const validateUniqueExpectedQuantities = (
+  reference: {
+    readonly expected: readonly (
+      | { readonly symbolId: string }
+      | { readonly externalCallId: string; readonly outputName: string }
+    )[];
+  },
+  ctx: z.RefinementCtx,
+): void => {
+  const seen = new Set<string>();
+  for (const [index, expected] of reference.expected.entries()) {
+    const key =
+      'symbolId' in expected
+        ? expected.symbolId
+        : JSON.stringify([expected.externalCallId, expected.outputName]);
+    if (seen.has(key))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Duplicate expected quantity',
+        path: ['expected', index],
+        params: { diagnosticCode: 'DUPLICATE_REFERENCE_SYMBOL' },
+      });
+    seen.add(key);
+  }
+};
+const UntolerancedReferenceCaseSchema = z
+  .discriminatedUnion('kind', [
+    UntolerancedLegacyReferenceCaseSchema.extend({
+      kind: z.undefined().optional(),
+    }),
+    UntolerancedExternalOutputReferenceCaseSchema,
+  ])
+  .superRefine((reference, ctx) => {
+    if (reference.kind === undefined && Object.hasOwn(reference, 'kind')) {
+      ctx.addIssue({
+        code: 'unrecognized_keys',
+        keys: ['kind'],
+        path: [],
+        message: 'Unrecognized key: "kind"',
+      });
+    }
+    validateUniqueExpectedQuantities(reference, ctx);
+  });
 export const ReferenceCaseSchema = z
   .union([LegacyReferenceCaseSchema, ExternalOutputReferenceCaseSchema])
-  .superRefine((reference, ctx) => {
-    const seen = new Set<string>();
-    for (const [index, expected] of reference.expected.entries()) {
-      const key =
-        'symbolId' in expected
-          ? expected.symbolId
-          : JSON.stringify([expected.externalCallId, expected.outputName]);
-      if (seen.has(key))
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Duplicate expected quantity',
-          path: ['expected', index],
-          params: { diagnosticCode: 'DUPLICATE_REFERENCE_SYMBOL' },
-        });
-      seen.add(key);
-    }
-  });
+  .superRefine(validateUniqueExpectedQuantities);
 export type ReferenceBinding = z.infer<typeof ReferenceBindingSchema>;
 export type ExternalReferenceBinding = z.infer<
   typeof ExternalReferenceBindingSchema
@@ -208,11 +283,16 @@ export const referenceBindingKey = (
     },
   })}`;
 };
+const isExternalOutputReferenceCase = (
+  reference: ReferenceCase,
+): reference is ExternalOutputReferenceCase =>
+  'kind' in reference && reference.kind === 'externalOutputs';
+
 export const referenceMatchesExecution = (
   reference: ReferenceCase,
   execution: ExecutionPayload,
 ): boolean => {
-  if ('kind' in reference)
+  if (isExternalOutputReferenceCase(reference))
     return (
       execution.externalCalls !== undefined &&
       execution.environment !== undefined &&
@@ -225,7 +305,7 @@ export const referenceMatchesExecution = (
   );
 };
 const validateReferenceCases = (
-  cases: ReferenceCase[],
+  cases: readonly ReferenceCase[],
   ctx: z.RefinementCtx,
 ): void => {
   const bindings = new Set<string>();
@@ -233,8 +313,7 @@ const validateReferenceCases = (
   for (const [index, reference] of cases.entries()) {
     const binding = referenceBindingKey(reference.binding);
     const identity = JSON.stringify([reference.id, reference.revision]);
-    const slots =
-      'kind' in reference
+    const slots = isExternalOutputReferenceCase(reference)
         ? reference.expected.map(
             (expected) =>
               `${binding}:${JSON.stringify([expected.externalCallId, expected.outputName])}`,
@@ -262,8 +341,11 @@ const validateReferenceCases = (
 export const ReferenceCasesSchema = z
   .array(ReferenceCaseSchema)
   .superRefine(validateReferenceCases);
-const LegacyReferenceCasesSchema = z
-  .array(LegacyReferenceCaseSchema)
+const UntolerancedReferenceCasesSchema = z
+  .array(UntolerancedReferenceCaseSchema)
+  .superRefine(validateReferenceCases);
+const UntolerancedLegacyReferenceCasesSchema = z
+  .array(UntolerancedLegacyReferenceCaseSchema)
   .superRefine(validateReferenceCases)
   .superRefine((cases, ctx) => {
     for (const [index, reference] of cases.entries()) {
@@ -283,10 +365,14 @@ const LegacyReferenceCasesSchema = z
 export const ReferenceFileSchema = z.discriminatedUnion('referenceVersion', [
   z.strictObject({
     referenceVersion: z.literal('1'),
-    cases: LegacyReferenceCasesSchema,
+    cases: UntolerancedLegacyReferenceCasesSchema,
   }),
   z.strictObject({
     referenceVersion: z.literal('2'),
+    cases: UntolerancedReferenceCasesSchema,
+  }),
+  z.strictObject({
+    referenceVersion: z.literal('3'),
     cases: ReferenceCasesSchema,
   }),
 ]);
@@ -309,7 +395,7 @@ export const BoundReferenceCaseSchema = z
     const symbols = new Map(
       collectCsoSymbols(execution.cso).map((symbol) => [symbol.id, symbol]),
     );
-    if ('kind' in referenceCase) {
+    if (isExternalOutputReferenceCase(referenceCase)) {
       for (const [index, expected] of referenceCase.expected.entries()) {
         const output = execution.externalCalls
           ?.find((call) => call.id === expected.externalCallId)
