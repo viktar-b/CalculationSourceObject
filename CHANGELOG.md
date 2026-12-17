@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.0.0 (unreleased)
+
+Coordinated major bump for all five public packages (`@cs-object/core`, `@cs-object/react`, `@cs-object/cli`, `create-cs-object`, and `cs-object`) introducing the `scale-aware-typed-v1` numerical comparison policy and optional `referenceVersion: "3"` reference-case tolerances.
+
+### Breaking changes
+
+- Replace the fixed `1e-9` absolute tolerance and `1e-12` relative tolerance with `scale-aware-typed-v1` in `@cs-object/core` (`absoluteTolerance: 0`, `relativeTolerance: 1e-12`, exact `0` tolerance for copied values and `int`/`int` pairs, `Object.is` signed-zero checks on exact input bindings, and additive operand-magnitude widening for inexact cross-runtime addition and subtraction). Comparisons near zero or with sub-`1e-9` drift that previously passed under the global `1e-9` floor now fail unless covered by an explicit reference tolerance.
+- Update `ComparisonSchema` and `NumericPolicySchema` to strict `policy`-discriminated unions accepting both legacy `1e-9`/`1e-12` reports and `scale-aware-typed-v1` records (`policy`, `purpose`, `rule`, optional `actualKind`/`expectedKind`, `scale`, `effectiveTolerance`, optional `observedValue`), enforcing `REPORT_COMPARISON_POLICY_MISMATCH` when a report mixes policies. Historical `reportVersion: "1"` fixtures remain readable.
+- Change `REFERENCE_FORMULA_MISMATCH` so `comparison.actual` reports the evaluated formula value alongside `formulaValue`, optional `observedValue`, and `referenceRevision` instead of reporting the runtime observation as `actual`.
+- Reject conflicting captured `numericKind` values with `NUMERIC_KIND_MISMATCH` (`INPUT_NUMERIC_KIND_MISMATCH` on input bindings) and require exact equality when either side is `int` and the other omits `numericKind`.
+
+### Additions and fixes
+
+- Export `NUMERIC_POLICY_ID`, `numericPolicy`, `compareNumbers`, `ReferenceToleranceSchema`, and `ReferenceTolerance` from `@cs-object/core`.
+- Add `referenceVersion: "3"` in `ReferenceFileSchema` supporting optional per-case and per-entry `tolerance` objects (`absolute` and/or `relative`, finite non-negative numbers without `-0`, entry replacing case tolerance, ignored on `int`/`int` pairs), with overflow-safe evaluation (`effectiveTolerance: "overflow"`). Files marked `referenceVersion: "1"` or `"2"` remain readable and reject `tolerance` fields with `SCHEMA_UNRECOGNIZED_KEYS`.
+- Record [ADR-0015](docs/adr/0015-scientific-evaluation-backend-assessment.md) retaining the TypeScript formula evaluator in `@cs-object/core`.
+- Tighten `examples/vibration-isolation/helpers/equilibrium.py` to a relative `1e-15` bracket tolerance with finiteness guards and best-endpoint midpoint selection, and update `examples/vibration-isolation/methods.py` to match.
+- Update workspace npm and GitHub Actions dependencies.
+
 ## 1.1.0 (2026-11-30)
 
 All five public packages shipped on npm and PyPI in the [1.1.0 release workflow](https://github.com/viktar-b/CalculationSourceObject/actions/runs/46466024272).
