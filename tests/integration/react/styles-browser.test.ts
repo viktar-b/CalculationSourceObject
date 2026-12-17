@@ -3,7 +3,11 @@ import {
   createSheetFromCalculationSourceObject,
   ExecutionResponseSchema,
 } from '@cs-object/core';
-import { FormulaSheet } from '@cs-object/react';
+import {
+  FormulaSheet,
+  PreparedFormulaSheet,
+  prepareExecutionDocument,
+} from '@cs-object/react';
 import { chromium } from 'playwright';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -74,6 +78,145 @@ test('packaged styles retain sheet utilities, responsive spacing and print dimen
     expect(
       await element.evaluate((node) => getComputedStyle(node).paddingLeft),
     ).toBe('0px');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('standalone and direct prepared reports render an A4 frame on screen while keeping a 190mm printable sheet', async () => {
+  const response = ExecutionResponseSchema.parse(
+    JSON.parse(
+      readFileSync(
+        new URL(
+          '../../fixtures/contract-cases/two-panel-success.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ),
+  );
+  if (!response.ok) {
+    throw new Error('Expected the synthetic calculation to succeed');
+  }
+  const document = prepareExecutionDocument({
+    execution: response.execution,
+    assets: [],
+  });
+  const css = readFileSync(
+    new URL(import.meta.resolve('@cs-object/react/style.css')),
+    'utf8',
+  );
+  const markup = renderToStaticMarkup(
+    createElement(PreparedFormulaSheet, { document }),
+  );
+  const mm = (value: number) => (value * 96) / 25.4;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1440, height: 1200 },
+    });
+    await page.setContent(
+      `<!doctype html><html lang="en"><head><style>${css}</style></head><body class="formula-sheet-printing cso-standalone-report"><div data-formula-sheet-print-root="true">${markup}</div></body></html>`,
+    );
+    const standalone = await page.evaluate(() => {
+      const root = globalThis.document.querySelector(
+        '[data-formula-sheet-print-root]',
+      );
+      const sheet = globalThis.document.querySelector('[data-formula-sheet]');
+      if (!root || !sheet) throw new Error('Missing standalone report nodes');
+      const rootRect = root.getBoundingClientRect();
+      const sheetRect = sheet.getBoundingClientRect();
+      const rootStyle = getComputedStyle(root);
+      const sheetStyle = getComputedStyle(sheet);
+      return {
+        rootWidth: rootRect.width,
+        rootHeight: rootRect.height,
+        rootBorder: rootStyle.borderTopWidth,
+        rootShadow: rootStyle.boxShadow,
+        insetLeft: sheetRect.left - rootRect.left,
+        insetRight: rootRect.right - sheetRect.right,
+        sheetWidth: sheetRect.width,
+        sheetPadding: Number.parseFloat(sheetStyle.paddingLeft),
+        sheetBorder: sheetStyle.borderTopWidth,
+      };
+    });
+    expect(standalone.rootWidth).toBeCloseTo(mm(210), 1);
+    expect(standalone.rootHeight).toBeGreaterThanOrEqual(mm(297) - 1);
+    expect(standalone.rootBorder).toBe('1px');
+    expect(standalone.rootShadow).not.toBe('none');
+    expect(standalone.insetLeft).toBeCloseTo(mm(10), 1);
+    expect(standalone.insetRight).toBeCloseTo(mm(10), 1);
+    expect(standalone.sheetWidth).toBeCloseTo(mm(190), 1);
+    expect(standalone.sheetPadding).toBe(0);
+    expect(standalone.sheetBorder).toBe('0px');
+
+    // Narrow viewports preserve right desk padding when scrolling horizontally.
+    await page.setViewportSize({ width: 600, height: 1000 });
+    const narrow = await page.evaluate(() => {
+      const root = globalThis.document.querySelector(
+        '[data-formula-sheet-print-root]',
+      );
+      if (!root) throw new Error('Missing print root');
+      const rootRect = root.getBoundingClientRect();
+      return {
+        right: rootRect.right,
+        scrollWidth: globalThis.document.documentElement.scrollWidth,
+      };
+    });
+    expect(narrow.scrollWidth - narrow.right).toBeGreaterThanOrEqual(7);
+
+    await page.emulateMedia({ media: 'print' });
+    const printed = await page.evaluate(() => {
+      const root = globalThis.document.querySelector(
+        '[data-formula-sheet-print-root]',
+      );
+      const sheet = globalThis.document.querySelector('[data-formula-sheet]');
+      if (!root || !sheet) throw new Error('Missing standalone report nodes');
+      const rootStyle = getComputedStyle(root);
+      const sheetStyle = getComputedStyle(sheet);
+      return {
+        rootWidth: root.getBoundingClientRect().width,
+        rootPadding: Number.parseFloat(rootStyle.paddingLeft),
+        rootBorder: rootStyle.borderTopWidth,
+        rootShadow: rootStyle.boxShadow,
+        sheetWidth: sheet.getBoundingClientRect().width,
+        sheetShadow: sheetStyle.boxShadow,
+      };
+    });
+    expect(printed.rootWidth).toBeCloseTo(mm(190), 1);
+    expect(printed.rootPadding).toBe(0);
+    expect(printed.rootBorder).toBe('0px');
+    expect(printed.rootShadow).toBe('none');
+    expect(printed.sheetWidth).toBeCloseTo(mm(190), 1);
+    expect(printed.sheetShadow).toBe('none');
+
+    // Direct PreparedFormulaSheet (.cso-document) shares the same A4 screen frame.
+    await page.emulateMedia({ media: 'screen' });
+    await page.setViewportSize({ width: 1440, height: 1200 });
+    await page.setContent(`<style>${css}</style>${markup}`);
+    const direct = await page.evaluate(() => {
+      const sheet = globalThis.document.querySelector('[data-formula-sheet]');
+      if (!sheet) throw new Error('Missing direct sheet');
+      const rect = sheet.getBoundingClientRect();
+      const style = getComputedStyle(sheet);
+      return {
+        width: rect.width,
+        height: rect.height,
+        border: style.borderTopWidth,
+        shadow: style.boxShadow,
+        innerWidth:
+          rect.width -
+          Number.parseFloat(style.borderLeftWidth) -
+          Number.parseFloat(style.borderRightWidth) -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight),
+      };
+    });
+    expect(direct.width).toBeCloseTo(mm(210), 1);
+    expect(direct.height).toBeGreaterThanOrEqual(mm(297) - 1);
+    expect(direct.border).toBe('1px');
+    expect(direct.shadow).not.toBe('none');
+    expect(direct.innerWidth).toBeCloseTo(mm(190), 1);
   } finally {
     await browser.close();
   }
