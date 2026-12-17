@@ -124,7 +124,7 @@ const formula = z.strictObject({
 export type ArtifactFormula = z.infer<typeof formula>;
 type ArtifactNode = ArtifactFormula['nodes'][number];
 
-/** Order every reachable dependency before its users, irrespective of serialization order. */
+/** Order a formula tree's dependencies before their users, irrespective of serialization order. */
 export function artifactNodeOrder(formula: ArtifactFormula): ArtifactNode[] {
   const byKey = new Map(formula.nodes.map((node) => [node.key, node]));
   if (byKey.size !== formula.nodes.length) throw Error('Duplicate node key');
@@ -134,7 +134,7 @@ export function artifactNodeOrder(formula: ArtifactFormula): ArtifactNode[] {
   const stack = [{ key: formula.rootKey, exit: false }];
   while (stack.length) {
     const frame = stack.pop();
-    if (!frame || visited.has(frame.key)) continue;
+    if (!frame) continue;
     const node = byKey.get(frame.key);
     if (!node) throw Error(`Unknown formula node ${frame.key}`);
     if (frame.exit) {
@@ -144,6 +144,8 @@ export function artifactNodeOrder(formula: ArtifactFormula): ArtifactNode[] {
       continue;
     }
     if (active.has(node.key)) throw Error(`Cycle at formula node ${node.key}`);
+    if (visited.has(node.key))
+      throw Error(`Formula node ${node.key} must have one parent`);
     active.add(node.key);
     stack.push({ key: node.key, exit: true });
     if (node.mode === 'FUNCTION') {
