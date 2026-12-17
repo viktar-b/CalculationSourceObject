@@ -1,4 +1,12 @@
-import { type SheetDocument, SheetDocumentSchema } from '@cs-object/core';
+import {
+  createSheetFromCalculationSourceJson,
+  createSheetFromValueTreeJson,
+  getRootSectionItems,
+  safeParseValueTreeJson,
+  type SheetDocument,
+  SheetDocumentSchema,
+  SheetValueTreeSchema,
+} from '@cs-object/core';
 import { describe, expect, test } from 'vitest';
 
 const minimalSheet = {
@@ -126,5 +134,190 @@ describe('SheetDocumentSchema', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  test('rejects cyclic value trees while accepting shared in-degree-2 DAG operands', () => {
+    const cyclicTree = {
+      rootKey: 'k',
+      result: { kind: 'empty' as const },
+      nodes: [
+        {
+          kind: 'function' as const,
+          key: 'k',
+          functionId: 'fg.add',
+          argKeys: ['a', 'k'],
+        },
+        { kind: 'literal' as const, key: 'a', value: { kind: 'number' as const, value: 1 } },
+      ],
+    };
+    const treeResult = SheetValueTreeSchema.safeParse(cyclicTree);
+    expect(treeResult.success).toBe(false);
+    if (!treeResult.success) {
+      expect(treeResult.error.issues[0]?.path).toEqual([
+        'nodes',
+        0,
+        'argKeys',
+        1,
+      ]);
+    }
+    expect(
+      SheetDocumentSchema.safeParse({
+        ...minimalSheet,
+        symbols: [{ ...minimalSheet.symbols[0], valueTree: cyclicTree }],
+      }).success,
+    ).toBe(false);
+
+    const chainedDag = {
+      rootKey: 'and',
+      result: { kind: 'boolean' as const, value: true },
+      nodes: [
+        { kind: 'literal' as const, key: 'zero', value: { kind: 'number' as const, value: 0 } },
+        { kind: 'symbol' as const, key: 'x', symbolId: 'a' },
+        { kind: 'literal' as const, key: 'ten', value: { kind: 'number' as const, value: 10 } },
+        { kind: 'function' as const, key: 'lt1', functionId: 'fg.lt', argKeys: ['zero', 'x'] },
+        { kind: 'function' as const, key: 'lt2', functionId: 'fg.lt', argKeys: ['x', 'ten'] },
+        { kind: 'function' as const, key: 'and', functionId: 'fg.and', argKeys: ['lt1', 'lt2'] },
+      ],
+    };
+    expect(SheetValueTreeSchema.safeParse(chainedDag).success).toBe(true);
+
+    const cyclicJson = safeParseValueTreeJson({
+      sections: [
+        {
+          symbols: [
+            {
+              id: 'x',
+              valueTree: [
+                { key: 'k', function: 'fg.add', arguments: ['a', 'k'] },
+                { key: 'a', literal: 1 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(cyclicJson.success).toBe(false);
+
+    const dagJson = safeParseValueTreeJson({
+      sections: [
+        {
+          symbols: [
+            {
+              id: 'x',
+              valueTree: [
+                { key: 'and', function: 'fg.and', arguments: ['lt1', 'lt2'] },
+                { key: 'lt1', function: 'fg.lt', arguments: ['zero', 'mid'] },
+                { key: 'lt2', function: 'fg.lt', arguments: ['mid', 'ten'] },
+                { key: 'zero', literal: 0 },
+                { key: 'mid', literal: 5 },
+                { key: 'ten', literal: 10 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(dagJson.success).toBe(true);
+  });
+});
+
+describe('synthetic root section ID disambiguation', () => {
+  test('keeps unused default root section IDs unchanged', () => {
+    const vt = createSheetFromValueTreeJson(
+      {
+        sections: [
+          {
+            id: 'inputs',
+            symbols: [{ id: 'x', valueTree: [{ key: 'k', literal: 1 }] }],
+          },
+        ],
+      },
+      { id: 'foo', label: 'Foo' },
+    );
+    expect(vt.sheet.id).toBe('foo-sheet');
+    expect(vt.sheet.rootSectionId).toBe('foo-sheet');
+
+    const cso = createSheetFromCalculationSourceJson(
+      {
+        schemaVersion: '1.0.0',
+        title: 'T',
+        source: { id: 'src', metadata: {} },
+        rootSectionIds: ['s1', 's2'],
+        sections: [
+          { id: 's1', title: 'S1', items: [] },
+          { id: 's2', title: 'S2', items: [] },
+        ],
+      },
+      { id: 'src', label: 'Src' },
+    );
+    expect(cso.sheet.rootSectionId).toBe('src-root-section');
+  });
+
+  test('disambiguates colliding value-tree-json root section IDs without self-reference', () => {
+    const { sheet } = createSheetFromValueTreeJson(
+      {
+        sections: [
+          {
+            id: ' foo-sheet ',
+            symbols: [{ id: 'x', valueTree: [{ key: 'kx', literal: 1 }] }],
+          },
+          {
+            id: 'foo-sheet-2',
+            symbols: [{ id: 'y', valueTree: [{ key: 'ky', literal: 2 }] }],
+          },
+        ],
+      },
+      { id: 'foo', label: 'Foo' },
+    );
+    expect(sheet.id).toBe('foo-sheet');
+    expect(sheet.rootSectionId).toBe('foo-sheet-3');
+    expect(getRootSectionItems(sheet).map((item) => item.kind)).toEqual([
+      'section',
+      'symbol',
+      'section',
+      'symbol',
+    ]);
+
+    const explicit = createSheetFromValueTreeJson(
+      {
+        sections: [
+          {
+            id: 'custom',
+            symbols: [{ id: 'x', valueTree: [{ key: 'kx', literal: 1 }] }],
+          },
+        ],
+      },
+      { id: 'foo', label: 'Foo', sheetId: 'custom' },
+    );
+    expect(explicit.sheet.id).toBe('custom');
+    expect(explicit.sheet.rootSectionId).toBe('custom-2');
+    expect(getRootSectionItems(explicit.sheet)).toHaveLength(2);
+  });
+
+  test('disambiguates colliding calculation-source synthetic root section IDs including nested sections', () => {
+    const { sheet } = createSheetFromCalculationSourceJson(
+      {
+        schemaVersion: '1.0.0',
+        title: 'T',
+        source: { id: 'src', metadata: {} },
+        rootSectionIds: ['src-root-section', 's2'],
+        sections: [
+          {
+            id: 'src-root-section',
+            title: 'S1',
+            items: [{ kind: 'section', id: 'src-root-section-2' }],
+          },
+          { id: 'src-root-section-2', title: 'Nested', items: [] },
+          { id: 's2', title: 'S2', items: [] },
+        ],
+      },
+      { id: 'src', label: 'Src' },
+    );
+    expect(sheet.rootSectionId).toBe('src-root-section-3');
+    expect(
+      getRootSectionItems(sheet).map((item) =>
+        item.kind === 'section' ? item.section.id : item.symbol.id,
+      ),
+    ).toEqual(['src-root-section', 'src-root-section-2', 's2']);
   });
 });

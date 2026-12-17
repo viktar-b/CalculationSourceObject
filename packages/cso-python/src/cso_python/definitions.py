@@ -233,7 +233,7 @@ class Definitions:
                 return forwarded.get(expr.value.id, {}).get(expr.slice.value)
             return None
 
-        def dependency(path: Path, function: str, call: ast.Assign) -> Definition:
+        def dependency(path: Path, function: str, call: ast.stmt) -> Definition:
             try:
                 return self.get(path, function)
             except SourceError as error:
@@ -241,6 +241,32 @@ class Definitions:
                     0, span(module.id, call)
                 )
                 raise
+
+        def load_handle(
+            name: str,
+            call: ast.Call,
+            node: ast.stmt,
+            *,
+            calculation_only: bool = False,
+        ) -> Definition:
+            handle = module.handles[name]
+            child = dependency(handle["path"], handle["function"], node)
+            if calculation_only and handle["function"] not in child.module.functions:
+                raise SourceError(
+                    "MISSING_FUNCTION",
+                    f"Missing calculation {handle['function']}",
+                    location=span(module.id, call),
+                )
+            if (
+                handle["fingerprint"] is not None
+                and handle["fingerprint"] != child.fingerprint
+            ):
+                raise SourceError(
+                    "STALE_BINDINGS",
+                    "Run cso bindings to refresh the changed public interface",
+                    location=span(module.id, call),
+                )
+            return child
 
         def bind_child(
             name: str, child: Definition, arguments: dict[str, ast.expr]
@@ -309,17 +335,7 @@ class Definitions:
                     call = node.value
                     name = authoring_name(call.func)
                     if name in module.handles:
-                        handle = module.handles[name]
-                        child = dependency(handle["path"], handle["function"], node)
-                        if (
-                            handle["fingerprint"] is not None
-                            and handle["fingerprint"] != child.fingerprint
-                        ):
-                            raise SourceError(
-                                "STALE_BINDINGS",
-                                "Run cso bindings to refresh the changed public interface",
-                                location=span(module.id, call),
-                            )
+                        child = load_handle(name, call, node)
                         bind_child(
                             node.targets[0].id,
                             child,
@@ -370,6 +386,26 @@ class Definitions:
                                         )
                                     arguments[key.value] = value
                                 bind_child(node.targets[0].id, child, arguments)
+                elif (
+                    isinstance(node, ast.Expr)
+                    and isinstance(node.value, ast.Call)
+                    and authoring_name(node.value.func) == "method"
+                    and "method" in module.imported
+                ):
+                    call = node.value
+                    kw = {k.arg: k.value for k in call.keywords if k.arg is not None}
+                    calculation = (
+                        kw["calculation"]
+                        if not call.args
+                        and len(kw) == len(call.keywords)
+                        and kw.keys() == {"id", "calculation", "title"}
+                        else None
+                    )
+                    if (
+                        isinstance(calculation, ast.Name)
+                        and calculation.id in module.handles
+                    ):
+                        load_handle(calculation.id, call, node, calculation_only=True)
                 elif isinstance(node, ast.With):
                     statements(node.body, grouped=True)
                 elif isinstance(node, ast.Return):

@@ -5,6 +5,7 @@ import {
   addSymbolDisplayIssues,
 } from '../contracts/glyphs.ts';
 import { parseNotation } from '../notation/parse.ts';
+import { findValueTreeCycleEdges } from '../shared/valueTreeCycles.ts';
 import { supportedValueFunctionIds } from './functions.ts';
 
 const IdSchema = z.string().min(1);
@@ -56,7 +57,19 @@ export const SheetValueTreeSchema = z
     result: SheetLiteralSchema,
     nodes: z.array(SheetValueNodeSchema).min(1),
   })
-  .strict();
+  .strict()
+  .superRefine((valueTree, ctx) => {
+    for (const cycle of findValueTreeCycleEdges(valueTree.nodes, (node) =>
+      node.kind === 'function' ? node.argKeys : [],
+    )) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Value tree contains a cycle involving node '${cycle.targetKey}'`,
+        path: ['nodes', cycle.nodeIndex, 'argKeys', cycle.argIndex],
+        params: { diagnosticCode: 'FORMULA_CYCLE' },
+      });
+    }
+  });
 
 export const SheetSymbolSchema = SymbolDisplaySchema.safeExtend({
   glyphCodeName: z.string().min(1).optional(),

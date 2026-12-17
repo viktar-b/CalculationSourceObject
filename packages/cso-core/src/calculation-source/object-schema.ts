@@ -5,6 +5,7 @@ import {
 } from '../contracts/glyphs.ts';
 import { NumericValueSchema } from '../contracts/numbers.ts';
 import { parseNotation } from '../notation/parse.ts';
+import { findValueTreeCycleEdges } from '../shared/valueTreeCycles.ts';
 import { supportedValueFunctionIds } from '../sheet-model/functions.ts';
 
 const IdSchema = z.string().min(1);
@@ -197,6 +198,22 @@ export const CalculationSourceValueTreeSchema = z
           });
         }
       }
+    }
+
+    for (const cycle of findValueTreeCycleEdges(
+      valueTree.nodes,
+      (node) =>
+        node.mode === 'FUNCTION'
+          ? (node.funcArgs ?? []).map((arg) => arg.key)
+          : [],
+      duplicateNodeKeys,
+    )) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Value tree contains a cycle involving node '${cycle.targetKey}'`,
+        path: ['nodes', cycle.nodeIndex, 'funcArgs', cycle.argIndex, 'key'],
+        params: { diagnosticCode: 'FORMULA_CYCLE' },
+      });
     }
   });
 

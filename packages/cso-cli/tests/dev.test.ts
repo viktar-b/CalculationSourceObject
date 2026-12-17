@@ -1,9 +1,18 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { expect, test } from 'vitest';
-import { parseDevArgs, parseDevInputs } from '../src/dev-server.ts';
+import { parseCliArgs } from '../src/arguments.ts';
+import {
+  parseDevArgs,
+  parseDevInputRequest,
+  parseDevInputs,
+} from '../src/dev-server.ts';
+import { devPage } from '../src/dev-ui.ts';
+import { runPythonExporter } from '../src/development.ts';
 import { runPythonExecution } from '../src/execution.ts';
+import { parseVerifiedArgs } from '../src/verified-arguments.ts';
 
 const definition = {
   inputs: [
@@ -106,6 +115,278 @@ test('requires every parameter without a default', () => {
       ],
     }),
   ).toThrow('Missing input depth');
+});
+
+test('preserves raw numeric tokens in dev requests and normalizes -0 by declared kind', () => {
+  expect(
+    parseDevInputRequest('{"inputs":{"width":200e9,"count":-0}}', definition),
+  ).toEqual({
+    inputs: { width: 200e9, count: 0 },
+    inputTokens: { width: '200e9', count: '0' },
+  });
+  expect(
+    parseDevInputRequest('{"inputs":{"width":1.0,"count":3}}', definition)
+      .inputTokens,
+  ).toEqual({ width: '1.0', count: '3' });
+  expect(
+    parseDevInputRequest('{"inputs":{"width":1}}', definition).inputTokens,
+  ).toEqual({ width: '1' });
+  expect(
+    parseDevInputRequest('{"inputs":{"width":1e-400}}', definition).inputTokens,
+  ).toEqual({ width: '1e-400' });
+  expect(
+    parseDevInputRequest('{"inputs":{"width":-0}}', definition).inputTokens,
+  ).toEqual({ width: '-0.0' });
+});
+
+test.skipIf(process.platform === 'win32')(
+  'forwards preserved numeric token spellings to Python execute and export',
+  () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cso-token-forward-'));
+    const executable = join(directory, 'record-python');
+    const record = join(directory, 'args.json');
+    writeFileSync(
+      executable,
+      `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(record)}, JSON.stringify(process.argv.slice(2)));
+process.stdout.write('{}');
+`,
+      { mode: 0o755 },
+    );
+    const previous = process.env.PYTHON;
+    const readInputsJson = () => {
+      const argv = JSON.parse(readFileSync(record, 'utf8')) as string[];
+      return argv[argv.indexOf('--inputs-json') + 1];
+    };
+    try {
+      process.env.PYTHON = executable;
+      runPythonExecution(
+        parseVerifiedArgs('verify', [
+          'unused.cso.py',
+          '--function',
+          'calculate',
+          '--input',
+          'whole=1.0',
+          '--input',
+          'modulus=200e9',
+          '--input',
+          'wide=5.97e24',
+          '--input',
+          'negZero=-0',
+        ]),
+      );
+      expect(readInputsJson()).toBe(
+        '{"whole":1.0,"modulus":200e9,"wide":5.97e24,"negZero":-0.0}',
+      );
+      try {
+        runPythonExporter(
+          parseCliArgs([
+            '--source',
+            'unused.cso.py',
+            '--function',
+            'calculate',
+            '--out',
+            'out.json',
+            '--inputs-json',
+            '{"modulus":1e9,"negZero":-0,"plain":1}',
+          ]),
+        );
+      } catch {
+        // The fake Python returns '{}' which fails schema validation after recording argv.
+      }
+      expect(readInputsJson()).toBe('{"modulus":1e9,"negZero":-0.0,"plain":1}');
+      runPythonExecution({
+        command: 'verify',
+        sourcePath: 'unused.cso.py',
+        functionName: 'calculate',
+        ...parseDevInputRequest(
+          '{"inputs":{"width":1e9,"count":-0}}',
+          definition,
+        ),
+      });
+      expect(readInputsJson()).toBe('{"width":1e9,"count":0}');
+    } finally {
+      if (previous === undefined) delete process.env.PYTHON;
+      else process.env.PYTHON = previous;
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test('dev UI preserves float defaults/tokens and serializes -0 by declared numeric type', async () => {
+  type FakeElement = {
+    tag: string;
+    id: string;
+    name: string;
+    type: string;
+    step: string;
+    required: boolean;
+    disabled: boolean;
+    hidden: boolean;
+    value: string;
+    htmlFor: string;
+    href: string;
+    src: string;
+    textContent: string;
+    dataset: Record<string, string>;
+    children: FakeElement[];
+    listeners: Map<string, (event: { preventDefault: () => void }) => void>;
+    append: (...nodes: FakeElement[]) => void;
+    replaceChildren: () => void;
+    removeAttribute: (attr: string) => void;
+    addEventListener: (
+      type: string,
+      listener: (event: { preventDefault: () => void }) => void,
+    ) => void;
+    querySelectorAll: (selector: string) => FakeElement[];
+    requestSubmit: () => void;
+  };
+  const make = (tag: string): FakeElement => {
+    const element: FakeElement = {
+      tag,
+      id: '',
+      name: '',
+      type: '',
+      step: '',
+      required: false,
+      disabled: false,
+      hidden: false,
+      value: '',
+      htmlFor: '',
+      href: '',
+      src: '',
+      textContent: '',
+      dataset: {},
+      children: [],
+      listeners: new Map(),
+      append(...nodes) {
+        element.children.push(...nodes);
+      },
+      replaceChildren() {
+        element.children = [];
+      },
+      removeAttribute() {},
+      addEventListener(type, listener) {
+        element.listeners.set(type, listener);
+      },
+      querySelectorAll(selector) {
+        return element.children.filter((child) => child.tag === selector);
+      },
+      requestSubmit() {
+        element.listeners.get('submit')?.({ preventDefault() {} });
+      },
+    };
+    return element;
+  };
+  const elements = new Map<string, FakeElement>(
+    [
+      '#inputs',
+      '#fields',
+      '#calculate',
+      '#status',
+      '#outputs',
+      '#checks',
+      '#report',
+      '#pdf',
+      '#evidence',
+      '#curl',
+    ].map((selector) => [selector, make('div')]),
+  );
+  const posted: string[] = [];
+  const sampleDefinition = {
+    inputs: [
+      {
+        name: 'modulus',
+        numericType: 'float',
+        glyph: 'E',
+        description: 'Modulus',
+        unit: 'Pa',
+        default: 200e9,
+        defaultNumericKind: 'float',
+      },
+      {
+        name: 'ratio',
+        numericType: 'float',
+        glyph: 'r',
+        description: 'Ratio',
+        unit: '',
+        default: 2,
+        defaultNumericKind: 'int',
+      },
+      {
+        name: 'count',
+        numericType: 'int',
+        glyph: 'n',
+        description: 'Count',
+        unit: '',
+        default: 1,
+        defaultNumericKind: 'int',
+      },
+    ],
+    outputs: [],
+  };
+  const okJson = (payload: unknown) =>
+    Promise.resolve({ ok: true, json: () => Promise.resolve(payload) });
+  runInNewContext(devPage.script, {
+    document: {
+      querySelector: (selector: string) => elements.get(selector),
+      createElement: make,
+    },
+    location: { origin: 'http://127.0.0.1:3000' },
+    fetch: (url: string, init?: { body?: string }) => {
+      if (url === '/api/definition') return okJson(sampleDefinition);
+      if (init?.body) posted.push(init.body);
+      return okJson({
+        id: '00000000-0000-0000-0000-000000000000',
+        outputs: {},
+        checks: {
+          sourceToDocumentConsistency: { status: 'passed' },
+          independentReferenceAgreement: { status: 'not_applicable' },
+          rendering: { status: 'pending' },
+          visualInspection: { status: 'pending' },
+        },
+        html: '/report.html',
+        pdf: '/report.pdf',
+        evidence: '/evidence.json',
+      });
+    },
+    URL,
+    setTimeout,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const status = elements.get('#status');
+  expect(posted[0], status?.textContent).toBe(
+    '{"inputs":{"modulus":200000000000.0,"ratio":2,"count":1}}',
+  );
+  const fields = elements.get('#fields');
+  const form = elements.get('#inputs');
+  if (!fields || !form || !status) throw new Error('Missing UI stubs');
+  const byName = new Map(
+    fields.querySelectorAll('input').map((field) => [field.name, field]),
+  );
+  const modulus = byName.get('modulus');
+  const ratio = byName.get('ratio');
+  const count = byName.get('count');
+  if (!modulus || !ratio || !count) throw new Error('Missing input fields');
+  modulus.value = '5.97e24';
+  ratio.value = '-0';
+  count.value = '-0';
+  form.requestSubmit();
+  expect(posted[1]).toBe('{"inputs":{"modulus":5.97e24,"ratio":-0.0,"count":0}}');
+  modulus.value = '9007199254740992.0';
+  ratio.value = '1e9';
+  count.value = '3';
+  form.requestSubmit();
+  expect(posted[2]).toBe(
+    '{"inputs":{"modulus":9007199254740992.0,"ratio":1e9,"count":3}}',
+  );
+  for (const invalidInt of ['1.0', '1e2', '-0.0']) {
+    count.value = invalidInt;
+    form.requestSubmit();
+    expect(status.textContent).toContain('integer token');
+  }
+  expect(posted).toHaveLength(3);
 });
 
 test.skipIf(process.platform === 'win32')(

@@ -45,6 +45,35 @@ describe('calculation definition contract', () => {
       diagnostics: [],
     });
     expect(response.ok && response.definition.inputs[0]?.default).toBe(1e100);
+    const typed = CalculationDefinitionSchema.parse({
+      ...definition,
+      inputs: [
+        { ...definition.inputs[0], defaultNumericKind: 'float' },
+        {
+          name: 'ratio',
+          numericType: 'float',
+          glyph: 'r_{in}',
+          description: 'Ratio',
+          unit: '',
+          default: 2,
+          defaultNumericKind: 'int',
+        },
+        {
+          name: 'count',
+          numericType: 'int',
+          glyph: 'n_{in}',
+          description: 'Count',
+          unit: '',
+          default: 3,
+          defaultNumericKind: 'int',
+        },
+      ],
+    });
+    expect(typed.inputs.map((input) => input.defaultNumericKind)).toEqual([
+      'float',
+      'int',
+      'int',
+    ]);
   });
 
   it('rejects duplicate names, mismatched integer defaults and closure drift', () => {
@@ -78,6 +107,64 @@ describe('calculation definition contract', () => {
           ],
         },
         code: 'NUMERIC_KIND_MISMATCH',
+      },
+      {
+        value: {
+          ...definition,
+          inputs: [
+            {
+              name: 'load',
+              numericType: 'float',
+              glyph: 'P_{load}',
+              description: 'Applied load',
+              unit: 'N',
+              defaultNumericKind: 'float',
+            },
+          ],
+        },
+        code: 'ORPHAN_DEFAULT_NUMERIC_KIND',
+      },
+      {
+        value: {
+          ...definition,
+          inputs: [
+            {
+              ...definition.inputs[0],
+              numericType: 'int',
+              default: 1,
+              defaultNumericKind: 'float',
+            },
+          ],
+        },
+        code: 'NUMERIC_KIND_MISMATCH',
+      },
+      {
+        value: {
+          ...definition,
+          inputs: [
+            {
+              ...definition.inputs[0],
+              numericType: 'float',
+              default: 1.5,
+              defaultNumericKind: 'int',
+            },
+          ],
+        },
+        code: 'NUMERIC_KIND_MISMATCH',
+      },
+      {
+        value: {
+          ...definition,
+          inputs: [
+            {
+              ...definition.inputs[0],
+              numericType: 'float',
+              default: 1e100,
+              defaultNumericKind: 'int',
+            },
+          ],
+        },
+        code: 'UNSUPPORTED_NUMERIC_RANGE',
       },
       {
         value: { ...definition, sourceClosureHash: 'c'.repeat(64) },

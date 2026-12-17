@@ -1,4 +1,4 @@
-import { stringifyJson } from './json.ts';
+import { stringifyInputJson } from './json.ts';
 import {
   ExecutionResponseSchema,
   contractIssuesToDiagnostics,
@@ -31,7 +31,7 @@ export function runPythonExecution(
       '--function',
       options.functionName,
       '--inputs-json',
-      stringifyJson(options.inputs),
+      stringifyInputJson(options.inputs, options.inputTokens),
       '--supported-execution-protocol',
       '4',
       '--supported-execution-protocol',

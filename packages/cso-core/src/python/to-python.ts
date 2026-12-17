@@ -737,7 +737,7 @@ const orderSymbolsForPython = (
 };
 
 const sanitizeCommentLine = (value: string): string =>
-  value.replace(/\s+/g, ' ').trim();
+  value.replaceAll('\0', '').replace(/\s+/g, ' ').trim();
 
 const renderSymbolComment = (symbol: SheetSymbol): string | undefined => {
   const parts = [
@@ -849,7 +849,7 @@ export const createPythonFromSheetDocument = (
     '',
     '',
     `def ${functionName}() -> dict[str, object]:`,
-    `    """Generated from FormulaSheet sheet: ${sheet.title}."""`,
+    `    ${JSON.stringify(`Generated from FormulaSheet sheet: ${sheet.title}.`)}`,
     ...assignments,
     '    return {',
     ...returnEntries,

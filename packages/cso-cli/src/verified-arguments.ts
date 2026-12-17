@@ -6,6 +6,7 @@ export type VerifiedOptions = {
   readonly sourcePath: string;
   readonly functionName: string;
   readonly inputs: Record<string, number>;
+  readonly inputTokens?: Readonly<Record<string, string>>;
   readonly referencePath?: string;
 } & (
   | { readonly command: 'verify' }
@@ -96,6 +97,9 @@ export function parseVerifiedArgs(
     sourcePath: parsed.sourcePath,
     functionName: parsed.functionName,
     inputs: parsed.inputs,
+    ...(parsed.inputTokens === undefined
+      ? {}
+      : { inputTokens: parsed.inputTokens }),
     referencePath,
     ...(parsed.executionTimeoutMs === undefined
       ? {}

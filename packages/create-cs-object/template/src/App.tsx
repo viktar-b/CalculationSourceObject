@@ -59,15 +59,41 @@ async function readJson(response: Response): Promise<unknown> {
   return body;
 }
 
-function numericText(value: number): string {
-  return Object.is(value, -0) ? '-0.0' : String(value);
-}
+const decimalInput = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const jsonNumber = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
-function numericJson(value: number): string {
-  if (Object.is(value, -0)) return '-0.0';
+function numericJson(value: number, kind?: 'int' | 'float'): string {
+  if (Object.is(value, -0)) return kind === 'int' ? '0' : '-0.0';
   if (Number.isInteger(value) && !Number.isSafeInteger(value))
     return value.toExponential();
-  return String(value);
+  const text = String(value);
+  return kind === 'float' && !/[.eE]/.test(text) ? `${text}.0` : text;
+}
+
+function inputJsonToken(
+  raw: string,
+  name: string,
+  numericType: 'int' | 'float',
+): string {
+  const text = raw.trim();
+  const value = Number(text);
+  if (!text || !decimalInput.test(text) || !Number.isFinite(value))
+    throw new Error(`Enter a finite value for ${name}`);
+  const hasFloatSyntax = /[.eE]/.test(text);
+  if (numericType === 'int' && hasFloatSyntax)
+    throw new Error(
+      `${name} requires an integer token without a decimal or exponent`,
+    );
+  if (numericType === 'int' && !Number.isSafeInteger(value))
+    throw new Error(`${name} requires a safe integer`);
+  if (!hasFloatSyntax && !Number.isSafeInteger(value))
+    throw new Error(
+      `${name} requires a safe integer; use a decimal or exponent for floats`,
+    );
+  if (Object.is(value, -0)) return numericType === 'int' ? '0' : '-0.0';
+  return jsonNumber.test(text)
+    ? text
+    : numericJson(value, hasFloatSyntax ? 'float' : 'int');
 }
 
 function requestBody(
@@ -75,13 +101,8 @@ function requestBody(
   values: Record<string, string>,
 ): string {
   const entries = definition.inputs.map((input) => {
-    const raw = values[input.name]?.trim() ?? '';
-    const number = Number(raw);
-    if (!raw || !Number.isFinite(number))
-      throw new Error(`Enter a finite value for ${input.name}`);
-    if (input.numericType === 'int' && !Number.isSafeInteger(number))
-      throw new Error(`${input.name} requires a safe integer`);
-    return `${JSON.stringify(input.name)}:${numericJson(number)}`;
+    const raw = Object.hasOwn(values, input.name) ? values[input.name] : '';
+    return `${JSON.stringify(input.name)}:${inputJsonToken(raw, input.name, input.numericType)}`;
   });
   return `{"inputs":{${entries.join(',')}}}`;
 }
@@ -344,7 +365,12 @@ export default function App() {
         const defaults = Object.fromEntries(
           parsed.inputs.map((input) => [
             input.name,
-            input.default === undefined ? '' : numericText(input.default),
+            input.default === undefined
+              ? ''
+              : numericJson(
+                  input.default,
+                  input.defaultNumericKind ?? input.numericType,
+                ),
           ]),
         );
         setValues(defaults);

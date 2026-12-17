@@ -27,3 +27,22 @@ export interface ValueTreeSheetOptions {
 }
 
 export type CalculationOptions = ValueTreeSheetOptions;
+
+export const uniqueSectionId = (
+  baseId: string,
+  usedIds: ReadonlySet<string>,
+): string => {
+  if (!usedIds.has(baseId)) {
+    return baseId;
+  }
+
+  let suffix = 2;
+  let candidate = `${baseId}-${suffix}`;
+
+  while (usedIds.has(candidate)) {
+    suffix += 1;
+    candidate = `${baseId}-${suffix}`;
+  }
+
+  return candidate;
+};

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from cso_python.bindings import generate
+from cso_python.execution import execute
 
 
 class DescribeTest(unittest.TestCase):
@@ -83,6 +84,7 @@ class DescribeTest(unittest.TestCase):
                     "description": "Amount",
                     "unit": "m",
                     "default": 2,
+                    "defaultNumericKind": "int",
                 },
                 {
                     "name": "increment",
@@ -91,6 +93,7 @@ class DescribeTest(unittest.TestCase):
                     "description": "Increment",
                     "unit": "m",
                     "default": 1e100,
+                    "defaultNumericKind": "float",
                 },
             ],
         )
@@ -127,6 +130,53 @@ class DescribeTest(unittest.TestCase):
             ),
         )
 
+    def test_describe_matches_execute_closure_for_uncalled_method(self) -> None:
+        parent = self.root / "empty_method.cso.py"
+        parent.write_text("""from typing import Annotated
+from cso_python import calculation, load_calculation, method, section, symbol, table
+
+adjust = load_calculation("defaulted_step.cso.py", function="adjust")
+
+@calculation(id="empty", title="Empty comparison")
+@section(title="Empty comparison", root=True)
+def calc(x: Annotated[float, symbol(glyph="x_{1}", description="X", unit="m")] = 1.0):
+    method(id="adj", calculation=adjust, title="Adjust")
+    table(id="t", method="adj", title="Cases", cases={})
+    return {"x": x}
+""")
+        result, described = self.run_describe(parent, "calc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        executed = execute(parent, "calc", {})
+        self.assertTrue(executed["ok"], executed)
+        definition = described["definition"]
+        execution = executed["execution"]
+        self.assertEqual(
+            definition["sourceClosureHash"], execution["sourceClosureHash"]
+        )
+        self.assertEqual(definition["sourceManifest"], execution["sourceManifest"])
+        self.assertEqual(
+            [item["moduleId"] for item in definition["sourceManifest"]],
+            ["defaulted_step.cso.py", "empty_method.cso.py", "metadata.py"],
+        )
+
+        self.source.write_text(
+            self.source.read_text().replace("amount + increment", "amount + increment * 1")
+        )
+        result, updated = self.run_describe(parent, "calc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        updated_exec = execute(parent, "calc", {})
+        self.assertTrue(updated_exec["ok"], updated_exec)
+        self.assertEqual(
+            updated["definition"]["fingerprint"], definition["fingerprint"]
+        )
+        self.assertNotEqual(
+            updated["definition"]["sourceClosureHash"], definition["sourceClosureHash"]
+        )
+        self.assertEqual(
+            updated["definition"]["sourceClosureHash"],
+            updated_exec["execution"]["sourceClosureHash"],
+        )
+
     def test_legacy_given_keeps_declared_input_type(self) -> None:
         self.source.write_text("""from typing import Annotated
 from cso_python import calculation, given, section, symbol
@@ -151,6 +201,7 @@ def adjust(amount: float = 1.5):
                     "description": "Amount",
                     "unit": "m",
                     "default": 1.5,
+                    "defaultNumericKind": "float",
                 }
             ],
         )
@@ -176,6 +227,30 @@ def adjust(amount: float = 1.5):
         self.assertNotEqual(
             before_binding, (self.root / "_cso_bindings/defaulted_step.py").read_text()
         )
+
+    def test_emits_default_numeric_kind_only_when_default_present(self) -> None:
+        self.source.write_text("""from typing import Annotated
+from cso_python import calculation, section, symbol
+
+@calculation(id="kinds", title="Kinds")
+@section(title="Kinds", root=True)
+def calc(
+    required: Annotated[float, symbol(glyph="r", description="Required", unit="")],
+    modulus: Annotated[float, symbol(glyph="E", description="Modulus", unit="Pa")] = 200e9,
+    ratio: Annotated[float, symbol(glyph="k", description="Ratio", unit="")] = 2,
+    count: Annotated[int, symbol(glyph="n", description="Count", unit="")] = 0,
+):
+    out: Annotated[float, symbol(glyph="y", description="Out", unit="")] = required + modulus + ratio + count
+    return {"out": out}
+""")
+        result, response = self.run_describe(function="calc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        inputs = {item["name"]: item for item in response["definition"]["inputs"]}
+        self.assertNotIn("default", inputs["required"])
+        self.assertNotIn("defaultNumericKind", inputs["required"])
+        self.assertEqual(inputs["modulus"]["defaultNumericKind"], "float")
+        self.assertEqual(inputs["ratio"]["defaultNumericKind"], "int")
+        self.assertEqual(inputs["count"]["defaultNumericKind"], "int")
 
     def test_reports_static_definition_failures(self) -> None:
         original = self.source.read_text()
