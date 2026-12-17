@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,58 +26,57 @@ from cso_python import (
 @section(id="properties", title="Unequal tapered I-beam section", root=True)
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="d_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="d_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 100,
     web_thickness: Annotated[
-        float, symbol(glyph="t_{w}", description="Web thickness", unit="mm")
+        float,
+        symbol(glyph="t_{w}", description="Web thickness", unit="mm"),
+        bounds(gt=0),
     ] = 5,
     width_of_top_flange: Annotated[
         float,
         symbol(glyph='b_{"f,top"}', description="Width of top flange", unit="mm"),
+        bounds(gt=0),
     ] = 50,
     outer_top_flange_thickness: Annotated[
         float,
         symbol(
             glyph='s_{"f,top"}', description="Outer top flange thickness", unit="mm"
         ),
+        bounds(gt=0),
     ] = 10,
     inner_top_flange_thickness: Annotated[
         float,
         symbol(
             glyph='n_{"t,top"}', description="Inner top flange thickness", unit="mm"
         ),
+        bounds(gt=0),
     ] = 15,
     width_of_bot_flange: Annotated[
         float,
         symbol(glyph='b_{"f,bot"}', description="Width of bottom flange", unit="mm"),
+        bounds(gt=0),
     ] = 30,
     outer_bot_flange_thickness: Annotated[
         float,
         symbol(
             glyph='s_{"f,bot"}', description="Outer bottom flange thickness", unit="mm"
         ),
+        bounds(gt=0),
     ] = 5,
     inner_bot_flange_thickness: Annotated[
         float,
         symbol(
             glyph='n_{"t,bot"}', description="Inner bottom flange thickness", unit="mm"
         ),
+        bounds(gt=0),
     ] = 10,
     lower_section_boundary: Annotated[
         float, symbol(glyph="Y_{0}", description="Lower section boundary", unit="mm")
     ] = 0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive."
-    assert web_thickness > 0, "Web thickness must be positive."
-    assert (
-        width_of_top_flange > 0 and width_of_bot_flange > 0
-    ), "Flange widths must be positive."
-    assert (
-        outer_top_flange_thickness > 0 and inner_top_flange_thickness > 0
-    ), "Top flange thicknesses must be positive."
-    assert (
-        outer_bot_flange_thickness > 0 and inner_bot_flange_thickness > 0
-    ), "Bottom flange thicknesses must be positive."
     assert (
         width_of_top_flange > web_thickness and width_of_bot_flange > web_thickness
     ), "Each flange width must exceed web thickness; zero or reversed tapers are unsupported."

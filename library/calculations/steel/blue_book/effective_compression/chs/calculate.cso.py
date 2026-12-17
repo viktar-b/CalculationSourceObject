@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -60,6 +61,7 @@ def calculate(
             description="Unstiffened cylinder length between boundaries (Class 4 shell buckling)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 3000.0,
     fabrication_quality: Annotated[
         Literal[16, 25, 40],
@@ -90,8 +92,6 @@ def calculate(
         ),
     ] = 1,
 ) -> CalculationResults:
-    assert shell_length > 0, "Unstiffened shell length must be positive"
-
     text(
         id="scope",
         content=(

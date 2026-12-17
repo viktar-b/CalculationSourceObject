@@ -6,7 +6,9 @@ import {
 import { resolve } from 'node:path';
 import {
   PythonIdentifierSchema,
+  formatInputBounds,
   formatInputChoices,
+  matchesInputBounds,
   matchesInputChoice,
   type CalculationDefinition,
 } from '@cs-object/core';
@@ -126,6 +128,11 @@ export function parseDevInputRequest(
       throw new HttpError(
         400,
         `${name} must be one of: ${formatInputChoices(input.choices)}`,
+      );
+    if (input.bounds && !matchesInputBounds(normalized, input.bounds))
+      throw new HttpError(
+        400,
+        `${name} must satisfy ${formatInputBounds(input.bounds, { unit: input.unit })}${input.bounds.reason ? ` (${input.bounds.reason})` : ''}`,
       );
     entries.push([name, normalized]);
   }

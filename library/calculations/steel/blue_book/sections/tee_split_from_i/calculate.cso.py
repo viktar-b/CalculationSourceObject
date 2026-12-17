@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -26,19 +27,29 @@ from cso_python import (
 @section(id="properties", title="Section properties", root=True)
 def calculate(
     section_breadth: Annotated[
-        float, symbol(glyph="b_{t}", description="Section breadth", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Section breadth", unit="mm"),
+        bounds(gt=0),
     ] = 253.0,
     section_depth: Annotated[
-        float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 338.9,
     web_thickness: Annotated[
-        float, symbol(glyph="t_{w}", description="Web thickness", unit="mm")
+        float,
+        symbol(glyph="t_{w}", description="Web thickness", unit="mm"),
+        bounds(gt=0),
     ] = 11.7,
     flange_thickness: Annotated[
-        float, symbol(glyph="t_{f}", description="Flange thickness", unit="mm")
+        float,
+        symbol(glyph="t_{f}", description="Flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 16.2,
     root_radius: Annotated[
-        float, symbol(glyph="r_{t}", description="Root radius", unit="mm")
+        float,
+        symbol(glyph="r_{t}", description="Root radius", unit="mm"),
+        bounds(ge=0),
     ] = 15.2,
     young_modulus: Annotated[
         float,
@@ -48,6 +59,7 @@ def calculate(
             unit="N/mm^2",
             comment="Reference only; unused in geometric formulas (X_t uses fixed 0.566 factor).",
         ),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
         float,
@@ -57,27 +69,20 @@ def calculate(
             unit="",
             comment="Reference only; unused in geometric formulas.",
         ),
+        bounds(gt=-1, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
 ) -> CalculationResults:
-    assert section_breadth > 0, "Section breadth must be positive."
-    assert section_depth > 0, "Section depth must be positive."
-    assert web_thickness > 0, "Web thickness must be positive."
-    assert flange_thickness > 0, "Flange thickness must be positive."
-    assert root_radius >= 0, "Root radius must be non-negative."
     assert section_breadth > web_thickness + 2 * root_radius, (
         "Section breadth must exceed web thickness plus twice the root radius."
     )
     assert section_depth > flange_thickness + root_radius, (
         "Section depth must exceed flange thickness plus the root radius."
     )
-    assert young_modulus > 0, "Young's modulus must be positive."
-    assert -1 < poisson_ratio < 0.5, (
-        "Poisson's ratio must lie strictly between -1 and 0.5."
-    )
-    assert density > 0, "Density must be positive."
 
     text(
         id="scope",

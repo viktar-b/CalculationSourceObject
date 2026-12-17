@@ -25,6 +25,7 @@ import {
   VersionsSchema,
 } from './common.ts';
 import { scopedGlyph } from './glyphs.ts';
+import { addInputBoundsIssues, boundsEqual } from './input-parameter.ts';
 import {
   branchLabel,
   reproduceBranches,
@@ -1428,6 +1429,12 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         );
         const symbol = csoSymbols.get(parameter.symbolId);
         location(parameter.location, [...path, 'location'], owner?.moduleId);
+        if (parameter.bounds !== undefined) {
+          addInputBoundsIssues(parameter.bounds, parameter.numericType, ctx, [
+            ...path,
+            'bounds',
+          ]);
+        }
         if (
           !owner ||
           !binding ||
@@ -1476,6 +1483,13 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
               'INVALID_PARAMETER_SOURCE',
               path,
               'Local parameters require their own input definition',
+            );
+          if (!boundsEqual(parameter.bounds, symbol.bounds))
+            issue(
+              'INVALID_BOUNDS',
+              [...path, 'bounds'],
+              'Local parameter bounds must match its documented symbol bounds',
+              { symbolId: parameter.symbolId },
             );
         } else if (
           binding.kind !== 'callerSymbol' ||

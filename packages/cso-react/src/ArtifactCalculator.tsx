@@ -81,6 +81,9 @@ function artifactSheet(
       description: item.description,
       comment: item.comment,
       unit: item.unit,
+      ...(!('kind' in item) && item.bounds !== undefined
+        ? { bounds: item.bounds }
+        : {}),
       valueTree:
         'kind' in item
           ? { rootKey: item.rootKey, nodes: item.nodes.map(sheetNode), result }

@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,14 +26,16 @@ from cso_python import (
 @section(id="rectangle", title="Solid rectangular section", root=True)
 def calculate(
     depth: Annotated[
-        float, symbol(glyph="a_{t}", description="Depth", unit="mm")
+        float,
+        symbol(glyph="a_{t}", description="Depth", unit="mm"),
+        bounds(gt=0),
     ] = 5.0,
     breadth: Annotated[
-        float, symbol(glyph="b_{t}", description="Breadth", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Breadth", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
 ) -> CalculationResults:
-    assert depth > 0, "Depth must be positive"
-    assert breadth > 0, "Breadth must be positive"
     text(
         id="scope",
         content=(

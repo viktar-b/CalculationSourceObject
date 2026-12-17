@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -29,16 +30,16 @@ def calculate(
         symbol(
             glyph="a_{t}", description="Horizontal (x-axis) diameter", unit="mm"
         ),
+        bounds(gt=0),
     ] = 10.0,
     minor_axis_diameter: Annotated[
         float,
         symbol(
             glyph="b_{t}", description="Vertical (y-axis) diameter", unit="mm"
         ),
+        bounds(gt=0),
     ] = 5.0,
 ) -> CalculationResults:
-    assert major_axis_diameter > 0, "Major axis diameter must be positive"
-    assert minor_axis_diameter > 0, "Minor axis diameter must be positive"
     text(
         id="scope",
         content=(

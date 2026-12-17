@@ -30,6 +30,12 @@ class ParameterDefinition:
     default: ast.expr | None
     default_value: int | float | None
 
+    def label_and_unit(self, name: str) -> tuple[str, str]:
+        meta = self.declared.metadata or self.documented.metadata
+        if meta is None:
+            return name, ""
+        return meta["description"] or name, meta["unit"]
+
 
 @dataclass(frozen=True)
 class OutputDefinition:
@@ -185,6 +191,11 @@ class Definitions:
                         literal(default, module.id),
                         location=span(module.id, default),
                         name=name,
+                        unit=(
+                            declared.metadata["unit"]
+                            if declared.metadata is not None
+                            else ""
+                        ),
                     )
                     if default is not None
                     else None
@@ -482,6 +493,11 @@ class Definitions:
                     **(
                         {"choices": spec.declared.value_type.describe_choices()}
                         if spec.declared.value_type.has_choices
+                        else {}
+                    ),
+                    **(
+                        {"bounds": spec.declared.value_type.describe_bounds()}
+                        if spec.declared.value_type.has_bounds
                         else {}
                     ),
                     **(

@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,26 +26,31 @@ from cso_python import (
 @section(id="tapered_channel", title="Tapered channel section", root=True)
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="d_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="d_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 100.0,
     section_breadth: Annotated[
-        float, symbol(glyph="b_{t}", description="Section breadth", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Section breadth", unit="mm"),
+        bounds(gt=0),
     ] = 50.0,
     outer_flange_thickness: Annotated[
-        float, symbol(glyph="s_{t}", description="Outer flange thickness", unit="mm")
+        float,
+        symbol(glyph="s_{t}", description="Outer flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 8.0,
     inner_flange_thickness: Annotated[
-        float, symbol(glyph="n_{t}", description="Inner flange thickness", unit="mm")
+        float,
+        symbol(glyph="n_{t}", description="Inner flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
     web_thickness: Annotated[
-        float, symbol(glyph="t_{w}", description="Web thickness", unit="mm")
+        float,
+        symbol(glyph="t_{w}", description="Web thickness", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert section_breadth > 0, "Section breadth must be positive"
-    assert outer_flange_thickness > 0, "Outer flange thickness must be positive"
-    assert inner_flange_thickness > 0, "Inner flange thickness must be positive"
-    assert web_thickness > 0, "Web thickness must be positive"
     assert (
         inner_flange_thickness >= outer_flange_thickness
     ), "Inner flange thickness must be greater than or equal to outer flange thickness"

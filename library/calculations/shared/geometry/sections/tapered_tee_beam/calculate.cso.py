@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,26 +26,31 @@ from cso_python import (
 @section(id="tapered-tee-beam", title="Tapered tee-beam section", root=True)
 def calculate(
     depth: Annotated[
-        float, symbol(glyph="d_{t}", description="Depth", unit="mm")
+        float,
+        symbol(glyph="d_{t}", description="Depth", unit="mm"),
+        bounds(gt=0),
     ] = 100.0,
     breadth: Annotated[
-        float, symbol(glyph="b_{t}", description="Breadth", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Breadth", unit="mm"),
+        bounds(gt=0),
     ] = 50.0,
     flange_thickness: Annotated[
-        float, symbol(glyph="s_{t}", description="Flange thickness", unit="mm")
+        float,
+        symbol(glyph="s_{t}", description="Flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
     major_web_thickness: Annotated[
-        float, symbol(glyph="T_{t}", description="Major web thickness", unit="mm")
+        float,
+        symbol(glyph="T_{t}", description="Major web thickness", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
     minor_web_thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Minor web thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Minor web thickness", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
 ) -> CalculationResults:
-    assert depth > 0, "Depth must be positive"
-    assert breadth > 0, "Breadth must be positive"
-    assert flange_thickness > 0, "Flange thickness must be positive"
-    assert major_web_thickness > 0, "Major web thickness must be positive"
-    assert minor_web_thickness > 0, "Minor web thickness must be positive"
     assert depth > flange_thickness, "Depth must exceed flange thickness"
     assert (
         breadth >= major_web_thickness

@@ -22,6 +22,7 @@ import {
 } from './execution.ts';
 import { ExternalCallSchema, methodExternalCalls } from './external.ts';
 import { addSymbolDisplayIssues, scopedGlyph } from './glyphs.ts';
+import { InputBoundsSchema } from './input-parameter.ts';
 import { NumericKindSchema, NumericValueSchema } from './numbers.ts';
 import { VerificationReportSchema } from './reports.ts';
 
@@ -583,6 +584,15 @@ export const PreparedDocumentItemSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
+export const PreparedInheritedBoundSchema = z.strictObject({
+  parameterName: PythonIdentifierSchema,
+  symbolId: NonemptyStringSchema,
+  glyph: NonemptyStringSchema,
+  unit: z.string(),
+  bounds: InputBoundsSchema,
+  value: z.number().optional(),
+});
+
 export const PreparedDocumentSectionSchema = z.strictObject({
   id: NonemptyStringSchema,
   title: z.string(),
@@ -599,6 +609,7 @@ export const PreparedDocumentSectionSchema = z.strictObject({
     )
     .min(1)
     .optional(),
+  inheritedBounds: z.array(PreparedInheritedBoundSchema).min(1).optional(),
   items: z.array(PreparedDocumentItemSchema),
   ...placementFields,
 });
@@ -2016,6 +2027,9 @@ export type HistoricalReview = z.infer<typeof HistoricalReviewSchema>;
 export type LegacyAssetManifest = z.infer<typeof LegacyAssetManifestSchema>;
 export type ResolvedAsset = z.infer<typeof ResolvedAssetSchema>;
 export type PreparedDocumentItem = z.infer<typeof PreparedDocumentItemSchema>;
+export type PreparedInheritedBound = z.infer<
+  typeof PreparedInheritedBoundSchema
+>;
 export type PreparedDocumentSection = z.infer<
   typeof PreparedDocumentSectionSchema
 >;

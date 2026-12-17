@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -26,10 +27,14 @@ from cso_python import (
 @section(id="chs-properties", title="Circular hollow section properties", root=True)
 def calculate(
     outside_diameter: Annotated[
-        float, symbol(glyph="d_{out}", description="Outside diameter", unit="mm")
+        float,
+        symbol(glyph="d_{out}", description="Outside diameter", unit="mm"),
+        bounds(gt=0),
     ] = 33.7,
     section_thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
+        bounds(gt=0),
     ] = 3.0,
     young_modulus: Annotated[
         float,
@@ -39,6 +44,7 @@ def calculate(
             unit="N/mm^2",
             comment="Reference only; unused in geometric formulas.",
         ),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
         float,
@@ -48,19 +54,17 @@ def calculate(
             unit="",
             comment="Reference only; unused in geometric formulas.",
         ),
+        bounds(ge=0, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
 ) -> CalculationResults:
-    assert outside_diameter > 0, "Outside diameter d_out must be positive."
-    assert section_thickness > 0, "Section thickness t_t must be positive."
     assert (
         section_thickness < outside_diameter / 2
     ), "Section thickness must be less than half the outside diameter (t_t < d_out / 2)."
-    assert young_modulus > 0, "Young's modulus E_t must be positive."
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 ≤ ν_t < 0.5."
-    assert density > 0, "Density ρ_t must be positive."
 
     text(
         id="scope",

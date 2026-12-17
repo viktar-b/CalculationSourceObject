@@ -4,6 +4,7 @@ import { validateOperation } from '../verification/numeric.ts';
 import { NonemptyStringSchema, PythonIdentifierSchema } from './common.ts';
 import { addSymbolDisplayIssues } from './glyphs.ts';
 import {
+  InputBoundsSchema,
   InputChoiceSchema,
   addInputParameterIssues,
 } from './input-parameter.ts';
@@ -33,6 +34,7 @@ const input = z
     default: z.number().optional(),
     defaultNumericKind: NumericKindSchema.optional(),
     choices: z.array(InputChoiceSchema).min(1).optional(),
+    bounds: InputBoundsSchema.optional(),
   })
   .superRefine(addInputParameterIssues);
 

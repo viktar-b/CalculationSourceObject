@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -31,6 +32,7 @@ def calculate(
             description="Outer horizontal (x-axis) diameter",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 10.0,
     inner_major_axis: Annotated[
         float,
@@ -39,6 +41,7 @@ def calculate(
             description="Inner horizontal (x-axis) diameter",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 4.0,
     outer_minor_axis: Annotated[
         float,
@@ -47,6 +50,7 @@ def calculate(
             description="Outer vertical (y-axis) diameter",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 5.0,
     inner_minor_axis: Annotated[
         float,
@@ -55,12 +59,9 @@ def calculate(
             description="Inner vertical (y-axis) diameter",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 2.0,
 ) -> CalculationResults:
-    assert outer_major_axis > 0, "Outer major axis must be positive"
-    assert inner_major_axis > 0, "Inner major axis must be positive"
-    assert outer_minor_axis > 0, "Outer minor axis must be positive"
-    assert inner_minor_axis > 0, "Inner minor axis must be positive"
     assert (
         outer_major_axis > inner_major_axis
     ), "Outer major axis must be greater than inner major axis"

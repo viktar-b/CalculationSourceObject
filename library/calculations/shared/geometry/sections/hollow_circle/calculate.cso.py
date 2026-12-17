@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,14 +26,16 @@ from cso_python import (
 @section(id="hollow-circle", title="Hollow circular section", root=True)
 def calculate(
     outer_radius: Annotated[
-        float, symbol(glyph="R_{out}", description="Outer radius", unit="mm")
+        float,
+        symbol(glyph="R_{out}", description="Outer radius", unit="mm"),
+        bounds(gt=0),
     ] = 15.0,
     inner_radius: Annotated[
-        float, symbol(glyph='r_{"in"}', description="Inner radius", unit="mm")
+        float,
+        symbol(glyph='r_{"in"}', description="Inner radius", unit="mm"),
+        bounds(gt=0),
     ] = 5.0,
 ) -> CalculationResults:
-    assert outer_radius > 0, "Outer radius must be positive"
-    assert inner_radius > 0, "Inner radius must be positive"
     assert outer_radius > inner_radius, "Outer radius must be greater than inner radius"
     text(
         id="scope",

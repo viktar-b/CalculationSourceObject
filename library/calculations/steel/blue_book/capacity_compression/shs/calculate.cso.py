@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -37,19 +38,29 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 )
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 400.0,
     section_thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
+        bounds(gt=0, le=40.0, reason="BS EN 10219-1/-2:2006"),
     ] = 17.5,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(glyph="nu_{t}", description="Poisson's ratio", unit=""),
+        bounds(ge=0, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
@@ -60,6 +71,7 @@ def calculate(
             description="Partial factor for resistance of cross-sections",
             unit="",
         ),
+        bounds(gt=0),
     ] = 1.0,
     gamma_m1: Annotated[
         float,
@@ -68,6 +80,7 @@ def calculate(
             description="Partial factor for resistance of members to instability assessed by member checks",
             unit="",
         ),
+        bounds(gt=0),
     ] = 1.0,
     buckling_length_y: Annotated[
         float,
@@ -77,6 +90,7 @@ def calculate(
             unit="mm",
             comment="Enter max(L_cr,y, L_cr,z) when restraint lengths differ about y-y and z-z",
         ),
+        bounds(gt=0),
     ] = 14000.0,
     buckling_length_t: Annotated[
         float,
@@ -85,13 +99,9 @@ def calculate(
             description="Torsional buckling length (not used in N_cr,t; warping constant I_w = 0 for a closed SHS)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 14000.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert section_thickness > 0, "Section thickness must be positive"
-    assert (
-        section_thickness <= 40.0
-    ), "Section thickness must not exceed 40 mm (BS EN 10219-1/-2:2006)"
     assert (
         (section_thickness <= 6.0 and section_depth > 4.0 * section_thickness)
         or (
@@ -101,19 +111,12 @@ def calculate(
         )
         or (section_thickness > 10.0 and section_depth > 6.0 * section_thickness)
     ), "Section depth must exceed twice the BS EN 10219-2 outer corner radius"
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
-    assert density > 0, "Density must be positive"
     assert (
         en10025_part != 2 or steel_grade != 420
     ), "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"
     assert (
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
-    assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
-    assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
-    assert buckling_length_y > 0, "Flexural buckling length must be positive"
-    assert buckling_length_t > 0, "Torsional buckling length must be positive"
 
     text(
         id="scope",

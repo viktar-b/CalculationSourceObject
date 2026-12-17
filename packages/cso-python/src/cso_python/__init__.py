@@ -1,6 +1,7 @@
 """Public authoring helpers for constrained .cso.py calculations."""
 
 from .authoring import (
+    BoundsSpec,
     CalculationFunction,
     CalculationResults,
     CalculationSpec,
@@ -9,6 +10,7 @@ from .authoring import (
     calculation,
     applicable,
     boolean,
+    bounds,
     check,
     document_section,
     documented_result,
@@ -25,6 +27,7 @@ from .handles import CalculationHandle, load_calculation
 from .external import external_function, load_external
 
 __all__ = [
+    "BoundsSpec",
     "CalculationFunction",
     "CalculationResults",
     "CalculationSpec",
@@ -32,6 +35,7 @@ __all__ = [
     "SymbolSpec",
     "applicable",
     "boolean",
+    "bounds",
     "calculation",
     "calculation_call",
     "check",

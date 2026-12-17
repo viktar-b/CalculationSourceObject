@@ -17,6 +17,8 @@ import {
   methodInvocationBindings,
   tableOutcomeRows,
   type PreparedOutcomeRow,
+  type InputBounds,
+  boundsImplies,
   type HistoricalReview,
   HistoricalReviewSchema,
   type LegacyAssetManifest,
@@ -25,6 +27,7 @@ import {
   type PreparedDocumentItem,
   PreparedDocumentItemSchema,
   PreparedDocumentSchema,
+  type PreparedInheritedBound,
   functionIdentityFrom,
   PreparedDocumentSectionSchema,
   type PreparedMethodContent,
@@ -1212,6 +1215,19 @@ export const prepareExecutionDocument = (
   }
   const seenFigureHashes = new Set<string>();
   const seenPreconditions = new Set<string>();
+  type AuthoringParameter = NonNullable<
+    ExecutionPayload['authoring']
+  >['parameters'][number];
+  const paramsByInvocation = new Map<string, AuthoringParameter[]>();
+  for (const param of execution.authoring?.parameters ?? []) {
+    const list = paramsByInvocation.get(param.invocationId);
+    if (list) list.push(param);
+    else paramsByInvocation.set(param.invocationId, [param]);
+  }
+  const symbolById = new Map(
+    symbolDefinitions(cso).map((symbol) => [symbol.id, symbol]),
+  );
+  const shownBoundsBySymbol = new Map<string, InputBounds[]>();
   const sections = filteredSections.map((section) => {
     const sectionInvocationId =
       typeof section.metadata?.invocationId === 'string'
@@ -1221,6 +1237,35 @@ export const prepareExecutionDocument = (
       sectionInvocationId !== undefined
         ? invocationsById.get(sectionInvocationId)
         : undefined;
+    const inheritedBounds: PreparedInheritedBound[] = [];
+    if (
+      childRootSectionIds.has(section.id) &&
+      sectionInvocationId !== undefined
+    ) {
+      for (const param of paramsByInvocation.get(sectionInvocationId) ?? []) {
+        const paramBounds = param.bounds;
+        if (!paramBounds || param.origin.kind === 'local') continue;
+        const sym = symbolById.get(param.symbolId);
+        if (!sym) continue;
+        if (boundsImplies(sym.bounds, paramBounds)) continue;
+        const prior = shownBoundsBySymbol.get(param.symbolId);
+        if (prior?.some((prev) => boundsImplies(prev, paramBounds))) continue;
+        const value =
+          sym.valueTree.result?.kind === 'number'
+            ? sym.valueTree.result.value
+            : undefined;
+        inheritedBounds.push({
+          parameterName: param.parameterName,
+          symbolId: param.symbolId,
+          glyph: sym.glyph,
+          unit: param.unit,
+          bounds: paramBounds,
+          ...(value !== undefined && Number.isFinite(value) ? { value } : {}),
+        });
+        if (prior) prior.push(paramBounds);
+        else shownBoundsBySymbol.set(param.symbolId, [paramBounds]);
+      }
+    }
     let title = section.title;
     if (
       childRootSectionIds.has(section.id) &&
@@ -1245,6 +1290,7 @@ export const prepareExecutionDocument = (
       invocationId: section.metadata?.invocationId,
       location: section.metadata?.location,
       metadata: retainedMetadata(section.metadata, true),
+      ...(inheritedBounds.length > 0 ? { inheritedBounds } : {}),
       ...sectionChecks(
         execution,
         section.metadata?.invocationId,

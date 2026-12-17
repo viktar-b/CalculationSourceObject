@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -87,6 +88,7 @@ def calculate(
             description="Effective length of cylindrical shell segment between boundaries",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 90.0,
     tolerance_quality_parameter: Annotated[
         Literal[40, 25, 16],
@@ -124,13 +126,9 @@ def calculate(
             unit="",
             comment="Prescribed BS EN 1993-1-6:2007 value 0.60",
         ),
+        bounds(gt=0, lt=1),
     ] = 0.6,
 ) -> CalculationResults:
-    assert effective_shell_length > 0, "Effective shell length must be positive"
-    assert (
-        0 < plastic_range_factor < 1
-    ), "Plastic range factor must satisfy 0 < beta < 1"
-
     text(
         id="scope",
         content=(

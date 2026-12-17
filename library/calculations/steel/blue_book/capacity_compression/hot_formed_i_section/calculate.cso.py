@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -35,28 +36,44 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 )
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 1056.0,
     section_width: Annotated[
-        float, symbol(glyph="b_{t}", description="Section width", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Section width", unit="mm"),
+        bounds(gt=0),
     ] = 314.0,
     web_thickness: Annotated[
-        float, symbol(glyph="t_{w}", description="Web thickness", unit="mm")
+        float,
+        symbol(glyph="t_{w}", description="Web thickness", unit="mm"),
+        bounds(gt=0, le=150.0),
     ] = 36.0,
     flange_thickness: Annotated[
-        float, symbol(glyph="t_{f}", description="Flange thickness", unit="mm")
+        float,
+        symbol(glyph="t_{f}", description="Flange thickness", unit="mm"),
+        bounds(gt=0, le=150.0),
     ] = 64.0,
     root_radius: Annotated[
-        float, symbol(glyph="r_{t}", description="Root radius", unit="mm")
+        float,
+        symbol(glyph="r_{t}", description="Root radius", unit="mm"),
+        bounds(ge=0),
     ] = 30.0,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="ν_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(glyph="ν_{t}", description="Poisson's ratio", unit=""),
+        bounds(ge=0, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="ρ_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="ρ_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
@@ -67,6 +84,7 @@ def calculate(
             description="Partial factor for resistance of cross-sections",
             unit="",
         ),
+        bounds(gt=0),
     ] = 1.0,
     gamma_m1: Annotated[
         float,
@@ -75,6 +93,7 @@ def calculate(
             description="Partial factor for resistance of members to instability assessed by member checks",
             unit="",
         ),
+        bounds(gt=0),
     ] = 1.0,
     buckling_length_y: Annotated[
         float,
@@ -83,6 +102,7 @@ def calculate(
             description="Buckling length about the major axis (y-y)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 14000.0,
     buckling_length_z: Annotated[
         float,
@@ -91,6 +111,7 @@ def calculate(
             description="Buckling length about the minor axis (z-z)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 14000.0,
     buckling_length_t: Annotated[
         float,
@@ -99,26 +120,15 @@ def calculate(
             description="Buckling length for torsional buckling",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 14000.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert section_width > 0, "Section width must be positive"
-    assert web_thickness > 0, "Web thickness must be positive"
-    assert flange_thickness > 0, "Flange thickness must be positive"
-    assert root_radius >= 0, "Root radius must be non-negative"
     assert section_depth > 2 * (flange_thickness + root_radius), (
         "Section depth must exceed twice the sum of flange thickness and root radius"
     )
     assert section_width > web_thickness + 2 * root_radius, (
         "Section width must exceed web thickness plus twice the root radius"
     )
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, (
-        "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
-    )
-    assert density > 0, "Density must be positive"
-    assert web_thickness <= 150.0, "Web thickness must not exceed 150 mm"
-    assert flange_thickness <= 150.0, "Flange thickness must not exceed 150 mm"
     assert section_depth <= 1.2 * section_width or flange_thickness <= 100.0, (
         "BS EN 1993-1-1 Table 6.2 covers rolled I-sections with h/b > 1.2 only up to t_f <= 100 mm"
     )
@@ -128,11 +138,6 @@ def calculate(
     assert en10025_part == 2 or steel_grade != 235, (
         "S235 is only covered under EN 10025-2"
     )
-    assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
-    assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
-    assert buckling_length_y > 0, "Major-axis buckling length L_cr,y must be positive"
-    assert buckling_length_z > 0, "Minor-axis buckling length L_cr,z must be positive"
-    assert buckling_length_t > 0, "Torsional buckling length L_cr,t must be positive"
 
     text(
         id="scope",

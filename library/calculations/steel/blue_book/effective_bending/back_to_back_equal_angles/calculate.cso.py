@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -39,28 +40,44 @@ from _cso_bindings.steel.blue_book.sections.back_to_back_equal_angles.calculate 
 )
 def calculate(
     side_length: Annotated[
-        float, symbol(glyph="h_{t}", description="Side length", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Side length", unit="mm"),
+        bounds(gt=0),
     ] = 65.0,
     thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
+        bounds(gt=0, le=150.0, reason="EN 10025-2/-3/-4"),
     ] = 7.0,
     root_radius: Annotated[
-        float, symbol(glyph="r_{root}", description="Root radius", unit="mm")
+        float,
+        symbol(glyph="r_{root}", description="Root radius", unit="mm"),
+        bounds(ge=0),
     ] = 9.0,
     toe_radius: Annotated[
-        float, symbol(glyph="r_{toe}", description="Toe radius", unit="mm")
+        float,
+        symbol(glyph="r_{toe}", description="Toe radius", unit="mm"),
+        bounds(ge=0),
     ] = 4.5,
     angle_spacing: Annotated[
-        float, symbol(glyph="s_{t}", description="Space between angles", unit="mm")
+        float,
+        symbol(glyph="s_{t}", description="Space between angles", unit="mm"),
+        bounds(ge=0),
     ] = 0.0,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(glyph="nu_{t}", description="Poisson's ratio", unit=""),
+        bounds(gt=-1.0, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
     steel_grade: Annotated[
         Literal[235, 275, 355, 420, 460],
@@ -93,14 +110,7 @@ def calculate(
         ),
     ] = 2,
 ) -> CalculationResults:
-    assert side_length > 0, "Side length must be positive"
-    assert thickness > 0, "Section thickness must be positive"
     assert thickness < side_length, "Section thickness must be less than side length"
-    assert (
-        thickness <= 150.0
-    ), "Section thickness must not exceed 150 mm for EN 10025 yield-strength tables"
-    assert root_radius >= 0, "Root radius must be non-negative"
-    assert toe_radius >= 0, "Toe radius must be non-negative"
     assert toe_radius <= thickness, "Toe radius must not exceed section thickness"
     assert (
         root_radius < side_length - thickness
@@ -108,12 +118,6 @@ def calculate(
     assert (
         root_radius + toe_radius <= side_length - thickness
     ), "Root and toe radii must fit along the inner leg face"
-    assert angle_spacing >= 0, "Space between angles must be non-negative"
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert (
-        -1.0 < poisson_ratio < 0.5
-    ), "Poisson's ratio must lie strictly between -1 and 0.5"
-    assert density > 0, "Density must be positive"
 
     text(
         id="scope",

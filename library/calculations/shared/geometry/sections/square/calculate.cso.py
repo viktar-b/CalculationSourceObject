@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,10 +26,11 @@ from cso_python import (
 @section(id="square", title="Solid square section", root=True)
 def calculate(
     side_length: Annotated[
-        float, symbol(glyph="a_{t}", description="Side length", unit="mm")
+        float,
+        symbol(glyph="a_{t}", description="Side length", unit="mm"),
+        bounds(gt=0),
     ] = 50.0,
 ) -> CalculationResults:
-    assert side_length > 0, "Side length must be positive"
     text(
         id="scope",
         content=(

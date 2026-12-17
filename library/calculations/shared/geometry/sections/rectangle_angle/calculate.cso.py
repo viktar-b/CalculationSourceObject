@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,18 +26,21 @@ from cso_python import (
 @section(id="rectangle-angle", title="Rectangular angle section", root=True)
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 100.0,
     section_breadth: Annotated[
-        float, symbol(glyph="b_{t}", description="Section breadth", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Section breadth", unit="mm"),
+        bounds(gt=0),
     ] = 50.0,
     thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Thickness", unit="mm"),
+        bounds(gt=0),
     ] = 11.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert section_breadth > 0, "Section breadth must be positive"
-    assert thickness > 0, "Thickness must be positive"
     assert thickness < section_depth, "Thickness must be less than section depth"
     assert thickness < section_breadth, "Thickness must be less than section breadth"
 

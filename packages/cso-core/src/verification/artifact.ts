@@ -1,6 +1,8 @@
 import { type ArtifactPlan, artifactNodeOrder } from '../contracts/artifact.ts';
 import {
+  formatInputBounds,
   formatInputChoices,
+  matchesInputBounds,
   matchesInputChoice,
 } from '../contracts/input-parameter.ts';
 import type { NumericKind } from '../contracts/numbers.ts';
@@ -74,6 +76,11 @@ export function evaluateArtifactPlan(
       return {
         ok: false,
         message: `${parameter.description} must be one of: ${formatInputChoices(parameter.choices)}.`,
+      };
+    if (parameter.bounds && !matchesInputBounds(normalized, parameter.bounds))
+      return {
+        ok: false,
+        message: `${parameter.description} must satisfy ${formatInputBounds(parameter.bounds, { unit: parameter.unit })}${parameter.bounds.reason ? ` (${parameter.bounds.reason})` : ''}.`,
       };
     values.set(parameter.name, {
       value: normalized,

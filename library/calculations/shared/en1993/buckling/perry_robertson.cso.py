@@ -3,7 +3,7 @@
 import math
 from typing import Annotated
 
-from cso_python import CalculationResults, calculation, section, symbol, text
+from cso_python import CalculationResults, bounds, calculation, section, symbol, text
 
 
 @calculation(
@@ -22,6 +22,7 @@ def calculate(
             description="Non-dimensional slenderness (λ̄_rel ≡ λ̄)",
             unit="",
         ),
+        bounds(ge=0.0),
     ] = 1.0,
     imperfection_factor: Annotated[
         float,
@@ -30,11 +31,9 @@ def calculate(
             description="Imperfection factor (EN 1993-1-1 Table 6.1)",
             unit="",
         ),
+        bounds(gt=0.0),
     ] = 0.34,
 ) -> CalculationResults:
-    assert slenderness >= 0.0, "Non-dimensional slenderness must be non-negative"
-    assert imperfection_factor > 0.0, "Imperfection factor must be positive"
-
     text(
         id="scope",
         content=(

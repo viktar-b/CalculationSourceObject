@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  InputBoundsSchema,
+  addInputBoundsIssues,
+} from '../contracts/input-parameter.ts';
 import { NumericValueSchema } from '../contracts/numbers.ts';
 import {
   SymbolDisplaySchema,
@@ -76,6 +80,7 @@ export const SheetSymbolSchema = SymbolDisplaySchema.safeExtend({
   description: z.string(),
   unit: z.string().optional(),
   comment: z.string().optional(),
+  bounds: InputBoundsSchema.optional(),
   valueTree: SheetValueTreeSchema,
 })
   .strict()
@@ -95,6 +100,9 @@ export const SheetSymbolSchema = SymbolDisplaySchema.safeExtend({
           },
         });
       }
+    }
+    if (symbol.bounds !== undefined) {
+      addInputBoundsIssues(symbol.bounds, undefined, ctx);
     }
   });
 

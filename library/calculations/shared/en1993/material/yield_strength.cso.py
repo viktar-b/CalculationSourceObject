@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from cso_python import CalculationResults, calculation, section, symbol, text
+from cso_python import CalculationResults, bounds, calculation, section, symbol, text
 
 from .grades import En10025Part, SteelGrade
 
@@ -19,22 +19,11 @@ def calculate(
     thickness: Annotated[
         float,
         symbol(glyph="t_{el}", description="Nominal element thickness", unit="mm"),
+        bounds(gt=0, le=150.0, reason="EN 10025-2/-3/-4"),
     ] = 16.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
-    assert thickness > 0, "Element thickness must be positive"
-    assert thickness <= 150.0, "Element thickness must not exceed 150 mm"
-    assert (
-        steel_grade == 235
-        or steel_grade == 275
-        or steel_grade == 355
-        or steel_grade == 420
-        or steel_grade == 460
-    ), "Steel grade must be 235, 275, 355, 420, or 460"
-    assert (
-        en10025_part == 2 or en10025_part == 3 or en10025_part == 4
-    ), "EN 10025 part must be 2, 3, or 4"
     assert (
         en10025_part != 2 or steel_grade != 420
     ), "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"

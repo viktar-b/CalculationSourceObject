@@ -3,6 +3,10 @@ import {
   addSymbolDisplayIssues,
   SymbolDisplaySchema,
 } from '../contracts/glyphs.ts';
+import {
+  InputBoundsSchema,
+  addInputBoundsIssues,
+} from '../contracts/input-parameter.ts';
 import { NumericValueSchema } from '../contracts/numbers.ts';
 import { parseNotation } from '../notation/parse.ts';
 import { findValueTreeCycleEdges } from '../shared/valueTreeCycles.ts';
@@ -222,6 +226,7 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
   description: z.string().optional(),
   unit: z.string().optional(),
   comment: z.string().optional(),
+  bounds: InputBoundsSchema.optional(),
   aliases: z.unknown().optional(),
   metadata: JsonObjectSchema.optional(),
   valueTree: CalculationSourceValueTreeSchema,
@@ -243,6 +248,9 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
           },
         });
       }
+    }
+    if (symbol.bounds !== undefined) {
+      addInputBoundsIssues(symbol.bounds, undefined, ctx);
     }
   });
 

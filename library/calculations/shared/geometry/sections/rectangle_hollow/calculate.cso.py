@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,23 +26,27 @@ from cso_python import (
 @section(id="rectangle-hollow", title="Rectangular hollow section", root=True)
 def calculate(
     outer_breadth: Annotated[
-        float, symbol(glyph="b_{out}", description="Outer breadth", unit="mm")
+        float,
+        symbol(glyph="b_{out}", description="Outer breadth", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
     inner_breadth: Annotated[
-        float, symbol(glyph='b_{"in"}', description="Inner breadth", unit="mm")
+        float,
+        symbol(glyph='b_{"in"}', description="Inner breadth", unit="mm"),
+        bounds(gt=0),
     ] = 9.0,
     outer_depth: Annotated[
-        float, symbol(glyph="a_{out}", description="Outer depth", unit="mm")
+        float,
+        symbol(glyph="a_{out}", description="Outer depth", unit="mm"),
+        bounds(gt=0),
     ] = 5.0,
     inner_depth: Annotated[
-        float, symbol(glyph='a_{"in"}', description="Inner depth", unit="mm")
+        float,
+        symbol(glyph='a_{"in"}', description="Inner depth", unit="mm"),
+        bounds(gt=0),
     ] = 4.0,
 ) -> CalculationResults:
-    assert outer_breadth > 0, "Outer breadth must be positive"
-    assert inner_breadth > 0, "Inner breadth must be positive"
     assert inner_breadth < outer_breadth, "Inner breadth must be less than outer breadth"
-    assert outer_depth > 0, "Outer depth must be positive"
-    assert inner_depth > 0, "Inner depth must be positive"
     assert inner_depth < outer_depth, "Inner depth must be less than outer depth"
     text(
         id="scope",

@@ -143,6 +143,7 @@ class Planner:
                     "INVALID_CALL_INPUTS",
                     "MISSING_REFERENCE",
                     "UNSUPPORTED_SYNTAX",
+                    "INPUT_OUT_OF_RANGE",
                 }:
                     module = self.capture.modules.get(path.resolve())
                     fn = module.functions.get(function) if module else None
@@ -311,12 +312,27 @@ class Planner:
             elif parent:
                 arg = provided[name]
                 if numeric_literal(arg):
+                    caller_location = span(parent.module.id, arg)
+                    parameter_location = span(module.id, param)
+                    value = number(literal(arg, parent.module.id), caller_location)
+                    parameter_def = definition.parameters[name]
+                    if parameter_def.declared.value_type.has_bounds:
+                        label, unit = parameter_def.label_and_unit(name)
+                        value = parameter_def.declared.value_type.validate_value(
+                            value,
+                            location=caller_location,
+                            stage="source",
+                            type_code="INPUT_TYPE_MISMATCH",
+                            subject=f"Parameter {name!r}",
+                            bounds_stage="source",
+                            bounds_label=label,
+                            bounds_unit=unit,
+                            related=[caller_location, parameter_location],
+                        )
                     rec.update(
                         kind="callerLiteral",
-                        value=number(
-                            literal(arg, parent.module.id), span(parent.module.id, arg)
-                        ),
-                        callerLocation=span(parent.module.id, arg),
+                        value=value,
+                        callerLocation=caller_location,
                     )
                 else:
                     source = self.reference(parent, arg)
@@ -422,6 +438,9 @@ class Planner:
                         "INPUT_UNIT_MISMATCH",
                         "Caller and callee input units differ",
                     )
+            described_bounds = (
+                definition.parameters[name].declared.value_type.describe_bounds()
+            )
             inv.parameters_v2.append(
                 {
                     "invocationId": inv.id,
@@ -431,6 +450,11 @@ class Planner:
                     "unit": symbol.cso["unit"],
                     "location": span(module.id, param),
                     "origin": origin,
+                    **(
+                        {"bounds": described_bounds}
+                        if described_bounds is not None
+                        else {}
+                    ),
                 }
             )
         return inv
@@ -543,6 +567,7 @@ class Planner:
             "kind": "input",
             "givenSource": {"kind": "parameter", "parameterName": name},
         }
+        described_bounds = declared.value_type.describe_bounds()
         cso = {
             "id": sid,
             **(
@@ -555,6 +580,11 @@ class Planner:
             "description": spec["description"],
             "unit": spec["unit"],
             "comment": spec.get("comment", ""),
+            **(
+                {"bounds": described_bounds}
+                if described_bounds is not None
+                else {}
+            ),
             "valueTree": {
                 "rootKey": "n1",
                 "nodes": [
@@ -807,18 +837,26 @@ class Planner:
                     "definitionLocation": span(inv.module.id, node),
                 }
                 expr = node.value
+                parameter_bounds = None
                 if isinstance(expr, ast.Call) and authoring_name(expr.func) == "given":
                     arg = expr.args[0]
-                    source = (
-                        {"kind": "parameter", "parameterName": arg.id}
-                        if isinstance(arg, ast.Name)
-                        else {
+                    if isinstance(arg, ast.Name):
+                        source = {"kind": "parameter", "parameterName": arg.id}
+                        inv_def = self.definitions.get(
+                            inv.module.path, inv.function.name
+                        )
+                        param_def = inv_def.parameters.get(arg.id)
+                        if param_def is not None:
+                            parameter_bounds = (
+                                param_def.declared.value_type.describe_bounds()
+                            )
+                    else:
+                        source = {
                             "kind": "literal",
                             "value": literal(arg, inv.module.id),
                             "numericKind": numeric_kind(literal(arg, inv.module.id)),
                             "location": span(inv.module.id, arg),
                         }
-                    )
                     definition.update(kind="input", givenSource=source)
                 elif numeric_literal(expr):
                     definition.update(
@@ -852,6 +890,11 @@ class Planner:
                     "description": spec["description"],
                     "unit": spec["unit"],
                     "comment": spec.get("comment", ""),
+                    **(
+                        {"bounds": parameter_bounds}
+                        if parameter_bounds is not None
+                        else {}
+                    ),
                     "valueTree": {"rootKey": root_key, "nodes": nodes},
                     "metadata": self.metadata(inv, local, node),
                 }

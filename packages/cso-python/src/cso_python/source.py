@@ -18,6 +18,7 @@ HELPERS = {
     "calculation",
     "section",
     "symbol",
+    "bounds",
     "given",
     "load_calculation",
     "external_function",
@@ -484,25 +485,16 @@ class Capture:
                 declared = annotation(node.value, module, aliases)
                 if (
                     declared.metadata is None
-                    or {"id", "root_key"} & declared.metadata.keys()
+                    and not declared.value_type.has_bounds
+                    or declared.metadata is not None
+                    and {"id", "root_key"} & declared.metadata.keys()
                 ):
                     self.unsupported(
                         module,
                         node,
-                        "Shared metadata requires symbol metadata without local identity fields",
+                        "Shared metadata requires symbol metadata or bounds without local identity fields",
                     )
-                if not {"Annotated", "symbol"} <= imported and not isinstance(
-                    node.value, ast.Name
-                ):
-                    self.unsupported(
-                        module, node, "Import Annotated and symbol for metadata aliases"
-                    )
-                from .annotations import uses_literal
-
-                if uses_literal(node.value) and "Literal" not in imported:
-                    self.unsupported(
-                        module, node, "Import Literal from typing for choice inputs"
-                    )
+                self._require_annotation_imports(module, node, node.value, imported)
                 aliases[node.target.id] = declared
                 names = [node.target.id]
             elif (
@@ -765,6 +757,28 @@ class Capture:
     def unsupported(module: str, node: ast.AST, message: str) -> None:
         raise SourceError("UNSUPPORTED_SYNTAX", message, location=span(module, node))
 
+    def _require_annotation_imports(
+        self, module: str, node: ast.AST, expr: ast.AST, imported: set[str]
+    ) -> None:
+        from .annotations import uses_annotated, uses_bounds, uses_literal, uses_symbol
+
+        if uses_annotated(expr) and "Annotated" not in imported:
+            self.unsupported(
+                module, node, "Import Annotated from typing for input metadata"
+            )
+        if uses_symbol(expr) and "symbol" not in imported:
+            self.unsupported(
+                module, node, "Import symbol from cso_python for input metadata"
+            )
+        if uses_bounds(expr) and "bounds" not in imported:
+            self.unsupported(
+                module, node, "Import bounds from cso_python for bounded inputs"
+            )
+        if uses_literal(expr) and "Literal" not in imported:
+            self.unsupported(
+                module, node, "Import Literal from typing for choice inputs"
+            )
+
     def safe_signature(
         self,
         module: str,
@@ -788,7 +802,7 @@ class Capture:
                 or isinstance(node, ast.Constant)
                 and node.value is None
             ):
-                from .annotations import annotation, uses_literal
+                from .annotations import annotation
 
                 declared = annotation(node, module, aliases or {})
                 if is_return and declared.value_type.has_choices:
@@ -797,18 +811,13 @@ class Capture:
                         node,
                         "Literal choices are supported only on calculation input parameters",
                     )
-                if (
-                    isinstance(node, ast.Subscript)
-                    and authoring_name(node.value) == "Annotated"
-                    and not {"Annotated", "symbol"} <= imported
-                ):
+                if is_return and declared.value_type.has_bounds:
                     self.unsupported(
-                        module, node, "Import Annotated and symbol for input metadata"
+                        module,
+                        node,
+                        "Input bounds are supported only on calculation input parameters",
                     )
-                if uses_literal(node) and "Literal" not in imported:
-                    self.unsupported(
-                        module, node, "Import Literal from typing for choice inputs"
-                    )
+                self._require_annotation_imports(module, node, node, imported)
             if (
                 isinstance(node, ast.Name)
                 and node.id in {"CalculationResults", "Any"}

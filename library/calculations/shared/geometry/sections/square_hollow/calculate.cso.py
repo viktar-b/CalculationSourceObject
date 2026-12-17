@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,14 +26,16 @@ from cso_python import (
 @section(id="square-hollow", title="Square hollow section", root=True)
 def calculate(
     outer_depth: Annotated[
-        float, symbol(glyph="a_{outer}", description="Outer depth", unit="mm")
+        float,
+        symbol(glyph="a_{outer}", description="Outer depth", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
     inner_depth: Annotated[
-        float, symbol(glyph="a_{inner}", description="Inner depth", unit="mm")
+        float,
+        symbol(glyph="a_{inner}", description="Inner depth", unit="mm"),
+        bounds(gt=0),
     ] = 9.0,
 ) -> CalculationResults:
-    assert outer_depth > 0, "Outer depth must be positive"
-    assert inner_depth > 0, "Inner depth must be positive"
     assert inner_depth < outer_depth, "Inner depth must be less than outer depth"
     text(
         id="scope",

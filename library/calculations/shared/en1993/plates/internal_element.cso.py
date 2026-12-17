@@ -3,7 +3,7 @@
 import math
 from typing import Annotated
 
-from cso_python import CalculationResults, calculation, section, symbol, text
+from cso_python import CalculationResults, bounds, calculation, section, symbol, text
 
 
 @calculation(
@@ -26,6 +26,7 @@ def calculate(
             description="Flat width-to-thickness ratio c / t",
             unit="",
         ),
+        bounds(gt=0),
     ] = 45.0,
     yield_strength: Annotated[
         float,
@@ -34,6 +35,7 @@ def calculate(
             description="Nominal yield strength of the element",
             unit="N/mm^2",
         ),
+        bounds(gt=0),
     ] = 355.0,
     stress_ratio: Annotated[
         float,
@@ -42,15 +44,9 @@ def calculate(
             description="Edge stress ratio sigma_2 / sigma_1",
             unit="",
         ),
+        bounds(ge=-3.0, le=1.0, reason="BS EN 1993-1-5:2006+A2:2019 Table 4.1"),
     ] = 1.0,
 ) -> CalculationResults:
-    assert slenderness_ratio > 0, "Width-to-thickness ratio must be positive"
-    assert yield_strength > 0, "Yield strength must be positive"
-    assert (
-        stress_ratio >= -3.0
-    ), "Stress ratio must not be less than -3.0 per BS EN 1993-1-5:2006+A2:2019 Table 4.1"
-    assert stress_ratio <= 1.0, "Stress ratio must not exceed 1.0"
-
     text(
         id="scope",
         content=(

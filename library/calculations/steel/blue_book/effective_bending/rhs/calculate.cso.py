@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -46,7 +47,9 @@ def calculate(
         float, symbol(glyph="b_{t}", description="Section width", unit="mm")
     ] = 50.0,
     section_thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
+        bounds(le=40.0, reason="BS EN 10219-1/-2:2006"),
     ] = 6.0,
     young_modulus: Annotated[
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
@@ -60,10 +63,6 @@ def calculate(
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
-    assert (
-        section_thickness <= 40.0
-    ), "Section thickness must not exceed 40 mm (BS EN 10219-1/-2:2006)"
-
     text(
         id="scope",
         content=(

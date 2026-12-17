@@ -129,9 +129,17 @@ export { assertNever } from './shared/assertNever.ts';
 export { formatNumerical } from './shared/formatNumerical.ts';
 export type { NumericKind } from './contracts/numbers.ts';
 export {
+  InputBoundsSchema,
   InputChoiceSchema,
+  addInputBoundsIssues,
+  boundsEqual,
+  boundsImplies,
+  formatBoundValue,
+  formatInputBounds,
   formatInputChoices,
+  matchesInputBounds,
   matchesInputChoice,
+  type InputBounds,
   type InputChoice,
 } from './contracts/input-parameter.ts';
 
@@ -268,11 +276,13 @@ export {
   functionIdentityFrom,
   type PreparedFunctionIdentity,
   PreparedDocumentSectionSchema,
+  PreparedInheritedBoundSchema,
   ResolvedAssetSchema,
   type HistoricalReview,
   type LegacyAssetManifest,
   type PreparedDocument,
   type PreparedDocumentItem,
+  type PreparedInheritedBound,
   type PreparedMethodContent,
   type PreparedMethodHelper,
   type PreparedDocumentSection,

@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,10 +26,11 @@ from cso_python import (
 @section(id="circle", title="Solid circular section", root=True)
 def calculate(
     radius: Annotated[
-        float, symbol(glyph="r_{t}", description="Radius", unit="mm")
+        float,
+        symbol(glyph="r_{t}", description="Radius", unit="mm"),
+        bounds(gt=0),
     ] = 5.0,
 ) -> CalculationResults:
-    assert radius > 0, "Radius must be positive"
     text(
         id="scope",
         content=(

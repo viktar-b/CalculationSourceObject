@@ -185,12 +185,42 @@ interface WorkspaceInputChoice {
   readonly label?: string;
 }
 
+interface WorkspaceInputBounds {
+  readonly gt?: number;
+  readonly ge?: number;
+  readonly lt?: number;
+  readonly le?: number;
+  readonly reason?: string;
+}
+
 interface WorkspaceInputField {
   name: string;
   description: string;
   unit: string;
   numericType: 'int' | 'float';
   choices?: readonly WorkspaceInputChoice[];
+  bounds?: WorkspaceInputBounds;
+}
+
+function formatBoundValue(value: number): string {
+  return Object.is(value, -0) ? '0' : String(value);
+}
+
+function formatBoundsHint(bounds: WorkspaceInputBounds): string {
+  const lo = bounds.gt ?? bounds.ge;
+  const hi = bounds.lt ?? bounds.le;
+  const loInc = bounds.ge !== undefined;
+  const hiInc = bounds.le !== undefined;
+  if (lo !== undefined && hi !== undefined) {
+    return `${loInc ? '[' : '('}${formatBoundValue(lo)}, ${formatBoundValue(hi)}${hiInc ? ']' : ')'}`;
+  }
+  if (lo !== undefined) {
+    return `${loInc ? '≥' : '>'} ${formatBoundValue(lo)}`;
+  }
+  if (hi !== undefined) {
+    return `${hiInc ? '≤' : '<'} ${formatBoundValue(hi)}`;
+  }
+  return '';
 }
 
 function choiceOptionText(
@@ -238,12 +268,38 @@ export function WorkspaceInputs({
             const currentValue = Object.hasOwn(values, input.name)
               ? values[input.name]
               : '';
+            const boundsHint = input.bounds
+              ? formatBoundsHint(input.bounds)
+              : '';
+            const min =
+              input.bounds?.ge !== undefined
+                ? formatBoundValue(input.bounds.ge)
+                : input.numericType === 'int' &&
+                    input.bounds?.gt !== undefined &&
+                    Number.isSafeInteger(input.bounds.gt + 1)
+                  ? String(input.bounds.gt + 1)
+                  : undefined;
+            const max =
+              input.bounds?.le !== undefined
+                ? formatBoundValue(input.bounds.le)
+                : input.numericType === 'int' &&
+                    input.bounds?.lt !== undefined &&
+                    Number.isSafeInteger(input.bounds.lt - 1)
+                  ? String(input.bounds.lt - 1)
+                  : undefined;
             return (
               <div key={input.name} className="space-y-2">
-                <Label htmlFor={`input-${input.name}`}>
-                  {input.description}
-                  {input.unit && ` (${input.unit})`}
-                </Label>
+                <div className="flex items-baseline justify-between gap-2">
+                  <Label htmlFor={`input-${input.name}`}>
+                    {input.description}
+                    {input.unit && ` (${input.unit})`}
+                  </Label>
+                  {boundsHint && (
+                    <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                      {boundsHint}
+                    </span>
+                  )}
+                </div>
                 {input.choices && input.choices.length > 0 ? (
                   <select
                     id={`input-${input.name}`}
@@ -279,6 +335,8 @@ export function WorkspaceInputs({
                     name={input.name}
                     type="number"
                     step={input.numericType === 'int' ? '1' : 'any'}
+                    min={min}
+                    max={max}
                     required
                     value={currentValue}
                     onChange={(event) =>

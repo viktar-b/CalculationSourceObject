@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -26,16 +27,24 @@ from cso_python import (
 @section(id="equal-leg-angle", title="Equal leg angle section properties", root=True)
 def calculate(
     side_length: Annotated[
-        float, symbol(glyph="h_{t}", description="Side length", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Side length", unit="mm"),
+        bounds(gt=0),
     ] = 200.0,
     thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Leg thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Leg thickness", unit="mm"),
+        bounds(gt=0),
     ] = 24.0,
     root_radius: Annotated[
-        float, symbol(glyph="r_{root}", description="Root radius", unit="mm")
+        float,
+        symbol(glyph="r_{root}", description="Root radius", unit="mm"),
+        bounds(ge=0),
     ] = 18.0,
     toe_radius: Annotated[
-        float, symbol(glyph="r_{toe}", description="Toe radius", unit="mm")
+        float,
+        symbol(glyph="r_{toe}", description="Toe radius", unit="mm"),
+        bounds(ge=0),
     ] = 9.0,
     young_modulus: Annotated[
         float,
@@ -45,6 +54,7 @@ def calculate(
             unit="N/mm^2",
             comment="Reference only; unused in geometric formulas.",
         ),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
         float,
@@ -54,25 +64,19 @@ def calculate(
             unit="",
             comment="Reference only; unused in geometric formulas.",
         ),
+        bounds(gt=-1, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
 ) -> CalculationResults:
-    assert side_length > 0, "Side length h_t must be positive."
-    assert thickness > 0, "Leg thickness t_t must be positive."
     assert thickness < side_length, "Leg thickness must be less than side length (t_t < h_t)."
-    assert root_radius >= 0, "Root radius r_root must be non-negative."
-    assert toe_radius >= 0, "Toe radius r_toe must be non-negative."
     assert toe_radius <= thickness, "Toe radius must not exceed leg thickness (r_toe ≤ t_t)."
     assert (
         root_radius + toe_radius <= side_length - thickness
     ), "Root and toe radii must fit along the inner leg face (r_root + r_toe ≤ h_t − t_t)."
-    assert young_modulus > 0, "Young's modulus E_t must be positive."
-    assert (
-        -1 < poisson_ratio < 0.5
-    ), "Poisson's ratio must satisfy −1 < ν_t < 0.5."
-    assert density > 0, "Density ρ_t must be positive."
 
     text(
         id="scope",

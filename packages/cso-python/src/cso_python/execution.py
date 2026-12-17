@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .annotations import ValueType
+from .definitions import ParameterDefinition
 from .comparison import (
     collect_applicability_outcomes,
     collect_branch_outcomes,
@@ -51,6 +52,9 @@ def _declared_number(
     code: str,
     subject: str,
     choice_stage: str = "execution",
+    bounds_stage: str = "execution",
+    bounds_label: str | None = None,
+    bounds_unit: str = "",
 ) -> int | float:
     value_type = expected if isinstance(expected, ValueType) else ValueType(expected)
     return value_type.validate_value(
@@ -61,6 +65,31 @@ def _declared_number(
         subject=subject,
         choice_code="INPUT_CHOICE_INVALID",
         choice_stage=choice_stage,
+        bounds_stage=bounds_stage,
+        bounds_label=bounds_label,
+        bounds_unit=bounds_unit,
+    )
+
+
+def _validate_parameter(
+    raw: Any,
+    parameter: ParameterDefinition,
+    name: str,
+    *,
+    location: Json,
+    stage: str,
+) -> int | float:
+    label, unit = parameter.label_and_unit(name)
+    return _declared_number(
+        raw,
+        parameter.declared.value_type,
+        location=location,
+        code="INPUT_TYPE_MISMATCH",
+        subject=f"Parameter {name!r}",
+        choice_stage=stage,
+        bounds_stage=stage,
+        bounds_label=label,
+        bounds_unit=unit,
     )
 
 
@@ -322,14 +351,14 @@ class Execution:
                 and binding["kind"] == "parsedDefault"
             ):
                 resolved[binding["parameterName"]] = binding["value"]
+        parameter_stage = "usage" if invocation is self.root else "execution"
         invocation.record["resolvedInputs"] = {
-            name: _declared_number(
+            name: _validate_parameter(
                 resolved[name],
-                definition.parameters[name].declared.value_type,
+                definition.parameters[name],
+                name,
                 location=span(invocation.module.id, param),
-                code="INPUT_TYPE_MISMATCH",
-                subject=f"Parameter {name!r}",
-                choice_stage="usage" if invocation is self.root else "execution",
+                stage=parameter_stage,
             )
             for name, param in invocation.parameters.items()
         }

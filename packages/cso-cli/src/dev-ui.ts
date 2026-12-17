@@ -1,6 +1,6 @@
 export const devPage = {
   html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calculation report</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#17212b;font:16px system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:28px}h1{font-size:28px;margin-top:0}.workspace{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:24px}.controls,section{background:white;border:1px solid #d9dee5;border-radius:8px;padding:22px}label{display:block;margin:18px 0 6px}label small{display:block;color:#536172}input,select{width:100%;padding:10px;border:1px solid #a8b3c0;border-radius:4px;font:inherit;background:white}button,.download{display:inline-block;margin:18px 8px 0 0;padding:10px 14px;border:0;border-radius:4px;background:#164d87;color:white;font:inherit;cursor:pointer;text-decoration:none}button:disabled{opacity:.55;cursor:wait}a[hidden],iframe[hidden]{display:none}#status{line-height:1.5;min-height:24px}#checks{padding-left:20px;font-size:14px;line-height:1.6}#outputs{display:grid;grid-template-columns:1fr auto;gap:6px}#outputs dt,#outputs dd{margin:0}#report{width:100%;height:1000px;border:1px solid #d9dee5;background:white}pre{overflow:auto;padding:14px;background:#edf1f6;border-radius:4px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:19px}@media(max-width:900px){main{padding:16px}.workspace{grid-template-columns:1fr}#report{height:850px}}:focus-visible{outline:3px solid #d99726;outline-offset:2px}
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#17212b;font:16px system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:28px}h1{font-size:28px;margin-top:0}.workspace{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:24px}.controls,section{background:white;border:1px solid #d9dee5;border-radius:8px;padding:22px}label{display:block;margin:18px 0 6px}label small{display:block;color:#536172}.bounds-hint{display:block;margin-top:4px;color:#536172;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}input,select{width:100%;padding:10px;border:1px solid #a8b3c0;border-radius:4px;font:inherit;background:white}button,.download{display:inline-block;margin:18px 8px 0 0;padding:10px 14px;border:0;border-radius:4px;background:#164d87;color:white;font:inherit;cursor:pointer;text-decoration:none}button:disabled{opacity:.55;cursor:wait}a[hidden],iframe[hidden]{display:none}#status{line-height:1.5;min-height:24px}#checks{padding-left:20px;font-size:14px;line-height:1.6}#outputs{display:grid;grid-template-columns:1fr auto;gap:6px}#outputs dt,#outputs dd{margin:0}#report{width:100%;height:1000px;border:1px solid #d9dee5;background:white}pre{overflow:auto;padding:14px;background:#edf1f6;border-radius:4px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:19px}@media(max-width:900px){main{padding:16px}.workspace{grid-template-columns:1fr}#report{height:850px}}:focus-visible{outline:3px solid #d99726;outline-offset:2px}
 </style></head><body><main><h1>Calculation report</h1><div class="workspace"><div class="controls"><form id="inputs"><div id="fields"></div><button id="calculate" type="submit" disabled>Calculate</button></form><p id="status" role="status" aria-live="polite">Loading calculation…</p><p>Reload this page after changing the calculation input definitions.</p><h2>Outputs</h2><dl id="outputs"></dl><ul id="checks"></ul><a id="pdf" class="download" hidden>Download PDF</a><a id="evidence" hidden>Download evidence</a><h2>Calculate with curl</h2><pre id="curl"></pre></div><section aria-label="Calculation report preview"><iframe id="report" title="Calculation report" sandbox="" hidden></iframe></section></div></main><script src="/app.js"></script></body></html>`,
   script: String.raw`
 const form = document.querySelector('#inputs');
@@ -23,6 +23,22 @@ const numberText = (value, kind) => {
   const text = JSON.stringify(value);
   return kind === 'float' && !/[.eE]/.test(text) ? text + '.0' : text;
 };
+const boundValue = value => Object.is(value, -0) ? '0' : String(value);
+function formatBounds(bounds, rawUnit) {
+  const unit = (rawUnit ?? '').trim();
+  const withUnit = (n, text) => unit && n !== 0 ? text + ' ' + unit : text;
+  const lo = bounds.gt ?? bounds.ge;
+  const hi = bounds.lt ?? bounds.le;
+  const loInc = bounds.ge !== undefined;
+  const hiInc = bounds.le !== undefined;
+  if (lo !== undefined && hi !== undefined) {
+    const suffix = unit && (lo !== 0 || hi !== 0) ? ' ' + unit : '';
+    return (loInc ? '[' : '(') + boundValue(lo) + ', ' + boundValue(hi) + (hiInc ? ']' : ')') + suffix;
+  }
+  if (lo !== undefined) return withUnit(lo, (loInc ? '≥ ' : '> ') + boundValue(lo));
+  if (hi !== undefined) return withUnit(hi, (hiInc ? '≤ ' : '< ') + boundValue(hi));
+  return '';
+}
 function inputToken(raw, name, numericType) {
   const text = raw.trim();
   const value = Number(text);
@@ -137,6 +153,7 @@ pdf.addEventListener('click', async event => {
       label.textContent = input.description + (input.unit ? ' (' + input.unit + ')' : '');
       const name = document.createElement('small'); name.textContent = input.name; label.append(name);
       let field;
+      let hint;
       if (Array.isArray(input.choices) && input.choices.length > 0) {
         field = document.createElement('select');
         if (input.default === undefined) {
@@ -153,10 +170,22 @@ pdf.addEventListener('click', async event => {
       } else {
         field = document.createElement('input');
         field.type = 'number'; field.step = input.numericType === 'int' ? '1' : 'any';
+        if (input.bounds) {
+          if (input.bounds.ge !== undefined) field.min = boundValue(input.bounds.ge);
+          else if (input.numericType === 'int' && input.bounds.gt !== undefined && Number.isSafeInteger(input.bounds.gt) && Number.isSafeInteger(input.bounds.gt + 1)) field.min = String(input.bounds.gt + 1);
+          if (input.bounds.le !== undefined) field.max = boundValue(input.bounds.le);
+          else if (input.numericType === 'int' && input.bounds.lt !== undefined && Number.isSafeInteger(input.bounds.lt) && Number.isSafeInteger(input.bounds.lt - 1)) field.max = String(input.bounds.lt - 1);
+          const range = formatBounds(input.bounds, input.unit);
+          if (range) {
+            hint = document.createElement('small');
+            hint.className = 'bounds-hint';
+            hint.textContent = range;
+          }
+        }
       }
       field.id = label.htmlFor; field.name = input.name; field.required = true; field.dataset.numericType = input.numericType;
       if (input.default !== undefined) field.value = numberText(input.default, input.choices ? input.numericType : (input.defaultNumericKind ?? input.numericType));
-      fields.append(label, field);
+      if (hint) fields.append(label, field, hint); else fields.append(label, field);
     }
     button.disabled = false; status.textContent = 'Enter inputs and calculate.'; updateCurl();
     if (definition.inputs.every(input => input.default !== undefined)) form.requestSubmit();

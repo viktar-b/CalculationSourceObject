@@ -4,6 +4,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     section,
@@ -29,28 +30,33 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 @section(id="summary", title="Section and material summary", root=True)
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 1056.0,
     section_width: Annotated[
-        float, symbol(glyph="b_{t}", description="Section width", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Section width", unit="mm"),
+        bounds(gt=0),
     ] = 314.0,
     web_thickness: Annotated[
-        float, symbol(glyph="t_{w}", description="Web thickness", unit="mm")
+        float,
+        symbol(glyph="t_{w}", description="Web thickness", unit="mm"),
+        bounds(gt=0),
     ] = 36.0,
     flange_thickness: Annotated[
-        float, symbol(glyph="t_{f}", description="Flange thickness", unit="mm")
+        float,
+        symbol(glyph="t_{f}", description="Flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 64.0,
     root_radius: Annotated[
-        float, symbol(glyph="r_{t}", description="Root radius", unit="mm")
+        float,
+        symbol(glyph="r_{t}", description="Root radius", unit="mm"),
+        bounds(ge=0),
     ] = 30.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert section_width > 0, "Section width must be positive"
-    assert web_thickness > 0, "Web thickness must be positive"
-    assert flange_thickness > 0, "Flange thickness must be positive"
-    assert root_radius >= 0, "Root radius must be non-negative"
     assert section_depth > 2 * (flange_thickness + root_radius), (
         "Section depth must exceed twice the sum of flange thickness and root radius"
     )

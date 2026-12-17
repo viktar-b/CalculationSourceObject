@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,18 +26,21 @@ from cso_python import (
 @section(id="zed-beam", title="Zed beam section", root=True)
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="d_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="d_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 100.0,
     flange_breadth: Annotated[
-        float, symbol(glyph="b_{t}", description="Flange breadth", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Flange breadth", unit="mm"),
+        bounds(gt=0),
     ] = 50.0,
     thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Thickness", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert flange_breadth > 0, "Flange breadth must be positive"
-    assert thickness > 0, "Thickness must be positive"
     assert (
         section_depth > 2.0 * thickness
     ), "Section depth must exceed twice the thickness"

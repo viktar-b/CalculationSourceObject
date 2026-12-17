@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -35,19 +36,29 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 )
 def calculate(
     outside_diameter: Annotated[
-        float, symbol(glyph="d_{out}", description="Outside diameter", unit="mm")
+        float,
+        symbol(glyph="d_{out}", description="Outside diameter", unit="mm"),
+        bounds(gt=0),
     ] = 42.4,
     section_thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
+        bounds(gt=0),
     ] = 3.2,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(glyph="nu_{t}", description="Poisson's ratio", unit=""),
+        bounds(ge=0, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
     steel_grade: SteelGrade = 275,
     en10025_part: En10025Part = 2,
@@ -59,6 +70,7 @@ def calculate(
             unit="",
             comment="BS EN 1993-1-1 Cl. 6.1(1); Class 4 uses gamma_M1,sh",
         ),
+        bounds(gt=0),
     ] = 1.0,
     gamma_m1: Annotated[
         float,
@@ -68,6 +80,7 @@ def calculate(
             unit="",
             comment="BS EN 1993-1-1 Cl. 6.1(1); applies to N_b,y,Rd and N_b,T,Rd",
         ),
+        bounds(gt=0),
     ] = 1.0,
     buckling_length_y: Annotated[
         float,
@@ -77,6 +90,7 @@ def calculate(
             unit="mm",
             comment="Supply max(L_cr,y, L_cr,z) if restraints differ; assumes L_sh = L_cr,y >= l",
         ),
+        bounds(gt=0),
     ] = 14000.0,
     buckling_length_t: Annotated[
         float,
@@ -85,6 +99,7 @@ def calculate(
             description="Torsional buckling length (unused because warping constant I_w = 0)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 14000.0,
     fabrication_quality: Annotated[
         Literal[16, 25, 40],
@@ -122,25 +137,12 @@ def calculate(
             unit="",
             comment="BS EN 1993-1-6:2007 Cl. 8.5.2(2) Note (recommended >= 1.1)",
         ),
+        bounds(ge=1.1, reason="BS EN 1993-1-6:2007 Cl. 8.5.2(2)"),
     ] = 1.1,
 ) -> CalculationResults:
-    assert outside_diameter > 0, "Outside diameter must be positive"
-    assert section_thickness > 0, "Section thickness must be positive"
     assert (
         section_thickness < outside_diameter / 2
     ), "Section thickness must be less than half the outside diameter"
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= nu_t < 0.5"
-    assert density > 0, "Density must be positive"
-    assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
-    assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
-    assert gamma_m1_shell >= 1.1, (
-        "Shell buckling partial factor gamma_M1,sh must be at least 1.1 per BS EN 1993-1-6:2007 Cl. 8.5.2(2) Note"
-    )
-    assert buckling_length_y > 0, "Flexural buckling length must be positive"
-    assert buckling_length_t > 0, "Torsional buckling length must be positive"
-    assert fabrication_quality > 0, "Fabrication quality parameter Q_wk must be positive"
-    assert boundary_condition_factor > 0, "Boundary condition parameter C_xb must be positive"
 
     text(
         id="scope",

@@ -235,6 +235,33 @@ render as a dropdown (`<select>`) in `cso dev`, `create-cs-object`, and browser
 artifacts. Generated `.pyi` stubs emit `Literal[...]` for `int` choices and
 `float` for `float` choices (per PEP 586).
 
+Restrict an `int` or `float` calculation input parameter to a numeric interval
+with `bounds(gt=..., ge=..., lt=..., le=..., reason=...)` (imported from
+`cso_python`) placed alongside `symbol(...)` inside `Annotated[...]` in either
+order, or in a shared `TypeAlias` (with or without `symbol(...)`). Specify at
+least one of `gt`, `ge`, `lt`, or `le`, and do not combine `gt` with `ge`, `lt`
+with `le`, duplicate `bounds(...)` declarations (including across alias
+re-wrapping), or combine `bounds(...)` with `Literal[...]` choices. Endpoints
+must be finite numeric literals (no booleans, `NaN`, or `Infinity`); `int`
+values and integer-valued `float` bounds must fit ±(2**53 - 1), `int`
+parameters require `int` bounds, and `-0.0` normalizes to `0.0`. Empty and
+single-point intervals (`lower >= upper`, or empty discrete integer intervals
+such as `gt=1, lt=2`) are rejected; use `Literal[...]` for a single value. An
+optional `reason` must be a nonempty string literal (leading and trailing
+whitespace is stripped). Bounds are allowed only on calculation input
+parameters and `TypeAlias` declarations (not computed body assignments, return
+annotations, or `external_function` declarations). Defaults must satisfy
+declared bounds (`INVALID_DEFAULT_BOUNDS`). Static out-of-range child literal
+arguments fail during planning with `INPUT_OUT_OF_RANGE` (`stage: "source"`).
+Out-of-range runtime inputs fail before execution with `INPUT_OUT_OF_RANGE`
+(`stage: "usage"`, exit `2` in the CLI on root inputs; `stage: "execution"` with
+`callChain` on child calls), including cached `CalculationHandle` calls and
+direct Python calls to `@calculation`-decorated functions (surviving
+`python -O`). Normalized bounds (including `reason`) participate in the
+definition fingerprint and are emitted under `bounds` only when declared;
+generated `.pyi` stubs remain `int` or `float`. Keep leading `assert`
+statements for multi-parameter relational preconditions.
+
 During composition, a documented caller quantity keeps its identity, glyph,
 description and unit. Forward it without repeating an input declaration.
 Declared callee units must match exactly; conversions belong in explicit

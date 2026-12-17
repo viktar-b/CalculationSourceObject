@@ -18,6 +18,12 @@ A declared numeric parameter restricted to a finite, ordered set of allowed
 values, optionally paired with human-readable display labels. It is distinct
 from a user-interface dropdown control and from general text values.
 
+**Bounded input**:
+A declared numeric parameter restricted to a lower and/or upper inclusive or
+strict interval via `bounds(...)`, with an optional short reason. It is distinct
+from an engineering check or applicability condition and applies only to inputs,
+not computed results.
+
 **External function declaration**:
 The reusable description of an ordinary Python function's numeric inputs,
 named numeric outputs and method, separate from its implementation.

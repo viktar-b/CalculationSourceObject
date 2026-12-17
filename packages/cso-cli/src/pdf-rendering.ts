@@ -443,6 +443,36 @@ function inspectLayoutInPage(media: 'screen' | 'print'): Diagnostic[] {
       });
     }
   }
+  for (const svg of sheet.querySelectorAll('svg')) {
+    if (svg.parentElement?.closest('svg')) continue;
+    const placement = svg.closest('[data-source-placement]');
+    const scroll = svg.closest('[data-comparison-scroll]');
+    if (scroll) {
+      const cell = svg.closest('td, th') ?? scroll;
+      const cellBounds = cell.getBoundingClientRect();
+      recordOverflow({
+        element: svg,
+        bounds: svg.getBoundingClientRect(),
+        containerLeft: cellBounds.left,
+        containerRight: cellBounds.right,
+        placement,
+        fallback: cell,
+        message: 'Inline graphic overflows its comparison cell',
+      });
+      continue;
+    }
+    const container = svg.closest('td, .cso-symbol-row') ?? sheet;
+    const containerBounds = container.getBoundingClientRect();
+    recordOverflow({
+      element: svg,
+      bounds: svg.getBoundingClientRect(),
+      containerLeft: Math.max(sheetBounds.left, containerBounds.left),
+      containerRight: Math.min(sheetBounds.right, containerBounds.right),
+      placement,
+      fallback: container,
+      message: 'Inline graphic overflows its cell or sheet',
+    });
+  }
   // Element boxes alone miss text painted beyond an otherwise fitting block.
   // Range rectangles measure that text against the same printable sheet bounds.
   for (const element of sheet.querySelectorAll('*')) {

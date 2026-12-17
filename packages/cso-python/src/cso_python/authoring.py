@@ -1,13 +1,27 @@
 from __future__ import annotations
 
+import functools
+import inspect
+import math
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, TypeAlias, TypeVar
+from typing import (
+    Annotated,
+    Any,
+    NoReturn,
+    TypeAlias,
+    TypeVar,
+    cast,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 CalculationResults: TypeAlias = dict[str, float]
 CalculationFunction: TypeAlias = Callable[..., CalculationResults]
 _Function = TypeVar("_Function", bound=CalculationFunction)
+_UNSET = object()
 
 
 @dataclass(frozen=True)
@@ -38,6 +52,131 @@ class SymbolSpec:
     labels: Mapping[int, str] | Mapping[float, str] | None = None
 
 
+@dataclass(frozen=True)
+class BoundsSpec:
+    gt: int | float | None = None
+    ge: int | float | None = None
+    lt: int | float | None = None
+    le: int | float | None = None
+    reason: str | None = None
+
+
+def build_bounds(
+    *,
+    gt: int | float | None = None,
+    ge: int | float | None = None,
+    lt: int | float | None = None,
+    le: int | float | None = None,
+    reason: str | None = None,
+    location: Any | None = None,
+) -> BoundsSpec:
+    from .source import SourceError, json_native
+
+    def fail(message: str) -> NoReturn:
+        raise SourceError("INVALID_BOUNDS", message, location=location, stage="source")
+
+    if gt is None and ge is None and lt is None and le is None:
+        fail("bounds requires at least one of gt, ge, lt, or le")
+    if gt is not None and ge is not None:
+        fail("bounds cannot specify both gt and ge")
+    if lt is not None and le is not None:
+        fail("bounds cannot specify both lt and le")
+
+    def normalize(key: str, value: Any) -> int | float | None:
+        if value is None:
+            return None
+        if type(value) not in (int, float):
+            fail(f"Bound {key} must be a finite int or float")
+        if isinstance(value, float) and not math.isfinite(value):
+            fail(f"Bound {key} must be a finite int or float")
+        if type(value) is float and value == 0.0:
+            return 0.0
+        if not json_native(value):
+            fail(f"Bound {key} must be within ±(2**53 - 1) for integer-valued numbers")
+        return value
+
+    norm_gt = normalize("gt", gt)
+    norm_ge = normalize("ge", ge)
+    norm_lt = normalize("lt", lt)
+    norm_le = normalize("le", le)
+
+    lower = norm_gt if norm_gt is not None else norm_ge
+    upper = norm_lt if norm_lt is not None else norm_le
+    if lower is not None and upper is not None:
+        if lower > upper:
+            fail("Lower bound must be less than upper bound")
+        if lower == upper:
+            fail(
+                "Lower and upper bounds must not be equal; use Literal[...] for a single value"
+            )
+
+    normalized_reason: str | None = None
+    if reason is not None:
+        if type(reason) is not str or not reason.strip():
+            fail("bounds reason must be a nonempty string")
+        try:
+            reason.encode("utf-8")
+        except UnicodeError:
+            fail("bounds reason must be valid UTF-8")
+        normalized_reason = reason.strip()
+
+    return BoundsSpec(
+        gt=norm_gt,
+        ge=norm_ge,
+        lt=norm_lt,
+        le=norm_le,
+        reason=normalized_reason,
+    )
+
+
+def _compile_bounds_guard(
+    fn: Callable[..., Any],
+) -> tuple[inspect.Signature, tuple[tuple[str, Any, str, str], ...]] | None:
+    sig = inspect.signature(fn)
+    hints = get_type_hints(
+        fn, globalns=getattr(fn, "__globals__", None), include_extras=True
+    )
+    extracted: list[tuple[str, str, BoundsSpec, str, str]] = []
+    for name in sig.parameters:
+        hint = hints.get(name)
+        if hint is None or get_origin(hint) is not Annotated:
+            continue
+        args = get_args(hint)
+        bounds_spec: BoundsSpec | None = None
+        symbol_spec: SymbolSpec | None = None
+        for extra in args[1:]:
+            if isinstance(extra, BoundsSpec):
+                if bounds_spec is not None:
+                    from .source import SourceError
+
+                    raise SourceError(
+                        "INVALID_BOUNDS",
+                        "Only one bounds declaration is allowed",
+                        stage="source",
+                    )
+                bounds_spec = extra
+            elif isinstance(extra, SymbolSpec) and symbol_spec is None:
+                symbol_spec = extra
+        if bounds_spec is not None:
+            kind = "int" if args[0] is int else "float"
+            label = (
+                symbol_spec.description
+                if symbol_spec is not None and symbol_spec.description
+                else name
+            )
+            unit = symbol_spec.unit if symbol_spec is not None else ""
+            extracted.append((name, kind, bounds_spec, label, unit))
+    if not extracted:
+        return None
+    from .annotations import ValueType
+
+    checks = tuple(
+        (name, ValueType(kind, bounds=spec), label, unit)
+        for name, kind, spec, label, unit in extracted
+    )
+    return sig, checks
+
+
 def calculation(
     *,
     id: str,
@@ -48,13 +187,41 @@ def calculation(
     """Attach CalculationSourceObject document metadata to a calculation function."""
 
     def decorate(fn: _Function) -> _Function:
-        fn.__calculation_source__ = CalculationSpec(
+        guard_cache: Any = _UNSET
+
+        @functools.wraps(fn)
+        def wrapper(*args: Any, **kwargs: Any) -> CalculationResults:
+            nonlocal guard_cache
+            from .execution import ACTIVE
+
+            if ACTIVE.get() is not None:
+                return fn(*args, **kwargs)
+            if guard_cache is _UNSET:
+                guard_cache = _compile_bounds_guard(fn)
+            if guard_cache is not None:
+                sig, checks = guard_cache
+                bound = sig.bind(*args, **kwargs)
+                bound.apply_defaults()
+                for name, value_type, label, unit in checks:
+                    value_type.validate_value(
+                        bound.arguments[name],
+                        location=None,
+                        stage="usage",
+                        type_code="INPUT_TYPE_MISMATCH",
+                        subject=f"Parameter {name!r}",
+                        bounds_stage="usage",
+                        bounds_label=label,
+                        bounds_unit=unit,
+                    )
+            return fn(*args, **kwargs)
+
+        wrapper.__calculation_source__ = CalculationSpec(  # type: ignore[attr-defined]
             id=id,
             title=title,
             schema_version=schema_version,
             metadata=metadata or {},
         )
-        return fn
+        return cast(_Function, wrapper)
 
     return decorate
 
@@ -103,6 +270,19 @@ def symbol(
         notation_scope=notation_scope,
         labels=labels,
     )
+
+
+def bounds(
+    *,
+    gt: int | float | None = None,
+    ge: int | float | None = None,
+    lt: int | float | None = None,
+    le: int | float | None = None,
+    reason: str | None = None,
+) -> BoundsSpec:
+    """Declare CalculationSourceObject numeric input bounds."""
+
+    return build_bounds(gt=gt, ge=ge, lt=lt, le=le, reason=reason)
 
 
 def given(value: float) -> float:

@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,22 +26,26 @@ from cso_python import (
 @section(id="square_channel", title="Square channel section", root=True)
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="d_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="d_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 100.0,
     section_breadth: Annotated[
-        float, symbol(glyph="b_{t}", description="Section breadth", unit="mm")
+        float,
+        symbol(glyph="b_{t}", description="Section breadth", unit="mm"),
+        bounds(gt=0),
     ] = 50.0,
     flange_thickness: Annotated[
-        float, symbol(glyph="t_{f}", description="Flange thickness", unit="mm")
+        float,
+        symbol(glyph="t_{f}", description="Flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
     web_thickness: Annotated[
-        float, symbol(glyph="t_{web}", description="Thickness of web", unit="mm")
+        float,
+        symbol(glyph="t_{web}", description="Thickness of web", unit="mm"),
+        bounds(gt=0),
     ] = 10.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert section_breadth > 0, "Section breadth must be positive"
-    assert flange_thickness > 0, "Flange thickness must be positive"
-    assert web_thickness > 0, "Web thickness must be positive"
     assert (
         2 * flange_thickness < section_depth
     ), "Twice the flange thickness must be less than the section depth"

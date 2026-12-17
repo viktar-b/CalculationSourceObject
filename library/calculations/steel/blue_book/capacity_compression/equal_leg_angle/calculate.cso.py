@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -35,25 +36,39 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 )
 def calculate(
     side_length: Annotated[
-        float, symbol(glyph="h_{t}", description="Side length", unit="mm")
+        float,
+        symbol(glyph="h_{t}", description="Side length", unit="mm"),
+        bounds(gt=0),
     ] = 200.0,
     thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Leg thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Leg thickness", unit="mm"),
+        bounds(gt=0, le=150.0),
     ] = 24.0,
     root_radius: Annotated[
-        float, symbol(glyph="r_{root}", description="Root radius", unit="mm")
+        float,
+        symbol(glyph="r_{root}", description="Root radius", unit="mm"),
+        bounds(ge=0),
     ] = 18.0,
     toe_radius: Annotated[
-        float, symbol(glyph="r_{toe}", description="Toe radius", unit="mm")
+        float,
+        symbol(glyph="r_{toe}", description="Toe radius", unit="mm"),
+        bounds(ge=0),
     ] = 9.0,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(glyph="nu_{t}", description="Poisson's ratio", unit=""),
+        bounds(gt=-1.0, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
     steel_grade: SteelGrade = 275,
     en10025_part: En10025Part = 2,
@@ -64,6 +79,7 @@ def calculate(
             description="Partial factor for resistance of cross-sections",
             unit="",
         ),
+        bounds(gt=0),
     ] = 1.0,
     gamma_m1: Annotated[
         float,
@@ -72,6 +88,7 @@ def calculate(
             description="Partial factor for resistance of members to instability assessed by member checks",
             unit="",
         ),
+        bounds(gt=0),
     ] = 1.0,
     buckling_length_y: Annotated[
         float,
@@ -80,6 +97,7 @@ def calculate(
             description="Buckling length about geometric axis y-y parallel to leg (reference only when continuously restrained against deflection along y-y (buckling about z-z) and twist)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 1000.0,
     buckling_length_u: Annotated[
         float,
@@ -88,6 +106,7 @@ def calculate(
             description="Buckling length about major principal axis u-u (axis of symmetry)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 1000.0,
     buckling_length_v: Annotated[
         float,
@@ -96,6 +115,7 @@ def calculate(
             description="Buckling length about minor principal axis v-v",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 1000.0,
     buckling_length_t: Annotated[
         float,
@@ -104,35 +124,20 @@ def calculate(
             description="Torsional buckling length (unused because warping constant I_w is taken as zero for an equal leg angle)",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 1000.0,
 ) -> CalculationResults:
-    assert side_length > 0, "Side length must be positive"
-    assert thickness > 0, "Leg thickness must be positive"
     assert thickness < side_length, "Leg thickness must be less than side length"
-    assert thickness <= 150.0, "Leg thickness must not exceed 150 mm"
-    assert root_radius >= 0, "Root radius must be non-negative"
-    assert toe_radius >= 0, "Toe radius must be non-negative"
     assert toe_radius <= thickness, "Toe radius must not exceed leg thickness"
     assert (
         root_radius + toe_radius <= side_length - thickness
     ), "Root and toe radii must fit along the inner leg face"
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert (
-        -1.0 < poisson_ratio < 0.5
-    ), "Poisson's ratio must lie strictly between -1 and 0.5"
-    assert density > 0, "Density must be positive"
     assert (
         en10025_part != 2 or steel_grade != 420
     ), "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"
     assert (
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
-    assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
-    assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
-    assert buckling_length_y > 0, "Buckling length about y-y axis must be positive"
-    assert buckling_length_u > 0, "Buckling length about u-u axis must be positive"
-    assert buckling_length_v > 0, "Buckling length about v-v axis must be positive"
-    assert buckling_length_t > 0, "Torsional buckling length must be positive"
 
     text(
         id="scope",

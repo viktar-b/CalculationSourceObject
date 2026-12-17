@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NumericKindSchema, NumericValueSchema } from './numbers.ts';
 import { NodeAddressSchema, SourceSpanSchema } from './common.ts';
+import { InputBoundsSchema } from './input-parameter.ts';
 
 const SourceSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('local') }),
@@ -26,6 +27,7 @@ export const AuthoringEvidenceSchema = z.strictObject({
       symbolId: z.string().min(1),
       numericType: NumericKindSchema,
       unit: z.string(),
+      bounds: InputBoundsSchema.optional(),
       location: SourceSpanSchema,
       origin: SourceSchema,
     }),

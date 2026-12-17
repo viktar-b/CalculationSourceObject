@@ -132,6 +132,8 @@ def read_declaration(
     for declared in [*inputs.values(), *outputs.values()]:
         if declared.value_type.has_choices:
             fail("External functions do not support Literal choice parameters")
+        if declared.value_type.has_bounds:
+            fail("External functions do not support bounded parameters")
         if declared.metadata is None or {"id", "root_key"} & declared.metadata.keys():
             fail(
                 "External quantities require shared metadata without local identity fields"

@@ -13,6 +13,7 @@ import type { FormulaSheetRowProps } from './FormulaSheetRowProps.ts';
 import { FormulaSheetResultCell } from './FormulaSheetResultCell.tsx';
 import { FormulaSheetValueTree } from './FormulaSheetValueTree.tsx';
 import { FormulaSheetValueCell } from './cells/FormulaSheetValueCell.tsx';
+import { type SymbolDomain, SymbolDomainView } from './SymbolDomainView.tsx';
 
 export type FormulaSheetSymbolRowProps = FormulaSheetRowProps<SheetSymbol> & {
   readonly symbolicOnly?: boolean;
@@ -20,6 +21,7 @@ export type FormulaSheetSymbolRowProps = FormulaSheetRowProps<SheetSymbol> & {
   readonly numericKind?: NumericKind;
   readonly compactBinding?: boolean;
   readonly bindingOrigin?: ReactNode;
+  readonly domain?: SymbolDomain;
 };
 
 export const bindingOrigin = ({
@@ -68,6 +70,7 @@ export const FormulaSheetSymbolRow = ({
   numericKind,
   compactBinding = false,
   bindingOrigin: suppliedOrigin,
+  domain,
 }: FormulaSheetSymbolRowProps): ReactElement => {
   const { glyph: symbolGlyph } = symbol;
   const symbolUnit = symbol.unit ?? '';
@@ -81,6 +84,21 @@ export const FormulaSheetSymbolRow = ({
   const origin =
     suppliedOrigin ??
     (compactBinding ? bindingOrigin({ sheet, symbol }) : undefined);
+  const resolvedDomain: SymbolDomain | undefined =
+    domain ??
+    (symbol.bounds
+      ? {
+          kind: 'bounds',
+          bounds: symbol.bounds,
+          value:
+            symbol.valueTree.result.kind === 'number'
+              ? symbol.valueTree.result.value
+              : undefined,
+          glyph: symbol.glyph,
+          unit: symbolUnit,
+          symbolicOnly,
+        }
+      : undefined);
 
   return (
     <div className="cso-symbol-row flex min-w-0 flex-col">
@@ -128,6 +146,9 @@ export const FormulaSheetSymbolRow = ({
           </FormulaSheetUnitCell>
           <FormulaSheetCommentCell className="cso-quantity-comment">
             {origin ? <div>{origin}</div> : null}
+            {resolvedDomain ? (
+              <SymbolDomainView domain={resolvedDomain} />
+            ) : null}
             {symbolComment}
           </FormulaSheetCommentCell>
         </div>

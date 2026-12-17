@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -25,34 +26,36 @@ from cso_python import (
 @section(id="unequal-i-beam", title="Unequal I-beam section", root=True)
 def calculate(
     section_depth: Annotated[
-        float, symbol(glyph="d_{t}", description="Section depth", unit="mm")
+        float,
+        symbol(glyph="d_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
     ] = 100.0,
     web_thickness: Annotated[
-        float, symbol(glyph="t_{w}", description="Web thickness", unit="mm")
+        float,
+        symbol(glyph="t_{w}", description="Web thickness", unit="mm"),
+        bounds(gt=0),
     ] = 5.0,
     top_flange_width: Annotated[
         float,
         symbol(glyph='b_{f,"top"}', description="Width of top flange", unit="mm"),
+        bounds(gt=0),
     ] = 50.0,
     top_flange_thickness: Annotated[
         float,
         symbol(glyph='t_{f,"top"}', description="Top flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 5.0,
     bottom_flange_width: Annotated[
         float,
         symbol(glyph='b_{f,"bot"}', description="Width of bottom flange", unit="mm"),
+        bounds(gt=0),
     ] = 30.0,
     bottom_flange_thickness: Annotated[
         float,
         symbol(glyph='t_{f,"bot"}', description="Bottom flange thickness", unit="mm"),
+        bounds(gt=0),
     ] = 4.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert web_thickness > 0, "Web thickness must be positive"
-    assert top_flange_width > 0, "Top flange width must be positive"
-    assert top_flange_thickness > 0, "Top flange thickness must be positive"
-    assert bottom_flange_width > 0, "Bottom flange width must be positive"
-    assert bottom_flange_thickness > 0, "Bottom flange thickness must be positive"
     assert (
         top_flange_thickness + bottom_flange_thickness < section_depth
     ), "Combined flange thicknesses must be less than section depth"

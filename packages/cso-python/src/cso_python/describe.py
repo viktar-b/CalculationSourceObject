@@ -44,12 +44,16 @@ def describe_input(name: str, parameter: ParameterDefinition, module_id: str) ->
             parameter.default_value,
             location=span(module_id, parameter.default),
             name=name,
+            unit=item["unit"],
         )
         item["default"] = default_value
         item["defaultNumericKind"] = numeric_kind(default_value)
     choices = value_type.describe_choices()
     if choices is not None:
         item["choices"] = choices
+    bounds = value_type.describe_bounds()
+    if bounds is not None:
+        item["bounds"] = bounds
     return item
 
 

@@ -24,6 +24,11 @@ import {
   type SymbolDefinition,
 } from '../contracts/execution.ts';
 import {
+  type InputBounds,
+  formatInputBounds,
+  matchesInputBounds,
+} from '../contracts/input-parameter.ts';
+import {
   BoundReferenceCaseSchema,
   ExternalReferenceBindingSchema,
   ReferenceBindingSchema,
@@ -753,16 +758,25 @@ const bindingLocations = (
   return [];
 };
 
+interface ParameterBound {
+  readonly bounds: InputBounds;
+  readonly unit: string;
+  readonly parameterName: string;
+  readonly symbolId: string;
+}
+
 const checkBinding = ({
   binding,
   entry,
   evaluator,
   invocation,
+  parameterBound,
 }: {
   readonly binding: InputBinding;
   readonly entry: ExecutionPayload['entry'];
   readonly evaluator: FormulaEvaluator;
   readonly invocation: Invocation;
+  readonly parameterBound?: ParameterBound;
 }): BindingCheck => {
   const expected =
     binding.kind === 'callerSymbol'
@@ -829,26 +843,73 @@ const checkBinding = ({
     expectedKind: expected.numericKind,
     additiveScale: expected.additiveScale,
   });
-  if (expected.exact ? Object.is(resolved, expected.value) : comparison.matches) {
+  const boundDiagnostics: Diagnostic[] = [];
+  if (parameterBound) {
+    const range = formatInputBounds(parameterBound.bounds, {
+      unit: parameterBound.unit,
+    });
+    const reason = parameterBound.bounds.reason
+      ? ` (${parameterBound.bounds.reason})`
+      : '';
+    const resolvedFails =
+      Number.isFinite(resolved) &&
+      !matchesInputBounds(resolved, parameterBound.bounds);
+    const expectedFails =
+      Number.isFinite(expected.value) &&
+      !matchesInputBounds(expected.value, parameterBound.bounds);
+    const base = {
+      code: 'INPUT_OUT_OF_RANGE',
+      stage: 'verification' as const,
+      check: 'inputConsistency' as const,
+      symbolId: parameterBound.symbolId,
+      invocationId: invocation.id,
+      location: binding.parameterLocation,
+      ...callChainFields(evaluator, invocation.id),
+      ...(bindingLocations(binding).length > 0
+        ? { relatedLocations: [...bindingLocations(binding)] }
+        : {}),
+    };
+    if (resolvedFails) {
+      boundDiagnostics.push({
+        ...base,
+        message: `Resolved input '${binding.parameterName}' must satisfy ${range}${reason}.`,
+      });
+    }
+    if (expectedFails && (!resolvedFails || resolved !== expected.value)) {
+      boundDiagnostics.push({
+        ...base,
+        message: `Independently evaluated input '${binding.parameterName}' must satisfy ${range}${reason}.`,
+      });
+    }
+  }
+  const matches = expected.exact
+    ? Object.is(resolved, expected.value)
+    : comparison.matches;
+  if (matches && boundDiagnostics.length === 0) {
     return { expected, passed: true, diagnostics: [] };
   }
   return {
     expected,
     passed: false,
     diagnostics: [
-      {
-        code: 'INPUT_MISMATCH',
-        message: `Resolved input '${binding.parameterName}' differs from its independent binding.`,
-        stage: 'verification',
-        check: 'inputConsistency',
-        invocationId: invocation.id,
-        location: binding.parameterLocation,
-        comparison: comparison.comparison,
-        ...callChainFields(evaluator, invocation.id),
-        ...(bindingLocations(binding).length > 0
-          ? { relatedLocations: [...bindingLocations(binding)] }
-          : {}),
-      },
+      ...(matches
+        ? []
+        : [
+            {
+              code: 'INPUT_MISMATCH',
+              message: `Resolved input '${binding.parameterName}' differs from its independent binding.`,
+              stage: 'verification' as const,
+              check: 'inputConsistency' as const,
+              invocationId: invocation.id,
+              location: binding.parameterLocation,
+              comparison: comparison.comparison,
+              ...callChainFields(evaluator, invocation.id),
+              ...(bindingLocations(binding).length > 0
+                ? { relatedLocations: [...bindingLocations(binding)] }
+                : {}),
+            },
+          ]),
+      ...boundDiagnostics,
     ],
   };
 };
@@ -1364,6 +1425,20 @@ const verifyDefinitions = ({
   };
   const bindingChecks = new Map<string, BindingCheck>();
   const usedBindings = new Set<string>();
+  const parameterBounds = new Map<string, ParameterBound>();
+  for (const parameter of execution.authoring?.parameters ?? []) {
+    if (parameter.bounds !== undefined) {
+      parameterBounds.set(
+        JSON.stringify([parameter.invocationId, parameter.parameterName]),
+        {
+          bounds: parameter.bounds,
+          unit: parameter.unit,
+          parameterName: parameter.parameterName,
+          symbolId: parameter.symbolId,
+        },
+      );
+    }
+  }
 
   for (const invocation of execution.invocations) {
     for (const binding of invocation.inputBindings) {
@@ -1375,6 +1450,7 @@ const verifyDefinitions = ({
           entry: execution.entry,
           evaluator,
           invocation,
+          parameterBound: parameterBounds.get(key),
         }),
       );
     }

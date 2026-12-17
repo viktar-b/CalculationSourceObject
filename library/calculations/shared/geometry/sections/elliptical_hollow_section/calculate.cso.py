@@ -5,6 +5,7 @@ from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    bounds,
     calculation,
     document_section,
     figure,
@@ -36,6 +37,7 @@ def calculate(
             description="Outer diameter in the major axis",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 300.0,
     minor_outer_diameter: Annotated[
         float,
@@ -44,34 +46,35 @@ def calculate(
             description="Outer diameter in the minor axis",
             unit="mm",
         ),
+        bounds(gt=0),
     ] = 150.0,
     wall_thickness: Annotated[
-        float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
+        float,
+        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
+        bounds(gt=0),
     ] = 8.0,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
+        bounds(gt=0),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(glyph="nu_{t}", description="Poisson's ratio", unit=""),
+        bounds(ge=0.0, lt=0.5),
     ] = 0.3,
     density: Annotated[
-        float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
     ] = 7850.0,
 ) -> CalculationResults:
-    assert major_outer_diameter > 0, "Major outer diameter must be positive"
-    assert minor_outer_diameter > 0, "Minor outer diameter must be positive"
-    assert wall_thickness > 0, "Section thickness must be positive"
     assert (
         major_outer_diameter >= minor_outer_diameter
     ), "Major outer diameter must be at least the minor outer diameter"
     assert (
         minor_outer_diameter > 2.0 * wall_thickness
     ), "Minor outer diameter must exceed twice the section thickness"
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert (
-        0.0 <= poisson_ratio < 0.5
-    ), "Poisson's ratio must be at least 0 and less than 0.5"
-    assert density > 0, "Density must be positive"
     text(
         id="scope",
         content=(
