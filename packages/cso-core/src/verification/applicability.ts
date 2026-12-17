@@ -37,6 +37,11 @@ export function deriveApplicability(execution: ExecutionPayload): {
 } {
   const plans = (execution.methods ?? []) as readonly ApplicabilityPlan[];
   const reasons = new Map<string, string[]>();
+  const propagatedReasons = new Map<string, string[]>();
+  const scopedReasons = new Map<string, Map<string, string[]>>();
+  const parentByInvocation = new Map<string, string>();
+  const callerParamsByInvocation = new Map<string, Set<string>>();
+  const callerSymbolsByInvocation = new Map<string, Set<string>>();
   const namesByInvocation = new Map<string, Map<string, string>>();
   const valuesBySymbol = new Map<string, number>();
   const kindsBySymbol = new Map<string, NumericKind>();
@@ -46,6 +51,11 @@ export function deriveApplicability(execution: ExecutionPayload): {
     collectCsoSymbols(execution.cso).map((symbol) => [symbol.id, symbol]),
   );
   for (const invocation of execution.invocations) {
+    if ('parentInvocationId' in invocation) {
+      parentByInvocation.set(invocation.id, invocation.parentInvocationId);
+    }
+    const callerParams = new Set<string>();
+    const callerSymbols = new Set<string>();
     const names = new Map<string, string>();
     const values = new Map<string, number>();
     const kinds = new Map<string, NumericKind>();
@@ -64,6 +74,8 @@ export function deriveApplicability(execution: ExecutionPayload): {
     for (const binding of invocation.inputBindings) {
       if (binding.kind === 'callerSymbol') {
         names.set(binding.parameterName, binding.source.symbolId);
+        callerParams.add(binding.parameterName);
+        callerSymbols.add(binding.source.symbolId);
       }
       const value = invocation.resolvedInputs[binding.parameterName];
       if (typeof value === 'number') {
@@ -88,6 +100,8 @@ export function deriveApplicability(execution: ExecutionPayload): {
         }
       }
     }
+    callerParamsByInvocation.set(invocation.id, callerParams);
+    callerSymbolsByInvocation.set(invocation.id, callerSymbols);
     namesByInvocation.set(invocation.id, names);
     valuesByName.set(invocation.id, values);
     kindsByName.set(invocation.id, kinds);
@@ -100,23 +114,50 @@ export function deriveApplicability(execution: ExecutionPayload): {
   for (const plan of plans) visit(plan);
   for (const outcome of execution.applicabilityOutcomes ?? []) {
     if (outcome.value) continue;
-    const explanation = plansByMethod
+    const condition = plansByMethod
       .get(outcome.methodId)
-      ?.applicability?.find(
-        (item) => item.id === outcome.applicabilityId,
-      )?.explanation;
+      ?.applicability?.find((item) => item.id === outcome.applicabilityId);
+    const explanation = condition?.explanation;
     if (!explanation) continue;
     const names = namesByInvocation.get(outcome.invocationId);
-    const plan = plansByMethod.get(outcome.methodId);
-    const targets =
-      plan?.applicability?.find((item) => item.id === outcome.applicabilityId)
-        ?.targets ?? [];
-    for (const target of targets) {
+    const callerParams = callerParamsByInvocation.get(outcome.invocationId);
+    for (const target of condition.targets) {
       const symbolId = names?.get(target);
       if (!symbolId) continue;
+      if (callerParams?.has(target)) {
+        let scoped = scopedReasons.get(outcome.invocationId);
+        if (!scoped) {
+          scoped = new Map<string, string[]>();
+          scopedReasons.set(outcome.invocationId, scoped);
+        }
+        scoped.set(symbolId, append(scoped.get(symbolId) ?? [], explanation));
+        continue;
+      }
       reasons.set(symbolId, append(reasons.get(symbolId) ?? [], explanation));
     }
   }
+  const reasonsForSymbol = (
+    invocationId: string,
+    symbolId: string,
+    excludeOwnScope = false,
+  ): string[] => {
+    let collected = [...(reasons.get(symbolId) ?? [])];
+    const chain: string[] = [];
+    const visited = new Set<string>();
+    let current: string | undefined = invocationId;
+    while (current !== undefined && !visited.has(current)) {
+      visited.add(current);
+      if (!excludeOwnScope || current !== invocationId) chain.push(current);
+      if (!callerSymbolsByInvocation.get(current)?.has(symbolId)) break;
+      current = parentByInvocation.get(current);
+    }
+    for (const scopeId of chain.reverse()) {
+      for (const reason of scopedReasons.get(scopeId)?.get(symbolId) ?? []) {
+        collected = append(collected, reason);
+      }
+    }
+    return collected;
+  };
   let changed = true;
   while (changed) {
     changed = false;
@@ -141,17 +182,22 @@ export function deriveApplicability(execution: ExecutionPayload): {
               ));
         if (!used) continue;
         let next = reasons.get(definition.symbolId) ?? [];
+        let nextPropagated = propagatedReasons.get(definition.symbolId) ?? [];
         for (const usedId of used) {
           if (usedId === definition.symbolId) continue;
-          for (const reason of reasons.get(usedId) ?? []) {
+          for (const reason of reasonsForSymbol(invocation.id, usedId)) {
             const appended = append(next, reason);
             if (appended.length !== next.length) {
               next = appended;
               changed = true;
             }
+            nextPropagated = append(nextPropagated, reason);
           }
         }
         if (next.length > 0) reasons.set(definition.symbolId, next);
+        if (nextPropagated.length > 0) {
+          propagatedReasons.set(definition.symbolId, nextPropagated);
+        }
       }
     }
   }
@@ -159,32 +205,50 @@ export function deriveApplicability(execution: ExecutionPayload): {
   const applicabilityReasons = new Map<string, string[]>();
   const recordCheck = (plan: ApplicabilityPlan, invocationId: string): void => {
     const names = namesByInvocation.get(invocationId);
+    const callerParams = callerParamsByInvocation.get(invocationId);
     const values = valuesByName.get(invocationId) ?? new Map();
     const kinds = kindsByName.get(invocationId);
-    for (const { condition: check, into } of [
+    for (const { condition: check, into, isApplicability } of [
       ...(plan.checks ?? []).map((condition) => ({
         condition,
         into: checkReasons,
+        isApplicability: false,
       })),
       ...(plan.applicability ?? []).map((condition) => ({
         condition,
         into: applicabilityReasons,
+        isApplicability: true,
       })),
     ]) {
       const collected: string[] = [];
-      const absorb = (symbolId: string | undefined) => {
-        if (!symbolId) return;
-        for (const reason of reasons.get(symbolId) ?? []) {
-          const next = append(collected, reason);
-          collected.splice(0, collected.length, ...next);
+      const absorb = (incoming: readonly string[]) => {
+        for (const reason of incoming) {
+          if (!collected.includes(reason)) collected.push(reason);
         }
       };
-      for (const target of check.targets) absorb(names?.get(target));
+      if (!isApplicability) {
+        for (const target of check.targets) {
+          const symbolId = names?.get(target);
+          if (symbolId) absorb(reasonsForSymbol(invocationId, symbolId));
+        }
+      }
       const checkRoot = check.nodes[0]?.key ?? '';
       const used =
         usedReferenceNames(check.nodes, checkRoot, values, kinds) ??
         referencedReferenceNames(check.nodes, checkRoot);
-      for (const name of used) absorb(names?.get(name));
+      for (const name of used) {
+        const symbolId = names?.get(name);
+        if (!symbolId) continue;
+        if (isApplicability && check.targets.includes(name)) {
+          absorb(
+            callerParams?.has(name)
+              ? reasonsForSymbol(invocationId, symbolId, true)
+              : (propagatedReasons.get(symbolId) ?? []),
+          );
+          continue;
+        }
+        absorb(reasonsForSymbol(invocationId, symbolId));
+      }
       if (collected.length > 0) {
         into.set(`${invocationId}|${check.id}`, collected);
       }
