@@ -183,12 +183,19 @@ function checkText(status: string | undefined): string {
 const previewStyles = `
   @media screen {
     html, body { min-height: 100%; background: #fff; }
+    body.cso-standalone-report {
+      width: auto;
+      min-width: 0;
+      padding: 0;
+    }
     body.cso-standalone-report [data-formula-sheet-print-root] {
       box-sizing: border-box;
       width: 100%;
       min-height: 141.4286vw;
       margin: 0;
-      padding: 10mm;
+      padding: var(--cso-page-pad, 10mm) var(--cso-page-pad, 10mm) var(--cso-page-pad-bottom, 14mm);
+      border: 0;
+      box-shadow: none;
       background: #fff;
     }
     body.cso-standalone-report [data-formula-sheet] {
@@ -197,6 +204,8 @@ const previewStyles = `
       min-width: 0;
       padding: 0;
       margin: 0;
+      border: 0;
+      box-shadow: none;
     }
   }
 `;

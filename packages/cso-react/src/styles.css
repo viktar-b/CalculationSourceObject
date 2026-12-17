@@ -31,6 +31,20 @@
 
 :root {
   --cso-print-content-width: 190mm;
+  --cso-page-margin: 10mm;
+  --cso-page-margin-bottom: 14mm;
+  --cso-page-width: calc(
+    var(--cso-print-content-width) + 2 * var(--cso-page-margin)
+  );
+  --cso-page-height: 297mm;
+  --cso-page-border-width: 1px;
+  --cso-page-border-color: #d0d5dd;
+  --cso-page-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+  --cso-page-pad: calc(var(--cso-page-margin) - var(--cso-page-border-width));
+  --cso-page-pad-bottom: calc(
+    var(--cso-page-margin-bottom) - var(--cso-page-border-width)
+  );
   color-scheme: light;
   background: #f3f4f6;
 }
@@ -98,10 +112,13 @@ math {
 
   body.formula-sheet-printing [data-formula-sheet-print-root] {
     display: block !important;
-    min-height: 0;
-    width: var(--cso-print-content-width);
-    margin: 0 auto;
-    background: white;
+    min-height: 0 !important;
+    width: var(--cso-print-content-width) !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: white !important;
   }
 
   body.formula-sheet-printing
@@ -129,10 +146,14 @@ math {
 }
 
 .cso-document {
-  width: 210mm;
-  padding: 10mm;
+  box-sizing: border-box;
+  width: var(--cso-page-width);
+  min-height: var(--cso-page-height);
+  padding: var(--cso-page-pad) var(--cso-page-pad) var(--cso-page-pad-bottom);
   margin: 0 auto;
+  border: var(--cso-page-border-width) solid var(--cso-page-border-color);
   background: white;
+  box-shadow: var(--cso-page-shadow);
   color: #101828;
   font-size: 12px;
 }
@@ -217,7 +238,7 @@ math {
   .cso-comparison-part tr { break-inside: avoid; }
   .cso-comparison-part table { width: 100%; }
   .cso-comparison th, .cso-comparison td { padding-block: 1mm; }
-  [data-formula-sheet] { width: var(--cso-print-content-width) !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; border: none !important; display: block !important; }
+  [data-formula-sheet] { width: var(--cso-print-content-width) !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; border: none !important; box-shadow: none !important; display: block !important; }
   .cso-document { margin: 0; }
   .cso-section, .cso-symbol-placement { display: block; }
 }
@@ -231,12 +252,34 @@ math {
 .cso-engineering-context ul { list-style: disc; padding-left: 5mm; }
 
 @media screen {
+  /* Keep [data-formula-sheet] border-box at the exact 190mm print content width
+     for overflow checks while drawing the A4 paper frame on the print root. */
+  body.cso-standalone-report {
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 100%;
+    padding: clamp(8px, 3vw, var(--cso-page-margin));
+  }
   body.cso-standalone-report [data-formula-sheet-print-root] {
-    display: block; width: var(--cso-print-content-width); margin: 10mm auto; background: white;
+    display: block;
+    box-sizing: border-box;
+    width: var(--cso-page-width);
+    min-height: var(--cso-page-height);
+    margin: 0 auto;
+    padding: var(--cso-page-pad) var(--cso-page-pad) var(--cso-page-pad-bottom);
+    border: var(--cso-page-border-width) solid var(--cso-page-border-color);
+    background: white;
+    box-shadow: var(--cso-page-shadow);
   }
   body.cso-standalone-report [data-formula-sheet] {
-    width: var(--cso-print-content-width); min-width: 0; min-height: 0; padding: 0;
-    margin: 0; border: none; display: block;
+    width: var(--cso-print-content-width);
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+    box-shadow: none;
+    display: block;
   }
 }
 
@@ -249,7 +292,9 @@ math {
   width: 100%;
   /* One A4 page minimum, with ordinary document flow for longer reports. */
   min-height: 141.4286cqw;
-  padding: 10mm;
+  padding: var(--cso-page-pad) var(--cso-page-pad) var(--cso-page-pad-bottom);
+  border: 0;
+  box-shadow: none;
 }
 .cso-artifact-report [data-derivation] { overflow-x: auto; }
 .cso-artifact-alias {
@@ -260,7 +305,7 @@ math {
 }
 
 @media screen and (max-width: 210mm) {
-  .cso-artifact-report .cso-document { padding: clamp(.875rem, 4vw, 10mm); }
+  .cso-artifact-report .cso-document { padding: clamp(.875rem, 4vw, var(--cso-page-pad)); }
 }
 /* Give each quantity a full-width description on phones. Preserve the value
    and unit together and let very long equations scroll within the paper. */
