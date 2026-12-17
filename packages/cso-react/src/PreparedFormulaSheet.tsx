@@ -964,23 +964,56 @@ export const PreparedFormulaSheet = ({
                           </span>
                         ) : null}
                         <strong>{label}</strong>
-                        {result.reasons?.length ? (
-                          <span className="cso-result-status">
-                            {result.reasons
-                              .filter((reason) => reason !== row.label)
-                              .map((reason) => {
-                                const limit = outcomeRows.find(
-                                  (candidate) =>
-                                    candidate.kind === 'applicability' &&
-                                    candidate.label === reason,
-                                );
-                                return limit
-                                  ? `See limit ${requiredItem(rowIndices, limit.id)}.`
-                                  : reason;
-                              })
-                              .join(' ')}
-                          </span>
-                        ) : null}
+                        {(() => {
+                          const notes = result.reasonSources?.length
+                            ? result.reasonSources
+                                .filter((source) => source.id !== row.id)
+                                .map((source) => {
+                                  const limit = outcomeRows.find(
+                                    (candidate) =>
+                                      candidate.kind === 'applicability' &&
+                                      candidate.id === source.id,
+                                  );
+                                  return limit
+                                    ? `See limit ${requiredItem(rowIndices, limit.id)}.`
+                                    : source.label;
+                                })
+                            : (result.reasons ?? [])
+                                .filter((reason) => reason !== row.label)
+                                .map((reason) => {
+                                  const matches = outcomeRows.filter(
+                                    (
+                                      candidate,
+                                    ): candidate is Extract<
+                                      PreparedOutcomeRow,
+                                      { kind: 'applicability' }
+                                    > =>
+                                      candidate.kind === 'applicability' &&
+                                      candidate.label === reason,
+                                  );
+                                  const limit =
+                                    matches.find((candidate) =>
+                                      candidate.cells
+                                        .find(
+                                          (cell) => cell.heading === heading,
+                                        )
+                                        ?.results.some(
+                                          (entry) =>
+                                            !entry.value ||
+                                            Boolean(entry.reasons?.length),
+                                        ),
+                                    ) ?? matches[0];
+                                  return limit
+                                    ? `See limit ${requiredItem(rowIndices, limit.id)}.`
+                                    : reason;
+                                });
+                          const unique = [...new Set(notes)];
+                          return unique.length ? (
+                            <span className="cso-result-status">
+                              {unique.join(' ')}
+                            </span>
+                          ) : null;
+                        })()}
                       </div>
                     );
                   })

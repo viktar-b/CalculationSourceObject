@@ -5,10 +5,15 @@ const resultFields = {
   invocationId: NonemptyStringSchema,
   callPath: NonemptyStringSchema.optional(),
 };
+const ReasonSourceSchema = z.strictObject({
+  id: NonemptyStringSchema,
+  label: NonemptyStringSchema,
+});
 const BooleanResultSchema = z.strictObject({
   ...resultFields,
   value: z.boolean(),
   reasons: z.array(NonemptyStringSchema).min(1).optional(),
+  reasonSources: z.array(ReasonSourceSchema).min(1).optional(),
 });
 const BooleanCellsSchema = z.array(
   z.strictObject({
