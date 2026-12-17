@@ -294,6 +294,12 @@ class Definitions:
                 if isinstance(node, ast.AnnAssign) and isinstance(
                     node.target, ast.Name
                 ):
+                    if node.value is None:
+                        raise SourceError(
+                            "UNSUPPORTED_SYNTAX",
+                            "Annotated symbols require an assigned value",
+                            location=span(module.id, node),
+                        )
                     if node.target.id in assigned:
                         raise SourceError(
                             "DUPLICATE_IDENTITY",

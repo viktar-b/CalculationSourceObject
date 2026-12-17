@@ -160,6 +160,12 @@ class Planner:
         location = span(parent.module.id, call_node) if parent else None
         module = self.capture.load(path, location)
         external = module.externals.get(function)
+        if external is not None and parent is None:
+            raise SourceError(
+                "EXTERNAL_CONTEXT_REQUIRED",
+                "External functions cannot be executed as the entry calculation",
+                location=span(module.id, external.node),
+            )
         fn = (
             self.definitions.get(path, function).function
             if external

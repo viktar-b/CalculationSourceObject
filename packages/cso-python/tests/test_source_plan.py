@@ -7,8 +7,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cso_python.bindings import generate
 from cso_python.describe import describe
 from cso_python.execution import Execution, execute
+from cso_python.source import SourceError
 from cso_python.source_plan import symbolic_plan
 
 IMPORTS = (
@@ -172,3 +174,44 @@ class SourcePlanTest(unittest.TestCase):
             ],
             children[0].source_plan.revision,
         )
+
+    def test_rejects_unsupported_subscripts_with_structured_error(self):
+        for expr in ('a[a]', 'a[0:1]', 'abs(a)[0]', 'a["x"]["y"]', 'a[0]', 'a[True]'):
+            with self.subTest(expr=expr):
+                path = self.write(
+                    "bad_sub.cso.py",
+                    source(
+                        f"a: {SYMBOL} = given(x)\n"
+                        f"b: {RESULT} = {expr}\n"
+                        'return {"b": b}',
+                    ),
+                )
+                planned = symbolic_plan(path, "calculate")
+                self.assertFalse(planned["ok"], planned)
+                self.assertEqual(
+                    planned["diagnostics"][0]["code"], "UNSUPPORTED_SYNTAX"
+                )
+                executed = execute(path, "calculate", {})
+                self.assertFalse(executed["ok"], executed)
+                self.assertEqual(
+                    executed["diagnostics"][0]["code"], "UNSUPPORTED_SYNTAX"
+                )
+
+    def test_rejects_valueless_annotated_assignment(self):
+        path = self.write(
+            "noval.cso.py",
+            source(f"b: {RESULT}\n" + 'return {"b": b}', parameters=""),
+        )
+        for label, response in (
+            ("describe", describe(path, "calculate")),
+            ("symbolic_plan", symbolic_plan(path, "calculate")),
+            ("execute", execute(path, "calculate", {})),
+        ):
+            with self.subTest(step=label):
+                self.assertFalse(response["ok"], response)
+                self.assertEqual(
+                    response["diagnostics"][0]["code"], "UNSUPPORTED_SYNTAX"
+                )
+        with self.assertRaises(SourceError) as caught:
+            generate(self.directory)
+        self.assertEqual(caught.exception.diagnostic["code"], "UNSUPPORTED_SYNTAX")

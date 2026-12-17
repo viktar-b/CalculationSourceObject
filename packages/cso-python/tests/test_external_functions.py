@@ -712,6 +712,17 @@ def square(*, length):
             generate(self.root)
         self.assertEqual(caught.exception.diagnostic["code"], "INVALID_BINDING_NAME")
 
+    def test_root_execution_of_external_function_returns_context_error(self):
+        cso_decl = self.root / "decl.cso.py"
+        cso_decl.write_text((self.root / "methods.py").read_text())
+        for target in (self.root / "methods.py", cso_decl):
+            with self.subTest(target=target.name):
+                response = execute(target, "square", {"length": 2.0})
+                self.assertFalse(response["ok"], response)
+                self.assertEqual(
+                    response["diagnostics"][0]["code"], "EXTERNAL_CONTEXT_REQUIRED"
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
