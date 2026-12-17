@@ -167,6 +167,80 @@ test('validates the full program before arithmetic, including dormant and discon
     ).toBe(false);
 });
 
+test('rejects shared-node diamond DAGs in formula graphs while keeping tree formulas valid', () => {
+  const repeatedArg = [
+    {
+      key: 'ratio',
+      mode: 'FUNCTION',
+      functionId: 'fg.add',
+      args: ['a', 'a'],
+    },
+    { key: 'a', mode: 'SYMBOL', name: 'length' },
+  ];
+  const indirectDiamond = [
+    {
+      key: 'ratio',
+      mode: 'FUNCTION',
+      functionId: 'fg.add',
+      args: ['left', 'right'],
+    },
+    {
+      key: 'left',
+      mode: 'FUNCTION',
+      functionId: 'fg.uminus',
+      args: ['leaf'],
+    },
+    {
+      key: 'right',
+      mode: 'FUNCTION',
+      functionId: 'fg.uminus',
+      args: ['leaf'],
+    },
+    { key: 'leaf', mode: 'SYMBOL', name: 'length' },
+  ];
+  const deepDiamond = [
+    ...Array.from({ length: 30 }, (_, index) => ({
+      key: `n${index}`,
+      mode: 'FUNCTION' as const,
+      functionId: 'fg.add' as const,
+      args: [`n${index + 1}`, `n${index + 1}`],
+    })),
+    { key: 'n30', mode: 'SYMBOL' as const, name: 'length' },
+  ];
+  for (const [rootKey, nodes] of [
+    ['ratio', repeatedArg],
+    ['ratio', indirectDiamond],
+    ['n0', deepDiamond],
+  ] as const) {
+    const parsed = ArtifactPlanSchema.safeParse({
+      ...example,
+      items: [{ ...calculation, rootKey, nodes }],
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success)
+      expect(parsed.error.issues[0]?.message).toContain('must have one parent');
+  }
+  const distinctLeaves = ArtifactPlanSchema.safeParse({
+    ...example,
+    items: [
+      {
+        ...calculation,
+        nodes: [
+          {
+            key: 'ratio',
+            mode: 'FUNCTION',
+            functionId: 'fg.add',
+            args: ['a', 'b'],
+          },
+          { key: 'a', mode: 'SYMBOL', name: 'length' },
+          { key: 'b', mode: 'SYMBOL', name: 'length' },
+        ],
+      },
+    ],
+  });
+  expect(distinctLeaves.success).toBe(true);
+});
+
 test('manifest and embedded collection validate ordered reports with distinct IDs', () => {
   const first = {
     id: 'a',
