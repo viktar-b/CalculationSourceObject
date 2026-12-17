@@ -11,6 +11,7 @@ export type ArtifactEvaluation =
   | {
       ok: true;
       values: ReadonlyMap<string, number>;
+      numericKinds: ReadonlyMap<string, NumericKind>;
       outputs: Record<string, number>;
     }
   | { ok: false; message: string };
@@ -146,6 +147,9 @@ export function evaluateArtifactPlan(
     ok: true,
     values: new Map(
       Array.from(values, ([name, quantity]) => [name, quantity.value]),
+    ),
+    numericKinds: new Map(
+      Array.from(values, ([name, quantity]) => [name, quantity.numericKind]),
     ),
     outputs: Object.fromEntries(outputs),
   };

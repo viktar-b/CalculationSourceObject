@@ -12,9 +12,11 @@ vi.mock('../src/workspace/CalculationWorkspace.tsx', async (importOriginal) => {
     ...actual,
     CalculationWorkspace: ({
       panel,
+      children,
     }: {
       panel: { content: ReactNode } | null;
-    }) => panel?.content ?? null,
+      children?: ReactNode;
+    }) => createElement('div', null, panel?.content ?? null, children),
   };
 });
 
@@ -214,4 +216,97 @@ test('preserves float notation for integral float defaults and keeps integer def
   expect(
     evaluateArtifactPlan(intResultPlan, { two: displayed.two }),
   ).toMatchObject({ ok: false });
+});
+
+test('preserves evaluated numericKind in rendered artifact report values and substitutions', () => {
+  const plan = ArtifactPlanSchema.parse({
+    version: 1,
+    title: 'Curtain',
+    sectionTitle: 'Panel',
+    inputs: [
+      {
+        name: 'width',
+        description: 'Width',
+        glyph: 'w',
+        unit: 'm',
+        numericType: 'float',
+        default: 4,
+        defaultNumericKind: 'int',
+      },
+      {
+        name: 'height',
+        description: 'Height',
+        glyph: 'h',
+        unit: 'm',
+        numericType: 'float',
+        default: 3,
+        defaultNumericKind: 'float',
+      },
+      {
+        name: 'panels',
+        description: 'Panels',
+        glyph: 'n',
+        unit: '',
+        numericType: 'int',
+        default: 2,
+      },
+    ],
+    items: [
+      {
+        kind: 'formula',
+        name: 'area',
+        description: 'Area',
+        glyph: 'A',
+        unit: 'm^2',
+        numericType: 'float',
+        rootKey: 'mul',
+        nodes: [
+          {
+            key: 'mul',
+            mode: 'FUNCTION',
+            functionId: 'fg.multiply',
+            args: ['w', 'h'],
+          },
+          { key: 'w', mode: 'SYMBOL', name: 'width' },
+          { key: 'h', mode: 'SYMBOL', name: 'height' },
+        ],
+      },
+      {
+        kind: 'formula',
+        name: 'total_panels',
+        description: 'Total panels',
+        glyph: 'n_{tot}',
+        unit: '',
+        numericType: 'int',
+        rootKey: 'sum',
+        nodes: [
+          {
+            key: 'sum',
+            mode: 'FUNCTION',
+            functionId: 'fg.add',
+            args: ['n', 'one'],
+          },
+          { key: 'n', mode: 'SYMBOL', name: 'panels' },
+          { key: 'one', mode: 'LITERAL', value: 1, numericKind: 'int' },
+        ],
+      },
+    ],
+    outputs: [{ name: 'area', symbol: 'area' }],
+  });
+
+  const html = renderToStaticMarkup(createElement(ArtifactCalculator, { plan }));
+  const rowText = (symbolId: string) => {
+    const match = new RegExp(
+      `data-symbol-id="${symbolId}"[\\s\\S]*?(?=data-symbol-id="|</section>)`,
+    ).exec(html);
+    return match ? match[0].replace(/<[^>]+>/g, '') : '';
+  };
+
+  expect(rowText('width')).toContain('4m');
+  expect(rowText('width')).not.toContain('4.00');
+  expect(rowText('height')).toContain('3.00m');
+  expect(rowText('panels')).not.toContain('2.00');
+  expect(rowText('area')).toContain('4⋅3.00');
+  expect(rowText('area')).toContain('12.00m2');
+  expect(rowText('total_panels')).not.toContain('3.00');
 });

@@ -292,7 +292,7 @@ try {
     true,
   );
   await assertNoStaleReport(page);
-  await width.fill('2');
+  await width.fill('2.0');
   await assertNoStaleReport(page);
   await width.press('Enter');
   assert.equal(await output.textContent(), '6');

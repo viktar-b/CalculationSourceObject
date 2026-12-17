@@ -281,3 +281,44 @@ test('manifest and embedded collection validate ordered reports with distinct ID
     expect(ArtifactCollectionSchema.safeParse({ reports }).success).toBe(false);
   }
 });
+
+test('returns evaluated numericKinds for inputs and computed formulas', () => {
+  const plan = ArtifactPlanSchema.parse({
+    ...example,
+    items: [
+      calculation,
+      {
+        kind: 'formula',
+        name: 'double_parts',
+        description: 'Double parts',
+        glyph: 'n_{2}',
+        unit: '',
+        numericType: 'int',
+        rootKey: 'sum',
+        nodes: [
+          {
+            key: 'sum',
+            mode: 'FUNCTION',
+            functionId: 'fg.add',
+            args: ['p', 'one'],
+          },
+          { key: 'p', mode: 'SYMBOL', name: 'parts' },
+          { key: 'one', mode: 'LITERAL', value: 1, numericKind: 'int' },
+        ],
+      },
+    ],
+  });
+  const result = evaluateArtifactPlan(plan, { length: '4', parts: '2' });
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(Object.fromEntries(result.numericKinds)).toEqual({
+    length: 'int',
+    parts: 'int',
+    share: 'float',
+    double_parts: 'int',
+  });
+  const floatResult = evaluateArtifactPlan(plan, { length: '4.0', parts: '2' });
+  expect(floatResult.ok).toBe(true);
+  if (!floatResult.ok) return;
+  expect(floatResult.numericKinds.get('length')).toBe('float');
+});
