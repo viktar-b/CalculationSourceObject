@@ -4,6 +4,7 @@ import {
   type ArtifactCollection,
   type ArtifactFormula,
   type ArtifactPlan,
+  type NumericKind,
   type SheetDocument,
   type SheetSymbol,
   type SheetValueNode,
@@ -25,6 +26,15 @@ import {
 
 function numberText(value: number): string {
   return Object.is(value, -0) ? '-0' : String(value);
+}
+
+function defaultInputText(value: number, numericKind: NumericKind): string {
+  if (numericKind !== 'float') return numberText(value);
+  if (Object.is(value, -0)) return '-0.0';
+  if (Number.isInteger(value) && !Number.isSafeInteger(value))
+    return value.toExponential();
+  const text = String(value);
+  return /[.e]/i.test(text) ? text : `${text}.0`;
 }
 
 function sheetNode(node: ArtifactFormula['nodes'][number]): SheetValueNode {
@@ -209,7 +219,12 @@ export function ArtifactCalculator(
     plan.inputs.map((input) => [
       input.name,
       edits.get(input.name) ??
-        (input.default === undefined ? '' : numberText(input.default)),
+        (input.default === undefined
+          ? ''
+          : defaultInputText(
+              input.default,
+              input.defaultNumericKind ?? input.numericType,
+            )),
     ]),
   );
   function setInputs(next: ReportInputs) {

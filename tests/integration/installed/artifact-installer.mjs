@@ -157,7 +157,7 @@ def calculate(
   assert.equal(await length.textContent(), '6');
   assert.equal(await area.count(), 0);
   await inputs.click();
-  assert.equal(await width.inputValue(), '3');
+  assert.equal(await width.inputValue(), '3.0');
   await width.fill('7');
   await assertNoStaleReport(page);
 
