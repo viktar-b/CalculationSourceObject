@@ -24,7 +24,7 @@ library/
     │   ├── geometry/
     │   │   └── sections/      # Pure 2D profiles independent of any design code (20 shapes + primitives)
     │   └── en1993/            # Shared Eurocode 3 primitives reused across steel themes
-    │       ├── material/      # EN 10025-2 yield strength f_y(t, grade), partial factors
+    │       ├── material/      # EN 10025-2/-3/-4 yield strength f_y(t, grade, part) + shared choice aliases
     │       ├── plates/        # Planned: epsilon, psi, k_sigma, lambda_p, rho (EN 1993-1-5)
     │       └── buckling/      # Planned: Perry-Robertson Phi/chi, LTB chi_LT (EN 1993-1-1)
     └── steel/

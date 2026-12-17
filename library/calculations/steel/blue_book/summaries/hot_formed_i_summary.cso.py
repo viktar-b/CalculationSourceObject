@@ -9,6 +9,7 @@ from _cso_bindings.shared.en1993.material.yield_strength import (
 from _cso_bindings.steel.blue_book.sections.hot_formed_i_section.calculate import (
     calculate as section_properties,
 )
+from shared.en1993.material.grades import En10025Part, SteelGrade
 
 
 @calculation(
@@ -35,10 +36,8 @@ def calculate(
     root_radius: Annotated[
         float, symbol(glyph="r_{t}", description="Root radius", unit="mm")
     ] = 30.0,
-    steel_grade: Annotated[
-        int,
-        symbol(glyph="g_{st}", description="Steel grade designation (275, 355, 420, or 460)", unit=""),
-    ] = 355,
+    steel_grade: SteelGrade = 355,
+    en10025_part: En10025Part = 2,
 ) -> CalculationResults:
     text(
         id="scope",
@@ -62,10 +61,12 @@ def calculate(
     web_material = select_yield_strength(
         thickness=web_thickness,
         steel_grade=steel_grade,
+        en10025_part=en10025_part,
     )
     flange_material = select_yield_strength(
         thickness=flange_thickness,
         steel_grade=steel_grade,
+        en10025_part=en10025_part,
     )
 
     governing_yield_strength: Annotated[

@@ -13,7 +13,7 @@
   },
   {
     "id": "en1993-yield-strength",
-    "title": "EN 10025-2 / EN 1993-1-1 yield strength",
+    "title": "EN 10025-2/-3/-4 yield strength",
     "source": "calculations/shared/en1993/material/yield_strength.cso.py",
     "function": "calculate"
   },
