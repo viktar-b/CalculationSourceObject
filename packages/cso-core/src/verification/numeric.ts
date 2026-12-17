@@ -1,6 +1,15 @@
-import type { Comparison, Diagnostic } from '../contracts/common.ts';
+import {
+  DEFAULT_RELATIVE_TOLERANCE,
+  NUMERIC_POLICY_ID,
+  derivedAbsoluteError,
+  normalizeZero,
+  type ComparisonPurpose,
+  type ComparisonRule,
+  type Diagnostic,
+  type ScaleAwareComparison,
+} from '../contracts/common.ts';
 import { type NumericKind, numericValueIssue } from '../contracts/numbers.ts';
-import type { NumericPolicy } from '../contracts/reports.ts';
+import type { ScaleAwareNumericPolicy } from '../contracts/reports.ts';
 import { roundToDigits } from './round.ts';
 
 export type NumericResult =
@@ -18,10 +27,14 @@ export type NumericResult =
 export type NumericFailure = Extract<NumericResult, { readonly ok: false }>;
 export type OperationValidationResult = { readonly ok: true } | NumericFailure;
 
-export const numericPolicy: NumericPolicy = Object.freeze({
-  absoluteTolerance: 1e-9,
-  relativeTolerance: 1e-12,
+export const numericPolicy: Readonly<ScaleAwareNumericPolicy> = Object.freeze({
+  policy: NUMERIC_POLICY_ID,
+  absoluteTolerance: 0,
+  relativeTolerance: DEFAULT_RELATIVE_TOLERANCE,
   numberDomain: 'finite-real-typed-safe-integer',
+  exactIntegerPair: true,
+  signedZeroEqual: true,
+  cancellationScale: 'additive-operand-magnitude',
 });
 
 const maximumSafeInteger = BigInt(Number.MAX_SAFE_INTEGER);
@@ -696,26 +709,125 @@ export function evaluateOperation(
   }
 }
 
+export interface CompareNumbersOptions {
+  readonly purpose?: ComparisonPurpose;
+  readonly actualKind?: NumericKind;
+  readonly expectedKind?: NumericKind;
+  readonly additiveScale?: number;
+}
+
+export interface CompareNumbersResult {
+  readonly matches: boolean;
+  readonly comparison: ScaleAwareComparison;
+}
+
 export function compareNumbers(
   actual: number,
   expected: number,
-): { matches: boolean; comparison: Comparison } {
-  const absoluteError = Math.abs(actual - expected);
-  const effectiveTolerance = Math.max(
-    numericPolicy.absoluteTolerance,
-    numericPolicy.relativeTolerance *
-      Math.max(Math.abs(actual), Math.abs(expected)),
-  );
-  return {
-    matches: absoluteError <= effectiveTolerance,
+  options: CompareNumbersOptions = {},
+): CompareNumbersResult {
+  const purpose: ComparisonPurpose = options.purpose ?? 'formula-evaluation';
+  const bothInt =
+    options.actualKind === 'int' && options.expectedKind === 'int';
+  const kindFields = {
+    ...(options.actualKind === undefined
+      ? {}
+      : { actualKind: options.actualKind }),
+    ...(options.expectedKind === undefined
+      ? {}
+      : { expectedKind: options.expectedKind }),
+  };
+
+  const buildResult = ({
+    matches,
+    rule,
+    absoluteError,
+    relativeTolerance,
+    scale,
+    effectiveTolerance,
+  }: {
+    readonly matches: boolean;
+    readonly rule: ComparisonRule;
+    readonly absoluteError: number | 'overflow';
+    readonly relativeTolerance: number;
+    readonly scale: number;
+    readonly effectiveTolerance: number;
+  }): CompareNumbersResult => ({
+    matches,
     comparison: {
+      policy: NUMERIC_POLICY_ID,
+      purpose,
+      rule,
       actual,
       expected,
-      absoluteError: Number.isFinite(absoluteError)
-        ? absoluteError
-        : 'overflow',
-      absoluteTolerance: numericPolicy.absoluteTolerance,
-      relativeTolerance: numericPolicy.relativeTolerance,
+      ...kindFields,
+      absoluteError,
+      absoluteTolerance: 0,
+      relativeTolerance,
+      scale,
+      effectiveTolerance,
     },
-  };
+  });
+
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) {
+    const rule: ComparisonRule =
+      purpose === 'exact-copy'
+        ? 'exact-copy'
+        : bothInt
+          ? 'exact-integer'
+          : 'relative-float';
+    return buildResult({
+      matches: false,
+      rule,
+      absoluteError: 'overflow',
+      relativeTolerance:
+        rule === 'relative-float' ? DEFAULT_RELATIVE_TOLERANCE : 0,
+      scale: 0,
+      effectiveTolerance: 0,
+    });
+  }
+
+  const magnitude = normalizeZero(Math.max(Math.abs(actual), Math.abs(expected)));
+  const additiveScale = options.additiveScale;
+  let rule: ComparisonRule;
+  let relativeTolerance = 0;
+  let scale = magnitude;
+
+  if (purpose === 'exact-copy') {
+    rule = 'exact-copy';
+  } else if (bothInt) {
+    rule = 'exact-integer';
+  } else if (
+    purpose === 'formula-evaluation' &&
+    additiveScale !== undefined &&
+    Number.isFinite(additiveScale) &&
+    additiveScale > magnitude
+  ) {
+    rule = 'additive-scale';
+    relativeTolerance = DEFAULT_RELATIVE_TOLERANCE;
+    scale = normalizeZero(additiveScale);
+  } else {
+    rule = 'relative-float';
+    relativeTolerance = DEFAULT_RELATIVE_TOLERANCE;
+  }
+
+  const absoluteError = derivedAbsoluteError(actual, expected);
+  // relativeTolerance is 0 or 1e-12 and scale is finite, so the product is finite.
+  const effectiveTolerance = normalizeZero(relativeTolerance * scale);
+
+  const matches =
+    actual === expected
+      ? true
+      : relativeTolerance === 0 || absoluteError === 'overflow'
+        ? false
+        : absoluteError <= effectiveTolerance;
+
+  return buildResult({
+    matches,
+    rule,
+    absoluteError,
+    relativeTolerance,
+    scale,
+    effectiveTolerance,
+  });
 }

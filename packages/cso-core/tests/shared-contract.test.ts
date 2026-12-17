@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   ComparisonSchema,
   ModuleIdSchema,
+  NUMERIC_POLICY_ID,
   NodeAddressSchema,
   ProvenanceSchema,
   ResolvedInputsSchema,
@@ -117,18 +118,263 @@ describe('shared contract boundaries', () => {
     Number.POSITIVE_INFINITY,
     Number.NEGATIVE_INFINITY,
     Number.NaN,
-    9007199254740992,
-  ])('rejects unsupported numeric evidence %s', (value) => {
+  ])('rejects non-finite numeric evidence %s with field-level issues', (value) => {
     expect(SupportedNumberSchema.safeParse(value).success).toBe(false);
-    expect(
-      ComparisonSchema.safeParse({
-        actual: value,
-        expected: 1,
-        absoluteError: 1,
+    const legacy = ComparisonSchema.safeParse({
+      actual: value,
+      expected: 1,
+      absoluteError: 'overflow',
+      absoluteTolerance: 1e-9,
+      relativeTolerance: 1e-12,
+    });
+    expect(legacy.success).toBe(false);
+    if (!legacy.success) {
+      expect(legacy.error.issues).toEqual([
+        expect.objectContaining({ code: 'invalid_type', path: ['actual'] }),
+      ]);
+    }
+    const scaleAware = ComparisonSchema.safeParse({
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'formula-evaluation',
+      rule: 'relative-float',
+      actual: value,
+      expected: 1,
+      absoluteError: 'overflow',
+      absoluteTolerance: 0,
+      relativeTolerance: 1e-12,
+      scale: 1,
+      effectiveTolerance: 1e-12,
+    });
+    expect(scaleAware.success).toBe(false);
+    if (!scaleAware.success) {
+      expect(scaleAware.error.issues).toEqual([
+        expect.objectContaining({ code: 'invalid_type', path: ['actual'] }),
+      ]);
+    }
+  });
+  it('enforces safe-integer bounds on SupportedNumberSchema and int-typed comparisons without tripping error mismatch', () => {
+    const unsafeInt = 9007199254740992;
+    expect(SupportedNumberSchema.safeParse(unsafeInt).success).toBe(false);
+    const asFloat = ComparisonSchema.safeParse({
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'formula-evaluation',
+      rule: 'relative-float',
+      actual: unsafeInt,
+      expected: 1,
+      actualKind: 'float',
+      expectedKind: 'int',
+      absoluteError: unsafeInt - 1,
+      absoluteTolerance: 0,
+      relativeTolerance: 1e-12,
+      scale: unsafeInt,
+      effectiveTolerance: unsafeInt * 1e-12,
+    });
+    expect(asFloat.success).toBe(true);
+    for (const [label, actual, expected, field] of [
+      ['actual', unsafeInt, 1, 'actual'],
+      ['expected', 1, unsafeInt, 'expected'],
+    ] as const) {
+      const asInt = ComparisonSchema.safeParse({
+        policy: NUMERIC_POLICY_ID,
+        purpose: 'formula-evaluation',
+        rule: 'exact-integer',
+        actual,
+        expected,
+        actualKind: 'int',
+        expectedKind: 'int',
+        absoluteError: unsafeInt - 1,
+        absoluteTolerance: 0,
+        relativeTolerance: 0,
+        scale: unsafeInt,
+        effectiveTolerance: 0,
+      });
+      expect(asInt.success, label).toBe(false);
+      if (!asInt.success) {
+        expect(asInt.error.issues).toEqual([
+          expect.objectContaining({
+            path: [field],
+            params: { diagnosticCode: 'UNSUPPORTED_NUMERIC_RANGE' },
+          }),
+        ]);
+      }
+    }
+    for (const [label, actual, expected, field] of [
+      ['actual', 1.5, 1, 'actual'],
+      ['expected', 1, 1.5, 'expected'],
+    ] as const) {
+      const fractionalInt = ComparisonSchema.safeParse({
+        policy: NUMERIC_POLICY_ID,
+        purpose: 'formula-evaluation',
+        rule: 'exact-integer',
+        actual,
+        expected,
+        actualKind: 'int',
+        expectedKind: 'int',
+        absoluteError: 0.5,
+        absoluteTolerance: 0,
+        relativeTolerance: 0,
+        scale: 1.5,
+        effectiveTolerance: 0,
+      });
+      expect(fractionalInt.success, label).toBe(false);
+      if (!fractionalInt.success) {
+        expect(fractionalInt.error.issues).toEqual([
+          expect.objectContaining({
+            path: [field],
+            params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
+          }),
+        ]);
+      }
+    }
+  });
+  it('validates scale-aware comparison invariants and rejects illegal rule combinations', () => {
+    const valid = {
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'formula-evaluation',
+      rule: 'relative-float',
+      actual: 999,
+      expected: 8,
+      absoluteError: 991,
+      absoluteTolerance: 0,
+      relativeTolerance: 1e-12,
+      scale: 999,
+      effectiveTolerance: 999 * 1e-12,
+    };
+    expect(ComparisonSchema.parse(valid)).toEqual(valid);
+    const expectCustomIssue = (
+      input: unknown,
+      path: string[],
+      diagnosticCode: string,
+    ) => {
+      const result = ComparisonSchema.safeParse(input);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              code: 'custom',
+              path,
+              params: { diagnosticCode },
+            }),
+          ]),
+        );
+      }
+    };
+    expectCustomIssue(
+      { ...valid, effectiveTolerance: 1e-9 },
+      ['effectiveTolerance'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      { ...valid, actualKind: 'int', expectedKind: 'int' },
+      ['rule'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        ...valid,
+        rule: 'exact-integer',
+        actualKind: 'int',
+        relativeTolerance: 0,
+        effectiveTolerance: 0,
+      },
+      ['rule'],
+      'NUMERIC_KIND_MISMATCH',
+    );
+    expectCustomIssue(
+      { ...valid, rule: 'additive-scale' },
+      ['scale'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        ...valid,
+        purpose: 'reference-agreement',
+        rule: 'additive-scale',
+        scale: 2000,
+        effectiveTolerance: 2000 * 1e-12,
+      },
+      ['rule'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        ...valid,
+        purpose: 'exact-copy',
+        rule: 'exact-copy',
+        relativeTolerance: 1e-12,
+      },
+      ['relativeTolerance'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        ...valid,
+        purpose: 'exact-copy',
+        rule: 'exact-copy',
+        absoluteTolerance: 1e-9,
+        relativeTolerance: 0,
+        effectiveTolerance: 1e-9,
+      },
+      ['absoluteTolerance'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        ...valid,
+        rule: 'exact-copy',
+        relativeTolerance: 0,
+        effectiveTolerance: 0,
+      },
+      ['rule'],
+      'COMPARISON_TOLERANCE_MISMATCH',
+    );
+    expectCustomIssue(
+      {
+        policy: undefined,
+        actual: 999,
+        expected: 8,
+        absoluteError: 991,
         absoluteTolerance: 1e-9,
         relativeTolerance: 1e-12,
-      }).success,
-    ).toBe(false);
+      },
+      ['policy'],
+      'COMPARISON_POLICY_INVALID',
+    );
+    const zeroValid = {
+      policy: NUMERIC_POLICY_ID,
+      purpose: 'exact-copy',
+      rule: 'exact-copy',
+      actual: -0,
+      expected: 0,
+      absoluteError: 0,
+      absoluteTolerance: 0,
+      relativeTolerance: 0,
+      scale: 0,
+      effectiveTolerance: 0,
+    };
+    const parsedZero = ComparisonSchema.parse(zeroValid);
+    expect(Object.is(parsedZero.actual, -0)).toBe(true);
+    for (const field of [
+      'absoluteError',
+      'absoluteTolerance',
+      'relativeTolerance',
+      'scale',
+      'effectiveTolerance',
+    ] as const) {
+      expectCustomIssue(
+        { ...zeroValid, [field]: -0 },
+        [field],
+        'NEGATIVE_ZERO_NOT_ALLOWED',
+      );
+    }
+    const badType = ComparisonSchema.safeParse({ ...valid, actual: 'bad' });
+    expect(badType.success).toBe(false);
+    if (!badType.success) {
+      expect(badType.error.issues).toEqual([
+        expect.objectContaining({ code: 'invalid_type', path: ['actual'] }),
+      ]);
+    }
   });
   it('validates derived absolute error without changing compared values', () => {
     const comparison = {

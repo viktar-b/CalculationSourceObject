@@ -4,6 +4,7 @@ import type {
   CalculationSourceValueNode,
 } from '../calculation-source/object-schema.ts';
 import {
+  DEFAULT_RELATIVE_TOLERANCE,
   type Diagnostic,
   type NodeAddress,
   SourceSpanSchema,
@@ -28,6 +29,9 @@ export type EvaluationResult =
       readonly ok: true;
       readonly value: number;
       readonly numericKind?: NumericKind;
+      readonly exact?: boolean;
+      readonly deterministic?: boolean;
+      readonly additiveScale?: number;
     }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
 
@@ -56,6 +60,9 @@ type EvaluationState =
       readonly kind: 'resolved';
       readonly value: number;
       readonly numericKind?: NumericKind;
+      readonly exact?: boolean;
+      readonly deterministic?: boolean;
+      readonly additiveScale?: number;
     }
   | { readonly kind: 'failed'; readonly diagnostics: readonly Diagnostic[] };
 
@@ -114,6 +121,13 @@ const memoized = (
       ...(state.numericKind === undefined
         ? {}
         : { numericKind: state.numericKind }),
+      ...(state.exact === undefined ? {} : { exact: state.exact }),
+      ...(state.deterministic === undefined
+        ? {}
+        : { deterministic: state.deterministic }),
+      ...(state.additiveScale === undefined
+        ? {}
+        : { additiveScale: state.additiveScale }),
     };
   }
   if (state?.kind === 'failed') {
@@ -136,10 +150,125 @@ const store = (
           ...(result.numericKind === undefined
             ? {}
             : { numericKind: result.numericKind }),
+          ...(result.exact === undefined ? {} : { exact: result.exact }),
+          ...(result.deterministic === undefined
+            ? {}
+            : { deterministic: result.deterministic }),
+          ...(result.additiveScale === undefined
+            ? {}
+            : { additiveScale: result.additiveScale }),
         }
       : { kind: 'failed', diagnostics: result.diagnostics },
   );
   return result;
+};
+
+// Operations that are bit-for-bit identical between CPython and ECMAScript on
+// finite IEEE-754 operands (exact or mandated round-to-nearest-even).
+const deterministicOperations = new Set([
+  'fg.add',
+  'fg.subtract',
+  'fg.multiply',
+  'fg.divide',
+  'fg.sqrt',
+  'fg.uminus',
+  'fg.abs',
+  'fg.min',
+  'fg.max',
+  'fg.floor',
+  'fg.ceil',
+  'fg.round',
+  'fg.pi',
+]);
+
+export const computeAdditiveScale = (
+  functionId: string,
+  operands: readonly number[],
+  operandScales: readonly (number | undefined)[],
+  operandExact: readonly boolean[],
+  resultValue: number,
+  resultKind?: NumericKind,
+): number | undefined => {
+  if (resultKind === 'int' || !Number.isFinite(resultValue)) return undefined;
+  const magnitude = Math.abs(resultValue);
+  let candidate: number | undefined;
+  switch (functionId) {
+    case 'fg.add':
+    case 'fg.subtract':
+      if (!operandExact[0] || !operandExact[1]) {
+        candidate = Math.max(
+          Math.abs(operands[0]),
+          Math.abs(operands[1]),
+          operandScales[0] ?? 0,
+          operandScales[1] ?? 0,
+        );
+      }
+      break;
+    case 'fg.uminus':
+    case 'fg.abs':
+      candidate = operandScales[0];
+      break;
+    case 'fg.multiply': {
+      const [leftScale, rightScale] = operandScales;
+      if (leftScale !== undefined || rightScale !== undefined) {
+        const left = Math.abs(operands[0]);
+        const right = Math.abs(operands[1]);
+        const leftLinear = (leftScale ?? left) * right;
+        const rightLinear = left * (rightScale ?? right);
+        if (Number.isFinite(leftLinear) && Number.isFinite(rightLinear)) {
+          candidate = Math.max(leftLinear, rightLinear);
+          if (
+            leftScale !== undefined &&
+            rightScale !== undefined &&
+            leftScale > 0 &&
+            rightScale > 0
+          ) {
+            const cross =
+              DEFAULT_RELATIVE_TOLERANCE *
+              Math.max(leftScale, rightScale) *
+              Math.min(leftScale, rightScale);
+            if (Number.isFinite(cross)) {
+              candidate = Math.max(candidate, cross);
+            }
+          }
+        }
+      }
+      break;
+    }
+    case 'fg.divide': {
+      const numeratorScale = operandScales[0];
+      if (numeratorScale !== undefined) {
+        candidate = numeratorScale / Math.abs(operands[1]);
+      }
+      break;
+    }
+    case 'fg.min':
+    case 'fg.max': {
+      let widest: number | undefined;
+      for (let index = 0; index < operands.length; index++) {
+        const scale = operandScales[index];
+        if (scale === undefined) continue;
+        if (
+          Math.abs(operands[index] - resultValue) <=
+          DEFAULT_RELATIVE_TOLERANCE * scale
+        ) {
+          widest = widest === undefined ? scale : Math.max(widest, scale);
+        }
+      }
+      candidate = widest;
+      break;
+    }
+    default:
+      return undefined;
+  }
+  if (
+    candidate === undefined ||
+    !Number.isFinite(candidate) ||
+    candidate <= magnitude
+  ) {
+    return undefined;
+  }
+  return candidate;
 };
 
 export const createFormulaEvaluator = (
@@ -243,9 +372,17 @@ export const createFormulaEvaluator = (
   const numericEvaluation = (
     address: NodeAddress,
     result: NumericResult,
+    exact?: boolean,
+    additiveScale?: number,
+    deterministic: boolean | undefined = exact,
   ): EvaluationResult =>
     result.ok
-      ? result
+      ? {
+          ...result,
+          ...(exact === undefined ? {} : { exact }),
+          ...(deterministic === undefined ? {} : { deterministic }),
+          ...(additiveScale === undefined ? {} : { additiveScale }),
+        }
       : failure(
           diagnostic({
             address,
@@ -402,6 +539,7 @@ export const createFormulaEvaluator = (
     return numericEvaluation(
       address,
       validateNumber(node.literal.value, node.literal.numericKind),
+      true,
     );
   }
 
@@ -463,16 +601,43 @@ export const createFormulaEvaluator = (
     if (diagnostics.length > 0) {
       return { ok: false, diagnostics };
     }
-    const operands = results.flatMap((result) =>
-      result.ok ? [result.value] : [],
+    const operands: number[] = [];
+    const operandScales: (number | undefined)[] = [];
+    const operandDeterministic: boolean[] = [];
+    const operandKinds: (NumericKind | undefined)[] = [];
+    for (const result of results) {
+      if (!result.ok) continue;
+      operands.push(result.value);
+      operandScales.push(result.additiveScale);
+      operandDeterministic.push(result.deterministic === true);
+      operandKinds.push(result.numericKind);
+    }
+    const evaluated = evaluateOperation(
+      node.funcSpec.id,
+      operands,
+      operandKinds,
     );
+    const deterministic =
+      evaluated.ok &&
+      (evaluated.numericKind === 'int' ||
+        deterministicOperations.has(node.funcSpec.id)) &&
+      operandDeterministic.every(Boolean);
+    const additiveScale = evaluated.ok
+      ? computeAdditiveScale(
+          node.funcSpec.id,
+          operands,
+          operandScales,
+          operandDeterministic,
+          evaluated.value,
+          evaluated.numericKind,
+        )
+      : undefined;
     return numericEvaluation(
       address,
-      evaluateOperation(
-        node.funcSpec.id,
-        operands,
-        results.flatMap((result) => (result.ok ? [result.numericKind] : [])),
-      ),
+      evaluated,
+      false,
+      additiveScale,
+      deterministic,
     );
   }
 
@@ -663,6 +828,7 @@ export const createFormulaEvaluator = (
           definition.givenSource.value,
           definition.givenSource.numericKind,
         ),
+        true,
       );
     }
     const parameterName = definition.givenSource.parameterName;
@@ -684,6 +850,7 @@ export const createFormulaEvaluator = (
     return numericEvaluation(
       address,
       validateNumber(binding.value, binding.numericKind),
+      true,
     );
   }
 
@@ -734,6 +901,7 @@ export const createFormulaEvaluator = (
           ? numericEvaluation(
               address,
               validateNumber(output.value, output.numericKind),
+              true,
             )
           : failure(
               diagnostic({
@@ -754,6 +922,7 @@ export const createFormulaEvaluator = (
             definition.literal.value,
             definition.literal.numericKind,
           ),
+          true,
         );
         break;
       case 'formula': {

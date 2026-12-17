@@ -759,11 +759,16 @@ for (const [apiName, api] of [
     );
     if (name === 'wrong-runtime') {
       assert.deepEqual(found.comparison, {
+        policy: api.NUMERIC_POLICY_ID,
+        purpose: 'formula-evaluation',
+        rule: 'relative-float',
         actual: 999,
         expected: 8,
         absoluteError: 991,
-        absoluteTolerance: 1e-9,
+        absoluteTolerance: 0,
         relativeTolerance: 1e-12,
+        scale: 999,
+        effectiveTolerance: 999 * 1e-12,
       });
     } else {
       assert.equal(

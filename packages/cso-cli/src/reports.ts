@@ -1,4 +1,8 @@
-import { CommandReportSchema, type CommandReport } from '@cs-object/core';
+import {
+  CommandReportSchema,
+  numericPolicy,
+  type CommandReport,
+} from '@cs-object/core';
 import { version } from '../package.json';
 
 export function initialReport(
@@ -10,11 +14,7 @@ export function initialReport(
     toolVersion: version,
     ok: false,
     provenance: {},
-    numericPolicy: {
-      absoluteTolerance: 1e-9,
-      relativeTolerance: 1e-12,
-      numberDomain: 'finite-real-typed-safe-integer',
-    },
+    numericPolicy,
     checks: {
       executionValidity: { status: 'not_applicable' },
       inputConsistency: { status: 'not_applicable' },
@@ -45,11 +45,7 @@ export function usageReport(
     toolVersion: version,
     ok: false,
     provenance: {},
-    numericPolicy: {
-      absoluteTolerance: 1e-9,
-      relativeTolerance: 1e-12,
-      numberDomain: 'finite-real-typed-safe-integer',
-    },
+    numericPolicy,
     checks: Object.fromEntries(
       [
         'executionValidity',

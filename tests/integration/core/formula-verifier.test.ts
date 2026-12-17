@@ -332,11 +332,16 @@ describe('verifyExecution', () => {
       'Missing formula mismatch.',
     );
     expect(runtimeDiagnostic.comparison).toMatchObject({
+      policy: 'scale-aware-typed-v1',
+      purpose: 'formula-evaluation',
+      rule: 'relative-float',
       actual: 999,
       expected: 8,
       absoluteError: 991,
-      absoluteTolerance: 1e-9,
+      absoluteTolerance: 0,
       relativeTolerance: 1e-12,
+      scale: 999,
+      effectiveTolerance: 999 * 1e-12,
     });
     const cacheDiagnostic = required(
       cache.diagnostics.find(
@@ -892,10 +897,13 @@ describe('verifyExecution', () => {
       'Missing formula reference mismatch.',
     );
     expect(formulaReferenceDiagnostic.comparison).toMatchObject({
-      actual: 9,
+      policy: 'scale-aware-typed-v1',
+      purpose: 'reference-agreement',
+      actual: 8,
       expected: 9,
       formulaValue: 8,
-      absoluteError: 0,
+      observedValue: 9,
+      absoluteError: 1,
       referenceRevision: 'hand-v1',
     });
 

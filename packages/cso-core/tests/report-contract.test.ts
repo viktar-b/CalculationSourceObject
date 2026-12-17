@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
-import { sourceClosureHash } from '../src/contracts/common.ts';
+import { NUMERIC_POLICY_ID, sourceClosureHash } from '../src/contracts/common.ts';
 import {
   CheckSchema,
   CommandReportSchema,
   InspectionEvidenceSchema,
+  NumericPolicySchema,
   VerificationReportSchema,
 } from '../src/contracts/reports.ts';
+import { numericPolicy as exportedNumericPolicy } from '../src/verification/numeric.ts';
 
 const passed = { status: 'passed' };
 const numericPassed = {
@@ -587,5 +589,151 @@ describe('standalone inspection evidence', () => {
       },
       'INSPECTION_FINDING_REQUIRED',
     );
+  });
+});
+
+describe('numeric policy compatibility and consistency', () => {
+  const scaleAwarePolicy = {
+    policy: NUMERIC_POLICY_ID,
+    absoluteTolerance: 0,
+    relativeTolerance: 1e-12,
+    numberDomain: 'finite-real-typed-safe-integer',
+    exactIntegerPair: true,
+    signedZeroEqual: true,
+    cancellationScale: 'additive-operand-magnitude',
+  };
+  const legacyComparison = {
+    actual: 9,
+    expected: 8,
+    absoluteError: 1,
+    absoluteTolerance: 1e-9,
+    relativeTolerance: 1e-12,
+  };
+  const scaleAwareComparison = {
+    policy: NUMERIC_POLICY_ID,
+    purpose: 'formula-evaluation',
+    rule: 'relative-float',
+    actual: 9,
+    expected: 8,
+    absoluteError: 1,
+    absoluteTolerance: 0,
+    relativeTolerance: 1e-12,
+    scale: 9,
+    effectiveTolerance: 9 * 1e-12,
+  };
+  const failedFormulaReport = (policy: unknown, comparison: unknown) => ({
+    ...verificationReport(),
+    ok: false,
+    numericPolicy: policy,
+    checks: {
+      ...verificationReport().checks,
+      formulaConsistency: {
+        status: 'failed',
+        counts: { checked: 1, passed: 0, failed: 1 },
+      },
+      sourceToDocumentConsistency: { status: 'failed' },
+    },
+    diagnostics: [
+      {
+        code: 'FORMULA_MISMATCH',
+        message: 'Mismatch.',
+        stage: 'verification',
+        check: 'formulaConsistency',
+        comparison,
+      },
+    ],
+  });
+
+  it('accepts matching legacy and scale-aware report policies and rejects mixed policy pairs', () => {
+    expect(
+      VerificationReportSchema.safeParse(
+        failedFormulaReport(numericPolicy, legacyComparison),
+      ).success,
+    ).toBe(true);
+    expect(
+      VerificationReportSchema.safeParse(
+        failedFormulaReport(scaleAwarePolicy, scaleAwareComparison),
+      ).success,
+    ).toBe(true);
+    expectCode(
+      VerificationReportSchema,
+      failedFormulaReport(numericPolicy, scaleAwareComparison),
+      'REPORT_COMPARISON_POLICY_MISMATCH',
+    );
+    expectCode(
+      VerificationReportSchema,
+      failedFormulaReport(scaleAwarePolicy, legacyComparison),
+      'REPORT_COMPARISON_POLICY_MISMATCH',
+    );
+    const failedCommandReport = (policy: unknown, comparison: unknown) => ({
+      ...pdfReport(),
+      ok: false,
+      output: undefined,
+      numericPolicy: policy,
+      checks: {
+        ...pdfReport().checks,
+        formulaConsistency: {
+          status: 'failed',
+          counts: { checked: 1, passed: 0, failed: 1 },
+        },
+        sourceToDocumentConsistency: { status: 'failed' },
+        documentContent: skipped,
+        rendering: skipped,
+        visualInspection: skipped,
+      },
+      diagnostics: [
+        {
+          code: 'FORMULA_MISMATCH',
+          message: 'Mismatch.',
+          stage: 'verification',
+          check: 'formulaConsistency',
+          comparison,
+        },
+      ],
+    });
+    expect(
+      CommandReportSchema.safeParse(
+        failedCommandReport(scaleAwarePolicy, scaleAwareComparison),
+      ).success,
+    ).toBe(true);
+    expectCode(
+      CommandReportSchema,
+      failedCommandReport(scaleAwarePolicy, legacyComparison),
+      'REPORT_COMPARISON_POLICY_MISMATCH',
+    );
+    expectCode(
+      CommandReportSchema,
+      failedCommandReport(numericPolicy, scaleAwareComparison),
+      'REPORT_COMPARISON_POLICY_MISMATCH',
+    );
+  });
+
+  it('validates the exported numericPolicy and rejects negative zero or explicit undefined policy', () => {
+    const parsed = NumericPolicySchema.parse(exportedNumericPolicy);
+    expect(parsed.policy).toBe('scale-aware-typed-v1');
+    expect(Object.isFrozen(exportedNumericPolicy)).toBe(true);
+    expectCode(
+      NumericPolicySchema,
+      { ...scaleAwarePolicy, absoluteTolerance: -0 },
+      'NEGATIVE_ZERO_NOT_ALLOWED',
+    );
+    expectCode(
+      NumericPolicySchema,
+      { ...numericPolicy, policy: undefined },
+      'REPORT_NUMERIC_POLICY_INVALID',
+    );
+    const badField = NumericPolicySchema.safeParse({
+      ...scaleAwarePolicy,
+      exactIntegerPair: false,
+    });
+    expect(badField.success).toBe(false);
+    if (!badField.success) {
+      expect(badField.error.issues).toEqual([
+        expect.objectContaining({
+          code: 'invalid_value',
+          path: ['exactIntegerPair'],
+        }),
+      ]);
+    }
   });
 });

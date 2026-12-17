@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { compareNumbers } from '@cs-object/core';
 import { z } from 'zod';
 
 const StatusSchema = z.enum(['passed', 'failed', 'pending', 'not_applicable']);
@@ -103,13 +104,12 @@ export function assertOutputs(
   for (const [name, expectedValue] of Object.entries(expected)) {
     const actualValue = actual[name];
     assert.notEqual(actualValue, undefined);
-    const tolerance = Math.max(
-      1e-9,
-      1e-12 * Math.max(Math.abs(actualValue), Math.abs(expectedValue)),
-    );
+    const result = compareNumbers(actualValue, expectedValue, {
+      purpose: 'reference-agreement',
+    });
     assert(
-      Math.abs(actualValue - expectedValue) <= tolerance,
-      `${name}: expected ${expectedValue}, received ${actualValue}`,
+      result.matches,
+      `${name}: expected ${expectedValue}, received ${actualValue} (${JSON.stringify(result.comparison)})`,
     );
   }
 }

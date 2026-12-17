@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import {
+  DEFAULT_RELATIVE_TOLERANCE,
   type Diagnostic,
   DiagnosticSchema,
+  ExecutionBindingSchema,
   HashSchema,
+  NUMERIC_POLICY_ID,
   NonemptyStringSchema,
   ProvenanceSchema,
   VersionsSchema,
-  ExecutionBindingSchema,
 } from './common.ts';
 
 function reportIssue(
@@ -91,7 +93,8 @@ export const CheckSchema = z
   });
 export type Check = z.infer<typeof CheckSchema>;
 
-export const NumericPolicySchema = z.strictObject({
+const LegacyNumericPolicySchema = z.strictObject({
+  policy: z.undefined().optional(),
   absoluteTolerance: z.literal(1e-9),
   relativeTolerance: z.literal(1e-12),
   numberDomain: z.enum([
@@ -99,6 +102,39 @@ export const NumericPolicySchema = z.strictObject({
     'finite-real-typed-safe-integer',
   ]),
 });
+
+const ScaleAwareNumericPolicySchema = z.strictObject({
+  policy: z.literal(NUMERIC_POLICY_ID),
+  absoluteTolerance: z.literal(0).refine((value) => !Object.is(value, -0), {
+    message: 'Expected zero without negative zero',
+    params: { diagnosticCode: 'NEGATIVE_ZERO_NOT_ALLOWED' },
+  }),
+  relativeTolerance: z.literal(DEFAULT_RELATIVE_TOLERANCE),
+  numberDomain: z.literal('finite-real-typed-safe-integer'),
+  exactIntegerPair: z.literal(true),
+  signedZeroEqual: z.literal(true),
+  cancellationScale: z.literal('additive-operand-magnitude'),
+});
+
+export type ScaleAwareNumericPolicy = z.infer<
+  typeof ScaleAwareNumericPolicySchema
+>;
+
+export const NumericPolicySchema = z
+  .discriminatedUnion('policy', [
+    LegacyNumericPolicySchema,
+    ScaleAwareNumericPolicySchema,
+  ])
+  .superRefine((policy, ctx) => {
+    if (policy.policy === undefined && Object.hasOwn(policy, 'policy')) {
+      reportIssue(
+        ctx,
+        ['policy'],
+        'REPORT_NUMERIC_POLICY_INVALID',
+        'Legacy numeric policy must omit the policy field.',
+      );
+    }
+  });
 export type NumericPolicy = z.infer<typeof NumericPolicySchema>;
 
 const VerificationChecksSchema = z.strictObject({
@@ -387,11 +423,31 @@ function validateExternalCoverage(
     );
 }
 
+function validateComparisonPolicyConsistency(
+  report: VerificationData,
+  ctx: z.RefinementCtx,
+) {
+  const reportPolicy = report.numericPolicy.policy ?? 'legacy';
+  for (const [index, diagnostic] of report.diagnostics.entries()) {
+    if (diagnostic.comparison === undefined) continue;
+    const comparisonPolicy = diagnostic.comparison.policy ?? 'legacy';
+    if (comparisonPolicy !== reportPolicy) {
+      reportIssue(
+        ctx,
+        ['diagnostics', index, 'comparison'],
+        'REPORT_COMPARISON_POLICY_MISMATCH',
+        'Diagnostic comparison policy must match the report numeric policy.',
+      );
+    }
+  }
+}
+
 export const VerificationReportSchema =
   VerificationReportObjectSchema.superRefine((report, ctx) => {
     validateVerificationChecks(report.checks, ctx);
     validateCheckDiagnostics(report.checks, report.diagnostics, ctx);
     validateExternalCoverage(report, ctx);
+    validateComparisonPolicyConsistency(report, ctx);
     if (report.ok !== verificationPassed(report.checks)) {
       reportIssue(
         ctx,
@@ -569,6 +625,7 @@ function commandFailureExplained(report: CommandReportData) {
 export const CommandReportSchema = CommandReportObjectSchema.superRefine(
   (report, ctx) => {
     validateExternalCoverage(report, ctx);
+    validateComparisonPolicyConsistency(report, ctx);
     if (
       (report.reportVersion === '2') !==
       (report.externalCoverage !== undefined)

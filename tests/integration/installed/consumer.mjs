@@ -26,22 +26,20 @@ for (const width of [2, 4]) {
       const actual = symbol.valueTree.result;
       assert.equal(actual.kind, 'number');
       const target = expected[symbol.glyph];
-      const tolerance = Math.max(
-        1e-9,
-        1e-12 * Math.max(Math.abs(actual.value), Math.abs(target)),
-      );
+      const result = api.compareNumbers(actual.value, target, {
+        purpose: 'reference-agreement',
+        actualKind: actual.numericKind,
+        expectedKind: actual.numericKind === 'int' ? 'int' : undefined,
+      });
       assert(
-        Math.abs(actual.value - target) <= tolerance,
+        result.matches,
         `${symbol.glyph}: ${actual.value} vs ${target}`,
       );
       if (api === esm)
         values.push({
           width,
           glyph: symbol.glyph,
-          actual: actual.value,
-          expected: target,
-          absoluteTolerance: 1e-9,
-          relativeTolerance: 1e-12,
+          ...result.comparison,
         });
     }
     const { sheet, diagnostics } = api.createSheetFromCalculationSourceObject(
