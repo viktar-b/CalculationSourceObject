@@ -444,7 +444,7 @@ const makeAuthoringGivenPayload = (
     ],
     assets: [],
     versions: {
-      pythonPackage: '2.0.0',
+      pythonPackage: '1.2.0',
       pythonInterpreter: 'python3',
       pythonVersion: '3.14.0',
     },

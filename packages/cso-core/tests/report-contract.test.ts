@@ -741,7 +741,7 @@ describe('numeric policy compatibility and consistency', () => {
     const failed = {
       reportVersion: '1',
       command: 'verify',
-      toolVersion: '2.0.0',
+      toolVersion: '1.2.0',
       ok: false,
       numericPolicy,
       provenance: {},
