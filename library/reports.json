@@ -1,8 +1,50 @@
 [
   {
+    "id": "en1993-yield-strength",
+    "title": "EN 10025-2/-3/-4 nominal yield strength",
+    "source": "calculations/shared/en1993/material/yield_strength.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "en1993-internal-plate-reduction",
+    "title": "EN 1993-1-5 internal compression element reduction",
+    "source": "calculations/shared/en1993/plates/internal_element.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "en1993-outstand-plate-reduction",
+    "title": "EN 1993-1-5 outstand compression element reduction",
+    "source": "calculations/shared/en1993/plates/outstand_element.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "en1993-perry-robertson-buckling",
+    "title": "EN 1993-1-1 Perry-Robertson buckling reduction",
+    "source": "calculations/shared/en1993/buckling/perry_robertson.cso.py",
+    "function": "calculate"
+  },
+  {
     "id": "square-section-properties",
     "title": "Square section properties",
     "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "square-hollow-section-properties",
+    "title": "Square hollow section properties",
+    "source": "calculations/shared/geometry/sections/square_hollow/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "rectangle-section-properties",
+    "title": "Rectangle section properties",
+    "source": "calculations/shared/geometry/sections/rectangle/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "rectangle-hollow-section-properties",
+    "title": "Rectangle hollow section properties",
+    "source": "calculations/shared/geometry/sections/rectangle_hollow/calculate.cso.py",
     "function": "calculate"
   },
   {
@@ -12,15 +54,141 @@
     "function": "calculate"
   },
   {
-    "id": "en1993-yield-strength",
-    "title": "EN 10025-2/-3/-4 yield strength",
-    "source": "calculations/shared/en1993/material/yield_strength.cso.py",
+    "id": "hollow-circle-section-properties",
+    "title": "Hollow circle section properties",
+    "source": "calculations/shared/geometry/sections/hollow_circle/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "ellipse-section-properties",
+    "title": "Ellipse section properties",
+    "source": "calculations/shared/geometry/sections/ellipse/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "hollow-ellipse-section-properties",
+    "title": "Hollow ellipse section properties",
+    "source": "calculations/shared/geometry/sections/hollow_ellipse/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "i-beam-section-properties",
+    "title": "I-beam section properties",
+    "source": "calculations/shared/geometry/sections/i_beam/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "tapered-i-beam-section-properties",
+    "title": "Tapered I-beam section properties",
+    "source": "calculations/shared/geometry/sections/tapered_i_beam/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "unequal-i-beam-section-properties",
+    "title": "Unequal I-beam section properties",
+    "source": "calculations/shared/geometry/sections/unequal_i_beam/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "unequal-tapered-i-beam-section-properties",
+    "title": "Unequal tapered I-beam section properties",
+    "source": "calculations/shared/geometry/sections/unequal_tapered_i_beam/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "square-channel-section-properties",
+    "title": "Square channel section properties",
+    "source": "calculations/shared/geometry/sections/square_channel/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "tapered-channel-section-properties",
+    "title": "Tapered channel section properties",
+    "source": "calculations/shared/geometry/sections/tapered_channel/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "square-tee-beam-section-properties",
+    "title": "Square tee-beam section properties",
+    "source": "calculations/shared/geometry/sections/square_tee_beam/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "tapered-tee-beam-section-properties",
+    "title": "Tapered tee-beam section properties",
+    "source": "calculations/shared/geometry/sections/tapered_tee_beam/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "rectangle-angle-section-properties",
+    "title": "Rectangle angle section properties",
+    "source": "calculations/shared/geometry/sections/rectangle_angle/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "zed-beam-section-properties",
+    "title": "Zed beam section properties",
+    "source": "calculations/shared/geometry/sections/zed_beam/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "cross-section-properties",
+    "title": "Cross section properties",
+    "source": "calculations/shared/geometry/sections/cross/calculate.cso.py",
     "function": "calculate"
   },
   {
     "id": "blue-book-hot-formed-i-section",
     "title": "Blue Book: Hot-formed I-section properties",
     "source": "calculations/steel/blue_book/sections/hot_formed_i_section/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-chs",
+    "title": "Blue Book: Circular hollow section properties",
+    "source": "calculations/steel/blue_book/sections/chs/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-shs",
+    "title": "Blue Book: Square hollow section properties",
+    "source": "calculations/steel/blue_book/sections/shs/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-rhs",
+    "title": "Blue Book: Rectangular hollow section properties",
+    "source": "calculations/steel/blue_book/sections/rhs/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "elliptical-hollow-section-properties",
+    "title": "Elliptical hollow section properties",
+    "source": "calculations/shared/geometry/sections/elliptical_hollow_section/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-pfc",
+    "title": "Blue Book: Parallel flange channel properties",
+    "source": "calculations/steel/blue_book/sections/pfc/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-equal-leg-angle",
+    "title": "Blue Book: Equal leg angle properties",
+    "source": "calculations/steel/blue_book/sections/equal_leg_angle/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-back-to-back-equal-angles",
+    "title": "Blue Book: Back-to-back equal angle properties",
+    "source": "calculations/steel/blue_book/sections/back_to_back_equal_angles/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-tee-split-from-i",
+    "title": "Blue Book: Tee split from I-section properties",
+    "source": "calculations/steel/blue_book/sections/tee_split_from_i/calculate.cso.py",
     "function": "calculate"
   },
   {

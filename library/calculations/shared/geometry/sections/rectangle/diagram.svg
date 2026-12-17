@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="275" viewBox="0 0 480 275" role="img" aria-label="Solid rectangular cross-section with depth a_t, breadth b_t, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
+  <title>Solid rectangular cross-section</title>
+  <rect width="480" height="275" fill="#ffffff"/>
+  <!-- Section -->
+  <rect x="130" y="70" width="200" height="120" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2"/>
+  <!-- Edge reference axes x_1, y_1 -->
+  <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
+    <line x1="106" y1="190" x2="384" y2="190"/>
+    <line x1="130" y1="208" x2="130" y2="34"/>
+  </g>
+  <!-- Centroidal axes x, y -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <line x1="102" y1="130" x2="358" y2="130"/>
+    <line x1="230" y1="208" x2="230" y2="34"/>
+  </g>
+  <!-- Centroid marker -->
+  <circle cx="230" cy="130" r="3.2" fill="#1e3a5f"/>
+  <!-- Dimension lines & ticks -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Bottom b_t -->
+    <line x1="130" y1="197" x2="130" y2="232"/>
+    <line x1="330" y1="197" x2="330" y2="232"/>
+    <line x1="130" y1="224" x2="330" y2="224"/>
+    <path d="M138 220.5L130 224l8 3.5M322 220.5L330 224l-8 3.5"/>
+    <!-- Right a_t -->
+    <line x1="337" y1="70" x2="412" y2="70"/>
+    <line x1="337" y1="190" x2="412" y2="190"/>
+    <line x1="404" y1="70" x2="404" y2="190"/>
+    <path d="M400.5 78L404 70l3.5 8M400.5 182L404 190l3.5-8"/>
+    <!-- Top C_x -->
+    <line x1="130" y1="38" x2="130" y2="64"/>
+    <line x1="230" y1="38" x2="230" y2="64"/>
+    <line x1="130" y1="46" x2="230" y2="46"/>
+    <path d="M137 42.8L130 46l7 3.2M223 42.8L230 46l-7 3.2"/>
+    <!-- Left C_y -->
+    <line x1="72" y1="130" x2="98" y2="130"/>
+    <line x1="72" y1="190" x2="102" y2="190"/>
+    <line x1="80" y1="130" x2="80" y2="190"/>
+    <path d="M76.8 137L80 130l3.2 7M76.8 183L80 190l3.2-7"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="16" font-style="italic">
+    <text x="230" y="248" text-anchor="middle">b<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="418" y="135" text-anchor="start">a<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="180" y="36" text-anchor="middle">C<tspan baseline-shift="sub" font-size="11" font-style="normal">x</tspan></text>
+    <text x="66" y="165" text-anchor="end">C<tspan baseline-shift="sub" font-size="11" font-style="normal">y</tspan></text>
+    <text x="366" y="135" font-size="14" fill="#334155">x</text>
+    <text x="230" y="24" text-anchor="middle" font-size="14" fill="#334155">y</text>
+    <text x="366" y="183" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="130" y="24" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="239" y="123" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
+  </g>
+</svg>

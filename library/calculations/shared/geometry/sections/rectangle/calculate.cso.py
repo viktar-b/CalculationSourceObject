@@ -1,0 +1,249 @@
+"""Section properties for a solid rectangular cross-section."""
+
+import math
+from typing import Annotated
+
+from cso_python import (
+    CalculationResults,
+    calculation,
+    document_section,
+    figure,
+    section,
+    symbol,
+    text,
+)
+
+
+@calculation(
+    id="rectangle-section-properties",
+    title="Rectangle section properties",
+    metadata={
+        "ogFixture": "fixtures/og-cso/03-basic-section-properties-rectangle-wsw5c7e1953.json",
+        "ogSourceId": "wsw5c7e1953",
+    },
+)
+@section(id="rectangle", title="Solid rectangular section", root=True)
+def calculate(
+    depth: Annotated[
+        float, symbol(glyph="a_{t}", description="Depth", unit="mm")
+    ] = 5.0,
+    breadth: Annotated[
+        float, symbol(glyph="b_{t}", description="Breadth", unit="mm")
+    ] = 10.0,
+) -> CalculationResults:
+    assert depth > 0, "Depth must be positive"
+    assert breadth > 0, "Breadth must be positive"
+    text(
+        id="scope",
+        content=(
+            "Geometric properties of a solid rectangular cross-section of vertical "
+            "depth a_t and horizontal breadth b_t with sharp corners. Axes x and y "
+            "pass through the centroid C; reference axes x_1 and y_1 lie along the "
+            "bottom and left edges, with z and z_1 normal to the plane at C and the "
+            "bottom-left vertex. J_z and J_z1 are geometric polar moments of inertia, "
+            "distinct from the St. Venant torsion constant. Corrects the original "
+            "export's Z_y description from elastic to plastic section modulus. "
+            "Geometric properties only; does not establish structural capacity or code compliance."
+        ),
+    )
+    figure(
+        id="diagram",
+        path="diagram.svg",
+        media_type="image/svg+xml",
+        caption="Solid rectangular cross-section showing depth a_t, breadth b_t, and centroidal/edge reference axes.",
+        alt="Solid rectangular cross-section of vertical depth a_t and horizontal breadth b_t with centroid C, centroidal axes x and y, and edge axes x_1 and y_1.",
+    )
+
+    area: Annotated[
+        float, symbol(id="A_t", glyph="A_{t}", description="Area", unit="mm^2")
+    ] = depth * breadth
+    perimeter: Annotated[
+        float, symbol(id="P_t", glyph="P_{t}", description="Perimeter", unit="mm")
+    ] = 2.0 * (depth + breadth)
+    centroid_x: Annotated[
+        float,
+        symbol(
+            id="C_x",
+            glyph="C_{x}",
+            description="Distance to centroid (x-axis)",
+            unit="mm",
+        ),
+    ] = breadth / 2.0
+    centroid_y: Annotated[
+        float,
+        symbol(
+            id="C_y",
+            glyph="C_{y}",
+            description="Distance to centroid (y-axis)",
+            unit="mm",
+        ),
+    ] = depth / 2.0
+
+    with document_section(id="inertia", title="Second moments of area and moduli"):
+        second_moment_x: Annotated[
+            float,
+            symbol(
+                id="I_x",
+                glyph="I_{x}",
+                description="Second moment of area about x-axis",
+                unit="mm^4",
+            ),
+        ] = depth**3 * breadth / 12.0
+        second_moment_y: Annotated[
+            float,
+            symbol(
+                id="I_y",
+                glyph="I_{y}",
+                description="Second moment of area about y-axis",
+                unit="mm^4",
+            ),
+        ] = depth * breadth**3 / 12.0
+        second_moment_x1: Annotated[
+            float,
+            symbol(
+                id="I_x1",
+                glyph="I_{x_1}",
+                description="Second moment of area about x1-axis",
+                unit="mm^4",
+            ),
+        ] = depth**3 * breadth / 3.0
+        second_moment_y1: Annotated[
+            float,
+            symbol(
+                id="I_y1",
+                glyph="I_{y_1}",
+                description="Second moment of area about y1-axis",
+                unit="mm^4",
+            ),
+        ] = depth * breadth**3 / 3.0
+        polar_moment_z: Annotated[
+            float,
+            symbol(
+                id="J_z",
+                glyph="J_{z}",
+                description="Polar moment of inertia about centre",
+                unit="mm^4",
+            ),
+        ] = second_moment_x + second_moment_y
+        polar_moment_z1: Annotated[
+            float,
+            symbol(
+                id="J_z1",
+                glyph="J_{z_1}",
+                description="Polar moment of inertia about vertex",
+                unit="mm^4",
+            ),
+        ] = second_moment_x1 + second_moment_y1
+        radius_gyration_x: Annotated[
+            float,
+            symbol(
+                id="K_x",
+                glyph="K_{x}",
+                description="Radius of gyration about x-axis",
+                unit="mm",
+            ),
+        ] = math.sqrt(second_moment_x / area)
+        radius_gyration_y: Annotated[
+            float,
+            symbol(
+                id="K_y",
+                glyph="K_{y}",
+                description="Radius of gyration about y-axis",
+                unit="mm",
+            ),
+        ] = math.sqrt(second_moment_y / area)
+        radius_gyration_z: Annotated[
+            float,
+            symbol(
+                id="K_z",
+                glyph="K_{z}",
+                description="Radius of gyration about z-axis",
+                unit="mm",
+            ),
+        ] = math.sqrt(radius_gyration_x**2 + radius_gyration_y**2)
+        radius_gyration_x1: Annotated[
+            float,
+            symbol(
+                id="K_x1",
+                glyph="K_{x_1}",
+                description="Radius of gyration about x1-axis",
+                unit="mm",
+            ),
+        ] = math.sqrt(second_moment_x1 / area)
+        radius_gyration_y1: Annotated[
+            float,
+            symbol(
+                id="K_y1",
+                glyph="K_{y_1}",
+                description="Radius of gyration about y1-axis",
+                unit="mm",
+            ),
+        ] = math.sqrt(second_moment_y1 / area)
+        radius_gyration_z1: Annotated[
+            float,
+            symbol(
+                id="K_z1",
+                glyph="K_{z_1}",
+                description="Radius of gyration about z1-axis",
+                unit="mm",
+            ),
+        ] = math.sqrt(radius_gyration_x1**2 + radius_gyration_y1**2)
+        elastic_modulus_x: Annotated[
+            float,
+            symbol(
+                id="S_x",
+                glyph="S_{x}",
+                description="Elastic section modulus about x-axis",
+                unit="mm^3",
+            ),
+        ] = second_moment_x / centroid_y
+        elastic_modulus_y: Annotated[
+            float,
+            symbol(
+                id="S_y",
+                glyph="S_{y}",
+                description="Elastic section modulus about y-axis",
+                unit="mm^3",
+            ),
+        ] = second_moment_y / centroid_x
+        plastic_modulus_x: Annotated[
+            float,
+            symbol(
+                id="Z_x",
+                glyph="Z_{x}",
+                description="Plastic section modulus about x-axis",
+                unit="mm^3",
+            ),
+        ] = depth**2 * breadth / 4.0
+        plastic_modulus_y: Annotated[
+            float,
+            symbol(
+                id="Z_y",
+                glyph="Z_{y}",
+                description="Plastic section modulus about y-axis",
+                unit="mm^3",
+            ),
+        ] = depth * breadth**2 / 4.0
+
+    return {
+        "area": area,
+        "perimeter": perimeter,
+        "centroid_x": centroid_x,
+        "centroid_y": centroid_y,
+        "second_moment_x": second_moment_x,
+        "second_moment_y": second_moment_y,
+        "second_moment_x1": second_moment_x1,
+        "second_moment_y1": second_moment_y1,
+        "polar_moment_z": polar_moment_z,
+        "polar_moment_z1": polar_moment_z1,
+        "radius_gyration_x": radius_gyration_x,
+        "radius_gyration_y": radius_gyration_y,
+        "radius_gyration_z": radius_gyration_z,
+        "radius_gyration_x1": radius_gyration_x1,
+        "radius_gyration_y1": radius_gyration_y1,
+        "radius_gyration_z1": radius_gyration_z1,
+        "elastic_modulus_x": elastic_modulus_x,
+        "elastic_modulus_y": elastic_modulus_y,
+        "plastic_modulus_x": plastic_modulus_x,
+        "plastic_modulus_y": plastic_modulus_y,
+    }

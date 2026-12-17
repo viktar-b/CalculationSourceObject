@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="550" height="332" viewBox="0 0 550 332" role="img" aria-label="Rectangular hollow cross-section with outer breadth b_out, inner breadth b_in, outer depth a_out, inner depth a_in, plate thicknesses t_horizontal and t_vertical, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
+  <title>Rectangular hollow cross-section</title>
+  <rect width="550" height="332" fill="#ffffff"/>
+  <!-- Section -->
+  <rect x="150" y="80" width="210" height="130" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2"/>
+  <rect x="174" y="102" width="162" height="86" fill="#ffffff" stroke="#1e3a5f" stroke-width="2.2"/>
+  <!-- Edge reference axes x_1, y_1 -->
+  <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
+    <line x1="126" y1="210" x2="406" y2="210"/>
+    <line x1="150" y1="226" x2="150" y2="34"/>
+  </g>
+  <!-- Centroidal axes x, y -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <line x1="122" y1="145" x2="386" y2="145"/>
+    <line x1="255" y1="226" x2="255" y2="34"/>
+  </g>
+  <!-- Centroid marker -->
+  <circle cx="255" cy="145" r="3.2" fill="#1e3a5f"/>
+  <!-- Dimension lines & ticks -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Bottom b_in (inner tier) -->
+    <line x1="174" y1="192" x2="174" y2="250"/>
+    <line x1="336" y1="192" x2="336" y2="250"/>
+    <line x1="174" y1="242" x2="336" y2="242"/>
+    <path d="M182 238.5L174 242l8 3.5M328 238.5L336 242l-8 3.5"/>
+    <!-- Bottom b_out (outer tier) -->
+    <line x1="150" y1="216" x2="150" y2="294"/>
+    <line x1="360" y1="216" x2="360" y2="294"/>
+    <line x1="150" y1="286" x2="360" y2="286"/>
+    <path d="M158 282.5L150 286l8 3.5M352 282.5L360 286l-8 3.5"/>
+    <!-- Right a_in (inner tier) -->
+    <line x1="340" y1="102" x2="430" y2="102"/>
+    <line x1="340" y1="188" x2="430" y2="188"/>
+    <line x1="422" y1="102" x2="422" y2="188"/>
+    <path d="M418.5 110L422 102l3.5 8M418.5 180L422 188l3.5-8"/>
+    <!-- Right a_out (outer tier) -->
+    <line x1="366" y1="80" x2="486" y2="80"/>
+    <line x1="366" y1="210" x2="486" y2="210"/>
+    <line x1="478" y1="80" x2="478" y2="210"/>
+    <path d="M474.5 88L478 80l3.5 8M474.5 202L478 210l3.5-8"/>
+    <!-- Top C_x -->
+    <line x1="150" y1="44" x2="150" y2="74"/>
+    <line x1="255" y1="44" x2="255" y2="74"/>
+    <line x1="150" y1="52" x2="255" y2="52"/>
+    <path d="M157 48.8L150 52l7 3.2M248 48.8L255 52l-7 3.2"/>
+    <!-- Top-right t_vertical -->
+    <line x1="336" y1="44" x2="336" y2="98"/>
+    <line x1="360" y1="44" x2="360" y2="74"/>
+    <line x1="318" y1="52" x2="336" y2="52"/>
+    <line x1="360" y1="52" x2="378" y2="52"/>
+    <path d="M329 48.8L336 52l-7 3.2M367 48.8L360 52l7 3.2"/>
+    <!-- Left-top t_horizontal -->
+    <line x1="96" y1="80" x2="144" y2="80"/>
+    <line x1="96" y1="102" x2="170" y2="102"/>
+    <line x1="104" y1="62" x2="104" y2="80"/>
+    <line x1="104" y1="102" x2="104" y2="120"/>
+    <path d="M100.8 73L104 80l3.2-7M100.8 109L104 102l3.2 7"/>
+    <!-- Left C_y -->
+    <line x1="96" y1="145" x2="118" y2="145"/>
+    <line x1="96" y1="210" x2="122" y2="210"/>
+    <line x1="104" y1="145" x2="104" y2="210"/>
+    <path d="M100.8 152L104 145l3.2 7M100.8 203L104 210l3.2-7"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="15" font-style="italic">
+    <text x="255" y="263" text-anchor="middle">b<tspan baseline-shift="sub" font-size="10" font-style="normal">in</tspan></text>
+    <text x="255" y="309" text-anchor="middle">b<tspan baseline-shift="sub" font-size="10" font-style="normal">out</tspan></text>
+    <text x="432" y="150" text-anchor="start">a<tspan baseline-shift="sub" font-size="10" font-style="normal">in</tspan></text>
+    <text x="488" y="150" text-anchor="start">a<tspan baseline-shift="sub" font-size="10" font-style="normal">out</tspan></text>
+    <text x="202.5" y="42" text-anchor="middle">C<tspan baseline-shift="sub" font-size="10.5" font-style="normal">x</tspan></text>
+    <text x="384" y="57" text-anchor="start">t<tspan baseline-shift="sub" font-size="10" font-style="normal">vertical</tspan></text>
+    <text x="90" y="96" text-anchor="end">t<tspan baseline-shift="sub" font-size="10" font-style="normal">horizontal</tspan></text>
+    <text x="90" y="182" text-anchor="end">C<tspan baseline-shift="sub" font-size="10.5" font-style="normal">y</tspan></text>
+    <text x="392" y="150" font-size="14" fill="#334155">x</text>
+    <text x="255" y="24" text-anchor="middle" font-size="14" fill="#334155">y</text>
+    <text x="392" y="203" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="150" y="24" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="264" y="138" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
+  </g>
+</svg>

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="390" viewBox="0 0 540 390" role="img" aria-label="Tapered channel cross-section with depth d_t, breadth b_t, outer flange thickness s_t, inner flange thickness n_t, web thickness t_w, clear depths h_t and L_t, taper segments a_h,t and a_v,t, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
+  <title>Tapered channel cross-section</title>
+  <rect width="540" height="390" fill="#ffffff"/>
+  <!-- Section -->
+  <path d="M160 66H340V88L190 112V240L340 264V286H160Z" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2" stroke-linejoin="miter"/>
+  <!-- Subtle taper construction guides -->
+  <g stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="3 3" fill="none">
+    <line x1="160" y1="112" x2="190" y2="112"/>
+    <line x1="190" y1="112" x2="340" y2="112"/>
+    <line x1="190" y1="240" x2="284" y2="240"/>
+  </g>
+  <!-- Edge reference axes x_1, y_1 -->
+  <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
+    <line x1="132" y1="286" x2="456" y2="286"/>
+    <line x1="160" y1="302" x2="160" y2="28"/>
+  </g>
+  <!-- Centroidal axes x, y -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <line x1="132" y1="176" x2="456" y2="176"/>
+    <line x1="224.3" y1="302" x2="224.3" y2="28"/>
+  </g>
+  <!-- Centroid marker -->
+  <circle cx="224.3" cy="176" r="3.2" fill="#1e3a5f"/>
+  <!-- Dimension lines & ticks -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Top C_x -->
+    <line x1="160" y1="36" x2="160" y2="60"/>
+    <line x1="224.3" y1="36" x2="224.3" y2="60"/>
+    <line x1="160" y1="44" x2="224.3" y2="44"/>
+    <path d="M167 41L160 44l7 3M217.3 41L224.3 44l-7 3"/>
+    <!-- Left n_t -->
+    <line x1="102" y1="66" x2="154" y2="66"/>
+    <line x1="102" y1="112" x2="154" y2="112"/>
+    <line x1="110" y1="66" x2="110" y2="112"/>
+    <path d="M107 73L110 66l3 7M107 105L110 112l3-7"/>
+    <!-- Left C_y -->
+    <line x1="102" y1="176" x2="128" y2="176"/>
+    <line x1="102" y1="286" x2="128" y2="286"/>
+    <line x1="110" y1="176" x2="110" y2="286"/>
+    <path d="M106.8 183L110 176l3.2 7M106.8 279L110 286l3.2-7"/>
+    <!-- Interior clear web depth L_t -->
+    <line x1="276" y1="112" x2="276" y2="240"/>
+    <path d="M272.8 119L276 112l3.2 7M272.8 233L276 240l3.2-7"/>
+    <!-- Bottom chain: t_w and a_{h,t} -->
+    <line x1="160" y1="294" x2="160" y2="362"/>
+    <line x1="190" y1="294" x2="190" y2="320"/>
+    <line x1="190" y1="240" x2="190" y2="286" stroke-dasharray="3 3" stroke="#94a3b8" stroke-width="0.9"/>
+    <line x1="340" y1="294" x2="340" y2="362"/>
+    <line x1="160" y1="312" x2="340" y2="312"/>
+    <path d="M166 309.2L160 312l6 2.8M184 309.2L190 312l-6 2.8"/>
+    <path d="M197 308.8L190 312l7 3.2M333 308.8L340 312l-7 3.2"/>
+    <!-- Bottom overall b_t -->
+    <line x1="160" y1="354" x2="340" y2="354"/>
+    <path d="M168 350.5L160 354l8 3.5M332 350.5L340 354l-8 3.5"/>
+    <!-- Right extension lines -->
+    <line x1="346" y1="66" x2="500" y2="66"/>
+    <line x1="346" y1="88" x2="440" y2="88"/>
+    <line x1="346" y1="112" x2="382" y2="112"/>
+    <line x1="346" y1="264" x2="440" y2="264"/>
+    <line x1="346" y1="286" x2="500" y2="286"/>
+    <!-- Right inner chain: s_t (top), a_{v,t}, s_t (bottom) -->
+    <line x1="374" y1="66" x2="374" y2="112"/>
+    <path d="M371.2 72L374 66l2.8 6M371.2 82L374 88l2.8-6"/>
+    <path d="M371.2 94L374 88l2.8 6M371.2 106L374 112l2.8-6"/>
+    <line x1="374" y1="264" x2="374" y2="286"/>
+    <path d="M371.2 270L374 264l2.8 6M371.2 280L374 286l2.8-6"/>
+    <!-- Right flange-to-flange h_t -->
+    <line x1="432" y1="88" x2="432" y2="264"/>
+    <path d="M428.8 95L432 88l3.2 7M428.8 257L432 264l3.2-7"/>
+    <!-- Right overall d_t -->
+    <line x1="492" y1="66" x2="492" y2="286"/>
+    <path d="M488.5 74L492 66l3.5 8M488.5 278L492 286l3.5-8"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="16" font-style="italic">
+    <text x="192" y="34" text-anchor="middle">C<tspan baseline-shift="sub" font-size="11" font-style="normal">x</tspan></text>
+    <text x="94" y="94" text-anchor="end">n<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="94" y="236" text-anchor="end">C<tspan baseline-shift="sub" font-size="11" font-style="normal">y</tspan></text>
+    <text x="286" y="154" text-anchor="start">L<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="175" y="331" text-anchor="middle" font-size="15">t<tspan baseline-shift="sub" font-size="10.5" font-style="normal">w</tspan></text>
+    <text x="265" y="331" text-anchor="middle" font-size="15">a<tspan baseline-shift="sub" font-size="10.5" font-style="normal">h,t</tspan></text>
+    <text x="250" y="376" text-anchor="middle">b<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="384" y="80" text-anchor="start" font-size="14">s<tspan baseline-shift="sub" font-size="9.5" font-style="normal">t</tspan></text>
+    <text x="384" y="103" text-anchor="start" font-size="14">a<tspan baseline-shift="sub" font-size="9.5" font-style="normal">v,t</tspan></text>
+    <text x="384" y="278" text-anchor="start" font-size="14">s<tspan baseline-shift="sub" font-size="9.5" font-style="normal">t</tspan></text>
+    <text x="442" y="152" text-anchor="start">h<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="504" y="181" text-anchor="start">d<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="462" y="181" font-size="14" fill="#334155">x</text>
+    <text x="224.3" y="20" text-anchor="middle" font-size="14" fill="#334155">y</text>
+    <text x="462" y="280" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="160" y="20" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="234" y="168" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
+  </g>
+</svg>

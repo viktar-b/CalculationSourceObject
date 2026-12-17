@@ -71,7 +71,7 @@ library/
 - **Wave 0 (this scaffold):** 52 frozen OG CSO fixtures, `catalog.json`,
   `reports.json`, `square`, `circle`, shared `en1993/material/yield_strength`,
   `hot_formed_i_section`, and composed `steel/blue_book/summaries/hot_formed_i_summary.cso.py`.
-- **Wave 1 (26 remaining `basic-section-properties`):** 18 standalone shapes
+- **Wave 1 (25 remaining `basic-section-properties`):** 18 standalone shapes
   under `shared/geometry/sections/` + 7 remaining gross hot-formed profiles under
   `steel/blue_book/sections/`, each with a fresh SVG and independent geometric
   check (polygon integrals for straight-edged sections, closed-form for curved).

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" role="img" aria-label="Solid elliptical cross-section with horizontal axis diameter a_t, vertical axis diameter b_t, centroid C, centroidal axes x and y, and tangent axes x_1 and y_1">
+  <title>Solid elliptical cross-section</title>
+  <rect width="480" height="300" fill="#ffffff"/>
+  <!-- Section -->
+  <ellipse cx="232" cy="148" rx="110" ry="55" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2"/>
+  <!-- Tangent reference axes x_1, y_1 -->
+  <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
+    <line x1="96" y1="203" x2="388" y2="203"/>
+    <line x1="122" y1="222" x2="122" y2="46"/>
+  </g>
+  <!-- Centroidal axes x, y -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <line x1="92" y1="148" x2="368" y2="148"/>
+    <line x1="232" y1="222" x2="232" y2="46"/>
+  </g>
+  <!-- Centroid marker -->
+  <circle cx="232" cy="148" r="3.2" fill="#1e3a5f"/>
+  <!-- Dimension lines & ticks -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Bottom a_t -->
+    <line x1="122" y1="210" x2="122" y2="248"/>
+    <line x1="342" y1="156" x2="342" y2="248"/>
+    <line x1="122" y1="240" x2="342" y2="240"/>
+    <path d="M130 236.5L122 240l8 3.5M334 236.5L342 240l-8 3.5"/>
+    <!-- Right b_t -->
+    <line x1="240" y1="93" x2="420" y2="93"/>
+    <line x1="392" y1="203" x2="420" y2="203"/>
+    <line x1="412" y1="93" x2="412" y2="203"/>
+    <path d="M408.5 101L412 93l3.5 8M408.5 195L412 203l3.5-8"/>
+    <!-- Top C_x -->
+    <line x1="122" y1="54" x2="122" y2="86"/>
+    <line x1="232" y1="54" x2="232" y2="86"/>
+    <line x1="122" y1="62" x2="232" y2="62"/>
+    <path d="M129 58.8L122 62l7 3.2M225 58.8L232 62l-7 3.2"/>
+    <!-- Left C_y -->
+    <line x1="68" y1="148" x2="88" y2="148"/>
+    <line x1="68" y1="203" x2="92" y2="203"/>
+    <line x1="76" y1="148" x2="76" y2="203"/>
+    <path d="M72.8 155L76 148l3.2 7M72.8 196L76 203l3.2-7"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="16" font-style="italic">
+    <text x="232" y="264" text-anchor="middle">a<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="426" y="153" text-anchor="start">b<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="177" y="52" text-anchor="middle">C<tspan baseline-shift="sub" font-size="11" font-style="normal">x</tspan></text>
+    <text x="60" y="181" text-anchor="end">C<tspan baseline-shift="sub" font-size="11" font-style="normal">y</tspan></text>
+    <text x="375" y="153" font-size="14" fill="#334155">x</text>
+    <text x="232" y="37" text-anchor="middle" font-size="14" fill="#334155">y</text>
+    <text x="375" y="196" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="122" y="37" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="243" y="139" text-anchor="start" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
+  </g>
+</svg>
