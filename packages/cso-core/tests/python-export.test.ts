@@ -303,4 +303,45 @@ describe('Python export', () => {
       'Could not resolve Python export order for symbols: width, area',
     );
   });
+
+  test('escapes adversarial titles in docstrings and strips NUL bytes from comments', () => {
+    const baseSheet = createSheetFromValueTreeJson(beamDocument, {
+      id: 'beam',
+      label: 'Beam',
+    }).sheet;
+
+    for (const title of [
+      'a"""\nINJECTED = 1\ndef fake():\n    """',
+      '"""',
+      'trailing\\',
+      'nul\x00byte',
+    ]) {
+      const code = createPythonFromSheetDocument({ ...baseSheet, title });
+      const lines = code.split('\n');
+      const defIndex = lines.findIndex((line) =>
+        line.startsWith('def calculate_beam_sheet()'),
+      );
+
+      expect(defIndex).toBeGreaterThanOrEqual(0);
+      expect(lines[defIndex + 1]).toBe(
+        `    ${JSON.stringify(`Generated from FormulaSheet sheet: ${title}.`)}`,
+      );
+      expect(code).not.toContain('\0');
+    }
+
+    const withNulDescription = {
+      ...baseSheet,
+      symbols: [
+        {
+          ...baseSheet.symbols[0],
+          description: 'Width\x00in\nmm',
+        },
+        ...baseSheet.symbols.slice(1),
+      ],
+    };
+    const commentCode = createPythonFromSheetDocument(withNulDescription);
+
+    expect(commentCode).not.toContain('\0');
+    expect(commentCode).toContain('    # Widthin mm [mm]');
+  });
 });

@@ -49,7 +49,10 @@ interface ValueTreeNodeMathmlViewProps {
   readonly valueTree: SheetValueTree;
   readonly node: SheetValueNode;
   readonly viewOptions: SymbolValueViewOptions;
+  readonly ancestors: ReadonlySet<string>;
 }
+
+const emptyAncestors: ReadonlySet<string> = new Set();
 
 export const ValueTreeMathmlRenderer = ({
   sheet,
@@ -69,6 +72,7 @@ export const ValueTreeMathmlRenderer = ({
       valueTree={valueTree}
       node={rootNode}
       viewOptions={viewOptions}
+      ancestors={emptyAncestors}
     />
   );
 
@@ -84,7 +88,12 @@ const ValueTreeNodeMathmlView = ({
   valueTree,
   node,
   viewOptions,
+  ancestors,
 }: ValueTreeNodeMathmlViewProps): ReactElement => {
+  if (ancestors.has(node.key)) {
+    throw new Error(`Recursive formula node '${node.key}'`);
+  }
+
   if (node.kind === 'literal') {
     const draft = displayedLiteralDraft({
       node,
@@ -116,6 +125,7 @@ const ValueTreeNodeMathmlView = ({
         valueTree={valueTree}
         node={node}
         viewOptions={viewOptions}
+        ancestors={ancestors}
       />
     );
   }
@@ -128,11 +138,14 @@ const ValueTreeFunctionMathmlView = ({
   valueTree,
   node,
   viewOptions,
+  ancestors,
 }: ValueTreeNodeMathmlViewProps): ReactElement => {
   if (node.kind !== 'function') {
     return <>{'Error (Expected function value-tree node)'}</>;
   }
 
+  const nextAncestors = new Set(ancestors);
+  nextAncestors.add(node.key);
   const argNodes = node.argKeys.map((argKey) =>
     getValueNodeByKey(valueTree, argKey),
   );
@@ -144,6 +157,7 @@ const ValueTreeFunctionMathmlView = ({
         valueTree={valueTree}
         node={argNode}
         viewOptions={viewOptions}
+        ancestors={nextAncestors}
       />
     );
     const grouped = requiresExplicitOperandGroup({
@@ -279,6 +293,7 @@ const ValueTreeFunctionMathmlView = ({
             valueTree={valueTree}
             node={argNode}
             viewOptions={viewOptions}
+            ancestors={nextAncestors}
           />
         ))}
     </SymbolValueGroupMathmlView>

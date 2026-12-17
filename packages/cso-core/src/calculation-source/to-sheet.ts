@@ -9,10 +9,11 @@ import type {
   SheetSymbol,
   SheetValueNode,
 } from '../sheet-model/types.ts';
-import type {
-  ValueTreeSheet,
-  ValueTreeSheetDiagnostics,
-  ValueTreeSheetOptions,
+import {
+  uniqueSectionId,
+  type ValueTreeSheet,
+  type ValueTreeSheetDiagnostics,
+  type ValueTreeSheetOptions,
 } from '../sheet-model/conversion.ts';
 import type {
   CalculationSourceLiteral,
@@ -124,9 +125,11 @@ const sectionItemToSheetItem = (
 
 const buildRootSection = ({
   document,
+  existingSectionIds,
   options,
 }: {
   readonly document: CalculationSourceObject;
+  readonly existingSectionIds: ReadonlySet<string>;
   readonly options: ValueTreeSheetOptions;
 }): {
   readonly rootSectionId: string;
@@ -139,7 +142,10 @@ const buildRootSection = ({
     };
   }
 
-  const rootSectionId = options.sheetId ?? `${document.source.id}-root-section`;
+  const rootSectionId = uniqueSectionId(
+    options.sheetId ?? `${document.source.id}-root-section`,
+    existingSectionIds,
+  );
 
   return {
     rootSectionId,
@@ -251,6 +257,9 @@ export const createSheetFromCalculationSourceObject = (
   );
   const { rootSection, rootSectionId } = buildRootSection({
     document,
+    existingSectionIds: new Set(
+      convertedSections.map((section) => section.id),
+    ),
     options,
   });
   const symbols = collectRenderableSymbols(document);
