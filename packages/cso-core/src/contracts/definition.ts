@@ -26,12 +26,23 @@ const DefinitionInputSchema = z
     description: NonemptyStringSchema,
     unit: z.string(),
     default: z.number().optional(),
+    defaultNumericKind: NumericKindSchema.optional(),
   })
   .superRefine((input, ctx) => {
-    if (input.default === undefined) return;
+    if (input.default === undefined) {
+      if (input.defaultNumericKind !== undefined)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['defaultNumericKind'],
+          message: 'Numeric kind requires a default value',
+          params: { diagnosticCode: 'ORPHAN_DEFAULT_NUMERIC_KIND' },
+        });
+      return;
+    }
+    const kind = input.defaultNumericKind ?? input.numericType;
     const issue = numericValueIssue({
       value: input.default,
-      numericKind: input.numericType,
+      numericKind: kind,
     });
     if (issue)
       ctx.addIssue({
@@ -39,6 +50,13 @@ const DefinitionInputSchema = z
         path: ['default'],
         message: issue.message,
         params: { diagnosticCode: issue.code },
+      });
+    if (input.numericType === 'int' && kind !== 'int')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['defaultNumericKind'],
+        message: 'An integer input requires an integer default',
+        params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
       });
   });
 

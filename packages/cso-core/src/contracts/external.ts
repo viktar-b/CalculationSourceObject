@@ -5,6 +5,7 @@ import {
   PythonIdentifierSchema,
   SourceSpanSchema,
   collectCsoSymbols,
+  hasCompleteResolvedInputKinds,
 } from './common.ts';
 import { NumericValueSchema } from './numbers.ts';
 import type {
@@ -13,17 +14,7 @@ import type {
   MethodHelperRecord,
 } from './execution.ts';
 
-const ExternalNumberSchema = NumericValueSchema.superRefine((record, ctx) => {
-  if (record.numericKind === 'int' && Object.is(record.value, -0))
-    ctx.addIssue({
-      code: 'custom',
-      path: ['value'],
-      message:
-        'Captured native Python integers cannot carry a negative-zero sign.',
-      params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
-    });
-});
-const ExternalQuantitySchema = ExternalNumberSchema.safeExtend({
+const ExternalQuantitySchema = NumericValueSchema.safeExtend({
   name: z.string().min(1),
   symbolId: z.string().min(1),
   numericType: z.enum(['int', 'float']),
@@ -49,7 +40,7 @@ const ExternalInterfaceSchema = z
     inputs: DeclaredInputsSchema,
     outputs: DeclaredOutputsSchema.min(1),
     defaults: z.array(
-      ExternalNumberSchema.safeExtend({ name: PythonIdentifierSchema }),
+      NumericValueSchema.safeExtend({ name: PythonIdentifierSchema }),
     ),
   })
   .superRefine((declaration, ctx) => {
@@ -167,6 +158,14 @@ export function validateExternalCalls(
       message:
         'External evidence requires calculation schema 1.2.0, run identity and environment',
       params: { diagnosticCode: 'INCOMPATIBLE_CONTRACT' },
+    });
+  }
+  if (external && !hasCompleteResolvedInputKinds(execution.entry)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['entry', 'resolvedInputKinds'],
+      message: 'External entry inputs require captured numeric kinds',
+      params: { diagnosticCode: 'REFERENCE_INPUT_KINDS_REQUIRED' },
     });
   }
   for (const [index, call] of calls.entries()) {

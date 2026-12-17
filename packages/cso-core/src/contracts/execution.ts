@@ -30,7 +30,11 @@ import {
   reproduceBranches,
   reproducePredicate,
 } from '../verification/branches.ts';
-import { type NumericKind, NumericValueSchema } from './numbers.ts';
+import {
+  type NumericKind,
+  NumericKindSchema,
+  NumericValueSchema,
+} from './numbers.ts';
 import {
   ExternalCallSchema,
   ExternalEnvironmentSchema,
@@ -197,13 +201,10 @@ const SymbolicFormulaNodeSchema = z.strictObject({
   location: SourceSpanSchema,
   mode: z.enum(['LITERAL', 'SYMBOL', 'FUNCTION', 'GIVEN_PARAMETER']),
   draft: z.string().optional(),
-  literal: z
-    .strictObject({
-      kind: z.literal('number'),
-      numericKind: z.enum(['int', 'float']),
-      value: z.number().finite(),
-    })
-    .optional(),
+  literal: NumericValueSchema.safeExtend({
+    kind: z.literal('number'),
+    numericKind: NumericKindSchema,
+  }).optional(),
   ref: z
     .strictObject({
       kind: z.enum(['name', 'output']),

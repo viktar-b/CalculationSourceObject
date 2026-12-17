@@ -15,12 +15,29 @@ const evidence = document.querySelector('#evidence');
 let revision = 0;
 let currentRun;
 let definition;
-const numberText = value => Object.is(value, -0) ? '-0.0' : Number.isInteger(value) && !Number.isSafeInteger(value) ? value.toExponential() : JSON.stringify(value);
+const decimalInput = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const jsonNumber = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+const numberText = (value, kind) => {
+  if (Object.is(value, -0)) return kind === 'int' ? '0' : '-0.0';
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) return value.toExponential();
+  const text = JSON.stringify(value);
+  return kind === 'float' && !/[.eE]/.test(text) ? text + '.0' : text;
+};
+function inputToken(raw, name, numericType) {
+  const text = raw.trim();
+  const value = Number(text);
+  if (text === '' || !decimalInput.test(text) || !Number.isFinite(value)) throw new Error('Enter a finite value for ' + name);
+  const hasFloatSyntax = /[.eE]/.test(text);
+  if (numericType === 'int' && hasFloatSyntax) throw new Error(name + ' requires an integer token without a decimal or exponent');
+  if (numericType === 'int' && !Number.isSafeInteger(value)) throw new Error(name + ' requires a safe integer');
+  if (!hasFloatSyntax && !Number.isSafeInteger(value)) throw new Error(name + ' requires a safe integer; use a decimal or exponent for floats');
+  if (Object.is(value, -0)) return numericType === 'int' ? '0' : '-0.0';
+  return jsonNumber.test(text) ? text : numberText(value, hasFloatSyntax ? 'float' : 'int');
+}
 function inputJson() {
-  const entries = Array.from(fields.querySelectorAll('input'), input => {
-    if (input.value.trim() === '' || !Number.isFinite(Number(input.value))) throw new Error('Enter a finite value for ' + input.name);
-    return JSON.stringify(input.name) + ':' + numberText(Number(input.value));
-  });
+  const entries = Array.from(fields.querySelectorAll('input'), input =>
+    JSON.stringify(input.name) + ':' + inputToken(input.value, input.name, input.dataset.numericType === 'int' ? 'int' : 'float')
+  );
   return '{"inputs":{' + entries.join(',') + '}}';
 }
 function updateCurl() {
@@ -118,8 +135,8 @@ pdf.addEventListener('click', async event => {
       const label = document.createElement('label'); label.htmlFor = 'input-' + index;
       label.textContent = input.description + (input.unit ? ' (' + input.unit + ')' : '');
       const name = document.createElement('small'); name.textContent = input.name; label.append(name);
-      const field = document.createElement('input'); field.id = label.htmlFor; field.name = input.name; field.type = 'number'; field.step = input.numericType === 'int' ? '1' : 'any'; field.required = true;
-      if (input.default !== undefined) field.value = Object.is(input.default, -0) ? '-0' : String(input.default);
+      const field = document.createElement('input'); field.id = label.htmlFor; field.name = input.name; field.type = 'number'; field.step = input.numericType === 'int' ? '1' : 'any'; field.required = true; field.dataset.numericType = input.numericType;
+      if (input.default !== undefined) field.value = numberText(input.default, input.defaultNumericKind ?? input.numericType);
       fields.append(label, field);
     }
     button.disabled = false; status.textContent = 'Enter inputs and calculate.'; updateCurl();

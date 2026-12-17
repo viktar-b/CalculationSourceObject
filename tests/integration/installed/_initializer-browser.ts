@@ -299,7 +299,7 @@ export async function exerciseFailureFeedback(origin: string) {
     await page.locator('#calculate').click();
     await page
       .locator('#problem')
-      .filter({ hasText: /ZeroDivisionError: division by zero/ })
+      .filter({ hasText: /ZeroDivisionError: (?:float )?division by zero/ })
       .waitFor();
     await page.getByRole('button', { name: 'Choose report' }).click();
     await page

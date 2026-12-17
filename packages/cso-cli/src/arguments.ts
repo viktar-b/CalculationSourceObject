@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { PythonIdentifierSchema } from '@cs-object/core';
+import { floatTokenPattern, jsonNumberPattern } from './json.ts';
 
 export class UsageError extends Error {}
 
@@ -8,29 +9,35 @@ export interface DevelopmentOptions {
   readonly sourcePath: string;
   readonly functionName: string;
   readonly inputs: Record<string, number>;
+  readonly inputTokens?: Readonly<Record<string, string>>;
   readonly outPath: string;
 }
 
-const numericPattern = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+interface ParsedInputNumber {
+  readonly value: number;
+  readonly token: string;
+}
 
-function inputNumber(text: string): number {
+function inputNumber(text: string): ParsedInputNumber {
   const value = Number(text);
   if (
-    !numericPattern.test(text) ||
+    !jsonNumberPattern.test(text) ||
     !Number.isFinite(value) ||
-    (Number.isInteger(value) && !Number.isSafeInteger(value))
+    (!floatTokenPattern.test(text) && !Number.isSafeInteger(value))
   ) {
     throw new UsageError(
-      'Inputs must be finite JSON numbers in the safe integer range',
+      'Inputs must be finite JSON numbers; integer tokens must be in the safe integer range',
     );
   }
-  return value;
+  // Keep -0 as -0.0 because CLI commands do not read parameter declarations
+  // before execution and installed float signed-zero checks require -0.0.
+  return { value, token: Object.is(value, -0) ? '-0.0' : text };
 }
 
 // This option accepts a flat numeric object. Parse each JSON key before checking
 // duplicates, including escaped spellings of the same parameter name.
-function jsonInputs(text: string): [string, number][] {
-  const entries: [string, number][] = [];
+function jsonInputs(text: string): [string, ParsedInputNumber][] {
+  const entries: [string, ParsedInputNumber][] = [];
   const body = text.trim();
   try {
     JSON.parse(body);
@@ -63,7 +70,8 @@ function jsonInputs(text: string): [string, number][] {
 export function parseCliArgs(args: readonly string[]): DevelopmentOptions {
   const values = new Map<string, string>();
   const inputs = new Map<string, number>();
-  const setInput = (spelling: string, value: number) => {
+  const inputTokens = new Map<string, string>();
+  const setInput = (spelling: string, parsed: ParsedInputNumber) => {
     if (!PythonIdentifierSchema.safeParse(spelling).success) {
       throw new UsageError(`Input ${spelling} is not a valid Python parameter`);
     }
@@ -76,7 +84,8 @@ export function parseCliArgs(args: readonly string[]): DevelopmentOptions {
     }
     if (inputs.has(name))
       throw new UsageError(`Input ${name} was provided more than once`);
-    inputs.set(name, value);
+    inputs.set(name, parsed.value);
+    inputTokens.set(name, parsed.token);
   };
   const allowed = new Set([
     '--timeout',
@@ -131,6 +140,7 @@ export function parseCliArgs(args: readonly string[]): DevelopmentOptions {
     functionName: normalizedFunction,
     outPath: resolve(out),
     inputs: Object.fromEntries(inputs),
+    inputTokens: Object.fromEntries(inputTokens),
   };
 }
 
@@ -144,7 +154,7 @@ export function executionTimeout(value: string): number {
       ? 1
       : Math.ceil(seconds * 1000);
   if (
-    !numericPattern.test(value) ||
+    !jsonNumberPattern.test(value) ||
     !Number.isFinite(seconds) ||
     seconds < 0 ||
     (value.startsWith('-') && !zeroSpelling) ||

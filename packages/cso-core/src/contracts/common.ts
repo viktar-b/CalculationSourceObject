@@ -5,6 +5,7 @@ import type {
   CalculationSourceSymbol,
 } from '../calculation-source/object-schema.ts';
 import {
+  contractNumericValueIssue,
   NumericKindSchema,
   numericValueIssue,
   SupportedNumberSchema,
@@ -88,7 +89,7 @@ const OptionalResolvedInputEvidenceSchema = z
         resolvedInputKinds && Object.hasOwn(resolvedInputKinds, name)
           ? resolvedInputKinds[name]
           : undefined;
-      const issue = numericValueIssue({ value, numericKind });
+      const issue = contractNumericValueIssue({ value, numericKind });
       if (issue)
         ctx.addIssue({
           code: 'custom',
@@ -112,6 +113,13 @@ export const resolvedInputKind = (
   record.resolvedInputKinds && Object.hasOwn(record.resolvedInputKinds, name)
     ? record.resolvedInputKinds[name]
     : undefined;
+export const hasCompleteResolvedInputKinds = (
+  record: z.infer<typeof ResolvedInputEvidenceSchema>,
+): boolean =>
+  record.resolvedInputKinds !== undefined &&
+  Object.keys(record.resolvedInputs).every(
+    (name) => resolvedInputKind(record, name) !== undefined,
+  );
 const PositionSchema = z.strictObject({
   line: z.number().int().min(1),
   column: z.number().int().min(0),

@@ -737,7 +737,7 @@ const orderSymbolsForPython = (
 };
 
 const sanitizeCommentLine = (value: string): string =>
-  value.replace(/\s+/g, ' ').trim();
+  value.replaceAll('\0', '').replace(/\s+/g, ' ').trim();
 
 const renderSymbolComment = (symbol: SheetSymbol): string | undefined => {
   const parts = [
@@ -748,11 +748,60 @@ const renderSymbolComment = (symbol: SheetSymbol): string | undefined => {
   return parts.length > 0 ? `    # ${parts.join(' ')}` : undefined;
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const normalizeNegativeZeroIntLiteral = (literal: unknown): unknown =>
+  isRecord(literal) &&
+  literal.kind === 'number' &&
+  literal.numericKind === 'int' &&
+  Object.is(literal.value, -0)
+    ? { ...literal, value: 0 }
+    : literal;
+
+const normalizeSheetNegativeZeroInts = (source: unknown): unknown => {
+  if (!isRecord(source) || !Array.isArray(source.symbols)) return source;
+  let changed = false;
+  const symbols = source.symbols.map((symbol) => {
+    if (!isRecord(symbol) || !isRecord(symbol.valueTree)) return symbol;
+    const { valueTree } = symbol;
+    const result = normalizeNegativeZeroIntLiteral(valueTree.result);
+    let nodesChanged = false;
+    const nodes = Array.isArray(valueTree.nodes)
+      ? valueTree.nodes.map((node) => {
+          if (!isRecord(node)) return node;
+          const value = normalizeNegativeZeroIntLiteral(node.value);
+          const nodeResult = normalizeNegativeZeroIntLiteral(node.result);
+          if (value === node.value && nodeResult === node.result) return node;
+          nodesChanged = true;
+          return {
+            ...node,
+            ...(value === node.value ? {} : { value }),
+            ...(nodeResult === node.result ? {} : { result: nodeResult }),
+          };
+        })
+      : valueTree.nodes;
+    if (result === valueTree.result && !nodesChanged) return symbol;
+    changed = true;
+    return {
+      ...symbol,
+      valueTree: {
+        ...valueTree,
+        ...(result === valueTree.result ? {} : { result }),
+        ...(nodesChanged ? { nodes } : {}),
+      },
+    };
+  });
+  return changed ? { ...source, symbols } : source;
+};
+
 export const createPythonFromSheetDocument = (
   source: SheetDocument,
   options: PythonExportOptions = {},
 ): string => {
-  const sheet = SheetDocumentSchema.parse(source);
+  const sheet = SheetDocumentSchema.parse(
+    normalizeSheetNegativeZeroInts(source),
+  );
   const functionName = toPythonIdentifier(
     options.functionName ?? `calculate_${sheet.id}`,
     'calculate_sheet',
@@ -800,7 +849,7 @@ export const createPythonFromSheetDocument = (
     '',
     '',
     `def ${functionName}() -> dict[str, object]:`,
-    `    """Generated from FormulaSheet sheet: ${sheet.title}."""`,
+    `    ${JSON.stringify(`Generated from FormulaSheet sheet: ${sheet.title}.`)}`,
     ...assignments,
     '    return {',
     ...returnEntries,

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .annotations import Annotation
 from .definitions import Definitions, ParameterDefinition
-from .source import Capture, Json, SourceError, span
+from .source import Capture, Json, SourceError, numeric_kind, span
 
 
 def _quantity(
@@ -39,16 +39,19 @@ def describe_input(name: str, parameter: ParameterDefinition, module_id: str) ->
     )
     item["numericType"] = parameter.declared.numeric_type
     if parameter.default is not None:
+        default_value = parameter.default_value
         if (
             parameter.declared.numeric_type == "int"
-            and type(parameter.default_value) is not int
+            and type(default_value) is not int
         ):
             raise SourceError(
                 "DEFAULT_TYPE_MISMATCH",
                 f"Default for int input {name!r} requires a Python int",
                 location=span(module_id, parameter.default),
             )
-        item["default"] = parameter.default_value
+        item["default"] = default_value
+        if default_value is not None:
+            item["defaultNumericKind"] = numeric_kind(default_value)
     return item
 
 

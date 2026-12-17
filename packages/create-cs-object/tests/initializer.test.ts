@@ -12,7 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { z } from 'zod';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -255,4 +256,114 @@ test('automatic installation failure preserves the project and gives a recovery 
     ),
     /def calculate\(/,
   );
+});
+
+test('template App numeric helpers preserve float spelling and serialize -0 cleanly for int', async () => {
+  const sourcePath = join(packageRoot, 'template/src/App.tsx');
+  const source = ts.createSourceFile(
+    sourcePath,
+    readFileSync(sourcePath, 'utf8'),
+    ts.ScriptTarget.ES2023,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const wanted = new Set([
+    'decimalInput',
+    'jsonNumber',
+    'numericJson',
+    'inputJsonToken',
+    'requestBody',
+  ]);
+  const snippets: string[] = [];
+  for (const statement of source.statements) {
+    if (
+      ts.isFunctionDeclaration(statement) &&
+      statement.name &&
+      wanted.has(statement.name.text)
+    ) {
+      snippets.push(statement.getText(source));
+    } else if (
+      ts.isVariableStatement(statement) &&
+      statement.declarationList.declarations.some(
+        (decl) => ts.isIdentifier(decl.name) && wanted.has(decl.name.text),
+      )
+    ) {
+      snippets.push(statement.getText(source));
+    }
+  }
+  assert.equal(snippets.length, wanted.size);
+  const compiled = ts.transpileModule(
+    `${snippets.join('\n')}\nexport { numericJson, requestBody };\n`,
+    {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2023,
+        module: ts.ModuleKind.ESNext,
+      },
+    },
+  ).outputText;
+  const modulePath = join(temporary, 'app-numeric-helpers.mjs');
+  writeFileSync(modulePath, compiled, 'utf8');
+  const helpers = (await import(pathToFileURL(modulePath).href)) as {
+    numericJson: (value: number, kind?: 'int' | 'float') => string;
+    requestBody: (
+      definition: { inputs: { name: string; numericType: 'int' | 'float' }[] },
+      values: Record<string, string>,
+    ) => string;
+  };
+  assert.equal(helpers.numericJson(200e9, 'float'), '200000000000.0');
+  assert.equal(helpers.numericJson(1e20, 'float'), '1e+20');
+  assert.equal(helpers.numericJson(2, 'int'), '2');
+  assert.equal(helpers.numericJson(-0, 'int'), '0');
+  assert.equal(helpers.numericJson(-0, 'float'), '-0.0');
+  const definition = {
+    inputs: [
+      { name: 'modulus', numericType: 'float' as const },
+      { name: 'ratio', numericType: 'float' as const },
+      { name: 'count', numericType: 'int' as const },
+    ],
+  };
+  assert.equal(
+    helpers.requestBody(definition, {
+      modulus: '200e9',
+      ratio: '-0',
+      count: '-0',
+    }),
+    '{"inputs":{"modulus":200e9,"ratio":-0.0,"count":0}}',
+  );
+  assert.equal(
+    helpers.requestBody(definition, {
+      modulus: '9007199254740992.0',
+      ratio: '1',
+      count: '3',
+    }),
+    '{"inputs":{"modulus":9007199254740992.0,"ratio":1,"count":3}}',
+  );
+  assert.equal(
+    helpers.requestBody(definition, {
+      modulus: '.5',
+      ratio: '1.',
+      count: '00',
+    }),
+    '{"inputs":{"modulus":0.5,"ratio":1.0,"count":0}}',
+  );
+  for (const invalidInt of ['1.0', '1e2', '-0.0']) {
+    assert.throws(
+      () =>
+        helpers.requestBody(definition, {
+          modulus: '1.0',
+          ratio: '1.0',
+          count: invalidInt,
+        }),
+      /integer token/,
+    );
+  }
+  for (const invalidFloat of ['9007199254740992', '1e400', '0x10']) {
+    assert.throws(() =>
+      helpers.requestBody(definition, {
+        modulus: invalidFloat,
+        ratio: '1.0',
+        count: '1',
+      }),
+    );
+  }
 });

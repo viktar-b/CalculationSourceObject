@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { findValueTreeCycleEdges } from '../shared/valueTreeCycles.ts';
 import { supportedValueFunctionIds } from '../sheet-model/functions.ts';
 
 export const ValueTreeJsonLiteralSchema = z.union([
@@ -208,6 +209,22 @@ const addSymbolReferenceIssues = ({
       nodeKeys,
       nodePath: valueTreeNodePath(sectionIndex, symbolIndex, nodeIndex),
       symbolReferences,
+    });
+  }
+
+  for (const cycle of findValueTreeCycleEdges(
+    symbol.valueTree,
+    (node) => (node.function ? (node.arguments ?? []) : []),
+    duplicateNodeKeys,
+  )) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `Value tree contains a cycle involving node '${cycle.targetKey}'`,
+      path: [
+        ...valueTreeNodePath(sectionIndex, symbolIndex, cycle.nodeIndex),
+        'arguments',
+        cycle.argIndex,
+      ],
     });
   }
 };
