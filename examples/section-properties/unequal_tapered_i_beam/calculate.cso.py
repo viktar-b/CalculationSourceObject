@@ -9,7 +9,6 @@ from cso_python import (
     section,
     symbol,
     document_section,
-    applicable,
     text,
 )
 
@@ -811,7 +810,7 @@ def calculate(
             (area_top_wedge * lever_arm_top_wedge) if outer_bot_flange_thickness <= distance_to_plastic_neutral_axis_from_lower_boundary <= inner_bot_flange_thickness else 0
         )
 
-        applicable(id="bottom-taper-wedges", targets=('the_width_at_the_pna_level_when_inside_the_bottom_trapezoid', 'area_bottom_wedge', 'lever_arm_bottom_wedge', 'bottom_wedge_term', 'area_top_wedge', 'lever_arm_top_wedge', 'top_wedge_term'), explanation="Only applicable when the PNA lies within the bottom taper, including its boundaries. Zero is an inactive placeholder.", predicate=outer_bot_flange_thickness <= distance_to_plastic_neutral_axis_from_lower_boundary <= inner_bot_flange_thickness)
+        text(id="bottom-taper-wedges", content="Only applicable when the PNA lies within the bottom taper, including its boundaries. Zero is an inactive placeholder.")
 
         bottom_trapezoid_term: Annotated[
             float,
@@ -994,7 +993,7 @@ def calculate(
             * lever_arm_top_wedge_component_y_tw_top_trapz) if section_depth - inner_top_flange_thickness <= distance_to_plastic_neutral_axis_from_lower_boundary <= section_depth - outer_top_flange_thickness else 0
         )
 
-        applicable(id="top-taper-wedges", targets=('the_width_at_the_pna_level_when_inside_the_top_trapezoid', 'area_bottom_wedge_component_a_bw_top_trapz', 'lever_arm_bottom_wedge_component_y_bw_top_trapz', 'bottom_wedge_term_component_z_bw_top_trapz', 'area_top_wedge_component_a_tw_top_trapz', 'lever_arm_top_wedge_component_y_tw_top_trapz', 'top_wedge_term_component_z_tw_top_trapz'), explanation="Only applicable when the PNA lies within the top taper, including its boundaries. Zero is an inactive placeholder.", predicate=section_depth - inner_top_flange_thickness <= distance_to_plastic_neutral_axis_from_lower_boundary <= section_depth - outer_top_flange_thickness)
+        text(id="top-taper-wedges", content="Only applicable when the PNA lies within the top taper, including its boundaries. Zero is an inactive placeholder.")
 
         top_trapezoid_term: Annotated[
             float,

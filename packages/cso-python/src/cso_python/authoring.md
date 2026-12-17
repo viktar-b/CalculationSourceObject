@@ -133,6 +133,14 @@ Inapplicability follows dependencies that the calculation actually used. A
 failed check does not make a valid number inapplicable. Python errors still
 stop the run.
 
+`check(...)` and `applicable(...)` declarations require a declared `method(...)`
+or one of its reusable helpers. An invocation not covered by any declared method
+fails before execution with `CHECK_REQUIRES_METHOD` or
+`APPLICABLE_REQUIRES_METHOD` instead of silently dropping the declaration.
+Unlike `boolean(...)`, ungrouped calls of a declared method keep their verified
+and rendered outcomes on their own section. Static procedures and empty
+comparisons remain supported.
+
 Captures that contain method or table evidence use protocol version 3 and CSO
 schema `1.1.0`. Prepared documents that contain those items use document
 version 6, with mandatory captured function identification on the definition

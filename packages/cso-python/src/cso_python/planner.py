@@ -1026,14 +1026,14 @@ class Planner:
             elif (
                 isinstance(node, ast.Expr)
                 and isinstance(node.value, ast.Call)
-                and authoring_name(node.value.func) == "check"
+                and authoring_name(node.value.func)
+                in {"check", "applicable", "boolean"}
             ):
-                continue
-            elif (
-                isinstance(node, ast.Expr)
-                and isinstance(node.value, ast.Call)
-                and authoring_name(node.value.func) in {"applicable", "boolean"}
-            ):
+                name = authoring_name(node.value.func)
+                if name not in inv.module.imported:
+                    self.error(
+                        inv, node, "UNSUPPORTED_SYNTAX", f"Unimported helper {name}"
+                    )
                 continue
             elif (
                 isinstance(node, ast.Expr)

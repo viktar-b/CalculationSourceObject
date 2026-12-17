@@ -674,6 +674,13 @@ def _walk_steps(
                     {"kind": "text", "localId": data["id"], "content": data["content"]}
                 )
                 continue
+            if (
+                name in _COMPARISON_DECLARATIONS
+                and name not in module.imported
+            ):
+                planner.error(
+                    inv, node.value, "UNSUPPORTED_SYNTAX", f"Unimported helper {name}"
+                )
             if name == "boolean":
                 declared = _boolean_declaration(
                     planner, inv, module, definition, glyphs, node.value, booleans
@@ -1140,33 +1147,60 @@ def _overlaps(owned: set[str], invocation_id: str) -> bool:
     )
 
 
-def validate_boolean_placements(planner) -> None:
-    """Do not execute Boolean report facts that have no comparison placement."""
+_COMPARISON_DECLARATIONS = {
+    "boolean": (
+        "BOOLEAN_REQUIRES_TABLE",
+        "Boolean report values require a grouped comparison case or its helpers; add this invocation to a table",
+    ),
+    "check": (
+        "CHECK_REQUIRES_METHOD",
+        "Engineering checks require a declared method or its helpers; declare a method for this calculation",
+    ),
+    "applicable": (
+        "APPLICABLE_REQUIRES_METHOD",
+        "Applicability conditions require a declared method or its helpers; declare a method for this calculation",
+    ),
+}
+
+
+def validate_comparison_placements(planner) -> None:
+    """Do not execute comparison declarations that have no capturing placement."""
     def declarations(steps):
         for step in steps:
             node = step.node
             if (
                 isinstance(node, ast.Expr)
                 and isinstance(node.value, ast.Call)
-                and authoring_name(node.value.func) == "boolean"
+                and (name := authoring_name(node.value.func))
+                in _COMPARISON_DECLARATIONS
             ):
-                yield node.value
+                yield name, node.value
             yield from declarations(step.child_steps or [])
+
+    method_targets: set[tuple[str, str]] = set()
+
+    def collect_methods(plan: Json) -> None:
+        method_targets.add((plan["moduleId"], plan["function"]))
+        for helper in plan.get("helpers") or []:
+            collect_methods(helper)
+
+    for method in planner.methods:
+        collect_methods(method)
 
     for invocation in planner.invocations:
         if invocation.external is not None:
             continue
-        declaration = next(declarations(invocation.source_plan.steps), None)
-        if declaration is not None and not any(
+        in_table = any(
             invocation.id == case_id or invocation.id.startswith(case_id + "/")
             for case_id in planner.grouped_invocations
-        ):
-            planner.error(
-                invocation,
-                declaration,
-                "BOOLEAN_REQUIRES_TABLE",
-                "Boolean report values require a grouped comparison case or its helpers; add this invocation to a table",
-            )
+        )
+        in_method = (invocation.module.id, invocation.function.name) in method_targets
+        for name, declaration in declarations(invocation.source_plan.steps):
+            if (name == "boolean" and not in_table) or (
+                name in {"check", "applicable"} and not in_method
+            ):
+                code, message = _COMPARISON_DECLARATIONS[name]
+                planner.error(invocation, declaration, code, message)
 
 
 def _boolean_declaration(
