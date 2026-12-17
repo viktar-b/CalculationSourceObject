@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -886,6 +887,121 @@ class ExecutionTest(unittest.TestCase):
                 response = json.loads(result.stdout)
                 self.assertFalse(response["ok"])
                 self.assertEqual(response["diagnostics"][0]["stage"], "usage")
+
+    def test_local_imports_preserve_relative_level(self):
+        shadow = self.directory / "shadow"
+        shadow.mkdir()
+        (shadow / "math.py").write_text(
+            'from typing import Annotated, TypeAlias\n'
+            'from cso_python import symbol\n'
+            'X: TypeAlias = Annotated[float, symbol(glyph="x_{1}", description="X", unit="")]\n'
+            'pi = 3.0\n'
+        )
+        (shadow / "main.cso.py").write_text(
+            'from typing import Annotated\n'
+            'from cso_python import calculation, section, symbol\n'
+            'from .math import X\n'
+            'import math\n'
+            'from math import pi\n'
+            '@calculation(id="p", title="P")\n'
+            '@section(title="P", root=True)\n'
+            'def calc(x: X = 1.0):\n'
+            '    y: Annotated[float, symbol(glyph="y_{1}", description="Y", unit="")] = x * pi + math.sqrt(4.0)\n'
+            '    return {"y": y}\n'
+        )
+        response = execute(shadow / "main.cso.py", "calc", {})
+        self.assertTrue(response["ok"], response)
+        self.assertEqual(
+            response["execution"]["authoring"]["outputs"][0]["value"],
+            math.pi + 2.0,
+        )
+
+        rel = self.directory / "rel"
+        (rel / "mid" / "sub").mkdir(parents=True)
+        for path, alias, glyph in [
+            (rel / "quantities.py", "RootQ", "r_{1}"),
+            (rel / "mid" / "quantities.py", "ParentQ", "p_{1}"),
+            (rel / "mid" / "sub" / "quantities.py", "LocalQ", "l_{1}"),
+        ]:
+            path.write_text(
+                'from typing import Annotated, TypeAlias\n'
+                'from cso_python import symbol\n'
+                f'{alias}: TypeAlias = Annotated[float, symbol(glyph="{glyph}", description="{alias}", unit="")]\n'
+            )
+        (rel / "mid" / "sub" / "child.cso.py").write_text(
+            'from cso_python import calculation, section\n'
+            'from .quantities import LocalQ\n'
+            'from ..quantities import ParentQ\n'
+            'from quantities import RootQ\n'
+            '@calculation(id="c", title="C")\n'
+            '@section(title="C", root=True)\n'
+            'def child(r: RootQ = 1.0, p: ParentQ = 2.0, l: LocalQ = 3.0):\n'
+            '    return {"r": r, "p": p, "l": l}\n'
+        )
+        (rel / "entry.cso.py").write_text(
+            'from cso_python import calculation, load_calculation, section\n'
+            'child = load_calculation("mid/sub/child.cso.py", function="child")\n'
+            '@calculation(id="e", title="E")\n'
+            '@section(title="E", root=True)\n'
+            'def calc():\n'
+            '    res = child()\n'
+            '    return {"r": res["r"], "p": res["p"], "l": res["l"]}\n'
+        )
+        nested = execute(rel / "entry.cso.py", "calc", {})
+        self.assertTrue(nested["ok"], nested)
+        self.assertEqual(
+            [
+                (o["name"], o["value"])
+                for o in nested["execution"]["authoring"]["outputs"]
+                if o["invocationId"] == "root"
+            ],
+            [("r", 1.0), ("p", 2.0), ("l", 3.0)],
+        )
+
+    def test_legacy_given_rejects_parameter_shadowing(self):
+        invalid_cases = [
+            (
+                "before",
+                "x: float = 10.0",
+                f'x: {SYMBOL} = 5.0\ny: {RESULT} = given(x)\nreturn {{"y": y}}',
+            ),
+            (
+                "after",
+                "x: float = 10.0",
+                f'y: {RESULT} = given(x)\nx: {SYMBOL} = 5.0\nreturn {{"y": y, "x": x}}',
+            ),
+            (
+                "other_parameter",
+                "x: float = 10.0, y: float = 20.0",
+                f'y: {RESULT} = given(x)\nreturn {{"y": y}}',
+            ),
+        ]
+        for label, params, body in invalid_cases:
+            with self.subTest(case=label):
+                self.entry.write_text(source(body, parameters=params))
+                with patch.object(Execution, "run") as run:
+                    result = execute(self.entry, "calculate", {"x": 99.0})
+                    self.assertFalse(result["ok"], result)
+                    self.assertEqual(
+                        result["diagnostics"][0]["code"], "DUPLICATE_IDENTITY"
+                    )
+                    run.assert_not_called()
+
+        for label, body, key in [
+            ("renamed", f'y: {RESULT} = given(x)\nreturn {{"y": y}}', "y"),
+            ("same_name", f'x: {SYMBOL} = given(x)\nreturn {{"x": x}}', "x"),
+        ]:
+            with self.subTest(valid=label):
+                self.entry.write_text(source(body, parameters="x: float = 10.0"))
+                result = execute(self.entry, "calculate", {"x": 99.0})
+                self.assertTrue(result["ok"], result)
+                self.assertEqual(
+                    [
+                        (o["name"], o["value"])
+                        for o in result["execution"]["authoring"]["outputs"]
+                    ],
+                    [(key, 99.0)],
+                )
 
 
 if __name__ == "__main__":
