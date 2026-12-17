@@ -13,6 +13,11 @@ returned results.
 The declared parameters, defaults and named public output selections of an
 annotated calculation, independent of a particular invocation or numerical result.
 
+**Choice input**:
+A declared numeric parameter restricted to a finite, ordered set of allowed
+values, optionally paired with human-readable display labels. It is distinct
+from a user-interface dropdown control and from general text values.
+
 **External function declaration**:
 The reusable description of an ordinary Python function's numeric inputs,
 named numeric outputs and method, separate from its implementation.
