@@ -32,6 +32,19 @@ export const numericValueIssue = (record: {
   return undefined;
 };
 
+/** Contract-boundary numeric policy: also rejects negative zero typed as Python int. */
+export const contractNumericValueIssue = (record: {
+  readonly value: number;
+  readonly numericKind?: NumericKind;
+}): { code: string; message: string } | undefined =>
+  record.numericKind === 'int' && Object.is(record.value, -0)
+    ? {
+        code: 'NUMERIC_KIND_MISMATCH',
+        message:
+          'Captured native Python integers cannot carry a negative-zero sign.',
+      }
+    : numericValueIssue(record);
+
 /** Extend with safeExtend so every enclosing record retains the numeric policy. */
 export const NumericValueSchema = z
   .strictObject({
@@ -39,7 +52,7 @@ export const NumericValueSchema = z
     numericKind: NumericKindSchema.optional(),
   })
   .superRefine((record, ctx) => {
-    const issue = numericValueIssue(record);
+    const issue = contractNumericValueIssue(record);
     if (issue)
       ctx.addIssue({
         code: 'custom',

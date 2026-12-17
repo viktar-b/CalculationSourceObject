@@ -736,4 +736,38 @@ describe('numeric policy compatibility and consistency', () => {
       ]);
     }
   });
+
+  it('handles failed command reports with explicit undefined optional checks without throwing', () => {
+    const failed = {
+      reportVersion: '1',
+      command: 'verify',
+      toolVersion: '2.0.0',
+      ok: false,
+      numericPolicy,
+      provenance: {},
+      checks: {
+        executionValidity: skipped,
+        inputConsistency: skipped,
+        constantConsistency: skipped,
+        formulaConsistency: skipped,
+        sourceToDocumentConsistency: skipped,
+        independentReferenceAgreement: skipped,
+        documentContent: skipped,
+        rendering: skipped,
+        visualInspection: skipped,
+        outputConsistency: undefined,
+        externalResultConsistency: undefined,
+      },
+      diagnostics: [{ code: 'E', message: 'Invalid usage', stage: 'usage' }],
+    };
+    expect(CommandReportSchema.safeParse(failed).success).toBe(true);
+    expectCode(
+      CommandReportSchema,
+      {
+        ...failed,
+        diagnostics: [{ code: 'E', message: 'Unrelated', stage: 'write' }],
+      },
+      'REPORT_FAILURE_STAGE_MISMATCH',
+    );
+  });
 });

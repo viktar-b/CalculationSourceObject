@@ -567,7 +567,7 @@ function validateCommandFailure(
   }
   if (
     report.ok ||
-    Object.values(report.checks).some((check) => check.status === 'failed')
+    Object.values(report.checks).some((check) => check?.status === 'failed')
   )
     return;
   const explained = commandFailureExplained(report);
