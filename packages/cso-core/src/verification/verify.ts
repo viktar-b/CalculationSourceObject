@@ -1234,10 +1234,12 @@ const verifySourceValueDefinition = ({
   state,
   bindingChecks,
   usedBindings,
+  requireCallerSymbolReference,
 }: DefinitionCheckContext & {
   readonly definition: SourceValueDefinition;
   readonly bindingChecks: ReadonlyMap<string, BindingCheck>;
   readonly usedBindings: Set<string>;
+  readonly requireCallerSymbolReference: boolean;
 }): boolean => {
   const invocation = graph.invocation;
   let passed = true;
@@ -1254,14 +1256,21 @@ const verifySourceValueDefinition = ({
     root?.mode === 'SYMBOL' &&
     sourceBinding?.kind === 'callerSymbol' &&
     root.symbol?.id === sourceBinding.source.symbolId;
-  if (root?.mode !== 'LITERAL' && !matchesCallerReference) {
+  const requiresCallerReference =
+    requireCallerSymbolReference && sourceBinding?.kind === 'callerSymbol';
+  if (
+    requiresCallerReference
+      ? !matchesCallerReference
+      : root?.mode !== 'LITERAL' && !matchesCallerReference
+  ) {
     passed = false;
     state.diagnostics.push(
       definitionDiagnostic({
         check,
         code: 'SOURCE_VALUE_GRAPH_MISMATCH',
-        message:
-          'An input or source literal must use a literal root or the exact bound caller-symbol reference; another graph adds steps absent from its source definition.',
+        message: requiresCallerReference
+          ? 'A caller-symbol input must use the exact bound caller-symbol reference rather than a literal or another graph.'
+          : 'An input or source literal must use a literal root or the exact bound caller-symbol reference; another graph adds steps absent from its source definition.',
         definition,
         evaluator,
         invocation,
@@ -1432,6 +1441,7 @@ const verifyDefinitions = ({
         state,
         bindingChecks,
         usedBindings,
+        requireCallerSymbolReference: execution.authoring !== undefined,
       });
     }
 

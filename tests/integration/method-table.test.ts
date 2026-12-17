@@ -1988,3 +1988,249 @@ test('NOT/XOR method branches retain matching selection, used operands and formu
   outcome.value = !outcome.value;
   expect(verifyExecution({ execution: tampered }).ok).toBe(false);
 });
+
+test('scopes forwarded-parameter applicability, keeps passing sibling limits applicable, and rejects callerSymbol literal rebinds', () => {
+  const scopedDir = mkdtempSync(join(tmpdir(), 'cso-applicability-scope-'));
+  try {
+    writeFileSync(
+      join(scopedDir, 'ha.cso.py'),
+      `from typing import Annotated
+from cso_python import applicable, calculation, section, symbol
+@calculation(id="ha", title="HA")
+@section(id="s", title="S", root=True)
+def ha(x: Annotated[float, symbol(glyph="x_{a}", description="X", unit="m")]):
+    r: Annotated[float, symbol(glyph="r_{a}", description="R", unit="m")] = x + 1.0
+    applicable(id="lim_a", targets=("x",), explanation="HA requires x < 10", predicate=x < 10.0)
+    return {"r": r}
+`,
+    );
+    writeFileSync(
+      join(scopedDir, 'hb.cso.py'),
+      `from typing import Annotated
+from cso_python import applicable, calculation, section, symbol
+@calculation(id="hb", title="HB")
+@section(id="s", title="S", root=True)
+def hb(y: Annotated[float, symbol(glyph="y_{b}", description="Y", unit="m")]):
+    r: Annotated[float, symbol(glyph="r_{b}", description="R", unit="m")] = y + 2.0
+    applicable(id="lim_b", targets=("y",), explanation="HB requires y < 100", predicate=y < 100.0)
+    return {"r": r}
+`,
+    );
+    writeFileSync(
+      join(scopedDir, 'sp.cso.py'),
+      `from typing import Annotated
+from cso_python import applicable, calculation, section, symbol
+from _cso_bindings.ha import ha
+from _cso_bindings.hb import hb
+@calculation(id="sp", title="SP")
+@section(id="s", title="S", root=True)
+def sp(w: Annotated[float, symbol(glyph="w", description="W", unit="m")]):
+    a = ha(x=w)
+    b = hb(y=w)
+    own: Annotated[float, symbol(glyph="o", description="Own", unit="m")] = w * 3.0
+    z: Annotated[float, symbol(glyph="z", description="Z", unit="m")] = w * 2.0
+    dep: Annotated[float, symbol(glyph="d", description="Dep", unit="m")] = a["r"] + 1.0
+    applicable(id="a1", targets=("z",), explanation="Lower bound w > 0", predicate=w > 0.0)
+    applicable(id="a2", targets=("z",), explanation="Upper bound w < 10", predicate=w < 10.0)
+    return {"ra": a["r"], "rb": b["r"], "own": own, "z": z, "dep": dep}
+`,
+    );
+    writeFileSync(
+      join(scopedDir, 'cmp.cso.py'),
+      `from typing import Annotated
+from cso_python import calculation, method, section, symbol, table
+from _cso_bindings.sp import sp
+from _cso_bindings.ha import ha
+from _cso_bindings.hb import hb
+@calculation(id="cmp", title="Cmp")
+@section(id="s", title="S", root=True)
+def cmp():
+    method(id="m", calculation=sp, title="M")
+    method(id="ma", calculation=ha, title="MA")
+    method(id="mb", calculation=hb, title="MB")
+    c = sp(w=15.0)
+    shared: Annotated[float, symbol(glyph="s_{w}", description="Shared", unit="m")] = 15.0
+    ca = ha(x=shared)
+    cb = hb(y=shared)
+    table(id="t", method="m", title="T", cases={"C": c}, inputs=("w",), outputs=("ra", "rb", "own", "dep"))
+    table(id="ta", method="ma", title="TA", cases={"A": ca}, outputs=("r",))
+    table(id="tb", method="mb", title="TB", cases={"B": cb}, outputs=("r",))
+    return {"ok": c["own"]}
+`,
+    );
+    const bind = spawnSync(
+      python,
+      ['-I', '-m', 'cso_python', 'bindings', scopedDir],
+      { encoding: 'utf8' },
+    );
+    expect(bind.status, bind.stderr).toBe(0);
+    const execRes = spawnSync(
+      python,
+      [
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'execute',
+        'cmp.cso.py',
+        '--function',
+        'cmp',
+        '--supported-execution-protocol',
+        '5',
+      ],
+      { cwd: scopedDir, encoding: 'utf8' },
+    );
+    expect(execRes.status, execRes.stderr).toBe(0);
+    const parsed = ExecutionResponseSchema.parse(JSON.parse(execRes.stdout));
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.diagnostics));
+    const execution = parsed.execution;
+    expect(verifyExecution({ execution }).ok).toBe(true);
+    const derived = deriveApplicability(execution);
+    expect(
+      derived.reasonsBySymbolId.get('["symbol","root/c","w"]'),
+    ).toBeUndefined();
+    expect(derived.reasonsBySymbolId.get('["symbol","root/c/a","r"]')).toEqual([
+      'HA requires x < 10',
+    ]);
+    expect(
+      derived.reasonsBySymbolId.get('["symbol","root/c/b","r"]'),
+    ).toBeUndefined();
+    expect(derived.reasonsBySymbolId.get('["symbol","root/c","dep"]')).toEqual([
+      'HA requires x < 10',
+    ]);
+    expect(
+      derived.reasonsBySymbolId.get('["symbol","root/c","own"]'),
+    ).toBeUndefined();
+    expect(derived.reasonsBySymbolId.get('["symbol","root/c","z"]')).toEqual([
+      'Upper bound w < 10',
+    ]);
+    expect(
+      derived.reasonsBySymbolId.get('["symbol","root","shared"]'),
+    ).toBeUndefined();
+    expect(derived.reasonsBySymbolId.get('["symbol","root/ca","r"]')).toEqual([
+      'HA requires x < 10',
+    ]);
+    expect(
+      derived.reasonsBySymbolId.get('["symbol","root/cb","r"]'),
+    ).toBeUndefined();
+    expect(
+      derived.reasonsByApplicability.get('root/c/b|lim_b'),
+    ).toBeUndefined();
+    expect(derived.reasonsByApplicability.get('root/c|a1')).toBeUndefined();
+    const document = prepareExecutionDocument({ execution, assets: [] });
+    expect(
+      BoundPreparedDocumentSchema.safeParse({ execution, document }).success,
+    ).toBe(true);
+    const html = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document }),
+    );
+    expect(
+      elementWith(
+        html,
+        'data-invocation-id="root/c" data-value="true" data-applicability="a1"',
+      ),
+    ).toContain('data-applicability-result="applicable"');
+    expect(
+      elementWith(
+        html,
+        'data-invocation-id="root/c" data-value="false" data-applicability="a2"',
+      ),
+    ).toContain('data-applicability-result="not-applicable"');
+    expect(
+      elementWith(
+        html,
+        'data-invocation-id="root/c/b" data-value="true" data-applicability="lim_b"',
+      ),
+    ).toContain('data-applicability-result="applicable"');
+    expect(
+      elementWith(
+        html,
+        'data-invocation-id="root/cb" data-value="true" data-applicability="lim_b"',
+      ),
+    ).toContain('data-applicability-result="applicable"');
+
+    const legacyDir = mkdtempSync(join(tmpdir(), 'cso-legacy-given-'));
+    try {
+      writeFileSync(
+        join(legacyDir, 'child.cso.py'),
+        `from typing import Annotated
+from cso_python import calculation, given, section, symbol
+@calculation(id="ch", title="Ch")
+@section(id="s", title="S", root=True)
+def ch(v: float = 2.0):
+    a: Annotated[float, symbol(glyph="a", description="A", unit="m")] = given(v)
+    out: Annotated[float, symbol(glyph="o", description="O", unit="m")] = a + 1.0
+    return {"out": out}
+`,
+      );
+      writeFileSync(
+        join(legacyDir, 'root.cso.py'),
+        `from typing import Annotated
+from cso_python import calculation, calculation_call, given, section, symbol
+@calculation(id="rt", title="Rt")
+@section(id="s", title="S", root=True)
+def rt(w: float = 2.0):
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")] = given(w)
+    c = calculation_call("child.cso.py", function="ch", inputs={"v": x})
+    return {"out": c["out"]}
+`,
+      );
+      const legacyExec = spawnSync(
+        python,
+        [
+          '-I',
+          '-X',
+          'utf8',
+          '-m',
+          'cso_python',
+          'execute',
+          'root.cso.py',
+          '--function',
+          'rt',
+          '--supported-execution-protocol',
+          '2',
+        ],
+        { cwd: legacyDir, encoding: 'utf8' },
+      );
+      expect(legacyExec.status, legacyExec.stderr).toBe(0);
+      const legacyParsed = ExecutionResponseSchema.parse(
+        JSON.parse(legacyExec.stdout),
+      );
+      if (!legacyParsed.ok)
+        throw new Error(JSON.stringify(legacyParsed.diagnostics));
+      expect(verifyExecution({ execution: legacyParsed.execution }).ok).toBe(
+        true,
+      );
+      const literalRebind = structuredClone(legacyParsed.execution);
+      const childSym = literalRebind.cso.sections
+        .flatMap((section) => section.items)
+        .find(
+          (item) =>
+            item.kind === 'symbol' &&
+            item.symbol.id === '["symbol","root/c","a"]',
+        );
+      if (childSym?.kind !== 'symbol') throw new Error('Missing child input');
+      const rootNode = childSym.symbol.valueTree.nodes.find(
+        (node) => node.key === childSym.symbol.valueTree.rootKey,
+      );
+      if (!rootNode) throw new Error('Missing root node');
+      rootNode.mode = 'LITERAL';
+      delete rootNode.symbol;
+      rootNode.literal = { kind: 'number', value: 2.0, numericKind: 'float' };
+      const rebindReport = verifyExecution({ execution: literalRebind });
+      expect(rebindReport.ok).toBe(false);
+      expect(
+        rebindReport.diagnostics.some(
+          (item) =>
+            item.code === 'SOURCE_VALUE_GRAPH_MISMATCH' &&
+            item.symbolId === '["symbol","root/c","a"]',
+        ),
+      ).toBe(true);
+    } finally {
+      rmSync(legacyDir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(scopedDir, { recursive: true, force: true });
+  }
+});
