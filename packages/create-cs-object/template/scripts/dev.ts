@@ -82,6 +82,7 @@ async function main() {
           report.source,
           '--function',
           report.function,
+          ...(report.projectRoot ? ['--project-root', report.projectRoot] : []),
           ...(report.reference ? ['--reference', report.reference] : []),
           '--port',
           '0',

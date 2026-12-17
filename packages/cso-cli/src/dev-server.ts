@@ -21,7 +21,7 @@ import { parseStrictJson } from './strict-json.ts';
 import { devPage } from './dev-ui.ts';
 
 type DevOptions = DevTarget & { port: number };
-export const devHelp = `Usage: cso dev <file.cso.py> --function <name> [--port <0-65535>] [--reference <file.json>] [--timeout <seconds>]
+export const devHelp = `Usage: cso dev <file.cso.py> --function <name> [--project-root <dir>] [--port <0-65535>] [--reference <file.json>] [--timeout <seconds>]
 
 Serve a verified calculation on 127.0.0.1. Port 0 chooses an available port.
 PYTHON selects the installed cs-object interpreter. Source path and function are fixed at startup.
@@ -34,7 +34,13 @@ export function parseDevArgs(args: string[]): DevOptions {
     const key = rest[index];
     const value = rest[index + 1];
     if (
-      !['--function', '--port', '--reference', '--timeout'].includes(key) ||
+      ![
+        '--function',
+        '--project-root',
+        '--port',
+        '--reference',
+        '--timeout',
+      ].includes(key) ||
       values.has(key) ||
       !value ||
       value.startsWith('--')
@@ -54,10 +60,12 @@ export function parseDevArgs(args: string[]): DevOptions {
   const port = Number(spelling);
   if (!/^\d+$/.test(spelling) || !Number.isInteger(port) || port > 65535)
     throw new UsageError('--port must be an integer between 0 and 65535');
+  const projectRoot = values.get('--project-root');
   const reference = values.get('--reference');
   return {
     sourcePath: resolve(source),
     functionName: normalizedFunction,
+    ...(projectRoot ? { projectRoot: resolve(projectRoot) } : {}),
     port,
     ...(reference ? { referencePath: resolve(reference) } : {}),
     ...(values.has('--timeout')

@@ -130,6 +130,10 @@ Unsupported formulas, invalid intermediate values and `documented_result` cannot
 pass verified generation. Rendering supports more notation than this evaluator.
 
 An explicit `--reference` file supplies independently established expected values.
+An optional `--project-root <dir>` on `verify`, `html`, `pdf`, and `dev` sets
+the containment directory for `_cso_bindings`, local imports, and figure assets
+so nested calculations can compose siblings beneath a shared generation root
+(default: the entry source file's directory).
 Reference file version 2 also supports explicitly scoped `externalOutputs` cases.
 Use Core's `externalReferenceBindingFrom(execution)` to bind their independently
 authored expectations to captured source, adapter, inputs and environment.

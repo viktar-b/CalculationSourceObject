@@ -77,14 +77,16 @@ class SourcePlan:
         }
 
 
-def symbolic_plan(source: Path, function: str) -> Json:
+def symbolic_plan(
+    source: Path, function: str, *, root: Path | None = None
+) -> Json:
     """Return one symbolic plan. Parsing source does not execute it."""
     try:
         if not function.isidentifier():
             raise SourceError(
                 "INVALID_USAGE", "Function must be an identifier", stage="usage"
             )
-        capture = Capture(source)
+        capture = Capture(source, root=root)
         module = capture.load(capture.entry)
         plan = compile_source_plan(Definitions(capture), module, function)
         return {"ok": True, "plan": plan.public(), "diagnostics": []}

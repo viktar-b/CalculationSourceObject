@@ -154,12 +154,14 @@ def formula_nodes(
     return projected
 
 
-def build_artifact_plan(source: Path, function: str) -> Json:
+def build_artifact_plan(
+    source: Path, function: str, *, root: Path | None = None
+) -> Json:
     if not function.isidentifier():
         raise SourceError(
             "INVALID_USAGE", "Function must be an identifier.", stage="usage"
         )
-    capture = Capture(source)
+    capture = Capture(source, root=root)
     module = capture.load(capture.entry)
     definition = Definitions(capture).get(module.path, function)
     fn = definition.function
@@ -266,11 +268,20 @@ def artifact_plan_from_argv(argv: list[str]) -> int:
     parser = ArtifactPlanParser(prog="python -m cso_python artifact-plan")
     parser.add_argument("source", type=Path)
     parser.add_argument("--function", action="append", required=True)
+    parser.add_argument("--project-root", action="append", default=[], type=Path)
     try:
         args = parser.parse_args(argv)
-        if len(args.function) != 1:
-            raise SourceError("DUPLICATE_OPTION", "Duplicate --function", stage="usage")
-        plan = build_artifact_plan(args.source, args.function[0])
+        if len(args.function) != 1 or len(args.project_root) > 1:
+            raise SourceError(
+                "DUPLICATE_OPTION",
+                "Duplicate --function or --project-root",
+                stage="usage",
+            )
+        plan = build_artifact_plan(
+            args.source,
+            args.function[0],
+            root=args.project_root[0] if args.project_root else None,
+        )
     except SourceError as error:
         diagnostics = [error.diagnostic, *error.additional_diagnostics]
     except (OSError, UnicodeError, ValueError, RuntimeError) as error:

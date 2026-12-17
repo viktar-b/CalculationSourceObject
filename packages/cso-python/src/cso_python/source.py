@@ -286,13 +286,41 @@ class Invocation:
 
 
 class Capture:
-    def __init__(self, entry: Path):
+    def __init__(self, entry: Path, root: Path | None = None):
         requested_entry = entry.absolute()
         self.entry = entry.resolve(strict=True)
-        self.root = self.entry.parent
+        self.resolutions = {requested_entry: self.entry}
+        self._explicit_root = root is not None
+        if root is None:
+            self.root = self.entry.parent
+        else:
+            requested_root = root.absolute()
+            try:
+                resolved_root = root.resolve(strict=True)
+            except (OSError, RuntimeError) as error:
+                raise SourceError(
+                    "INVALID_PROJECT_ROOT",
+                    f"Project root is missing or unreadable: {root}",
+                    stage="usage",
+                ) from error
+            if not resolved_root.is_dir():
+                raise SourceError(
+                    "INVALID_PROJECT_ROOT",
+                    f"Project root must be a directory: {root}",
+                    stage="usage",
+                )
+            try:
+                self.entry.relative_to(resolved_root)
+            except ValueError as error:
+                raise SourceError(
+                    "INVALID_PROJECT_ROOT",
+                    f"Entry file {entry} must be inside project root {root}",
+                    stage="usage",
+                ) from error
+            self.root = resolved_root
+            self.resolutions[requested_root] = resolved_root
         self.modules: dict[Path, CapturedModule] = {}
         self.loading: set[Path] = set()
-        self.resolutions = {requested_entry: self.entry}
         self.for_bindings = False
 
     def resolve(self, path: Path, location: Json | None = None) -> Path:
@@ -302,9 +330,10 @@ class Capture:
             relative = resolved.relative_to(self.root).as_posix()
             relative.encode("utf-8")
         except (OSError, ValueError, RuntimeError, UnicodeError) as error:
+            boundary = "project root" if self._explicit_root else "entry directory"
             raise SourceError(
                 "INVALID_DEPENDENCY_PATH",
-                f"Dependency is missing or outside entry directory: {path}",
+                f"Dependency is missing or outside {boundary}: {path}",
                 location=location,
             ) from error
         if (
@@ -482,6 +511,12 @@ class Capture:
                 ):
                     self.unsupported(module, node, "Bind one named calculation handle")
                 target = literal(node.value.args[0], module)
+                is_external = authoring_name(node.value.func) == "load_external"
+                allowed_keys = (
+                    {"function", "fingerprint"}
+                    if is_external
+                    else {"function", "fingerprint", "project_root"}
+                )
                 settings = kwargs(
                     ast.copy_location(
                         ast.Call(
@@ -490,9 +525,37 @@ class Capture:
                         node.value,
                     ),
                     module,
-                    {"function", "fingerprint"},
+                    allowed_keys,
                     {"function"},
                 )
+                if "project_root" in settings:
+                    handle_root = settings["project_root"]
+                    if not isinstance(handle_root, str) or Path(handle_root).is_absolute():
+                        self.unsupported(
+                            module,
+                            node,
+                            "Calculation handle project_root requires a relative directory path",
+                        )
+                    try:
+                        resolved_handle_root = (path.parent / handle_root).resolve(
+                            strict=True
+                        )
+                        resolved_handle_root.relative_to(self.root)
+                    except (OSError, ValueError, RuntimeError) as error:
+                        boundary = (
+                            "project root" if self._explicit_root else "entry directory"
+                        )
+                        raise SourceError(
+                            "INVALID_DEPENDENCY_PATH",
+                            f"Calculation handle project_root is missing or outside {boundary}: {handle_root}",
+                            location=span(module, node),
+                        ) from error
+                    if not resolved_handle_root.is_dir():
+                        raise SourceError(
+                            "INVALID_DEPENDENCY_PATH",
+                            f"Calculation handle project_root must be a directory: {handle_root}",
+                            location=span(module, node),
+                        )
                 if (
                     not isinstance(target, str)
                     or Path(target).is_absolute()

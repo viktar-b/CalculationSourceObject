@@ -88,8 +88,9 @@ class Execution:
         *,
         supports_external: bool = True,
         supports_booleans: bool = True,
+        root: Path | None = None,
     ):
-        self.planner = Planner(source)
+        self.planner = Planner(source, root=root)
         self.root = self.planner.plan(
             self.planner.capture.entry, function, supplied=inputs
         )
@@ -627,12 +628,14 @@ def versions() -> Json:
 def execute(
     source: Path, function: str, inputs: Json, *,
     supports_external: bool = True, supports_booleans: bool = True,
+    root: Path | None = None,
 ) -> Json:
     execution = Execution.__new__(Execution)
     try:
         execution.__init__(
             source, function, inputs,
             supports_external=supports_external, supports_booleans=supports_booleans,
+            root=root,
         )
         return execution.response()
     except (SourceError, OSError, ValueError, UnicodeError, RuntimeError) as error:
@@ -767,13 +770,18 @@ def execute_from_argv(argv: list[str]) -> int:
     parser.add_argument("--function", required=True, action="append")
     parser.add_argument("--inputs-json", action="append", default=[])
     parser.add_argument("--input", action="append", default=[])
+    parser.add_argument("--project-root", action="append", default=[], type=Path)
     parser.add_argument("--supported-execution-protocol", action="append", default=[])
     args = parser.parse_args(argv)
     try:
-        if len(args.function) != 1 or len(args.inputs_json) > 1:
+        if (
+            len(args.function) != 1
+            or len(args.inputs_json) > 1
+            or len(args.project_root) > 1
+        ):
             raise SourceError(
                 "DUPLICATE_OPTION",
-                "Duplicate --function or --inputs-json",
+                "Duplicate --function, --inputs-json or --project-root",
                 stage="usage",
             )
         if not args.function[0].isidentifier():
@@ -813,6 +821,7 @@ def execute_from_argv(argv: list[str]) -> int:
                     version in args.supported_execution_protocol for version in ("4", "5")
                 ),
                 supports_booleans="5" in args.supported_execution_protocol,
+                root=args.project_root[0] if args.project_root else None,
             )
     except (SourceError, ValueError) as error:
         diagnostic = (

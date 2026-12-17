@@ -272,6 +272,16 @@ const manifestEntry = z.strictObject({
       'Use a project-relative .cso.py source path with forward slashes',
     ),
   function: PythonIdentifierSchema,
+  projectRoot: z
+    .string()
+    .min(1)
+    .refine(
+      (path) =>
+        !/^[a-z]:|^\/|\\/i.test(path) &&
+        path.split('/').every((part) => part !== '' && part !== '..'),
+      'Use a project-relative directory path with forward slashes',
+    )
+    .optional(),
   reference: z.string().optional(),
 });
 export const ArtifactManifestSchema = z

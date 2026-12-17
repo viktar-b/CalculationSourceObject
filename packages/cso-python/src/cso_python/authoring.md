@@ -245,6 +245,15 @@ For ordinary Python imports, run the consumer from that root or put the root
 on its import path. The generation root's own directory name need not be a
 Python identifier.
 
+When running a nested parent calculation that imports sibling modules through
+`_cso_bindings`, pass `--project-root <directory>` pointing at that generation
+root to `cso verify`, `cso html`, `cso pdf`, `cso dev`, or the Python `execute`,
+`describe`, and `artifact-plan` commands (or set `"projectRoot"` in
+`reports.json`). The project root must be an existing directory containing the
+entry file after resolving symlinks; `entryModuleId` and `sourceManifest` paths
+are recorded relative to that root. Omitting `--project-root` defaults to the
+entry file's directory.
+
 `_cso_bindings/` is generated output. Never edit
 it. Generate after a fresh checkout and after interface changes. These include
 parameter names, numeric declarations, defaults, quantity metadata and which

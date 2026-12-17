@@ -30,8 +30,8 @@ from .source import (
 
 
 class Planner:
-    def __init__(self, entry: Path):
-        self.capture = Capture(entry)
+    def __init__(self, entry: Path, *, root: Path | None = None):
+        self.capture = Capture(entry, root=root)
         self.definitions = Definitions(self.capture)
         self.invocations: list[Invocation] = []
         self.sections: list[Json] = []

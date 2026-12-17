@@ -62,8 +62,7 @@ def generate(directory: Path, *, check: bool = False) -> dict:
             )
     files: dict[Path, bytes] = {output / "__init__.py": b"", output / "py.typed": b""}
     for source, parts in modules.items():
-        capture = Capture(source)
-        capture.root = root
+        capture = Capture(source, root=root)
         capture.for_bindings = True
         module = capture.load(source)
         definitions = Definitions(capture)
@@ -96,8 +95,12 @@ def generate(directory: Path, *, check: bool = False) -> dict:
                 continue
             definition = definitions.get(source, name)
             path = Path(os.path.relpath(source, target.parent)).as_posix()
+            root_arg = ""
+            if source.resolve().parent != root:
+                rel_root = Path(os.path.relpath(root, target.parent)).as_posix()
+                root_arg = f", project_root={rel_root!r}"
             runtime.append(
-                f"{name} = load_calculation({path!r}, function={name!r}, fingerprint={definition.fingerprint!r})\n"
+                f"{name} = load_calculation({path!r}, function={name!r}, fingerprint={definition.fingerprint!r}{root_arg})\n"
             )
             output_type = f"_{name}_Outputs"
             fields = ", ".join(

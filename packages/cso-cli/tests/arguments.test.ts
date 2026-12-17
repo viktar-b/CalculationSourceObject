@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { parseCliArgs } from '../src/arguments.ts';
 import { parseVerifiedArgs } from '../src/verified-arguments.ts';
@@ -200,6 +201,56 @@ describe('development command boundaries', () => {
     expect(parseCliArgs([...base, '--input', '__proto__=2']).inputs).toEqual(
       Object.fromEntries([['__proto__', 2]]),
     );
+  });
+  test('parses and resolves optional --project-root and rejects duplicates', () => {
+    expect(
+      parseVerifiedArgs('verify', [
+        'sub/input.cso.py',
+        '--function',
+        'calculate',
+        '--project-root',
+        'calculations',
+      ]).projectRoot,
+    ).toBe(resolve('calculations'));
+    expect(
+      parseDevArgs([
+        'sub/input.cso.py',
+        '--function',
+        'calculate',
+        '--project-root',
+        'calculations',
+      ]).projectRoot,
+    ).toBe(resolve('calculations'));
+    expect(() =>
+      parseVerifiedArgs('verify', [
+        'input.cso.py',
+        '--function',
+        'calculate',
+        '--project-root',
+        'a',
+        '--project-root',
+        'b',
+      ]),
+    ).toThrow('--project-root was provided more than once');
+    expect(() =>
+      parseVerifiedArgs('verify', [
+        'input.cso.py',
+        '--function',
+        'calculate',
+        '--project-root',
+      ]),
+    ).toThrow('--project-root requires a value');
+    expect(() =>
+      parseDevArgs([
+        'input.cso.py',
+        '--function',
+        'calculate',
+        '--project-root',
+        'a',
+        '--project-root',
+        'b',
+      ]),
+    ).toThrow();
   });
   test.each(['verify', 'pdf'] as const)(
     'unavailable %s never fabricates verification',

@@ -1,11 +1,10 @@
-import { realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { CommandReportSchema } from '@cs-object/core';
 import {
   prepareExecutionDocument,
   DocumentPreparationError,
 } from '@cs-object/react';
-import { captureAssets, sha256 } from './assets.ts';
+import { captureAssets, resolveProjectRoot, sha256 } from './assets.ts';
 import { protectEvidenceInput, protectInput } from './atomic-file.ts';
 import {
   jsonBytes,
@@ -38,7 +37,11 @@ export async function documentCommand(
     const document = prepareExecutionDocument({
       execution: result.capture.execution,
       ...(result.capture.execution.externalCalls ? {verificationReport: result.capture.verification} : {}),
-      assets: captureAssets(options.sourcePath, result.capture.execution),
+      assets: captureAssets(
+        options.sourcePath,
+        result.capture.execution,
+        options.projectRoot,
+      ),
     });
     const retained = retainSource(result.capture, document);
     report.checks.documentContent = { status: 'passed' };
@@ -60,7 +63,7 @@ export async function documentCommand(
       }
     }
     stage = 'write';
-    const root = dirname(realpathSync(options.sourcePath));
+    const root = resolveProjectRoot(options.sourcePath, options.projectRoot);
     const guarded = [
       options.sourcePath,
       ...(options.referencePath ? [options.referencePath] : []),

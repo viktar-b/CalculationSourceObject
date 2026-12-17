@@ -6,6 +6,7 @@ export type VerifiedOptions = {
   readonly executionTimeoutMs?: number;
   readonly sourcePath: string;
   readonly functionName: string;
+  readonly projectRoot?: string;
   readonly inputs: Record<string, number>;
   readonly inputTokens?: Readonly<Record<string, string>>;
   readonly referencePath?: string;
@@ -34,6 +35,7 @@ export function parseVerifiedArgs(
   }
   const forwarded = ['--source', source];
   const seen = new Set<string>();
+  let projectRoot: string | undefined;
   let referencePath: string | undefined;
   let outPath: string | undefined;
   let retainEvidence = true;
@@ -60,6 +62,7 @@ export function parseVerifiedArgs(
     if (
       ![
         '--function',
+        '--project-root',
         '--input',
         '--reference',
         '--format',
@@ -80,6 +83,8 @@ export function parseVerifiedArgs(
       if (value !== 'json') {
         throw new UsageError('--format must be json');
       }
+    } else if (key === '--project-root') {
+      projectRoot = resolve(value);
     } else if (key === '--reference') {
       referencePath = resolve(value);
     } else if (key === '--out') {
@@ -97,6 +102,7 @@ export function parseVerifiedArgs(
   const common = {
     sourcePath: parsed.sourcePath,
     functionName: parsed.functionName,
+    ...(projectRoot === undefined ? {} : { projectRoot }),
     inputs: parsed.inputs,
     ...(parsed.inputTokens === undefined
       ? {}
@@ -136,7 +142,7 @@ export function parseVerifiedArgs(
 
 export function verifiedHelp(command: 'verify' | 'pdf' | 'html'): string {
   if (command === 'html')
-    return `Usage: cso html <file.cso.py> --function <name> [--input <name=number>] [--reference <file.json>] [--timeout <seconds>] --out <path.html> [--format json] [--no-evidence] [--check-layout]
+    return `Usage: cso html <file.cso.py> --function <name> [--project-root <dir>] [--input <name=number>] [--reference <file.json>] [--timeout <seconds>] --out <path.html> [--format json] [--no-evidence] [--check-layout]
 
 Verify one captured execution and atomically publish standalone HTML with embedded CSS/assets.
 --check-layout uses Chromium to check assets, presentation and screen/print overflow before publication.
@@ -146,11 +152,12 @@ Inputs, reference matching, JSON reports, PYTHON and exit codes follow cso verif
 Paths resolve against the caller directory. --help executes neither Python nor Chromium.
 `;
 
-  return `Usage: cso ${command} <file.cso.py> --function <name> [--input <name=number>] [--reference <file.json>] [--timeout <seconds>]${command === 'pdf' ? ' --out <path.pdf>' : ''} [--format json]${command === 'pdf' ? ' [--no-evidence]' : ''}
+  return `Usage: cso ${command} <file.cso.py> --function <name> [--project-root <dir>] [--input <name=number>] [--reference <file.json>] [--timeout <seconds>]${command === 'pdf' ? ' --out <path.pdf>' : ''} [--format json]${command === 'pdf' ? ' [--no-evidence]' : ''}
 
 ${command === 'verify' ? 'Execute once with installed cs-object and independently evaluate every documented result.' : 'Verify once, render the captured execution, and atomically replace the PDF. Evidence is retained unless --no-evidence is set.'}
 Repeat --input for distinct parameters. Duplicate, unknown and invalid inputs fail.
 --reference captures one explicit versioned reference file. Missing matches are not_applicable.
+--project-root sets the containment directory for bindings, local imports and figure assets (default: the source file's directory).
 --format json emits one public CommandReport, including on errors.
 ${command === 'pdf' ? '--no-evidence writes only the PDF; no sibling evidence bundle or stderr locator.\n' : ''}--help shows this command help without executing Python.
 Paths resolve against the caller directory. PYTHON selects the installed interpreter.
