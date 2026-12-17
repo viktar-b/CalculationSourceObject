@@ -1,6 +1,12 @@
-import { collectCsoSymbols } from '../contracts/common';
+import { collectCsoSymbols, resolvedInputKind } from '../contracts/common';
 import type { ExecutionPayload } from '../contracts/execution';
-import { usedReferenceNames, usedSymbolIds } from './branches';
+import type { NumericKind } from '../contracts/numbers';
+import {
+  referencedReferenceNames,
+  referencedSymbolIds,
+  usedReferenceNames,
+  usedSymbolIds,
+} from './branches';
 
 type ApplicabilityCondition = {
   readonly id: string;
@@ -33,19 +39,26 @@ export function deriveApplicability(execution: ExecutionPayload): {
   const reasons = new Map<string, string[]>();
   const namesByInvocation = new Map<string, Map<string, string>>();
   const valuesBySymbol = new Map<string, number>();
+  const kindsBySymbol = new Map<string, NumericKind>();
   const valuesByName = new Map<string, Map<string, number>>();
+  const kindsByName = new Map<string, Map<string, NumericKind>>();
   const symbolsById = new Map(
     collectCsoSymbols(execution.cso).map((symbol) => [symbol.id, symbol]),
   );
   for (const invocation of execution.invocations) {
     const names = new Map<string, string>();
     const values = new Map<string, number>();
+    const kinds = new Map<string, NumericKind>();
     for (const definition of invocation.symbols) {
       names.set(definition.variableName, definition.symbolId);
       const result = symbolsById.get(definition.symbolId)?.valueTree.result;
       if (result?.kind === 'number') {
         valuesBySymbol.set(definition.symbolId, result.value);
         values.set(definition.variableName, result.value);
+        if (result.numericKind !== undefined) {
+          kindsBySymbol.set(definition.symbolId, result.numericKind);
+          kinds.set(definition.variableName, result.numericKind);
+        }
       }
     }
     for (const binding of invocation.inputBindings) {
@@ -55,6 +68,8 @@ export function deriveApplicability(execution: ExecutionPayload): {
       const value = invocation.resolvedInputs[binding.parameterName];
       if (typeof value === 'number') {
         values.set(binding.parameterName, value);
+        const kind = resolvedInputKind(invocation, binding.parameterName);
+        if (kind !== undefined) kinds.set(binding.parameterName, kind);
       }
     }
     for (const child of execution.invocations) {
@@ -68,10 +83,14 @@ export function deriveApplicability(execution: ExecutionPayload): {
         const key = JSON.stringify([child.callBindingName, output.name]);
         names.set(key, output.symbolId);
         values.set(key, output.value);
+        if (output.numericKind !== undefined) {
+          kinds.set(key, output.numericKind);
+        }
       }
     }
     namesByInvocation.set(invocation.id, names);
     valuesByName.set(invocation.id, values);
+    kindsByName.set(invocation.id, kinds);
   }
   const plansByMethod = new Map<string, ApplicabilityPlan>();
   const visit = (plan: ApplicabilityPlan): void => {
@@ -110,11 +129,16 @@ export function deriveApplicability(execution: ExecutionPayload): {
             ? execution.externalCalls
                 ?.find((call) => call.id === definition.externalCallId)
                 ?.inputs.map((input) => input.symbolId)
-            : usedSymbolIds(
+            : (usedSymbolIds(
                 symbol.valueTree.nodes,
                 symbol.valueTree.rootKey,
                 valuesBySymbol,
-              );
+                kindsBySymbol,
+              ) ??
+              referencedSymbolIds(
+                symbol.valueTree.nodes,
+                symbol.valueTree.rootKey,
+              ));
         if (!used) continue;
         let next = reasons.get(definition.symbolId) ?? [];
         for (const usedId of used) {
@@ -136,6 +160,7 @@ export function deriveApplicability(execution: ExecutionPayload): {
   const recordCheck = (plan: ApplicabilityPlan, invocationId: string): void => {
     const names = namesByInvocation.get(invocationId);
     const values = valuesByName.get(invocationId) ?? new Map();
+    const kinds = kindsByName.get(invocationId);
     for (const { condition: check, into } of [
       ...(plan.checks ?? []).map((condition) => ({
         condition,
@@ -155,12 +180,11 @@ export function deriveApplicability(execution: ExecutionPayload): {
         }
       };
       for (const target of check.targets) absorb(names?.get(target));
-      const used = usedReferenceNames(
-        check.nodes,
-        check.nodes[0]?.key ?? '',
-        values,
-      );
-      for (const name of used ?? []) absorb(names?.get(name));
+      const checkRoot = check.nodes[0]?.key ?? '';
+      const used =
+        usedReferenceNames(check.nodes, checkRoot, values, kinds) ??
+        referencedReferenceNames(check.nodes, checkRoot);
+      for (const name of used) absorb(names?.get(name));
       if (collected.length > 0) {
         into.set(`${invocationId}|${check.id}`, collected);
       }

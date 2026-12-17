@@ -30,7 +30,7 @@ import {
   reproduceBranches,
   reproducePredicate,
 } from '../verification/branches.ts';
-import { NumericValueSchema } from './numbers.ts';
+import { type NumericKind, NumericValueSchema } from './numbers.ts';
 import {
   ExternalCallSchema,
   ExternalEnvironmentSchema,
@@ -1944,12 +1944,21 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         helpers,
       );
     }
-    validateMethodBindings(execution, issue);
+    let methodBindingsValid = true;
+    validateMethodBindings(execution, (code, path, message) => {
+      methodBindingsValid = false;
+      issue(code, path, message);
+    });
+    if (!methodBindingsValid) return;
     const symbolResults = new Map<string, number>();
+    const symbolKinds = new Map<string, NumericKind>();
     for (const symbol of symbolsById.values()) {
       const result = symbol.valueTree.result;
       if (result && result.kind === 'number') {
         symbolResults.set(symbol.id, result.value);
+        if (result.numericKind !== undefined) {
+          symbolKinds.set(symbol.id, result.numericKind);
+        }
       }
     }
     const expectedBranches: {
@@ -1988,6 +1997,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
               symbol.valueTree.nodes,
               symbol.valueTree.rootKey,
               symbolResults,
+              symbolKinds,
             );
             if (!reproduced) {
               branchesReproduced = false;
@@ -2071,14 +2081,22 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       invocation: (typeof execution.invocations)[number],
     ) => {
       const values = new Map<string, number>();
+      const kinds = new Map<string, NumericKind>();
       for (const [name, value] of Object.entries(invocation.resolvedInputs)) {
-        if (typeof value === 'number') values.set(name, value);
+        if (typeof value === 'number') {
+          values.set(name, value);
+          const kind = resolvedInputKind(invocation, name);
+          if (kind !== undefined) kinds.set(name, kind);
+        }
       }
       for (const definition of invocation.symbols) {
         const symbol = symbolsById.get(definition.symbolId);
         const result = symbol?.valueTree.result;
         if (result?.kind === 'number') {
           values.set(definition.variableName, result.value);
+          if (result.numericKind !== undefined) {
+            kinds.set(definition.variableName, result.numericKind);
+          }
         }
       }
       for (const child of execution.invocations) {
@@ -2089,14 +2107,15 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
           continue;
         for (const output of execution.authoring?.outputs ?? []) {
           if (output.invocationId === child.id) {
-            values.set(
-              JSON.stringify([child.callBindingName, output.name]),
-              output.value,
-            );
+            const key = JSON.stringify([child.callBindingName, output.name]);
+            values.set(key, output.value);
+            if (output.numericKind !== undefined) {
+              kinds.set(key, output.numericKind);
+            }
           }
         }
       }
-      return values;
+      return { values, kinds };
     };
     const visitPlans = (plan: MethodHelperRecord): void => {
       const booleanContentIds = (
@@ -2127,14 +2146,20 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
           )
             continue;
           const expression = condition.expression;
-          const reproduced =
-            expression.kind === 'literal'
-              ? { value: expression.value, usedKeys: [] }
-              : reproducePredicate(
-                  expression.nodes,
-                  expression.nodes[0]?.key ?? '',
-                  namedValues(invocation),
-                );
+          let reproduced:
+            | { value: boolean; usedKeys: readonly string[] }
+            | undefined;
+          if (expression.kind === 'literal') {
+            reproduced = { value: expression.value, usedKeys: [] };
+          } else {
+            const { values, kinds } = namedValues(invocation);
+            reproduced = reproducePredicate(
+              expression.nodes,
+              expression.nodes[0]?.key ?? '',
+              values,
+              kinds,
+            );
+          }
           if (!reproduced) {
             booleansReproduced = false;
             continue;
@@ -2159,10 +2184,12 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
           ) {
             continue;
           }
+          const checkValues = namedValues(invocation);
           const reproduced = reproducePredicate(
             check.nodes,
             check.nodes[0]?.key ?? '',
-            namedValues(invocation),
+            checkValues.values,
+            checkValues.kinds,
           );
           if (!reproduced) {
             checksReproduced = false;
@@ -2189,10 +2216,12 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
           ) {
             continue;
           }
+          const conditionValues = namedValues(invocation);
           const reproduced = reproducePredicate(
             condition.nodes,
             condition.nodes[0]?.key ?? '',
-            namedValues(invocation),
+            conditionValues.values,
+            conditionValues.kinds,
           );
           if (!reproduced) {
             applicabilityReproduced = false;
