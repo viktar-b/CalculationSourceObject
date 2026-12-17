@@ -175,6 +175,13 @@ function publishEvidenceBundle(
   const destination = join(parent, hash);
   let temporaryEvidence: string | undefined;
   try {
+    try {
+      if (!lstatSync(parent).isDirectory()) {
+        throw new Error(`Evidence directory must be a real directory: ${parent}`);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
     mkdirSync(parent, { recursive: true });
     temporaryEvidence = mkdtempSync(join(parent, '.tmp-'));
     const files = [...payloads, { path: 'manifest.json', bytes: manifest }];

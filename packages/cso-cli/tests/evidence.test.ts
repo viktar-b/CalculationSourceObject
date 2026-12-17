@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,6 +71,22 @@ test('publishes exact payloads and prospective report binding before replacing P
   expect(publishPdfEvidence(options)).toEqual(result);
   expect(readFileSync(result.path)).toEqual(manifestBytes);
   expect(readdirSync(`${options.outPath}.evidence`)).toEqual([result.sha256]);
+});
+
+test('refuses to write into a pre-existing symlink at the evidence directory', () => {
+  const options = publication();
+  const target = join(dirname(options.outPath), 'external-target');
+  mkdirSync(target);
+  symlinkSync(
+    target,
+    `${options.outPath}.evidence`,
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
+  expect(() => publishPdfEvidence(options)).toThrow(
+    'Evidence directory must be a real directory',
+  );
+  expect(existsSync(options.outPath)).toBe(false);
+  expect(readdirSync(target)).toEqual([]);
 });
 
 test('evidence directory write failure preserves an existing PDF and removes the sibling temporary', () => {
@@ -146,4 +163,20 @@ test('an existing bundle with altered bytes is never reused or overwritten', () 
     readFileSync(join(dirname(result.path), 'execution.json'), 'utf8'),
   ).toBe('altered');
   expect(readdirSync(`${options.outPath}.evidence`)).toEqual([result.sha256]);
+});
+
+test('refuses to write into a pre-existing symlink at the evidence directory', () => {
+  const options = publication();
+  const target = join(dirname(options.outPath), 'external-target');
+  mkdirSync(target);
+  symlinkSync(
+    target,
+    `${options.outPath}.evidence`,
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
+  expect(() => publishPdfEvidence(options)).toThrow(
+    'Evidence directory must be a real directory',
+  );
+  expect(existsSync(options.outPath)).toBe(false);
+  expect(readdirSync(target)).toEqual([]);
 });
