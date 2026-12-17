@@ -20,9 +20,10 @@ import type {
   ValueTreeJsonSymbol,
 } from './types.ts';
 
-import type {
-  ValueTreeSheet,
-  ValueTreeSheetOptions,
+import {
+  uniqueSectionId,
+  type ValueTreeSheet,
+  type ValueTreeSheetOptions,
 } from '../sheet-model/conversion.ts';
 export type {
   Calculation,
@@ -266,7 +267,7 @@ export const createSheetFromValueTreeDocument = (
   options: ValueTreeSheetOptions,
 ): ValueTreeSheet => {
   const sourceId = safeIdPart(options.id, 'value-tree');
-  const rootSectionId = options.sheetId ?? `${sourceId}-sheet`;
+  const sheetId = options.sheetId ?? `${sourceId}-sheet`;
   const context: ConversionContext = {
     sourceId,
     symbolIdByReference: buildSymbolIdByReference(document.sections, sourceId),
@@ -276,22 +277,26 @@ export const createSheetFromValueTreeDocument = (
   );
   const childSections = convertedSections.map((entry) => entry.section);
   const symbols = convertedSections.flatMap((entry) => entry.symbols);
+  const flatten =
+    Boolean(options.flattenSingleSection) && childSections.length === 1;
+  const rootSectionId = flatten
+    ? sheetId
+    : uniqueSectionId(
+        sheetId,
+        new Set(childSections.map((section) => section.id)),
+      );
   const rootSection: SheetSection = {
     id: rootSectionId,
     title: document.title || options.label,
-    items:
-      options.flattenSingleSection && childSections.length === 1
-        ? childSections[0].items
-        : childSections.map((section) => ({ kind: 'section', id: section.id })),
+    items: flatten
+      ? childSections[0].items
+      : childSections.map((section) => ({ kind: 'section', id: section.id })),
   };
   const sheet = SheetDocumentSchema.parse({
-    id: rootSectionId,
+    id: sheetId,
     title: document.title || options.label,
     rootSectionId,
-    sections:
-      options.flattenSingleSection && childSections.length === 1
-        ? [rootSection]
-        : [rootSection, ...childSections],
+    sections: flatten ? [rootSection] : [rootSection, ...childSections],
     symbols,
   });
 
