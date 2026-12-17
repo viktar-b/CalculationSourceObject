@@ -92,6 +92,16 @@ export function tableOutcomeRows(
                           item.applicabilityId === declaration.id,
                       );
               if (!outcome) return [];
+              const reasonSources =
+                kind === 'check'
+                  ? applicability.reasonSourcesByCheck.get(
+                      `${invocation.id}|${declaration.id}`,
+                    )
+                  : kind === 'applicability'
+                    ? applicability.reasonSourcesByApplicability.get(
+                        `${invocation.id}|${declaration.id}`,
+                      )
+                    : undefined;
               const reasons =
                 kind === 'check'
                   ? applicability.reasonsByCheck.get(
@@ -110,6 +120,9 @@ export function tableOutcomeRows(
                     ? { callPath: callPath.join(' / ') }
                     : {}),
                   ...(reasons?.length ? { reasons: [...reasons] } : {}),
+                  ...(reasonSources?.length
+                    ? { reasonSources: reasonSources.map((entry) => ({ ...entry })) }
+                    : {}),
                 },
               ];
             }),

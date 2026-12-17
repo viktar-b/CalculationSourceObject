@@ -27,18 +27,46 @@ type ApplicabilityPlan = {
   readonly helpers: readonly ApplicabilityPlan[];
 };
 
-const append = (current: readonly string[], reason: string): string[] =>
-  current.includes(reason) ? [...current] : [...current, reason];
+export type ApplicabilityReason = {
+  readonly id: string;
+  readonly label: string;
+};
+
+const appendReason = (
+  current: readonly ApplicabilityReason[],
+  entry: ApplicabilityReason,
+): ApplicabilityReason[] =>
+  current.some((item) => item.id === entry.id)
+    ? [...current]
+    : [...current, entry];
+
+const uniqueLabels = (
+  entries: readonly ApplicabilityReason[],
+): string[] => {
+  const labels: string[] = [];
+  for (const entry of entries) {
+    if (!labels.includes(entry.label)) labels.push(entry.label);
+  }
+  return labels;
+};
 
 export function deriveApplicability(execution: ExecutionPayload): {
   readonly reasonsBySymbolId: ReadonlyMap<string, readonly string[]>;
   readonly reasonsByCheck: ReadonlyMap<string, readonly string[]>;
   readonly reasonsByApplicability: ReadonlyMap<string, readonly string[]>;
+  readonly reasonSourcesByCheck: ReadonlyMap<
+    string,
+    readonly ApplicabilityReason[]
+  >;
+  readonly reasonSourcesByApplicability: ReadonlyMap<
+    string,
+    readonly ApplicabilityReason[]
+  >;
 } {
   const plans = (execution.methods ?? []) as readonly ApplicabilityPlan[];
-  const reasons = new Map<string, string[]>();
-  const propagatedReasons = new Map<string, string[]>();
-  const scopedReasons = new Map<string, Map<string, string[]>>();
+  const reasons = new Map<string, ApplicabilityReason[]>();
+  const propagatedReasons = new Map<string, ApplicabilityReason[]>();
+  const scopedReasons = new Map<string, Map<string, ApplicabilityReason[]>>();
   const parentByInvocation = new Map<string, string>();
   const callerParamsByInvocation = new Map<string, Set<string>>();
   const callerSymbolsByInvocation = new Map<string, Set<string>>();
@@ -119,6 +147,14 @@ export function deriveApplicability(execution: ExecutionPayload): {
       ?.applicability?.find((item) => item.id === outcome.applicabilityId);
     const explanation = condition?.explanation;
     if (!explanation) continue;
+    const entry: ApplicabilityReason = {
+      id: JSON.stringify([
+        outcome.methodId,
+        'applicability',
+        outcome.applicabilityId,
+      ]),
+      label: explanation,
+    };
     const names = namesByInvocation.get(outcome.invocationId);
     const callerParams = callerParamsByInvocation.get(outcome.invocationId);
     for (const target of condition.targets) {
@@ -127,20 +163,20 @@ export function deriveApplicability(execution: ExecutionPayload): {
       if (callerParams?.has(target)) {
         let scoped = scopedReasons.get(outcome.invocationId);
         if (!scoped) {
-          scoped = new Map<string, string[]>();
+          scoped = new Map<string, ApplicabilityReason[]>();
           scopedReasons.set(outcome.invocationId, scoped);
         }
-        scoped.set(symbolId, append(scoped.get(symbolId) ?? [], explanation));
+        scoped.set(symbolId, appendReason(scoped.get(symbolId) ?? [], entry));
         continue;
       }
-      reasons.set(symbolId, append(reasons.get(symbolId) ?? [], explanation));
+      reasons.set(symbolId, appendReason(reasons.get(symbolId) ?? [], entry));
     }
   }
   const reasonsForSymbol = (
     invocationId: string,
     symbolId: string,
     excludeOwnScope = false,
-  ): string[] => {
+  ): ApplicabilityReason[] => {
     let collected = [...(reasons.get(symbolId) ?? [])];
     const chain: string[] = [];
     const visited = new Set<string>();
@@ -153,7 +189,7 @@ export function deriveApplicability(execution: ExecutionPayload): {
     }
     for (const scopeId of chain.reverse()) {
       for (const reason of scopedReasons.get(scopeId)?.get(symbolId) ?? []) {
-        collected = append(collected, reason);
+        collected = appendReason(collected, reason);
       }
     }
     return collected;
@@ -186,12 +222,12 @@ export function deriveApplicability(execution: ExecutionPayload): {
         for (const usedId of used) {
           if (usedId === definition.symbolId) continue;
           for (const reason of reasonsForSymbol(invocation.id, usedId)) {
-            const appended = append(next, reason);
+            const appended = appendReason(next, reason);
             if (appended.length !== next.length) {
               next = appended;
               changed = true;
             }
-            nextPropagated = append(nextPropagated, reason);
+            nextPropagated = appendReason(nextPropagated, reason);
           }
         }
         if (next.length > 0) reasons.set(definition.symbolId, next);
@@ -201,8 +237,8 @@ export function deriveApplicability(execution: ExecutionPayload): {
       }
     }
   }
-  const checkReasons = new Map<string, string[]>();
-  const applicabilityReasons = new Map<string, string[]>();
+  const checkReasons = new Map<string, ApplicabilityReason[]>();
+  const applicabilityReasons = new Map<string, ApplicabilityReason[]>();
   const recordCheck = (plan: ApplicabilityPlan, invocationId: string): void => {
     const names = namesByInvocation.get(invocationId);
     const callerParams = callerParamsByInvocation.get(invocationId);
@@ -220,10 +256,10 @@ export function deriveApplicability(execution: ExecutionPayload): {
         isApplicability: true,
       })),
     ]) {
-      const collected: string[] = [];
-      const absorb = (incoming: readonly string[]) => {
+      let collected: ApplicabilityReason[] = [];
+      const absorb = (incoming: readonly ApplicabilityReason[]) => {
         for (const reason of incoming) {
-          if (!collected.includes(reason)) collected.push(reason);
+          collected = appendReason(collected, reason);
         }
       };
       if (!isApplicability) {
@@ -266,9 +302,15 @@ export function deriveApplicability(execution: ExecutionPayload): {
     };
     for (const plan of plans) walkPlans(plan);
   }
+  const toLabelMap = (
+    source: ReadonlyMap<string, readonly ApplicabilityReason[]>,
+  ): Map<string, string[]> =>
+    new Map([...source].map(([key, entries]) => [key, uniqueLabels(entries)]));
   return {
-    reasonsBySymbolId: reasons,
-    reasonsByCheck: checkReasons,
-    reasonsByApplicability: applicabilityReasons,
+    reasonsBySymbolId: toLabelMap(reasons),
+    reasonsByCheck: toLabelMap(checkReasons),
+    reasonsByApplicability: toLabelMap(applicabilityReasons),
+    reasonSourcesByCheck: checkReasons,
+    reasonSourcesByApplicability: applicabilityReasons,
   };
 }

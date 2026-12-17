@@ -320,4 +320,169 @@ describe('synthetic root section ID disambiguation', () => {
       ),
     ).toEqual(['src-root-section', 'src-root-section-2', 's2']);
   });
+
+  test('rejects duplicate ids, varnames, and cross-symbol collisions in value-tree JSON while allowing same-symbol id === varname', () => {
+    expect(
+      safeParseValueTreeJson({
+        sections: [
+          {
+            id: 's1',
+            symbols: [
+              { id: 'x', varname: 'x', valueTree: [{ key: 'k', literal: 1 }] },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    for (const invalid of [
+      {
+        sections: [
+          {
+            symbols: [
+              { id: 'x', valueTree: [{ key: 'k', literal: 10 }] },
+              { id: 'y', varname: 'x', valueTree: [{ key: 'k', literal: 20 }] },
+            ],
+          },
+        ],
+      },
+      {
+        sections: [
+          {
+            symbols: [
+              { id: 'dup', valueTree: [{ key: 'k', literal: 1 }] },
+              { id: 'dup', valueTree: [{ key: 'k', literal: 2 }] },
+            ],
+          },
+        ],
+      },
+      {
+        sections: [
+          {
+            symbols: [
+              { varname: 'dup', valueTree: [{ key: 'k', literal: 1 }] },
+              { varname: 'dup', valueTree: [{ key: 'k', literal: 2 }] },
+            ],
+          },
+        ],
+      },
+      {
+        sections: [
+          { id: 'sec', symbols: [{ valueTree: [{ key: 'k', literal: 1 }] }] },
+          { id: 'sec', symbols: [{ valueTree: [{ key: 'k', literal: 2 }] }] },
+        ],
+      },
+    ]) {
+      expect(safeParseValueTreeJson(invalid).success).toBe(false);
+    }
+
+    expect(() =>
+      createSheetFromValueTreeJson(
+        {
+          sections: [
+            {
+              symbols: [
+                { valueTree: [{ key: 'k', literal: 1 }] },
+                { id: 'd-symbol-0-0', valueTree: [{ key: 'k', literal: 2 }] },
+              ],
+            },
+          ],
+        },
+        { id: 'd', label: 'D' },
+      ),
+    ).toThrow(/Duplicate symbol id/);
+  });
+
+  test('rejects duplicate ids, section cycles, nested root, and diamond section DAGs in SheetDocumentSchema and getRootSectionItems', () => {
+    const sym = (id: string) => ({
+      id,
+      glyph: id,
+      description: id,
+      unit: '',
+      valueTree: {
+        rootKey: 'r',
+        result: { kind: 'number' as const, value: 1 },
+        nodes: [
+          { kind: 'literal' as const, key: 'r', value: { kind: 'number' as const, value: 1 } },
+        ],
+      },
+    });
+    expect(
+      SheetDocumentSchema.safeParse({
+        id: 's',
+        title: 'T',
+        rootSectionId: 'a',
+        sections: [
+          { id: 'a', title: '1', items: [] },
+          { id: 'a', title: '2', items: [] },
+        ],
+        symbols: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      SheetDocumentSchema.safeParse({
+        id: 's',
+        title: 'T',
+        rootSectionId: 'a',
+        sections: [{ id: 'a', title: '1', items: [] }],
+        symbols: [sym('x'), sym('x')],
+      }).success,
+    ).toBe(false);
+    expect(
+      SheetDocumentSchema.safeParse({
+        id: 's',
+        title: 'T',
+        rootSectionId: 'a',
+        sections: [{ id: 'a', title: '1', items: [{ kind: 'section', id: 'a' }] }],
+        symbols: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      SheetDocumentSchema.safeParse({
+        id: 's',
+        title: 'T',
+        rootSectionId: 'r',
+        sections: [
+          { id: 'r', title: 'R', items: [] },
+          { id: 'a', title: 'A', items: [{ kind: 'section', id: 'b' }] },
+          { id: 'b', title: 'B', items: [{ kind: 'section', id: 'a' }] },
+        ],
+        symbols: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      SheetDocumentSchema.safeParse({
+        id: 's',
+        title: 'T',
+        rootSectionId: 'r',
+        sections: [
+          { id: 'r', title: 'R', items: [] },
+          { id: 'u', title: 'U', items: [{ kind: 'section', id: 'r' }] },
+        ],
+        symbols: [],
+      }).success,
+    ).toBe(false);
+
+    const dag: SheetDocument = {
+      id: 's',
+      title: 'T',
+      rootSectionId: 's0',
+      sections: Array.from({ length: 24 }, (_, i) => ({
+        id: `s${i}`,
+        title: `S${i}`,
+        items:
+          i + 1 < 24
+            ? [
+                { kind: 'section', id: `s${i + 1}` },
+                { kind: 'section', id: `s${i + 1}` },
+              ]
+            : [],
+      })),
+      symbols: [],
+    };
+    expect(SheetDocumentSchema.safeParse(dag).success).toBe(false);
+    const started = performance.now();
+    expect(() => getRootSectionItems(dag)).toThrow(/referenced more than once/);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

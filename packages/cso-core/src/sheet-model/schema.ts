@@ -398,15 +398,134 @@ const addSymbolReferenceIssues = (
   }
 };
 
+const addSectionGraphIssues = (
+  sheet: SheetDocumentForRefinement,
+  sectionById: ReadonlyMap<
+    string,
+    {
+      readonly index: number;
+      readonly section: SheetDocumentForRefinement['sections'][number];
+    }
+  >,
+  duplicateSectionIds: ReadonlySet<string>,
+  ctx: z.RefinementCtx,
+): void => {
+  const state = new Map<string, 1 | 2>();
+  const placed = new Set<string>();
+  const starts = [
+    ...(sectionById.has(sheet.rootSectionId) ? [sheet.rootSectionId] : []),
+    ...sectionById.keys(),
+  ];
+
+  for (const startId of starts) {
+    if (duplicateSectionIds.has(startId) || state.has(startId)) {
+      continue;
+    }
+    const entry = sectionById.get(startId);
+    if (!entry) {
+      continue;
+    }
+    state.set(startId, 1);
+    const stack = [{ ...entry, itemIndex: 0 }];
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      if (!frame) {
+        break;
+      }
+      if (frame.itemIndex >= frame.section.items.length) {
+        state.set(frame.section.id, 2);
+        stack.pop();
+        continue;
+      }
+      const itemIndex = frame.itemIndex;
+      frame.itemIndex += 1;
+      const item = frame.section.items[itemIndex];
+      if (!item || item.kind !== 'section') {
+        continue;
+      }
+      if (duplicateSectionIds.has(item.id) || !sectionById.has(item.id)) {
+        continue;
+      }
+      const path = ['sections', frame.index, 'items', itemIndex, 'id'];
+      if (state.get(item.id) === 1) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Section '${item.id}' creates a recursive sheet reference`,
+          path,
+        });
+        continue;
+      }
+      if (item.id === sheet.rootSectionId) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Root section '${item.id}' cannot be nested inside another section`,
+          path,
+        });
+        continue;
+      }
+      if (placed.has(item.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Section '${item.id}' is referenced more than once`,
+          path,
+        });
+        continue;
+      }
+      placed.add(item.id);
+      if (!state.has(item.id)) {
+        const next = sectionById.get(item.id);
+        if (next) {
+          state.set(item.id, 1);
+          stack.push({ ...next, itemIndex: 0 });
+        }
+      }
+    }
+  }
+};
+
 const addSheetReferenceIssues = (
   sheet: SheetDocumentForRefinement,
   ctx: z.RefinementCtx,
 ): void => {
-  const sectionIds = new Set(sheet.sections.map((section) => section.id));
-  const symbolIds = new Set(sheet.symbols.map((symbol) => symbol.id));
+  const sectionIds = new Set<string>();
+  const duplicateSectionIds = new Set<string>();
+  const sectionById = new Map<
+    string,
+    {
+      readonly index: number;
+      readonly section: SheetDocumentForRefinement['sections'][number];
+    }
+  >();
+  for (const [sectionIndex, section] of sheet.sections.entries()) {
+    if (sectionIds.has(section.id)) {
+      duplicateSectionIds.add(section.id);
+      ctx.addIssue({
+        code: 'custom',
+        message: `Duplicate section id '${section.id}'`,
+        path: ['sections', sectionIndex, 'id'],
+      });
+      continue;
+    }
+    sectionIds.add(section.id);
+    sectionById.set(section.id, { index: sectionIndex, section });
+  }
+
+  const symbolIds = new Set<string>();
+  for (const [symbolIndex, symbol] of sheet.symbols.entries()) {
+    if (symbolIds.has(symbol.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Duplicate symbol id '${symbol.id}'`,
+        path: ['symbols', symbolIndex, 'id'],
+      });
+      continue;
+    }
+    symbolIds.add(symbol.id);
+  }
 
   addRootSectionIssue(sheet, sectionIds, ctx);
   addSectionItemIssues(sheet, sectionIds, symbolIds, ctx);
+  addSectionGraphIssues(sheet, sectionById, duplicateSectionIds, ctx);
   addSymbolReferenceIssues(sheet, symbolIds, ctx);
 
   addSymbolDisplayIssues(

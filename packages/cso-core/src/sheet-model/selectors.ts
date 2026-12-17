@@ -62,7 +62,7 @@ export const getSectionItems = (
   sheet: SheetDocument,
   sectionId: string,
 ): readonly SheetRenderableItem[] =>
-  getSectionItemsInternal(sheet, sectionId, new Set());
+  getSectionItemsInternal(sheet, sectionId, new Set(), new Set());
 
 export const getRootSectionItems = (
   sheet: SheetDocument,
@@ -72,7 +72,8 @@ export const getRootSectionItems = (
 const getSectionItemsInternal = (
   sheet: SheetDocument,
   sectionId: string,
-  visitedSectionIds: Set<string>,
+  activeSectionIds: Set<string>,
+  placedSectionIds: Set<string>,
 ): readonly SheetRenderableItem[] => {
   const section = getSectionById(sheet, sectionId);
 
@@ -80,30 +81,40 @@ const getSectionItemsInternal = (
     throw new Error(`Section '${sectionId}' not found`);
   }
 
-  if (visitedSectionIds.has(sectionId)) {
+  if (activeSectionIds.has(sectionId)) {
     throw new Error(
       `Section '${sectionId}' creates a recursive sheet reference`,
     );
   }
 
-  visitedSectionIds.add(sectionId);
+  if (placedSectionIds.has(sectionId)) {
+    throw new Error(`Section '${sectionId}' is referenced more than once`);
+  }
 
-  return section.items.flatMap((item) => {
-    const resolvedItem = resolveSectionItem(sheet, item);
+  activeSectionIds.add(sectionId);
+  placedSectionIds.add(sectionId);
 
-    if (resolvedItem.kind === 'symbol') {
-      return [resolvedItem];
-    }
+  try {
+    return section.items.flatMap((item) => {
+      const resolvedItem = resolveSectionItem(sheet, item);
 
-    return [
-      resolvedItem,
-      ...getSectionItemsInternal(
-        sheet,
-        resolvedItem.section.id,
-        new Set(visitedSectionIds),
-      ),
-    ];
-  });
+      if (resolvedItem.kind === 'symbol') {
+        return [resolvedItem];
+      }
+
+      return [
+        resolvedItem,
+        ...getSectionItemsInternal(
+          sheet,
+          resolvedItem.section.id,
+          activeSectionIds,
+          placedSectionIds,
+        ),
+      ];
+    });
+  } finally {
+    activeSectionIds.delete(sectionId);
+  }
 };
 
 export const resolveSectionItem = (
