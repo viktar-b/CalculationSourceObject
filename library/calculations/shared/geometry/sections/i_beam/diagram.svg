@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360" role="img" aria-label="Squared I-beam cross-section with depth d_t, breadth b_t, flange thickness s_t, web thickness t_t, web depth h_t, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
-  <title>Squared I-beam cross-section</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360" viewBox="0 0 480 360" role="img" aria-label="Parallel-flange I-beam cross-section with depth d_t, breadth b_t, flange thickness s_t, web thickness t_t, web depth h_t, centroid C, centroidal axes x and y, edge axes x_1 and y_1, and bottom-left vertex z_1">
+  <title>Parallel-flange I-beam cross-section</title>
   <rect width="480" height="360" fill="#ffffff"/>
   <!-- Section (scale 2.2: d=220, b=110, s=22, t=22, h=176; C at 230,175) -->
   <polygon points="175,285 285,285 285,263 241,263 241,87 285,87 285,65 175,65 175,87 219,87 219,263 175,263" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2" stroke-linejoin="miter"/>
@@ -13,8 +13,10 @@
     <line x1="152" y1="175" x2="358" y2="175"/>
     <line x1="230" y1="300" x2="230" y2="30"/>
   </g>
-  <!-- Centroid marker -->
+  <!-- Centroid marker & z_1 vertex marker -->
   <circle cx="230" cy="175" r="3.2" fill="#1e3a5f"/>
+  <circle cx="175" cy="285" r="4.6" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+  <circle cx="175" cy="285" r="1.6" fill="#64748b"/>
   <!-- Dimension lines & arrowheads -->
   <g stroke="#667085" stroke-width="1.1" fill="none">
     <!-- Top C_x -->
@@ -67,6 +69,7 @@
     <text x="230" y="20" text-anchor="middle" font-size="14" fill="#334155">y</text>
     <text x="364" y="279" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="175" y="20" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="166" y="300" text-anchor="end" font-size="13" fill="#64748b">z<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="248" y="167" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
   </g>
 </svg>

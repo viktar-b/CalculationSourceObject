@@ -1,4 +1,4 @@
-"""Effective section properties for a hot-formed equal leg angle in pure compression."""
+"""Effective section properties for a hot-rolled equal leg angle in pure compression."""
 
 from typing import Annotated
 
@@ -54,7 +54,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -66,69 +66,37 @@ def calculate(
         id="scope",
         content=(
             "Cross-section classification and effective cross-sectional area "
-            "in uniform pure compression (psi = 1.0) for a hot-formed equal "
+            "in uniform pure compression (ψ = 1.0) for a hot-rolled equal "
             "leg angle (BS EN 10056-1) per BS EN 1993-1-1 Cl. 5.5.2 and "
             "Table 5.2 (sheet 3 of 3), BS EN 1993-1-5 Cl. 4.4(2) and "
-            "Table 4.2, and SCI P363 (Blue Book), based on frozen fixture #34 "
-            "(wsw747a0751; default 150 x 150 x 10 in S275 under EN 10025-2, "
-            "r_root = r_1 = 16 mm, r_toe = r_2 = 8 mm). Gross section "
-            "properties are composed from steel/blue_book/sections/equal_leg_angle "
-            "(orthogonal centroidal axes y-y and z-z parallel to the legs; "
-            "principal axes u-u major along the 45-degree heel symmetry axis "
-            "and v-v minor), thickness-stepped nominal yield strength f_y "
-            "from shared/en1993/material/yield_strength (EN 10025-2/-3/-4, "
-            "supporting UK NA.2.4), and outstand plate-buckling reduction from "
-            "shared/en1993/plates/outstand_element (psi = 1.0, stress_mode = 1, "
-            "k_sigma = 0.43). Under BS EN 1993-1-1 Table 5.2 (sheet 3 of 3), "
-            "angles in uniform compression not in continuous contact with other "
-            "components are Class 3 when h/t <= 15*epsilon and "
-            "(b + h)/(2*t) <= 11.5*epsilon, and Class 4 otherwise; no Class 1 "
-            "or Class 2 applies (is_class_one = is_class_two = 0, "
-            "section_class = 3 or 4). For an equal leg angle (b = h = h_t), "
-            "(b + h)/(2*t) = h_t/t_t, so h_t/t_t <= 11.5*epsilon strictly "
-            "governs and also satisfies the Table 5.2 sheet 2 outstand flange "
-            "check (h_t - t_t - r_root)/t_t <= 14*epsilon. Per BS EN 1993-1-5 "
-            "Cl. 4.4(2), the relevant plate width for equal-leg angles is the "
-            "full leg length b_bar = h_t (not the clear flat outstand "
-            "h_t - t_t - r_root), matching SCI P363 and fixture #34; lambda_ht "
-            "= h_t/t_t is therefore passed to outstand_element, and for "
-            "Class 4 sections an ineffective strip of width (1 - rho)*h_t is "
-            "deducted from each of the two legs: "
-            "A_eff = A_t - 2*h_t*t_t*(1 - rho). Class 3 sections retain the "
-            "full gross area A_t. Between 11.5*epsilon and the Winter "
-            "outstand threshold 0.748*28.4*sqrt(0.43)*epsilon (~13.93*epsilon), "
-            "the angle is classified as Class 4 while rho = 1.0 gives "
-            "A_eff = A_t. Intentional differences versus fixture #34: "
-            "(1) fixed the 'Geometru Input' section-title typo using standard "
-            "inputs and single-level document sections, and fixed the "
-            "'BS EN 1993-1-4 Table 4.2' citation typo on k_sigma to "
-            "'BS EN 1993-1-5 Table 4.2' via outstand_element; "
-            "(2) inherited the four gross-property fixes from "
-            "steel/blue_book/sections/equal_leg_angle (fixture #26): exact "
-            "circular-spandrel factor gamma_yy,local = 1/3 - pi/16 - "
-            "1/(9*(4 - pi)) instead of pi/16 - 4/(9*pi), negated local "
-            "spandrel term in I_xy,toes, S_uu using h_t/sqrt(2) instead of "
-            "h_t - c_t, and S_vv using y_v,max instead of h_t - c_t "
-            "(updating inertia, radii of gyration, moduli, g and phi_alpha "
-            "while leaving A_t, m_m, c_t, I_T, A_eff and Delta_a,reduction "
-            "unchanged); "
-            "(3) replaced the misnamed rho_internal glyph (which already used "
-            "the outstand formula (lambda_p - 0.188)/lambda_p^2 for "
-            "lambda_p > 0.748) and redundant checkPsi boolean with "
-            "outstand_element's rho clamped to <= 1.0; "
-            "(4) replaced the inline yield-strength ladder (which held "
-            "f_y,420 = 420 N/mm^2 flat without thickness stepping, returned "
-            "-1 for unknown grades, and omitted units on f_y) with "
-            "yield_strength across EN 10025-2/-3/-4 (adding en10025_part and "
-            "S235; S420 requires EN 10025-3 or -4); and "
-            "(5) replaced the single isClassFour boolean with mutually "
-            "exclusive int indicators is_class_one..is_class_four (0 or 1) "
-            "plus integer section_class (3 or 4), restored blank descriptions "
-            "and missing units (mm^4 on I_yy,toes and I_xy,root, N/mm^2 on "
-            "f_y), and normalized dimensionless units from '-' to ''. "
-            "Effective section area only; does not evaluate the Class 4 "
-            "centroid shift e_N along u-u (BS EN 1993-1-1 Cl. 6.2.2.5), "
-            "compression resistance, buckling capacity, or code compliance."
+            "Table 4.2, and SCI P363 (Blue Book). Default inputs represent an "
+            "L 150 x 150 x 10 in S275 (EN 10025-2, r_root = r_1 = 16 mm, "
+            "r_toe = r_2 = 8 mm). Orthogonal centroidal axes y-y and z-z run "
+            "parallel to the legs; principal axes are u-u (major, along the "
+            "45-degree heel symmetry axis) and v-v (minor). Allowed discrete "
+            "inputs: g_st in 235/275/355/420/460 and p_std in 2/3/4 "
+            "(EN 10025-2/-3/-4, supporting UK NA.2.4); outstand plate-buckling "
+            "uses ψ = 1.0, tip-compressed mode m_σ = 1, k_σ = 0.43. Under "
+            "BS EN 1993-1-1 Table 5.2 (sheet 3 of 3), angles in uniform "
+            "compression not in continuous contact with other components are "
+            "Class 3 when h/t <= 15 ε and (b + h)/(2 t) <= 11.5 ε, and Class 4 "
+            "otherwise; no Class 1 or Class 2 applies (isClassOne = isClassTwo "
+            "= 0; C_sec is 3 or 4). For an equal leg angle (b = h = h_t), "
+            "h_t/t_t <= 11.5 ε strictly governs and also satisfies the "
+            "Table 5.2 sheet 2 outstand flange check (h_t - t_t - r_root)/t_t "
+            "<= 14 ε. Per BS EN 1993-1-5 Cl. 4.4(2), the relevant plate width "
+            "for equal-leg angles is the full leg length b_bar = h_t (not the "
+            "clear flat outstand h_t - t_t - r_root); for Class 4 sections an "
+            "ineffective strip of width (1 - ρ) h_t is deducted from each leg: "
+            "A_eff = A_t - 2 h_t t_t (1 - ρ). Class 3 sections retain A_eff = "
+            "A_t. Between 11.5 ε and the Winter outstand threshold "
+            "0.748 × 28.4 sqrt(0.43) ε (~13.93 ε), the angle is Class 4 while "
+            "ρ = 1.0 gives A_eff = A_t. Effective section area only; does not "
+            "evaluate the Class 4 centroid shift e_N along u-u (BS EN 1993-1-1 "
+            "Cl. 6.2.2.5(4)), which induces an additional minor-axis moment "
+            "ΔM_Ed,v = N_Ed · e_N about v-v when using A_eff (check separately "
+            "per Cl. 6.2.4(4) / Cl. 6.2.9.3 and Cl. 6.3.3), nor compression "
+            "resistance, buckling capacity, or code compliance."
         ),
     )
     figure(
@@ -172,11 +140,9 @@ def calculate(
             symbol(
                 id="lambda_ht",
                 glyph="lambda_{ht}",
-                description=(
-                    "Full leg width-to-thickness ratio h_t / t_t "
-                    "(BS EN 1993-1-1 Table 5.2, sheet 3; BS EN 1993-1-5 Cl. 4.4(2))"
-                ),
+                description="Full leg width-to-thickness ratio h_t / t_t",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3); BS EN 1993-1-5 Cl. 4.4(2), b_bar = h_t",
             ),
         ] = side_length / thickness
 
@@ -193,11 +159,9 @@ def calculate(
             symbol(
                 id="lambda_3h",
                 glyph="lambda_{3,h}",
-                description=(
-                    "Class 3 single-leg ratio limit 15 * epsilon "
-                    "(BS EN 1993-1-1 Table 5.2, sheet 3)"
-                ),
+                description="Class 3 single-leg ratio limit 15 · ε",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
             ),
         ] = 15.0 * plate["epsilon"]
 
@@ -206,12 +170,9 @@ def calculate(
             symbol(
                 id="lambda_3m",
                 glyph="lambda_{3,m}",
-                description=(
-                    "Class 3 mean leg ratio limit 11.5 * epsilon for "
-                    "(b + h) / (2 * t), governing when b = h "
-                    "(BS EN 1993-1-1 Table 5.2, sheet 3)"
-                ),
+                description="Class 3 mean leg ratio limit 11.5 · ε for (b + h) / (2 t), governing when b = h",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
             ),
         ] = 11.5 * plate["epsilon"]
 
@@ -220,11 +181,9 @@ def calculate(
             symbol(
                 id="C_sec",
                 glyph='C_{"sec"}',
-                description=(
-                    "Cross-section class in pure compression (3 or 4 only; "
-                    "BS EN 1993-1-1 Table 5.2, sheet 3)"
-                ),
+                description="Cross-section class in pure compression (3 or 4 only)",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
             ),
         ] = (
             3
@@ -240,11 +199,9 @@ def calculate(
             symbol(
                 id="is_class_one",
                 glyph='"isClassOne"',
-                description=(
-                    "Class 1 indicator (always 0 for angles in uniform "
-                    "compression; BS EN 1993-1-1 Table 5.2, sheet 3)"
-                ),
+                description="Class 1 indicator (always 0 for angles in uniform compression)",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
             ),
         ] = 0
 
@@ -253,11 +210,9 @@ def calculate(
             symbol(
                 id="is_class_two",
                 glyph='"isClassTwo"',
-                description=(
-                    "Class 2 indicator (always 0 for angles in uniform "
-                    "compression; BS EN 1993-1-1 Table 5.2, sheet 3)"
-                ),
+                description="Class 2 indicator (always 0 for angles in uniform compression)",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
             ),
         ] = 0
 
@@ -266,11 +221,9 @@ def calculate(
             symbol(
                 id="is_class_three",
                 glyph='"isClassThree"',
-                description=(
-                    "Class 3 indicator (1 if h_t/t_t <= 15*epsilon and "
-                    "(b + h)/(2*t) <= 11.5*epsilon, else 0)"
-                ),
+                description="Class 3 indicator (1 if h_t/t_t <= 15 ε and (b + h)/(2 t) <= 11.5 ε, else 0)",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
             ),
         ] = 1 if section_class == 3 else 0
 
@@ -279,11 +232,9 @@ def calculate(
             symbol(
                 id="is_class_four",
                 glyph='"isClassFour"',
-                description=(
-                    "Class 4 indicator (1 if Class 3 angle slenderness limit "
-                    "is exceeded, else 0)"
-                ),
+                description="Class 4 indicator (1 if Class 3 angle slenderness limit is exceeded, else 0)",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
             ),
         ] = 1 if section_class == 4 else 0
 
@@ -295,12 +246,9 @@ def calculate(
             symbol(
                 id="A_eff",
                 glyph='A_{"eff"}',
-                description=(
-                    "Effective cross-sectional area in pure compression "
-                    "(BS EN 1993-1-5 Cl. 4.4(2); reduces both legs using "
-                    "b_bar = h_t when Class 4)"
-                ),
+                description="Effective cross-sectional area in pure compression (reduces both legs using b_bar = h_t when Class 4)",
                 unit="mm^2",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); excludes Class 4 ΔM_Ed,v = N_Ed · e_N about v-v",
             ),
         ] = (
             profile["cross_section_area"]
@@ -316,6 +264,7 @@ def calculate(
                 glyph='Delta_{a,"reduction"}',
                 description="Ratio of effective area to gross cross-sectional area A_eff / A_t",
                 unit="",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); retained area ratio",
             ),
         ] = effective_area / profile["cross_section_area"]
 

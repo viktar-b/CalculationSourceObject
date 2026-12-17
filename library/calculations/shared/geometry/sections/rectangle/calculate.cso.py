@@ -39,10 +39,9 @@ def calculate(
             "Geometric properties of a solid rectangular cross-section of vertical "
             "depth a_t and horizontal breadth b_t with sharp corners. Axes x and y "
             "pass through the centroid C; reference axes x_1 and y_1 lie along the "
-            "bottom and left edges, with z and z_1 normal to the plane at C and the "
-            "bottom-left vertex. J_z and J_z1 are geometric polar moments of inertia, "
-            "distinct from the St. Venant torsion constant. Corrects the original "
-            "export's Z_y description from elastic to plastic section modulus. "
+            "bottom and left edges, with out-of-plane axes z at C and z_1 at the "
+            "bottom-left vertex (x_1 and y_1 intersection). J_z and J_z1 are geometric "
+            "polar moments of inertia, distinct from the Saint-Venant torsion constant. "
             "Geometric properties only; does not establish structural capacity or code compliance."
         ),
     )
@@ -50,8 +49,8 @@ def calculate(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Solid rectangular cross-section showing depth a_t, breadth b_t, and centroidal/edge reference axes.",
-        alt="Solid rectangular cross-section of vertical depth a_t and horizontal breadth b_t with centroid C, centroidal axes x and y, and edge axes x_1 and y_1.",
+        caption="Solid rectangular cross-section showing depth a_t, breadth b_t, and centroidal/edge reference axes (schematic, not to scale).",
+        alt="Solid rectangular cross-section of vertical depth a_t and horizontal breadth b_t with centroid C, centroidal axes x and y, edge axes x_1 and y_1, and out-of-plane axes z and z_1.",
     )
 
     area: Annotated[
@@ -65,7 +64,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = breadth / 2.0
@@ -74,7 +73,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = depth / 2.0
@@ -130,7 +129,7 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar moment of inertia about bottom-left vertex (z1-axis)",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1

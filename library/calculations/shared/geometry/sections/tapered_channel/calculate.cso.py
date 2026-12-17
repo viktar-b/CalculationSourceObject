@@ -61,25 +61,16 @@ def calculate(
             "Geometric properties of a symmetric tapered-flange channel (C-section) of "
             "overall depth d_t, breadth b_t, web thickness t_w, and flat outer flange "
             "faces whose thickness tapers linearly from n_t at the inner web face to s_t "
-            "at the flange tips (n_t >= s_t), opening in the positive x-direction with "
-            "sharp corners (no root fillets). Axes x and y pass through the centroid C; "
-            "reference axes x_1 and y_1 lie along the bottom outer face and left outer web "
-            "face. Because n_t >= s_t, 2*n_t < d_t, and t_w < b_t, C_x < b_t/2 so S_y is "
-            "governed by the flange tips at x = b_t. Fixes relative to the original export "
-            "(all verified against exact polygon integrals across web-PNA, flange-PNA, and "
-            "zero-taper cases): (1) P_t used 2*(L_t + 2*s_t) instead of d_t + L_t + 2*s_t, "
-            "undercounting by 2*(n_t - s_t); (2) g_t omitted a factor of 2 in the "
-            "denominator, giving twice the single-flange slope (unit normalized to empty); "
-            "(3) y_{trapz,bot} used n_t - y_0 instead of y_0 from the bottom outer face; "
-            "(4) x_{trapz} used b_t/3 instead of a_{h,t}/3; (5) I_{x,f} and I_{y,f} "
-            "used rectangular formulas based only on s_t instead of exact right-trapezoid "
-            "centroidal inertias (and I_{y,f} was missing unit mm^4), propagating into "
-            "I_x, I_y, I_{x_1}, I_{y_1}, J_z, J_{z_1}, radii of gyration, S_x, and S_y; "
-            "(6) u_{quad,term} omitted -n_t and divided by k_t without guarding k_t = 0, "
-            "replaced by the rationalized root (A_t/2 - A_w)/(n_t + sqrt(n_t^2 + "
-            "k_t*(A_t/2 - A_w))) returning 0 when A_t/2 <= A_w; (7) x_{PNA} omitted t_w + "
-            "in the zero-taper flange-PNA branch; (8) Z_x and Z_y glyphs and section "
-            "headings were swapped (and typo 'sextion' fixed). Geometric properties only; "
+            "at the flange tips (n_t ≥ s_t), opening in the positive x-direction with "
+            "sharp corners (no root fillets). Axes x and y are principal centroidal axes "
+            "passing through C (I_xy = 0, symmetric about x); reference axes x_1 and y_1 "
+            "lie along the bottom outer face and left outer web face. Out-of-plane axis "
+            "z passes through C, and z_1 passes through the bottom-left outer corner "
+            "where x_1 and y_1 intersect. Because n_t ≥ s_t, 2 n_t < d_t and t_w < b_t, "
+            "C_x < b_t/2 so S_y is governed by the flange tips at distance b_t from y_1. "
+            "J_z and J_z1 are polar second moments of area (I_x + I_y and I_x1 + I_y1), "
+            "not the Saint-Venant torsional constant I_T; shear-centre offset and warping "
+            "properties are excluded for this open channel. Geometric properties only; "
             "does not establish structural capacity or code compliance."
         ),
     )
@@ -90,13 +81,13 @@ def calculate(
         caption=(
             "Tapered channel cross-section showing depth d_t, breadth b_t, outer and inner "
             "flange thicknesses s_t and n_t, web thickness t_w, clear depths h_t and L_t, "
-            "taper dimensions a_{h,t} and a_{v,t}, centroid C, and reference axes."
+            "taper dimensions a_h,t and a_v,t, centroid C, and reference axes."
         ),
         alt=(
             "Tapered-flange channel cross-section opening to the right with depth d_t, "
             "breadth b_t, web thickness t_w, flanges tapering from inner thickness n_t to "
-            "outer thickness s_t across horizontal segment a_{h,t} and vertical drop "
-            "a_{v,t}, clear depths h_t at the tips and L_t at the web, centroid C at "
+            "outer thickness s_t across horizontal segment a_h,t and vertical drop "
+            "a_v,t, clear depths h_t at the tips and L_t at the web, centroid C at "
             "C_x and C_y, centroidal axes x and y, and edge axes x_1 and y_1."
         ),
     )
@@ -113,7 +104,7 @@ def calculate(
         section_depth - 2.0 * outer_flange_thickness
     )
     web_depth: Annotated[
-        float, symbol(id="L_t", glyph="L_{t}", description="Web depth", unit="mm")
+        float, symbol(id="L_t", glyph="L_{t}", description="Clear web depth", unit="mm")
     ] = (
         section_depth - 2.0 * inner_flange_thickness
     )
@@ -183,7 +174,7 @@ def calculate(
             glyph="g_{t}",
             description="Slope of tapered segment",
             unit="",
-            comment="Single-flange inner-face slope magnitude",
+            comment="Single-flange inner-face slope magnitude (reference output; equals -k_t)",
         ),
     ] = (
         taper_vertical / taper_horizontal
@@ -282,6 +273,7 @@ def calculate(
                 glyph="y_{0}",
                 description="Trapezoidal flange centroid distance from outer face",
                 unit="mm",
+                comment="Alias of y_trapz,bot for inertia transfer",
             ),
         ] = flange_bottom_centroid_y
         flange_axis_offset_y: Annotated[
@@ -397,8 +389,9 @@ def calculate(
             symbol(
                 id="J_z",
                 glyph="J_{z}",
-                description="Polar moment of inertia about centre",
+                description="Polar second moment of area about centroid z",
                 unit="mm^4",
+                comment="Not the Saint-Venant torsional constant I_T",
             ),
         ] = (
             second_moment_x + second_moment_y
@@ -408,8 +401,9 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar second moment of area about outer corner z1",
                 unit="mm^4",
+                comment="Not the Saint-Venant torsional constant I_T",
             ),
         ] = (
             second_moment_x1 + second_moment_y1
@@ -616,6 +610,7 @@ def calculate(
                 glyph="e_{t}",
                 description="Offset of plastic neutral axis past inner web face",
                 unit="mm",
+                comment="Applicable only when PNA lies in flanges; negative when PNA is in web",
             ),
         ] = (
             plastic_neutral_axis_x - web_thickness
@@ -625,7 +620,7 @@ def calculate(
             symbol(
                 id="Z_f_rect",
                 glyph="Z_{f,rect}",
-                description="Uniform-thickness flange term (PNA in flanges)",
+                description="Uniform-thickness flange term (PNA in flanges, per flange)",
                 unit="mm^3",
             ),
         ] = inner_flange_thickness * (
@@ -636,7 +631,7 @@ def calculate(
             symbol(
                 id="Z_f_taper",
                 glyph="Z_{f,taper}",
-                description="Taper flange term (PNA in flanges)",
+                description="Taper flange term (PNA in flanges, per flange)",
                 unit="mm^3",
             ),
         ] = taper_rate * (

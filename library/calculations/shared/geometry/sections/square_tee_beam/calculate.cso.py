@@ -53,28 +53,18 @@ def calculate(
         content=(
             "Geometric properties of a sharp-cornered (no root fillets) tee-beam "
             "with a horizontal top flange of breadth b_t and thickness s_t centred "
-            "on a vertical web of depth a_t = d_t - s_t and thickness t_t. Axes x "
-            "and y pass through the centroid C. Reference axis x_1 lies along the "
-            "bottom edge of the web (so C_y is measured upward from x_1), and "
-            "reference axis y_1 coincides with the vertical symmetry axis y (so "
-            "C_x = 0 and I_{y_1} = I_y); reference origin z_1 sits at their "
-            "intersection at the web base centre. Because b_t >= t_t, C_y >= d_t / 2 "
-            "always holds, so C_y is always the farther extreme-fibre distance "
-            "governing the minimum elastic modulus S_x = I_x / C_y. J_z and J_{z_1} "
-            "are polar moments of area, not the Saint-Venant torsional constant. "
-            "Corrections relative to the original export (wsw2dc9d93a, preserving "
-            "exact parity at the default inputs where s_t = t_t = 10 mm and the PNA "
-            "lies in the web): "
-            "(1) fixed Z_{x,2} (PNA in flange) trailing numerator from "
-            "(d_t - s_t)^2 * s_t^2 to (d_t - s_t)^2 * t_t^2; "
-            "(2) corrected units for Z_{x,1} and Z_{x,2} from mm^2 to mm^3; "
-            "(3) kept C_x = 0 as a fixed symmetry property rather than a free input "
-            "parameter; "
-            "(4) fixed description typos ('centrois' -> 'centroid' on C_y, "
-            "'arounx' -> 'about' on Z_x and Z_y) and added descriptions for Z_{x,1} "
-            "and Z_{x,2}. "
-            "Geometric properties only; does not establish structural capacity "
-            "or code compliance."
+            "on a vertical web of clear depth a_t = d_t - s_t and thickness t_t. "
+            "Axes x and y are principal centroidal axes passing through C (I_xy = 0, "
+            "symmetric about y). Reference axis x_1 lies along the bottom edge of the "
+            "web (so C_y is measured upward from x_1), and reference axis y_1 coincides "
+            "with the vertical symmetry axis y (so C_x = 0 and I_y1 = I_y). Out-of-plane "
+            "axis z passes through C; reference axis z_1 sits at the intersection of x_1 "
+            "and y_1 at the web base centre. Because b_t ≥ t_t, C_y ≥ d_t/2 always holds, "
+            "so C_y is the farther extreme-fibre distance governing the minimum elastic "
+            "modulus S_x = I_x / C_y. J_z and J_z1 are polar second moments of area, not "
+            "the Saint-Venant torsional constant I_T; warping properties are excluded. "
+            "Geometric properties only; does not establish structural capacity or code "
+            "compliance."
         ),
     )
     figure(
@@ -95,7 +85,7 @@ def calculate(
     )
 
     web_depth: Annotated[
-        float, symbol(id="a_t", glyph="a_{t}", description="Web depth", unit="mm")
+        float, symbol(id="a_t", glyph="a_{t}", description="Clear web depth", unit="mm")
     ] = section_depth - flange_thickness
     area: Annotated[
         float, symbol(id="A_t", glyph="A_{t}", description="Area", unit="mm^2")
@@ -110,6 +100,7 @@ def calculate(
             glyph="C_{x}",
             description="Distance to centroid (x-axis)",
             unit="mm",
+            comment="Fixed by symmetry (y1 coincides with y)",
         ),
     ] = 0.0
     centroid_y: Annotated[
@@ -175,8 +166,9 @@ def calculate(
             symbol(
                 id="J_z",
                 glyph="J_{z}",
-                description="Polar moment of inertia about centre",
+                description="Polar second moment of area about centroid z",
                 unit="mm^4",
+                comment="Not the Saint-Venant torsional constant I_T",
             ),
         ] = second_moment_x + second_moment_y
         polar_moment_z1: Annotated[
@@ -184,8 +176,9 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar second moment of area about web base centre z1",
                 unit="mm^4",
+                comment="Not the Saint-Venant torsional constant I_T",
             ),
         ] = second_moment_x1 + second_moment_y1
 
@@ -253,6 +246,7 @@ def calculate(
                 glyph="S_{x}",
                 description="Elastic section modulus about x-axis",
                 unit="mm^3",
+                comment="Minimum (governing) value at bottom web edge",
             ),
         ] = second_moment_x / centroid_y
         elastic_modulus_y: Annotated[
@@ -269,8 +263,9 @@ def calculate(
             symbol(
                 id="Z_x1",
                 glyph="Z_{x,1}",
-                description="Plastic modulus about x-axis (PNA in web)",
+                description="Plastic section modulus about x-axis (PNA in web)",
                 unit="mm^3",
+                comment="Candidate; inactive branch may be negative for extreme dimensions",
             ),
         ] = (
             web_thickness * (section_depth - flange_thickness) ** 2 / 4.0
@@ -282,8 +277,9 @@ def calculate(
             symbol(
                 id="Z_x2",
                 glyph="Z_{x,2}",
-                description="Plastic modulus about x-axis (PNA in flange)",
+                description="Plastic section modulus about x-axis (PNA in flange)",
                 unit="mm^3",
+                comment="Candidate; inactive branch may be negative for extreme dimensions",
             ),
         ] = (
             web_thickness * section_depth**2 / 2.0
@@ -298,7 +294,7 @@ def calculate(
             symbol(
                 id="Z_x",
                 glyph="Z_{x}",
-                description="Plastic modulus about the x-axis",
+                description="Plastic section modulus about x-axis",
                 unit="mm^3",
             ),
         ] = (
@@ -311,7 +307,7 @@ def calculate(
             symbol(
                 id="Z_y",
                 glyph="Z_{y}",
-                description="Plastic modulus about the y-axis",
+                description="Plastic section modulus about y-axis",
                 unit="mm^3",
             ),
         ] = (

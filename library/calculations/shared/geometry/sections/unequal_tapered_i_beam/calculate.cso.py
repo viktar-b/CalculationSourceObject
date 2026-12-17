@@ -37,29 +37,29 @@ def calculate(
     outer_top_flange_thickness: Annotated[
         float,
         symbol(
-            glyph='s_{f,"top"}', description="Outer top flange thickness", unit="mm"
+            glyph='s_{"f,top"}', description="Outer top flange thickness", unit="mm"
         ),
     ] = 10,
     inner_top_flange_thickness: Annotated[
         float,
         symbol(
-            glyph='n_{t,"top"}', description="Inner top flange thickness", unit="mm"
+            glyph='n_{"t,top"}', description="Inner top flange thickness", unit="mm"
         ),
     ] = 15,
     width_of_bot_flange: Annotated[
         float,
-        symbol(glyph='b_{"f,bot"}', description="Width of bot flange", unit="mm"),
+        symbol(glyph='b_{"f,bot"}', description="Width of bottom flange", unit="mm"),
     ] = 30,
     outer_bot_flange_thickness: Annotated[
         float,
         symbol(
-            glyph='s_{f,"bot"}', description="Outer bot flange thickness", unit="mm"
+            glyph='s_{"f,bot"}', description="Outer bottom flange thickness", unit="mm"
         ),
     ] = 5,
     inner_bot_flange_thickness: Annotated[
         float,
         symbol(
-            glyph='n_{t,"bot"}', description="Inner bot flange thickness", unit="mm"
+            glyph='n_{"t,bot"}', description="Inner bottom flange thickness", unit="mm"
         ),
     ] = 10,
     lower_section_boundary: Annotated[
@@ -91,17 +91,19 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Geometric properties for an unequal tapered I-beam cross-section symmetric about "
-            "the vertical y-axis. Axes x and y pass through the centroid C; reference axes x_1 "
-            "and y_1 lie along the lower section boundary Y_0 and the leftmost edge of the wider "
-            "flange. Adapted from frozen fixture #12 (wsw45ef1741) with four documented geometric "
-            "corrections: squared web parallel-axis distance in I_xx,web, full symmetric taper "
-            "inertia (both triangular wings plus central rectangle) in I_yy,top,trapz and "
-            "I_yy,bot,trapz, linear bottom-taper width using its gradient in w_pna,bot,trapz, "
-            "and governing farther extreme fiber in S_x. Y_0 translates absolute boundary, "
-            "candidate PNA and selected PNA coordinates; component centroids and section "
-            "properties remain relative to the lower boundary. These geometric properties do not "
-            "establish structural capacity or design compliance."
+            "Geometric properties for a sharp-cornered (no root fillets) unequal tapered "
+            "I-beam cross-section symmetric about the vertical y-axis. Axes x and y are "
+            "principal centroidal axes through C (I_xy = 0). Reference axes x_1 and y_1 "
+            "lie along the lower section boundary Y_0 and the leftmost edge of the wider "
+            "flange. Out-of-plane axis z passes through C; z_1 passes through the "
+            "intersection of x_1 and y_1 at the bottom-left bounding-box corner outside the "
+            "section. J_z and J_z1 are polar second moments of area (I_xx + I_yy and "
+            "I_xx,1 + I_yy,1), not the Saint-Venant torsional constant I_T; warping "
+            "properties are excluded. S_x is governed by the farther extreme fibre. Y_0 "
+            "translates absolute boundary, candidate PNA and selected PNA coordinates; "
+            "component centroids and section properties remain relative to the lower "
+            "boundary. These geometric properties do not establish structural capacity or "
+            "design compliance."
         ),
     )
     figure(
@@ -111,12 +113,12 @@ def calculate(
         caption=(
             "Unequal tapered I-beam cross-section showing depth d_t, web thickness t_w, "
             "flange widths b_f,top and b_f,bot, outer and inner flange thicknesses "
-            "s_f,top, n_t,top, s_f,bot and n_t,bot, centroid C with height C_y, "
+            "s_f,top, n_t,top, s_f,bot and n_t,bot, centroid C with offsets C_x and C_y, "
             "centroidal axes x and y, edge axes x_1 and y_1, and lower boundary Y_0."
         ),
         alt=(
             "Schematic unequal tapered I-beam cross-section labelled with d_t, t_w, "
-            "b_f,top, b_f,bot, s_f,top, n_t,top, s_f,bot, n_t,bot, C, C_y, Y_0, "
+            "b_f,top, b_f,bot, s_f,top, n_t,top, s_f,bot, n_t,bot, C, C_x, C_y, Y_0, "
             "centroidal axes x and y, and edge reference axes x_1 and y_1."
         ),
     )
@@ -127,7 +129,7 @@ def calculate(
             symbol(
                 id="h_central",
                 glyph="h_{central}",
-                description="Outer flange to flange depth",
+                description="Clear depth between outer flange tips (central strip height)",
                 unit="mm",
             ),
         ] = (
@@ -175,7 +177,7 @@ def calculate(
             symbol(
                 id="a_v_bot",
                 glyph='a_{"v,bot"}',
-                description="Tapered bot flange segment vertical length",
+                description="Tapered bottom flange segment vertical length",
                 unit="mm",
             ),
         ] = (
@@ -403,7 +405,7 @@ def calculate(
             symbol(
                 id="I_xx_top_trapz",
                 glyph='I_{"xx,top,trapz"}',
-                description="Second moment of area about the x-axis for the top tapered sections",
+                description="Second moment of area about the x-axis for the top tapered section",
                 unit="mm^4",
             ),
         ] = (
@@ -445,7 +447,7 @@ def calculate(
             symbol(
                 id="I_xx_bot_trapz",
                 glyph='I_{"xx,bot,trapz"}',
-                description="Second moment of area about the x-axis for the bottom tapered sections",
+                description="Second moment of area about the x-axis for the bottom tapered section",
                 unit="mm^4",
             ),
         ] = (
@@ -469,7 +471,7 @@ def calculate(
             symbol(
                 id="I_xx_bot_flange",
                 glyph='I_{"xx,bot,flange"}',
-                description="Second moment of area about x-axis for the bot flange",
+                description="Second moment of area about x-axis for the bottom flange",
                 unit="mm^4",
             ),
         ] = (
@@ -520,7 +522,7 @@ def calculate(
             symbol(
                 id="I_yy_top_flange",
                 glyph='I_{"yy,top,flange"}',
-                description="Second moment of area about the y-axis for the major flange",
+                description="Second moment of area about the y-axis for the top flange",
                 unit="mm^4",
             ),
         ] = (
@@ -532,7 +534,7 @@ def calculate(
             symbol(
                 id="I_yy_bot_flange",
                 glyph='I_{"yy,bot,flange"}',
-                description="Second moment of area about the y-axis for the minor flange",
+                description="Second moment of area about the y-axis for the bottom flange",
                 unit="mm^4",
             ),
         ] = (
@@ -645,6 +647,7 @@ def calculate(
                 glyph="J_{z}",
                 description="Polar second moment of area about the z-axis",
                 unit="mm^4",
+                comment="Not the Saint-Venant torsional constant I_T",
             ),
         ] = (
             second_moment_of_area_about_x_axis + second_moment_of_area_about_y_axis
@@ -655,8 +658,9 @@ def calculate(
             symbol(
                 id="J_z_1",
                 glyph="J_{z_{1}}",
-                description="Polar second moment of area about the z1-axis",
+                description="Polar second moment of area about bounding-box corner z1",
                 unit="mm^4",
+                comment="Not the Saint-Venant torsional constant I_T",
             ),
         ] = (
             second_moment_of_area_about_the_x1_axis
@@ -885,8 +889,8 @@ def calculate(
             symbol(
                 id="k_bot",
                 glyph='k_{"bot"}',
-                description="Bottom trapezoid gradient",
-                unit="rad",
+                description="Bottom trapezoid total-width gradient (dw/dy)",
+                unit="",
             ),
         ] = (
             web_thickness - width_of_bot_flange
@@ -897,7 +901,7 @@ def calculate(
             symbol(
                 id="k_top",
                 glyph='k_{"top"}',
-                description="Top trapezoid gradient",
+                description="Top trapezoid total-width gradient (dw/dy)",
                 unit="",
             ),
         ] = (
@@ -947,6 +951,7 @@ def calculate(
                 glyph='y_{"try,bot,trapz"}',
                 description="Candidate for bottom trapezoid",
                 unit="mm",
+                comment="Inactive candidate when discriminant < 0 (returns placeholder Y_0 - 1 mm)",
             ),
         ] = (
             lower_trapezoid_flange_boundary
@@ -973,9 +978,10 @@ def calculate(
             float,
             symbol(
                 id="Y_try_top_trapz",
-                glyph='Y_{"try,top,trapz"}',
+                glyph='y_{"try,top,trapz"}',
                 description="Candidate for top trapezoid",
                 unit="mm",
+                comment="Inactive candidate when discriminant < 0 (returns placeholder Y_0 - 1 mm)",
             ),
         ] = (
             upper_trapezoid_web_boundary
@@ -1066,7 +1072,7 @@ def calculate(
         text(
             id="bottom-wedge-domain",
             content=(
-                "The following bottom-taper wedge widths, areas, lever arms and wedge terms "
+                "The following bottom-taper PNA width, wedge areas, lever arms and wedge terms "
                 "apply only when the PNA lies within the bottom taper, including its boundaries. "
                 "Outside this interval these quantities are inapplicable and show zero "
                 "placeholders. The whole-trapezoid term below uses its own applicable branch."
@@ -1099,7 +1105,7 @@ def calculate(
             symbol(
                 id="A_bw_bot_trapz",
                 glyph='A_{"bw,bot,trapz"}',
-                description="Area bottom wedge",
+                description="Area bottom wedge (bottom trapezoid)",
                 unit="mm^2",
             ),
         ] = (
@@ -1123,7 +1129,7 @@ def calculate(
             symbol(
                 id="y_bw_bot_trapz",
                 glyph='y_{"bw,bot,trapz"}',
-                description="Lever arm bottom wedge",
+                description="Lever arm bottom wedge (bottom trapezoid)",
                 unit="mm",
             ),
         ] = (
@@ -1153,7 +1159,7 @@ def calculate(
             symbol(
                 id="Z_bw_bot_trapz",
                 glyph='Z_{"bw,bot,trapz"}',
-                description="Bottom wedge term",
+                description="Bottom wedge term (bottom trapezoid)",
                 unit="mm^3",
             ),
         ] = (
@@ -1169,7 +1175,7 @@ def calculate(
             symbol(
                 id="A_tw_bot_trapz",
                 glyph='A_{"tw,bot,trapz"}',
-                description="Area top wedge",
+                description="Area top wedge (bottom trapezoid)",
                 unit="mm^2",
             ),
         ] = (
@@ -1193,7 +1199,7 @@ def calculate(
             symbol(
                 id="y_tw_bot_trapz",
                 glyph='y_{"tw,bot,trapz"}',
-                description="Lever arm top wedge",
+                description="Lever arm top wedge (bottom trapezoid)",
                 unit="mm",
             ),
         ] = (
@@ -1223,7 +1229,7 @@ def calculate(
             symbol(
                 id="Z_tw_bot_trapz",
                 glyph='Z_{"tw,bot,trapz"}',
-                description="Top wedge term",
+                description="Top wedge term (bottom trapezoid)",
                 unit="mm^3",
             ),
         ] = (
@@ -1266,10 +1272,9 @@ def calculate(
             float,
             symbol(
                 id="Z_web_2",
-                glyph="Z_{web}",
-                description="Web term",
+                glyph="Z_{x,web}",
+                description="Web term (x-axis)",
                 unit="mm^3",
-                notation_scope="x-axis",
             ),
         ] = (
             web_area
@@ -1302,7 +1307,7 @@ def calculate(
         text(
             id="top-wedge-domain",
             content=(
-                "The following top-taper wedge widths, areas, lever arms and wedge terms "
+                "The following top-taper PNA width, wedge areas, lever arms and wedge terms "
                 "apply only when the PNA lies within the top taper, including its boundaries. "
                 "Outside this interval these quantities are inapplicable and show zero "
                 "placeholders. The whole-trapezoid term below uses its own applicable branch."
@@ -1338,7 +1343,7 @@ def calculate(
             symbol(
                 id="A_bw_top_trapz",
                 glyph='A_{"bw,top,trapz"}',
-                description="Area bottom wedge",
+                description="Area bottom wedge (top trapezoid)",
                 unit="mm^2",
             ),
         ] = (
@@ -1359,7 +1364,7 @@ def calculate(
             symbol(
                 id="y_bw_top_trapz",
                 glyph='y_{"bw,top,trapz"}',
-                description="Lever arm bottom wedge",
+                description="Lever arm bottom wedge (top trapezoid)",
                 unit="mm",
             ),
         ] = (
@@ -1389,7 +1394,7 @@ def calculate(
             symbol(
                 id="Z_bw_top_trapz",
                 glyph='Z_{"bw,top,trapz"}',
-                description="Bottom wedge term",
+                description="Bottom wedge term (top trapezoid)",
                 unit="mm^3",
             ),
         ] = (
@@ -1406,7 +1411,7 @@ def calculate(
             symbol(
                 id="A_tw_top_trapz",
                 glyph='A_{"tw,top,trapz"}',
-                description="Area top wedge",
+                description="Area top wedge (top trapezoid)",
                 unit="mm^2",
             ),
         ] = (
@@ -1431,7 +1436,7 @@ def calculate(
             symbol(
                 id="y_tw_top_trapz",
                 glyph='y_{"tw,top,trapz"}',
-                description="Lever arm top wedge",
+                description="Lever arm top wedge (top trapezoid)",
                 unit="mm",
             ),
         ] = (
@@ -1462,7 +1467,7 @@ def calculate(
             symbol(
                 id="Z_tw_top_trapz",
                 glyph='Z_{"tw,top,trapz"}',
-                description="Top wedge term",
+                description="Top wedge term (top trapezoid)",
                 unit="mm^3",
             ),
         ] = (
@@ -1571,10 +1576,9 @@ def calculate(
             float,
             symbol(
                 id="Z_web",
-                glyph="Z_{web}",
-                description="Central web term",
+                glyph="Z_{y,web}",
+                description="Central web term (y-axis)",
                 unit="mm^3",
-                notation_scope="y-axis",
             ),
         ] = (
             outer_flange_to_flange_depth * web_thickness**2 / 4

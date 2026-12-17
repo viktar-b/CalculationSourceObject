@@ -52,7 +52,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -77,17 +77,21 @@ def calculate(
         content=(
             "Gross section properties for a hot-finished elliptical hollow section "
             "per BS EN 10210-2 and SCI P363, modelled as concentric outer and inner "
-            "ellipses with dimensions h_t by b_t and (h_t - 2*t_t) by (b_t - 2*t_t). "
+            "ellipses with dimensions h_t by b_t and (h_t - 2 t_t) by (b_t - 2 t_t). "
             "Uses EN 1993-1-1 principal centroidal axes: y-y is the horizontal major "
             "bending axis (spanning b_t) and z-z is the vertical minor bending axis "
-            "(spanning h_t). Outer perimeter P_t uses Ramanujan's first approximation; "
-            "mean perimeter p uses the two-term Gauss-Kummer series; torsional "
-            "constant I_T and modulus W_t use the BS EN 10210-2 closed thin-walled "
-            "formula with finite-thickness correction. Normalizes Poisson's ratio "
-            "unit from '-' to dimensionless and trims trailing whitespace in "
-            "descriptions; all numerical formulas match the original export. "
-            "Geometric properties only; does not establish structural capacity or "
-            "code compliance."
+            "(spanning h_t). Symbol convention relative to EC3 / SCI P363: S_yy, S_zz "
+            "= elastic moduli W_el,y, W_el,z; Z_yy, Z_zz = plastic moduli W_pl,y, "
+            "W_pl,z (note: opposite of legacy BS 5950 Z/S); K_yy, K_zz = radii of "
+            "gyration i_y, i_z; W_t ≡ C_t (BS EN 10210-2 torsional modulus); E_t, "
+            "ν_t, G_t, ρ_t = reference elastic modulus E (not tangent modulus), "
+            "Poisson's ratio ν, shear modulus G (computed directly, vs EC3 Cl. 3.2.6 "
+            "nominal 81000 N/mm²) and density ρ. Outer perimeter P_t uses Ramanujan's "
+            "first approximation; mean perimeter p uses the two-term Gauss-Kummer "
+            "series; torsional constant I_T and modulus W_t use the BS EN 10210-2 "
+            "closed thin-walled approximation with finite-thickness term (accuracy "
+            "reduces for very thick walls as b_t approaches 2 t_t). Geometric "
+            "properties only; does not establish structural capacity or code compliance."
         ),
     )
     figure(
@@ -101,12 +105,25 @@ def calculate(
     with document_section(id="material", title="Material properties"):
         shear_modulus: Annotated[
             float,
-            symbol(id="G_t", glyph="G_{t}", description="Shear modulus", unit="N/mm^2"),
+            symbol(
+                id="G_t",
+                glyph="G_{t}",
+                description="Shear modulus",
+                unit="N/mm^2",
+                comment="Reference property; EC3 Cl. 3.2.6 nominal is 81000 N/mm²",
+            ),
         ] = young_modulus / (2.0 * (1.0 + poisson_ratio))
 
     with document_section(id="properties", title="Section properties"):
         perimeter: Annotated[
-            float, symbol(id="P_t", glyph="P_{t}", description="Perimeter", unit="mm")
+            float,
+            symbol(
+                id="P_t",
+                glyph="P_{t}",
+                description="Outer perimeter",
+                unit="mm",
+                comment="Ramanujan first approximation",
+            ),
         ] = math.pi * (
             3.0 * (minor_outer_diameter / 2.0 + major_outer_diameter / 2.0)
             - math.sqrt(
@@ -131,6 +148,7 @@ def calculate(
                 glyph="m_{m}",
                 description="Mass per metre length",
                 unit="kg/m",
+                comment="Factor 10^6 converts mm² to m²",
             ),
         ] = (
             area * density / 10**6
@@ -140,7 +158,7 @@ def calculate(
             symbol(
                 id="C_y",
                 glyph="C_{y}",
-                description="Distance to centroid (y-axis)",
+                description="Centroid offset along y from outer tangent",
                 unit="mm",
             ),
         ] = (
@@ -151,7 +169,7 @@ def calculate(
             symbol(
                 id="C_z",
                 glyph="C_{z}",
-                description="Distance to centroid (z-axis)",
+                description="Centroid offset along z from outer tangent",
                 unit="mm",
             ),
         ] = (
@@ -294,6 +312,7 @@ def calculate(
                 glyph="I_{T}",
                 description="Torsional constant",
                 unit="mm^4",
+                comment="Thin-walled approximation with finite-thickness term",
             ),
         ] = (
             4.0 * enclosed_area**2 * wall_thickness / mean_perimeter
@@ -306,6 +325,7 @@ def calculate(
                 glyph="W_{t}",
                 description="Torsional section modulus",
                 unit="mm^3",
+                comment="Thin-walled approximation (W_t ≡ C_t in BS EN 10210-2)",
             ),
         ] = torsional_constant / (
             wall_thickness + 2.0 * enclosed_area / mean_perimeter

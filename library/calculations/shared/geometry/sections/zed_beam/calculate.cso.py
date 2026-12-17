@@ -45,31 +45,28 @@ def calculate(
         id="scope",
         content=(
             "Geometric properties of a square-cornered, point-symmetric zed beam of "
-            "overall depth d_t, flange breadth b_t (including web thickness), overall "
-            "width 2*b_t - t_t, and uniform thickness t_t, without root fillets. "
-            "Axes x and y are orthogonal geometric centroidal axes through C; they are "
-            "not principal axes because the product of inertia I_xy is non-zero. "
-            "Reference axes x_1 and y_1 lie along the bottom flange outer face and the "
-            "leftmost top flange tip, and J_z, J_z1 are polar second moments of area "
-            "(not Saint-Venant torsion constants). Fixes two defects in the original "
-            "export: (1) P_t is corrected from 2*(b_t + d_t) - t_t (290 mm at defaults) "
-            "to the true polygon perimeter 2*(2*b_t - t_t + d_t) (380 mm at defaults); "
-            "(2) Z_y is corrected from b_t*t_t*(b_t - 0.5*t_t) (which omitted d_t and "
-            "matched only when d_t = 2*b_t) to b_t*c_t*t_t + d_t*t_t^2/4 (still "
-            "22500 mm^3 at defaults). Geometric properties only; does not establish "
-            "structural capacity or code compliance."
+            "depth d_t, flange breadth b_t (including web), overall width 2 b_t - t_t, "
+            "and uniform thickness t_t (no root fillets). Geometric centroidal axes x "
+            "and y are not principal axes (I_xy ≠ 0); S_x, S_y, Z_x and Z_y apply only "
+            "to restrained bending, and I_xy and principal-axis properties (I_u, I_v, "
+            "K_v) are excluded — do not use K_y for unrestrained buckling (K_v < K_y). "
+            "Axes x_1 and y_1 lie along the bottom outer face and leftmost top flange "
+            "tip; out-of-plane axis z passes through C and z_1 lies at their empty "
+            "bottom-left bounding-box corner. J_z and J_z1 are polar second moments of "
+            "area, not Saint-Venant torsional constants I_T. Geometric properties only; "
+            "does not establish structural capacity or code compliance."
         ),
     )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Zed beam cross-section showing d_t, d_w, b_t, c_t, t_t and centroidal/edge reference axes.",
-        alt="Zed beam cross-section of depth d_t, web depth d_w, flange breadth b_t, inner flange breadth c_t, and thickness t_t, with centroid C, centroidal axes x and y, and edge axes x_1 and y_1.",
+        caption="Zed beam cross-section showing d_t, d_w, b_t, c_t, t_t, axes x, y, x_1, y_1, and z_1.",
+        alt="Zed beam cross-section of depth d_t, clear web depth d_w, flange breadth b_t, inner flange breadth c_t, and thickness t_t, with centroid C, centroidal axes x and y, edge axes x_1 and y_1, and bounding-box corner z_1.",
     )
 
     web_depth: Annotated[
-        float, symbol(id="d_w", glyph="d_{w}", description="Web depth", unit="mm")
+        float, symbol(id="d_w", glyph="d_{w}", description="Clear web depth", unit="mm")
     ] = section_depth - 2.0 * thickness
     inner_flange_breadth: Annotated[
         float,
@@ -91,7 +88,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid offset along x from y1",
             unit="mm",
         ),
     ] = (2.0 * flange_breadth - thickness) / 2.0
@@ -100,7 +97,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid offset along y from x1",
             unit="mm",
         ),
     ] = section_depth / 2.0
@@ -154,7 +151,7 @@ def calculate(
             symbol(
                 id="J_z",
                 glyph="J_{z}",
-                description="Polar moment of inertia about centre",
+                description="Polar second moment of area about centroid z",
                 unit="mm^4",
             ),
         ] = second_moment_x + second_moment_y
@@ -163,7 +160,7 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar second moment of area about bounding-box corner z1",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1
@@ -244,9 +241,9 @@ def calculate(
             symbol(
                 id="Z_x",
                 glyph="Z_{x}",
-                description="Plastic section modulus about the x-axis",
+                description="Plastic section modulus about x-axis",
                 unit="mm^3",
-                comment="Since the top and bottom flanges are equal, PNA lies in the web",
+                comment="Restrained bending; PNA through C",
             ),
         ] = (
             flange_breadth * thickness * (section_depth - thickness)
@@ -257,7 +254,7 @@ def calculate(
             symbol(
                 id="Z_y",
                 glyph="Z_{y}",
-                description="Plastic section modulus about the y-axis",
+                description="Plastic section modulus about y-axis",
                 unit="mm^3",
             ),
         ] = (

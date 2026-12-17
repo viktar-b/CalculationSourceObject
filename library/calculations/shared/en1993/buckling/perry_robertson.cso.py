@@ -1,4 +1,4 @@
-"""Perry-Robertson flexural buckling reduction factor per BS EN 1993-1-1."""
+"""Perry-Robertson buckling reduction factor per BS EN 1993-1-1."""
 
 import math
 from typing import Annotated
@@ -10,7 +10,7 @@ from cso_python import CalculationResults, calculation, section, symbol, text
     id="en1993-perry-robertson-buckling",
     title="EN 1993-1-1 Perry-Robertson buckling reduction",
     metadata={
-        "standard": "BS EN 1993-1-1 Cl. 6.3.1.2 / Table 6.1",
+        "standard": "BS EN 1993-1-1 Cl. 6.3.1.2 / Cl. 6.3.1.4 / Table 6.1",
     },
 )
 @section(id="buckling-reduction", title="Buckling reduction factor", root=True)
@@ -19,7 +19,7 @@ def calculate(
         float,
         symbol(
             glyph="λ_{rel}",
-            description="Non-dimensional slenderness lambda-bar",
+            description="Non-dimensional slenderness (λ_rel ≡ λ̄)",
             unit="",
         ),
     ] = 1.0,
@@ -38,15 +38,18 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Perry-Robertson flexural buckling reduction factor chi per "
-            "BS EN 1993-1-1 Cl. 6.3.1.2, eq. (6.49), evaluated from the "
-            "non-dimensional slenderness lambda-bar and the Table 6.1 "
-            "imperfection factor alpha (a0 = 0.13, a = 0.21, b = 0.34, "
-            "c = 0.49, d = 0.76). Caps chi <= 1.0, and sets chi = 1.0 for "
-            "lambda-bar <= 0.2 where buckling effects may be ignored per "
-            "Cl. 6.3.1.2(4). Design buckling resistance "
-            "N_b,Rd = chi * A * f_y / gamma_M1 is evaluated by the calling "
-            "member check."
+            "Perry-Robertson buckling reduction factor chi for flexural, "
+            "torsional, or torsional-flexural buckling per BS EN 1993-1-1 "
+            "Cl. 6.3.1.2, eq. (6.49) (and Cl. 6.3.1.4 for torsional and "
+            "torsional-flexural modes), evaluated from the non-dimensional "
+            "slenderness (λ_rel ≡ λ̄) and the Table 6.1 imperfection factor "
+            "alpha (a0 = 0.13, a = 0.21, b = 0.34, c = 0.49, d = 0.76). Caps "
+            "chi <= 1.0, and sets chi = 1.0 for lambda-bar <= 0.2 where "
+            "buckling effects may be ignored per Cl. 6.3.1.2(4). Design "
+            "buckling resistance N_b,Rd = chi * A * f_y / gamma_M1 (Class 1–3) "
+            "or N_b,Rd = chi * A_eff * f_y / gamma_M1 (Class 4) per "
+            "BS EN 1993-1-1 Cl. 6.3.1.1(3) is evaluated by the calling member "
+            "check."
         ),
     )
 
@@ -66,6 +69,7 @@ def calculate(
             glyph="χ_{0}",
             description="Unclamped Perry-Robertson reduction factor",
             unit="",
+            comment="Applies only when λ_rel > 0.2; otherwise χ = 1",
         ),
     ] = 1.0 / (auxiliary_factor + math.sqrt(auxiliary_factor**2 - slenderness**2))
     reduction_factor: Annotated[

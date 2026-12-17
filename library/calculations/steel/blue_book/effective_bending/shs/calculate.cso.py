@@ -1,4 +1,4 @@
-"""Effective section properties in pure bending for square hollow sections (SHS)."""
+"""Effective section properties in pure bending for cold-formed square hollow sections (SHS)."""
 
 import math
 from typing import Annotated
@@ -26,11 +26,11 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 
 @calculation(
     id="blue-book-shs-effective-bending",
-    title="Blue Book: Square hollow section effective properties (pure bending)",
+    title="Blue Book: Cold-formed square hollow section effective properties (pure bending)",
     metadata={
         "ogFixture": "fixtures/og-cso/46-pure-bending-effective-section-properties-hot-formed-square-hollow-sections-wsw8935cfd3.json",
         "ogSourceId": "wsw8935cfd3",
-        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006 / SCI P363",
     },
 )
 @section(
@@ -49,7 +49,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -59,7 +59,9 @@ def calculate(
 ) -> CalculationResults:
     assert section_depth > 0, "Section depth must be positive"
     assert section_thickness > 0, "Section thickness must be positive"
-    assert section_thickness <= 150.0, "Section thickness must not exceed 150 mm"
+    assert (
+        section_thickness <= 40.0
+    ), "Section thickness must not exceed 40 mm (BS EN 10219-1/-2:2006)"
     assert (
         (section_thickness <= 6.0 and section_depth > 4.0 * section_thickness)
         or (
@@ -70,7 +72,7 @@ def calculate(
         or (section_thickness > 10.0 and section_depth > 6.0 * section_thickness)
     ), "Section depth must exceed twice the BS EN 10219-2 outer corner radius"
     assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= v_t < 0.5"
+    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
     assert density > 0, "Density must be positive"
     assert (
         en10025_part != 2 or steel_grade != 420
@@ -78,72 +80,37 @@ def calculate(
     assert (
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and section_thickness > 120.0
-    ), "EN 10025-4 S420M/S460M table values cover thicknesses up to 120 mm"
 
     text(
         id="scope",
         content=(
-            "Effective section properties in pure bending for a square hollow section "
-            "(SHS) per BS EN 1993-1-1, BS EN 1993-1-5, and SCI P363, anchored to frozen "
-            "fixture #46 (wsw8935cfd3; default 200 x 12.5 SHS, S355). By symmetry the "
-            "properties are identical about principal axes y-y and z-z. "
-            "Composes gross SHS geometry (steel/blue_book/sections/shs), thickness-stepped "
-            "nominal yield strength (shared/en1993/material/yield_strength), and internal "
-            "compression element reduction (shared/en1993/plates/internal_element; call "
-            "suffixes fp for the compression flange and wp for the webs). "
-            "Corner radii follow the cold-formed BS EN 10219-2 Annex B calculation values "
-            "(r_in = t_t, 1.5 t_t, 2 t_t and r_out = 2 t_t, 2.5 t_t, 3 t_t for t_t <= 6, "
-            "6 < t_t <= 10, and t_t > 10 mm) rather than hot-finished BS EN 10210-2 "
-            "(r_in = t_t, r_out = 1.5 t_t), matching the gross SHS module and fixture #46 "
-            "despite the fixture filename's hot-formed label. "
-            "Flat element width follows the BS EN 1993-1-1 Table 5.2 convention "
-            "c_f = c_w = h_t - 3 t_t for consistency with the gross SHS module's local "
-            "buckling ratio c/t, rather than the geometric straight-flat width h_t - 2 r_out. "
-            "For Class 4 sections, applies the single-pass BS EN 1993-1-5 Cl. 4.3(4) "
-            "procedure: reduce the single compression flange first at psi_t,f = 1.0, find "
-            "the intermediate neutral axis shift e_N,f using the reduced flange and gross "
-            "webs, compute the web flat-width edge stress ratio "
-            "psi_t,w = -(c_w / 2 - e_N,f) / (c_w / 2 + e_N,f), and then reduce both webs "
-            "using b_c,w = c_w / (1 - psi_t,w) for psi_t,w < 0 (or c_w for psi_t,w >= 0) "
-            "and the Table 4.1 split b_e1,w, b_e2,w. Optional second iteration is omitted. "
-            "Here A_eff is the effective area of the cross-section in pure bending (not the "
-            "pure-compression effective area). For Class 1 to 3 sections (including Class 3 "
-            "sections with 38.24 epsilon < c/t <= 42 epsilon where the raw EN 1993-1-5 "
-            "flange reduction factor rho < 1), no effective-width reduction is applied per "
-            "BS EN 1993-1-1 Cl. 5.5.2(1), returning exact gross A_t, e_N = 0, I_xx, and S_t. "
-            "Intentional fixes and differences versus fixture #46: "
-            "(1) Classification uses the governing compression-flange internal-element "
-            "limits 33/38/42 epsilon (BS EN 1993-1-1 Table 5.2, sheet 1) instead of the "
-            "pure-bending web limits 72/83/124 epsilon used in fixture #46, since c_f = c_w; "
-            "encoded as integer C_sec (1 to 4) and 0/1 flags isClassOne to isClassFour "
-            "pending standalone CSO boolean symbols. "
-            "(2) Web stress ratio psi_t,w is computed from e_N,f and is dimensionless, "
-            "fixing fixture #46's hardcoded -1 with erroneous unit mm; k_sigma is computed "
-            "from EN 1993-1-5 Table 4.1, fixing hardcoded 23.9 and its erroneous "
-            "constant-compression description. "
-            "(3) Web reduction factor fixes fixture #46's missing outer parentheses, which "
-            "evaluated lambda_p,w - 0.055 (3 + psi_t,w) / lambda_p,w^2 instead of "
-            "(lambda_p,w - 0.055 (3 + psi_t,w)) / lambda_p,w^2, and clamps rho <= 1.0 "
-            "(superseding fixture #46's redundant checkPsi flag). "
-            "(4) Web compression depth uses b_c,w rather than c_w / 2, and the web "
-            "ineffective-strip lever arm uses the exact centroid "
-            "d_w = c_w / 2 - b_e1,w - b_lost,w / 2 in both e_N and I_lost,w rather than "
-            "the approximate h_t / 4. "
-            "(5) Effective-width reductions, e_N,f, and e_N are gated on Class 4; fixture "
-            "#46 left e_N (and therefore W_eff,c, W_eff,t, W_eff) ungated when A_eff and "
-            "I_eff were gated. "
-            "(6) Bare SteelGrade, hardcoded unstepped S420 = 420 N/mm^2, and -1 fallback "
-            "are replaced by validated SteelGrade and En10025Part choice inputs via "
-            "yield_strength (identical for S275/S355/S460 under EN 10025-2; select part 3 "
-            "or 4 for S420; check EN 10210-1/10219-1 for hollow sections). "
-            "(7) Restored missing units and blank descriptions (including dimensionless v_t, "
-            "I_xx in mm^4, and the mean perimeter wording via the gross SHS module). "
-            "Effective section properties only; does not verify bending resistance, shear "
-            "resistance, or member buckling."
+            "Effective section properties in pure bending for a cold-formed "
+            "square hollow section (SHS) per BS EN 1993-1-1, BS EN 1993-1-5, "
+            "BS EN 10219-1/-2:2006, and SCI P363, valid for wall thickness "
+            "t_t <= 40 mm. By symmetry, properties are identical about "
+            "principal axes y-y and z-z. Gross geometry uses BS EN 10219-2:2006 "
+            "Annex B cold-formed concentric corner radii. Hot-finished hollow "
+            "sections to BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling "
+            "curves a/a0) are a separate product standard and are excluded. "
+            "Cold-formed hollow-section yield strengths are governed by "
+            "BS EN 10219-1 (t_t <= 40 mm), which matches EN 10025 values up to "
+            "40 mm for the covered grades and should be verified directly "
+            "against the product standard or mill certificate. Classification "
+            "uses the governing compression-flange limits 33/38/42 epsilon "
+            "(BS EN 1993-1-1 Table 5.2, sheet 1), reported as C_sec (1 to 4). "
+            "Flat widths follow c_f = c_w = h_t - 3 t_t (conservative vs "
+            "straight flat h_t - 2 r_out for t_t > 6 mm). Embedded "
+            "plate-reduction call suffixes are fp (compression flange) and wp "
+            "(webs). For Class 4 sections, the single-pass BS EN 1993-1-5 "
+            "Cl. 4.3(4) sequence reduces the compression flange (psi_t,f = 1.0), "
+            "finds intermediate shift e_N,f and web stress ratio "
+            "psi_t,w = -(c_w/2 - e_N,f)/(c_w/2 + e_N,f), and reduces both webs "
+            "over b_c,w (optional second iteration omitted). Here A_eff is the "
+            "pure-bending effective area (not pure compression). Class 1 to 3 "
+            "sections retain exact gross A_t, e_N = 0, I_xx, and W_eff = S_t "
+            "per Cl. 5.5.2(1); use plastic modulus Z_t for Class 1 to 2 M_c,Rd. "
+            "Effective section properties only; does not verify bending "
+            "resistance, shear resistance, or member buckling."
         ),
     )
     figure(
@@ -177,6 +144,7 @@ def calculate(
                 glyph="c_{f}",
                 description="Flat width of compression flange per EN 1993-1-1 Table 5.2",
                 unit="mm",
+                comment="Conservative Table 5.2 width (vs h_t - 2 r_out for t_t > 6 mm)",
             ),
         ] = section_depth - 3.0 * section_thickness
 
@@ -187,6 +155,7 @@ def calculate(
                 glyph="c_{w}",
                 description="Flat height of web per EN 1993-1-1 Table 5.2",
                 unit="mm",
+                comment="Conservative Table 5.2 width (vs h_t - 2 r_out for t_t > 6 mm)",
             ),
         ] = flange_flat_width
 
@@ -441,7 +410,7 @@ def calculate(
             symbol(
                 id="b_e2_w",
                 glyph="b_{e2,w}",
-                description="Web effective strip adjacent to neutral axis",
+                description="Web effective strip adjacent to neutral axis or lower-compression edge",
                 unit="mm",
             ),
         ] = web_plate["edge_two_fraction"] * web_effective_width
@@ -473,6 +442,7 @@ def calculate(
                 glyph="d_{w}",
                 description="Lever arm from gross centroidal axis to web ineffective-strip centroid",
                 unit="mm",
+                comment="Unused when b_lost,w = 0 (Class 1-3 or unreduced web)",
             ),
         ] = web_flat_height / 2.0 - web_effective_edge_one - web_lost_width / 2.0
 
@@ -587,6 +557,7 @@ def calculate(
                 glyph="W_{eff}",
                 description="Governing effective elastic section modulus (y-y or z-z)",
                 unit="mm^3",
+                comment="Equals S_t for Class 1-3; use Z_t for Class 1-2 M_c,Rd",
             ),
         ] = min(effective_modulus_compression, effective_modulus_tension)
 

@@ -1,4 +1,4 @@
-"""Gross section properties for rectangular hollow sections (RHS)."""
+"""Gross section properties for cold-formed rectangular hollow sections (RHS)."""
 
 import math
 from typing import Annotated
@@ -16,20 +16,24 @@ from cso_python import (
 
 @calculation(
     id="blue-book-rhs",
-    title="Blue Book: Rectangular hollow section properties",
+    title="Blue Book: Cold-formed rectangular hollow section properties",
     metadata={
         "ogFixture": "fixtures/og-cso/23-basic-section-properties-cold-and-hot-formed-rectangular-hollow-sections-wsw857e4637.json",
         "ogSourceId": "wsw857e4637",
-        "standard": "BS EN 10210-2 / BS EN 10219-2 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 10219-2:2006 / SCI P363",
     },
 )
-@section(id="rhs-properties", title="Rectangular hollow section properties", root=True)
+@section(
+    id="rhs-properties",
+    title="Cold-formed rectangular hollow section properties",
+    root=True,
+)
 def calculate(
     section_depth: Annotated[
         float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
     ] = 100.0,
     section_width: Annotated[
-        float, symbol(glyph="b_{t}", description="Section breadth", unit="mm")
+        float, symbol(glyph="b_{t}", description="Section width", unit="mm")
     ] = 50.0,
     section_thickness: Annotated[
         float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
@@ -38,15 +42,18 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
 ) -> CalculationResults:
     assert section_depth > 0, "Section depth must be positive"
-    assert section_width > 0, "Section breadth must be positive"
+    assert section_width > 0, "Section width must be positive"
     assert section_thickness > 0, "Section thickness must be positive"
+    assert (
+        section_thickness <= 40.0
+    ), "Section thickness must not exceed 40 mm (BS EN 10219-2:2006)"
     assert (
         (section_thickness <= 6.0 and section_depth > 4.0 * section_thickness)
         or (
@@ -64,37 +71,39 @@ def calculate(
             and section_width > 5.0 * section_thickness
         )
         or (section_thickness > 10.0 and section_width > 6.0 * section_thickness)
-    ), "Section breadth must exceed twice the BS EN 10219-2 outer corner radius"
+    ), "Section width must exceed twice the BS EN 10219-2 outer corner radius"
     assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= v_t < 0.5"
+    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
     assert density > 0, "Density must be positive"
 
     text(
         id="scope",
         content=(
-            "Gross section properties for a rectangular hollow section (RHS) matching "
-            "frozen fixture #23 (wsw857e4637). Corner radii follow the cold-formed "
-            "BS EN 10219-2 Annex B calculation values (r_in = t_t, 1.5 t_t, 2 t_t "
-            "and r_out = 2 t_t, 2.5 t_t, 3 t_t for t_t <= 6, 6 < t_t <= 10, and "
-            "t_t > 10 mm, respectively), rather than the hot-finished BS EN 10210-2 "
-            "convention (r_in = t_t, r_out = 1.5 t_t). Local buckling ratios use the "
-            "EN 1993-1-1 Table 5.2 flat-width convention c = h_t - 3 t_t and "
-            "b_t - 3 t_t. Uses EN 1993-1-1 principal centroidal axes y-y (major, "
-            "bending across depth h_t when h_t >= b_t) and z-z (minor, bending across "
-            "breadth b_t). Metadata fixes versus fixture #23: restored missing unit "
-            "mm^3 on Z_yy, filled blank descriptions on the corner offset and second "
-            "moment of area symbols, normalised r_{i n} to r_{\"in\"}, and corrected "
-            "'mean parameter' to 'mean perimeter'; no numerical formulas changed. "
-            "Geometric properties only; does not establish structural capacity or "
-            "code compliance."
+            "Gross section properties for a cold-formed rectangular hollow "
+            "section (RHS) per BS EN 10219-2:2006 Annex B (Annex A in 2019) and "
+            "SCI P363, valid for t_t <= 40 mm. Assumes concentric corners "
+            "(r_out - r_in = t_t): r_in = t_t, 1.5 t_t, 2 t_t and r_out = 2 t_t, "
+            "2.5 t_t, 3 t_t for t_t <= 6 mm, 6 < t_t <= 10 mm, and t_t > 10 mm. "
+            "Hot-finished hollow sections to BS EN 10210-2 (r_in = t_t, "
+            "r_out = 1.5 t_t, buckling curves a/a0) are a separate product "
+            "standard and are excluded. Local buckling ratios use EN 1993-1-1 "
+            "Table 5.2 flat widths c_w = h_t - 3 t_t and c_f = b_t - 3 t_t. "
+            "Centroidal axes follow EN 1993-1-1: y-y (across h_t; major when "
+            "h_t >= b_t) and z-z (across b_t; minor when h_t >= b_t). Symbol "
+            "convention: S_yy, S_zz = W_el,y, W_el,z (elastic), Z_yy, Z_zz = "
+            "W_pl,y, W_pl,z (plastic), K_yy, K_zz = i_y, i_z (radii of gyration) "
+            "— opposite to BS 5950, where S is plastic and Z is elastic. "
+            "Intermediate values are evaluated at full precision. Geometric "
+            "properties only; does not establish structural capacity or code "
+            "compliance."
         ),
     )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic rectangular hollow section showing depth h_t, breadth b_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
-        alt="Schematic rectangular hollow section of depth h_t, breadth b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
+        caption="Schematic rectangular hollow section showing depth h_t, width b_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
+        alt="Schematic rectangular hollow section of depth h_t, width b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
     )
 
     with document_section(id="material", title="Material properties"):
@@ -109,9 +118,9 @@ def calculate(
             symbol(
                 id="r_in",
                 glyph='r_{"in"}',
-                description="Internal corner radius",
+                description="Inner corner radius",
                 unit="mm",
-                comment="BS EN 10219-2 Annex B",
+                comment="BS EN 10219-2:2006 Annex B; thresholds 6 mm, 10 mm",
             ),
         ] = (
             section_thickness
@@ -126,9 +135,9 @@ def calculate(
             symbol(
                 id="r_out",
                 glyph="r_{out}",
-                description="External corner radius",
+                description="Outer corner radius",
                 unit="mm",
-                comment="BS EN 10219-2 Annex B",
+                comment="BS EN 10219-2:2006 Annex B; thresholds 6 mm, 10 mm",
             ),
         ] = (
             2 * section_thickness
@@ -143,7 +152,7 @@ def calculate(
             symbol(
                 id="R_c",
                 glyph="R_{c}",
-                description="Average of internal and external corner radii",
+                description="Average of inner and outer corner radii",
                 unit="mm",
             ),
         ] = (inner_corner_radius + outer_corner_radius) / 2
@@ -168,20 +177,22 @@ def calculate(
         web_local_buckling_ratio: Annotated[
             float,
             symbol(
-                id="c_w_div_t_s",
-                glyph="c_{w}/t_{s}",
+                id="c_w_div_t_t",
+                glyph="c_{w}/t_{t}",
                 description="Web local buckling ratio",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (c_w = h_t - 3 t_t)",
             ),
         ] = (section_depth - 3 * section_thickness) / section_thickness
 
         flange_local_buckling_ratio: Annotated[
             float,
             symbol(
-                id="c_f_div_t_s",
-                glyph="c_{f}/t_{s}",
+                id="c_f_div_t_t",
+                glyph="c_{f}/t_{t}",
                 description="Flange local buckling ratio",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (c_f = b_t - 3 t_t)",
             ),
         ] = (section_width - 3 * section_thickness) / section_thickness
 
@@ -232,7 +243,7 @@ def calculate(
             symbol(
                 id="I_yy",
                 glyph="I_{yy}",
-                description="Second moment of area about major axis y-y",
+                description="Second moment of area about y-y axis",
                 unit="mm^4",
             ),
         ] = (
@@ -281,8 +292,8 @@ def calculate(
         web_second_moment_of_area_z: Annotated[
             float,
             symbol(
-                id="I_zz_web",
-                glyph="I_{zz,web}",
+                id="I_zz_flange",
+                glyph="I_{zz,flange}",
                 description="Flat flange contribution to second moment of area about z-z axis",
                 unit="mm^4",
             ),
@@ -293,7 +304,7 @@ def calculate(
             symbol(
                 id="I_zz",
                 glyph="I_{zz}",
-                description="Second moment of area about minor axis z-z",
+                description="Second moment of area about z-z axis",
                 unit="mm^4",
             ),
         ] = (
@@ -314,8 +325,9 @@ def calculate(
             symbol(
                 id="K_yy",
                 glyph="K_{yy}",
-                description="Radius of gyration about major axis",
+                description="Radius of gyration about y-y axis",
                 unit="mm",
+                comment="EC3 i_y",
             ),
         ] = math.sqrt(second_moment_of_area_y / cross_section_area)
 
@@ -324,8 +336,9 @@ def calculate(
             symbol(
                 id="K_zz",
                 glyph="K_{zz}",
-                description="Radius of gyration about minor axis",
+                description="Radius of gyration about z-z axis",
                 unit="mm",
+                comment="EC3 i_z",
             ),
         ] = math.sqrt(second_moment_of_area_z / cross_section_area)
 
@@ -334,8 +347,9 @@ def calculate(
             symbol(
                 id="S_yy",
                 glyph="S_{yy}",
-                description="Elastic section modulus about major axis",
+                description="Elastic section modulus about y-y axis",
                 unit="mm^3",
+                comment="EC3 W_el,y (not BS 5950 S)",
             ),
         ] = second_moment_of_area_y / (section_depth / 2)
 
@@ -344,8 +358,9 @@ def calculate(
             symbol(
                 id="S_zz",
                 glyph="S_{zz}",
-                description="Elastic section modulus about minor axis",
+                description="Elastic section modulus about z-z axis",
                 unit="mm^3",
+                comment="EC3 W_el,z (not BS 5950 S)",
             ),
         ] = second_moment_of_area_z / (section_width / 2)
 
@@ -371,6 +386,7 @@ def calculate(
                 glyph="Z_{yy}",
                 description="Plastic section modulus about y-y axis",
                 unit="mm^3",
+                comment="EC3 W_pl,y (not BS 5950 Z)",
             ),
         ] = 2 * (
             (section_width - 2 * outer_corner_radius)
@@ -403,6 +419,7 @@ def calculate(
                 glyph="Z_{zz}",
                 description="Plastic section modulus about z-z axis",
                 unit="mm^3",
+                comment="EC3 W_pl,z (not BS 5950 Z)",
             ),
         ] = 2 * (
             (section_depth - 2 * outer_corner_radius)
@@ -417,8 +434,8 @@ def calculate(
         mean_perimeter: Annotated[
             float,
             symbol(
-                id="P",
-                glyph="P",
+                id="P_t",
+                glyph="P_{t}",
                 description="Mean perimeter length",
                 unit="mm",
             ),
@@ -441,8 +458,8 @@ def calculate(
         torsional_constant: Annotated[
             float,
             symbol(
-                id="I_t",
-                glyph="I_{t}",
+                id="I_T",
+                glyph="I_{T}",
                 description="Torsional constant",
                 unit="mm^4",
             ),

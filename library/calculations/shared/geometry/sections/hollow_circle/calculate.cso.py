@@ -40,19 +40,19 @@ def calculate(
             "Geometric properties of a concentric hollow circular (annular) "
             "cross-section with outer radius R_out and inner radius r_in. Axes x and "
             "y pass through the centroid C; reference axes x_1 and y_1 are tangent to "
-            "the bottom and left outer edges, meeting at the bounding-box vertex for "
-            "z_1. Out-of-plane axis z passes through C. Subscripts 'in' are quoted in "
-            "the source notation so the parser renders literal 'in' rather than the "
-            "set-membership operator. Geometric properties only; does not establish "
-            "structural capacity or code compliance."
+            "the bottom and left outer edges, meeting at the bottom-left bounding-box "
+            "vertex (tangent intersection) for z_1. Out-of-plane axis z passes through "
+            "C. J_z equals the Saint-Venant torsion constant about C, whereas J_z1 is "
+            "a purely geometric polar moment of inertia. Geometric properties only; "
+            "does not establish structural capacity or code compliance."
         ),
     )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Hollow circular cross-section showing outer radius R_out, inner radius r_in, and centroidal/tangent reference axes.",
-        alt="Hollow circular cross-section of outer radius R_out and inner radius r_in with centroid C, centroidal axes x and y, and tangent axes x_1 and y_1.",
+        caption="Hollow circular cross-section showing outer radius R_out, inner radius r_in, and centroidal/tangent reference axes (schematic, not to scale).",
+        alt="Hollow circular cross-section of outer radius R_out and inner radius r_in with centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and out-of-plane axes z and z_1.",
     )
 
     area: Annotated[
@@ -75,7 +75,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = outer_radius
@@ -84,7 +84,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = outer_radius
@@ -140,7 +140,7 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar moment of inertia about bounding-box vertex (z1-axis)",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1

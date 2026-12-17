@@ -60,25 +60,18 @@ def calculate(
             "consisting of a rectangular top flange (breadth b_t, thickness s_t) "
             "and a trapezoidal web tapering symmetrically from major thickness T_t "
             "at the flange junction to minor thickness t_t at the bottom tip over "
-            "web depth a_t = d_t - s_t (no root fillets). Centroidal axes x and y "
-            "pass through the centroid C; reference axis x_1 lies along the bottom "
-            "tip of the web and y_1 aligns with the left edge of the flange. "
-            "Vertical coordinates y_f, y_w and C_y are measured upward from x_1, "
-            "whereas y_{PNA} is measured downward from the top fiber of the flange, "
-            "preserving the original export convention. Because b_t >= T_t >= t_t, "
-            "C_y >= d_t / 2 and S_x = I_x / C_y is the minimum elastic modulus at "
-            "the bottom web tip. Fixes relative to the original export "
-            "(wsw1ecc831d): (1) corrected y_{c,t} to measure the upper web "
-            "centroid distance from the PNA rather than the flange-web junction; "
-            "(2) corrected y_{c,b} to measure the lower web centroid distance from "
-            "the PNA rather than the bottom web tip; (3) corrected the flange-PNA "
-            "branch (y_{PNA} <= s_t) of Z_x to use lever arm d_t - y_w - y_{PNA} "
-            "instead of y_w - y_{PNA} so top- and bottom-referenced coordinates "
-            "agree (all three fixes leave the untapered, web-PNA default unchanged); "
-            "and (4) corrected wording typos on K_x and Z_x, trimmed trailing "
-            "whitespace on t_t, and added descriptions for previously blank "
-            "plastic-modulus intermediates. Geometric properties only; does not "
-            "establish structural capacity or code compliance."
+            "clear web depth a_t = d_t - s_t (no root fillets). Axes x and y are "
+            "principal centroidal axes passing through C (I_xy = 0, singly symmetric "
+            "about y); reference axis x_1 lies along the bottom tip of the web and "
+            "y_1 aligns with the left edge of the flange. Vertical coordinates y_f, "
+            "y_w and C_y are measured upward from x_1, whereas y_PNA is measured "
+            "downward from the top fibre of the flange. Because b_t ≥ T_t ≥ t_t, "
+            "C_y ≥ d_t/2 and S_x = I_x / C_y is the minimum elastic modulus at the "
+            "bottom web tip. Weak-axis elastic properties (I_y, I_y1, K_y, S_y) and "
+            "torsional/warping properties (including Saint-Venant I_T) are excluded. "
+            "Here S, Z and K denote elastic section modulus, plastic section modulus "
+            "and radius of gyration (EC3 equivalents: W_el, W_pl and i). Geometric "
+            "properties only; does not establish structural capacity or code compliance."
         ),
     )
     figure(
@@ -90,7 +83,7 @@ def calculate(
     )
 
     web_depth: Annotated[
-        float, symbol(id="a_t", glyph="a_{t}", description="Web depth", unit="mm")
+        float, symbol(id="a_t", glyph="a_{t}", description="Clear web depth", unit="mm")
     ] = depth - flange_thickness
     area: Annotated[
         float, symbol(id="A_t", glyph="A_{t}", description="Area", unit="mm^2")
@@ -115,7 +108,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid offset along x from y1",
             unit="mm",
         ),
     ] = breadth / 2.0
@@ -125,13 +118,26 @@ def calculate(
     ] = breadth * flange_thickness
     flange_centroid_y: Annotated[
         float,
-        symbol(id="y_f", glyph="y_{f}", description="Flange centroid", unit="mm"),
+        symbol(
+            id="y_f",
+            glyph="y_{f}",
+            description="Flange centroid",
+            unit="mm",
+            comment="Measured upward from x1 (bottom web tip)",
+        ),
     ] = web_depth + flange_thickness / 2.0
     web_area: Annotated[
         float, symbol(id="A_w", glyph="A_{w}", description="Web area", unit="mm^2")
     ] = (major_web_thickness + minor_web_thickness) / 2.0 * web_depth
     web_centroid_y: Annotated[
-        float, symbol(id="y_w", glyph="y_{w}", description="Web centroid", unit="mm")
+        float,
+        symbol(
+            id="y_w",
+            glyph="y_{w}",
+            description="Web centroid",
+            unit="mm",
+            comment="Measured upward from x1 (bottom web tip)",
+        ),
     ] = (web_depth / 3.0) * (
         (2.0 * major_web_thickness + minor_web_thickness)
         / (major_web_thickness + minor_web_thickness)
@@ -141,8 +147,9 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid offset along y from x1",
             unit="mm",
+            comment="Measured upward from x1 (bottom web tip)",
         ),
     ] = (flange_area * flange_centroid_y + web_area * web_centroid_y) / area
 
@@ -230,7 +237,14 @@ def calculate(
         id="plastic-modulus-x", title="Plastic section modulus about x-axis"
     ):
         web_taper_rate: Annotated[
-            float, symbol(id="m_t", glyph="m_{t}", description="Taper", unit="")
+            float,
+            symbol(
+                id="m_t",
+                glyph="m_{t}",
+                description="Web width taper rate",
+                unit="",
+                comment="Negative or zero when tapering downward (t_t ≤ T_t)",
+            ),
         ] = (minor_web_thickness - major_web_thickness) / web_depth
         pna_depth_x: Annotated[
             float,
@@ -244,25 +258,22 @@ def calculate(
         ] = (
             area / (2.0 * breadth)
             if area / 2.0 <= flange_area
-            else (
-                (area / 2.0 - flange_area) / major_web_thickness + flange_thickness
-                if web_taper_rate == 0.0
-                else flange_thickness
-                + (
-                    math.sqrt(
-                        major_web_thickness**2
-                        - web_taper_rate * (flange_area - web_area)
-                    )
-                    - major_web_thickness
+            else flange_thickness
+            + (web_area - flange_area)
+            / (
+                major_web_thickness
+                + math.sqrt(
+                    major_web_thickness**2
+                    + web_taper_rate * (web_area - flange_area)
                 )
-                / web_taper_rate
             )
         )
         text(
             id="pna-web-note",
             content=(
-                "The web-segment parameters z_{PNA} through Z_{w,b} below apply "
-                "when the plastic neutral axis lies in the web (y_{PNA} > s_t)."
+                "The web-segment parameters z_PNA through Z_w,b below apply only "
+                "when the plastic neutral axis lies in the web (y_PNA > s_t); "
+                "otherwise they are inactive."
             ),
         )
         pna_depth_in_web: Annotated[
@@ -347,7 +358,6 @@ def calculate(
                 glyph="Z_{w,b}",
                 description="Lower web plastic modulus contribution",
                 unit="mm^3",
-                comment="PNA in the web case",
             ),
         ] = lower_web_area * lower_web_centroid_distance
         plastic_modulus_x: Annotated[
@@ -378,6 +388,7 @@ def calculate(
                 glyph="x_{PNA}",
                 description="Plastic neutral axis about y-axis",
                 unit="mm",
+                comment="Measured along x from y1 (coincides with y by symmetry)",
             ),
         ] = centroid_x
         plastic_modulus_y: Annotated[

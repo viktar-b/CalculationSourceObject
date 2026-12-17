@@ -1,4 +1,4 @@
-"""Gross section properties for a rolled hot-formed equal leg angle (SCI P363)."""
+"""Gross section properties for a hot-rolled equal leg angle (SCI P363)."""
 
 import math
 from typing import Annotated
@@ -38,52 +38,66 @@ def calculate(
         float, symbol(glyph="r_{toe}", description="Toe radius", unit="mm")
     ] = 9.0,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(
+            glyph="E_{t}",
+            description="Young's modulus",
+            unit="N/mm^2",
+            comment="Reference only; unused in geometric formulas.",
+        ),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(
+            glyph="ν_{t}",
+            description="Poisson's ratio",
+            unit="",
+            comment="Reference only; unused in geometric formulas.",
+        ),
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
 ) -> CalculationResults:
-    assert side_length > 0, "Side length must be positive"
-    assert thickness > 0, "Leg thickness must be positive"
-    assert thickness < side_length, "Leg thickness must be less than side length"
-    assert root_radius >= 0, "Root radius must be non-negative"
-    assert toe_radius >= 0, "Toe radius must be non-negative"
-    assert toe_radius <= thickness, "Toe radius must not exceed leg thickness"
+    assert side_length > 0, "Side length h_t must be positive."
+    assert thickness > 0, "Leg thickness t_t must be positive."
+    assert thickness < side_length, "Leg thickness must be less than side length (t_t < h_t)."
+    assert root_radius >= 0, "Root radius r_root must be non-negative."
+    assert toe_radius >= 0, "Toe radius r_toe must be non-negative."
+    assert toe_radius <= thickness, "Toe radius must not exceed leg thickness (r_toe ≤ t_t)."
     assert (
         root_radius + toe_radius <= side_length - thickness
-    ), "Root and toe radii must fit along the inner leg face"
-    assert young_modulus > 0, "Young's modulus must be positive"
+    ), "Root and toe radii must fit along the inner leg face (r_root + r_toe ≤ h_t − t_t)."
+    assert young_modulus > 0, "Young's modulus E_t must be positive."
     assert (
-        -1.0 < poisson_ratio < 0.5
-    ), "Poisson's ratio must lie strictly between -1 and 0.5"
-    assert density > 0, "Density must be positive"
+        -1 < poisson_ratio < 0.5
+    ), "Poisson's ratio must satisfy −1 < ν_t < 0.5."
+    assert density > 0, "Density ρ_t must be positive."
 
     text(
         id="scope",
         content=(
             "Gross section properties for a hot-rolled equal leg angle to "
-            "BS EN 10056-1 / SCI P363 (Blue Book), based on frozen fixture #26 "
-            "(wsw7b44ffe6; default 200 x 200 x 24, r_root = r_1 = 18 mm, "
-            "r_toe = r_2 = 9 mm). Orthogonal centroidal axes y-y and z-z run "
-            "parallel to the horizontal and vertical legs; by symmetry "
-            "I_zz = I_yy, K_zz = K_yy and S_zz = S_yy. Principal centroidal "
-            "axes are u-u (major, along the 45-degree axis of symmetry through "
-            "the heel) and v-v (minor, perpendicular to u-u). Corrections over "
-            "fixture #26: (1) gamma_yy,local changed from the quarter-circle "
-            "factor pi/16 - 4/(9*pi) to the exact circular-spandrel factor "
-            "1/3 - pi/16 - 1/(9*(4 - pi)); (2) local spandrel term in "
-            "I_xy,toes negated because the toe spandrels are subtracted; "
-            "(3) S_uu uses the true extreme-fibre distance h_t / sqrt(2) from "
-            "u-u instead of h_t - c_t; (4) S_vv uses the true extreme-fibre "
-            "distance y_v,max from v-v (maximum of heel distance c_t*sqrt(2) "
-            "and rounded inner-toe distance) instead of h_t - c_t; "
-            "(5) missing mm^4 units added to I_yy,toes and I_xy,root, and "
-            "axis/dimension descriptions clarified. Geometric properties only; "
-            "does not establish structural capacity or code compliance."
+            "BS EN 10056-1, SCI P363 (Blue Book), and BS EN 1993-1-1. Default "
+            "parameters represent L 200 × 200 × 24 (r_root = r_1 = 18 mm, "
+            "r_toe = r_2 = 9 mm) when run standalone. Orthogonal centroidal axes "
+            "y-y and z-z run parallel to the horizontal and vertical legs; by "
+            "symmetry I_zz = I_yy, K_zz = K_yy, and S_zz = S_yy. Principal "
+            "centroidal axes are u-u (major, along the 45° axis of symmetry "
+            "through the heel) and v-v (minor, perpendicular to u-u). Symbol "
+            "convention relative to EN 1993-1-1 / SCI P363: K denotes radius of "
+            "gyration (i) and S denotes elastic section modulus (W_el) — not BS 5950 "
+            "plastic modulus S. Legacy subscript xy is retained on I_xy and "
+            "δ_xy,local for the product of area ∫y′z′ dA about centroidal axes "
+            "y-y (+ right) and z-z (+ up), so I_uu = I_yy − I_xy and "
+            "I_vv = I_yy + I_xy. Root-junction coefficient α_1 corresponds to "
+            "SCI P363 α_3 for equal angles, and exact circular-spandrel local "
+            "inertia factors are used for root and toe fillets. Elastic moduli use "
+            "true extreme-fibre distances: h_t / √2 for S_uu and y_v,max (greater "
+            "of heel distance c_t √2 and rounded inner-toe distance) for S_vv. "
+            "Material properties E_t, ν_t, and G_t are included for reference only; "
+            "all section properties are purely geometric. Does not establish "
+            "structural capacity or code compliance."
         ),
     )
     figure(
@@ -92,14 +106,14 @@ def calculate(
         media_type="image/svg+xml",
         caption=(
             "Schematic equal leg angle showing leg length h_t, thickness t_t, "
-            "root radius r_root (r_1), toe radius r_toe (r_2), centroid "
+            "root radius r_root (r_1), toe radius r_toe (r_2), centroid C at "
             "distance c_t, orthogonal axes y-y and z-z, and principal axes "
             "u-u and v-v."
         ),
         alt=(
             "Schematic equal leg angle cross-section with sharp outer heel at "
             "bottom-left, equal legs of length h_t and thickness t_t, inner "
-            "root fillet r_root, rounded inner toes r_toe, centroid distance "
+            "root fillet r_root, rounded inner toes r_toe, centroid C at distance "
             "c_t from both outer faces, horizontal axis y, vertical axis z, "
             "major principal axis u along the 45-degree symmetry line, and "
             "minor principal axis v perpendicular to u."
@@ -114,8 +128,9 @@ def calculate(
                 glyph="G_{t}",
                 description="Shear modulus",
                 unit="N/mm^2",
+                comment="Reference only; unused in geometric formulas.",
             ),
-        ] = young_modulus / (2.0 * (1.0 + poisson_ratio))
+        ] = young_modulus / (2 * (1 + poisson_ratio))
 
     with document_section(id="area-and-centroid", title="Area, mass and centroid"):
         web_area: Annotated[
@@ -146,7 +161,7 @@ def calculate(
                 description="Single toe rounding area (removed spandrel)",
                 unit="mm^2",
             ),
-        ] = -(toe_radius**2 * (1.0 - math.pi / 4.0))
+        ] = -(toe_radius**2 * (1 - math.pi / 4))
 
         root_fillet_area: Annotated[
             float,
@@ -156,7 +171,7 @@ def calculate(
                 description="Root fillet area (added spandrel)",
                 unit="mm^2",
             ),
-        ] = root_radius**2 * (1.0 - math.pi / 4.0)
+        ] = root_radius**2 * (1 - math.pi / 4)
 
         cross_section_area: Annotated[
             float,
@@ -166,7 +181,7 @@ def calculate(
                 description="Cross-sectional area",
                 unit="mm^2",
             ),
-        ] = flange_area + web_area + root_fillet_area + 2.0 * toe_fillet_area
+        ] = flange_area + web_area + root_fillet_area + 2 * toe_fillet_area
 
         mass_per_metre_length: Annotated[
             float,
@@ -176,57 +191,57 @@ def calculate(
                 description="Mass per metre length",
                 unit="kg/m",
             ),
-        ] = cross_section_area * density / 1000000.0
+        ] = cross_section_area * density / 10**6
 
         web_centroid_y: Annotated[
             float,
             symbol(
                 id="y_web",
                 glyph="y_{web}",
-                description="Centroid distance of vertical leg from outer back",
+                description="Centroid distance of vertical leg from bottom outer face",
                 unit="mm",
             ),
-        ] = thickness + (side_length - thickness) / 2.0
+        ] = thickness + (side_length - thickness) / 2
 
         flange_centroid_y: Annotated[
             float,
             symbol(
                 id="y_flange",
                 glyph="y_{flange}",
-                description="Centroid distance of horizontal leg from outer back",
+                description="Centroid distance of horizontal leg from bottom outer face",
                 unit="mm",
             ),
-        ] = thickness / 2.0
+        ] = thickness / 2
 
         root_fillet_centroid_y: Annotated[
             float,
             symbol(
                 id="y_root",
                 glyph="y_{root}",
-                description="Centroid distance of root fillet from outer back",
+                description="Centroid distance of root fillet from bottom outer face",
                 unit="mm",
             ),
-        ] = (thickness + root_radius) - (2.0 * root_radius) / (3.0 * (4.0 - math.pi))
+        ] = (thickness + root_radius) - (2 * root_radius) / (3 * (4 - math.pi))
 
         web_toe_centroid_y: Annotated[
             float,
             symbol(
                 id="y_toe_w",
                 glyph="y_{toe,w}",
-                description="Centroid distance of vertical-leg toe spandrel from outer back",
+                description="Centroid distance of vertical-leg toe spandrel from bottom outer face",
                 unit="mm",
             ),
-        ] = (side_length - toe_radius) + (2.0 * toe_radius) / (3.0 * (4.0 - math.pi))
+        ] = (side_length - toe_radius) + (2 * toe_radius) / (3 * (4 - math.pi))
 
         flange_toe_centroid_y: Annotated[
             float,
             symbol(
                 id="y_toe_f",
                 glyph="y_{toe,f}",
-                description="Centroid distance of horizontal-leg toe spandrel from outer back",
+                description="Centroid distance of horizontal-leg toe spandrel from bottom outer face",
                 unit="mm",
             ),
-        ] = (thickness - toe_radius) + (2.0 * toe_radius) / (3.0 * (4.0 - math.pi))
+        ] = (thickness - toe_radius) + (2 * toe_radius) / (3 * (4 - math.pi))
 
         centroid_distance: Annotated[
             float,
@@ -256,9 +271,9 @@ def calculate(
                 unit="mm^4",
             ),
         ] = (
-            web_area * (side_length - thickness) ** 2 / 12.0
+            web_area * (side_length - thickness) ** 2 / 12
             + web_area * (web_centroid_y - centroid_distance) ** 2
-            + flange_area * thickness**2 / 12.0
+            + flange_area * thickness**2 / 12
             + flange_area * (flange_centroid_y - centroid_distance) ** 2
         )
 
@@ -270,7 +285,7 @@ def calculate(
                 description="Centroidal second-moment factor for a circular spandrel",
                 unit="",
             ),
-        ] = 1.0 / 3.0 - math.pi / 16.0 - 1.0 / (9.0 * (4.0 - math.pi))
+        ] = 1 / 3 - math.pi / 16 - 1 / (9 * (4 - math.pi))
 
         second_moment_yy_root: Annotated[
             float,
@@ -293,7 +308,7 @@ def calculate(
                 unit="mm^4",
             ),
         ] = (
-            -2.0 * spandrel_second_moment_factor * toe_radius**4
+            -2 * spandrel_second_moment_factor * toe_radius**4
             + toe_fillet_area * (flange_toe_centroid_y - centroid_distance) ** 2
             + toe_fillet_area * (web_toe_centroid_y - centroid_distance) ** 2
         )
@@ -319,7 +334,7 @@ def calculate(
         ] = (
             flange_area
             * (flange_centroid_y - centroid_distance)
-            * (side_length / 2.0 - centroid_distance)
+            * (side_length / 2 - centroid_distance)
         )
 
         product_of_area_web: Annotated[
@@ -333,7 +348,7 @@ def calculate(
         ] = (
             web_area
             * (web_centroid_y - centroid_distance)
-            * (thickness / 2.0 - centroid_distance)
+            * (thickness / 2 - centroid_distance)
         )
 
         spandrel_product_of_area_factor: Annotated[
@@ -343,8 +358,9 @@ def calculate(
                 glyph="delta_{xy,local}",
                 description="Centroidal product-of-area factor for a circular spandrel",
                 unit="",
+                comment="Sign convention: ∫y′z′ dA (+y right, +z up from centroid).",
             ),
-        ] = 1.0 / 8.0 - 1.0 / (9.0 * (4.0 - math.pi))
+        ] = 1 / 8 - 1 / (9 * (4 - math.pi))
 
         product_of_area_root: Annotated[
             float,
@@ -367,7 +383,7 @@ def calculate(
                 description="Toe rounding contribution to product of area",
                 unit="mm^4",
             ),
-        ] = 2.0 * (
+        ] = 2 * (
             toe_fillet_area
             * (flange_toe_centroid_y - centroid_distance)
             * (web_toe_centroid_y - centroid_distance)
@@ -381,6 +397,7 @@ def calculate(
                 glyph="I_{xy}",
                 description="Product of area about orthogonal centroidal axes y-y and z-z",
                 unit="mm^4",
+                comment="Legacy xy subscript for y-z axes; sign convention ∫y′z′ dA (+y right, +z up).",
             ),
         ] = (
             product_of_area_flange
@@ -457,7 +474,7 @@ def calculate(
                 description="Elastic section modulus about major principal axis u-u",
                 unit="mm^3",
             ),
-        ] = second_moment_of_area_uu / (side_length / math.sqrt(2.0))
+        ] = second_moment_of_area_uu / (side_length / math.sqrt(2))
 
         extreme_fibre_distance_vv: Annotated[
             float,
@@ -468,14 +485,14 @@ def calculate(
                 unit="mm",
             ),
         ] = max(
-            centroid_distance * math.sqrt(2.0),
+            centroid_distance * math.sqrt(2),
             (
                 side_length
                 + thickness
-                - toe_radius * (2.0 - math.sqrt(2.0))
-                - 2.0 * centroid_distance
+                - toe_radius * (2 - math.sqrt(2))
+                - 2 * centroid_distance
             )
-            / math.sqrt(2.0),
+            / math.sqrt(2),
         )
 
         elastic_section_modulus_vv: Annotated[
@@ -483,7 +500,7 @@ def calculate(
             symbol(
                 id="S_vv",
                 glyph='S_{"vv"}',
-                description="Elastic section modulus about minor principal axis v-v",
+                description="Elastic section modulus about minor principal axis v-v (minimum)",
                 unit="mm^3",
             ),
         ] = second_moment_of_area_vv / extreme_fibre_distance_vv
@@ -498,6 +515,7 @@ def calculate(
                 glyph="alpha_{1}",
                 description="Root-junction torsional coefficient",
                 unit="",
+                comment="Corresponds to SCI P363 α_3 for equal angles.",
             ),
         ] = 0.0768 + 0.0479 * root_radius / thickness
 
@@ -509,9 +527,9 @@ def calculate(
                 description="Diameter of largest inscribed circle at root",
                 unit="mm",
             ),
-        ] = 2.0 * (
-            (3.0 * root_radius + 2.0 * thickness)
-            - math.sqrt(2.0 * (2.0 * root_radius + thickness) ** 2)
+        ] = 2 * (
+            (3 * root_radius + 2 * thickness)
+            - (2 * root_radius + thickness) * math.sqrt(2)
         )
 
         torsional_constant: Annotated[
@@ -523,8 +541,8 @@ def calculate(
                 unit="mm^4",
             ),
         ] = (
-            side_length * thickness**3 / 3.0
-            + (side_length - thickness) * thickness**3 / 3.0
+            side_length * thickness**3 / 3
+            + (side_length - thickness) * thickness**3 / 3
             + torsion_geometric_coefficient * torsion_inscribed_diameter**4
             - 0.21 * thickness**4
         )
@@ -537,13 +555,13 @@ def calculate(
                 description="Buckling geometric constant",
                 unit="",
             ),
-        ] = math.sqrt(1.0 - second_moment_of_area_vv / second_moment_of_area_uu)
+        ] = math.sqrt(1 - second_moment_of_area_vv / second_moment_of_area_uu)
 
         equivalent_slenderness_coefficient: Annotated[
             float,
             symbol(
                 id="phi_alpha",
-                glyph="phi_{alpha}",
+                glyph="φ_{a}",
                 description="Equivalent slenderness coefficient",
                 unit="",
             ),

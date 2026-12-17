@@ -16,7 +16,7 @@ from cso_python import (
 
 @calculation(
     id="rectangle-angle-section-properties",
-    title="Rectangle angle section properties",
+    title="Rectangular angle section properties",
     metadata={
         "ogFixture": "fixtures/og-cso/17-basic-section-properties-rectangle-angle-wsw37b7710a.json",
         "ogSourceId": "wsw37b7710a",
@@ -48,37 +48,48 @@ def calculate(
             "leg breadth b_t, with the vertical leg along the left edge and the "
             "horizontal leg along the bottom edge (square corners, no fillets). "
             "Orthogonal geometric axes x and y pass through the centroid C parallel "
-            "to the legs; they are not principal axes because the section is "
-            "asymmetric (I_{xy} is non-zero). Reference axes x_1 and y_1 lie along "
-            "the bottom and left outer edges, meeting at the outer corner vertex "
-            "z_1. Centroid offsets C_x and C_y are measured from y_1 and x_1, while "
-            "y_t and z_t are measured from the top and right outer tips to C. "
-            "Elastic moduli S_x and S_y are minimum values at the free leg tips; "
-            "plastic moduli Z_x and Z_y apply to equal-area plastic neutral axes "
-            "parallel to the geometric x and y axes (restrained bending). Fixes "
-            "relative to the original export (wsw37b7710a): (1) corrected Z_{y,1} "
-            "unit from mm^2 to mm^3; and (2) corrected description typos on K_y "
-            "('about y-axis' instead of 'abouty-axis') and K_{y_1} ('about y1-axis' "
-            "instead of 'about y-axis'), and added descriptions for previously "
-            "blank Z_{x,1}, Z_{x,2}, Z_x, Z_{y,1}, Z_{y,2} and Z_y. All numerical "
-            "formulas match the original export. Geometric properties only; does "
-            "not establish structural capacity or code compliance."
+            "to the legs; they are not principal axes because the section lacks "
+            "symmetry about x and y (I_xy ≠ 0). Reference axes x_1 and y_1 lie along "
+            "the bottom and left outer edges; out-of-plane axis z passes through C "
+            "and z_1 passes through the bottom-left outer corner vertex where x_1 and "
+            "y_1 meet. Centroid offsets C_x and C_y are measured along x and y from "
+            "y_1 and x_1, while y_t and z_t are in-plane distances from the top and "
+            "right outer tips to C. Elastic moduli S_x and S_y (minimum values at the "
+            "free leg tips) and plastic moduli Z_x and Z_y apply strictly to restrained "
+            "bending about geometric axes x and y. I_xy and principal-axis properties "
+            "(I_u, I_v, K_v) are excluded; do not use geometric-axis K_y for unrestrained "
+            "compression buckling (K_v < K_y). J_z and J_z1 are polar second moments "
+            "of area (I_x + I_y and I_x1 + I_y1), not Saint-Venant torsional constants "
+            "I_T (for an open angle, J_z greatly overestimates I_T — roughly 29× at "
+            "the default dimensions). Geometric properties only; does not establish "
+            "structural capacity or code compliance."
         ),
     )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic rectangular angle cross-section of uniform thickness t_t showing h_t, b_t, L_t, c_t, centroid C, and geometric/edge reference axes.",
-        alt="Rectangular angle (L-section) cross-section with vertical leg of depth h_t on the left, horizontal leg of breadth b_t on the bottom, uniform thickness t_t, clear web depth L_t, clear outstand breadth c_t, centroid C located by C_x, C_y, y_t and z_t, geometric centroidal axes x and y, and outer-edge axes x_1 and y_1.",
+        caption="Schematic rectangular angle cross-section of uniform thickness t_t showing h_t, b_t, L_t, c_t, centroid C, axes x, y, x_1, y_1, and outer corner z_1.",
+        alt="Rectangular angle (L-section) cross-section with vertical leg of depth h_t on the left, horizontal leg of breadth b_t on the bottom, uniform thickness t_t, clear vertical leg depth L_t, clear horizontal leg outstand c_t, centroid C located by C_x, C_y, y_t and z_t, geometric centroidal axes x and y, outer-edge axes x_1 and y_1, and outer corner z_1.",
     )
 
     outstand_breadth: Annotated[
         float,
-        symbol(id="c_t", glyph="c_{t}", description="No web breadth", unit="mm"),
+        symbol(
+            id="c_t",
+            glyph="c_{t}",
+            description="Clear horizontal leg outstand",
+            unit="mm",
+        ),
     ] = section_breadth - thickness
     web_depth: Annotated[
-        float, symbol(id="L_t", glyph="L_{t}", description="Web depth", unit="mm")
+        float,
+        symbol(
+            id="L_t",
+            glyph="L_{t}",
+            description="Clear vertical leg depth",
+            unit="mm",
+        ),
     ] = section_depth - thickness
     area: Annotated[
         float, symbol(id="A_t", glyph="A_{t}", description="Area", unit="mm^2")
@@ -91,7 +102,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid offset along x from y1",
             unit="mm",
         ),
     ] = (
@@ -104,7 +115,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid offset along y from x1",
             unit="mm",
         ),
     ] = (
@@ -124,8 +135,9 @@ def calculate(
         symbol(
             id="z_t",
             glyph="z_{t}",
-            description="Distance from right-end to centroid",
+            description="Distance from right end to centroid",
             unit="mm",
+            comment="In-plane x offset (distinct from z-axis)",
         ),
     ] = section_breadth - centroid_x
 
@@ -181,8 +193,9 @@ def calculate(
             symbol(
                 id="J_z",
                 glyph="J_{z}",
-                description="Polar moment of inertia about centre",
+                description="Polar second moment about centroid z",
                 unit="mm^4",
+                comment="Not Saint-Venant I_T",
             ),
         ] = second_moment_x + second_moment_y
         polar_moment_z1: Annotated[
@@ -190,8 +203,9 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar second moment about corner z1",
                 unit="mm^4",
+                comment="Not Saint-Venant I_T",
             ),
         ] = second_moment_x1 + second_moment_y1
         radius_gyration_x: Annotated[
@@ -210,6 +224,7 @@ def calculate(
                 glyph="K_{y}",
                 description="Radius of gyration about y-axis",
                 unit="mm",
+                comment="Geometric axis; > K_v",
             ),
         ] = math.sqrt(second_moment_y / area)
         radius_gyration_z: Annotated[
@@ -255,7 +270,7 @@ def calculate(
                 glyph="S_{x}",
                 description="Elastic section modulus about x-axis",
                 unit="mm^3",
-                comment="Minimum value at the tip",
+                comment="Min. at top tip (restrained)",
             ),
         ] = second_moment_x / (section_depth - centroid_y)
         elastic_modulus_y: Annotated[
@@ -265,7 +280,7 @@ def calculate(
                 glyph="S_{y}",
                 description="Elastic section modulus about y-axis",
                 unit="mm^3",
-                comment="Minimum value at the tip",
+                comment="Min. at right tip (restrained)",
             ),
         ] = second_moment_y / (section_breadth - centroid_x)
 
@@ -277,6 +292,7 @@ def calculate(
                 glyph="Z_{x,1}",
                 description="Plastic section modulus about x-axis (PNA in vertical leg)",
                 unit="mm^3",
+                comment="Candidate; inactive may be negative",
             ),
         ] = thickness * (
             (
@@ -293,6 +309,7 @@ def calculate(
                 glyph="Z_{x,2}",
                 description="Plastic section modulus about x-axis (PNA in horizontal leg)",
                 unit="mm^3",
+                comment="Candidate; inactive may be negative",
             ),
         ] = (
             section_breadth * thickness**2 / 4.0
@@ -319,6 +336,7 @@ def calculate(
                 glyph="Z_{y,1}",
                 description="Plastic section modulus about y-axis (PNA in horizontal leg)",
                 unit="mm^3",
+                comment="Candidate; inactive may be negative",
             ),
         ] = thickness * (
             (
@@ -335,6 +353,7 @@ def calculate(
                 glyph="Z_{y,2}",
                 description="Plastic section modulus about y-axis (PNA in vertical leg)",
                 unit="mm^3",
+                comment="Candidate; inactive may be negative",
             ),
         ] = (
             section_depth * thickness**2 / 4.0

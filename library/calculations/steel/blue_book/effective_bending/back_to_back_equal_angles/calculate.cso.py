@@ -1,7 +1,7 @@
 """Effective section properties in pure bending for back-to-back equal angles (BS EN 1993-1-1 / -1-5)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cso_python import (
     CalculationResults,
@@ -21,7 +21,6 @@ from _cso_bindings.shared.en1993.plates.outstand_element import (
 from _cso_bindings.steel.blue_book.sections.back_to_back_equal_angles.calculate import (
     calculate as section_properties,
 )
-from shared.en1993.material.grades import En10025Part, SteelGrade
 
 
 @calculation(
@@ -58,13 +57,41 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
-    steel_grade: SteelGrade = 355,
-    en10025_part: En10025Part = 2,
+    steel_grade: Annotated[
+        Literal[235, 275, 355, 420, 460],
+        symbol(
+            glyph="g_{st}",
+            description="Steel grade",
+            unit="",
+            comment="Allowed: 235, 275, 355, 420, 460 (S235–S460)",
+            labels={
+                235: "S235",
+                275: "S275",
+                355: "S355",
+                420: "S420",
+                460: "S460",
+            },
+        ),
+    ] = 355,
+    en10025_part: Annotated[
+        Literal[2, 3, 4],
+        symbol(
+            glyph="p_{std}",
+            description="EN 10025 product standard part",
+            unit="",
+            comment="2: EN 10025-2; 3: -3 (N/NL); 4: -4 (M/ML)",
+            labels={
+                2: "EN 10025-2 (non-alloy)",
+                3: "EN 10025-3 (normalized, N/NL)",
+                4: "EN 10025-4 (TMCP, M/ML)",
+            },
+        ),
+    ] = 2,
 ) -> CalculationResults:
     assert side_length > 0, "Side length must be positive"
     assert thickness > 0, "Section thickness must be positive"
@@ -96,51 +123,37 @@ def calculate(
             "flanges; EN 1993-1-1 y-y) for two hot-rolled equal leg angles arranged "
             "back-to-back in a T-configuration (horizontal flanges at top, vertical "
             "stems pointing down across gap s_t >= 0) to BS EN 1993-1-1 Cl. 5.5.2 / "
-            "Table 5.2 (sheet 2), BS EN 1993-1-5 Cl. 4.3-4.4 / Table 4.2, and SCI "
-            "P363, based on fixture #51 (wsw83cae5b5; default 2 x 65 x 65 x 7, S355). "
-            "Fixture axes are preserved: x-x is horizontal (EN 1993-1-1 y-y) and y-y "
-            "is the vertical symmetry axis (EN 1993-1-1 z-z). Centroid distance C_y "
-            "is measured upward from the bottom stem toe, so z_c = h_t - C_y is "
-            "measured downward from the outer top flange face. Assumes composite "
-            "action between the angles (so x-x bending properties are independent of "
-            "s_t). Call qualifiers stp, fp, and srp identify the stem-tip, flange, "
-            "and stem-root outstand_element checks.\n\n"
+            "Table 5.2 (sheet 2), BS EN 1993-1-5 Cl. 4.3–4.4 / Table 4.2, and SCI "
+            "P363 (default 2 × 65 × 65 × 7, S355). Section axes follow the composed "
+            "profile: x-x is horizontal (EN 1993-1-1 y-y) and y-y is the vertical "
+            "symmetry axis (EN 1993-1-1 z-z). Centroid distance C_y is measured "
+            "upward from the bottom stem toe, so z_c = h_t - C_y is measured "
+            "downward from the outer top flange face. Assumes composite action "
+            "between the angles (so x-x bending properties are independent of s_t). "
+            "Call qualifiers stp, fp, and srp identify the stem-tip, flange, and "
+            "stem-root outstand-reduction checks.\n\n"
             "Both bending senses about x-x are evaluated. Case 1 (stem tips in "
             "compression, subscript sc) checks the two vertical stem outstands "
-            "(c_out = h_t - t_t - r_root) with max compression at the free tip "
-            "(mode 1). Because 2*(c_out*t_t + A_toe) < A_t/2 for every valid "
+            "(c_out = h_t - t_t - r_root) with maximum compression at the free tip "
+            "(mode 1). Because 2 (c_out t_t + A_toe) < A_t / 2 for every valid "
             "equal-leg angle pair, the plastic neutral axis lies above z_r = t_t + "
-            "r_root, giving plastic compression fraction alpha_pl,sc = 1.0 for "
-            "Class 1/2 limits (9*eps, 10*eps), while elastic psi_sc governs Class 3 "
-            "(21*eps*sqrt(k_sigma)) and effective width; the flanges stay in tension "
-            "for all practical angles (t_t/h_t <= 0.382; thicker angles have "
-            "c_out/t_t < 1.62, Class 1). Case 2 (flanges in compression, subscript "
-            "fc) treats the two flange outstands as uniformly compressed (psi = 1.0, "
-            "mode 1; Class 1/2/3 limits 9/10/14*eps) and checks any root-compressed "
-            "stem strip b_c,sf below z_r using the effective-flange centroid z_c,fl "
-            "(EN 1993-1-5 Cl. 4.4(3)) and mode 2 (clamping psi_sf >= -1.0 since "
-            "Table 4.2 gives k_sigma = 23.8 for psi <= -1.0; under plastic bending "
-            "the flat stems are wholly in tension). Class 1-3 elements zero their "
-            "lost widths to return exact gross A_t, I_xx, and S_xx. Ineffective "
-            "strips are deducted as rectangles of thickness t_t (neglecting the "
-            "small toe-fillet overlap, slightly conservative), and W_eff uses "
-            "distances to the gross extreme fibres (z = 0, z = h_t) per EN 1993-1-5 "
-            "Cl. 4.3. Classes (1-4) and indicators (1 = true, 0 = false) are stored "
-            "as integers.\n\n"
-            "Intentional corrections vs fixture #51: (1) inherits the exact circular "
-            "spandrel factor 1/3 - pi/16 - 1/(9*(4 - pi)) from #27 instead of "
-            "pi/16 - 4/(9*pi); (2) uses thickness-stepped EN 10025-2/-3/-4 yield "
-            "strength (fixing hardcoded S420 = 420 and missing N/mm^2 unit); "
-            "(3) uses c_out = h_t - t_t - r_root and Table 5.2 sheet 2 outstand "
-            "limits instead of h_t/t_t and sheet 3's 11.5*eps angle-compression "
-            "limit; (4) evaluates both bending senses with computed psi, k_sigma, "
-            "and compressed depth b_c via outstand_element instead of hardcoded "
-            "psi_t = 0, k_sigma = 0.57, and b_eff = rho*h_t; (5) computes effective "
-            "properties about horizontal axis x-x (I_xx) with exact parallel-axis "
-            "shifts and extreme-fibre distances instead of subtracting from I_yy "
-            "with copied single-leg offsets and dividing by h_t +/- e_N, gating all "
-            "reductions on Class 4 (not only A_eff); (6) separates plate reduction "
-            "glyphs from density rho_t and reports area retention ratio A_eff/A_t. "
+            "r_root, giving plastic compression fraction α_pl,sc = 1.0 for Class 1/2 "
+            "limits (9 ε, 10 ε), while elastic ψ_sc governs Class 3 "
+            "(21 ε √k_σ) and effective width; the flanges stay in elastic tension "
+            "for all practical angles (t_t / h_t <= 0.382; in plastic bending the "
+            "PNA can lie slightly inside t_t when t_t^2 > A_root, placing a thin "
+            "inner flange sliver in compression).\n\n"
+            "Case 2 (flanges in compression, subscript fc) treats the two flange "
+            "outstands as uniformly compressed (ψ = 1.0, mode 1; Class 1/2/3 limits "
+            "9/10/14 ε) and checks any root-compressed stem strip b_c,sf below z_r "
+            "using the effective-flange centroid z_c,fl (EN 1993-1-5 Cl. 4.4(3)) "
+            "and mode 2; ψ_sf is conservatively clamped at Table 4.2's lower bound "
+            "ψ = -1.0 (k_σ = 23.8) since Table 4.2 spans -1 <= ψ <= 1, while under "
+            "plastic bending the flat stems are wholly in tension. Class 1–3 "
+            "elements zero their lost widths to return exact gross A_t, I_xx, and "
+            "S_xx. Ineffective strips are deducted as rectangles of thickness t_t "
+            "(neglecting minor toe-fillet overlap), and W_eff uses distances to the "
+            "gross extreme fibres (z = 0, z = h_t) per EN 1993-1-5 Cl. 4.3. "
             "Interconnection spacing (EN 1993-1-1 Cl. 6.4.4), y-y bending, shear, "
             "axial/combined actions, and lateral-torsional buckling are out of scope."
         ),
@@ -687,7 +700,7 @@ def calculate(
             max(
                 -1.0,
                 (flange_fc_centroid_after_flange - side_length)
-                / stem_fc_compressed_width,
+                / max(stem_fc_compressed_width, 1e-6),
             )
             if stem_fc_compressed_width > 0.0
             else -1.0

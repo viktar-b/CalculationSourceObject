@@ -1,8 +1,15 @@
-"""Composed Blue Book starter: hot-formed I-section with web and flange yield strengths."""
+"""Composed hot-formed I-section summary: gross properties, yield strengths, and plastic axial resistance."""
 
 from typing import Annotated
 
-from cso_python import CalculationResults, calculation, section, symbol, text
+from cso_python import (
+    CalculationResults,
+    calculation,
+    document_section,
+    section,
+    symbol,
+    text,
+)
 from _cso_bindings.shared.en1993.material.yield_strength import (
     calculate as select_yield_strength,
 )
@@ -16,7 +23,7 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="blue-book-hot-formed-i-summary",
     title="Blue Book: Hot-formed I-section and yield strength summary",
     metadata={
-        "standard": "BS EN 1993-1-1 / BS EN 10025-2",
+        "standard": "BS EN 1993-1-1 / BS EN 10025-2/-3/-4:2019 / SCI P363",
     },
 )
 @section(id="summary", title="Section and material summary", root=True)
@@ -39,15 +46,31 @@ def calculate(
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
+    assert section_depth > 0, "Section depth must be positive"
+    assert section_width > 0, "Section width must be positive"
+    assert web_thickness > 0, "Web thickness must be positive"
+    assert flange_thickness > 0, "Flange thickness must be positive"
+    assert root_radius >= 0, "Root radius must be non-negative"
+    assert section_depth > 2 * (flange_thickness + root_radius), (
+        "Section depth must exceed twice the sum of flange thickness and root radius"
+    )
+    assert section_width > web_thickness + 2 * root_radius, (
+        "Section width must exceed web thickness plus twice the root radius"
+    )
+
     text(
         id="scope",
         content=(
-            "Composed Blue Book entry report proving shared-plus-themed reuse: "
-            "it combines gross hot-formed I-section properties with thickness-stepped "
-            "web and flange yield strengths from shared/en1993/material/yield_strength. "
-            "Uses the governing (minimum) element yield strength and computes "
-            "gross plastic axial resistance N_pl,Rd as an illustrative handoff; "
-            "cross-section classification and buckling belong in dedicated EC3 checks."
+            "Summary of gross section properties, thickness-stepped nominal "
+            "yield strengths, and gross plastic axial resistance for a doubly "
+            "symmetric hot-rolled I- or H-section. Default parameters represent "
+            "UKB 1016×305×584 in S355 (BS EN 10025-2). Call qualifiers in the "
+            "yield-strength sections denote wm (web material, evaluated at t_w) "
+            "and fm (flange material, evaluated at t_f). The governing yield "
+            "strength f_y,sec is the minimum of the web and flange values, and "
+            "N_pl,Rd is computed on the gross area A_t; cross-section "
+            "classification and buckling belong in dedicated BS EN 1993-1-1 "
+            "checks."
         ),
     )
 
@@ -69,25 +92,45 @@ def calculate(
         en10025_part=en10025_part,
     )
 
-    governing_yield_strength: Annotated[
-        float,
-        symbol(
-            id="f_ysec",
-            glyph="f_{y,sec}",
-            description="Governing nominal yield strength of section",
-            unit="N/mm^2",
-        ),
-    ] = min(web_material["yield_strength"], flange_material["yield_strength"])
+    with document_section(
+        id="governing-resistance",
+        title="Governing yield strength and plastic axial resistance",
+    ):
+        governing_yield_strength: Annotated[
+            float,
+            symbol(
+                id="f_ysec",
+                glyph="f_{y,sec}",
+                description="Governing nominal yield strength of section",
+                unit="N/mm^2",
+            ),
+        ] = min(web_material["yield_strength"], flange_material["yield_strength"])
 
-    plastic_axial_resistance: Annotated[
-        float,
-        symbol(
-            id="N_plRd",
-            glyph="N_{pl,Rd}",
-            description="Gross plastic axial resistance (gamma_M0 = 1.0)",
-            unit="kN",
-        ),
-    ] = profile["cross_section_area"] * governing_yield_strength / 1000.0
+        partial_factor_m0: Annotated[
+            float,
+            symbol(
+                id="gamma_M0",
+                glyph="γ_{M0}",
+                description="Partial factor for resistance of cross-sections",
+                unit="",
+                comment="BS EN 1993-1-1 Cl. 6.1(1) / UK NA.2.15",
+            ),
+        ] = 1.0
+
+        plastic_axial_resistance: Annotated[
+            float,
+            symbol(
+                id="N_plRd",
+                glyph="N_{pl,Rd}",
+                description="Gross plastic axial resistance",
+                unit="kN",
+                comment="BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.10); factor 1000 converts N to kN",
+            ),
+        ] = (
+            profile["cross_section_area"]
+            * governing_yield_strength
+            / (1000.0 * partial_factor_m0)
+        )
 
     return {
         "cross_section_area": profile["cross_section_area"],

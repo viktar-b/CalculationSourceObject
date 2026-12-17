@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="550" height="332" viewBox="0 0 550 332" role="img" aria-label="Rectangular hollow cross-section with outer breadth b_out, inner breadth b_in, outer depth a_out, inner depth a_in, plate thicknesses t_horizontal and t_vertical, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
+<svg xmlns="http://www.w3.org/2000/svg" width="550" height="332" viewBox="0 0 550 332" role="img" aria-label="Rectangular hollow cross-section with outer breadth b_out, inner breadth b_in, outer depth a_out, inner depth a_in, plate thicknesses t_horizontal and t_vertical, centroid C, centroidal axes x and y, edge axes x_1 and y_1, and out-of-plane axes z and z_1">
   <title>Rectangular hollow cross-section</title>
   <rect width="550" height="332" fill="#ffffff"/>
   <!-- Section -->
@@ -14,8 +14,18 @@
     <line x1="122" y1="145" x2="386" y2="145"/>
     <line x1="255" y1="226" x2="255" y2="34"/>
   </g>
-  <!-- Centroid marker -->
-  <circle cx="255" cy="145" r="3.2" fill="#1e3a5f"/>
+  <!-- Positive-direction axis arrowheads -->
+  <g stroke="#94a3b8" stroke-width="1.1" fill="none">
+    <path d="M399 206.8L406 210l-7 3.2M146.8 41L150 34l3.2 7"/>
+  </g>
+  <g stroke="#475569" stroke-width="1.2" fill="none">
+    <path d="M379 141.8L386 145l-7 3.2M251.8 41L255 34l3.2 7"/>
+  </g>
+  <!-- Out-of-plane axis markers (z at C, z_1 at x_1/y_1 vertex) -->
+  <circle cx="255" cy="145" r="5.2" fill="#ffffff" stroke="#1e3a5f" stroke-width="1.2"/>
+  <circle cx="255" cy="145" r="1.9" fill="#1e3a5f"/>
+  <circle cx="150" cy="210" r="4.6" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+  <circle cx="150" cy="210" r="1.6" fill="#64748b"/>
   <!-- Dimension lines & ticks -->
   <g stroke="#667085" stroke-width="1.1" fill="none">
     <!-- Bottom b_in (inner tier) -->
@@ -73,8 +83,9 @@
     <text x="90" y="182" text-anchor="end">C<tspan baseline-shift="sub" font-size="10.5" font-style="normal">y</tspan></text>
     <text x="392" y="150" font-size="14" fill="#334155">x</text>
     <text x="255" y="24" text-anchor="middle" font-size="14" fill="#334155">y</text>
-    <text x="392" y="203" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="388" y="198" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="150" y="24" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
-    <text x="264" y="138" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
+    <text x="141" y="225" text-anchor="end" font-size="13" fill="#64748b">z<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="264" y="138" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C, <tspan font-style="italic" font-weight="400">z</tspan></text>
   </g>
 </svg>

@@ -34,8 +34,13 @@ def calculate(
         content=(
             "Geometric properties of a solid square cross-section of side length a_t. "
             "Axes x and y pass through the centroid C; reference axes x_1 and y_1 lie "
-            "along the bottom and left edges. These are geometric properties only and "
-            "do not establish structural capacity or code compliance."
+            "along the bottom and left edges, with out-of-plane axes z at C and z_1 at "
+            "the bottom-left vertex (x_1 and y_1 intersection). J_z and J_z1 are "
+            "geometric polar moments of inertia (I_x + I_y and I_x1 + I_y1), not the "
+            "Saint-Venant torsion constant (for a solid square, I_T \u2248 0.1406 a_t^4, "
+            "about 15.6% lower than J_z = a_t^4 / 6; using J_z for torsion is "
+            "unconservative). Geometric properties only; does not establish structural "
+            "capacity or code compliance."
         ),
     )
     figure(
@@ -43,7 +48,7 @@ def calculate(
         path="diagram.svg",
         media_type="image/svg+xml",
         caption="Solid square cross-section showing side length a_t and centroidal/edge reference axes.",
-        alt="Solid square cross-section of side length a_t with centroid C, centroidal axes x and y, and edge axes x_1 and y_1.",
+        alt="Solid square cross-section of side length a_t with centroid C, centroidal axes x and y, edge axes x_1 and y_1, and out-of-plane axes z and z_1.",
     )
 
     area: Annotated[
@@ -57,7 +62,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = side_length / 2.0
@@ -66,7 +71,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = centroid_x
@@ -97,6 +102,7 @@ def calculate(
                 glyph="J_{z}",
                 description="Polar moment of inertia about centre",
                 unit="mm^4",
+                comment="Geometric polar moment, not Saint-Venant I_T.",
             ),
         ] = second_moment_x + second_moment_y
         second_moment_x1: Annotated[
@@ -122,8 +128,9 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar moment of inertia about bottom-left vertex (z1-axis)",
                 unit="mm^4",
+                comment="Geometric polar moment, not Saint-Venant I_T.",
             ),
         ] = second_moment_x1 + second_moment_y1
         radius_gyration_x: Annotated[

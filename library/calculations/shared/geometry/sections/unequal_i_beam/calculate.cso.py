@@ -68,26 +68,19 @@ def calculate(
         content=(
             "Geometric properties of a sharp-cornered (no root fillets) unequal "
             "I-beam symmetric about the vertical centroidal y-axis, with flanges "
-            "centred on the web. Axes x and y pass through the centroid C; "
-            "reference edges x_1 and y_1 lie along the bottom of the lower flange "
-            "and the leftmost edge of the wider flange, so C_x = max(b_{f,bot}, "
-            "b_{f,top}) / 2 and C_y and the plastic neutral axis heights y_{pna,1..3} "
-            "are measured upward from x_1. I_{zz} = I_{xx} + I_{yy} is the polar "
-            "second moment of area about the centroidal z-axis, not the Saint-Venant "
-            "torsional constant. Corrections relative to the original export "
-            "(wsw8282df5d, preserving exact parity at the default inputs): "
-            "(1) S_x divides I_{xx} by the farther extreme-fibre distance "
-            "max(C_y, d_t - C_y) rather than only C_y so bottom-heavy sections "
-            "return the minimum elastic modulus; "
-            "(2) Z_{x,final} uses <= on the web-PNA test so an exact lower "
-            "flange-web boundary (A_f^d = A_t / 2) selects Z_{x,1} instead of "
-            "falling through to Z_{x,3}; "
-            "(3) corrected units for A_f^u and A_f^d from mm to mm^2 and for "
-            "Z_{x,final} from mm to mm^3; "
-            "(4) trimmed leading whitespace in the y_{pna,2} description and "
-            "supplied concise descriptions for blank Z_x/Z_y rows. "
-            "Geometric properties only; does not establish structural capacity "
-            "or code compliance."
+            "centred on the web. Axes x, y, and out-of-plane z pass through the "
+            "centroid C; reference edges x_1 and y_1 lie along the bottom of the "
+            "lower flange and the leftmost edge of the wider flange, so "
+            "C_x = max(b_{f,bot}, b_{f,top}) / 2 and C_y and the candidate plastic "
+            "neutral axis heights y_{pna,1..3} are measured upward from x_1. S_x uses "
+            "the farther extreme-fibre distance max(C_y, d_t - C_y) to return the "
+            "governing minimum elastic modulus. I_zz = I_xx + I_yy is the geometric "
+            "polar second moment of area about the centroidal z-axis, not the "
+            "Saint-Venant torsion constant. All three PNA regimes are evaluated "
+            "unconditionally as candidates; Z_{x,final} selects the active branch "
+            "(assigning an exact flange-web boundary to the web regime). Results are "
+            "computed at full unrounded precision. Geometric properties only; does "
+            "not establish structural capacity or code compliance."
         ),
     )
     figure(
@@ -128,7 +121,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = max(bottom_flange_width, top_flange_width) / 2.0
@@ -137,7 +130,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = section_depth - (1.0 / (2.0 * area)) * (
@@ -154,7 +147,7 @@ def calculate(
             symbol(
                 id="I_1x",
                 glyph="I_{1,x}",
-                description="Second moment of area about the x-axis (1)",
+                description="Second moment about x-axis, gross envelope",
                 unit="mm^4",
             ),
         ] = (1.0 / 3.0) * (
@@ -166,8 +159,9 @@ def calculate(
             symbol(
                 id="I_2x",
                 glyph="I_{2,x}",
-                description="Second moment of area about the x-axis (2)",
+                description="Second moment about x-axis, void cutout",
                 unit="mm^4",
+                comment="Subtracted from I_1x; may be negative if C lies in a flange.",
             ),
         ] = (1.0 / 3.0) * (
             (top_flange_width - web_thickness)
@@ -180,7 +174,7 @@ def calculate(
             symbol(
                 id="I_xx",
                 glyph='I_{"xx"}',
-                description="Final second moment of area about the x-axis",
+                description="Total second moment of area about x-axis",
                 unit="mm^4",
             ),
         ] = second_moment_x_gross - second_moment_x_cutout
@@ -189,7 +183,7 @@ def calculate(
             symbol(
                 id="I_yy",
                 glyph="I_{yy}",
-                description="Second moment of area about the y-axis",
+                description="Second moment of area about y-axis",
                 unit="mm^4",
             ),
         ] = (
@@ -202,7 +196,7 @@ def calculate(
             symbol(
                 id="I_zz",
                 glyph="I_{zz}",
-                description="Second moment of area about the z-axis",
+                description="Polar second moment of area about z-axis",
                 unit="mm^4",
             ),
         ] = second_moment_x + second_moment_y
@@ -233,8 +227,9 @@ def calculate(
             symbol(
                 id="S_x",
                 glyph="S_{x}",
-                description="Elastic section modulus about x-axis",
+                description="Elastic section modulus about x-axis (minimum)",
                 unit="mm^3",
+                comment="Governing extreme fibre.",
             ),
         ] = second_moment_x / max(centroid_y, section_depth - centroid_y)
         elastic_modulus_y: Annotated[
@@ -242,8 +237,9 @@ def calculate(
             symbol(
                 id="S_y",
                 glyph="S_{y}",
-                description="Elastic section modulus about y-axis",
+                description="Elastic section modulus about y-axis (minimum)",
                 unit="mm^3",
+                comment="At wider flange tip.",
             ),
         ] = second_moment_y / centroid_x
 
@@ -253,7 +249,7 @@ def calculate(
             symbol(
                 id="A_fu",
                 glyph="A_{f}^{u}",
-                description="Upper flange area",
+                description="Upper (top) flange area",
                 unit="mm^2",
             ),
         ] = top_flange_width * top_flange_thickness
@@ -262,7 +258,7 @@ def calculate(
             symbol(
                 id="A_fd",
                 glyph="A_{f}^{d}",
-                description="Lower flange area",
+                description="Lower (bottom) flange area",
                 unit="mm^2",
             ),
         ] = bottom_flange_width * bottom_flange_thickness
@@ -271,8 +267,9 @@ def calculate(
             symbol(
                 id="y_pna_1",
                 glyph="y_{pna,1}",
-                description="PNA located between flanges",
+                description="Candidate PNA height (PNA in web)",
                 unit="mm",
+                comment="Valid only if PNA lies in web.",
             ),
         ] = bottom_flange_thickness + (1.0 / web_thickness) * (
             area / 2.0 - lower_flange_area
@@ -282,8 +279,9 @@ def calculate(
             symbol(
                 id="y_pna_2",
                 glyph="y_{pna,2}",
-                description="PNA located in lower flange",
+                description="Candidate PNA height (PNA in lower flange)",
                 unit="mm",
+                comment="Valid only if A_f^d > A_t / 2.",
             ),
         ] = area / (2.0 * bottom_flange_width)
         pna_upper_flange: Annotated[
@@ -291,8 +289,9 @@ def calculate(
             symbol(
                 id="y_pna_3",
                 glyph="y_{pna,3}",
-                description="PNA located in upper flange",
+                description="Candidate PNA height (PNA in upper flange)",
                 unit="mm",
+                comment="Valid only if A_f^u > A_t / 2.",
             ),
         ] = section_depth - area / (2.0 * top_flange_width)
         plastic_modulus_x_web_upper_part: Annotated[
@@ -300,7 +299,7 @@ def calculate(
             symbol(
                 id="Z_x1_temp",
                 glyph="Z_{x,1,temp}",
-                description="Upper web contribution to plastic modulus (PNA in web)",
+                description="Candidate upper web term (PNA in web)",
                 unit="mm^3",
             ),
         ] = (
@@ -311,7 +310,7 @@ def calculate(
             symbol(
                 id="Z_x1",
                 glyph="Z_{x,1}",
-                description="Plastic modulus about x-axis (PNA in web)",
+                description="Candidate plastic modulus about x-axis (PNA in web)",
                 unit="mm^3",
             ),
         ] = (
@@ -326,7 +325,7 @@ def calculate(
             symbol(
                 id="Z_x2_temp",
                 glyph="Z_{x,2,temp}",
-                description="Upper flange contribution to plastic modulus (PNA in lower flange)",
+                description="Candidate upper flange term (PNA in lower flange)",
                 unit="mm^3",
             ),
         ] = (top_flange_width * top_flange_thickness) * (
@@ -337,7 +336,7 @@ def calculate(
             symbol(
                 id="Z_x2",
                 glyph="Z_{x,2}",
-                description="Plastic modulus about x-axis (PNA in lower flange)",
+                description="Candidate plastic modulus about x-axis (PNA in lower flange)",
                 unit="mm^3",
             ),
         ] = (
@@ -359,7 +358,7 @@ def calculate(
             symbol(
                 id="Z_x3_temp",
                 glyph="Z_{x,3,temp}",
-                description="Web contribution to plastic modulus (PNA in upper flange)",
+                description="Candidate web term (PNA in upper flange)",
                 unit="mm^3",
             ),
         ] = (web_thickness * web_depth) * (
@@ -370,7 +369,7 @@ def calculate(
             symbol(
                 id="Z_x3",
                 glyph="Z_{x,3}",
-                description="Plastic modulus about x-axis (PNA in upper flange)",
+                description="Candidate plastic modulus about x-axis (PNA in upper flange)",
                 unit="mm^3",
             ),
         ] = (

@@ -1,4 +1,4 @@
-"""Gross section properties for square hollow sections (SHS)."""
+"""Gross section properties for cold-formed square hollow sections (SHS)."""
 
 import math
 from typing import Annotated
@@ -16,14 +16,18 @@ from cso_python import (
 
 @calculation(
     id="blue-book-shs",
-    title="Blue Book: Square hollow section properties",
+    title="Blue Book: Cold-formed square hollow section properties",
     metadata={
         "ogFixture": "fixtures/og-cso/22-basic-section-properties-cold-and-hot-formed-square-hollow-sections-wsw7bfe10b7.json",
         "ogSourceId": "wsw7bfe10b7",
-        "standard": "BS EN 10210-2 / BS EN 10219-2 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 10219-2:2006 / SCI P363",
     },
 )
-@section(id="shs-properties", title="Square hollow section properties", root=True)
+@section(
+    id="shs-properties",
+    title="Cold-formed square hollow section properties",
+    root=True,
+)
 def calculate(
     section_depth: Annotated[
         float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
@@ -35,7 +39,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -43,6 +47,9 @@ def calculate(
 ) -> CalculationResults:
     assert section_depth > 0, "Section depth must be positive"
     assert section_thickness > 0, "Section thickness must be positive"
+    assert (
+        section_thickness <= 40.0
+    ), "Section thickness must not exceed 40 mm (BS EN 10219-2:2006)"
     assert (
         (section_thickness <= 6.0 and section_depth > 4.0 * section_thickness)
         or (
@@ -53,31 +60,30 @@ def calculate(
         or (section_thickness > 10.0 and section_depth > 6.0 * section_thickness)
     ), "Section depth must exceed twice the BS EN 10219-2 outer corner radius"
     assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= v_t < 0.5"
+    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
     assert density > 0, "Density must be positive"
 
     text(
         id="scope",
         content=(
-            "Gross section properties for a square hollow section (SHS) matching "
-            "frozen fixture #22 (wsw7bfe10b7). Corner radii follow the cold-formed "
-            "BS EN 10219-2 Annex B calculation values (r_in = t_t, 1.5 t_t, 2 t_t "
-            "and r_out = 2 t_t, 2.5 t_t, 3 t_t for t_t <= 6, 6 < t_t <= 10, and "
-            "t_t > 10 mm, respectively), rather than the hot-finished BS EN 10210-2 "
-            "convention (r_in = t_t, r_out = 1.5 t_t). The local buckling ratio "
-            "uses the EN 1993-1-1 Table 5.2 flat-width convention c = h_t - 3 t_t. "
-            "Uses EN 1993-1-1 centroidal principal axes y-y and z-z; the original "
-            "fixture glyph I_xx is retained for the doubly symmetric second moment "
-            "of area (equal about y-y and z-z), and I_xx, K_t, S_t and Z_t are also "
-            "returned under _y and _z keys. Metadata fixes versus fixture #22: "
-            "restored missing unit mm^4 on I_xx, filled blank descriptions on "
-            "I_corners and I_xx, corrected 'mean parameter' to 'mean perimeter', "
-            "and extracted the corner arc-centre offset D_i = h_t / 2 - r_out as "
-            "an intermediate quantity (matching the RHS layout) so the I_corners "
-            "derivation fits without horizontal overflow; all fixture #22 results "
-            "are unchanged. "
-            "Geometric properties only; does not establish structural capacity or "
-            "code compliance."
+            "Gross section properties for a cold-formed square hollow section "
+            "(SHS) per BS EN 10219-2:2006 Annex B (Annex A in 2019) and SCI P363, "
+            "valid for wall thickness t_t <= 40 mm. Assumes concentric rounded "
+            "corners (r_out - r_in = t_t) with r_in = t_t, 1.5 t_t, 2 t_t and "
+            "r_out = 2 t_t, 2.5 t_t, 3 t_t for t_t <= 6 mm, 6 < t_t <= 10 mm, "
+            "and t_t > 10 mm, respectively. Hot-finished hollow sections to "
+            "BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling curves a/a0) "
+            "are a separate product standard and are excluded. The local buckling "
+            "ratio uses the EN 1993-1-1 Table 5.2 flat width c = h_t - 3 t_t. "
+            "Centroidal principal axes follow EN 1993-1-1 (y-y and z-z). Symbol "
+            "convention: S_t = W_el (elastic modulus), Z_t = W_pl (plastic "
+            "modulus), and K_t = i (radius of gyration) — opposite to BS 5950, "
+            "where S is plastic and Z is elastic; I_xx denotes the equal flexural "
+            "second moment of area about y-y and z-z (I_y = I_z, distinct from "
+            "the EN 1993-1-1 longitudinal x-axis). Intermediate values are "
+            "evaluated at full precision before display rounding. Geometric "
+            "properties only; does not establish structural capacity or code "
+            "compliance."
         ),
     )
     figure(
@@ -102,7 +108,7 @@ def calculate(
                 glyph='r_{"in"}',
                 description="Inner corner radius",
                 unit="mm",
-                comment="BS EN 10219-2 Annex B",
+                comment="BS EN 10219-2:2006 Annex B; thresholds 6 mm, 10 mm",
             ),
         ] = (
             section_thickness
@@ -119,7 +125,7 @@ def calculate(
                 glyph="r_{out}",
                 description="Outer corner radius",
                 unit="mm",
-                comment="BS EN 10219-2 Annex B",
+                comment="BS EN 10219-2:2006 Annex B; thresholds 6 mm, 10 mm",
             ),
         ] = (
             2 * section_thickness
@@ -163,6 +169,7 @@ def calculate(
                 glyph="c/t",
                 description="Ratio for local buckling",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (c = h_t - 3 t_t)",
             ),
         ] = (section_depth - 3 * section_thickness) / section_thickness
 
@@ -184,7 +191,7 @@ def calculate(
                 glyph="I_{corners}",
                 description="Corner contribution to second moment of area",
                 unit="mm^4",
-                comment="Includes centroidal offset cross-term 2 D Q_x for the four quarter-ring corners",
+                comment="Includes offset cross-term 2 D_i Q_y about y-y (and z-z) for 4 quarter-ring corners",
             ),
         ] = 4 * (
             (math.pi * (outer_corner_radius**4 - inner_corner_radius**4)) / 16
@@ -226,7 +233,7 @@ def calculate(
                 glyph="K_{t}",
                 description="Radius of gyration",
                 unit="mm",
-                comment="Equal about both principal axes y-y and z-z",
+                comment="EC3 i; equal about y-y and z-z",
             ),
         ] = math.sqrt(second_moment_of_area / cross_section_area)
 
@@ -237,7 +244,7 @@ def calculate(
                 glyph="S_{t}",
                 description="Elastic section modulus about y-y and z-z axes",
                 unit="mm^3",
-                comment="Equal about both principal axes y-y and z-z",
+                comment="EC3 W_el (not BS 5950 S); y-y and z-z",
             ),
         ] = second_moment_of_area / (section_depth / 2)
 
@@ -263,7 +270,7 @@ def calculate(
                 glyph="Z_{t}",
                 description="Plastic section modulus about y-y and z-z axes",
                 unit="mm^3",
-                comment="Equal about both principal axes y-y and z-z",
+                comment="EC3 W_pl (not BS 5950 Z); y-y and z-z",
             ),
         ] = 2 * (
             (section_depth - 2 * outer_corner_radius)

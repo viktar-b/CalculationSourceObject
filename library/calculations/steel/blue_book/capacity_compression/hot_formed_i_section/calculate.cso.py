@@ -25,8 +25,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="blue-book-hot-formed-i-capacity-compression",
     title="Blue Book: Hot-formed I-section compression capacity",
     metadata={
-        "ogFixture": "fixtures/og-cso/37-pure-compression-section-capacity-hot-formed-I-sections-wsw597dca95.json",
-        "ogSourceId": "wsw597dca95",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
     },
 )
@@ -55,7 +53,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="ν_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="ρ_{t}", description="Density", unit="kg/m^3")
@@ -65,7 +63,7 @@ def calculate(
     gamma_m0: Annotated[
         float,
         symbol(
-            glyph="γ_{M0}",
+            glyph='γ_{"M0"}',
             description="Partial factor for resistance of cross-sections",
             unit="",
         ),
@@ -73,7 +71,7 @@ def calculate(
     gamma_m1: Annotated[
         float,
         symbol(
-            glyph="γ_{M1}",
+            glyph='γ_{"M1"}',
             description="Partial factor for resistance of members to instability assessed by member checks",
             unit="",
         ),
@@ -115,23 +113,21 @@ def calculate(
         "Section width must exceed web thickness plus twice the root radius"
     )
     assert young_modulus > 0, "Young's modulus must be positive"
-    assert -1.0 < poisson_ratio < 0.5, (
-        "Poisson's ratio must lie strictly between -1 and 0.5"
+    assert 0 <= poisson_ratio < 0.5, (
+        "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
     )
     assert density > 0, "Density must be positive"
     assert web_thickness <= 150.0, "Web thickness must not exceed 150 mm"
     assert flange_thickness <= 150.0, "Flange thickness must not exceed 150 mm"
+    assert section_depth <= 1.2 * section_width or flange_thickness <= 100.0, (
+        "BS EN 1993-1-1 Table 6.2 covers rolled I-sections with h/b > 1.2 only up to t_f <= 100 mm"
+    )
     assert en10025_part != 2 or steel_grade != 420, (
         "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"
     )
     assert en10025_part == 2 or steel_grade != 235, (
         "S235 is only covered under EN 10025-2"
     )
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and (web_thickness > 120.0 or flange_thickness > 120.0)
-    ), "EN 10025-4 S420M/S460M yield strengths cover thicknesses up to 120 mm"
     assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
     assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
     assert buckling_length_y > 0, "Major-axis buckling length L_cr,y must be positive"
@@ -145,60 +141,43 @@ def calculate(
             "resistance (major-axis flexural y-y, minor-axis flexural z-z, and "
             "torsional T) for a doubly symmetric hot-formed rolled I-section in "
             "uniform axial compression per BS EN 1993-1-1 Cl. 6.2.4 (eqs. 6.10 "
-            "and 6.11), Cl. 6.3.1.1-6.3.1.4 (eqs. 6.47-6.52, Tables 6.1 and 6.2), "
-            "BS EN 1993-1-5 Cl. 4.4, and SCI P363 (Blue Book). Default inputs "
-            "match 1016x305x584 UKB (h_t = 1056 mm, b_t = 314 mm, t_w = 36 mm, "
-            "t_f = 64 mm, r_t = 30 mm) in S355 (EN 10025-2) with gamma_M0 = 1.0, "
-            "gamma_M1 = 1.0, and L_cr,y = L_cr,z = L_cr,t = 14000 mm from fixture "
-            "#37 (wsw597dca95). Gross properties (EN 1993-1-1 axes: y-y major, "
-            "z-z minor), thickness-stepped nominal yield strengths, Table 5.2 "
-            "classification, and effective area A_eff are computed once via "
-            "effective_compression/hot_formed_i_section (effective_section, "
-            "qualifier es; where A_eff = A_t for Class 1-3 and is reduced for "
-            "Class 4). Perry-Robertson reduction "
-            "factors chi are computed via shared/en1993/buckling/perry_robertson "
-            "for major-axis (buckling_y, qualifier by), minor-axis (buckling_z, "
-            "qualifier bz), and torsional (buckling_torsion, qualifier bt) modes. "
-            "Subscript qualifiers: c denotes cross-section compression, b denotes "
-            "member buckling, cr denotes elastic critical force or buckling "
-            "length, Rd denotes design resistance, hb denotes h_t / b_t, d1 and w1 "
-            "denote h_t/b_t > 1.2 and <= 1.2 branches for S235-S420, d2 and w2 "
-            "denote the corresponding S460 branches, 1 and 2 denote selected "
-            "S235-S420 and S460 imperfection factors, and T or t denotes torsional "
-            "buckling; delegated qualifiers wm/fm, wp/fp, sec, red, and eff follow "
-            "effective_compression. Because a rolled I-section is doubly symmetric "
+            "and 6.11), Cl. 6.3.1.1-6.3.1.4 (eqs. 6.47-6.53, Tables 6.1 and 6.2), "
+            "BS EN 1993-1-5 Cl. 4.4, and SCI P363 (Blue Book). Standalone default "
+            "inputs represent a 1016x305x584 UKB (h_t = 1056 mm, b_t = 314 mm, "
+            "t_w = 36 mm, t_f = 64 mm, r_t = 30 mm) in S355 (EN 10025-2) with "
+            "gamma_M0 = gamma_M1 = 1.0 and L_cr,y = L_cr,z = L_cr,t = 14000 mm, "
+            "using EN 1993-1-1 axes (y-y major, z-z minor). Allowed discrete "
+            "choices: steel grade g_st in {235, 275, 355, 420, 460} (S235-S460) "
+            "and product standard part p_std in {2, 3, 4} (2 = EN 10025-2, "
+            "3 = EN 10025-3, 4 = EN 10025-4). Gross properties, thickness-stepped "
+            "nominal yield strengths, Table 5.2 classification, and effective "
+            "area A_eff (qualifier es; A_eff = A_t for Class 1-3, reduced for "
+            "Class 4) are evaluated once using gross-section stiffnesses for "
+            "elastic critical loads and single-reduction slenderness "
+            "sqrt(A_eff * f_y,sec / N_cr) per eqs. (6.50)-(6.51) and (6.52)-(6.53). "
+            "Perry-Robertson buckling reduction factors chi are evaluated for "
+            "major-axis (suffix by), minor-axis (suffix bz), and torsional "
+            "(suffix bt) modes, setting chi = 1.0 for non-dimensional slenderness "
+            "<= 0.2 per Cl. 6.3.1.2(4). Subscript qualifiers: c denotes "
+            "cross-section compression, b denotes member buckling, cr denotes "
+            "elastic critical force or buckling length, Rd denotes design "
+            "resistance, hb denotes h_t / b_t, d1 and w1 denote h_t/b_t > 1.2 "
+            "and <= 1.2 branches for S235-S420, d2 and w2 denote the "
+            "corresponding S460 branches, 1 and 2 denote selected S235-S420 and "
+            "S460 imperfection factors, T or t denotes torsional buckling, and "
+            "wm/fm, wp/fp, sec, red, and eff denote web/flange material, "
+            "web/flange plate, governing section, reduction, and effective "
+            "quantities. Because a rolled I-section is doubly symmetric "
             "(y_0 = z_0 = 0), torsional buckling decouples from flexural buckling "
             "with i_0^2 = K_yy^2 + K_zz^2, and per BS EN 1993-1-1 Cl. 6.3.1.4(3) "
-            "uses the z-z axis imperfection factor alpha_z. Note that BS EN "
-            "1993-1-1 Table 6.2 tabulates rolled I-sections with h_t / b_t > 1.2 "
-            "only up to t_f <= 100 mm; inputs with h_t / b_t > 1.2 and t_f > 100 "
-            "mm lie outside Table 6.2 (this calculation retains the 40 < t_f <= "
-            "100 mm curves: b/c for S235-S420 and a/a for S460, requiring "
-            "independent verification if used in that range). Intentional "
-            "differences vs fixture #37: (1) removes double-reduction of "
-            "slenderness for Class 4 sections (fixture #37 multiplied "
-            "A_eff * f_y / N_cr by Delta_A,reduction inside lambda_yy and "
-            "lambda_zz; this calculation uses exact eq. (6.50), "
-            "sqrt(A_eff * f_y,sec / N_cr), since A_eff is already reduced); "
-            "(2) corrects BS EN 1993-1-1 Table 6.2 for z-z buckling when "
-            "h_t / b_t <= 1.2 and S235-S420 from t_f <= 40 mm to t_f <= 100 mm "
-            "(giving curve c, alpha = 0.49, rather than curve d, alpha = 0.76, "
-            "for 40 < t_f <= 100 mm); (3) supplies missing units N on N_cr,T and "
-            "kN on N_b,T,Rd (blank in fixture #37) and exposes i_0^2 explicitly; "
-            "(4) adds governing member buckling resistance "
-            "N_b,Rd = min(N_b,y,Rd, N_b,z,Rd, N_b,T,Rd) in kN; (5) corrects the "
-            "gamma_M1 description from cross-section resistance to member "
-            "instability resistance, completes all blank descriptions and units "
-            "(empty unit for dimensionless quantities), decomposes nested "
-            "Table 6.2 conditionals into flat single-branch expressions, applies "
-            "the Cl. 6.3.1.2(4) chi = 1.0 rule for non-dimensional slenderness "
-            "<= 0.2 inside perry_robertson, and inherits effective_compression "
-            "fixes (typed SteelGrade/En10025Part inputs with thickness-stepped "
-            "EN 10025-2/-3/-4 yield strengths, BS EN 1993-1-5 Table 4.1/4.2 "
-            "citations, and 0/1 integer class indicators). Uniform pure axial "
-            "compression only; excludes bending, shear, torsional-flexural "
-            "coupling, and connection checks, and does not replace independent "
-            "verification or engineering approval."
+            "uses the z-z axis imperfection factor alpha_z. BS EN 1993-1-1 "
+            "Table 6.2 covers rolled I-sections with h_t / b_t > 1.2 only up to "
+            "t_f <= 100 mm; deeper sections with t_f > 100 mm are rejected by "
+            "the input requirement above. Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
+            "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
+            "Uniform pure axial compression only; excludes bending, shear, "
+            "torsional-flexural coupling, and connection checks, and does not "
+            "replace independent verification or engineering approval."
         ),
     )
     figure(
@@ -281,7 +260,7 @@ def calculate(
             symbol(
                 id="lambda_yy",
                 glyph="λ_{yy}",
-                description="Non-dimensional slenderness for major-axis flexural buckling (BS EN 1993-1-1 eq. 6.50)",
+                description="Non-dimensional slenderness for major-axis flexural buckling (BS EN 1993-1-1 Cl. 6.3.1.3(1), eqs. 6.50-6.51)",
                 unit="",
             ),
         ] = math.sqrt(
@@ -295,8 +274,9 @@ def calculate(
             symbol(
                 id="alpha_y_d1",
                 glyph="α_{y,d1}",
-                description="Major-axis imperfection factor for S235-S420 and h_t / b_t > 1.2 (curve a for t_f <= 40 mm, curve b for t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
+                description="Major-axis imperfection factor for S235-S420 and h_t / b_t > 1.2 (curve a for t_f <= 40 mm, curve b for 40 < t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
                 unit="",
+                comment="t_f > 100 mm is outside Table 6.2 when h_t / b_t > 1.2 and is rejected by the input guard",
             ),
         ] = 0.21 if flange_thickness <= 40.0 else 0.34
 
@@ -329,8 +309,9 @@ def calculate(
             symbol(
                 id="alpha_y_d2",
                 glyph="α_{y,d2}",
-                description="Major-axis imperfection factor for S460 and h_t / b_t > 1.2 (curve a0 for t_f <= 40 mm, curve a for t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
+                description="Major-axis imperfection factor for S460 and h_t / b_t > 1.2 (curve a0 for t_f <= 40 mm, curve a for 40 < t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
                 unit="",
+                comment="t_f > 100 mm is outside Table 6.2 when h_t / b_t > 1.2 and is rejected by the input guard",
             ),
         ] = 0.13 if flange_thickness <= 40.0 else 0.21
 
@@ -401,7 +382,7 @@ def calculate(
             symbol(
                 id="lambda_zz",
                 glyph="λ_{zz}",
-                description="Non-dimensional slenderness for minor-axis flexural buckling (BS EN 1993-1-1 eq. 6.50)",
+                description="Non-dimensional slenderness for minor-axis flexural buckling (BS EN 1993-1-1 Cl. 6.3.1.3(1), eqs. 6.50-6.51)",
                 unit="",
             ),
         ] = math.sqrt(
@@ -415,8 +396,9 @@ def calculate(
             symbol(
                 id="alpha_z_d1",
                 glyph="α_{z,d1}",
-                description="Minor-axis imperfection factor for S235-S420 and h_t / b_t > 1.2 (curve b for t_f <= 40 mm, curve c for t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
+                description="Minor-axis imperfection factor for S235-S420 and h_t / b_t > 1.2 (curve b for t_f <= 40 mm, curve c for 40 < t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
                 unit="",
+                comment="t_f > 100 mm is outside Table 6.2 when h_t / b_t > 1.2 and is rejected by the input guard",
             ),
         ] = 0.34 if flange_thickness <= 40.0 else 0.49
 
@@ -449,8 +431,9 @@ def calculate(
             symbol(
                 id="alpha_z_d2",
                 glyph="α_{z,d2}",
-                description="Minor-axis imperfection factor for S460 and h_t / b_t > 1.2 (curve a0 for t_f <= 40 mm, curve a for t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
+                description="Minor-axis imperfection factor for S460 and h_t / b_t > 1.2 (curve a0 for t_f <= 40 mm, curve a for 40 < t_f <= 100 mm; BS EN 1993-1-1 Table 6.2)",
                 unit="",
+                comment="t_f > 100 mm is outside Table 6.2 when h_t / b_t > 1.2 and is rejected by the input guard",
             ),
         ] = 0.13 if flange_thickness <= 40.0 else 0.21
 
@@ -535,7 +518,7 @@ def calculate(
             symbol(
                 id="lambda_T",
                 glyph="λ_{T}",
-                description="Non-dimensional slenderness for torsional buckling (BS EN 1993-1-1 eq. 6.52)",
+                description="Non-dimensional slenderness for torsional buckling (BS EN 1993-1-1 Cl. 6.3.1.4(2), eqs. 6.52-6.53)",
                 unit="",
             ),
         ] = math.sqrt(

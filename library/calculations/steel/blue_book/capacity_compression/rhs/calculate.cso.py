@@ -1,4 +1,4 @@
-"""Cross-section and member buckling compression capacity for rectangular hollow sections (RHS)."""
+"""Cross-section and member buckling compression capacity for cold-formed rectangular hollow sections (RHS)."""
 
 import math
 from typing import Annotated
@@ -23,11 +23,11 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 
 @calculation(
     id="blue-book-rhs-capacity-compression",
-    title="Blue Book: Rectangular hollow section compression capacity",
+    title="Blue Book: Cold-formed rectangular hollow section compression capacity",
     metadata={
         "ogFixture": "fixtures/og-cso/39-pure-compression-section-capacity-hot-formed-rectangular-hollow-sections-wsw4b0e25bd.json",
         "ogSourceId": "wsw4b0e25bd",
-        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006 / SCI P363",
     },
 )
 @section(
@@ -40,7 +40,7 @@ def calculate(
         float, symbol(glyph="h_{t}", description="Section depth", unit="mm")
     ] = 100.0,
     section_width: Annotated[
-        float, symbol(glyph="b_{t}", description="Section breadth", unit="mm")
+        float, symbol(glyph="b_{t}", description="Section width", unit="mm")
     ] = 50.0,
     section_thickness: Annotated[
         float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
@@ -49,7 +49,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -91,16 +91,18 @@ def calculate(
     buckling_length_t: Annotated[
         float,
         symbol(
-            glyph="L_{cr,t}",
-            description="Torsional buckling length (retained for interface parity; warping constant I_w = 0 for closed RHS)",
+            glyph="L_{cr,T}",
+            description="Torsional buckling length (not used in N_cr,T; warping constant I_w conservatively neglected)",
             unit="mm",
         ),
     ] = 14000.0,
 ) -> CalculationResults:
     assert section_depth > 0, "Section depth must be positive"
-    assert section_width > 0, "Section breadth must be positive"
+    assert section_width > 0, "Section width must be positive"
     assert section_thickness > 0, "Section thickness must be positive"
-    assert section_thickness <= 150.0, "Section thickness must not exceed 150 mm"
+    assert (
+        section_thickness <= 40.0
+    ), "Section thickness must not exceed 40 mm (BS EN 10219-1/-2:2006)"
     assert (
         (section_thickness <= 6.0 and section_depth > 4.0 * section_thickness)
         or (
@@ -118,9 +120,9 @@ def calculate(
             and section_width > 5.0 * section_thickness
         )
         or (section_thickness > 10.0 and section_width > 6.0 * section_thickness)
-    ), "Section breadth must exceed twice the BS EN 10219-2 outer corner radius"
+    ), "Section width must exceed twice the BS EN 10219-2 outer corner radius"
     assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= v_t < 0.5"
+    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
     assert density > 0, "Density must be positive"
     assert (
         en10025_part != 2 or steel_grade != 420
@@ -128,11 +130,6 @@ def calculate(
     assert (
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and section_thickness > 120.0
-    ), "EN 10025-4 S420M/S460M table values cover thicknesses up to 120 mm"
     assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
     assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
     assert buckling_length_y > 0, "Buckling length about y-y axis must be positive"
@@ -144,75 +141,44 @@ def calculate(
         content=(
             "Cross-section compression resistance and member buckling resistance "
             "(major-axis flexural y-y, minor-axis flexural z-z, and torsional T) "
-            "under uniform concentric axial compression for a rectangular hollow "
-            "section (RHS) per BS EN 1993-1-1 Cl. 6.2.4 and 6.3.1.1-6.3.1.4, "
-            "BS EN 1993-1-5 Cl. 4.4(2), and SCI P363, anchored to frozen fixture "
-            "#39 (wsw4b0e25bd). Composes steel/blue_book/effective_compression/rhs "
-            "once for gross properties, thickness-stepped yield strength, section "
-            "classification, and effective area, and composes "
-            "shared/en1993/buckling/perry_robertson three times for y-y flexural "
-            "(call suffix by), z-z flexural (suffix bz), and torsional buckling "
-            "(suffix bt). For a doubly symmetric closed RHS the warping constant "
-            "is taken as I_w = 0 and shear-centre offsets are y_0 = z_0 = 0, so "
-            "i_0^2 = K_yy^2 + K_zz^2 and N_cr,T = G_t I_t / (K_yy^2 + K_zz^2); "
-            "torsional buckling uses the z-z axis buckling curve (alpha_b) per "
-            "Cl. 6.3.1.4(3). Input L_cr,t is retained for interface parity with "
-            "fixture #39, although the warping term pi^2 E_t I_w / L_cr,t^2 "
-            "vanishes identically. "
-            "Product-standard and curve note: buckling curve selection uses "
-            "BS EN 1993-1-1 Table 6.2 for hot-finished hollow sections (curve a0, "
-            "alpha_b = 0.13 for S460; curve a, alpha_b = 0.21 for all other "
-            "grades); cold-formed hollow sections to BS EN 10219 require curve c "
-            "(alpha = 0.49). However, matching fixtures #23, #31, and #39 (whose "
-            "sub-heading reads 'Cold Formed' despite the 'Hot Formed' title), "
-            "upstream steel/blue_book/sections/rhs uses BS EN 10219-2 Annex B "
-            "calculation corner radii (r_in = t_t, 1.5 t_t, 2 t_t and "
-            "r_out = 2 t_t, 2.5 t_t, 3 t_t for t_t <= 6, 6 < t_t <= 10, and "
-            "t_t > 10 mm) rather than hot-finished BS EN 10210-2 radii "
-            "(r_in = t_t, r_out = 1.5 t_t). Verify against the applicable product "
-            "standard and national annex before project use. "
-            "Baseline defaults note: the default 100 x 50 x 6.3 RHS (S355) with "
-            "L_cr,y = L_cr,z = L_cr,t = 14000 mm preserves the fixture #39 "
-            "baseline and represents an extremely slender column "
-            "(lambda_zz approx 9.6). "
-            "Intentional differences versus fixture #39: "
-            "(1) removes the spurious extra Delta_a,reduction factor inside "
-            "sqrt(...) for Class 4 flexural slenderness lambda_yy and lambda_zz, "
-            "computing sqrt(A_eff f_y / N_cr) per BS EN 1993-1-1 Cl. 6.3.1.3(1) "
-            "Eq. (6.50) without double-reducing A_eff (fixture #39 multiplied "
-            "A_eff f_y / N_cr by A_eff / A_t, unconservatively lowering slenderness "
-            "and overstating buckling resistance for Class 4 sections; unchanged "
-            "for Class 1 to 3 sections); "
-            "(2) inherits fixture #31's (effective_compression/rhs) fixes, "
-            "including the 2-web plus 2-flange A_eff reduction (fixing the 4-web "
-            "SHS copy-paste bug), governing max(c_w/t_t, c_f/t_t) classification, "
-            "thickness-stepped EN 10025-2/-3/-4 yield strength (adding "
-            "en10025_part and S235), and integer class indicators in place of "
-            "booleans; "
-            "(3) corrects the gamma_M1 description from 'The partial factor for "
-            "the resistance of cross-sections' to 'Partial factor for resistance "
-            "of members to instability assessed by member checks'; "
-            "(4) consolidates fixture #39's duplicate alpha_buckling,y and "
-            "alpha_buckling,z symbols into a single alpha_b (identical values) "
-            "and evaluates Phi, chi_0, and chi via "
-            "shared/en1993/buckling/perry_robertson (clamping chi = 1.0 for "
-            "lambda-bar <= 0.2 per Cl. 6.3.1.2(4)); "
-            "(5) adds governing member buckling resistance "
-            "N_b,Rd = min(N_b,y,Rd, N_b,z,Rd, N_b,T,Rd); "
-            "(6) uses uppercase T subscripts (N_cr,T, lambda_T, N_b,T,Rd) per "
-            "Cl. 6.3.1.4, drops the identically zero warping term in N_cr,T, "
-            "fills blank descriptions, and adds leading input precondition guards. "
-            "Pure concentric axial compression only; does not cover bending, "
-            "shear, combined axial-bending interaction, or human engineering "
-            "approval."
+            "under uniform concentric axial compression for a cold-formed "
+            "rectangular hollow section (RHS) per BS EN 1993-1-1 Cl. 6.2.4 and "
+            "6.3.1.1-6.3.1.4, BS EN 1993-1-5 Cl. 4.4(2), BS EN 10219-1/-2:2006, "
+            "and SCI P363, valid for wall thickness t_t <= 40 mm (default "
+            "gamma_M0 = gamma_M1 = 1.0 per UK National Annex). Gross geometry "
+            "uses BS EN 10219-2:2006 Annex B cold-formed concentric corner radii. "
+            "Hot-finished hollow sections to BS EN 10210-2 (r_in = t_t, "
+            "r_out = 1.5 t_t, buckling curves a/a0) are a separate product "
+            "standard and are excluded. Cold-formed hollow-section yield "
+            "strengths are governed by BS EN 10219-1 (t_t <= 40 mm), which "
+            "matches EN 10025 values up to 40 mm for the covered grades and "
+            "should be verified directly against the product standard or mill "
+            "certificate. Buckling curve selection follows BS EN 1993-1-1 "
+            "Table 6.2 for cold-formed hollow sections using basic yield "
+            "strength f_yb: curve c (alpha_b = 0.49) for all steel grades S235 "
+            "to S460 about any axis, and for torsional buckling per "
+            "Cl. 6.3.1.4(3). Using the increased average yield strength f_ya "
+            "from BS EN 1993-1-3 gives curve b and is not implemented here. "
+            "Embedded buckling-reduction blocks use call suffixes by (y-y "
+            "flexural), bz (z-z flexural), and bt (torsional). For a closed "
+            "doubly symmetric RHS, y_0 = z_0 = 0, i_0^2 = K_yy^2 + K_zz^2, and "
+            "the small warping constant I_w is conservatively neglected (taken "
+            "as 0), giving N_cr,T = G_t I_T / (K_yy^2 + K_zz^2) independent of "
+            "L_cr,T. Non-dimensional slendernesses use A_eff directly without "
+            "double reduction per Cl. 6.3.1.3(1) Eq. (6.50)-(6.51) and "
+            "Cl. 6.3.1.4(2) Eq. (6.52)-(6.53). Default 100 x 50 x 6.3 RHS "
+            "(S355) with L_cr,y = L_cr,z = L_cr,T = 14000 mm represents a very "
+            "slender column (lambda_zz approx 9.6). Pure concentric axial "
+            "compression only; does not cover bending, shear, combined "
+            "axial-bending interaction, or independent engineering approval."
         ),
     )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Schematic rectangular hollow section showing depth h_t, breadth b_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
-        alt="Schematic rectangular hollow section of depth h_t, breadth b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
+        caption="Schematic rectangular hollow section showing depth h_t, width b_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
+        alt="Schematic rectangular hollow section of depth h_t, width b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
     )
 
     effective = effective_compression_properties(
@@ -252,11 +218,11 @@ def calculate(
             symbol(
                 id="alpha_b",
                 glyph="alpha_{b}",
-                description="Imperfection factor (curve a0 for S460, curve a otherwise; hot-finished hollow section)",
+                description="Imperfection factor (curve c, all grades S235 to S460; cold-formed hollow section using f_yb)",
                 unit="",
-                comment="BS EN 1993-1-1 Tables 6.1 and 6.2; cold-formed EN 10219 uses curve c (0.49)",
+                comment="BS EN 1993-1-1 Tables 6.1 and 6.2 (curve c, alpha = 0.49; f_ya gives curve b, not used)",
             ),
-        ] = 0.13 if steel_grade == 460 else 0.21
+        ] = 0.49
 
     with document_section(
         id="buckling-y",
@@ -282,7 +248,7 @@ def calculate(
                 glyph="lambda_{yy}",
                 description="Non-dimensional slenderness for flexural buckling about y-y axis",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
             ),
         ] = math.sqrt(
             (effective["effective_area"] * effective["governing_yield_strength"])
@@ -318,7 +284,7 @@ def calculate(
                 glyph="lambda_{zz}",
                 description="Non-dimensional slenderness for flexural buckling about z-z axis",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
             ),
         ] = math.sqrt(
             (effective["effective_area"] * effective["governing_yield_strength"])
@@ -339,7 +305,7 @@ def calculate(
             symbol(
                 id="N_cr_T",
                 glyph="N_{cr,T}",
-                description="Elastic critical torsional buckling force (doubly symmetric closed RHS, I_w = 0)",
+                description="Elastic critical torsional buckling force (closed RHS; I_w conservatively neglected)",
                 unit="N",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.4; y_0 = z_0 = 0, i_0^2 = K_yy^2 + K_zz^2",
             ),
@@ -357,7 +323,7 @@ def calculate(
                 glyph="lambda_{T}",
                 description="Non-dimensional slenderness for torsional buckling",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52); uses z-z buckling curve per Cl. 6.3.1.4(3)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52)-(6.53); uses z-z buckling curve per Cl. 6.3.1.4(3)",
             ),
         ] = math.sqrt(
             (effective["effective_area"] * effective["governing_yield_strength"])

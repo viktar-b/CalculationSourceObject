@@ -1,4 +1,4 @@
-"""Gross section properties for a structural tee split from a rolled I-section."""
+"""Gross section properties for a structural tee split from a rolled I- or H-section."""
 
 import math
 from typing import Annotated
@@ -16,7 +16,7 @@ from cso_python import (
 
 @calculation(
     id="blue-book-tee-split-from-i",
-    title="Blue Book: Tee split from I-section properties",
+    title="Blue Book: Tee split from I- or H-section properties",
     metadata={
         "ogFixture": "fixtures/og-cso/28-basic-section-properties-tees-split-from-I-section-wsw95c79ef3.json",
         "ogSourceId": "wsw95c79ef3",
@@ -41,10 +41,22 @@ def calculate(
         float, symbol(glyph="r_{t}", description="Root radius", unit="mm")
     ] = 15.2,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(
+            glyph="E_{t}",
+            description="Young's modulus",
+            unit="N/mm^2",
+            comment="Reference only; unused in geometric formulas (X_t uses fixed 0.566 factor).",
+        ),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(
+            glyph="ν_{t}",
+            description="Poisson's ratio",
+            unit="",
+            comment="Reference only; unused in geometric formulas.",
+        ),
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -72,37 +84,31 @@ def calculate(
         content=(
             "Gross section properties for a parallel-flange structural tee split "
             "longitudinally from a rolled I- or H-section, following SCI P363 "
-            "(Blue Book) and BS EN 1993-1-1, based on fixture #28 (wsw95c79ef3). "
-            "Uses EN 1993-1-1 axes: y-y parallel to the flange and z-z along the "
-            "web axis of symmetry (OG/Blue Book glyphs are retained: C_y for the "
-            "centroid distance from the outer flange face along z-z, K for radii "
-            "of gyration, S for elastic moduli, and Z for plastic moduli). "
-            "Default dimensions (b_t = 253 mm, h_t = 338.9 mm) correspond to a "
-            "T 254 x 343 x 63 cut from a UKB 686 x 254 x 125 (the original source "
-            "heading mislabelled it as split from a UC). "
-            "Corrections applied relative to fixture #28 after checking against "
-            "first-principles geometry and SCI P363 explanatory notes: "
-            "(1) replaced the quarter-circle local second moment of area "
-            "(pi/16 - 4/(9*pi))*r_t^4 with the exact concave fillet spandrel "
-            "centroidal value I_{r,0} = (1 - 5*pi/16)*r_t^4 - A_root*(y_root - t_f)^2 "
-            "in both I_root and I_zz; "
-            "(2) included both symmetrical root fillets (2*I_root instead of "
-            "I_root) in I_yy; "
-            "(3) added the missing parallel-axis term 2*A_root*(t_w/2 + y_root - t_f)^2 "
-            "for the two root fillets in I_zz (updating downstream K_yy, K_zz, "
-            "S_{yy,flange}, S_{yy,toe}, S_zz, U_t and psi_a); "
-            "(4) replaced overall depth h_t with the flange shear-centre-to-toe "
-            "depth h_s = h_t - t_f/2 in the buckling parameter U_t and torsional "
-            "index X_t per SCI P363 / BS 5950-1 Annex B.2.8; and "
-            "(5) corrected missing or erroneous units (Z_{yy,flange,2} and "
-            "Z_{yy,web,1} to mm^3; x to mm^5) and misleading descriptions (C_y, "
-            "Z_{yy,flange}, and z_0). "
-            "The two-regime plastic modulus Z_yy assumes both root fillets lie "
-            "on one side of the plastic neutral axis (using the standard Blue Book "
-            "0.2234*r_t fillet-centroid factor), and U_t requires I_yy > I_zz "
-            "(y-y acting as the major axis). "
-            "Geometric properties only; does not establish structural capacity or "
-            "code compliance."
+            "(Blue Book) and BS EN 1993-1-1. Default parameters represent "
+            "T 254 × 343 × 63 (split from UKB 686 × 254 × 125). Uses EN 1993-1-1 "
+            "axes: y-y parallel to the flange and z-z along the web axis of "
+            "symmetry. Symbol convention relative to EN 1993-1-1 / SCI P363: "
+            "C_y denotes centroid distance from the outer flange face along z-z; "
+            "K denotes radius of gyration (i); S denotes elastic section modulus "
+            "(W_el); and Z denotes plastic section modulus (W_pl) — note that "
+            "S (elastic) and Z (plastic) are inverted relative to BS 5950, where "
+            "S is plastic and Z is elastic. Root fillets use the exact concave "
+            "circular-spandrel centroidal second moment of area I_r,0 in both "
+            "I_yy and I_zz. The two-regime plastic modulus Z_yy assumes both root "
+            "fillets lie on one side of the plastic neutral axis (using the "
+            "standard 0.2234 r_t fillet-centroid factor); when the true plastic "
+            "neutral axis lies inside the root-fillet zone (t_f, t_f + r_t), the "
+            "unfilleted web trial branch Z_yy,web is slightly conservative. "
+            "The T-junction torsion coefficient α_1 uses the El Darwish–Johnston / "
+            "SCI P363 regression for rolled sections with t_w ≤ t_f. For z_0, x, "
+            "and ψ_a, the sign convention takes +z from the centroid toward the "
+            "flange (positive ψ_a = flange in compression; negative = stem toe in "
+            "compression). When I_zz ≥ I_yy (for example, shallow tees split from "
+            "UKCs/H-sections), U_t clamps to 0 (indicating LTB about y-y is "
+            "inapplicable) and X_t is not used for LTB. Material properties E_t, "
+            "ν_t, and G_t are included for reference only (X_t uses the fixed "
+            "0.566 factor). Geometric properties only; does not establish "
+            "structural capacity or code compliance."
         ),
     )
     figure(
@@ -110,23 +116,31 @@ def calculate(
         path="diagram.svg",
         media_type="image/svg+xml",
         caption=(
-            "Schematic tee split from an I-section showing b_t, h_t, t_f, t_w, "
-            "root fillets r_t, centroid C at distance C_y from the outer flange "
-            "face, and EN 1993-1-1 axes y-y and z-z."
+            "Schematic tee split from an I- or H-section showing b_t, h_t, t_f, "
+            "t_w, root fillets r_t, centroid C at distance C_y from the outer "
+            "flange face, shear centre S at the flange mid-plane, and EN 1993-1-1 "
+            "axes y-y and z-z."
         ),
         alt=(
             "Schematic T-section cross-section with horizontal flange of breadth "
             "b_t and thickness t_f, vertical stem of thickness t_w, total depth "
             "h_t, two concave root fillets of radius r_t, centroid C at distance "
-            "C_y below the top flange face, horizontal axis y-y, and vertical "
-            "symmetry axis z-z."
+            "C_y below the top flange face, shear centre S at the flange mid-plane "
+            "and z-z intersection, horizontal axis y-y, and vertical symmetry "
+            "axis z-z."
         ),
     )
 
     with document_section(id="material", title="Material properties"):
         shear_modulus: Annotated[
             float,
-            symbol(id="G_t", glyph="G_{t}", description="Shear modulus", unit="N/mm^2"),
+            symbol(
+                id="G_t",
+                glyph="G_{t}",
+                description="Shear modulus",
+                unit="N/mm^2",
+                comment="Reference only; unused in geometric formulas.",
+            ),
         ] = young_modulus / (2 * (1 + poisson_ratio))
 
     with document_section(
@@ -181,9 +195,10 @@ def calculate(
             float,
             symbol(
                 id="c_w_div_t_w",
-                glyph="c_{w}/t_{w}",
-                description="Web local buckling ratio (full depth h_t / t_w)",
+                glyph="h_{t}/t_{w}",
+                description="Web local buckling ratio (full depth)",
                 unit="",
+                comment="Full-depth stem ratio (BS 5950 / conservative; EN 1993-1-1 clear outstand is (h_t − t_f − r_t) / t_w).",
             ),
         ] = section_depth / web_thickness
 
@@ -415,7 +430,7 @@ def calculate(
             symbol(
                 id="Z_yy_flange_1",
                 glyph="Z_{yy,flange,1}",
-                description="Flange and web plastic modulus about axis y-y (PNA in flange)",
+                description="Trial flange and web plastic modulus about axis y-y (PNA in flange)",
                 unit="mm^3",
             ),
         ] = (
@@ -435,7 +450,7 @@ def calculate(
             symbol(
                 id="Z_yy_flange_2",
                 glyph="Z_{yy,flange,2}",
-                description="Root fillet plastic modulus about axis y-y (PNA in flange)",
+                description="Trial root fillet plastic modulus about axis y-y (PNA in flange)",
                 unit="mm^3",
             ),
         ] = (2 * root_fillet_area) * (
@@ -448,7 +463,7 @@ def calculate(
             symbol(
                 id="Z_yy_flange",
                 glyph="Z_{yy,flange}",
-                description="Plastic section modulus about axis y-y (PNA in flange)",
+                description="Trial plastic section modulus about axis y-y (PNA in flange)",
                 unit="mm^3",
             ),
         ] = (
@@ -461,7 +476,7 @@ def calculate(
             symbol(
                 id="Z_yy_web_1",
                 glyph="Z_{yy,web,1}",
-                description="Flange and web plastic modulus about axis y-y (PNA in web)",
+                description="Trial flange and web plastic modulus about axis y-y (PNA in web)",
                 unit="mm^3",
             ),
         ] = (
@@ -480,7 +495,7 @@ def calculate(
             symbol(
                 id="Z_yy_web_2",
                 glyph="Z_{yy,web,2}",
-                description="Root fillet plastic modulus about axis y-y (PNA in web)",
+                description="Trial root fillet plastic modulus about axis y-y (PNA in web)",
                 unit="mm^3",
             ),
         ] = (2 * root_fillet_area) * (
@@ -493,7 +508,7 @@ def calculate(
             symbol(
                 id="Z_yy_web",
                 glyph="Z_{yy,web}",
-                description="Plastic section modulus about axis y-y (PNA in web)",
+                description="Trial plastic section modulus about axis y-y (PNA in web)",
                 unit="mm^3",
             ),
         ] = (
@@ -508,6 +523,7 @@ def calculate(
                 glyph="Z_{yy}",
                 description="Plastic section modulus about axis y-y",
                 unit="mm^3",
+                comment="Two-regime PNA model; if true PNA lies in root-fillet zone (t_f, t_f + r_t), Z_yy,web is slightly conservative.",
             ),
         ] = (
             plastic_section_modulus_web_pna
@@ -550,12 +566,13 @@ def calculate(
                 glyph="U_{t}",
                 description="Buckling parameter",
                 unit="",
+                comment="Clamps to 0 when I_zz ≥ I_yy (LTB about y-y is inapplicable).",
             ),
         ] = (
             4
             * plastic_section_modulus_about_y_axis**2
             * max(
-                0.0,
+                0,
                 1
                 - second_moment_of_area_about_z_axis
                 / second_moment_of_area_about_y_axis,
@@ -583,6 +600,7 @@ def calculate(
                 glyph="z_{0}",
                 description="Distance from centroid to shear centre (flange mid-plane)",
                 unit="mm",
+                comment="Sign convention: +z from centroid toward flange.",
             ),
         ] = centroid_distance_from_flange - flange_thickness / 2
 
@@ -593,6 +611,7 @@ def calculate(
                 glyph="x",
                 description="Monosymmetry integral parameter",
                 unit="mm^5",
+                comment="Sign convention: +z from centroid toward flange.",
             ),
         ] = (
             centroid_to_shear_centre_distance
@@ -616,6 +635,7 @@ def calculate(
                 glyph="psi_{a}",
                 description="Monosymmetry index",
                 unit="",
+                comment="+z toward flange; positive ψ_a = flange in compression (negative = stem toe in compression).",
             ),
         ] = (
             2 * centroid_to_shear_centre_distance
@@ -629,6 +649,7 @@ def calculate(
                 glyph="alpha_{1}",
                 description="Torsional junction coefficient",
                 unit="",
+                comment="El Darwish–Johnston / SCI P363 regression for rolled sections with t_w ≤ t_f.",
             ),
         ] = (
             0.2204 * web_thickness / flange_thickness
@@ -675,6 +696,7 @@ def calculate(
                 glyph="X_{t}",
                 description="Torsional index",
                 unit="",
+                comment="Not used for LTB about y-y when I_zz ≥ I_yy (e.g. shallow tees split from H-sections).",
             ),
         ] = (
             0.566

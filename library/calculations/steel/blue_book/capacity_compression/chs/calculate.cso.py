@@ -1,4 +1,4 @@
-"""Compression resistance and buckling capacity for circular hollow sections (CHS)."""
+"""Compression resistance and buckling capacity for hot-finished circular hollow sections (CHS)."""
 
 import math
 from typing import Annotated, Literal
@@ -23,11 +23,9 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 
 @calculation(
     id="blue-book-chs-capacity-compression",
-    title="Blue Book: Circular hollow section compression capacity",
+    title="Blue Book: Hot-finished circular hollow section compression capacity",
     metadata={
-        "ogFixture": "fixtures/og-cso/40-pure-compression-section-capacity-hot-formed-circular-hollow-sections-wsw6b6127de.json",
-        "ogSourceId": "wsw6b6127de",
-        "standard": "BS EN 1993-1-1 / BS EN 1993-1-6 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007 / BS EN 10210-2 / SCI P363",
     },
 )
 @section(
@@ -46,7 +44,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -57,8 +55,9 @@ def calculate(
         float,
         symbol(
             glyph='gamma_{"M0"}',
-            description="Partial factor for resistance of cross-sections whatever the class",
+            description="Partial factor for resistance of Class 1-3 cross-sections",
             unit="",
+            comment="BS EN 1993-1-1 Cl. 6.1(1); Class 4 uses gamma_M1,sh",
         ),
     ] = 1.0,
     gamma_m1: Annotated[
@@ -67,21 +66,23 @@ def calculate(
             glyph='gamma_{"M1"}',
             description="Partial factor for resistance of members to instability assessed by member checks",
             unit="",
+            comment="BS EN 1993-1-1 Cl. 6.1(1); applies to N_b,y,Rd and N_b,T,Rd",
         ),
     ] = 1.0,
     buckling_length_y: Annotated[
         float,
         symbol(
             glyph='L_{"cr,y"}',
-            description="Flexural buckling length (also passed as unstiffened shell length for Class 4 checks)",
+            description="Flexural buckling length (also passed as unstiffened shell length L_sh for Class 4 checks)",
             unit="mm",
+            comment="Supply max(L_cr,y, L_cr,z) if restraints differ; assumes L_sh = L_cr,y >= l",
         ),
     ] = 14000.0,
     buckling_length_t: Annotated[
         float,
         symbol(
             glyph='L_{"cr,t"}',
-            description="Torsional buckling length (retained for fixture parity; unused because warping constant is zero)",
+            description="Torsional buckling length (unused because warping constant I_w = 0)",
             unit="mm",
         ),
     ] = 14000.0,
@@ -91,6 +92,7 @@ def calculate(
             glyph="Q_{wk}",
             description="Fabrication tolerance quality parameter (BS EN 1993-1-6 Table D.2)",
             unit="",
+            comment="16 = Class C (normal), 25 = Class B (high), 40 = Class A (excellent)",
             labels={
                 16: "Class C (normal, Q = 16)",
                 25: "Class B (high, Q = 25)",
@@ -104,13 +106,23 @@ def calculate(
             glyph="C_{xb}",
             description="Long-cylinder boundary condition parameter (BS EN 1993-1-6 Table D.1)",
             unit="",
+            comment="1 = BC2-BC2 (axially free), 3 = BC1-BC2, 6 = BC1-BC1 (axially restrained); Table 5.1",
             labels={
-                1: "BC2-BC2 (pinned-pinned, C_xb = 1)",
-                3: "BC1-BC2 (clamped-pinned, C_xb = 3)",
-                6: "BC1-BC1 (clamped-clamped, C_xb = 6)",
+                1: "BC2-BC2 (axially free, C_xb = 1)",
+                3: "BC1-BC2 (one axially restrained, one free, C_xb = 3)",
+                6: "BC1-BC1 (axially restrained, C_xb = 6)",
             },
         ),
     ] = 1,
+    gamma_m1_shell: Annotated[
+        float,
+        symbol(
+            glyph='gamma_{"M1,sh"}',
+            description="Partial factor for shell buckling resistance (Class 4 CHS)",
+            unit="",
+            comment="BS EN 1993-1-6:2007 Cl. 8.5.2(2) Note (recommended >= 1.1)",
+        ),
+    ] = 1.1,
 ) -> CalculationResults:
     assert outside_diameter > 0, "Outside diameter must be positive"
     assert section_thickness > 0, "Section thickness must be positive"
@@ -118,87 +130,71 @@ def calculate(
         section_thickness < outside_diameter / 2
     ), "Section thickness must be less than half the outside diameter"
     assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= v_t < 0.5"
+    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= nu_t < 0.5"
     assert density > 0, "Density must be positive"
     assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
     assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
+    assert gamma_m1_shell >= 1.1, (
+        "Shell buckling partial factor gamma_M1,sh must be at least 1.1 per BS EN 1993-1-6:2007 Cl. 8.5.2(2) Note"
+    )
     assert buckling_length_y > 0, "Flexural buckling length must be positive"
     assert buckling_length_t > 0, "Torsional buckling length must be positive"
+    assert fabrication_quality > 0, "Fabrication quality parameter Q_wk must be positive"
+    assert boundary_condition_factor > 0, "Boundary condition parameter C_xb must be positive"
 
     text(
         id="scope",
         content=(
             "Cross-section compression resistance and member buckling capacity "
             "under uniform concentric compression for a hot-finished circular "
-            "hollow section (CHS) per BS EN 1993-1-1 Cl. 6.2.4 and "
+            "hollow section (CHS, BS EN 10210-2) per BS EN 1993-1-1 Cl. 6.2.4 and "
             "Cl. 6.3.1.1-6.3.1.4, BS EN 1993-1-6:2007 Cl. 8.5.2 and Annex D.1.2 "
-            "(for Class 4 sections), and SCI P363, referencing frozen fixture "
-            "#40 (wsw6b6127de). Composes steel/blue_book/effective_compression/chs "
-            "once (passing L_cr,y as the unstiffened shell length L_sh) and "
-            "shared/en1993/buckling/perry_robertson for flexural and torsional "
-            "buckling (call prefixes fb and tb). The default CHS 42.4 x 3.2 in "
-            "S275 at L_cr,y = L_cr,t = 14000 mm preserves the fixture #40 "
-            "baseline (lambda_yy approx 11.6, extreme slenderness outside "
-            "typical column practice). "
+            "(for Class 4 sections), and SCI P363 (Blue Book). Standalone default "
+            "inputs represent a CHS 42.4 x 3.2 in S275 at L_cr,y = L_cr,t = "
+            "14000 mm (lambda_yy approx 11.6, extreme slenderness outside typical "
+            "column practice). Allowed discrete choices: steel grade g_st in "
+            "{235, 275, 355, 420, 460} (S235-S460), product standard part p_std "
+            "in {2, 3, 4} (2 = EN 10025-2, 3 = EN 10025-3, 4 = EN 10025-4), "
+            "Q_wk in {16, 25, 40}, and C_xb in {1, 3, 6}. Effective section "
+            "properties are evaluated once (passing L_sh = L_cr,y as the "
+            "unstiffened shell length for Class 4 checks), and Perry-Robertson "
+            "buckling reduction factors are evaluated for flexural and torsional "
+            "modes (call suffixes fb and tb, capping chi = 1.0 for slenderness "
+            "<= 0.2 per Cl. 6.3.1.2(4)). Reusing L_cr,y as the Class 4 shell "
+            "length assumes L_sh = L_cr,y >= l, where l is the physical "
+            "unstiffened cylinder length (for rotationally restrained columns "
+            "with L_cr,y < l and no intermediate ring stiffeners, verify Class 4 "
+            "shell buckling using l directly). In BS EN 1993-1-6 Table 5.1, "
+            "BC2 denotes an axially free boundary (w = 0, N_x prescribed) "
+            "independent of rotational restraint (r/f), rather than pinned-pinned. "
             "Because a CHS is axisymmetric (I_y = I_z), flexural buckling about "
-            "the y-y and z-z axes coincides when buckling lengths match; if "
-            "restraint differs by axis, supply the larger governing buckling "
-            "length as L_cr,y. The imperfection factor follows BS EN 1993-1-1 "
-            "Table 6.2 for hot-finished hollow sections (BS EN 10210): curve a0 "
-            "(alpha = 0.13) for S460 and curve a (alpha = 0.21) for S235 to "
-            "S420; cold-formed hollow sections (BS EN 10219) require curve c "
-            "(alpha = 0.49) and are not covered here. Per Cl. 6.3.1.4(3), the "
-            "same z-axis buckling curve is used for torsional buckling. "
-            "For a closed axisymmetric CHS the warping constant is zero "
-            "(I_w = 0) and i_0^2 = i_y^2 + i_z^2 = 2 K_t^2, so "
-            "N_cr,T = G_t I_torsion / (2 K_t^2) does not depend on L_cr,t. "
-            "Class 4 shell partial factor: for Class 4 CHS "
+            "y-y and z-z coincides when buckling lengths match; supply the larger "
+            "governing length as L_cr,y when restraints differ. Although nominal "
+            "CHS geometry is identical in BS EN 10210-2 and BS EN 10219-2, the "
+            "imperfection factor here follows BS EN 1993-1-1 Table 6.2 for "
+            "hot-finished hollow sections only: curve a0 (alpha = 0.13) for S460 "
+            "and curve a (alpha = 0.21) for S235-S420; cold-formed EN 10219-2 CHS "
+            "uses curve c (alpha = 0.49) and is not covered here. Per "
+            "Cl. 6.3.1.4(3), the same curve applies to torsional buckling. For a "
+            "closed axisymmetric CHS, I_w = 0 and i_0^2 = 2 K_t^2, so "
+            "N_cr,T = G_t I_T / (2 K_t^2) is independent of L_cr,t. "
+            "Non-dimensional slendernesses use gross-section critical loads and "
+            "single-reduction A_eff per Cl. 6.3.1.3(1) Eq. (6.50)-(6.51) and "
+            "Cl. 6.3.1.4(2) Eq. (6.52)-(6.53). For Class 4 CHS "
             "(d_out / t_t > 90 epsilon_t^2), A_eff = chi_x A_t incorporates "
-            "BS EN 1993-1-6 meridional shell buckling. BS EN 1993-1-6 Cl. 8.5.2(1) "
-            "and Cl. 1.3 recommend a shell partial factor gamma_M1 >= 1.1 "
-            "(check the UK National Annex). Accordingly, gamma_c uses gamma_M0 "
-            "for Class 1 to 3 and gamma_M1 for Class 4; because gamma_M1 "
-            "defaults to 1.0 to preserve fixture #40 (EN 1993-1-1 UK NA for "
-            "Class 1 to 3 member buckling), engineers checking Class 4 CHS must "
-            "supply an appropriate shell partial factor gamma_M1 >= 1.1 (note "
-            "that gamma_M1 is also applied to N_b,y,Rd and N_b,T,Rd, which is "
-            "conservative relative to EN 1993-1-1's gamma_M1 = 1.0). "
-            "Intentional differences versus fixture #40: "
-            "(1) fixed the Class 4 flexural slenderness double-reduction bug "
-            "where fixture #40 evaluated sqrt((A_eff f_y / N_cr,y) "
-            "Delta_a,reduction) using an already-reduced A_eff, replacing it "
-            "with lambda_yy = sqrt(A_eff f_y / N_cr,y) per BS EN 1993-1-1 "
-            "Cl. 6.3.1.2 Eq. (6.50) and Cl. 6.3.1.3 (unchanged for Class 1 to 3); "
-            "(2) applied gamma_c = gamma_M1 to Class 4 N_c,Rd per "
-            "BS EN 1993-1-6 Cl. 8.5.2(1) while retaining gamma_M0 for Class 1 "
-            "to 3 (identical to fixture #40 for Class 1 to 3 and whenever "
-            "gamma_M0 = gamma_M1); "
-            "(3) added governing N_b,Rd = min(N_b,y,Rd, N_b,T,Rd), renamed "
-            "fixture #40's flexural N_b,Rd to N_b,y,Rd, and aligned buckling "
-            "glyphs with EN 1993-1-1 (Phi_y, chi_y, N_cr,T, lambda_T, Phi_T, "
-            "chi_T, N_b,T,Rd); "
-            "(4) composed shared/en1993/buckling/perry_robertson (removing "
-            "separate top-level unclamped chi_yy,1 and chi_torsion,1 rows, and "
-            "clamping chi = 1.0 for lambda <= 0.2 per Cl. 6.3.1.2(4)); "
-            "(5) simplified N_cr,T by omitting the zero warping term while "
-            "retaining L_cr,t as an input for parity; "
-            "(6) composed effective_compression/chs, inheriting fixture #32 "
-            "fixes (EN 1993-1-6 meridional shell buckling replacing the "
-            "inapplicable EN 1993-1-5 flat-plate reduction, removing psi_t, "
-            "k_sigma and checkPsi, adding Q_wk and C_xb, passing shell_length = "
-            "L_cr,y, thickness-stepped EN 10025-2/-3/-4 yield strengths adding "
-            "en10025_part and S235 and removing flat f_y,420 and -1 fallback, "
-            "omitting erroneous P_in/P_out and redundant C_y/C_z, and using "
-            "integer class indicators instead of booleans); "
-            "(7) corrected the gamma_M1 description (fixture #40 repeated the "
-            "cross-section resistance wording from gamma_M0), added leading "
-            "input guards, filled blank descriptions, and normalised "
-            "dimensionless units from '-' to ''. "
-            "Limitations: pure concentric axial compression only (no bending, "
-            "shear, torsion, or combined-action interaction); verify nominal "
-            "yield strengths against BS EN 10210-1 and consult "
-            "BS EN 1993-1-6:2007+A1:2017 plus independent engineering review "
-            "before project use, especially for Class 4 shells."
+            "BS EN 1993-1-6:2007 meridional shell buckling; per BS EN 1993-1-6 "
+            "Cl. 8.5.2(1)-(2) (Cl. 8.5.2(2) Note recommends gamma_M1 >= 1.1), "
+            "gamma_c selects gamma_M0 (default 1.0) for Class 1-3 and the "
+            "dedicated shell partial factor gamma_M1,sh (default 1.1) for "
+            "Class 4, while EN 1993-1-1 member buckling checks N_b,y,Rd and "
+            "N_b,T,Rd retain gamma_M1 (default 1.0). Both N_Ed <= N_c,Rd "
+            "(Cl. 6.2.4) and N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied "
+            "independently. Limitations: pure concentric axial compression only "
+            "(no bending, shear, torsion, or combined-action interaction); "
+            "verify nominal yield strengths against BS EN 10210-1 (up to "
+            "t_t <= 65 mm) and consult BS EN 1993-1-6:2007+A1:2017 plus "
+            "independent engineering review before project use, especially for "
+            "Class 4 shells."
         ),
     )
     figure(
@@ -231,11 +227,11 @@ def calculate(
             symbol(
                 id="gamma_c",
                 glyph="gamma_{c}",
-                description="Governing partial factor for cross-section compression resistance (gamma_M0 for Class 1-3; gamma_M1 for Class 4)",
+                description="Governing partial factor for cross-section compression resistance (gamma_M0 for Class 1-3; gamma_M1,sh for Class 4)",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.2.4 (Class 1-3); BS EN 1993-1-6 Cl. 8.5.2(1) (Class 4, recommend gamma_M1 >= 1.1)",
+                comment="BS EN 1993-1-1 Cl. 6.2.4 (Class 1-3); BS EN 1993-1-6:2007 Cl. 8.5.2(1)-(2) (Class 4, gamma_M1,sh >= 1.1)",
             ),
-        ] = gamma_m1 if effective["is_class_four"] == 1 else gamma_m0
+        ] = gamma_m1_shell if effective["is_class_four"] == 1 else gamma_m0
 
         compression_resistance: Annotated[
             float,
@@ -244,7 +240,7 @@ def calculate(
                 glyph='N_{"c,Rd"}',
                 description="Design resistance of the cross-section for uniform compression",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.10)-(6.11); BS EN 1993-1-6 Cl. 8.5.2 for Class 4",
+                comment="BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.10)-(6.11); BS EN 1993-1-6:2007 Cl. 8.5.2(1)-(2) for Class 4",
             ),
         ] = (
             effective["effective_area"]
@@ -259,7 +255,7 @@ def calculate(
         text(
             id="flexural-symmetry-note",
             content=(
-                "By circular symmetry I_y = I_z = I_t, so flexural buckling "
+                "By circular symmetry I_y = I_z = I, so flexural buckling "
                 "about y-y and z-z is identical for equal buckling lengths. "
                 "Supply the governing (larger) buckling length as L_cr,y when "
                 "restraints differ about the two axes."
@@ -289,7 +285,7 @@ def calculate(
                 glyph='lambda_{"yy"}',
                 description="Non-dimensional slenderness for flexural buckling",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.2 Eq. (6.50) / Cl. 6.3.1.3",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
             ),
         ] = math.sqrt(
             effective["effective_area"]
@@ -381,7 +377,7 @@ def calculate(
                 glyph="lambda_{T}",
                 description="Non-dimensional slenderness for torsional buckling",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.4 Eq. (6.52)-(6.53)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52)-(6.53)",
             ),
         ] = math.sqrt(
             effective["effective_area"]

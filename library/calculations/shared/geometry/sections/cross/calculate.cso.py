@@ -16,13 +16,13 @@ from cso_python import (
 
 @calculation(
     id="cross-section-properties",
-    title="Cross section properties",
+    title="Cross (cruciform) section properties",
     metadata={
         "ogFixture": "fixtures/og-cso/19-basic-section-properties-cross-wsw37d7af0d.json",
         "ogSourceId": "wsw37d7af0d",
     },
 )
-@section(id="cross", title="Cross section", root=True)
+@section(id="cross", title="Cross (cruciform) section", root=True)
 def calculate(
     section_depth: Annotated[
         float, symbol(glyph="d_{t}", description="Section depth", unit="mm")
@@ -53,8 +53,10 @@ def calculate(
             "flange thickness s_t, and vertical web thickness t_t, without root "
             "fillets. Axes x and y are principal centroidal axes passing through C "
             "(product of inertia I_xy = 0). Reference axes x_1 and y_1 lie along the "
-            "bottom and left edges of the bounding box, and J_z, J_z1 are polar second "
-            "moments of area (not Saint-Venant torsion constants). Geometric properties "
+            "bottom and left edges of the bounding box; out-of-plane axis z passes "
+            "through C and z_1 lies at the intersection of x_1 and y_1 (the empty "
+            "bottom-left bounding-box corner). J_z and J_z1 are polar second moments "
+            "of area (not Saint-Venant torsion constants I_T). Geometric properties "
             "only; does not establish structural capacity or code compliance."
         ),
     )
@@ -62,8 +64,8 @@ def calculate(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Cross (cruciform) section showing d_t, b_t, s_t, t_t and centroidal/edge reference axes.",
-        alt="Cross section of depth d_t, breadth b_t, horizontal flange thickness s_t, and vertical web thickness t_t, with centroid C, centroidal axes x and y, and bounding-box edge axes x_1 and y_1.",
+        caption="Cross (cruciform) section showing d_t, b_t, s_t, t_t, axes x, y, x_1, y_1, and z_1.",
+        alt="Cross (cruciform) section of depth d_t, breadth b_t, horizontal flange thickness s_t, and vertical web thickness t_t, with centroid C, centroidal axes x and y, bounding-box edge axes x_1 and y_1, and bounding-box corner z_1.",
     )
 
     area: Annotated[
@@ -79,7 +81,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid offset along x from y1",
             unit="mm",
         ),
     ] = section_breadth / 2.0
@@ -88,7 +90,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid offset along y from x1",
             unit="mm",
         ),
     ] = section_depth / 2.0
@@ -141,7 +143,7 @@ def calculate(
             symbol(
                 id="J_z",
                 glyph="J_{z}",
-                description="Polar moment of inertia about centre",
+                description="Polar second moment of area about centroid z",
                 unit="mm^4",
             ),
         ] = second_moment_x + second_moment_y
@@ -150,7 +152,7 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar second moment of area about bounding-box corner z1",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1
@@ -231,7 +233,7 @@ def calculate(
             symbol(
                 id="Z_x",
                 glyph="Z_{x}",
-                description="Plastic section modulus about the x-axis",
+                description="Plastic section modulus about x-axis",
                 unit="mm^3",
             ),
         ] = (
@@ -243,7 +245,7 @@ def calculate(
             symbol(
                 id="Z_y",
                 glyph="Z_{y}",
-                description="Plastic section modulus about the y-axis",
+                description="Plastic section modulus about y-axis",
                 unit="mm^3",
             ),
         ] = (

@@ -1,7 +1,7 @@
-"""Effective section properties for a hot-formed PFC in pure major-axis bending."""
+"""Effective section properties for a hot-rolled PFC in pure major-axis bending."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Literal
 
 from _cso_bindings.shared.en1993.material.yield_strength import (
     calculate as select_yield_strength,
@@ -24,7 +24,6 @@ from cso_python import (
     symbol,
     text,
 )
-from shared.en1993.material.grades import En10025Part, SteelGrade
 
 
 @calculation(
@@ -61,67 +60,68 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
-    steel_grade: SteelGrade = 275,
-    en10025_part: En10025Part = 2,
+    steel_grade: Annotated[
+        Literal[235, 275, 355, 420, 460],
+        symbol(
+            glyph="g_{st}",
+            description="Steel grade",
+            unit="",
+            comment="Allowed: 235, 275, 355, 420, 460 (S235–S460)",
+            labels={
+                235: "S235",
+                275: "S275",
+                355: "S355",
+                420: "S420",
+                460: "S460",
+            },
+        ),
+    ] = 275,
+    en10025_part: Annotated[
+        Literal[2, 3, 4],
+        symbol(
+            glyph="p_{std}",
+            description="EN 10025 product standard part",
+            unit="",
+            comment="2: EN 10025-2; 3: -3 (N/NL); 4: -4 (M/ML)",
+            labels={
+                2: "EN 10025-2 (non-alloy)",
+                3: "EN 10025-3 (normalized, N/NL)",
+                4: "EN 10025-4 (TMCP, M/ML)",
+            },
+        ),
+    ] = 2,
 ) -> CalculationResults:
     text(
         id="scope",
         content=(
-            "Effective cross-section properties for a hot-formed parallel flange "
+            "Effective cross-section properties for a hot-rolled parallel flange "
             "channel (PFC) under pure major-axis bending (y-y) per BS EN 1993-1-1 "
             "Cl. 5.5.2 and Table 5.2, BS EN 1993-1-5 Cl. 4.3(4), Cl. 4.4(2) and "
-            "Tables 4.1-4.2, and SCI P363 (Blue Book). Defaults match the "
-            "430x100x64 PFC in S275 (EN 10025-2) from fixture #49 (wsw8c8b5ccb). "
-            "Major-axis bending is evaluated about the shifted horizontal y-y axis "
-            "assuming loading passes through the shear centre (no torsion or "
-            "warping), neglecting any minor principal-axis inclination from "
-            "asymmetric flange loss; minor-axis Class 4 flange loss, shear, "
-            "lateral-torsional buckling, and combined loading are outside scope. "
-            "A PFC has one compression flange outstand (c_f = b_t - t_w - r_t, "
-            "psi = 1.0) and one internal web (c_w = d_t = h_t - 2*t_f - 2*r_t). "
-            "Classification uses element-specific material factors from f_y,w and "
-            "f_y,fl (web: 72/83/124 * eps; outstand flange: 9/10/14 * eps). For "
-            "Class 4 sections, the non-iterative EN 1993-1-5 Cl. 4.3(4) sequence "
-            "reduces the compression flange outstand first, finds the intermediate "
-            "neutral axis shift e_N,f toward the tension flange, computes the web "
-            "stress ratio psi_t,web = (e_N,f - c_w/2) / (c_w/2 + e_N,f), and then "
-            "reduces the web (using b_c,w = c_w / (1 - psi_t,web) when "
-            "psi_t,web < 0 and b_c,w = c_w when psi_t,web >= 0). "
-            "Intentional differences vs fixture #49: "
-            "(1) Root section title fixed from copy-pasted 'Effective Section "
-            "Properties - Compression' to pure major-axis bending. "
-            "(2) Composes pfc.calculate, whose C_y includes both root fillets A_II "
-            "(shifting C_y from 26.35 to 26.20 mm on defaults, plus I_zz_1, I_zz_2, "
-            "I_zz, K_zz, S_zz, I_w, X, g, and U; major-axis A_t, I_yy, S_yy, and "
-            "Z_yy are unaffected). "
-            "(3) Composes yield_strength.calculate with explicit EN 10025 part "
-            "selection and thickness-stepped f_y (fixture #49 hardcoded S420 at "
-            "420 N/mm^2, returned -1 for unsupported grades, and omitted N/mm^2 on "
-            "f_y,fl). "
-            "(4) Replaces fixed input psi_t,web = -1, k_sigma,web = 23.9, "
-            "k_sigma,flange = 0.43, and b_c = d_t/2 with shared EN 1993-1-5 "
-            "Table 4.1/4.2 helpers and the Cl. 4.3(4) flange-first shift e_N,f "
-            "(fixture #49 already used a single flange outstand, mutually exclusive "
-            "isClassTwo, and -A_eff * e_N^2 in I_eff). "
-            "(5) Replaces approximate d_w = h_t/4 (107.5 mm on defaults) with the "
-            "exact Table 4.1 strip centroid d_w = c_w/2 - b_e1 - b_lost,w/2 "
-            "(108.6 mm on defaults). "
-            "(6) Adds missing local self-inertias b_lost,f * t_f^3 / 12 and "
-            "t_w * b_lost,w^3 / 12 to I_lost,f and I_lost,w. "
-            "(7) Gates effective-width reductions, e_N,f, and e_N to zero loss "
-            "when I_c4 = 0 (Class 1-3), covering the narrow EN 1993-1-1 Table 5.2 vs "
-            "EN 1993-1-5 Cl. 4.4(2) rounding band (13.93 < c_f/(t_f*eps_f) <= 14 "
-            "and 121.37 < c_w/(t_w*eps_w) <= 124) where fixture #49 left e_N and "
-            "W_eff,c/t ungated. "
-            "(8) Encodes isClassOne..Four as strictly mutually exclusive 0/1 "
-            "integers plus section_class (1..4), omits redundant rho <= 1 boolean "
-            "checks, replaces '-' dimensionless units with '', and populates all "
-            "blank descriptions."
+            "Tables 4.1–4.2, and SCI P363 (default 430 × 100 × 64 PFC in S275, "
+            "EN 10025-2). Call qualifiers wm, fm, fp, and wp identify web yield "
+            "strength, flange yield strength, compression-flange outstand reduction, "
+            "and web internal-element reduction. In the composed gross section, "
+            "S_yy and Z_yy denote elastic (W_el,y) and plastic (W_pl,y) moduli.\n\n"
+            "Bending is evaluated about the shifted horizontal y-y axis assuming "
+            "loading passes through the shear centre (no torsion or warping), "
+            "neglecting minor principal-axis inclination from asymmetric flange "
+            "loss. A PFC has one compression flange outstand (c_f = b_t - t_w - r_t, "
+            "ψ = 1.0) and one internal web (c_w = d_t = h_t - 2 t_f - 2 r_t). "
+            "Classification uses element-specific EN 10025-2/-3/-4 yield strengths "
+            "f_y,w(t_w) and f_y,fl(t_f) (web: 72/83/124 ε; flange: 9/10/14 ε).\n\n"
+            "For Class 4 sections, the non-iterative EN 1993-1-5 Cl. 4.3(4) "
+            "sequence reduces the compression flange first to obtain e_N,f toward "
+            "the tension flange, evaluates ψ_t,web = (e_N,f - c_w/2) / "
+            "(c_w/2 + e_N,f), and then reduces the web (including local "
+            "self-inertias). For Classes 1–3, effective widths are gated to zero "
+            "loss so A_eff = A_t, I_eff = I_yy, and W_eff = S_yy. Minor-axis "
+            "bending, shear, lateral-torsional buckling, and combined loading are "
+            "outside scope."
         ),
     )
     figure(
@@ -516,7 +516,7 @@ def calculate(
             symbol(
                 id="b_e2",
                 glyph='b_{"e2"}',
-                description="Effective web strip adjacent to neutral axis or lower edge (EN 1993-1-5 Table 4.1)",
+                description="Effective web strip adjacent to neutral axis or lower-compression edge (EN 1993-1-5 Table 4.1)",
                 unit="mm",
             ),
         ] = web_effective_width - web_effective_width_top
@@ -546,8 +546,9 @@ def calculate(
             symbol(
                 id="d_w",
                 glyph="d_{w}",
-                description="Lever arm from gross major axis to ineffective web strip centroid",
+                description="Lever arm to lost web strip centroid",
                 unit="mm",
+                comment="Unused when b_lost,w = 0",
             ),
         ] = web_flat_depth / 2.0 - web_effective_width_top - web_lost_width / 2.0
 
@@ -560,7 +561,7 @@ def calculate(
             symbol(
                 id="A_eff",
                 glyph='A_{"eff"}',
-                description="Effective cross-sectional area in pure major-axis bending",
+                description="Effective area in major-axis bending",
                 unit="mm^2",
             ),
         ] = profile["cross_section_area"] - flange_lost_area - web_lost_area
@@ -570,8 +571,9 @@ def calculate(
             symbol(
                 id="Delta_A_reduction",
                 glyph='Delta_{"A,reduction"}',
-                description="Ratio of effective area to gross cross-sectional area",
+                description="Effective-to-gross area ratio",
                 unit="",
+                comment="1.0 when Class 1–3",
             ),
         ] = effective_area / profile["cross_section_area"]
 
@@ -580,7 +582,7 @@ def calculate(
             symbol(
                 id="e_N",
                 glyph="e_{N}",
-                description="Neutral axis shift toward tension flange from gross major axis",
+                description="Neutral axis shift toward tension flange",
                 unit="mm",
             ),
         ] = (
@@ -592,8 +594,9 @@ def calculate(
             symbol(
                 id="I_lost_f",
                 glyph='I_{"lost,f"}',
-                description="Second moment of area of ineffective flange strip about gross major axis (including self-inertia)",
+                description="Lost flange strip inertia about gross y-y",
                 unit="mm^4",
+                comment="Includes self-inertia",
             ),
         ] = (
             flange_lost_width * flange_thickness**3 / 12.0
@@ -605,8 +608,9 @@ def calculate(
             symbol(
                 id="I_lost_w",
                 glyph='I_{"lost,w"}',
-                description="Second moment of area of ineffective web strip about gross major axis (including self-inertia)",
+                description="Lost web strip inertia about gross y-y",
                 unit="mm^4",
+                comment="Includes self-inertia",
             ),
         ] = (
             web_thickness * web_lost_width**3 / 12.0
@@ -618,7 +622,7 @@ def calculate(
             symbol(
                 id="I_eff",
                 glyph='I_{"eff"}',
-                description="Effective second moment of area about major axis y-y",
+                description="Effective second moment about y-y",
                 unit="mm^4",
             ),
         ] = (
@@ -655,6 +659,7 @@ def calculate(
                 glyph='W_{"eff"}',
                 description="Governing effective major-axis elastic section modulus",
                 unit="mm^3",
+                comment="Equals S_yy for Class 1–3; use Z_yy for Class 1–2 M_c,Rd",
             ),
         ] = min(effective_modulus_compression, effective_modulus_tension)
 

@@ -43,7 +43,7 @@
   },
   {
     "id": "rectangle-hollow-section-properties",
-    "title": "Rectangle hollow section properties",
+    "title": "Rectangular hollow section properties",
     "source": "calculations/shared/geometry/sections/rectangle_hollow/calculate.cso.py",
     "function": "calculate"
   },
@@ -79,7 +79,7 @@
   },
   {
     "id": "tapered-i-beam-section-properties",
-    "title": "Tapered I-beam section properties",
+    "title": "Tapered-flange I-beam section properties",
     "source": "calculations/shared/geometry/sections/tapered_i_beam/calculate.cso.py",
     "function": "calculate"
   },
@@ -121,7 +121,7 @@
   },
   {
     "id": "rectangle-angle-section-properties",
-    "title": "Rectangle angle section properties",
+    "title": "Rectangular angle section properties",
     "source": "calculations/shared/geometry/sections/rectangle_angle/calculate.cso.py",
     "function": "calculate"
   },
@@ -133,7 +133,7 @@
   },
   {
     "id": "cross-section-properties",
-    "title": "Cross section properties",
+    "title": "Cross (cruciform) section properties",
     "source": "calculations/shared/geometry/sections/cross/calculate.cso.py",
     "function": "calculate"
   },
@@ -151,13 +151,13 @@
   },
   {
     "id": "blue-book-shs",
-    "title": "Blue Book: Square hollow section properties",
+    "title": "Blue Book: Cold-formed square hollow section properties",
     "source": "calculations/steel/blue_book/sections/shs/calculate.cso.py",
     "function": "calculate"
   },
   {
     "id": "blue-book-rhs",
-    "title": "Blue Book: Rectangular hollow section properties",
+    "title": "Blue Book: Cold-formed rectangular hollow section properties",
     "source": "calculations/steel/blue_book/sections/rhs/calculate.cso.py",
     "function": "calculate"
   },
@@ -187,7 +187,7 @@
   },
   {
     "id": "blue-book-tee-split-from-i",
-    "title": "Blue Book: Tee split from I-section properties",
+    "title": "Blue Book: Tee split from I- or H-section properties",
     "source": "calculations/steel/blue_book/sections/tee_split_from_i/calculate.cso.py",
     "function": "calculate"
   },
@@ -200,14 +200,14 @@
   },
   {
     "id": "blue-book-shs-effective-compression",
-    "title": "Blue Book: Square hollow section effective properties (pure compression)",
+    "title": "Blue Book: Cold-formed square hollow section effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/shs/calculate.cso.py",
     "function": "calculate",
     "projectRoot": "calculations"
   },
   {
     "id": "blue-book-rhs-effective-compression",
-    "title": "Blue Book: Rectangular hollow section effective properties (pure compression)",
+    "title": "Blue Book: Cold-formed rectangular hollow section effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/rhs/calculate.cso.py",
     "function": "calculate",
     "projectRoot": "calculations"
@@ -256,21 +256,21 @@
   },
   {
     "id": "blue-book-shs-capacity-compression",
-    "title": "Blue Book: Square hollow section compression capacity",
+    "title": "Blue Book: Cold-formed square hollow section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/shs/calculate.cso.py",
     "function": "calculate",
     "projectRoot": "calculations"
   },
   {
     "id": "blue-book-rhs-capacity-compression",
-    "title": "Blue Book: Rectangular hollow section compression capacity",
+    "title": "Blue Book: Cold-formed rectangular hollow section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/rhs/calculate.cso.py",
     "function": "calculate",
     "projectRoot": "calculations"
   },
   {
     "id": "blue-book-chs-capacity-compression",
-    "title": "Blue Book: Circular hollow section compression capacity",
+    "title": "Blue Book: Hot-finished circular hollow section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/chs/calculate.cso.py",
     "function": "calculate",
     "projectRoot": "calculations"
@@ -312,14 +312,14 @@
   },
   {
     "id": "blue-book-shs-effective-bending",
-    "title": "Blue Book: Square hollow section effective properties (pure bending)",
+    "title": "Blue Book: Cold-formed square hollow section effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/shs/calculate.cso.py",
     "function": "calculate",
     "projectRoot": "calculations"
   },
   {
     "id": "blue-book-rhs-effective-bending",
-    "title": "Blue Book: Rectangular hollow section effective properties (pure bending)",
+    "title": "Blue Book: Cold-formed rectangular hollow section effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/rhs/calculate.cso.py",
     "function": "calculate",
     "projectRoot": "calculations"

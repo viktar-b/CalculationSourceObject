@@ -44,54 +44,53 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="ν_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
 ) -> CalculationResults:
-    assert section_depth > 0, "Section depth must be positive"
-    assert section_width > 0, "Section width must be positive"
-    assert web_thickness > 0, "Web thickness must be positive"
-    assert flange_thickness > 0, "Flange thickness must be positive"
-    assert root_radius >= 0, "Root radius must be non-negative"
+    assert section_depth > 0, "Section depth h_t must be positive."
+    assert section_width > 0, "Section width b_t must be positive."
+    assert web_thickness > 0, "Web thickness t_w must be positive."
+    assert flange_thickness > 0, "Flange thickness t_f must be positive."
+    assert root_radius >= 0, "Root radius r_t must be non-negative."
     assert section_depth > 2 * flange_thickness + 2 * root_radius, (
-        "Section depth must exceed twice the sum of flange thickness and root radius"
+        "Section depth must exceed twice the sum of flange thickness and root radius."
     )
     assert section_width > web_thickness + root_radius, (
-        "Section width must exceed the sum of web thickness and root radius"
+        "Section width must exceed the sum of web thickness and root radius."
     )
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert -1.0 < poisson_ratio < 0.5, (
-        "Poisson's ratio must lie strictly between -1 and 0.5"
+    assert young_modulus > 0, "Young's modulus E_t must be positive."
+    assert -1 < poisson_ratio < 0.5, (
+        "Poisson's ratio must satisfy −1 < ν_t < 0.5."
     )
-    assert density > 0, "Density must be positive"
+    assert density > 0, "Density ρ_t must be positive."
 
     text(
         id="scope",
         content=(
-            "Gross section properties for a rolled parallel flange channel (PFC) "
+            "Gross section properties for a hot-rolled parallel flange channel (PFC) "
             "per SCI P363 (Blue Book) and BS EN 1993-1-1, using y-y as the major "
-            "axis and z-z as the minor axis (defaults: 430x100x64 PFC from fixture "
-            "#25, wsw85bf4be7). Centroid coordinates C_y and C_z are measured from "
-            "the outer back face of the web (along y-y) and an outer flange face "
-            "(along z-z). Notation preserves K_yy/K_zz (radii of gyration i_y/i_z), "
-            "S_yy/S_zz (elastic moduli W_el,y/W_el,z), and Z_yy/Z_zz (plastic moduli "
-            "W_pl,y/W_pl,z). Root fillets use the SCI P363 centroid offsets 0.2234*r_t "
-            "and 0.7766*r_t with fillet self-inertia neglected; the L-junction "
-            "torsion coefficient alpha_1 applies to rolled channels with t_w <= t_f; "
-            "and Z_zz follows the two-branch plastic neutral axis check (inside the "
-            "web, or in the flanges outside the web-and-fillet zone). The shear "
-            "centre S lies on the y-y axis outside the back of the web and is shown "
-            "schematically (not tabulated as a separate symbol in fixture #25). "
-            "Fix vs fixture #25: C_y includes both root fillets A_II at lever arm "
-            "t_w + 0.2234*r_t divided by total area A_t (the original fixture omitted "
-            "the fillets from C_y, shifting C_y, I_zz_1, I_zz_2, I_zz, K_zz, S_zz, "
-            "I_w, X, g, and U away from SCI P363; for 430x100x64 PFC this corrects "
-            "C_y from 26.35 to 26.20 mm, S_zz from 98.08 to 97.89 cm^3, I_w from "
-            "0.2177 to 0.2189 dm^6, X from 22.44 to 22.51, and U from 0.918 to "
-            "0.917). Geometric properties only; does not establish structural "
-            "capacity or code compliance."
+            "axis and z-z as the minor axis. Default parameters represent a "
+            "430 × 100 × 64 PFC when run standalone. Centroid coordinates C_y and "
+            "C_z are measured from the outer back face of the web (along y-y, "
+            "including both root fillets A_II) and an outer flange face (along z-z). "
+            "Symbol convention relative to EN 1993-1-1 / SCI P363: K_yy and K_zz "
+            "denote radii of gyration (i_y, i_z); S_yy and S_zz denote elastic "
+            "section moduli (W_el,y, W_el,z); and Z_yy and Z_zz denote plastic "
+            "section moduli (W_pl,y, W_pl,z) — note that S (elastic) and Z (plastic) "
+            "are inverted relative to BS 5950, where S is plastic and Z is elastic. "
+            "Root fillets use the SCI P363 centroid offsets 0.2234 r_t and "
+            "0.7766 r_t with fillet self-inertia neglected; the L-junction torsion "
+            "coefficient α_1 uses the El Darwish–Johnston / SCI P363 regression for "
+            "rolled channels with t_w ≤ t_f; and Z_zz follows the two-branch plastic "
+            "neutral axis check (inside the web, or in the flanges outside the "
+            "web-and-fillet zone). When I_zz ≥ I_yy, g and U clamp to 0 "
+            "(lateral-torsional buckling about y-y is inapplicable) and X is not "
+            "used for LTB about y-y. The shear centre S lies on the y-y axis outside "
+            "the back of the web and is shown schematically. Geometric properties "
+            "only; does not establish structural capacity or code compliance."
         ),
     )
     figure(
@@ -140,8 +139,9 @@ def calculate(
             symbol(
                 id="h_f",
                 glyph="h_{f}",
-                description="Distance from major axis to flange centroid",
+                description="Half-distance between flange centroids (from y-y axis)",
                 unit="mm",
+                comment="Half-spacing (h_t − t_f)/2; SCI P363 defines h_f as full spacing h − t_f.",
             ),
         ] = section_depth / 2 - flange_thickness / 2
 
@@ -149,7 +149,7 @@ def calculate(
             float,
             symbol(
                 id="A_I",
-                glyph="A_{I}",
+                glyph='A_{"I"}',
                 description="Cross-sectional area (1) — flanges and web",
                 unit="mm^2",
             ),
@@ -159,7 +159,7 @@ def calculate(
             float,
             symbol(
                 id="A_II",
-                glyph="A_{II}",
+                glyph='A_{"II"}',
                 description="Cross-sectional area (2) — two root fillets",
                 unit="mm^2",
             ),
@@ -180,7 +180,7 @@ def calculate(
             symbol(
                 id="C_z",
                 glyph="C_{z}",
-                description="Distance to centroid in the z-z axis (from outer flange)",
+                description="Distance to centroid along z-z axis (from outer flange)",
                 unit="mm",
             ),
         ] = section_depth / 2
@@ -190,7 +190,7 @@ def calculate(
             symbol(
                 id="C_y",
                 glyph="C_{y}",
-                description="Distance to centroid in the y-y axis (from back of web)",
+                description="Distance to centroid along y-y axis (from back of web)",
                 unit="mm",
             ),
         ] = (
@@ -207,15 +207,15 @@ def calculate(
                 description="Mass per metre length",
                 unit="kg/m",
             ),
-        ] = cross_section_area * density / 1000000
+        ] = cross_section_area * density / 10**6
 
     with document_section(id="bending", title="Second moments of area and moduli"):
         major_axis_rectangular_second_moment: Annotated[
             float,
             symbol(
                 id="I_yy_1",
-                glyph="I_{yy_{1}}",
-                description="Second moment of area about major axis (1)",
+                glyph="I_{yy,1}",
+                description="Second moment of area about major axis (1) — flanges and web",
                 unit="mm^4",
             ),
         ] = section_width * section_depth**3 / 12 - (
@@ -226,8 +226,8 @@ def calculate(
             float,
             symbol(
                 id="I_yy_2",
-                glyph="I_{yy_{2}}",
-                description="Second moment of area about major axis (2)",
+                glyph="I_{yy,2}",
+                description="Second moment of area about major axis (2) — two root fillets",
                 unit="mm^4",
             ),
         ] = (
@@ -249,8 +249,8 @@ def calculate(
             float,
             symbol(
                 id="I_zz_1",
-                glyph="I_{zz_{1}}",
-                description="Second moment of area about minor axis (1)",
+                glyph="I_{zz,1}",
+                description="Second moment of area about minor axis (1) — flanges and web",
                 unit="mm^4",
             ),
         ] = (
@@ -269,8 +269,8 @@ def calculate(
             float,
             symbol(
                 id="I_zz_2",
-                glyph="I_{zz_{2}}",
-                description="Second moment of area about minor axis (2)",
+                glyph="I_{zz,2}",
+                description="Second moment of area about minor axis (2) — two root fillets",
                 unit="mm^4",
             ),
         ] = (
@@ -351,7 +351,7 @@ def calculate(
             symbol(
                 id="S_zz",
                 glyph="S_{zz}",
-                description="Elastic section modulus about the minor axis",
+                description="Elastic section modulus about the minor axis (minimum, to flange tips)",
                 unit="mm^3",
             ),
         ] = second_moment_of_area_about_minor_axis / (
@@ -363,7 +363,7 @@ def calculate(
             symbol(
                 id="Z_yy_1",
                 glyph="Z_{yy,1}",
-                description="Plastic section modulus about major axis (1)",
+                description="Plastic section modulus about major axis (1) — flanges and web",
                 unit="mm^3",
             ),
         ] = section_width * section_depth**2 / 4 - (
@@ -375,7 +375,7 @@ def calculate(
             symbol(
                 id="Z_yy_2",
                 glyph="Z_{yy,2}",
-                description="Plastic section modulus about major axis (2)",
+                description="Plastic section modulus about major axis (2) — two root fillets",
                 unit="mm^3",
             ),
         ] = cross_section_area_2 * (
@@ -397,7 +397,7 @@ def calculate(
             symbol(
                 id="y_pna_1",
                 glyph="y_{pna,1}",
-                description="Plastic neutral axis location (inside web)",
+                description="Trial plastic neutral axis from back of web (inside web)",
                 unit="mm",
             ),
         ] = cross_section_area / (2 * section_depth)
@@ -407,7 +407,7 @@ def calculate(
             symbol(
                 id="y_pna_2",
                 glyph="y_{pna,2}",
-                description="Plastic neutral axis location (outside web)",
+                description="Trial plastic neutral axis from back of web (outside web)",
                 unit="mm",
             ),
         ] = web_thickness + (
@@ -435,7 +435,7 @@ def calculate(
             symbol(
                 id="Z_zz_2_temp",
                 glyph="Z_{zz,2,temp}",
-                description="First moment of area left of minor-axis PNA (outside web)",
+                description="Trial first moment of area left of minor-axis PNA about back of web (outside web)",
                 unit="mm^3",
             ),
         ] = (
@@ -471,14 +471,14 @@ def calculate(
             symbol(
                 id="I_w", glyph="I_{w}", description="Warping constant", unit="mm^6"
             ),
-        ] = ((section_depth - flange_thickness) ** 2 / 4) * (
+        ] = distance_from_major_axis_to_flange_centroid**2 * (
             second_moment_of_area_about_minor_axis
             - cross_section_area
             * (distance_to_centroid_in_the_y_y_axis - web_thickness / 2) ** 2
             * (
-                (section_depth - flange_thickness) ** 2
+                distance_from_major_axis_to_flange_centroid**2
                 * cross_section_area
-                / (4 * second_moment_of_area_about_major_axis)
+                / second_moment_of_area_about_major_axis
                 - 1
             )
         )
@@ -490,6 +490,7 @@ def calculate(
                 glyph="alpha_{1}",
                 description="Torsion junction coefficient",
                 unit="",
+                comment="El Darwish–Johnston / SCI P363 regression for rolled channels with t_w ≤ t_f.",
             ),
         ] = (
             0.2621 * web_thickness / flange_thickness
@@ -535,7 +536,13 @@ def calculate(
 
         torsional_index: Annotated[
             float,
-            symbol(id="X", glyph="X", description="Torsional index", unit=""),
+            symbol(
+                id="X",
+                glyph="X",
+                description="Torsional index",
+                unit="",
+                comment="Not used for LTB about y-y when I_zz ≥ I_yy.",
+            ),
         ] = math.sqrt(
             math.pi**2
             * young_modulus
@@ -556,16 +563,26 @@ def calculate(
                 glyph="g",
                 description="Buckling geometric coefficient",
                 unit="",
+                comment="Clamps to 0 when I_zz ≥ I_yy (LTB about y-y is inapplicable).",
             ),
         ] = math.sqrt(
-            1
-            - second_moment_of_area_about_minor_axis
-            / second_moment_of_area_about_major_axis
+            max(
+                0,
+                1
+                - second_moment_of_area_about_minor_axis
+                / second_moment_of_area_about_major_axis,
+            )
         )
 
         buckling_parameter: Annotated[
             float,
-            symbol(id="U", glyph="U", description="Buckling parameter", unit=""),
+            symbol(
+                id="U",
+                glyph="U",
+                description="Buckling parameter",
+                unit="",
+                comment="Equals 0 when I_zz ≥ I_yy (LTB about y-y is inapplicable).",
+            ),
         ] = (
             plastic_section_modulus_about_major_axis
             * buckling_geometric_coefficient

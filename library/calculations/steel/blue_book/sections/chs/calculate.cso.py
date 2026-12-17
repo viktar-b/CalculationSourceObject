@@ -20,7 +20,7 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/21-basic-section-properties-cold-and-hot-formed-circular-hollow-sections-wsw5d170d5f.json",
         "ogSourceId": "wsw5d170d5f",
-        "standard": "BS EN 10210-2 / BS EN 10219-2 / SCI P363",
+        "standard": "BS EN 10210-2:2019 / BS EN 10219-2:2019 / BS EN 1993-1-1 / SCI P363",
     },
 )
 @section(id="chs-properties", title="Circular hollow section properties", root=True)
@@ -32,38 +32,55 @@ def calculate(
         float, symbol(glyph="t_{t}", description="Section thickness", unit="mm")
     ] = 3.0,
     young_modulus: Annotated[
-        float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
+        float,
+        symbol(
+            glyph="E_{t}",
+            description="Young's modulus",
+            unit="N/mm^2",
+            comment="Reference only; unused in geometric formulas.",
+        ),
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float,
+        symbol(
+            glyph="ν_{t}",
+            description="Poisson's ratio",
+            unit="",
+            comment="Reference only; unused in geometric formulas.",
+        ),
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
 ) -> CalculationResults:
-    assert outside_diameter > 0, "Outside diameter must be positive"
-    assert section_thickness > 0, "Section thickness must be positive"
+    assert outside_diameter > 0, "Outside diameter d_out must be positive."
+    assert section_thickness > 0, "Section thickness t_t must be positive."
     assert (
         section_thickness < outside_diameter / 2
-    ), "Section thickness must be less than half the outside diameter"
-    assert young_modulus > 0, "Young's modulus must be positive"
-    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= v_t < 0.5"
-    assert density > 0, "Density must be positive"
+    ), "Section thickness must be less than half the outside diameter (t_t < d_out / 2)."
+    assert young_modulus > 0, "Young's modulus E_t must be positive."
+    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 ≤ ν_t < 0.5."
+    assert density > 0, "Density ρ_t must be positive."
 
     text(
         id="scope",
         content=(
-            "Gross section properties for a circular hollow section (CHS) matching "
-            "frozen fixture #21 (wsw5d170d5f). Unlike rectangular and square hollow "
-            "sections, a circular profile has no corner radii, so the geometric "
-            "formulas apply identically to hot-finished (BS EN 10210-2) and "
-            "cold-formed (BS EN 10219-2) CHS of equal outside diameter d_out and "
-            "thickness t_t. Uses EN 1993-1-1 principal centroidal axes y-y and z-z; "
-            "by circular symmetry I_t, K_t, S_t and Z_t are equal about both axes "
-            "and are also returned under _y and _z keys for downstream checks. "
-            "No formula fixes were required against fixture #21. "
-            "Geometric properties only; does not establish structural capacity or "
-            "code compliance."
+            "Gross section properties for a circular hollow section (CHS) to "
+            "BS EN 10210-2, BS EN 10219-2, BS EN 1993-1-1, and SCI P363 (Blue Book). "
+            "Unlike rectangular and square hollow sections, a circular profile has "
+            "no corner radii, so the geometric formulas apply identically to "
+            "hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) CHS of "
+            "equal outside diameter d_out and wall thickness t_t. Uses EN 1993-1-1 "
+            "principal centroidal axes y-y and z-z; by circular symmetry I, K_t, "
+            "S_t, and Z_t are equal about both axes. Symbol convention relative to "
+            "EN 1993-1-1 / SCI P363: I denotes flexural second moment of area "
+            "(I_y = I_z); K_t denotes radius of gyration (i); S_t denotes elastic "
+            "section modulus (W_el); Z_t denotes plastic section modulus (W_pl) — "
+            "note that S (elastic) and Z (plastic) are inverted relative to BS 5950, "
+            "where S is plastic and Z is elastic; and I_T denotes the torsional "
+            "constant (I_t in EN 1993-1-1). Material properties E_t, ν_t, and G_t "
+            "are included for reference only; all section properties are purely "
+            "geometric. Does not establish structural capacity or code compliance."
         ),
     )
     figure(
@@ -77,7 +94,13 @@ def calculate(
     with document_section(id="material", title="Material properties"):
         shear_modulus: Annotated[
             float,
-            symbol(id="G_t", glyph="G_{t}", description="Shear modulus", unit="N/mm^2"),
+            symbol(
+                id="G_t",
+                glyph="G_{t}",
+                description="Shear modulus",
+                unit="N/mm^2",
+                comment="Reference only; unused in geometric formulas.",
+            ),
         ] = young_modulus / (2 * (1 + poisson_ratio))
 
     with document_section(id="section-properties", title="Section properties"):
@@ -112,7 +135,7 @@ def calculate(
             float,
             symbol(
                 id="I_t",
-                glyph="I_{t}",
+                glyph="I",
                 description="Second moment of area about y-y and z-z axes",
                 unit="mm^4",
             ),
@@ -156,7 +179,7 @@ def calculate(
             float,
             symbol(
                 id="I_torsion",
-                glyph="I_{torsion}",
+                glyph="I_{T}",
                 description="Torsional constant",
                 unit="mm^4",
             ),

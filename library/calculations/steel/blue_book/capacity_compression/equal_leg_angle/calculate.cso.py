@@ -25,8 +25,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="blue-book-equal-leg-angle-capacity-compression",
     title="Blue Book: Equal leg angle compression capacity",
     metadata={
-        "ogFixture": "fixtures/og-cso/42-pure-compression-section-capacity-hot-formed-equal-leg-angles-wsw464a1fa7.json",
-        "ogSourceId": "wsw464a1fa7",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
     },
 )
@@ -52,7 +50,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -62,7 +60,7 @@ def calculate(
     gamma_m0: Annotated[
         float,
         symbol(
-            glyph="gamma_{M0}",
+            glyph='gamma_{"M0"}',
             description="Partial factor for resistance of cross-sections",
             unit="",
         ),
@@ -70,7 +68,7 @@ def calculate(
     gamma_m1: Annotated[
         float,
         symbol(
-            glyph="gamma_{M1}",
+            glyph='gamma_{"M1"}',
             description="Partial factor for resistance of members to instability assessed by member checks",
             unit="",
         ),
@@ -79,7 +77,7 @@ def calculate(
         float,
         symbol(
             glyph="L_{cr,y}",
-            description="Buckling length about geometric axis y-y parallel to leg (reference only when restrained against buckling about v-v)",
+            description="Buckling length about geometric axis y-y parallel to leg (reference only when continuously restrained against deflection along y-y (buckling about z-z) and twist)",
             unit="mm",
         ),
     ] = 1000.0,
@@ -103,7 +101,7 @@ def calculate(
         float,
         symbol(
             glyph="L_{cr,t}",
-            description="Torsional buckling length (retained for interface parity; warping constant I_w is taken as zero for an equal leg angle)",
+            description="Torsional buckling length (unused because warping constant I_w is taken as zero for an equal leg angle)",
             unit="mm",
         ),
     ] = 1000.0,
@@ -129,11 +127,6 @@ def calculate(
     assert (
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and thickness > 120.0
-    ), "EN 10025-4 S420M/S460M yield strengths cover thicknesses up to 120 mm"
     assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
     assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
     assert buckling_length_y > 0, "Buckling length about y-y axis must be positive"
@@ -149,30 +142,36 @@ def calculate(
             "hot-formed equal leg angle (BS EN 10056-1) per BS EN 1993-1-1 "
             "Cl. 6.2.4 (eqs. 6.10 and 6.11) and Cl. 6.3.1.1-6.3.1.4 "
             "(eqs. 6.47-6.53, Tables 6.1 and 6.2), BS EN 1993-1-5 Cl. 4.4(2), "
-            "NCCI SN001a, and SCI P363 (Blue Book), based on frozen fixture #42 "
-            "(wsw464a1fa7; default 200 x 200 x 24 in S275 under EN 10025-2, "
+            "NCCI SN001a, and SCI P363 (Blue Book). Standalone default inputs "
+            "represent a 200 x 200 x 24 angle in S275 (EN 10025-2) with "
             "r_root = r_1 = 18 mm, r_toe = r_2 = 9 mm, gamma_M0 = gamma_M1 = 1.0, "
-            "and buckling lengths L_cr = 1000 mm). Gross section properties, "
+            "and buckling lengths L_cr = 1000 mm. Allowed discrete choices: "
+            "steel grade g_st in {235, 275, 355, 420, 460} (S235-S460) and "
+            "product standard part p_std in {2, 3, 4} (2 = EN 10025-2, "
+            "3 = EN 10025-3, 4 = EN 10025-4). Gross section properties, "
             "thickness-stepped nominal yield strength f_y, Table 5.2 (sheet 3) "
             "classification (Class 3 or 4 only), and effective area A_eff "
-            "(equal to gross A_t for Class 3 and reduced for Class 4) are "
-            "composed once via steel/blue_book/effective_compression/equal_leg_angle "
-            "(call effective_section). Perry-Robertson reduction factors chi "
-            "are composed via shared/en1993/buckling/perry_robertson for minor "
-            "principal axis flexural buckling v-v (buckling_v), major principal "
-            "axis flexural buckling u-u (buckling_u), torsional-flexural buckling "
-            "TF (buckling_tf), and geometric-axis restrained reference buckling "
-            "y-y (buckling_y), capping chi = 1.0 for non-dimensional slenderness "
-            "<= 0.2 per Cl. 6.3.1.2(4) and chi <= 1.0. Per BS EN 1993-1-1 "
-            "Table 6.2, L-sections use buckling curve b (alpha = 0.34) for all "
-            "steel grades and all axes, and for torsional-flexural buckling per "
-            "Cl. 6.3.1.4(3). Subscript qualifiers: c denotes cross-section "
-            "compression, b denotes member buckling, cr denotes elastic critical "
-            "force or buckling length, Rd denotes design resistance, vv and uu "
-            "denote minor and major principal axes, yy denotes the leg-parallel "
-            "geometric axis, T denotes pure torsion about the shear centre, TF "
-            "denotes coupled torsional-flexural buckling, and 0 denotes quantities "
-            "referenced to the shear centre. Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
+            "(qualifier es; equal to gross A_t for Class 3 and reduced for "
+            "Class 4) are evaluated once. Non-dimensional slendernesses use "
+            "gross-section critical loads and single-reduction A_eff, "
+            "sqrt(A_eff * f_y / N_cr), per BS EN 1993-1-1 Cl. 6.3.1.3(1) "
+            "eqs. (6.50)-(6.51) and Cl. 6.3.1.4(2) eqs. (6.52)-(6.53). "
+            "Perry-Robertson buckling reduction factors chi are evaluated for "
+            "minor principal axis flexural buckling v-v (suffix bv), major "
+            "principal axis flexural buckling u-u (suffix bu), coupled "
+            "torsional-flexural buckling TF (suffix btf), and geometric-axis "
+            "restrained reference buckling y-y (suffix by), capping chi = 1.0 "
+            "for non-dimensional slenderness <= 0.2 per Cl. 6.3.1.2(4). Per "
+            "BS EN 1993-1-1 Table 6.2, L-sections use buckling curve b "
+            "(alpha_b = 0.34) for all steel grades and all axes, and for "
+            "torsional-flexural buckling per Cl. 6.3.1.4(3). Subscript "
+            "qualifiers: c denotes cross-section compression, b denotes member "
+            "buckling, cr denotes elastic critical force or buckling length, Rd "
+            "denotes design resistance, vv and uu denote minor and major "
+            "principal axes, yy denotes the leg-parallel geometric axis, T "
+            "denotes pure torsion about the shear centre, TF denotes coupled "
+            "torsional-flexural buckling, and 0 denotes quantities referenced to "
+            "the shear centre. Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
             "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
             "Because an equal leg angle is monosymmetric about the major principal "
             "axis u-u (passing at 45 degrees through the sharp outer heel at "
@@ -180,61 +179,28 @@ def calculate(
             "intersection of the two leg centrelines (t_t/2, t_t/2), giving "
             "shear-centre offset u_0 = (c_t - t_t/2)*sqrt(2) along u-u (v_0 = 0) "
             "and squared polar radius of gyration i_0^2 = K_uu^2 + K_vv^2 + u_0^2 "
-            "(note K_uu^2 + K_vv^2 = 2*K_yy^2). Primary warping stiffness is "
-            "negligible for an equal leg angle (I_w is taken as zero), so "
-            "N_cr,T = G_t*I_T/i_0^2 does not depend on L_cr,t (retained as a "
-            "positive input for parity with fixture #42). Bending about the "
-            "symmetry axis u-u (deflection along v, N_cr,u) couples with torsion "
-            "about the shear centre per NCCI SN001a with beta_TF = 1 - u_0^2/i_0^2 "
-            "(assuming pinned, fork-restrained ends with matching torsional "
-            "buckling length), while flexural buckling about v-v (deflection "
-            "along u) remains uncoupled. Because 0 < beta_TF < 1 gives "
-            "N_cr,TF < min(N_cr,u, N_cr,T), the governing unrestrained member "
-            "buckling resistance is N_b,Rd = min(N_b,u,Rd, N_b,v,Rd, N_b,TF,Rd). "
-            "Intentional differences versus fixture #42: "
-            "(1) added minor principal axis v-v and major principal axis u-u "
-            "flexural buckling checks with inputs L_cr,u and L_cr,v defaulting "
-            "to 1000 mm matching L_cr,y; fixture #42 checked only the "
-            "non-principal geometric axis y-y (I_yy ~ 3331 cm^4 versus governing "
-            "I_vv ~ 1378 cm^4, 2.4 times smaller), which is unconservative for an "
-            "unrestrained strut, and labelled N_b,y,Rd directly as N_b,Rd without "
-            "taking the minimum across modes (N_b,y,Rd is retained strictly as a "
-            "reference for members continuously restrained against buckling about "
-            "v-v and is excluded from N_b,Rd); "
-            "(2) added the shear-centre offset u_0^2 to i_0^2 (fixture #42 used "
-            "2*K_yy^2 only, overstating N_cr,T) and added coupled "
-            "torsional-flexural buckling N_cr,TF and N_b,TF,Rd (omitted in "
-            "fixture #42); "
-            "(3) removed the Class 4 double-reduction bug in non-dimensional "
-            "slenderness (fixture #42 multiplied A_eff*f_y/N_cr,y by "
-            "Delta_a,reduction = A_eff/A_t when Class 4; this sheet evaluates "
-            "sqrt(A_eff*f_y/N_cr) directly per BS EN 1993-1-1 eqs. (6.50) and "
-            "(6.52) because A_eff is already reduced); "
-            "(4) inherited the four gross-section fixes from "
-            "sections/equal_leg_angle (fixture #26: exact circular-spandrel "
-            "factor gamma_yy,local, negated local spandrel term in I_xy,toes, "
-            "and corrected extreme-fibre distances in S_uu and S_vv, slightly "
-            "updating I_yy, I_uu, I_vv, K_yy, K_uu, K_vv, N_cr and buckling "
-            "resistances while leaving A_t, c_t, I_T, A_eff and N_c,Rd unchanged) "
-            "and the effective_compression/equal_leg_angle fixes (typed "
-            "SteelGrade and En10025Part inputs replacing unstepped S420 and -1 "
-            "fallback, 0/1 integer class indicators, and rho <= 1.0 clamping); "
-            "(5) fixed the 'Geometru Input' section-title typo, the "
-            "'BS EN 1993-1-4 Table 4.2' citation typo on k_sigma (corrected to "
-            "BS EN 1993-1-5 Table 4.2 upstream), and the gamma_M1 description "
-            "(from resistance of cross-sections to resistance of members to "
-            "instability assessed by member checks), fixed alpha_buckling = 0.34 "
-            "as a Table 6.2 code constant, completed all blank descriptions, "
-            "normalized dimensionless units from '-' to '', and added leading "
-            "input guards. "
+            "(K_uu^2 + K_vv^2 = 2*K_yy^2). Primary warping stiffness is "
+            "negligible (I_w is taken as zero), so N_cr,T = G_t*I_T/i_0^2 does "
+            "not depend on L_cr,t. Bending about the symmetry axis u-u "
+            "(deflection along v, N_cr,u) couples with torsion about the shear "
+            "centre per NCCI SN001a with beta_TF = 1 - u_0^2/i_0^2 (assuming "
+            "pinned, fork-restrained ends with L_cr,u = L_cr,t), while flexural "
+            "buckling about v-v (deflection along u) remains uncoupled. Because "
+            "0 < beta_TF < 1 gives N_cr,TF < min(N_cr,u, N_cr,T), the governing "
+            "unrestrained member buckling resistance is "
+            "N_b,Rd = min(N_b,u,Rd, N_b,v,Rd, N_b,TF,Rd). Geometric-axis "
+            "resistance N_b,y,Rd is reported strictly as a reference for members "
+            "continuously restrained against deflection along y-y (buckling "
+            "about z-z) and twist, and is excluded from N_b,Rd. "
             "Scope caveats: (a) BS EN 1993-1-1 Annex BB.1.2 effective slenderness "
             "rules for angles connected through one leg in triangulated trusses "
             "are not applied automatically (a concentrically loaded, pin-ended "
             "member is assumed); (b) for Class 4 angles, the centroid shift e_N "
             "of the effective cross-section along u-u induces an additional "
-            "bending moment N_Ed*e_N requiring combined axial-bending verification "
-            "per BS EN 1993-1-1 Cl. 6.2.4, 6.2.9.3 and 6.3.3, which is not "
-            "evaluated here; and (c) this sheet covers uniform axial compression "
+            "bending moment Delta M_Ed,v = N_Ed * e_N about the minor principal "
+            "axis v-v, requiring combined axial-bending verification per "
+            "BS EN 1993-1-1 Cl. 6.2.4(4), 6.2.9.3, 6.3.1.1(4) and 6.3.3 (not "
+            "evaluated here); and (c) this sheet covers uniform axial compression "
             "only and does not replace independent numerical verification, "
             "connection design, or human engineering approval."
         ),
@@ -281,10 +247,11 @@ def calculate(
                 id="N_c_Rd",
                 glyph="N_{c,Rd}",
                 description=(
-                    "Design resistance of cross-section for uniform compression "
-                    "(BS EN 1993-1-1 Cl. 6.2.4, eqs. 6.10 and 6.11)"
+                    "Design concentric resistance of cross-section for uniform "
+                    "compression (BS EN 1993-1-1 Cl. 6.2.4, eqs. 6.10 and 6.11)"
                 ),
                 unit="kN",
+                comment="Cl. 6.2.4(4); excludes Class 4 Delta M_Ed,v = N_Ed * e_N about v-v",
             ),
         ] = (
             effective_section["effective_area"]
@@ -296,7 +263,7 @@ def calculate(
             float,
             symbol(
                 id="alpha_buckling",
-                glyph='alpha_{"buckling"}',
+                glyph="alpha_{b}",
                 description=(
                     "Imperfection factor for L-sections, buckling curve b for "
                     "all steel grades and all modes (BS EN 1993-1-1 Cl. 6.3.1.4(3), "
@@ -335,7 +302,7 @@ def calculate(
                 glyph='lambda_{"vv"}',
                 description=(
                     "Non-dimensional slenderness for flexural buckling about "
-                    "minor principal axis v-v (BS EN 1993-1-1 Cl. 6.3.1.3, eq. 6.50)"
+                    "minor principal axis v-v (BS EN 1993-1-1 Cl. 6.3.1.3(1), eqs. 6.50 and 6.51)"
                 ),
                 unit="",
             ),
@@ -379,7 +346,7 @@ def calculate(
                 glyph='lambda_{"uu"}',
                 description=(
                     "Non-dimensional slenderness for flexural buckling about "
-                    "major principal axis u-u (BS EN 1993-1-1 Cl. 6.3.1.3, eq. 6.50)"
+                    "major principal axis u-u (BS EN 1993-1-1 Cl. 6.3.1.3(1), eqs. 6.50 and 6.51)"
                 ),
                 unit="",
             ),
@@ -488,6 +455,7 @@ def calculate(
                     "u-u flexure and torsion (NCCI SN001a)"
                 ),
                 unit="N",
+                comment="Assumes matching pinned, fork-restrained modes (L_cr,u = L_cr,t)",
             ),
         ] = (
             elastic_critical_force_u
@@ -502,7 +470,7 @@ def calculate(
                 glyph="lambda_{TF}",
                 description=(
                     "Non-dimensional slenderness for torsional-flexural buckling "
-                    "(BS EN 1993-1-1 Cl. 6.3.1.4, eqs. 6.52 and 6.53)"
+                    "(BS EN 1993-1-1 Cl. 6.3.1.4(2), eqs. 6.52 and 6.53)"
                 ),
                 unit="",
             ),
@@ -512,7 +480,7 @@ def calculate(
             / elastic_critical_force_tf
         )
 
-    buckling_tf = perry_robertson(
+    buckling_torsional_flexural = perry_robertson(
         slenderness=slenderness_tf,
         imperfection_factor=imperfection_factor,
     )
@@ -529,7 +497,7 @@ def calculate(
                 description=(
                     "Elastic critical flexural buckling force about leg-parallel "
                     "geometric axis y-y (reference only when continuously "
-                    "restrained against buckling about v-v)"
+                    "restrained against deflection along y-y (buckling about z-z) and twist)"
                 ),
                 unit="N",
             ),
@@ -547,7 +515,7 @@ def calculate(
                 glyph="lambda_{yy}",
                 description=(
                     "Non-dimensional slenderness about leg-parallel geometric "
-                    "axis y-y (reference only; BS EN 1993-1-1 Cl. 6.3.1.3, eq. 6.50)"
+                    "axis y-y (reference only; BS EN 1993-1-1 Cl. 6.3.1.3(1), eqs. 6.50 and 6.51)"
                 ),
                 unit="",
             ),
@@ -572,10 +540,11 @@ def calculate(
                 id="N_b_v_Rd",
                 glyph="N_{b,v,Rd}",
                 description=(
-                    "Design flexural buckling resistance about minor principal "
-                    "axis v-v (BS EN 1993-1-1 Cl. 6.3.1.1, eqs. 6.47 and 6.48)"
+                    "Design concentric flexural buckling resistance about minor "
+                    "principal axis v-v (BS EN 1993-1-1 Cl. 6.3.1.1, eqs. 6.47 and 6.48)"
                 ),
                 unit="kN",
+                comment="Cl. 6.3.1.1(4); excludes Class 4 Delta M_Ed,v = N_Ed * e_N about v-v",
             ),
         ] = (
             buckling_v["reduction_factor"]
@@ -590,10 +559,11 @@ def calculate(
                 id="N_b_u_Rd",
                 glyph="N_{b,u,Rd}",
                 description=(
-                    "Design flexural buckling resistance about major principal "
-                    "axis u-u (BS EN 1993-1-1 Cl. 6.3.1.1, eqs. 6.47 and 6.48)"
+                    "Design concentric flexural buckling resistance about major "
+                    "principal axis u-u (BS EN 1993-1-1 Cl. 6.3.1.1, eqs. 6.47 and 6.48)"
                 ),
                 unit="kN",
+                comment="Cl. 6.3.1.1(4); excludes Class 4 Delta M_Ed,v = N_Ed * e_N about v-v",
             ),
         ] = (
             buckling_u["reduction_factor"]
@@ -608,13 +578,14 @@ def calculate(
                 id="N_b_TF_Rd",
                 glyph="N_{b,TF,Rd}",
                 description=(
-                    "Design torsional-flexural buckling resistance "
+                    "Design concentric torsional-flexural buckling resistance "
                     "(BS EN 1993-1-1 Cl. 6.3.1.4, eqs. 6.47 and 6.48)"
                 ),
                 unit="kN",
+                comment="Cl. 6.3.1.1(4); excludes Class 4 Delta M_Ed,v = N_Ed * e_N about v-v",
             ),
         ] = (
-            buckling_tf["reduction_factor"]
+            buckling_torsional_flexural["reduction_factor"]
             * effective_section["effective_area"]
             * effective_section["governing_yield_strength"]
             / (gamma_m1 * 1000.0)
@@ -626,10 +597,11 @@ def calculate(
                 id="N_b_Rd",
                 glyph="N_{b,Rd}",
                 description=(
-                    "Governing unrestrained design buckling resistance, minimum "
-                    "of u-u, v-v and TF modes (BS EN 1993-1-1 Cl. 6.3.1.1 and 6.3.1.4)"
+                    "Governing unrestrained design concentric buckling resistance, "
+                    "minimum of u-u, v-v and TF modes (BS EN 1993-1-1 Cl. 6.3.1.1 and 6.3.1.4)"
                 ),
                 unit="kN",
+                comment="Cl. 6.3.1.1(4); excludes Class 4 Delta M_Ed,v = N_Ed * e_N about v-v",
             ),
         ] = min(buckling_resistance_u, buckling_resistance_v, buckling_resistance_tf)
 
@@ -639,11 +611,12 @@ def calculate(
                 id="N_b_y_Rd",
                 glyph="N_{b,y,Rd}",
                 description=(
-                    "Reference design flexural buckling resistance about "
+                    "Reference design concentric flexural buckling resistance about "
                     "geometric axis y-y only when continuously restrained against "
-                    "buckling about v-v (excluded from unrestrained N_b,Rd)"
+                    "deflection along y-y (buckling about z-z) and twist (excluded from N_b,Rd)"
                 ),
                 unit="kN",
+                comment="Cl. 6.3.1.1(4); excludes Class 4 Delta M_Ed,v = N_Ed * e_N about v-v",
             ),
         ] = (
             buckling_y["reduction_factor"]
@@ -682,8 +655,8 @@ def calculate(
         "torsional_flexural_factor": torsional_flexural_factor,
         "elastic_critical_force_tf": elastic_critical_force_tf,
         "slenderness_tf": slenderness_tf,
-        "auxiliary_factor_tf": buckling_tf["auxiliary_factor"],
-        "reduction_factor_tf": buckling_tf["reduction_factor"],
+        "auxiliary_factor_tf": buckling_torsional_flexural["auxiliary_factor"],
+        "reduction_factor_tf": buckling_torsional_flexural["reduction_factor"],
         "buckling_resistance_tf": buckling_resistance_tf,
         "elastic_critical_force_y": elastic_critical_force_y,
         "slenderness_y": slenderness_y,

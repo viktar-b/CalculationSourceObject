@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="540" height="415" viewBox="0 0 540 415" role="img" aria-label="Schematic equal leg angle cross-section with leg length h_t, thickness t_t, root radius r_root, toe radius r_toe, centroid distance c_t, orthogonal axes y and z, and principal axes u and v">
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="415" viewBox="0 0 540 415" role="img" aria-label="Schematic equal leg angle cross-section with leg length h_t, thickness t_t, root radius r_root, toe radius r_toe, centroid C at distance c_t, orthogonal axes y and z, and principal axes u and v">
   <title>Equal leg angle cross-section (schematic)</title>
   <rect width="540" height="415" fill="#ffffff"/>
   <!-- Rolled equal leg angle profile with concave root fillet and convex toe fillets -->
@@ -63,5 +63,8 @@
     <text x="116" y="119" text-anchor="end" font-size="14" fill="#334155">v</text>
     <text x="313" y="320" font-size="14" fill="#334155">v</text>
   </g>
-  <text x="270" y="403" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale (y-y, z-z parallel to legs; u-u major, v-v minor principal axes; r_root = r_1, r_toe = r_2)</text>
+  <g fill="#1e3a5f" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="600">
+    <text x="240" y="208" text-anchor="middle">C</text>
+  </g>
+  <text x="270" y="403" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale (y-y, z-z parallel to legs; u-u major, v-v minor; C centroid; r_root = r_1, r_toe = r_2)</text>
 </svg>

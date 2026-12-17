@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="470" height="346" viewBox="0 0 470 346" role="img" aria-label="Rectangular angle L-section of uniform thickness t_t, overall depth h_t, overall breadth b_t, clear web depth L_t, clear outstand breadth c_t, centroid C located by C_x, C_y, y_t and z_t, centroidal axes x and y, and edge reference axes x_1 and y_1">
+<svg xmlns="http://www.w3.org/2000/svg" width="470" height="358" viewBox="0 0 470 358" role="img" aria-label="Rectangular angle L-section of uniform thickness t_t, overall depth h_t, overall breadth b_t, clear vertical leg depth L_t, clear horizontal leg outstand c_t, centroid C located by C_x, C_y, y_t and z_t, centroidal axes x and y, edge reference axes x_1 and y_1, and outer corner z_1">
   <title>Rectangular angle cross-section</title>
-  <rect width="470" height="346" fill="#ffffff"/>
+  <rect width="470" height="358" fill="#ffffff"/>
   <!-- Edge reference axes x_1, y_1 -->
   <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
     <line x1="128" y1="268" x2="310" y2="268"/>
@@ -68,6 +68,8 @@
     <text x="191" y="20" text-anchor="middle" font-size="14" fill="#334155">y</text>
     <text x="316" y="262" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="156" y="20" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="148" y="282" text-anchor="end" font-size="13" fill="#64748b">z<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="201" y="191" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
   </g>
+  <text x="235" y="350" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale (z through C, z₁ at outer corner, out of plane)</text>
 </svg>

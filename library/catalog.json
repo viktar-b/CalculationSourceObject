@@ -21,9 +21,7 @@
       "id": "en1993-internal-plate-reduction",
       "title": "EN 1993-1-5 internal compression element reduction",
       "theme": "shared/en1993/plates",
-      "standards": [
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-5"],
       "status": "implemented",
       "source": "calculations/shared/en1993/plates/internal_element.cso.py",
       "function": "calculate",
@@ -33,9 +31,7 @@
       "id": "en1993-outstand-plate-reduction",
       "title": "EN 1993-1-5 outstand compression element reduction",
       "theme": "shared/en1993/plates",
-      "standards": [
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-5"],
       "status": "implemented",
       "source": "calculations/shared/en1993/plates/outstand_element.cso.py",
       "function": "calculate",
@@ -45,9 +41,7 @@
       "id": "en1993-perry-robertson-buckling",
       "title": "EN 1993-1-1 Perry-Robertson buckling reduction",
       "theme": "shared/en1993/buckling",
-      "standards": [
-        "BS EN 1993-1-1"
-      ],
+      "standards": ["BS EN 1993-1-1"],
       "status": "implemented",
       "source": "calculations/shared/en1993/buckling/perry_robertson.cso.py",
       "function": "calculate",
@@ -59,18 +53,12 @@
       "id": "blue-book-hot-formed-i-summary",
       "title": "Blue Book: Hot-formed I-section and yield strength summary",
       "theme": "steel/blue_book",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 10025-2"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 10025-2"],
       "status": "implemented",
       "source": "calculations/steel/blue_book/summaries/hot_formed_i_summary.cso.py",
       "function": "calculate",
       "projectRoot": "calculations",
-      "uses": [
-        "blue-book-hot-formed-i-section",
-        "en1993-yield-strength"
-      ],
+      "uses": ["blue-book-hot-formed-i-section", "en1993-yield-strength"],
       "description": "Composed Blue Book summary combining hot-formed I-section gross properties with thickness-dependent web and flange yield strengths."
     }
   ],
@@ -97,7 +85,7 @@
       "ogFixture": "fixtures/og-cso/01-basic-section-properties-square-wsw29e8fc72.json",
       "ogSourceId": "wsw29e8fc72",
       "ogSha256": "d86d1b7cc0de9e569cc7d7a2a7fb401a700cdf17c9828dfc0aaf378c6eb18694",
-      "description": "The square structural shape is a solid, continuous form defined by four equal-length sides meeting at right angles. Unlike hollow or tubular profiles, this square is completely filled throughout—imagine a solid block of material, such as concrete, with no voids or inner cavities. Its uniform geometry makes it easy to manufacture and calculate, offering consistent strength in both vertical and horizontal directions. The shape provides strong resistance to compressive forces, making it ideal for load-bearing columns, piers, or foundational supports in construction. Its simplicity and stability allow it to transfer loads evenly, and when made from dense materials like concrete, it also offers good resistance to bending and buckling under pressure.",
+      "description": "The square structural shape is a solid, continuous form defined by four equal-length sides meeting at right angles. Unlike hollow or tubular profiles, this square is completely filled throughout\u2014imagine a solid block of material, such as concrete, with no voids or inner cavities. Its uniform geometry makes it easy to manufacture and calculate, offering consistent strength in both vertical and horizontal directions. The shape provides strong resistance to compressive forces, making it ideal for load-bearing columns, piers, or foundational supports in construction. Its simplicity and stability allow it to transfer loads evenly, and when made from dense materials like concrete, it also offers good resistance to bending and buckling under pressure.",
       "notes": []
     },
     {
@@ -305,7 +293,7 @@
     {
       "index": 10,
       "id": "basic-section-properties-tapered-i-beam",
-      "title": "Structural Shape - Tapered I-beam",
+      "title": "Structural Shape - Tapered-Flange I-beam",
       "scope": "shared",
       "theme": "shared/geometry/sections",
       "category": "basic-section-properties",
@@ -324,7 +312,7 @@
       "ogFixture": "fixtures/og-cso/10-basic-section-properties-tapered-i-beam-wsw2d52fddf.json",
       "ogSourceId": "wsw2d52fddf",
       "ogSha256": "4cd3fd1ab1873ad150b728e9df03de66ab69af8456bb40e7522d4a4761646f9c",
-      "description": "The tapered I-beam is an I-section where the depth of the web, and sometimes the width of the flanges, varies along its length. This design optimises material usage by providing greater depth and strength in regions of high bending moment or shear, and less material where stresses are lower. Common applications include crane girders, portal frames, and cantilever beams, allowing for efficient and economical structural solutions.",
+      "description": "Prismatic I-section with linearly tapered inner flange faces (constant cross-section along member length). Computes area, perimeter, centroid, second moments of area, radii of gyration, elastic and plastic section moduli, and geometric polar moments of inertia.",
       "notes": []
     },
     {
@@ -607,14 +595,14 @@
     {
       "index": 22,
       "id": "basic-section-properties-cold-and-hot-formed-square-hollow-sections",
-      "title": "Blue Book - Square Hollow Sections",
+      "title": "Blue Book - Cold-Formed Square Hollow Sections",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "basic-section-properties",
       "subcategory": "cold-and-hot-formed-square-hollow-sections",
       "layer": "section-properties",
       "profile": "shs",
-      "standards": [],
+      "standards": ["BS EN 1993-1-1", "BS EN 10219-2:2006"],
       "hasBooleanFlags": false,
       "symbols": 23,
       "formulas": 18,
@@ -626,20 +614,20 @@
       "ogFixture": "fixtures/og-cso/22-basic-section-properties-cold-and-hot-formed-square-hollow-sections-wsw7bfe10b7.json",
       "ogSourceId": "wsw7bfe10b7",
       "ogSha256": "168efaf45169e094fa58d2dafe78873616ce4c0d2645acaad82e8f3835871b54",
-      "description": "Square Hollow Sections include both cold-formed and hot-finished box-section profiles. Cold-formed sections are produced at ambient temperatures, while hot-finished sections are manufactured at elevated temperatures, offering excellent torsional resistance and column strength. Both types offer efficient structural performance for columns and bracing.",
+      "description": "Cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (wall thickness up to 40 mm, thickness-stepped corner radii). Hot-finished BS EN 10210-2 sections are a separate product standard.",
       "notes": []
     },
     {
       "index": 23,
       "id": "basic-section-properties-cold-and-hot-formed-rectangular-hollow-sections",
-      "title": "Blue Book - Cold Formed Rectangular Hollow Sections",
+      "title": "Blue Book - Cold-Formed Rectangular Hollow Sections",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "basic-section-properties",
       "subcategory": "cold-and-hot-formed-rectangular-hollow-sections",
       "layer": "section-properties",
       "profile": "rhs",
-      "standards": [],
+      "standards": ["BS EN 1993-1-1", "BS EN 10219-2:2006"],
       "hasBooleanFlags": false,
       "symbols": 35,
       "formulas": 29,
@@ -651,7 +639,7 @@
       "ogFixture": "fixtures/og-cso/23-basic-section-properties-cold-and-hot-formed-rectangular-hollow-sections-wsw857e4637.json",
       "ogSourceId": "wsw857e4637",
       "ogSha256": "74582672d4cf92fa11a225330f121cbb53114e794f920943c9e99177a156aaa2",
-      "description": "Rectangular Hollow Sections include both cold-formed and hot-finished rectangular box profiles. Cold-formed sections are manufactured at ambient temperatures, while hot-finished sections are formed at elevated temperatures, providing lower residual stresses. Both types are widely used for structural frames, beams, columns, and trusses.",
+      "description": "Cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (wall thickness up to 40 mm, thickness-stepped corner radii). Hot-finished BS EN 10210-2 sections are a separate product standard.",
       "notes": []
     },
     {
@@ -789,10 +777,7 @@
       "subcategory": "hot-formed-I-sections",
       "layer": "effective-compression",
       "profile": "hot_formed_i_section",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 74,
       "formulas": 60,
@@ -811,7 +796,7 @@
     {
       "index": 30,
       "id": "pure-compression-effective-section-properties-hot-formed-square-hollow-sections",
-      "title": "Blue Book - Square Hollow Sections - Pure Compression - Effective Section Properties",
+      "title": "Blue Book - Cold-Formed Square Hollow Sections - Pure Compression - Effective Section Properties",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "pure-compression-effective-section-properties",
@@ -820,7 +805,8 @@
       "profile": "shs",
       "standards": [
         "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
+        "BS EN 1993-1-5",
+        "BS EN 10219-1/-2:2006"
       ],
       "hasBooleanFlags": true,
       "symbols": 41,
@@ -834,13 +820,13 @@
       "ogFixture": "fixtures/og-cso/30-pure-compression-effective-section-properties-hot-formed-square-hollow-sections-wsw18d572f5.json",
       "ogSourceId": "wsw18d572f5",
       "ogSha256": "4a2f219e078c7a957007e5e2634054fb6597b27a6a51c66a37092b0f4f3b624b",
-      "description": "Hot-formed Square Hollow Sections are box-section profiles formed at elevated temperatures. They offer efficient structural performance for columns and bracing.",
+      "description": "Cross-section classification and effective area in pure compression for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm). Hot-finished BS EN 10210-2 sections are excluded.",
       "notes": []
     },
     {
       "index": 31,
       "id": "pure-compression-effective-section-properties-hot-formed-rectangular-hollow-sections",
-      "title": "Blue Book - Hot Formed Rectangular Hollow Sections - Pure Compression - Effective Section Properties",
+      "title": "Blue Book - Cold-Formed Rectangular Hollow Sections - Pure Compression - Effective Section Properties",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "pure-compression-effective-section-properties",
@@ -849,7 +835,8 @@
       "profile": "rhs",
       "standards": [
         "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
+        "BS EN 1993-1-5",
+        "BS EN 10219-1/-2:2006"
       ],
       "hasBooleanFlags": true,
       "symbols": 53,
@@ -863,7 +850,7 @@
       "ogFixture": "fixtures/og-cso/31-pure-compression-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw8b2bf41b.json",
       "ogSourceId": "wsw8b2bf41b",
       "ogSha256": "540a970250a23a6feb1d5c096b030e8c563ed2d739f7004668b29a0eaf9b8cce",
-      "description": "Hot-formed Rectangular Hollow Sections are rectangular profiles formed at elevated temperatures, providing lower residual stresses. Suitable for columns, beams, and trusses.",
+      "description": "Cross-section classification and effective area in pure compression for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm). Hot-finished BS EN 10210-2 sections are excluded.",
       "notes": []
     },
     {
@@ -876,10 +863,7 @@
       "subcategory": "hot-formed-circular-hollow-sections",
       "layer": "effective-compression",
       "profile": "chs",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-6"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-6:2007"],
       "hasBooleanFlags": true,
       "symbols": 37,
       "formulas": 28,
@@ -905,10 +889,7 @@
       "subcategory": "hot-formed-parallel-flange-channels",
       "layer": "effective-compression",
       "profile": "pfc",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 73,
       "formulas": 59,
@@ -934,10 +915,7 @@
       "subcategory": "hot-formed-equal-leg-angles",
       "layer": "effective-compression",
       "profile": "equal_leg_angle",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 59,
       "formulas": 49,
@@ -963,10 +941,7 @@
       "subcategory": "hot-formed-back-to-back-equal-angles",
       "layer": "effective-compression",
       "profile": "back_to_back_equal_angles",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 50,
       "formulas": 39,
@@ -992,10 +967,7 @@
       "subcategory": "hot-formed-tees-split-from-I-section",
       "layer": "effective-compression",
       "profile": "tee_split_from_i",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 78,
       "formulas": 64,
@@ -1021,9 +993,7 @@
       "subcategory": "hot-formed-I-sections",
       "layer": "capacity-compression",
       "profile": "hot_formed_i_section",
-      "standards": [
-        "BS EN 1993-1-1"
-      ],
+      "standards": ["BS EN 1993-1-1"],
       "hasBooleanFlags": true,
       "symbols": 102,
       "formulas": 83,
@@ -1042,7 +1012,7 @@
     {
       "index": 38,
       "id": "pure-compression-section-capacity-hot-formed-square-hollow-sections",
-      "title": "Blue Book - Square Hollow Sections - Pure Compression - Section Capacity",
+      "title": "Blue Book - Cold-Formed Square Hollow Sections - Pure Compression - Section Capacity",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "pure-compression-section-capacity",
@@ -1050,7 +1020,9 @@
       "layer": "capacity-compression",
       "profile": "shs",
       "standards": [
-        "BS EN 1993-1-1"
+        "BS EN 1993-1-1",
+        "BS EN 1993-1-5",
+        "BS EN 10219-1/-2:2006"
       ],
       "hasBooleanFlags": true,
       "symbols": 59,
@@ -1064,13 +1036,13 @@
       "ogFixture": "fixtures/og-cso/38-pure-compression-section-capacity-hot-formed-square-hollow-sections-wsw2bc7311b.json",
       "ogSourceId": "wsw2bc7311b",
       "ogSha256": "17fdc67bf16a83ca8fb81a59baf6c011ae9e4d03cfe686713f1ad5eddc56751a",
-      "description": "Hot-formed Square Hollow Sections are box-section profiles formed at elevated temperatures. They offer efficient structural performance for columns and bracing.",
+      "description": "Cross-section compression resistance and flexural/torsional buckling resistance (BS EN 1993-1-1 Table 6.2 buckling curve c, alpha = 0.49) for cold-formed SHS to BS EN 10219-2:2006 (t <= 40 mm). Hot-finished BS EN 10210-2 sections are excluded.",
       "notes": []
     },
     {
       "index": 39,
       "id": "pure-compression-section-capacity-hot-formed-rectangular-hollow-sections",
-      "title": "Blue Book - Hot Formed Rectangular Hollow Sections - Pure Compression - Section Capacity",
+      "title": "Blue Book - Cold-Formed Rectangular Hollow Sections - Pure Compression - Section Capacity",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "pure-compression-section-capacity",
@@ -1078,7 +1050,9 @@
       "layer": "capacity-compression",
       "profile": "rhs",
       "standards": [
-        "BS EN 1993-1-1"
+        "BS EN 1993-1-1",
+        "BS EN 1993-1-5",
+        "BS EN 10219-1/-2:2006"
       ],
       "hasBooleanFlags": true,
       "symbols": 79,
@@ -1092,7 +1066,7 @@
       "ogFixture": "fixtures/og-cso/39-pure-compression-section-capacity-hot-formed-rectangular-hollow-sections-wsw4b0e25bd.json",
       "ogSourceId": "wsw4b0e25bd",
       "ogSha256": "6079fb74d5916aa095dc26ce2a7ff6868e8cae8e326fe4c94f67cc53e1a11cad",
-      "description": "Hot-formed Rectangular Hollow Sections are rectangular profiles formed at elevated temperatures, providing lower residual stresses. Suitable for columns, beams, and trusses.",
+      "description": "Cross-section compression resistance and flexural/torsional buckling resistance (BS EN 1993-1-1 Table 6.2 buckling curve c, alpha = 0.49) for cold-formed RHS to BS EN 10219-2:2006 (t <= 40 mm). Hot-finished BS EN 10210-2 sections are excluded.",
       "notes": []
     },
     {
@@ -1105,10 +1079,7 @@
       "subcategory": "hot-formed-circular-hollow-sections",
       "layer": "capacity-compression",
       "profile": "chs",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-6"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-6:2007", "BS EN 10210-2"],
       "hasBooleanFlags": true,
       "symbols": 55,
       "formulas": 42,
@@ -1134,9 +1105,7 @@
       "subcategory": "hot-formed-parallel-flange-channels",
       "layer": "capacity-compression",
       "profile": "pfc",
-      "standards": [
-        "BS EN 1993-1-1"
-      ],
+      "standards": ["BS EN 1993-1-1"],
       "hasBooleanFlags": true,
       "symbols": 100,
       "formulas": 79,
@@ -1162,9 +1131,7 @@
       "subcategory": "hot-formed-equal-leg-angles",
       "layer": "capacity-compression",
       "profile": "equal_leg_angle",
-      "standards": [
-        "BS EN 1993-1-1"
-      ],
+      "standards": ["BS EN 1993-1-1"],
       "hasBooleanFlags": true,
       "symbols": 77,
       "formulas": 62,
@@ -1190,9 +1157,7 @@
       "subcategory": "hot-formed-tees-split-from-I-section",
       "layer": "capacity-compression",
       "profile": "tee_split_from_i",
-      "standards": [
-        "BS EN 1993-1-1"
-      ],
+      "standards": ["BS EN 1993-1-1"],
       "hasBooleanFlags": true,
       "symbols": 104,
       "formulas": 83,
@@ -1218,9 +1183,7 @@
       "subcategory": "hot-formed-back-to-back-equal-angles",
       "layer": "capacity-compression",
       "profile": "back_to_back_equal_angles",
-      "standards": [
-        "BS EN 1993-1-1"
-      ],
+      "standards": ["BS EN 1993-1-1"],
       "hasBooleanFlags": true,
       "symbols": 69,
       "formulas": 52,
@@ -1246,10 +1209,7 @@
       "subcategory": "hot-formed-I-sections",
       "layer": "effective-bending",
       "profile": "hot_formed_i_section",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 87,
       "formulas": 73,
@@ -1270,7 +1230,7 @@
     {
       "index": 46,
       "id": "pure-bending-effective-section-properties-hot-formed-square-hollow-sections",
-      "title": "Blue Book - Square Hollow Sections - Pure Bending - Effective Section Properties",
+      "title": "Blue Book - Cold-Formed Square Hollow Sections - Pure Bending - Effective Section Properties",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "pure-bending-effective-section-properties",
@@ -1279,7 +1239,8 @@
       "profile": "shs",
       "standards": [
         "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
+        "BS EN 1993-1-5",
+        "BS EN 10219-1/-2:2006"
       ],
       "hasBooleanFlags": true,
       "symbols": 60,
@@ -1293,13 +1254,13 @@
       "ogFixture": "fixtures/og-cso/46-pure-bending-effective-section-properties-hot-formed-square-hollow-sections-wsw8935cfd3.json",
       "ogSourceId": "wsw8935cfd3",
       "ogSha256": "bcf48fb9dce27e932dbb180c252783e8c474fad4178dc4f2de729f72ec435f4b",
-      "description": "Hot-formed Square Hollow Sections are box-section profiles formed at elevated temperatures. They offer efficient structural performance for columns and bracing.",
+      "description": "Cross-section classification and effective section properties in pure bending for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm). Hot-finished BS EN 10210-2 sections are excluded.",
       "notes": []
     },
     {
       "index": 47,
       "id": "pure-bending-effective-section-properties-hot-formed-rectangular-hollow-sections",
-      "title": "Blue Book - Hot Formed Rectangular Hollow Sections - Pure Bending - Effective Section Properties",
+      "title": "Blue Book - Cold-Formed Rectangular Hollow Sections - Pure Bending - Effective Section Properties",
       "scope": "themed",
       "theme": "steel/blue_book",
       "category": "pure-bending-effective-section-properties",
@@ -1308,7 +1269,8 @@
       "profile": "rhs",
       "standards": [
         "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
+        "BS EN 1993-1-5",
+        "BS EN 10219-1/-2:2006"
       ],
       "hasBooleanFlags": true,
       "symbols": 73,
@@ -1322,7 +1284,7 @@
       "ogFixture": "fixtures/og-cso/47-pure-bending-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw66830f36.json",
       "ogSourceId": "wsw66830f36",
       "ogSha256": "a36b6240b62d94adbd5d4cd4e428c720c883d4d3683a7f0fd19ec115c2d83dcd",
-      "description": "Hot-formed Rectangular Hollow Sections are rectangular profiles formed at elevated temperatures, providing lower residual stresses. Suitable for columns, beams, and trusses.",
+      "description": "Cross-section classification and effective section properties in pure bending for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm). Hot-finished BS EN 10210-2 sections are excluded.",
       "notes": []
     },
     {
@@ -1335,10 +1297,7 @@
       "subcategory": "hot-formed-circular-hollow-sections",
       "layer": "effective-bending",
       "profile": "chs",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-6"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-6:2007"],
       "hasBooleanFlags": true,
       "symbols": 47,
       "formulas": 36,
@@ -1364,10 +1323,7 @@
       "subcategory": "hot-formed-parallel-flange-channels",
       "layer": "effective-bending",
       "profile": "pfc",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 89,
       "formulas": 75,
@@ -1393,10 +1349,7 @@
       "subcategory": "hot-formed-equal-leg-angles",
       "layer": "effective-bending",
       "profile": "equal_leg_angle",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 82,
       "formulas": 72,
@@ -1422,10 +1375,7 @@
       "subcategory": "hot-formed-back-to-back-equal-angles",
       "layer": "effective-bending",
       "profile": "back_to_back_equal_angles",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 63,
       "formulas": 51,
@@ -1451,10 +1401,7 @@
       "subcategory": "hot-formed-tees-split-from-I-section",
       "layer": "effective-bending",
       "profile": "tee_split_from_i",
-      "standards": [
-        "BS EN 1993-1-1",
-        "BS EN 1993-1-5"
-      ],
+      "standards": ["BS EN 1993-1-1", "BS EN 1993-1-5"],
       "hasBooleanFlags": true,
       "symbols": 93,
       "formulas": 78,

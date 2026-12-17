@@ -16,7 +16,7 @@ from cso_python import (
 
 @calculation(
     id="rectangle-hollow-section-properties",
-    title="Rectangle hollow section properties",
+    title="Rectangular hollow section properties",
     metadata={
         "ogFixture": "fixtures/og-cso/04-basic-section-properties-rectangle-hollow-wsw3c0cd6ae.json",
         "ogSourceId": "wsw3c0cd6ae",
@@ -52,7 +52,7 @@ def calculate(
             "through the centroid C; reference axes x_1 and y_1 lie along the bottom "
             "and left outer edges, with z and z_1 normal to the plane at C and the "
             "bottom-left vertex. J_z and J_z1 are geometric polar moments of inertia, "
-            "distinct from the St. Venant torsion constant. Geometric properties only; "
+            "distinct from the Saint-Venant torsion constant. Geometric properties only; "
             "does not establish structural capacity or code compliance."
         ),
     )
@@ -60,8 +60,8 @@ def calculate(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Rectangular hollow cross-section showing outer and inner breadths and depths, plate thicknesses, and centroidal/edge reference axes.",
-        alt="Concentric rectangular hollow cross-section with outer breadth b_out, inner breadth b_in, outer depth a_out, inner depth a_in, plate thicknesses t_horizontal and t_vertical, centroid C, centroidal axes x and y, and outer edge axes x_1 and y_1.",
+        caption="Rectangular hollow cross-section showing outer/inner dimensions, plate thicknesses, and reference axes (schematic, not to scale).",
+        alt="Concentric rectangular hollow cross-section with outer breadth b_out, inner breadth b_in, outer depth a_out, inner depth a_in, plate thicknesses t_horizontal and t_vertical, centroid C, centroidal axes x and y, outer edge axes x_1 and y_1, and out-of-plane axes z and z_1.",
     )
 
     horizontal_thickness: Annotated[
@@ -98,7 +98,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = outer_breadth / 2.0
@@ -107,7 +107,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = outer_depth / 2.0
@@ -177,7 +177,7 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar moment of inertia about bottom-left vertex (z1-axis)",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1

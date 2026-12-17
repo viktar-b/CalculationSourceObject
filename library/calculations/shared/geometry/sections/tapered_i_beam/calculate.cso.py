@@ -16,13 +16,13 @@ from cso_python import (
 
 @calculation(
     id="tapered-i-beam-section-properties",
-    title="Tapered I-beam section properties",
+    title="Tapered-flange I-beam section properties",
     metadata={
         "ogFixture": "fixtures/og-cso/10-basic-section-properties-tapered-i-beam-wsw2d52fddf.json",
         "ogSourceId": "wsw2d52fddf",
     },
 )
-@section(id="tapered-i-beam", title="Tapered I-beam section", root=True)
+@section(id="tapered-i-beam", title="Tapered-flange I-beam section", root=True)
 def calculate(
     section_depth: Annotated[
         float, symbol(glyph="d_{t}", description="Section depth", unit="mm")
@@ -57,24 +57,19 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Doubly symmetric tapered-flange I-beam cross-section of overall depth "
-            "d_t, breadth b_t, outer flange thickness s_t at the tips, inner flange "
+            "Prismatic (uniform along the member length, not web-tapered), doubly "
+            "symmetric tapered-flange I-beam cross-section of overall depth d_t, "
+            "breadth b_t, outer flange thickness s_t at the tips, inner flange "
             "thickness n_t at the web faces, and central web thickness t_w, "
             "neglecting root fillets and rounded tips. Each flange is decomposed into "
-            "an outer rectangle and an isosceles trapezoid bridging the web. Axes x "
-            "and y pass through the centroid C; reference axes x_1 and y_1 lie along "
-            "the bottom flange outer face and left flange tip, intersecting at the "
-            "bottom-left bounding vertex. J_z and J_{z_1} are polar second moments of "
-            "area (I_{xx} + I_{yy} and I_{x_1} + I_{y_1}), not the Saint-Venant "
-            "torsion constant. Corrections relative to the original export: "
-            "alpha_{degrees} is computed as degrees(atan(g_t)) instead of "
-            "degrees(g_t) (which treated the slope tan(alpha) as radians); "
-            "I_{local,trapz} unit is corrected from mm^2 to mm^4; missing units are "
-            "supplied for A_{flange,rect} (mm^2), alpha_{degrees} (deg), and Z_y "
-            "(mm^3); g_t unit '-' is normalized to dimensionless; and omitted "
-            "descriptions are supplied for intermediate quantities and Z_y. "
-            "Geometric properties only; does not establish structural capacity or "
-            "code compliance."
+            "an outer rectangle and an isosceles trapezoid bridging the web. Axes x, "
+            "y, and out-of-plane z pass through the centroid C; reference axes x_1 "
+            "and y_1 lie along the bottom flange outer face and left flange tip, "
+            "intersecting at the bottom-left bounding vertex for z_1. J_z and J_z1 "
+            "are geometric polar moments of inertia (I_xx + I_yy and I_x1 + I_y1), "
+            "not the Saint-Venant torsion constant. Results are computed at full "
+            "unrounded precision. Geometric properties only; does not establish "
+            "structural capacity or code compliance."
         ),
     )
     figure(
@@ -83,28 +78,37 @@ def calculate(
         media_type="image/svg+xml",
         caption=(
             "Tapered-flange I-beam cross-section showing depth d_t, breadth b_t, "
-            "outer flange thickness s_t, inner flange thickness n_t, web thickness "
-            "t_w, clear web depth L_t, taper outstand a_trapz, taper rise h_trapz, "
-            "and centroidal/edge reference axes."
+            "flange thicknesses s_t and n_t, web thickness t_w, clear web depth L_t, "
+            "taper outstand a_trapz, rise h_trapz, angle alpha, and reference axes."
         ),
         alt=(
             "Doubly symmetric tapered-flange I-beam cross-section with depth d_t, "
             "breadth b_t, outer flange thickness s_t, inner flange thickness n_t, "
             "web thickness t_w, clear web depth L_t, taper outstand a_trapz, taper "
-            "rise h_trapz, centroid C at (C_x, C_y), centroidal axes x and y, and "
-            "edge axes x_1 and y_1."
+            "rise h_trapz, taper angle alpha, centroid C at (C_x, C_y), centroidal "
+            "axes x and y, edge axes x_1 and y_1, and bottom-left vertex z_1."
         ),
     )
 
     web_depth: Annotated[
         float, symbol(id="L_t", glyph="L_{t}", description="Web depth", unit="mm")
     ] = section_depth - 2.0 * inner_flange_thickness
+    flange_rect_clear_depth: Annotated[
+        float,
+        symbol(
+            id="h_ws",
+            glyph='h_{"w,s"}',
+            description="Clear inner depth between flange tips",
+            unit="mm",
+            comment="Between outer flange rectangles.",
+        ),
+    ] = section_depth - 2.0 * outer_flange_thickness
     taper_outstand: Annotated[
         float,
         symbol(
             id="a_trapz",
             glyph='a_{"trapz"}',
-            description="Tapered flange segment",
+            description="Tapered flange outstand width",
             unit="mm",
         ),
     ] = (section_breadth - web_thickness) / 2.0
@@ -122,7 +126,7 @@ def calculate(
         symbol(
             id="A_flange_rect",
             glyph='A_{"flange,rect"}',
-            description="Rectangular outer flange area",
+            description="Rectangular outer flange area (one flange)",
             unit="mm^2",
         ),
     ] = section_breadth * outer_flange_thickness
@@ -131,7 +135,7 @@ def calculate(
         symbol(
             id="A_trapz",
             glyph="A_{trapz}",
-            description="Trapezoidal flange segment area",
+            description="Trapezoidal flange segment area (one flange)",
             unit="mm^2",
         ),
     ] = (web_thickness + section_breadth) / 2.0 * taper_height
@@ -164,7 +168,7 @@ def calculate(
         symbol(
             id="alpha_degrees",
             glyph='alpha_{"degrees"}',
-            description="Taper angle",
+            description="Taper angle (from horizontal)",
             unit="deg",
         ),
     ] = math.degrees(math.atan(taper_slope))
@@ -173,7 +177,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = section_breadth / 2.0
@@ -182,7 +186,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = section_depth / 2.0
@@ -259,7 +263,7 @@ def calculate(
             symbol(
                 id="I_xx",
                 glyph='I_{"xx"}',
-                description="Total second moment of area about the x-axis",
+                description="Total second moment of area about x-axis",
                 unit="mm^4",
             ),
         ] = second_moment_x_rect + second_moment_x_trapz
@@ -268,7 +272,7 @@ def calculate(
             symbol(
                 id="I_yy",
                 glyph="I_{yy}",
-                description="Final second moment of area about the y-axis",
+                description="Total second moment of area about y-axis",
                 unit="mm^4",
                 comment="The local trapezoid formula is only suitable for isosceles trapezoids.",
             ),
@@ -290,30 +294,30 @@ def calculate(
                 unit="mm^4",
             ),
         ] = second_moment_x + second_moment_y
-        second_moment_y1: Annotated[
-            float,
-            symbol(
-                id="I_y1",
-                glyph="I_{y_1}",
-                description="Second moment of area about the y1-axis",
-                unit="mm^4",
-            ),
-        ] = second_moment_y + area * centroid_x**2
         second_moment_x1: Annotated[
             float,
             symbol(
                 id="I_x1",
                 glyph="I_{x_1}",
-                description="Second moment of area about the x1-axis",
+                description="Second moment of area about x1-axis",
                 unit="mm^4",
             ),
         ] = second_moment_x + area * centroid_y**2
+        second_moment_y1: Annotated[
+            float,
+            symbol(
+                id="I_y1",
+                glyph="I_{y_1}",
+                description="Second moment of area about y1-axis",
+                unit="mm^4",
+            ),
+        ] = second_moment_y + area * centroid_x**2
         polar_moment_z1: Annotated[
             float,
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar moment of inertia about bottom-left vertex (z1-axis)",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1
@@ -389,15 +393,6 @@ def calculate(
                 unit="mm^3",
             ),
         ] = second_moment_y / centroid_x
-        flange_rect_clear_depth: Annotated[
-            float,
-            symbol(
-                id="h_ws",
-                glyph='h_{"w,s"}',
-                description="Distance between flange rectangles",
-                unit="mm",
-            ),
-        ] = section_depth - 2.0 * outer_flange_thickness
         plastic_modulus_x: Annotated[
             float,
             symbol(

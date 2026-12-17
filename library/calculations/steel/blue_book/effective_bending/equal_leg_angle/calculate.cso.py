@@ -1,7 +1,7 @@
 """Effective section properties in pure bending for a hot-rolled equal leg angle."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cso_python import (
     CalculationResults,
@@ -21,7 +21,6 @@ from _cso_bindings.shared.en1993.plates.outstand_element import (
 from _cso_bindings.steel.blue_book.sections.equal_leg_angle.calculate import (
     calculate as equal_leg_angle_properties,
 )
-from shared.en1993.material.grades import En10025Part, SteelGrade
 
 
 @calculation(
@@ -55,13 +54,41 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
-    steel_grade: SteelGrade = 275,
-    en10025_part: En10025Part = 2,
+    steel_grade: Annotated[
+        Literal[235, 275, 355, 420, 460],
+        symbol(
+            glyph="g_{st}",
+            description="Steel grade",
+            unit="",
+            comment="Allowed: 235, 275, 355, 420, 460 (S235–S460)",
+            labels={
+                235: "S235",
+                275: "S275",
+                355: "S355",
+                420: "S420",
+                460: "S460",
+            },
+        ),
+    ] = 275,
+    en10025_part: Annotated[
+        Literal[2, 3, 4],
+        symbol(
+            glyph="p_{std}",
+            description="EN 10025 product standard part",
+            unit="",
+            comment="2: EN 10025-2; 3: -3 (N/NL); 4: -4 (M/ML)",
+            labels={
+                2: "EN 10025-2 (non-alloy)",
+                3: "EN 10025-3 (normalized, N/NL)",
+                4: "EN 10025-4 (TMCP, M/ML)",
+            },
+        ),
+    ] = 2,
 ) -> CalculationResults:
     assert side_length > 0, "Side length must be positive"
     assert thickness > 0, "Leg thickness must be positive"
@@ -89,53 +116,39 @@ def calculate(
         content=(
             "Cross-section classification and effective section properties in pure "
             "bending for a hot-rolled equal leg angle to BS EN 1993-1-1 Cl. 5.5.2 / "
-            "Table 5.2 (sheet 2), BS EN 1993-1-5 Cl. 4.3-4.4 / Table 4.2, and SCI P363 "
-            "(Blue Book), based on frozen fixture #50 (wsw168a1987; default "
-            "100 x 100 x 10, r_root = 16 mm, r_toe = 8 mm, S275, EN 10025-2). "
+            "Table 5.2 (sheet 2), BS EN 1993-1-5 Cl. 4.3–4.4 / Table 4.2, and SCI "
+            "P363. Default inputs are 100 × 100 × 10 in S275 (EN 10025-2) with "
+            "non-standard default radii r_root = 16 mm and r_toe = 8 mm (standard "
+            "BS EN 10056-1 catalogue radii for 100 × 100 × 10 are r_1 = 12 mm and "
+            "r_2 = 6 mm; 16/8 mm corresponds to 150 × 150). Call qualifiers twp, "
+            "hfp, and hwp identify the tip-compressed vertical leg, heel-compressed "
+            "horizontal leg, and heel-compressed vertical leg outstand reductions.\n\n"
             "Coordinates follow the diagram with the outer heel at z = 0, the "
-            "horizontal leg along z = 0 to t_t, the vertical leg along z = 0 to h_t, "
-            "and the horizontal centroidal axis y-y at z = c_t. Because I_xy != 0, "
-            "pure bending about the geometric axis y-y (or z-z, identical by symmetry) "
-            "applies only when the member is continuously restrained against bending "
-            "about the perpendicular geometric axis; unrestrained angles bend about the "
-            "principal axes u-u and v-v (gross S_uu and S_vv are forwarded for "
-            "reference). Both uniaxial bending senses about y-y are evaluated: "
-            "(a) vertical-leg tip in compression (horizontal leg wholly in tension; "
-            "vertical leg checked as an outstand with stress gradient, m_sigma = 1), "
-            "and (b) heel and horizontal leg in compression (horizontal leg uniformly "
-            "compressed with psi = 1.0, k_sigma = 0.43; vertical-leg root checked with "
-            "m_sigma = 2 when c_t > t_t + r_root, conservatively capped at Table 4.2's "
-            "psi = -1.0 boundary giving k_sigma = 23.8 because psi_hw < -1 whenever "
-            "c_t > t_t + r_root). Classification uses flat outstand width "
-            "c = h_t - t_t - r_root per Table 5.2 sheet 2 (sheet 3 applies only to "
-            "uniform axial compression). For Class 1-2, alpha_p,tip = 1.0 because the "
-            "plastic neutral axis lies below t_t + r_root for every valid equal leg "
-            "angle (putting the full flat vertical-leg outstand in compression when the "
-            "tip is compressed, and in tension when the heel is compressed). Elastic "
-            "stress ratios psi are evaluated in a single pass from the gross centroid "
-            "c_t without iteration; for very slender Class 4 angles with tip in "
-            "compression, iterating to the shifted centroid further lowers W_eff,y,tip. "
-            "Class 4 ineffective strips are deducted as full-thickness rectangles of "
-            "thickness t_t (ignoring minor toe-fillet overlap), and W_eff = I_y,eff / "
-            "max(z_eff, h_t - z_eff) uses the gross extreme-fibre distance (conservative "
-            "relative to the trimmed tip h_t - b_lost). Corrections over fixture #50: "
-            "(1) fixed the 3.26x unconservative W_eff error where I_y,eff was divided by "
-            "b_c - c_t = 22.1 mm (78,856 mm^3) instead of max(z_eff, h_t - z_eff) = "
-            "72.1 mm (24,130 mm^3 with exact gross I_yy); (2) replaced simultaneous "
-            "dual-leg deduction (A_t - 2*A_lost) with single-leg (and checked root-side) "
-            "deductions for each bending sense; (3) replaced hardcoded psi_t = -1 and "
-            "k_sigma = 0.85 with elastic psi from c_t and composed EN 1993-1-5 Table 4.2 "
-            "outstand reduction, also removing misnamed rho_internal and checkPsi; "
-            "(4) placed the tip-compression lost strip at the free tip (h_t - b_lost/2) "
-            "instead of b_c - b_lost/2; (5) replaced the single isClassFour = "
-            "(h_t/t_t) > 14*eps test with Class 1-4 Table 5.2 sheet 2 classification; "
-            "(6) composed blue-book-equal-leg-angle (inheriting #26 fixes including "
-            "exact circular-spandrel gamma_yy,local, negated toe local term in "
-            "I_xy,toes, true S_uu and S_vv lever arms, and missing mm^4 units) and "
-            "en1993-yield-strength (adding units on f_y, thickness-stepped S420, S235, "
-            "and EN 10025-2/-3/-4 support); (7) fixed the 'Geometru Input' heading typo "
-            "and misleading I_xx/major-axis labels. Does not check LTB, shear, axial "
-            "interaction, or principal-axis Class 4 reductions."
+            "horizontal leg along z = 0 to t_t, the vertical leg along z = 0 to "
+            "h_t, and the horizontal centroidal axis y-y at z = c_t (in the composed "
+            "gross section, I_xy corresponds to I_yz). Because I_xy ≠ 0, pure "
+            "bending about geometric axis y-y (or z-z, identical by symmetry) "
+            "applies only when continuously restrained against bending about the "
+            "perpendicular geometric axis; unrestrained angles bend about principal "
+            "axes u-u and v-v (gross S_uu and S_vv are reported in the composed "
+            "gross section and forwarded in the public outputs).\n\n"
+            "Both uniaxial bending senses about y-y are evaluated using flat "
+            "outstand width c = h_t - t_t - r_root: (a) vertical-leg tip in "
+            "compression (horizontal leg in tension; vertical leg checked in mode 1 "
+            "with α_p,tip = 1.0 since the PNA lies below t_t + r_root), and "
+            "(b) heel and horizontal leg in compression (horizontal leg at ψ = 1.0, "
+            "k_σ = 0.43; vertical-leg root checked in mode 2 when c_t > t_t + "
+            "r_root, conservatively clamped at Table 4.2's lower bound ψ = -1.0, "
+            "k_σ = 23.8). Elastic stress ratios ψ are evaluated in a single pass "
+            "from the gross centroid c_t without iteration for both bending senses: "
+            "for very slender Class 4 angles with tip in compression, iterating to "
+            "the shifted centroid further lowers W_eff,y,tip; for heel in "
+            "compression, the vertical-leg root-compressed zone likewise uses gross "
+            "c_t rather than an intermediate effective-flange centroid per EN "
+            "1993-1-5 Cl. 4.3(4). Ineffective strips are deducted as rectangles of "
+            "thickness t_t (ignoring minor toe-fillet overlap), and W_eff uses the "
+            "gross extreme-fibre distance max(z_eff, h_t - z_eff). Does not check "
+            "LTB, shear, axial interaction, or principal-axis Class 4 reductions."
         ),
     )
     figure(
@@ -396,7 +409,7 @@ def calculate(
             symbol(
                 id="e_N_tip",
                 glyph="e_{N,tip}",
-                description="Shift of y-y neutral axis relative to gross centroid (tip in compression)",
+                description="Shift of y-y neutral axis relative to gross centroid (positive toward tip; tip in compression)",
                 unit="mm",
             ),
         ] = tip_effective_centroid_z - profile["centroid_distance"]
@@ -576,7 +589,7 @@ def calculate(
             symbol(
                 id="C_hw",
                 glyph="C_{hw}",
-                description="Class of vertical leg in heel-in-compression (1 under plastic bending; 4 if elastic root exceeds Class 3)",
+                description="Class of vertical leg in heel-in-compression (1 when plastically in tension or elastically non-slender; 4 if elastic root exceeds Class 3)",
                 unit="",
             ),
         ] = (
@@ -735,7 +748,7 @@ def calculate(
             symbol(
                 id="e_N_heel",
                 glyph="e_{N,heel}",
-                description="Shift of y-y neutral axis relative to gross centroid (heel in compression)",
+                description="Shift of y-y neutral axis relative to gross centroid (positive toward tip; heel in compression)",
                 unit="mm",
             ),
         ] = heel_effective_centroid_z - profile["centroid_distance"]

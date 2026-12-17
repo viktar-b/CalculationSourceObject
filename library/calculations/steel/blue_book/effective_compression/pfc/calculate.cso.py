@@ -60,7 +60,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -92,76 +92,52 @@ def calculate(
     assert en10025_part == 2 or steel_grade != 235, (
         "S235 is only covered under EN 10025-2"
     )
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and (web_thickness > 120.0 or flange_thickness > 120.0)
-    ), "EN 10025-4 S420M/S460M yield strengths cover thicknesses up to 120 mm"
 
     text(
         id="scope",
         content=(
             "Cross-section classification, effective area, and centroid shift for "
             "a hot-rolled parallel flange channel (PFC) in uniform pure axial "
-            "compression (psi = 1.0) per BS EN 1993-1-1 Cl. 5.5.2 (Table 5.2, "
-            "sheets 1 and 2) and Cl. 6.2.2.5, BS EN 1993-1-5 Cl. 4.4(2) (Tables "
-            "4.1 and 4.2), and SCI P363 (Blue Book). Default inputs represent a "
-            "430x100x64 PFC in S275 (EN 10025-2) from fixture #33 (wsw813d25ef), "
-            "using EN 1993-1-1 axes (y-y major axis of symmetry, z-z minor axis). "
-            "Gross properties are computed via steel/blue_book/sections/pfc, "
-            "thickness-stepped nominal yield strengths via "
-            "shared/en1993/material/yield_strength (supporting UK NA.2.4 to BS EN "
-            "1993-1-1; qualifiers wm and fm denote web and flange material calls), "
-            "and plate-buckling reduction factors via "
-            "shared/en1993/plates/internal_element (web, psi = 1.0, k_sigma = 4.0) "
-            "and shared/en1993/plates/outstand_element (flange, psi = 1.0, "
-            "stress_mode = 1, k_sigma = 0.43; qualifiers wp and fp denote web and "
-            "flange plate calls). Each element uses its own nominal yield strength "
-            "for epsilon = sqrt(235 / f_y) in classification and plate slenderness, "
-            "while f_y,sec = min(f_y,wm, f_y,fm) is reported as the governing "
-            "section yield strength for downstream resistance checks. A channel "
-            "contains 1 internal web of flat depth c_w = d_t = h_t - 2*t_f - 2*r_t "
-            "and 2 outstand flanges of flat width c_f = b_t - t_w - r_t. Class 1 "
-            "to 3 sections retain the full gross area A_t even when a plate sits "
-            "between the Winter slenderness limit (lambda_p = 0.6732 for the web, "
-            "0.748 for the flange) and the Table 5.2 Class 4 threshold. When the "
-            "section is Class 4 (c_w/t_w > 42*epsilon_wp or c_f/t_f > "
-            "14*epsilon_fp), both rho_wp and rho_fp are applied per BS EN 1993-1-5 "
-            "Cl. 4.4(2) (matching SCI P363 and fixture #33; note that if a Class 4 "
-            "flange governs while 38.24*epsilon_wp < c_w/t_w <= 42*epsilon_wp, "
-            "the web is also reduced), leaving root fillets and the two corner "
-            "zones t_w + r_t by t_f fully effective. Because a PFC is "
-            "monosymmetric about y-y, Class 4 loss of web area (centred at t_w / 2 "
-            "from the back of the web) and/or flange-tip area (centred at "
-            "b_t - b_loss,f / 2 from the back of the web) shifts the centroid along "
-            "the y-axis by e_N,y = C_y,eff - C_y (positive toward the flange tips; "
-            "zero shift along z by symmetry). In BS EN 1993-1-1 Cl. 6.2.9.3(2) "
-            "notation this shift of the z-z centroidal axis is designated e_N,z "
-            "and induces an additional minor-axis moment Delta M_Ed,z = N_Ed * "
-            "e_N,y about z-z that downstream Class 4 checks must include. "
-            "Intentional differences vs fixture #33 (wsw813d25ef): (1) fixed the "
-            "flange outstand count in A_eff from 4 (copied from an I-section) to "
-            "2, deducting 2*c_f*t_f*(1 - rho_fp) + d_t*t_w*(1 - rho_wp) instead of "
-            "4*c_f*t_f*(1 - rho_fp) + d_t*t_w*(1 - rho_wp) (latent at the Class 2 "
-            "default; active whenever a Class 4 PFC has rho_fp < 1); (2) inherited "
-            "the fillet-inclusive C_y fix from steel/blue_book/sections/pfc "
-            "(fixture #33 omitted both root fillets A_II from C_y, shifting C_y "
-            "from 26.20 to 26.35 mm and altering I_zz,1, I_zz,2, I_zz, K_zz, S_zz, "
-            "I_w, X, g, and U at defaults); (3) fixed the buckling-factor citation "
-            "typo from 'BS EN 1993-1-4' to 'BS EN 1993-1-5' Tables 4.1 and 4.2; "
-            "(4) replaced the inline yield-strength tables (which held S420 flat "
-            "at 420 N/mm^2 without thickness steps, returned -1 for unsupported "
-            "grades, and omitted units on f_y,fl) with yield_strength across EN "
-            "10025-2/-3/-4, adding en10025_part and S235 and exposing f_y,sec; "
-            "(5) replaced boolean flags isClassOne..isClassFour with mutually "
-            "exclusive 0/1 integers plus integer element and governing section "
-            "classes (1 to 4), relied on the rho <= 1.0 clamp inside the plate "
-            "helpers instead of separate checkWeb/checkFlange booleans, restored "
-            "blank descriptions and normalized dimensionless units from '-' to '', "
-            "and added C_y,eff and e_N,y (not computed in fixture #33). Effective "
-            "section properties only; does not establish compression resistance, "
-            "buckling capacity, combined axial-and-moment interaction from e_N,y, "
-            "or code compliance."
+            "compression (ψ = 1.0) per BS EN 1993-1-1 Cl. 5.5.2 (Table 5.2, "
+            "sheets 1 and 2 of 3) and Cl. 6.2.2.5, BS EN 1993-1-5 Cl. 4.4(2) "
+            "(Tables 4.1 and 4.2), and SCI P363 (Blue Book). Default inputs "
+            "represent a 430x100x64 PFC in S275 (EN 10025-2), using EN 1993-1-1 "
+            "axes (y-y major axis of symmetry, z-z minor axis). Allowed discrete "
+            "inputs: g_st in 235/275/355/420/460 and p_std in 2/3/4 "
+            "(EN 10025-2/-3/-4). Qualifiers wm and fm denote web and flange "
+            "thickness-stepped nominal yield strength (supporting UK NA.2.4 to "
+            "BS EN 1993-1-1); qualifiers wp and fp denote internal web plate "
+            "(ψ = 1.0, k_σ = 4.0) and outstand flange plate (ψ = 1.0, "
+            "tip-compressed m_σ = 1, k_σ = 0.43) reductions. Each element uses "
+            "its own nominal yield strength for ε = sqrt(235 / f_y) in "
+            "classification and plate slenderness, while f_y,sec = min(f_y,wm, "
+            "f_y,fm) is reported as the governing section yield strength for "
+            "downstream resistance checks; using element-thickness f_y,wm for "
+            "ε_wp rather than flange-thickness f_y,fm is conservative and can be "
+            "slightly stricter than SCI P363's flange-thickness f_y convention "
+            "on borderline webs. A channel has 1 internal web of flat depth "
+            "c_w = d_t = h_t - 2 t_f - 2 r_t and 2 outstand flanges of flat "
+            "width c_f = b_t - t_w - r_t. Class 1 to 3 sections retain the full "
+            "gross area A_t even when a plate sits between the Winter slenderness "
+            "limit (λ_p = 0.6732 for the web, 0.748 for the flange) and the "
+            "Table 5.2 Class 4 threshold. When the section is Class 4 (c_w/t_w > "
+            "42 ε_wp or c_f/t_f > 14 ε_fp), both ρ_wp and ρ_fp are applied per "
+            "BS EN 1993-1-5 Cl. 4.4(2), leaving root fillets and the two corner "
+            "zones (t_w + r_t) by t_f fully effective; if a Class 4 flange "
+            "governs while 38.24 ε_wp < c_w/t_w <= 42 ε_wp the web is also "
+            "reduced, and symmetrically if a Class 4 web governs while "
+            "13.93 ε_fp < c_f/t_f <= 14 ε_fp the flanges are also reduced. "
+            "Because a PFC is monosymmetric about y-y, Class 4 loss of web area "
+            "(centred at t_w / 2 from the back of the web) and/or flange-tip "
+            "area (centred at b_t - b_loss,f / 2 from the back of the web) "
+            "shifts the z-z centroidal axis along the y-axis by e_N,z = "
+            "C_y,eff - C_y (positive toward the flange tips; zero shift along z "
+            "by symmetry). Per BS EN 1993-1-1 Cl. 6.2.2.5(4) and Cl. 6.2.9.3(2) "
+            "Eq. (6.44), this induces an additional minor-axis moment "
+            "ΔM_Ed,z = N_Ed · e_N,z about z-z that downstream Class 4 checks "
+            "must include. Effective section properties only; does not establish "
+            "compression resistance, buckling capacity, combined axial-and-moment "
+            "interaction from e_N,z, or code compliance."
         ),
     )
     figure(
@@ -210,7 +186,7 @@ def calculate(
                 glyph='f_{y,"sec"}',
                 description="Governing nominal yield strength of section (minimum of web and flange)",
                 unit="N/mm^2",
-                comment="BS EN 1993-1-1 Cl. 3.2.1 / UK NA.2.4",
+                comment="BS EN 1993-1-1 Cl. 3.2.1 / UK NA.2.4; pair with A_eff for N_c,Rd (Cl. 6.2.4 Eq. (6.11))",
             ),
         ] = min(web_material["yield_strength"], flange_material["yield_strength"])
 
@@ -384,7 +360,7 @@ def calculate(
                 glyph='A_{"eff"}',
                 description="Effective cross-sectional area in pure compression",
                 unit="mm^2",
-                comment="BS EN 1993-1-5 Cl. 4.4(2)",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); pair with f_y,sec for N_c,Rd",
             ),
         ] = (
             profile["cross_section_area"]
@@ -399,7 +375,7 @@ def calculate(
                 glyph='Delta_{A,"reduction"}',
                 description="Ratio of effective area to gross cross-sectional area",
                 unit="",
-                comment="BS EN 1993-1-5 Cl. 4.4(2)",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); retained ratio A_eff / A_t",
             ),
         ] = effective_area / profile["cross_section_area"]
 
@@ -407,10 +383,10 @@ def calculate(
             float,
             symbol(
                 id="e_N_y",
-                glyph="e_{N,y}",
-                description="Centroid shift along y-axis, C_y,eff - C_y (positive toward flange tips; shifts z-z axis)",
+                glyph="e_{N,z}",
+                description="Shift of the z-z centroidal axis measured along the y-axis, C_y,eff - C_y (positive toward flange tips; induces ΔM_Ed,z = N_Ed · e_N,z)",
                 unit="mm",
-                comment="BS EN 1993-1-1 Cl. 6.2.2.5(4)",
+                comment="BS EN 1993-1-1 Cl. 6.2.2.5(4) / Cl. 6.2.9.3(2) Eq. (6.44)",
             ),
         ] = (
             (

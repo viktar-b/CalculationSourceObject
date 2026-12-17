@@ -28,8 +28,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="blue-book-back-to-back-equal-angles-capacity-compression",
     title="Blue Book: Back-to-back equal angles compression capacity",
     metadata={
-        "ogFixture": "fixtures/og-cso/44-pure-compression-section-capacity-hot-formed-back-to-back-equal-angles-wsw52579a78.json",
-        "ogSourceId": "wsw52579a78",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
     },
 )
@@ -52,13 +50,19 @@ def calculate(
         float, symbol(glyph="r_{toe}", description="Toe radius", unit="mm")
     ] = 4.5,
     angle_spacing: Annotated[
-        float, symbol(glyph="s_{t}", description="Space between angles", unit="mm")
+        float,
+        symbol(
+            glyph="s_{t}",
+            description="Space between angles",
+            unit="mm",
+            comment="Closely spaced detailing limit: s_t <= 3 t_t",
+        ),
     ] = 0.0,
     young_modulus: Annotated[
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -68,7 +72,7 @@ def calculate(
     gamma_m0: Annotated[
         float,
         symbol(
-            glyph="gamma_{M0}",
+            glyph='gamma_{"M0"}',
             description="Partial factor for resistance of cross-sections",
             unit="",
         ),
@@ -76,7 +80,7 @@ def calculate(
     gamma_m1: Annotated[
         float,
         symbol(
-            glyph="gamma_{M1}",
+            glyph='gamma_{"M1"}',
             description="Partial factor for resistance of members to instability assessed by member checks",
             unit="",
         ),
@@ -101,7 +105,7 @@ def calculate(
         float,
         symbol(
             glyph="L_{cr,t}",
-            description="Torsional buckling length (retained for interface parity; warping constant I_w is conservatively neglected)",
+            description="Torsional buckling length (unused because warping constant I_w is conservatively neglected)",
             unit="mm",
         ),
     ] = 1000.0,
@@ -117,6 +121,9 @@ def calculate(
         root_radius + toe_radius <= side_length - thickness
     ), "Root and toe radii must fit along the inner leg face"
     assert angle_spacing >= 0, "Space between angles must be non-negative"
+    assert angle_spacing <= 3.0 * thickness, (
+        "Packing thickness must not exceed 3 * t_t for this closely spaced check (use EN 1993-1-1 Cl. 6.4.2-6.4.3 otherwise)"
+    )
     assert young_modulus > 0, "Young's modulus must be positive"
     assert (
         -1.0 < poisson_ratio < 0.5
@@ -128,11 +135,6 @@ def calculate(
     assert (
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and thickness > 120.0
-    ), "EN 10025-4 S420M/S460M yield strengths cover thicknesses up to 120 mm"
     assert gamma_m0 > 0, "Partial factor gamma_M0 must be positive"
     assert gamma_m1 > 0, "Partial factor gamma_M1 must be positive"
     assert buckling_length_x > 0, "Buckling length about x-x axis must be positive"
@@ -147,95 +149,61 @@ def calculate(
             "torsional-flexural TF) under uniform concentric axial compression "
             "for two hot-rolled equal leg angles arranged back-to-back "
             "(T-configuration, horizontal legs at top, vertical legs pointing "
-            "down separated by gusset gap s_t >= 0) per BS EN 1993-1-1 "
-            "Cl. 6.2.4, Cl. 6.3.1.1-6.3.1.4, and Cl. 6.4.4 / Table 6.9, BS EN "
-            "1993-1-5 Cl. 4.4(2) and Table 4.2, and SCI P363 (Blue Book). "
-            "Default inputs match frozen fixture #44 (wsw52579a78): 2 x 65 x "
-            "65 x 7, r_root = 9 mm, r_toe = 4.5 mm, s_t = 0 mm, S355 (EN "
-            "10025-2), gamma_M0 = 1.0, gamma_M1 = 1.0, and L_cr,x = L_cr,y = "
-            "L_cr,t = 1000 mm. Axis convention matches fixtures #27, #35, and "
-            "#44: x-x is the horizontal centroidal axis parallel to the "
-            "outstanding horizontal flanges (corresponding to EN 1993-1-1 y-y) "
-            "and y-y is the vertical axis of symmetry through the gap "
-            "(corresponding to EN 1993-1-1 z-z). Composes "
-            "steel/blue_book/effective_compression/back_to_back_equal_angles "
-            "once (binding effective_section, qualifier es) for gross compound "
-            "properties, thickness-stepped yield strength, Table 5.2 "
-            "classification, and effective area A_eff; "
-            "steel/blue_book/sections/equal_leg_angle once (binding "
-            "single_angle, qualifier sa) for the single-angle St Venant "
-            "torsional constant I_T and minor principal radius of gyration "
-            "K_vv; and shared/en1993/buckling/perry_robertson three times for "
-            "x-x flexural (buckling_x, bx), y-y flexural (buckling_y, by), and "
-            "TF buckling (buckling_tf, bt). Buckling "
-            "imperfection factor alpha_b = 0.49 follows BS EN 1993-1-1 "
-            "Tables 6.1 and 6.2 curve c for compound/T-type back-to-back "
-            "sections, matching fixture #44 and SCI P363 (as distinct from "
-            "curve b, alpha = 0.34, for a single rolled angle). Per "
-            "Cl. 6.3.1.4(3), torsional-flexural buckling uses the imperfection "
-            "factor for the EN 1993-1-1 z-z axis (here y-y), also curve c "
-            "(0.49). Non-dimensional slendernesses lambda_x, lambda_y, and "
-            "lambda_TF are evaluated from sqrt(A_eff * f_y / N_cr) per "
-            "Eqs. (6.50) and (6.52) with no double reduction of A_eff (where "
-            "A_eff = A_t for Class 3 and is reduced across all four legs for "
-            "Class 4). Because the section is monosymmetric about y-y, flexural "
-            "buckling about x-x is uncoupled, while flexural buckling about "
-            "y-y (deflection perpendicular to y-y) couples with torsion T. The "
-            "pair St Venant torsional constant is taken as I_T,pair = 2 I_T "
-            "(sum of the two intermittently connected angles; conservative "
-            "when s_t = 0 compared with continuous seam welding), and the small "
-            "warping constant I_w is conservatively neglected (I_w = 0). Input "
-            "L_cr,t is retained for interface parity although no warping term "
-            "enters N_cr,T; the closed-form coupled equation assumes matching "
-            "pin-ended flexural and torsional boundary conditions "
-            "(L_cr,y = L_cr,t). In fixture #27, C_y is measured upward from the "
-            "bottom stem toe to the centroid, so c_back = h_t - C_y is the "
-            "distance from the top outer flange face to the centroid; under the "
-            "thin-walled T-section idealisation the shear centre lies on y-y at "
-            "the flange mid-plane (t_t / 2 from the top outer flange face), "
-            "giving eccentricity z_0 = |c_back - t_t / 2| along y-y (and "
-            "x_0 = 0). Closely spaced built-up member requirement (BS EN "
-            "1993-1-1 Cl. 6.4.4 / Table 6.9): N_b,y,Rd and N_b,TF,Rd ignore "
-            "shear deformation only when bolted or welded interconnections are "
-            "spaced at most s_conn,max = 15 K_vv (where i_min = K_vv is the "
-            "minor principal radius of gyration of one angle) with packing "
-            "thickness s_t <= 3 t_t; otherwise laced or battened built-up "
-            "member checks per Cl. 6.4.2-6.4.3 govern. Class 4 centroid-shift "
-            "note: when Class 4, effective_compression deducts an equal toe "
-            "strip b_lost = h_t (1 - rho) from all four legs (two horizontal "
-            "flange legs losing 2 b_lost t_t centred at t_t / 2 from the top "
-            "outer face, and two vertical stem legs losing 2 b_lost t_t centred "
-            "at h_t - b_lost / 2 from the top outer face). This reduction stays "
-            "symmetric about y-y but shifts the effective centroid along y-y "
-            "toward the top flange, introducing an additional bending moment "
-            "Delta M_x = N_Ed e_N about x-x per Cl. 6.2.4(3) that must be "
-            "checked separately per Cl. 6.2.9.3 / 6.3.3. Intentional "
-            "differences versus fixture #44: (1) adds the coupled "
-            "torsional-flexural buckling check (I_T,pair, c_back, z_0, i_0^2, "
-            "N_cr,T, beta_TF, D_TF, N_cr,TF, lambda_TF, N_b,TF,Rd, plus "
-            "interface-parity input L_cr,t), omitted in fixture #44, which "
-            "frequently governs slender double-angle pairs; (2) adds governing "
-            "member buckling resistance "
-            "N_b,Rd = min(N_b,x,Rd, N_b,y,Rd, N_b,TF,Rd) and the Table 6.9 "
-            "maximum interconnection spacing s_conn,max = 15 K_vv; "
-            "(3) inherits upstream fixes from #27 and #35, including the exact "
-            "circular-spandrel factor gamma_yy,local = 1/3 - pi/16 - "
-            "1/(9*(4 - pi)) replacing pi/16 - 4/(9*pi) (slightly shifting "
-            "I_root, I_toes, I_xx, I_yy, K_x, K_y, S_xx, S_yy, N_cr,x, N_cr,y, "
-            "and the resulting flexural buckling resistances), typed "
-            "SteelGrade/En10025Part inputs with thickness-stepped EN "
-            "10025-2/-3/-4 yield strengths, 0/1 integer class indicators "
-            "replacing booleans, renamed rho and lambda_ht glyphs, and BS EN "
-            "1993-1-5 Table 4.2 citation on k_sigma; (4) consolidates duplicate "
-            "alpha_x = alpha_y = 0.49 inputs into alpha_b = 0.49 and evaluates "
-            "Phi, chi_0, and chi via perry_robertson (setting chi = 1.0 for "
-            "lambda-bar <= 0.2 per Cl. 6.3.1.2(4)); and (5) clarifies "
-            "gamma_M0/gamma_M1 descriptions, completes blank descriptions and "
-            "units (empty unit for dimensionless quantities), and adds leading "
-            "input precondition guards. Pure concentric axial compression only; "
-            "excludes Class 4 centroid-shift bending moments, combined "
-            "axial-bending interaction, shear, connection/pack detailing, and "
-            "independent engineering approval."
+            "down separated by gap s_t >= 0) per BS EN 1993-1-1 Cl. 6.2.4, "
+            "Cl. 6.3.1.1-6.3.1.4, and Cl. 6.4.4 / Table 6.9, BS EN 1993-1-5 "
+            "Cl. 4.4(2) and Table 4.2, and SCI P363 (Blue Book). Standalone "
+            "default inputs represent 2 x 65 x 65 x 7 angles (r_root = 9 mm, "
+            "r_toe = 4.5 mm, s_t = 0 mm) in S355 (EN 10025-2) with gamma_M0 = "
+            "gamma_M1 = 1.0 and L_cr,x = L_cr,y = L_cr,t = 1000 mm. Allowed "
+            "discrete choices: steel grade g_st in {235, 275, 355, 420, 460} "
+            "(S235-S460) and product standard part p_std in {2, 3, 4} "
+            "(2 = EN 10025-2, 3 = EN 10025-3, 4 = EN 10025-4). Compound axis "
+            "convention: x-x is the horizontal centroidal axis parallel to the "
+            "outstanding horizontal flanges (EN 1993-1-1 y-y) and y-y is the "
+            "vertical axis of symmetry through the gap (EN 1993-1-1 z-z). "
+            "Gross compound properties, thickness-stepped yield strength, "
+            "Table 5.2 classification, effective area A_eff, and Class 4 "
+            "centroid shift e_N,x are evaluated once (qualifier es; nested "
+            "gross properties es,gp). Single-angle I_T and minor principal "
+            "radius of gyration K_vv are evaluated separately in the single-angle "
+            "local y-z frame (qualifier sa). Perry-Robertson reduction factors "
+            "chi are evaluated for x-x flexural (suffix bx), y-y flexural "
+            "(suffix by), and TF buckling (suffix bt), setting chi = 1.0 for "
+            "slenderness <= 0.2 per Cl. 6.3.1.2(4). Imperfection factor "
+            "alpha_b = 0.49 follows BS EN 1993-1-1 Tables 6.1 and 6.2 curve c "
+            "for compound back-to-back sections (and for TF buckling via the "
+            "EN 1993-1-1 z-z axis, here y-y, per Cl. 6.3.1.4(3)). "
+            "Non-dimensional slendernesses use gross-section critical loads and "
+            "single-reduction sqrt(A_eff * f_y / N_cr) per Cl. 6.3.1.3(1) "
+            "Eqs. (6.50)-(6.51) and Cl. 6.3.1.4(2) Eqs. (6.52)-(6.53). "
+            "Because the section is monosymmetric about y-y, x-x flexural "
+            "buckling is uncoupled while y-y flexure couples with torsion T. "
+            "The pair St Venant torsional constant is I_T,pair = 2 I_T "
+            "(intermittently connected angles) and warping stiffness I_w = 0 is "
+            "conservatively neglected (so N_cr,T does not depend on L_cr,t); the "
+            "closed-form N_cr,TF assumes matching pin-ended modes "
+            "(L_cr,y = L_cr,t). Because C_y is measured upward from the bottom "
+            "stem toe, c_back = h_t - C_y is the distance from the top outer "
+            "flange face to the centroid, giving thin-walled shear-centre "
+            "eccentricity z_0 = |c_back - t_t / 2| along y-y (= y_0 in sheet "
+            "x-y axes; x_0 = 0). Both N_Ed <= N_c,Rd (Cl. 6.2.4) and "
+            "N_Ed <= N_b,Rd (Cl. 6.3.1.1) must be satisfied independently. "
+            "Closely spaced built-up member requirement: N_b,y,Rd and N_b,TF,Rd "
+            "neglect shear deformation only when bolted or welded "
+            "interconnections are spaced at most s_conn,max = 15 K_vv "
+            "(i_min = K_vv of one angle) per BS EN 1993-1-1 Cl. 6.4.4 / "
+            "Table 6.9 (with interconnection shear checked per Cl. 6.4.4(2)); "
+            "the packing thickness limit s_t <= 3 t_t is supplementary detailing "
+            "practice (not an explicit Table 6.9 value) enforced above; "
+            "otherwise Cl. 6.4.2-6.4.3 laced or battened member checks govern. "
+            "Class 4 centroid shift: asymmetric four-leg toe reduction remains "
+            "symmetric about y-y but shifts the x-x centroidal axis by e_N,x "
+            "toward the outer horizontal-leg backs (0 for Class 3), introducing "
+            "an additional moment Delta M_Ed,x = N_Ed * e_N,x about x-x that "
+            "must be checked separately per BS EN 1993-1-1 Cl. 6.2.4(4) / "
+            "6.2.9.3 and Cl. 6.3.1.1(4) / 6.3.3. Pure concentric axial "
+            "compression only; excludes Class 4 Delta M_Ed,x bending, shear, "
+            "connection detailing, and independent engineering approval."
         ),
     )
     figure(
@@ -276,14 +244,25 @@ def calculate(
         id="cross-section-resistance",
         title="Cross-section compression resistance",
     ):
+        centroid_shift_x: Annotated[
+            float,
+            symbol(
+                id="e_N_x",
+                glyph="e_{N,x}",
+                description="Effective centroid shift along y-y axis (Class 4)",
+                unit="mm",
+                comment="BS EN 1993-1-1 Cl. 6.2.2.5(4); shift of x-x axis toward outer horizontal-leg backs (0 for Class 3)",
+            ),
+        ] = effective_section["centroid_shift_x"]
+
         compression_resistance: Annotated[
             float,
             symbol(
                 id="N_c_Rd",
                 glyph="N_{c,Rd}",
-                description="Design resistance of cross-section for uniform compression",
+                description="Design concentric resistance of cross-section for uniform compression",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.10) / (6.11)",
+                comment="BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.10)-(6.11); Cl. 6.2.4(4), excludes Class 4 Delta M_Ed,x = N_Ed * e_N,x",
             ),
         ] = (
             effective_section["effective_area"] * effective_section["governing_yield_strength"]
@@ -328,7 +307,7 @@ def calculate(
                 glyph="lambda_{x}",
                 description="Non-dimensional slenderness for flexural buckling about x-x axis",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
             ),
         ] = math.sqrt(
             (effective_section["effective_area"] * effective_section["governing_yield_strength"])
@@ -364,7 +343,7 @@ def calculate(
                 glyph="lambda_{y}",
                 description="Non-dimensional slenderness for flexural buckling about y-y axis",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
             ),
         ] = math.sqrt(
             (effective_section["effective_area"] * effective_section["governing_yield_strength"])
@@ -419,7 +398,7 @@ def calculate(
                 glyph="z_{0}",
                 description="Distance along symmetry axis y-y between centroid and shear centre",
                 unit="mm",
-                comment="Thin-walled shear centre taken at flange mid-plane t_t / 2 from top outer face",
+                comment="Thin-walled shear centre at flange mid-plane t_t / 2 from top outer face (= y_0 in sheet x-y axes)",
             ),
         ] = abs(centroid_from_flange_back - thickness / 2.0)
 
@@ -486,7 +465,7 @@ def calculate(
                 glyph="N_{cr,TF}",
                 description="Elastic critical torsional-flexural buckling force",
                 unit="N",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.4; N_cr,TF <= min(N_cr,y, N_cr,T)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.4; N_cr,TF <= min(N_cr,y, N_cr,T); assumes L_cr,y = L_cr,t",
             ),
         ] = (
             elastic_critical_force_y + elastic_critical_force_t - tf_discriminant
@@ -499,7 +478,7 @@ def calculate(
                 glyph="lambda_{TF}",
                 description="Non-dimensional slenderness for torsional-flexural buckling",
                 unit="",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52); uses y-y curve c per Cl. 6.3.1.4(3)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52)-(6.53); uses y-y curve c per Cl. 6.3.1.4(3)",
             ),
         ] = math.sqrt(
             (effective_section["effective_area"] * effective_section["governing_yield_strength"])
@@ -520,9 +499,9 @@ def calculate(
             symbol(
                 id="N_b_x_Rd",
                 glyph="N_{b,x,Rd}",
-                description="Design flexural buckling resistance about horizontal axis x-x",
+                description="Design concentric flexural buckling resistance about horizontal axis x-x",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) Eq. (6.47) / (6.48)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) Eq. (6.47)-(6.48); Cl. 6.3.1.1(4), excludes Class 4 Delta M_Ed,x = N_Ed * e_N,x",
             ),
         ] = (
             buckling_x["reduction_factor"]
@@ -535,9 +514,9 @@ def calculate(
             symbol(
                 id="N_b_y_Rd",
                 glyph="N_{b,y,Rd}",
-                description="Design flexural buckling resistance about vertical symmetry axis y-y",
+                description="Design concentric flexural buckling resistance about vertical symmetry axis y-y",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) Eq. (6.47) / (6.48)",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) Eq. (6.47)-(6.48); Cl. 6.3.1.1(4), excludes Class 4 Delta M_Ed,x = N_Ed * e_N,x",
             ),
         ] = (
             buckling_y["reduction_factor"]
@@ -550,9 +529,9 @@ def calculate(
             symbol(
                 id="N_b_TF_Rd",
                 glyph="N_{b,TF,Rd}",
-                description="Design torsional-flexural buckling resistance",
+                description="Design concentric torsional-flexural buckling resistance",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) / 6.3.1.4",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3)-(4) / 6.3.1.4; excludes Class 4 Delta M_Ed,x = N_Ed * e_N,x",
             ),
         ] = (
             buckling_tf["reduction_factor"]
@@ -565,9 +544,9 @@ def calculate(
             symbol(
                 id="N_b_Rd",
                 glyph="N_{b,Rd}",
-                description="Governing design buckling resistance of compression member",
+                description="Governing design concentric buckling resistance of compression member",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.1 / 6.3.1.4; minimum of x-x, y-y, and TF",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1(4) / 6.3.1.4; min(x-x, y-y, TF); excludes Class 4 Delta M_Ed,x = N_Ed * e_N,x",
             ),
         ] = min(buckling_resistance_x, buckling_resistance_y, buckling_resistance_tf)
 
@@ -582,7 +561,7 @@ def calculate(
                 glyph='s_{"conn,max"}',
                 description="Maximum spacing of bolted or welded interconnections (15 i_min)",
                 unit="mm",
-                comment="BS EN 1993-1-1 Cl. 6.4.4 / Table 6.9; i_min = K_vv, valid for s_t <= 3 t_t",
+                comment="BS EN 1993-1-1 Cl. 6.4.4 / Table 6.9 (i_min = K_vv); s_t <= 3 t_t is supplementary detailing practice",
             ),
         ] = 15.0 * single_angle["radius_of_gyration_vv"]
 
@@ -626,6 +605,7 @@ def calculate(
         "cross_section_area": effective_section["cross_section_area"],
         "effective_area": effective_section["effective_area"],
         "area_reduction_factor": effective_section["area_reduction_factor"],
+        "centroid_shift_x": centroid_shift_x,
         "mass_per_metre_length": effective_section["mass_per_metre_length"],
         "overall_breadth": effective_section["overall_breadth"],
         "single_angle_centroid_y": effective_section["single_angle_centroid_y"],

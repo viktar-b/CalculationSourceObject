@@ -54,6 +54,9 @@ def calculate(
         stress_ratio >= -3.0
     ), "Stress ratio must not be less than -3.0 per EN 1993-1-5 Table 4.2"
     assert (
+        stress_mode == 1 or stress_mode == 2
+    ), "Stress mode must be 1 (tip compressed) or 2 (root compressed)"
+    assert (
         stress_mode != 2 or stress_ratio >= -1.0
     ), "Root-compressed outstand table covers -1.0 <= psi <= 1.0 per EN 1993-1-5 Table 4.2"
 
@@ -62,13 +65,19 @@ def calculate(
         content=(
             "Effective-width reduction factor rho and buckling factor k_sigma for "
             "unstiffened outstand compression elements per BS EN 1993-1-5 Cl. 4.4(2) "
-            "and Table 4.2. Mode 1 (maximum compression at the free tip) covers "
-            "-3 <= psi <= 1; mode 2 (maximum compression at the supported root) covers "
-            "-1 <= psi <= 1. Both branch factors are shown and the active factor is "
-            "selected by m_sigma; the root-compressed expression evaluates at its "
-            "psi = -1 boundary when mode 1 is run with psi < -1. Downstream callers "
-            "compute b_eff = rho * c for psi >= 0 and b_eff = rho * b_c with "
-            "b_c = c / (1 - psi) for psi < 0."
+            "and Table 4.2. The ratio psi = sigma_2 / sigma_1 takes compression "
+            "positive with sigma_1 as the maximum compressive edge stress. Mode 1 "
+            "(maximum compression at the free tip) covers -3 <= psi <= 1; mode 2 "
+            "(maximum compression at the supported root) covers -1 <= psi <= 1. "
+            "Candidate branch factors are shown and the active factor is selected "
+            "by m_sigma; k_sigma,root clamps to 23.8 for psi <= -1 when mode 1 is "
+            "run with psi < -1 (candidate branches outside their stated psi domain "
+            "are inactive). Downstream callers compute b_eff = rho * b_bar for "
+            "psi >= 0 and b_eff = rho * b_c with b_c = b_bar / (1 - psi) for "
+            "psi < 0, where b_bar = c for outstand flanges and b_bar = h for "
+            "angles. Per Table 4.2, b_eff lies adjacent to the supported edge for "
+            "psi >= 0 and for root-compressed elements with psi < 0, and adjacent "
+            "to the free tip for tip-compressed elements with psi < 0."
         ),
     )
 
@@ -79,6 +88,7 @@ def calculate(
             glyph="ε",
             description="Material factor dependent on yield strength",
             unit="",
+            comment="Reference constant 235 is in N/mm²",
         ),
     ] = math.sqrt(235.0 / yield_strength)
 
@@ -89,6 +99,7 @@ def calculate(
             glyph="k_{σ,tip}",
             description="Buckling factor with maximum compression at free tip (1 >= psi >= -3)",
             unit="",
+            comment="Candidate branch; active when m_σ = 1",
         ),
     ] = (
         0.43
@@ -100,9 +111,10 @@ def calculate(
         float,
         symbol(
             id="k_sigma_r1",
-            glyph="k_{σ,r1}",
+            glyph='k_{σ,"r1"}',
             description="Table 4.2 root-compressed buckling factor branch for 0 <= psi <= 1",
             unit="",
+            comment="Candidate branch; inactive outside 0 <= ψ <= 1 or when m_σ = 1",
         ),
     ] = (
         0.43
@@ -116,9 +128,10 @@ def calculate(
         float,
         symbol(
             id="k_sigma_r2",
-            glyph="k_{σ,r2}",
+            glyph='k_{σ,"r2"}',
             description="Table 4.2 root-compressed buckling factor branch for -1 < psi < 0",
             unit="",
+            comment="Candidate branch; inactive outside -1 < ψ < 0 or when m_σ = 1",
         ),
     ] = 1.7 - 5.0 * stress_ratio + 17.1 * stress_ratio**2
 
@@ -129,6 +142,7 @@ def calculate(
             glyph="k_{σ,root}",
             description="Buckling factor with maximum compression at supported root (1 >= psi >= -1)",
             unit="",
+            comment="Clamps to 23.8 for ψ <= -1; active when m_σ = 2",
         ),
     ] = (
         root_buckling_factor_compression
@@ -169,6 +183,7 @@ def calculate(
             glyph="λ_{p,lim}",
             description="Limiting plate slenderness for full effectiveness",
             unit="",
+            comment="BS EN 1993-1-5 Cl. 4.4(2)",
         ),
     ] = 0.748
 
@@ -179,6 +194,7 @@ def calculate(
             glyph="ρ_{0}",
             description="Unclamped Winter plate-buckling reduction factor",
             unit="",
+            comment="Candidate branch; applies only when λ_p > λ_{p,lim}",
         ),
     ] = (plate_slenderness - 0.188) / plate_slenderness**2
 

@@ -25,16 +25,36 @@ from cso_python import (
 @section(id="hollow-ellipse", title="Hollow elliptical section", root=True)
 def calculate(
     outer_major_axis: Annotated[
-        float, symbol(glyph="a_{out}", description="Outer major axis", unit="mm")
+        float,
+        symbol(
+            glyph="a_{out}",
+            description="Outer horizontal (x-axis) diameter",
+            unit="mm",
+        ),
     ] = 10.0,
     inner_major_axis: Annotated[
-        float, symbol(glyph='a_{"in"}', description="Inner major axis", unit="mm")
+        float,
+        symbol(
+            glyph='a_{"in"}',
+            description="Inner horizontal (x-axis) diameter",
+            unit="mm",
+        ),
     ] = 4.0,
     outer_minor_axis: Annotated[
-        float, symbol(glyph="b_{out}", description="Outer minor axis", unit="mm")
+        float,
+        symbol(
+            glyph="b_{out}",
+            description="Outer vertical (y-axis) diameter",
+            unit="mm",
+        ),
     ] = 5.0,
     inner_minor_axis: Annotated[
-        float, symbol(glyph='b_{"in"}', description="Inner minor axis", unit="mm")
+        float,
+        symbol(
+            glyph='b_{"in"}',
+            description="Inner vertical (y-axis) diameter",
+            unit="mm",
+        ),
     ] = 2.0,
 ) -> CalculationResults:
     assert outer_major_axis > 0, "Outer major axis must be positive"
@@ -53,24 +73,24 @@ def calculate(
             "Geometric properties of two concentric, axis-aligned ellipses forming a "
             "hollow elliptical cross-section (wall thickness need not be uniform). "
             "Inputs a_out, a_in (along x) and b_out, b_in (along y) are full axis "
-            "diameters, twice the semi-axes. Axes x and y pass through the centroid C; "
-            "reference axes x_1 and y_1 are tangent to the bottom and left outer "
-            "edges, meeting at the bounding-box vertex for z_1. Perimeters P_t and "
-            "P_t,inner use Ramanujan's first approximation. J_z is the polar second "
-            "moment of area I_x + I_y, not the St. Venant torsion constant. Corrects "
-            "the original export's I_{y_1} description from 'y-axis' to 'y1-axis', "
-            "trims trailing whitespace on P_t and J_z descriptions, and quotes 'in' "
-            "subscripts so the parser renders literal 'in' rather than the "
-            "set-membership operator. Geometric properties only; does not establish "
-            "structural capacity or code compliance."
+            "diameters, valid for any a_out > a_in > 0 and b_out > b_in > 0 "
+            "(a_out >= b_out is not enforced). Axes x, y, and out-of-plane z pass "
+            "through the centroid C; reference axes x_1 and y_1 are tangent to the "
+            "bottom and left outer edges, meeting at the bounding-box vertex for z_1. "
+            "Perimeters P_t (outer only, excluding inner) and P_t,inner use "
+            "Ramanujan's first approximation (within 0.0003% at a / b = 2; approaches "
+            "-0.42% in the slender limit). J_z and J_z1 are geometric polar moments of "
+            "inertia (I_x + I_y and I_x1 + I_y1), not the Saint-Venant torsion "
+            "constant. Geometric properties only; does not establish structural "
+            "capacity or code compliance."
         ),
     )
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Hollow elliptical cross-section showing outer and inner full axis diameters a_out, a_in, b_out, b_in, and centroidal/tangent reference axes.",
-        alt="Hollow elliptical cross-section with outer diameters a_out and b_out, inner diameters a_in and b_in, centroid C, centroidal axes x and y, and tangent axes x_1 and y_1.",
+        caption="Hollow elliptical cross-section showing outer/inner full axis diameters and reference axes (schematic, not to scale).",
+        alt="Hollow elliptical cross-section with outer diameters a_out and b_out, inner diameters a_in and b_in, centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and bounding-box vertex z_1.",
     )
 
     area: Annotated[
@@ -82,7 +102,13 @@ def calculate(
     )
     outer_perimeter: Annotated[
         float,
-        symbol(id="P_t", glyph="P_{t}", description="Outer perimeter", unit="mm"),
+        symbol(
+            id="P_t",
+            glyph="P_{t}",
+            description="Outer perimeter (approx.)",
+            unit="mm",
+            comment="Excludes inner perimeter.",
+        ),
     ] = (
         math.pi
         / 2.0
@@ -99,7 +125,7 @@ def calculate(
         symbol(
             id="P_t_inner",
             glyph='P_{"t,inner"}',
-            description="Inner perimeter",
+            description="Inner perimeter (approx.)",
             unit="mm",
         ),
     ] = (
@@ -118,7 +144,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = outer_major_axis / 2.0
@@ -127,7 +153,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = outer_minor_axis / 2.0
@@ -197,7 +223,7 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar moment of inertia about bounding-box vertex (z1-axis)",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1

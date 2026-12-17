@@ -34,8 +34,11 @@ def calculate(
         content=(
             "Geometric properties of a solid circular cross-section of radius r_t. "
             "Axes x and y pass through the centroid C; reference axes x_1 and y_1 are "
-            "tangent to the bottom and left edges. Corrects the original export's C_y "
-            "label from x-axis to y-axis. Geometric properties only."
+            "tangent to the bottom and left edges, meeting at the bottom-left "
+            "bounding-box vertex (tangent intersection) for z_1. Out-of-plane axis z "
+            "passes through C. J_z equals the Saint-Venant torsion constant about C, "
+            "whereas J_z1 is a purely geometric polar moment of inertia. Geometric "
+            "properties only; does not establish structural capacity or code compliance."
         ),
     )
     figure(
@@ -43,7 +46,7 @@ def calculate(
         path="diagram.svg",
         media_type="image/svg+xml",
         caption="Solid circular cross-section showing radius r_t, diameter D_t, and centroidal/tangent reference axes.",
-        alt="Solid circular cross-section of radius r_t and diameter D_t with centroid C, centroidal axes x and y, and tangent axes x_1 and y_1.",
+        alt="Solid circular cross-section of radius r_t and diameter D_t with centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and out-of-plane axes z and z_1.",
     )
 
     diameter: Annotated[
@@ -61,7 +64,7 @@ def calculate(
         symbol(
             id="C_x",
             glyph="C_{x}",
-            description="Distance to centroid (x-axis)",
+            description="Centroid distance along x (from y1-axis)",
             unit="mm",
         ),
     ] = radius
@@ -70,7 +73,7 @@ def calculate(
         symbol(
             id="C_y",
             glyph="C_{y}",
-            description="Distance to centroid (y-axis)",
+            description="Centroid distance along y (from x1-axis)",
             unit="mm",
         ),
     ] = radius
@@ -126,7 +129,7 @@ def calculate(
             symbol(
                 id="J_z1",
                 glyph="J_{z_1}",
-                description="Polar moment of inertia about vertex",
+                description="Polar moment of inertia about tangent intersection (z1-axis)",
                 unit="mm^4",
             ),
         ] = second_moment_x1 + second_moment_y1

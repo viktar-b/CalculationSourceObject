@@ -27,7 +27,7 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     metadata={
         "ogFixture": "fixtures/og-cso/32-pure-compression-effective-section-properties-hot-formed-circular-hollow-sections-wsw3ec2300e.json",
         "ogSourceId": "wsw3ec2300e",
-        "standard": "BS EN 1993-1-1 / BS EN 1993-1-6 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007 / SCI P363",
     },
 )
 @section(
@@ -46,7 +46,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -65,8 +65,9 @@ def calculate(
         Literal[16, 25, 40],
         symbol(
             glyph="Q_{wk}",
-            description="Fabrication tolerance quality parameter (BS EN 1993-1-6 Table D.2)",
+            description="Fabrication tolerance quality parameter (BS EN 1993-1-6:2007 Table D.2)",
             unit="",
+            comment="16 = Class C, 25 = Class B, 40 = Class A",
             labels={
                 16: "Class C (normal, Q = 16)",
                 25: "Class B (high, Q = 25)",
@@ -78,12 +79,13 @@ def calculate(
         Literal[1, 3, 6],
         symbol(
             glyph="C_{xb}",
-            description="Long-cylinder boundary condition parameter (BS EN 1993-1-6 Table D.1)",
+            description="Long-cylinder boundary condition parameter (BS EN 1993-1-6:2007 Table D.1)",
             unit="",
+            comment="1 = BC2–BC2 axially free, 3 = BC1–BC2, 6 = BC1–BC1 axially restrained",
             labels={
-                1: "BC2-BC2 (pinned-pinned, C_xb = 1)",
-                3: "BC1-BC2 (clamped-pinned, C_xb = 3)",
-                6: "BC1-BC1 (clamped-clamped, C_xb = 6)",
+                1: "BC2–BC2 (axially free, u ≠ 0, C_xb = 1)",
+                3: "BC1–BC2 (one end axially restrained, C_xb = 3)",
+                6: "BC1–BC1 (axially restrained, u = 0, C_xb = 6)",
             },
         ),
     ] = 1,
@@ -96,62 +98,35 @@ def calculate(
             "Cross-section classification and effective area in uniform pure "
             "compression for a circular hollow section (CHS) per BS EN 1993-1-1 "
             "Table 5.2 (sheet 3 of 3), BS EN 1993-1-6:2007 Cl. 8.5.2 and "
-            "Annex D.1.2, and SCI P363, referencing frozen fixture #32 "
-            "(wsw3ec2300e). Gross section properties compose "
-            "steel/blue_book/sections/chs (matching fixture #21; identical "
-            "geometry for hot-finished BS EN 10210-2 and cold-formed "
-            "BS EN 10219-2 CHS). Class 1 to 3 sections (d_out / t_t <= "
-            "90 epsilon_t^2) retain the full gross area A_eff = A_t. "
-            "Nominal yield strength is drawn from "
-            "shared/en1993/material/yield_strength (EN 10025-2/-3/-4); for "
-            "hot-finished CHS verify nominal yield strengths against "
-            "BS EN 10210-1 (thickness steps at 16 and 40 mm, up to 65 mm) or "
-            "BS EN 10219-1 for cold-formed CHS before project use, particularly "
-            "for t_t > 40 mm and grades S420/S460. "
-            "Intentional differences versus fixture #32: "
-            "(1) replaced fixture #32's flat-plate EN 1993-1-5 reduction "
-            "(psi_t = 1, k_sigma = 4, lambda_p, rho_internal, and "
-            "A_eff = A_t - 4 t_t^2 (d_out / t_t) (1 - rho_internal), copied "
-            "from an SHS sheet with a square perimeter 4 d_out that can even "
-            "yield negative A_eff at very high d_out / t_t) with BS EN 1993-1-6 "
-            "meridional shell buckling per the BS EN 1993-1-1 Table 5.2 note "
-            "for d_out / t_t > 90 epsilon_t^2, adding L_sh (default 3000 mm), "
-            "Q_wk (conservative default Class C, Q = 16), and C_xb "
-            "(conservative default BC2-BC2 pinned-pinned, C_xb = 1) and giving "
-            "A_eff = chi_x A_t when Class 4 (unchanged for Class 1 to 3 "
-            "sections, including the default CHS 42.4 x 3.2 in S275 where "
-            "A_eff = A_t); "
-            "(2) removed the erroneous 'BS EN 1993-1-4 Table 4.1' citation typo "
-            "on k_sigma along with the inapplicable flat-plate check; "
-            "(3) replaced the inline yield-strength ladder (hardcoded flat "
-            "f_y,420 = 420 N/mm^2 and -1 fallback) with thickness-stepped "
-            "shared/en1993/material/yield_strength across EN 10025-2/-3/-4 "
-            "(adding en10025_part and S235, and requiring part 3 or 4 for S420); "
-            "(4) composed sections/chs, omitting fixture #32's redundant "
-            "centroid distances C_y, C_z and erroneous perimeter symbols "
-            "P_in = 2 pi (d_out - t_t) and P_out = 2 pi d_out (factor of 2 on "
-            "diameter, and subtracting t_t rather than 2 t_t for P_in); "
-            "(5) replaced boolean flags isClassOne..isClassFour with mutually "
-            "exclusive int indicators (0 or 1) plus integer section_class "
-            "(1 to 4), and omitted the inapplicable checkPsi boolean; "
-            "(6) filled blank descriptions and normalised dimensionless units "
-            "from '-' to ''. "
-            "Limitations: shell buckling follows the BS EN 1993-1-6:2007 "
-            "Annex D.1.2 baseline (beta_x = 0.60, eta = 1.0, lambda_x,0 = 0.20; "
-            "BS EN 1993-1-6:2007+A1:2017 revises the meridional imperfection "
-            "and interaction parameters). Eq. (D.2) uses 0.605 (corresponding "
-            "to v_t = 0.3) and applies to unstiffened constant-thickness "
-            "circular cylinders under uniform meridional compression with BC1 "
-            "or BC2 end restraints (excluding BC3 unrestrained edges where "
-            "C_x = 0.6 for medium-length shells, pressure, shear, and bending). "
-            "For Class 4 CHS, A_eff = chi_x A_t preserves the characteristic "
-            "local buckling resistance sigma_x,Rk A_t = chi_x f_y A_t; "
-            "downstream design capacity checks must apply the shell partial "
-            "factor gamma_M1 per BS EN 1993-1-6 Cl. 8.5.2(1) (recommended not "
-            "less than 1.1; check UK NA) rather than gamma_M0 = 1.0 from "
-            "BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.11), and must also check global "
-            "flexural buckling. Effective section properties only; does not "
-            "establish compression resistance or code compliance."
+            "Annex D.1.2, and SCI P363. Default inputs represent a CHS 42.4 x 3.2 "
+            "in S275 (EN 10025-2), with L_sh = 3000 mm, Q_wk = 16 (Class C), and "
+            "C_xb = 1 (BC2–BC2 axially free, u ≠ 0, per Table 5.1: radially and "
+            "circumferentially restrained with unrestrained meridional "
+            "displacement). Gross geometry is identical for "
+            "hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) CHS. "
+            "Allowed discrete inputs: g_st in 235/275/355/420/460, p_std in 2/3/4, "
+            "Q_wk in 16/25/40 (Class C/B/A), and C_xb in 1/3/6 (BC2–BC2 axially "
+            "free / BC1–BC2 / BC1–BC1 axially restrained). Nominal yield strength "
+            "follows EN 10025-2/-3/-4; verify against BS EN 10210-1 (hot-finished, "
+            "up to 65 mm) or BS EN 10219-1 (cold-formed, up to 40 mm) before "
+            "project use, especially for t_t > 40 mm and S420/S460. Governing "
+            "class C_sec (1 to 4, with mutually exclusive 0/1 flags "
+            "isClassOne..isClassFour) retains full A_eff = A_t for Class 1 to 3 "
+            "(d_out / t_t <= 90 ε_t^2). For Class 4 (d_out / t_t > 90 ε_t^2), "
+            "meridional shell buckling per BS EN 1993-1-6:2007 gives A_eff = "
+            "χ_x A_t, preserving σ_x,Rk A_t = χ_x f_y A_t. Limitations: implements "
+            "the BS EN 1993-1-6:2007 Annex D.1.2 baseline (β_x = 0.60, η = 1.0, "
+            "λ_x,0 = 0.20); BS EN 1993-1-6:2007+A1:2017 revises the meridional "
+            "imperfection and interaction parameters—check +A1:2017 for current "
+            "UK projects. Eq. (D.2) uses 0.605 (ν_t = 0.3) and covers unstiffened "
+            "constant-thickness cylinders under uniform meridional compression "
+            "with BC1 or BC2 ends (excluding BC3, pressure, shear, and bending). "
+            "For Class 4 CHS, downstream design checks must apply shell partial "
+            "factor γ_M1 per BS EN 1993-1-6 Cl. 8.5.2(1)–(2) (recommended >= 1.1; "
+            "check UK NA) rather than γ_M0 = 1.0 from BS EN 1993-1-1 Cl. 6.2.4 "
+            "Eq. (6.11), and must also check global flexural buckling. Effective "
+            "section properties only; does not establish compression resistance "
+            "or code compliance."
         ),
     )
     figure(
@@ -252,17 +227,14 @@ def calculate(
 
     with document_section(
         id="shell-buckling",
-        title="Meridional shell buckling (BS EN 1993-1-6)",
+        title="Meridional shell buckling (BS EN 1993-1-6:2007)",
     ):
         text(
             id="shell-buckling-note",
             content=(
-                "Evaluated per BS EN 1993-1-6:2007 Cl. 8.5.2 and Annex D.1.2 "
-                "for an unstiffened circular cylinder under uniform meridional "
-                "compression (short: omega_x < 1.7, medium: 1.7 <= omega_x <= "
-                "0.5 r_m / t_t, long: omega_x > 0.5 r_m / t_t). Applied to "
-                "A_eff only when the section is Class 4 (d_out / t_t > "
-                "90 epsilon_t^2); shown for reference for Class 1 to 3 sections."
+                "BS EN 1993-1-6:2007 Cl. 8.5.2 & Annex D.1.2: short (ω_x < 1.7), "
+                "medium (1.7 <= ω_x <= 0.5 r_m / t_t), long (ω_x > 0.5 r_m / t_t). "
+                "Governs A_eff for Class 4 only (d_out / t_t > 90 ε_t^2); reference otherwise."
             ),
         )
 
@@ -295,7 +267,7 @@ def calculate(
                 glyph='omega_{"lim"}',
                 description="Medium-to-long cylinder boundary 0.5 r_m / t_t",
                 unit="",
-                comment="BS EN 1993-1-6 Annex D.1.2.1 Eq. (D.6)",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.3) / (D.7)",
             ),
         ] = 0.5 * (mid_surface_radius / section_thickness)
 
@@ -306,7 +278,7 @@ def calculate(
                 glyph="C_{x}",
                 description="Meridional critical buckling stress factor",
                 unit="",
-                comment="BS EN 1993-1-6 Annex D.1.2.1 Eq. (D.5)-(D.7), Table D.1",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.3)–(D.9), Table D.1",
             ),
         ] = (
             1.36
@@ -335,7 +307,7 @@ def calculate(
                 glyph='sigma_{x,"Rcr"}',
                 description="Elastic critical meridional buckling stress",
                 unit="N/mm^2",
-                comment="BS EN 1993-1-6 Annex D.1.2.1 Eq. (D.2) (v_t = 0.3)",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.2) (ν_t = 0.3)",
             ),
         ] = (
             0.605
@@ -351,7 +323,7 @@ def calculate(
                 glyph="lambda_{x}",
                 description="Relative meridional shell slenderness",
                 unit="",
-                comment="BS EN 1993-1-6 Cl. 8.5.2 Eq. (8.16)",
+                comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eq. (8.17)",
             ),
         ] = math.sqrt(material["yield_strength"] / critical_meridional_stress)
 
@@ -412,7 +384,7 @@ def calculate(
                 glyph="lambda_{x,p}",
                 description="Plastic limit relative slenderness",
                 unit="",
-                comment="BS EN 1993-1-6 Cl. 8.5.2 Eq. (8.17)",
+                comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eq. (8.16)",
             ),
         ] = math.sqrt(imperfection_reduction_factor / (1.0 - plastic_range_factor))
 
@@ -443,7 +415,7 @@ def calculate(
                 glyph='sigma_{x,"Rk"}',
                 description="Characteristic meridional buckling stress",
                 unit="N/mm^2",
-                comment="BS EN 1993-1-6 Cl. 8.5.2 Eq. (8.11); divide by gamma_M1 for design",
+                comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eq. (8.12); governs Class 4 only; σ_x,Rd = σ_x,Rk / γ_M1, Eq. (8.11)",
             ),
         ] = meridional_buckling_reduction_factor * material["yield_strength"]
 
@@ -455,7 +427,7 @@ def calculate(
                 glyph='A_{"eff"}',
                 description="Effective cross-sectional area in pure compression",
                 unit="mm^2",
-                comment="chi_x A_t when Class 4 (EN 1993-1-6); full A_t for Class 1 to 3",
+                comment="χ_x A_t if Class 4, else A_t; apply γ_M1 >= 1.1 (not γ_M0) & check global buckling",
             ),
         ] = (
             meridional_buckling_reduction_factor * profile["cross_section_area"]
@@ -470,7 +442,7 @@ def calculate(
                 glyph='Delta_{a,"reduction"}',
                 description="Ratio of effective area to gross cross-sectional area",
                 unit="",
-                comment="A_eff / A_t",
+                comment="Retained area ratio A_eff / A_t",
             ),
         ] = effective_area / profile["cross_section_area"]
 

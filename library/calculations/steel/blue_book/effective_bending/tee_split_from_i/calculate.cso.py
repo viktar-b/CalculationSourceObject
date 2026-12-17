@@ -1,7 +1,7 @@
 """Effective section properties in pure major-axis bending for a tee split from an I-section."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cso_python import (
     CalculationResults,
@@ -21,7 +21,6 @@ from _cso_bindings.shared.en1993.plates.outstand_element import (
 from _cso_bindings.steel.blue_book.sections.tee_split_from_i.calculate import (
     calculate as section_properties,
 )
-from shared.en1993.material.grades import En10025Part, SteelGrade
 
 
 @calculation(
@@ -58,13 +57,41 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
-    steel_grade: SteelGrade = 355,
-    en10025_part: En10025Part = 2,
+    steel_grade: Annotated[
+        Literal[235, 275, 355, 420, 460],
+        symbol(
+            glyph="g_{st}",
+            description="Steel grade",
+            unit="",
+            comment="Allowed: 235, 275, 355, 420, 460 (S235–S460)",
+            labels={
+                235: "S235",
+                275: "S275",
+                355: "S355",
+                420: "S420",
+                460: "S460",
+            },
+        ),
+    ] = 355,
+    en10025_part: Annotated[
+        Literal[2, 3, 4],
+        symbol(
+            glyph="p_{std}",
+            description="EN 10025 product standard part",
+            unit="",
+            comment="2: EN 10025-2; 3: -3 (N/NL); 4: -4 (M/ML)",
+            labels={
+                2: "EN 10025-2 (non-alloy)",
+                3: "EN 10025-3 (normalized, N/NL)",
+                4: "EN 10025-4 (TMCP, M/ML)",
+            },
+        ),
+    ] = 2,
 ) -> CalculationResults:
     assert section_breadth > 0, "Section breadth must be positive."
     assert section_depth > 0, "Section depth must be positive."
@@ -90,67 +117,38 @@ def calculate(
     assert en10025_part == 2 or steel_grade != 235, (
         "S235 is only covered under EN 10025-2."
     )
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and (web_thickness > 120.0 or flange_thickness > 120.0)
-    ), "EN 10025-4 S420M/S460M tables cover thicknesses up to 120 mm."
 
     text(
         id="scope",
         content=(
             "Cross-section classification and effective section properties in pure "
-            "bending about the y-y axis for a hot-rolled structural tee split from "
-            "an I- or H-section, following BS EN 1993-1-1 Cl. 5.5.2 / Table 5.2 "
-            "(sheet 2), BS EN 1993-1-5 Cl. 4.4 / Table 4.2, and SCI P363 (Blue Book), "
-            "replacing fixture #52 (wsw2533a7de, originally tagged WIP). "
-            "Coordinate z runs downward from the outer flange face (z = 0) through the "
-            "stem fillet root end (z_rt = t_f + r_t) to the stem toe (z = h_t). "
-            "Both major-axis bending senses are evaluated separately: Case A (stem tip "
-            "in compression, flange in tension, M_{y,-}) and Case B (flange in "
-            "compression, stem tip in tension, M_{y,+}). "
-            "Per EN 1993-1-1 Table 5.2 sheet 2, stem classification uses full depth "
-            "h_t / t_w (with geometric equal-area plastic neutral axis depth y_pna "
-            "from the composed gross-section module, clamped to t_f when the true PNA "
-            "falls inside the root-fillet zone so the compressed-stem fraction remains "
-            "conservative for Case A). Per EN 1993-1-5 Cl. 4.4 / SCI P363, plate "
-            "buckling and effective widths use the clear flat outstands c_f = "
-            "(b_t - t_w - 2*r_t)/2 and c_{w,clr} = h_t - t_f - r_t with elastic stress "
-            "ratios evaluated over those exact flat widths. In Case B, when C_y > z_rt, "
-            "the root-compressed stem stress ratio is clamped at the EN 1993-1-5 "
-            "Table 4.2 lower limit psi = -1.0 (k_sigma = 23.8); more-negative ratios "
-            "correspond to even higher buckling factors, while the actual compressed "
-            "width remains b_{c,rt} = C_y - z_rt. For Class 1 to 3 sections, exact "
-            "gross A_t, I_yy, S_{yy,flange} and S_{yy,toe} are returned. "
-            "Composes the gross tee calculation (#28), inheriting its four geometry "
-            "corrections over the original export: exact concave fillet spandrel local "
-            "inertia I_{r,0} in I_root and I_zz, both symmetrical root fillets "
-            "(2*I_root) in I_yy, the missing fillet parallel-axis term in I_zz, and "
-            "h_s = h_t - t_f/2 in U_t and X_t (plus corrected units and descriptions). "
-            "Note that the composed U_t formula requires I_yy > I_zz (y-y acting as "
-            "the major axis), and S420/S235 yield strengths are delegated to the "
-            "shared EN 10025-2/-3/-4 module instead of fixture #52's unstepped 420 "
-            "value (and missing f_{y,fl} unit). "
-            "Additional WIP defects corrected relative to fixture #52: "
-            "(1) removed the WIP tag and split the two bending senses instead of "
-            "classifying web and flange simultaneously under uniform-compression limits "
-            "9*eps, 10*eps, 14*eps (on the 100 x 150 default, #52 misclassified the "
-            "section as Class 4 rather than Class 3 in Case A and Class 1 in Case B); "
-            "(2) replaced bare boolean class flags with integer section classes 1 to 4; "
-            "(3) replaced hardcoded psi_{t,web} = 0 and k_{sigma,web} = 1.7 (the "
-            "root-compressed factor) with actual elastic stress ratios and EN 1993-1-5 "
-            "Table 4.2 factors from the shared outstand module; "
-            "(4) replaced full-depth h_t in lambda_{p,w} and b_{eff,w} with clear flat "
-            "width c_{w,clr} and compressed width b_c, and restored missing units; "
-            "(5) removed simultaneous subtraction of flange and stem-tip losses and "
-            "fixed the stem-tip lever arm from d_w = b_{lost,w}/2 to (h_t - b_{lost}/2) "
-            "- C_y (with distinct opposing neutral-axis shifts e_{N,st} toward the "
-            "flange and e_{N,fl} toward the stem toe); and "
-            "(6) replaced both W_{eff,top} and W_{eff,bot} dividing by C_y +/- e_N "
-            "with exact flange-face (C_y -/+ e_N) and stem-toe (C_{y,toe} +/- e_N) "
-            "extreme-fibre distances (on the default section #52 overstated W_eff by "
-            "2.39x). Section properties only; verify buckling resistance and lateral "
-            "restraint separately."
+            "bending about y-y for a hot-rolled tee split from an I- or H-section "
+            "per BS EN 1993-1-1 Cl. 5.5.2 / Table 5.2 (sheet 2), BS EN 1993-1-5 "
+            "Cl. 4.4 / Table 4.2, and SCI P363. Call qualifiers wm, fm, stp, fp, "
+            "and srp identify web yield strength, flange yield strength, stem-tip, "
+            "flange, and stem-root outstand reductions. Note that ε_w uses f_y(t_w) "
+            "while ε_f uses f_y(t_f) (conservative on the stem when t_w < t_f vs a "
+            "single governing f_y(t_f)), and U_t in the gross section requires "
+            "I_yy > I_zz.\n\n"
+            "Coordinate z runs downward from the outer flange face (z = 0) through "
+            "the fillet root end (z_rt = t_f + r_t) to the stem toe (z = h_t). "
+            "Both bending senses are evaluated: Case A (stem tip in compression, "
+            "M_y,-) and Case B (flange in compression, M_y,+). While the composed "
+            "gross tee reports full-depth h_t / t_w, this calculation "
+            "classifies and reduces the stem consistently on the clear flat "
+            "outstand c_w,clr = h_t - t_f - r_t (and flange outstand c_f = "
+            "(b_t - t_w - 2 r_t) / 2). Equal-area y_pna is clamped at t_f when the "
+            "true PNA falls inside the fillet zone (conservative for Case A, "
+            "slightly unconservative for Case B—and similarly where f_y,fm ≠ "
+            "f_y,wm—though the clear stem remains wholly in plastic tension while "
+            "y_pna <= z_rt).\n\n"
+            "In Case B, per EN 1993-1-5 Cl. 4.4(3), the flange outstands are "
+            "reduced first (gated on cls_f,fl = 4) to obtain the intermediate "
+            "centroid C_y,fl (equal to gross C_y when cls_f,fl <= 3). The "
+            "root-compressed stem zone b_c,rt = max(0, C_y,fl - z_rt) is then "
+            "checked in mode 2 with ψ_w,rt conservatively clamped at Table 4.2's "
+            "lower bound -1.0 (k_σ = 23.8). Class 1–3 cases return exact gross "
+            "A_t, I_yy, S_yy,flange, and S_yy,toe. Section properties only."
         ),
     )
     figure(
@@ -194,18 +192,8 @@ def calculate(
 
     with document_section(
         id="outstand-geometry",
-        title="Outstand dimensions, neutral axes and stress ratios",
+        title="Outstand dimensions, neutral axes and Case A stress ratio",
     ):
-        stem_toe_distance: Annotated[
-            float,
-            symbol(
-                id="C_y_toe",
-                glyph="C_{y,toe}",
-                description="Distance from gross centroid to stem toe (h_t - C_y)",
-                unit="mm",
-            ),
-        ] = section_depth - gross_section["centroid_distance_from_flange"]
-
         root_end_depth: Annotated[
             float,
             symbol(
@@ -241,7 +229,7 @@ def calculate(
             symbol(
                 id="lambda_cw",
                 glyph="λ_{cw}",
-                description="Clear flat stem outstand width-to-thickness ratio c_{w,clr} / t_w",
+                description="Clear flat stem outstand width-to-thickness ratio c_w,clr / t_w",
                 unit="",
             ),
         ] = stem_clear_outstand_width / web_thickness
@@ -265,20 +253,26 @@ def calculate(
             symbol(
                 id="alpha_w_tip",
                 glyph="α_{w,tip}",
-                description="Plastic compressed fraction of full depth h_t with stem tip in compression",
+                description="Plastic compressed fraction of clear flat stem (tip in compression)",
                 unit="",
             ),
-        ] = (section_depth - plastic_neutral_axis_depth) / section_depth
+        ] = min(
+            1.0,
+            (section_depth - plastic_neutral_axis_depth) / stem_clear_outstand_width,
+        )
 
         stem_root_compressed_fraction: Annotated[
             float,
             symbol(
                 id="alpha_w_rt",
                 glyph="α_{w,rt}",
-                description="Plastic compressed fraction of full depth h_t with flange in compression",
+                description="Plastic compressed fraction of clear flat stem (flange in compression)",
                 unit="",
             ),
-        ] = plastic_neutral_axis_depth / section_depth
+        ] = max(
+            0.0,
+            (plastic_neutral_axis_depth - root_end_depth) / stem_clear_outstand_width,
+        )
 
         stem_tip_stress_ratio: Annotated[
             float,
@@ -290,32 +284,7 @@ def calculate(
             ),
         ] = (
             root_end_depth - gross_section["centroid_distance_from_flange"]
-        ) / stem_toe_distance
-
-        stem_root_stress_ratio_raw: Annotated[
-            float,
-            symbol(
-                id="psi_w_rt_0",
-                glyph="ψ_{w,rt,0}",
-                description="Unclamped elastic stress ratio over clear stem (max compression at root)",
-                unit="",
-            ),
-        ] = (
-            (gross_section["centroid_distance_from_flange"] - section_depth)
-            / max(gross_section["centroid_distance_from_flange"] - root_end_depth, 1e-6)
-            if gross_section["centroid_distance_from_flange"] > root_end_depth
-            else -1.0
-        )
-
-        stem_root_stress_ratio: Annotated[
-            float,
-            symbol(
-                id="psi_w_rt",
-                glyph="ψ_{w,rt}",
-                description="Stem stress ratio clamped to EN 1993-1-5 Table 4.2 lower limit (-1.0)",
-                unit="",
-            ),
-        ] = max(-1.0, stem_root_stress_ratio_raw)
+        ) / gross_section["centroid_distance_from_web_toe"]
 
     stem_tip_plate = outstand_plate_reduction(
         slenderness_ratio=stem_clear_slenderness_ratio,
@@ -331,11 +300,11 @@ def calculate(
         text(
             id="case-a-note",
             content=(
-                "Bending sense M_{y,-}: the flange acts in tension (Class 1), so the "
-                "stem governs classification per EN 1993-1-1 Table 5.2 (sheet 2, tip in "
-                "compression). For Class 4, the ineffective strip b_{lost,st} is "
-                "removed at the free stem tip (z = h_t), shifting the effective "
-                "neutral axis by e_{N,st} toward the flange (decreasing z)."
+                "Bending sense M_y,-: the flange acts in tension (Class 1), so the "
+                "clear flat stem governs classification per EN 1993-1-1 Table 5.2 "
+                "(sheet 2, tip in compression). For Class 4, the ineffective strip "
+                "b_lost,st is removed at the free stem tip (z = h_t), shifting the "
+                "effective neutral axis by e_N,st toward the flange (decreasing z)."
             ),
         )
 
@@ -389,11 +358,11 @@ def calculate(
             ),
         ] = (
             1
-            if gross_section["web_local_buckling_ratio"] <= stem_tip_class1_limit
+            if stem_clear_slenderness_ratio <= stem_tip_class1_limit
             else 2
-            if gross_section["web_local_buckling_ratio"] <= stem_tip_class2_limit
+            if stem_clear_slenderness_ratio <= stem_tip_class2_limit
             else 3
-            if gross_section["web_local_buckling_ratio"] <= stem_tip_class3_limit
+            if stem_clear_slenderness_ratio <= stem_tip_class3_limit
             else 4
         )
 
@@ -473,7 +442,7 @@ def calculate(
                 description="Distance from gross centroid to ineffective stem-tip strip centroid",
                 unit="mm",
             ),
-        ] = stem_toe_distance - stem_tip_lost_width / 2.0
+        ] = gross_section["centroid_distance_from_web_toe"] - stem_tip_lost_width / 2.0
 
         neutral_axis_shift_stem_compression: Annotated[
             float,
@@ -538,7 +507,8 @@ def calculate(
                 unit="mm^3",
             ),
         ] = effective_second_moment_stem_compression / (
-            stem_toe_distance + neutral_axis_shift_stem_compression
+            gross_section["centroid_distance_from_web_toe"]
+            + neutral_axis_shift_stem_compression
         )
 
         effective_modulus_stem_compression: Annotated[
@@ -546,7 +516,7 @@ def calculate(
             symbol(
                 id="W_eff_st",
                 glyph="W_{eff,st}",
-                description="Governing effective modulus (stem tip in compression, M_{y,-})",
+                description="Governing effective modulus (stem tip in compression, M_y,-)",
                 unit="mm^3",
             ),
         ] = min(
@@ -560,30 +530,22 @@ def calculate(
         stress_ratio=1.0,
         stress_mode=1,
     )
-    stem_root_plate = outstand_plate_reduction(
-        slenderness_ratio=stem_clear_slenderness_ratio,
-        yield_strength=web_material["yield_strength"],
-        stress_ratio=stem_root_stress_ratio,
-        stress_mode=2,
-    )
 
     with document_section(
-        id="flange-compression",
-        title="Case B: Flange in compression (stem tip in tension)",
+        id="flange-comp-flange",
+        title="Case B: Flange in compression — flange outstands and stem stress ratio",
     ):
         text(
             id="case-b-note",
             content=(
-                "Bending sense M_{y,+}: both flange outstands are in uniform "
-                "compression (psi = 1.0) and the stem tip is in tension. When "
-                "C_y <= z_rt, the entire clear stem below the fillet is in tension "
-                "(rho_{w,rt} = 1.0, stem Class 1). When C_y > z_rt, the stem segment "
-                "between z_rt and C_y is compressed at the supported root; if the "
-                "section is Class 4 (including when a Class 3 flange coincides with an "
-                "elastically slender stem exceeding the Class 3 limit), ineffective "
-                "width b_{lost,rt} is omitted between b_{eff,rt} and C_y alongside "
-                "both flange outstand losses b_{lost,f}, shifting the neutral axis by "
-                "e_{N,fl} toward the stem toe (increasing z)."
+                "Bending sense M_y,+: both flange outstands act in uniform "
+                "compression (ψ = 1.0) and are reduced when cls_f,fl = 4 to obtain "
+                "intermediate centroid C_y,fl per EN 1993-1-5 Cl. 4.4(3) (C_y,fl = "
+                "C_y when cls_f,fl <= 3). Any compressed clear stem below z_rt "
+                "(b_c,rt = max(0, C_y,fl - z_rt)) is then checked in mode 2; for "
+                "Class 4, b_lost,rt is omitted adjacent to C_y,fl alongside both "
+                "flange losses b_lost,f, shifting the neutral axis by e_N,fl toward "
+                "the stem toe (increasing z)."
             ),
         )
 
@@ -645,6 +607,119 @@ def calculate(
             else 4
         )
 
+        flange_effective_outstand_width: Annotated[
+            float,
+            symbol(
+                id="b_eff_f",
+                glyph="b_{eff,f}",
+                description="Effective width of one flange outstand (Case B)",
+                unit="mm",
+            ),
+        ] = (
+            flange_plate["reduction_factor"] * flange_outstand_width
+            if flange_class_flange_compression == 4
+            else flange_outstand_width
+        )
+
+        flange_lost_outstand_width: Annotated[
+            float,
+            symbol(
+                id="b_lost_f",
+                glyph="b_{lost,f}",
+                description="Ineffective width omitted per flange outstand (Case B)",
+                unit="mm",
+            ),
+        ] = flange_outstand_width - flange_effective_outstand_width
+
+        flange_lost_area: Annotated[
+            float,
+            symbol(
+                id="A_lost_f",
+                glyph="A_{lost,f}",
+                description="Total ineffective area omitted from both flange outstands",
+                unit="mm^2",
+            ),
+        ] = 2.0 * flange_lost_outstand_width * flange_thickness
+
+        flange_lost_lever_arm: Annotated[
+            float,
+            symbol(
+                id="d_f",
+                glyph="d_{f}",
+                description="Distance from gross centroid to flange mid-plane",
+                unit="mm",
+            ),
+        ] = gross_section["centroid_distance_from_flange"] - flange_thickness / 2.0
+
+        area_after_flange_reduction: Annotated[
+            float,
+            symbol(
+                id="A_ef_fl",
+                glyph="A_{ef,fl}",
+                description="Section area with effective flange and gross stem (Case B)",
+                unit="mm^2",
+            ),
+        ] = gross_section["cross_section_area"] - flange_lost_area
+
+        centroid_after_flange_reduction: Annotated[
+            float,
+            symbol(
+                id="C_y_fl",
+                glyph="C_{y,fl}",
+                description="Intermediate centroid depth from outer flange face after flange reduction",
+                unit="mm",
+            ),
+        ] = (
+            gross_section["centroid_distance_from_flange"]
+            + flange_lost_area * flange_lost_lever_arm / area_after_flange_reduction
+        )
+
+        stem_root_compressed_width: Annotated[
+            float,
+            symbol(
+                id="b_c_rt",
+                glyph="b_{c,rt}",
+                description="Compressed clear stem width adjacent to root after flange reduction (Case B)",
+                unit="mm",
+            ),
+        ] = max(0.0, centroid_after_flange_reduction - root_end_depth)
+
+        stem_root_stress_ratio_raw: Annotated[
+            float,
+            symbol(
+                id="psi_w_rt_0",
+                glyph="ψ_{w,rt,0}",
+                description="Unclamped elastic stress ratio over clear stem (max compression at root)",
+                unit="",
+            ),
+        ] = (
+            (centroid_after_flange_reduction - section_depth)
+            / max(stem_root_compressed_width, 1e-6)
+            if stem_root_compressed_width > 0.0
+            else -1.0
+        )
+
+        stem_root_stress_ratio: Annotated[
+            float,
+            symbol(
+                id="psi_w_rt",
+                glyph="ψ_{w,rt}",
+                description="Stem stress ratio clamped to EN 1993-1-5 Table 4.2 lower limit (-1.0)",
+                unit="",
+            ),
+        ] = max(-1.0, stem_root_stress_ratio_raw)
+
+    stem_root_plate = outstand_plate_reduction(
+        slenderness_ratio=stem_clear_slenderness_ratio,
+        yield_strength=web_material["yield_strength"],
+        stress_ratio=stem_root_stress_ratio,
+        stress_mode=2,
+    )
+
+    with document_section(
+        id="flange-compression",
+        title="Case B: Flange in compression — stem check and effective properties",
+    ):
         stem_root_class1_limit: Annotated[
             float,
             symbol(
@@ -652,9 +727,12 @@ def calculate(
                 glyph="λ_{1,rt}",
                 description="Class 1 stem slenderness limit (tip in tension)",
                 unit="",
+                comment="Unused (0) when α_w,rt = 0 (clear stem plastically in tension)",
             ),
-        ] = 9.0 * web_epsilon / (
-            stem_root_compressed_fraction * math.sqrt(stem_root_compressed_fraction)
+        ] = (
+            9.0 * web_epsilon / (max(stem_root_compressed_fraction, 1e-6) ** 1.5)
+            if stem_root_compressed_fraction > 0.0
+            else 0.0
         )
 
         stem_root_class2_limit: Annotated[
@@ -664,9 +742,12 @@ def calculate(
                 glyph="λ_{2,rt}",
                 description="Class 2 stem slenderness limit (tip in tension)",
                 unit="",
+                comment="Unused (0) when α_w,rt = 0 (clear stem plastically in tension)",
             ),
-        ] = 10.0 * web_epsilon / (
-            stem_root_compressed_fraction * math.sqrt(stem_root_compressed_fraction)
+        ] = (
+            10.0 * web_epsilon / (max(stem_root_compressed_fraction, 1e-6) ** 1.5)
+            if stem_root_compressed_fraction > 0.0
+            else 0.0
         )
 
         stem_root_class3_limit: Annotated[
@@ -691,13 +772,13 @@ def calculate(
             1
             if (
                 gross_section["centroid_distance_from_flange"] <= root_end_depth
-                or plastic_neutral_axis_depth <= flange_thickness
-                or gross_section["web_local_buckling_ratio"] <= stem_root_class1_limit
+                or plastic_neutral_axis_depth <= root_end_depth
+                or stem_clear_slenderness_ratio <= stem_root_class1_limit
             )
             else 2
-            if gross_section["web_local_buckling_ratio"] <= stem_root_class2_limit
+            if stem_clear_slenderness_ratio <= stem_root_class2_limit
             else 3
-            if gross_section["web_local_buckling_ratio"] <= stem_root_class3_limit
+            if stem_clear_slenderness_ratio <= stem_root_class3_limit
             else 4
         )
 
@@ -717,46 +798,11 @@ def calculate(
                 or (
                     flange_class_flange_compression == 3
                     and gross_section["centroid_distance_from_flange"] > root_end_depth
-                    and gross_section["web_local_buckling_ratio"]
-                    > stem_root_class3_limit
+                    and stem_clear_slenderness_ratio > stem_root_class3_limit
                 )
             )
             else max(flange_class_flange_compression, stem_class_flange_compression)
         )
-
-        flange_effective_outstand_width: Annotated[
-            float,
-            symbol(
-                id="b_eff_f",
-                glyph="b_{eff,f}",
-                description="Effective width of one flange outstand (Case B)",
-                unit="mm",
-            ),
-        ] = (
-            flange_plate["reduction_factor"] * flange_outstand_width
-            if section_class_flange_compression == 4
-            else flange_outstand_width
-        )
-
-        flange_lost_outstand_width: Annotated[
-            float,
-            symbol(
-                id="b_lost_f",
-                glyph="b_{lost,f}",
-                description="Ineffective width omitted per flange outstand (Case B)",
-                unit="mm",
-            ),
-        ] = flange_outstand_width - flange_effective_outstand_width
-
-        flange_lost_area: Annotated[
-            float,
-            symbol(
-                id="A_lost_f",
-                glyph="A_{lost,f}",
-                description="Total ineffective area omitted from both flange outstands",
-                unit="mm^2",
-            ),
-        ] = 2.0 * flange_lost_outstand_width * flange_thickness
 
         stem_root_reduction_factor: Annotated[
             float,
@@ -768,22 +814,8 @@ def calculate(
             ),
         ] = (
             stem_root_plate["reduction_factor"]
-            if gross_section["centroid_distance_from_flange"] > root_end_depth
+            if stem_root_compressed_width > 0.0
             else 1.0
-        )
-
-        stem_root_compressed_width: Annotated[
-            float,
-            symbol(
-                id="b_c_rt",
-                glyph="b_{c,rt}",
-                description="Compressed portion of clear flat stem adjacent to root (Case B)",
-                unit="mm",
-            ),
-        ] = (
-            gross_section["centroid_distance_from_flange"] - root_end_depth
-            if gross_section["centroid_distance_from_flange"] > root_end_depth
-            else 0.0
         )
 
         stem_root_effective_width: Annotated[
@@ -805,7 +837,7 @@ def calculate(
             symbol(
                 id="b_lost_rt",
                 glyph="b_{lost,rt}",
-                description="Ineffective stem width between b_{eff,rt} and gross centroid",
+                description="Ineffective stem width between b_eff,rt and C_y,fl",
                 unit="mm",
             ),
         ] = stem_root_compressed_width - stem_root_effective_width
@@ -840,25 +872,17 @@ def calculate(
             ),
         ] = effective_area_flange_compression / gross_section["cross_section_area"]
 
-        flange_lost_lever_arm: Annotated[
-            float,
-            symbol(
-                id="d_f",
-                glyph="d_{f}",
-                description="Distance from gross centroid to flange mid-plane",
-                unit="mm",
-            ),
-        ] = gross_section["centroid_distance_from_flange"] - flange_thickness / 2.0
-
         stem_root_lost_lever_arm: Annotated[
             float,
             symbol(
                 id="d_rt",
                 glyph="d_{rt}",
-                description="Distance from gross centroid to omitted stem root-side strip centroid",
+                description="Signed lever arm from gross centroid to omitted stem strip centroid (positive toward flange)",
                 unit="mm",
             ),
-        ] = stem_root_lost_width / 2.0
+        ] = gross_section["centroid_distance_from_flange"] - (
+            centroid_after_flange_reduction - stem_root_lost_width / 2.0
+        )
 
         neutral_axis_shift_flange_compression: Annotated[
             float,
@@ -937,7 +961,8 @@ def calculate(
                 unit="mm^3",
             ),
         ] = effective_second_moment_flange_compression / (
-            stem_toe_distance - neutral_axis_shift_flange_compression
+            gross_section["centroid_distance_from_web_toe"]
+            - neutral_axis_shift_flange_compression
         )
 
         effective_modulus_flange_compression: Annotated[
@@ -945,7 +970,7 @@ def calculate(
             symbol(
                 id="W_eff_fl",
                 glyph="W_{eff,fl}",
-                description="Governing effective modulus (flange in compression, M_{y,+})",
+                description="Governing effective modulus (flange in compression, M_y,+)",
                 unit="mm^3",
             ),
         ] = min(

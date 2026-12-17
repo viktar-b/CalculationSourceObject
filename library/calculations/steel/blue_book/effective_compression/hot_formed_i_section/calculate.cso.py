@@ -60,7 +60,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="ν_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="ρ_{t}", description="Density", unit="kg/m^3")
@@ -80,8 +80,8 @@ def calculate(
         "Section width must exceed web thickness plus twice the root radius"
     )
     assert young_modulus > 0, "Young's modulus must be positive"
-    assert -1.0 < poisson_ratio < 0.5, (
-        "Poisson's ratio must lie strictly between -1 and 0.5"
+    assert 0 <= poisson_ratio < 0.5, (
+        "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
     )
     assert density > 0, "Density must be positive"
     assert web_thickness <= 150.0, "Web thickness must not exceed 150 mm"
@@ -92,56 +92,41 @@ def calculate(
     assert en10025_part == 2 or steel_grade != 235, (
         "S235 is only covered under EN 10025-2"
     )
-    assert not (
-        en10025_part == 4
-        and (steel_grade == 420 or steel_grade == 460)
-        and (web_thickness > 120.0 or flange_thickness > 120.0)
-    ), "EN 10025-4 S420M/S460M yield strengths cover thicknesses up to 120 mm"
 
     text(
         id="scope",
         content=(
             "Cross-section classification and effective cross-sectional area for a "
             "doubly symmetric hot-formed rolled I-section under uniform axial "
-            "compression per BS EN 1993-1-1 Table 5.2, BS EN 1993-1-5 Cl. 4.4 "
-            "(Tables 4.1 and 4.2), and SCI P363 (Blue Book). Default inputs match "
-            "1016x305x393 UKB in S355 (EN 10025-2) from fixture #29 (wsw97c4d10e). "
-            "Gross section properties are computed via hot_formed_i_section, using "
-            "EN 1993-1-1 axes (y-y major, z-z minor). Nominal yield strengths "
-            "f_y,wm (web) and f_y,fm (flange) are stepped independently by element "
-            "thickness via shared/en1993/material/yield_strength (supporting UK "
-            "NA.2.4 to BS EN 1993-1-1), and each element uses its own material "
-            "factor epsilon = sqrt(235 / f_y) for classification and plate "
-            "slenderness. The governing section yield strength is f_y,sec = "
-            "min(f_y,wm, f_y,fm). Plate-buckling reduction factors rho_wp (internal "
-            "web, psi = 1.0, k_sigma = 4.0) and rho_fp (outstand flange, psi = 1.0, "
-            "k_sigma = 0.43) come from the shared EN 1993-1-5 plate helpers, where "
-            "qualifiers wm/fm denote web/flange material calls, wp/fp denote "
-            "web/flange plate calls, c,1..c,4 denote mutually exclusive 0/1 class "
-            "indicators, sec denotes the governing section class (1 to 4), and "
-            "red/eff denote reduced and effective areas. When the section is Class 4 "
-            "(c_w/t_w > 42*epsilon_wp or c_f/t_f > 14*epsilon_fp), both plate "
-            "reduction factors rho_wp and rho_fp are applied to their respective "
-            "flat widths per BS EN 1993-1-5 Cl. 4.4(2) (matching SCI P363 and "
-            "fixture #29), retaining root fillets and the central flange zone "
-            "t_w + 2*r_t at full effectiveness; for Class 1, 2, or 3 sections, "
-            "A_eff = A_t. Note that for a section governed by a Class 4 flange "
-            "alone, an internal web with 38.24*epsilon_wp < c_w/t_w <= 42*epsilon_wp "
-            "(lambda_p > 0.6732) is also reduced when applying Cl. 4.4(2) to all "
-            "compression elements of a Class 4 section. Intentional differences vs "
-            "fixture #29: (1) corrects buckling-factor citations from BS EN 1993-1-4 "
-            "to BS EN 1993-1-5 Tables 4.1 and 4.2; (2) replaces the inline yield "
-            "table (which left S420 flat at 420 N/mm^2, omitted S235 and EN 10025 "
-            "part selection, returned -1 for unsupported grades, and omitted units "
-            "on f_y,fl) with typed SteelGrade and En10025Part inputs, explicit "
-            "thickness/part preconditions, and thickness-stepped EN 10025-2/-3/-4 "
-            "values; (3) encodes class flags as mutually exclusive 0/1 integers plus "
-            "an integer governing section class C_sec (1 to 4) and relies on the "
-            "min(1.0, ...) upper-bound clamp inside the plate helpers rather than "
-            "separate checkWeb/checkFlange boolean flags. Because the section is "
-            "doubly symmetric in uniform compression, there is no neutral-axis "
-            "shift. Effective section properties only; does not establish member "
-            "compression or buckling resistance or overall code compliance."
+            "compression per BS EN 1993-1-1 Table 5.2 (sheets 1 and 2 of 3), "
+            "BS EN 1993-1-5 Cl. 4.4 (Tables 4.1 and 4.2), and SCI P363 (Blue Book). "
+            "Default inputs represent a 1016x305x393 UKB in S355 (EN 10025-2), using "
+            "EN 1993-1-1 axes (y-y major, z-z minor). Allowed discrete inputs: steel "
+            "grade g_st in 235/275/355/420/460 (S235–S460) and EN 10025 part p_std "
+            "in 2/3/4 (EN 10025-2/-3/-4). Nominal yield strengths f_y,wm (web) and "
+            "f_y,fm (flange) are stepped independently by element thickness across "
+            "EN 10025-2/-3/-4 (supporting UK NA.2.4 to BS EN 1993-1-1), and each "
+            "element uses its own material factor ε = sqrt(235 / f_y) for "
+            "classification and plate slenderness. The governing section yield "
+            "strength is f_y,sec = min(f_y,wm, f_y,fm); downstream checks must pair "
+            "A_eff with f_y,sec (not f_y,wm) when evaluating N_c,Rd per BS EN "
+            "1993-1-1 Cl. 6.2.4 Eq. (6.11). Plate-buckling reduction factors ρ_wp "
+            "(internal web, ψ = 1.0, k_σ = 4.0) and ρ_fp (outstand flange, ψ = 1.0, "
+            "tip-compressed, k_σ = 0.43) follow BS EN 1993-1-5 Cl. 4.4(2), where "
+            "qualifiers wm/fm denote web/flange yield strength, wp/fp denote "
+            "web/flange plate reduction, δ_c,1..δ_c,4 denote mutually exclusive 0/1 "
+            "class indicators, and C_sec denotes the governing section class "
+            "(1 to 4). When the section is Class 4 (c_w/t_w > 42 ε_wp or c_f/t_f > "
+            "14 ε_fp), both ρ_wp and ρ_fp are applied to their respective flat "
+            "widths per BS EN 1993-1-5 Cl. 4.4(2), retaining root fillets and the "
+            "central flange zone t_w + 2 r_t at full effectiveness; for Class 1, 2, "
+            "or 3 sections, A_eff = A_t. If a Class 4 flange governs while "
+            "38.24 ε_wp < c_w/t_w <= 42 ε_wp (λ_p,wp > 0.6732), the internal web is "
+            "also reduced when applying Cl. 4.4(2) to all compression elements of a "
+            "Class 4 section. Because the section is doubly symmetric in uniform "
+            "compression, there is no neutral-axis shift. Effective section "
+            "properties only; does not establish member compression or buckling "
+            "resistance or overall code compliance."
         ),
     )
     figure(
@@ -188,6 +173,7 @@ def calculate(
                 glyph="f_{y,sec}",
                 description="Governing nominal yield strength of section",
                 unit="N/mm^2",
+                comment="BS EN 1993-1-1 Cl. 3.2.1 / UK NA.2.4; pair A_eff with f_y,sec when evaluating N_c,Rd per Cl. 6.2.4 Eq. (6.11)",
             ),
         ] = min(web_material["yield_strength"], flange_material["yield_strength"])
 
@@ -209,8 +195,9 @@ def calculate(
             symbol(
                 id="delta_c4",
                 glyph="δ_{c,4}",
-                description="Class 4 indicator in pure compression: 1 if web or flange exceeds Class 3 limit, else 0 (BS EN 1993-1-1 Table 5.2)",
+                description="Class 4 indicator in pure compression: 1 if web or flange exceeds Class 3 limit, else 0",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheets 1 and 2 of 3)",
             ),
         ] = (
             1
@@ -226,8 +213,9 @@ def calculate(
             symbol(
                 id="delta_c3",
                 glyph="δ_{c,3}",
-                description="Class 3 indicator in pure compression: 1 if not Class 4 and web or flange exceeds Class 2 limit, else 0 (BS EN 1993-1-1 Table 5.2)",
+                description="Class 3 indicator in pure compression: 1 if not Class 4 and web or flange exceeds Class 2 limit, else 0",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheets 1 and 2 of 3)",
             ),
         ] = (
             0
@@ -245,8 +233,9 @@ def calculate(
             symbol(
                 id="delta_c2",
                 glyph="δ_{c,2}",
-                description="Class 2 indicator in pure compression: 1 if not Class 3 or 4 and web or flange exceeds Class 1 limit, else 0 (BS EN 1993-1-1 Table 5.2)",
+                description="Class 2 indicator in pure compression: 1 if not Class 3 or 4 and web or flange exceeds Class 1 limit, else 0",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheets 1 and 2 of 3)",
             ),
         ] = (
             0
@@ -264,8 +253,9 @@ def calculate(
             symbol(
                 id="delta_c1",
                 glyph="δ_{c,1}",
-                description="Class 1 indicator in pure compression: 1 if web and flange both satisfy Class 1 limits, else 0 (BS EN 1993-1-1 Table 5.2)",
+                description="Class 1 indicator in pure compression: 1 if web and flange both satisfy Class 1 limits, else 0",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheets 1 and 2 of 3)",
             ),
         ] = (
             1
@@ -281,8 +271,9 @@ def calculate(
             symbol(
                 id="C_sec",
                 glyph="C_{sec}",
-                description="Governing cross-section class in pure compression, 1 to 4 (BS EN 1993-1-1 Table 5.2)",
+                description="Governing cross-section class in pure compression (1 to 4)",
                 unit="",
+                comment="BS EN 1993-1-1 Cl. 5.5.2(6) / Table 5.2 (sheets 1 and 2 of 3)",
             ),
         ] = (
             4
@@ -302,8 +293,9 @@ def calculate(
             symbol(
                 id="A_red",
                 glyph="A_{red}",
-                description="Candidate reduced area deducting ineffective flat web and flange-outstand strips, applied when Class 4 (BS EN 1993-1-5 Cl. 4.4)",
+                description="Candidate reduced area deducting ineffective flat web and flange-outstand strips, applied when Class 4",
                 unit="mm^2",
+                comment="BS EN 1993-1-5 Cl. 4.4(2)",
             ),
         ] = (
             profile["cross_section_area"]
@@ -321,8 +313,9 @@ def calculate(
             symbol(
                 id="A_eff",
                 glyph="A_{eff}",
-                description="Effective cross-sectional area in pure compression (BS EN 1993-1-5 Cl. 4.4)",
+                description="Effective cross-sectional area in pure compression",
                 unit="mm^2",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); pair with f_y,sec when evaluating N_c,Rd per BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.11)",
             ),
         ] = reduced_area if is_class_four == 1 else profile["cross_section_area"]
 
@@ -333,6 +326,7 @@ def calculate(
                 glyph="Δ_{A,red}",
                 description="Total effective-to-gross area reduction factor A_eff / A_t",
                 unit="",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); retained area ratio",
             ),
         ] = effective_area / profile["cross_section_area"]
 

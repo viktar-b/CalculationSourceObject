@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="520" height="360" viewBox="0 0 520 360" role="img" aria-label="Zed beam cross-section with depth d_t, web depth d_w, flange breadth b_t, inner flange breadth c_t, uniform thickness t_t, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="360" viewBox="0 0 520 360" role="img" aria-label="Zed beam cross-section with depth d_t, clear web depth d_w, flange breadth b_t, inner flange breadth c_t, uniform thickness t_t, centroid C, centroidal axes x and y, edge axes x_1 and y_1, and bounding-box corner z_1">
   <title>Zed beam cross-section</title>
   <rect width="520" height="360" fill="#ffffff"/>
   <!-- Section (2:1 scale for default 100 x 50 x 10 mm) -->
@@ -13,8 +13,9 @@
     <line x1="145" y1="175" x2="380" y2="175"/>
     <line x1="260" y1="302" x2="260" y2="28"/>
   </g>
-  <!-- Centroid marker -->
+  <!-- Centroid marker and bounding-box corner z_1 -->
   <circle cx="260" cy="175" r="3.2" fill="#1e3a5f"/>
+  <circle cx="170" cy="275" r="2.2" fill="#64748b"/>
   <!-- Dimension lines & arrowheads -->
   <g stroke="#667085" stroke-width="1.1" fill="none">
     <!-- Top b_t (flange breadth including web) -->
@@ -68,6 +69,7 @@
     <text x="260" y="20" text-anchor="middle" font-size="14" fill="#334155">y</text>
     <text x="388" y="279" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="170" y="20" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="162" y="289" text-anchor="end" font-size="13" fill="#64748b">z<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="242" y="168" text-anchor="end" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
   </g>
 </svg>

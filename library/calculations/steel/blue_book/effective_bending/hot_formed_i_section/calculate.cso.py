@@ -1,9 +1,17 @@
 """Composed Blue Book calculation: hot-formed I-section effective bending properties."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Literal
 
-from cso_python import CalculationResults, calculation, figure, section, symbol, text
+from cso_python import (
+    CalculationResults,
+    calculation,
+    document_section,
+    figure,
+    section,
+    symbol,
+    text,
+)
 from _cso_bindings.shared.en1993.material.yield_strength import (
     calculate as select_yield_strength,
 )
@@ -16,7 +24,6 @@ from _cso_bindings.shared.en1993.plates.outstand_element import (
 from _cso_bindings.steel.blue_book.sections.hot_formed_i_section.calculate import (
     calculate as section_properties,
 )
-from shared.en1993.material.grades import En10025Part, SteelGrade
 
 
 @calculation(
@@ -53,13 +60,41 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="ρ_{t}", description="Density", unit="kg/m^3")
     ] = 7850.0,
-    steel_grade: SteelGrade = 355,
-    en10025_part: En10025Part = 2,
+    steel_grade: Annotated[
+        Literal[235, 275, 355, 420, 460],
+        symbol(
+            glyph="g_{st}",
+            description="Steel grade",
+            unit="",
+            comment="Allowed: 235, 275, 355, 420, 460 (S235–S460)",
+            labels={
+                235: "S235",
+                275: "S275",
+                355: "S355",
+                420: "S420",
+                460: "S460",
+            },
+        ),
+    ] = 355,
+    en10025_part: Annotated[
+        Literal[2, 3, 4],
+        symbol(
+            glyph="p_{std}",
+            description="EN 10025 product standard part",
+            unit="",
+            comment="2: EN 10025-2; 3: -3 (N/NL); 4: -4 (M/ML)",
+            labels={
+                2: "EN 10025-2 (non-alloy)",
+                3: "EN 10025-3 (normalized, N/NL)",
+                4: "EN 10025-4 (TMCP, M/ML)",
+            },
+        ),
+    ] = 2,
 ) -> CalculationResults:
     assert section_depth > 0.0, "Section depth must be positive"
     assert section_width > 0.0, "Section width must be positive"
@@ -73,49 +108,40 @@ def calculate(
         section_width - web_thickness - 2.0 * root_radius > 0.0
     ), "Clear flange outstand width must be positive"
     assert young_modulus > 0.0, "Young's modulus must be positive"
-    assert poisson_ratio > -1.0 and poisson_ratio < 0.5, "Poisson's ratio must lie in (-1, 0.5)"
+    assert 0 <= poisson_ratio < 0.5, "Poisson's ratio must satisfy 0 <= ν_t < 0.5"
     assert density > 0.0, "Density must be positive"
 
     text(
         id="scope",
         content=(
             "Cross-section classification and effective major-axis (y-y) elastic "
-            "section properties for a doubly symmetric rolled hot-formed I-section "
-            "in pure bending per BS EN 1993-1-1 Cl. 5.5.2 and Table 5.2, "
-            "BS EN 1993-1-5 Cl. 4.3-4.4 and Tables 4.1-4.2, and SCI P363. "
-            "Composes gross properties from hot_formed_i_section, thickness-stepped "
-            "yield strengths from shared/en1993/material/yield_strength, and "
-            "plate-buckling reductions from shared/en1993/plates/outstand_element "
-            "and internal_element. Follows the non-iterative EN 1993-1-5 Cl. 4.3(4) "
-            "sequence: the single compression flange (two flat outstands c_f at "
-            "psi_f = 1.0) is reduced first to obtain the intermediate neutral-axis "
-            "shift e_N,f toward the tension flange, giving the updated web edge "
-            "stress ratio psi_w = (e_N,f - c_w/2) / (c_w/2 + e_N,f) (psi_w = -1.0 "
-            "when the flange is unreduced), and the web is then reduced with that "
-            "stress ratio and compressed depth b_c,w = min(c_w, c_w/2 + e_N,f). "
-            "Lever arms d_f and d_w are measured from the gross centroid toward the "
-            "compression flange; neutral-axis shifts e_N,f and e_N are positive "
-            "toward the tension flange. Classification indicators are encoded as "
-            "mutually exclusive integers (0/1) alongside section_class (1-4). "
-            "When is_class_four = 0 (Classes 1-3), lost strip widths and areas are "
-            "gated to zero so A_eff = A_t, e_N = 0, I_eff = I_yy, and W_eff = S_yy. "
-            "Intentional differences from frozen OG fixture #45 (wsw2e0f7600): "
-            "(1) root section title corrected from 'Compression' (copy-paste from "
-            "#29) to 'Effective section properties in pure major-axis bending'; "
-            "(2) is_class_two now excludes Class 3 as well as Class 4 (OG #45 only "
-            "excluded Class 4); (3) replaces fixed psi_w = -1 / k_sigma,w = 23.9, "
-            "approximate d_w = h_t / 4, and omitted local strip inertias with exact "
-            "EN 1993-1-5 Cl. 4.3(4) and Table 4.1 effective widths b_e,1 and b_e,2, "
-            "lever arm d_w = c_w/2 - b_e,1 - b_lost,w/2, and local centroidal "
-            "inertias I_0,f = 2 * b_lost,f * t_f^3 / 12 and "
-            "I_0,w = t_w * b_lost,w^3 / 12 (so d_w differs from h_t/4 even when "
-            "b_lost,w = 0, with zero effect on e_N or I_eff); (4) gates lost "
-            "widths, areas, and I_eff on is_class_four = 1 (OG only gated A_eff); "
-            "(5) uses shared EN 10025-2/-3/-4 thickness-stepped yield strengths "
-            "instead of OG's flat 420 MPa S420 input (S420 requires EN 10025-3 or "
-            "-4); and (6) normalizes A_lost,w notation from OG's A_loss,w. "
-            "Effective section properties only; bending resistance, shear, buckling, "
-            "and combined-action checks belong in downstream member checks."
+            "section properties for a doubly symmetric hot-rolled I-section in "
+            "pure bending per BS EN 1993-1-1 Cl. 5.5.2 and Table 5.2, BS EN "
+            "1993-1-5 Cl. 4.3–4.4 and Tables 4.1–4.2, and SCI P363. Call "
+            "qualifiers wm, fm, fr, and wr identify web yield strength, flange "
+            "yield strength, compression-flange outstand reduction, and web "
+            "internal-element reduction. In the composed gross section, S_yy and "
+            "Z_yy denote elastic (W_el,y) and plastic (W_pl,y) section moduli.\n\n"
+            "Nominal yield strengths are evaluated separately per element using "
+            "EN 10025-2/-3/-4 thickness steps: f_y,w at t_w and f_y,fl at t_f "
+            "(conservative for web slenderness ε_w when t_w < t_f compared with "
+            "SCI P363's single governing f_y taken at t_f). Downstream bending "
+            "resistance checks M_c,Rd should adopt the governing section yield "
+            "strength (typically f_y,fl for t_f >= t_w).\n\n"
+            "Follows the non-iterative EN 1993-1-5 Cl. 4.3(4) sequence: the single "
+            "compression flange (two flat outstands c_f at ψ_f = 1.0) is reduced "
+            "first to obtain the intermediate neutral-axis shift e_N,f toward the "
+            "tension flange, updating the web edge stress ratio ψ_w = (e_N,f - "
+            "c_w/2) / (c_w/2 + e_N,f) and compressed depth b_c,w = min(c_w, "
+            "c_w/2 + e_N,f). Lever arms d_f and d_w are measured from the gross "
+            "centroid toward the compression flange; e_N,f and e_N are positive "
+            "toward the tension flange. Classification uses mutually exclusive "
+            "0/1 integers alongside C_cls (1–4). For Classes 1–3, effective widths "
+            "are gated to c_f and b_c,w and lost areas to zero, returning exact "
+            "gross A_t, I_yy, and S_yy (default 1016 × 305 × 393 UKB in S355 is "
+            "Class 1, so all loss terms are zero and d_w is unused). Effective "
+            "section properties only; verify bending resistance, shear, buckling, "
+            "and combined actions separately."
         ),
     )
     figure(
@@ -154,55 +180,58 @@ def calculate(
         en10025_part=en10025_part,
     )
 
-    web_yield_strength: Annotated[
-        float,
-        symbol(
-            id="f_yw",
-            glyph="f_{y,w}",
-            description="Nominal yield strength of the web",
-            unit="N/mm^2",
-        ),
-    ] = web_material["yield_strength"]
+    with document_section(
+        id="element-geometry", title="Element yield strengths and flat widths"
+    ):
+        web_yield_strength: Annotated[
+            float,
+            symbol(
+                id="f_yw",
+                glyph="f_{y,w}",
+                description="Nominal yield strength of the web",
+                unit="N/mm^2",
+            ),
+        ] = web_material["yield_strength"]
 
-    flange_yield_strength: Annotated[
-        float,
-        symbol(
-            id="f_yfl",
-            glyph="f_{y,fl}",
-            description="Nominal yield strength of the flange",
-            unit="N/mm^2",
-        ),
-    ] = flange_material["yield_strength"]
+        flange_yield_strength: Annotated[
+            float,
+            symbol(
+                id="f_yfl",
+                glyph="f_{y,fl}",
+                description="Nominal yield strength of the flange",
+                unit="N/mm^2",
+            ),
+        ] = flange_material["yield_strength"]
 
-    flange_outstand_width: Annotated[
-        float,
-        symbol(
-            id="c_f",
-            glyph="c_{f}",
-            description="Flat compression flange outstand width beyond root fillet",
-            unit="mm",
-        ),
-    ] = (section_width - web_thickness - 2.0 * root_radius) / 2.0
+        flange_outstand_width: Annotated[
+            float,
+            symbol(
+                id="c_f",
+                glyph="c_{f}",
+                description="Flat compression flange outstand width beyond root fillet",
+                unit="mm",
+            ),
+        ] = (section_width - web_thickness - 2.0 * root_radius) / 2.0
 
-    web_clear_depth: Annotated[
-        float,
-        symbol(
-            id="c_w",
-            glyph="c_{w}",
-            description="Flat web clear height between root fillets",
-            unit="mm",
-        ),
-    ] = profile["depth_between_fillets"]
+        web_clear_depth: Annotated[
+            float,
+            symbol(
+                id="c_w",
+                glyph="c_{w}",
+                description="Flat web clear height between root fillets",
+                unit="mm",
+            ),
+        ] = profile["depth_between_fillets"]
 
-    flange_stress_ratio: Annotated[
-        float,
-        symbol(
-            id="psi_f",
-            glyph="ψ_{f}",
-            description="Compression flange edge stress ratio in pure major-axis bending",
-            unit="",
-        ),
-    ] = 1.0
+        flange_stress_ratio: Annotated[
+            float,
+            symbol(
+                id="psi_f",
+                glyph="ψ_{f}",
+                description="Compression flange edge stress ratio in pure major-axis bending",
+                unit="",
+            ),
+        ] = 1.0
 
     flange_reduction = outstand_plate_reduction(
         slenderness_ratio=profile["flange_slenderness"],
@@ -211,201 +240,210 @@ def calculate(
         stress_mode=1,
     )
 
-    web_epsilon: Annotated[
-        float,
-        symbol(
-            id="epsilon_w",
-            glyph="ε_{w}",
-            description="Steel grade factor for the web",
-            unit="",
-        ),
-    ] = math.sqrt(235.0 / web_yield_strength)
+    with document_section(id="classification", title="Cross-section classification"):
+        web_epsilon: Annotated[
+            float,
+            symbol(
+                id="epsilon_w",
+                glyph="ε_{w}",
+                description="Steel grade factor for the web",
+                unit="",
+            ),
+        ] = math.sqrt(235.0 / web_yield_strength)
 
-    flange_epsilon: Annotated[
-        float,
-        symbol(
-            id="epsilon_f",
-            glyph="ε_{fl}",
-            description="Steel grade factor for the flange",
-            unit="",
-        ),
-    ] = flange_reduction["epsilon"]
+        flange_epsilon: Annotated[
+            float,
+            symbol(
+                id="epsilon_f",
+                glyph="ε_{fl}",
+                description="Steel grade factor for the flange",
+                unit="",
+            ),
+        ] = flange_reduction["epsilon"]
 
-    is_class_four: Annotated[
-        int,
-        symbol(
-            id="is_class_four",
-            glyph='"isClassFour"',
-            description="Indicator (1 if Class 4, else 0) per EN 1993-1-1 Table 5.2",
-            unit="",
-        ),
-    ] = (
-        1
-        if (
-            profile["web_slenderness"] > 124.0 * web_epsilon
-            or profile["flange_slenderness"] > 14.0 * flange_epsilon
+        is_class_four: Annotated[
+            int,
+            symbol(
+                id="is_class_four",
+                glyph='"isClassFour"',
+                description="Indicator (1 if Class 4, else 0) per EN 1993-1-1 Table 5.2",
+                unit="",
+            ),
+        ] = (
+            1
+            if (
+                profile["web_slenderness"] > 124.0 * web_epsilon
+                or profile["flange_slenderness"] > 14.0 * flange_epsilon
+            )
+            else 0
         )
-        else 0
-    )
 
-    is_class_three: Annotated[
-        int,
-        symbol(
-            id="is_class_three",
-            glyph='"isClassThree"',
-            description="Indicator (1 if Class 3, else 0) per EN 1993-1-1 Table 5.2",
-            unit="",
-        ),
-    ] = (
-        0
-        if is_class_four == 1
-        else 1
-        if (
-            profile["web_slenderness"] > 83.0 * web_epsilon
-            or profile["flange_slenderness"] > 10.0 * flange_epsilon
+        is_class_three: Annotated[
+            int,
+            symbol(
+                id="is_class_three",
+                glyph='"isClassThree"',
+                description="Indicator (1 if Class 3, else 0) per EN 1993-1-1 Table 5.2",
+                unit="",
+            ),
+        ] = (
+            0
+            if is_class_four == 1
+            else 1
+            if (
+                profile["web_slenderness"] > 83.0 * web_epsilon
+                or profile["flange_slenderness"] > 10.0 * flange_epsilon
+            )
+            else 0
         )
-        else 0
-    )
 
-    is_class_two: Annotated[
-        int,
-        symbol(
-            id="is_class_two",
-            glyph='"isClassTwo"',
-            description="Indicator (1 if Class 2, else 0) per EN 1993-1-1 Table 5.2",
-            unit="",
-        ),
-    ] = (
-        0
-        if (is_class_four == 1 or is_class_three == 1)
-        else 1
-        if (
-            profile["web_slenderness"] > 72.0 * web_epsilon
-            or profile["flange_slenderness"] > 9.0 * flange_epsilon
+        is_class_two: Annotated[
+            int,
+            symbol(
+                id="is_class_two",
+                glyph='"isClassTwo"',
+                description="Indicator (1 if Class 2, else 0) per EN 1993-1-1 Table 5.2",
+                unit="",
+            ),
+        ] = (
+            0
+            if (is_class_four == 1 or is_class_three == 1)
+            else 1
+            if (
+                profile["web_slenderness"] > 72.0 * web_epsilon
+                or profile["flange_slenderness"] > 9.0 * flange_epsilon
+            )
+            else 0
         )
-        else 0
-    )
 
-    is_class_one: Annotated[
-        int,
-        symbol(
-            id="is_class_one",
-            glyph='"isClassOne"',
-            description="Indicator (1 if Class 1, else 0) per EN 1993-1-1 Table 5.2",
-            unit="",
-        ),
-    ] = (
-        1
-        if (
-            profile["web_slenderness"] <= 72.0 * web_epsilon
-            and profile["flange_slenderness"] <= 9.0 * flange_epsilon
+        is_class_one: Annotated[
+            int,
+            symbol(
+                id="is_class_one",
+                glyph='"isClassOne"',
+                description="Indicator (1 if Class 1, else 0) per EN 1993-1-1 Table 5.2",
+                unit="",
+            ),
+        ] = (
+            1
+            if (
+                profile["web_slenderness"] <= 72.0 * web_epsilon
+                and profile["flange_slenderness"] <= 9.0 * flange_epsilon
+            )
+            else 0
         )
-        else 0
-    )
 
-    section_class: Annotated[
-        int,
-        symbol(
-            id="section_class",
-            glyph='C_{"cls"}',
-            description="Governing cross-section class (1 to 4) per EN 1993-1-1 Table 5.2",
-            unit="",
-        ),
-    ] = (
-        4
-        if is_class_four == 1
-        else 3
-        if is_class_three == 1
-        else 2
-        if is_class_two == 1
-        else 1
-    )
+        section_class: Annotated[
+            int,
+            symbol(
+                id="section_class",
+                glyph='C_{"cls"}',
+                description="Governing cross-section class (1 to 4) per EN 1993-1-1 Table 5.2",
+                unit="",
+            ),
+        ] = (
+            4
+            if is_class_four == 1
+            else 3
+            if is_class_three == 1
+            else 2
+            if is_class_two == 1
+            else 1
+        )
 
-    flange_reduction_factor: Annotated[
-        float,
-        symbol(
-            id="rho_f",
-            glyph="ρ_{f}",
-            description="Plate-buckling reduction factor for compression flange outstand",
-            unit="",
-        ),
-    ] = flange_reduction["reduction_factor"]
+    with document_section(
+        id="flange-reduction",
+        title="Compression flange effective width and intermediate shift",
+    ):
+        flange_reduction_factor: Annotated[
+            float,
+            symbol(
+                id="rho_f",
+                glyph="ρ_{f}",
+                description="Plate-buckling reduction factor for compression flange outstand",
+                unit="",
+            ),
+        ] = flange_reduction["reduction_factor"]
 
-    effective_flange_outstand_width: Annotated[
-        float,
-        symbol(
-            id="b_eff_f",
-            glyph="b_{eff,f}",
-            description="Effective width of one compression flange outstand",
-            unit="mm",
-        ),
-    ] = flange_reduction_factor * flange_outstand_width
+        effective_flange_outstand_width: Annotated[
+            float,
+            symbol(
+                id="b_eff_f",
+                glyph="b_{eff,f}",
+                description="Effective width of one compression flange outstand",
+                unit="mm",
+            ),
+        ] = (
+            flange_reduction_factor * flange_outstand_width
+            if is_class_four == 1
+            else flange_outstand_width
+        )
 
-    lost_flange_outstand_width: Annotated[
-        float,
-        symbol(
-            id="b_lost_f",
-            glyph="b_{lost,f}",
-            description="Ineffective tip width of one compression flange outstand (0 if not Class 4)",
-            unit="mm",
-        ),
-    ] = (
-        flange_outstand_width - effective_flange_outstand_width
-        if is_class_four == 1
-        else 0.0
-    )
+        lost_flange_outstand_width: Annotated[
+            float,
+            symbol(
+                id="b_lost_f",
+                glyph="b_{lost,f}",
+                description="Ineffective tip width of one compression flange outstand (0 if not Class 4)",
+                unit="mm",
+            ),
+        ] = (
+            flange_outstand_width - effective_flange_outstand_width
+            if is_class_four == 1
+            else 0.0
+        )
 
-    flange_area_loss: Annotated[
-        float,
-        symbol(
-            id="A_lost_f",
-            glyph="A_{lost,f}",
-            description="Total ineffective area of the single compression flange (two outstands)",
-            unit="mm^2",
-        ),
-    ] = 2.0 * lost_flange_outstand_width * flange_thickness
+        flange_area_loss: Annotated[
+            float,
+            symbol(
+                id="A_lost_f",
+                glyph="A_{lost,f}",
+                description="Total ineffective area of the single compression flange (two outstands)",
+                unit="mm^2",
+            ),
+        ] = 2.0 * lost_flange_outstand_width * flange_thickness
 
-    flange_loss_lever_arm: Annotated[
-        float,
-        symbol(
-            id="d_f",
-            glyph="d_{f}",
-            description="Distance from gross centroid to compression flange centroid",
-            unit="mm",
-        ),
-    ] = profile["distance_from_major_axis_to_flange_centroid"]
+        flange_loss_lever_arm: Annotated[
+            float,
+            symbol(
+                id="d_f",
+                glyph="d_{f}",
+                description="Distance from gross centroid to compression flange centroid",
+                unit="mm",
+            ),
+        ] = profile["distance_from_major_axis_to_flange_centroid"]
 
-    flange_reduced_area: Annotated[
-        float,
-        symbol(
-            id="A_eff_f",
-            glyph="A_{eff,f}",
-            description="Section area after compression flange reduction only",
-            unit="mm^2",
-        ),
-    ] = profile["cross_section_area"] - flange_area_loss
+        flange_reduced_area: Annotated[
+            float,
+            symbol(
+                id="A_eff_f",
+                glyph="A_{eff,f}",
+                description="Section area after compression flange reduction only",
+                unit="mm^2",
+            ),
+        ] = profile["cross_section_area"] - flange_area_loss
 
-    flange_neutral_axis_shift: Annotated[
-        float,
-        symbol(
-            id="e_N_f",
-            glyph="e_{N,f}",
-            description="Intermediate neutral-axis shift from flange loss alone per EN 1993-1-5 Cl. 4.3(4)",
-            unit="mm",
-        ),
-    ] = flange_area_loss * flange_loss_lever_arm / flange_reduced_area
+        flange_neutral_axis_shift: Annotated[
+            float,
+            symbol(
+                id="e_N_f",
+                glyph="e_{N,f}",
+                description="Intermediate neutral-axis shift from flange loss alone per EN 1993-1-5 Cl. 4.3(4)",
+                unit="mm",
+            ),
+        ] = flange_area_loss * flange_loss_lever_arm / flange_reduced_area
 
-    web_stress_ratio: Annotated[
-        float,
-        symbol(
-            id="psi_w",
-            glyph="ψ_{w}",
-            description="Web edge stress ratio sigma_2 / sigma_1 after flange reduction per EN 1993-1-5 Cl. 4.3(4)",
-            unit="",
-        ),
-    ] = (flange_neutral_axis_shift - web_clear_depth / 2.0) / (
-        web_clear_depth / 2.0 + flange_neutral_axis_shift
-    )
+        web_stress_ratio: Annotated[
+            float,
+            symbol(
+                id="psi_w",
+                glyph="ψ_{w}",
+                description="Web edge stress ratio sigma_2 / sigma_1 after flange reduction per EN 1993-1-5 Cl. 4.3(4)",
+                unit="",
+            ),
+        ] = (flange_neutral_axis_shift - web_clear_depth / 2.0) / (
+            web_clear_depth / 2.0 + flange_neutral_axis_shift
+        )
 
     web_reduction = internal_plate_reduction(
         slenderness_ratio=profile["web_slenderness"],
@@ -413,216 +451,228 @@ def calculate(
         stress_ratio=web_stress_ratio,
     )
 
-    web_reduction_factor: Annotated[
-        float,
-        symbol(
-            id="rho_w",
-            glyph="ρ_{w}",
-            description="Plate-buckling reduction factor for the web",
-            unit="",
-        ),
-    ] = web_reduction["reduction_factor"]
+    with document_section(id="web-reduction", title="Web effective width"):
+        web_reduction_factor: Annotated[
+            float,
+            symbol(
+                id="rho_w",
+                glyph="ρ_{w}",
+                description="Plate-buckling reduction factor for the web",
+                unit="",
+            ),
+        ] = web_reduction["reduction_factor"]
 
-    web_compression_depth: Annotated[
-        float,
-        symbol(
-            id="b_c_w",
-            glyph="b_{c,w}",
-            description="Compressed flat depth of the web after flange reduction",
-            unit="mm",
-        ),
-    ] = min(web_clear_depth, web_clear_depth / 2.0 + flange_neutral_axis_shift)
+        web_compression_depth: Annotated[
+            float,
+            symbol(
+                id="b_c_w",
+                glyph="b_{c,w}",
+                description="Compressed flat depth of the web after flange reduction",
+                unit="mm",
+            ),
+        ] = min(web_clear_depth, web_clear_depth / 2.0 + flange_neutral_axis_shift)
 
-    effective_web_width: Annotated[
-        float,
-        symbol(
-            id="b_eff_w",
-            glyph="b_{eff,w}",
-            description="Total effective width of the compressed portion of the web",
-            unit="mm",
-        ),
-    ] = web_reduction_factor * web_compression_depth
+        effective_web_width: Annotated[
+            float,
+            symbol(
+                id="b_eff_w",
+                glyph="b_{eff,w}",
+                description="Total effective width of the compressed portion of the web",
+                unit="mm",
+            ),
+        ] = (
+            web_reduction_factor * web_compression_depth
+            if is_class_four == 1
+            else web_compression_depth
+        )
 
-    effective_web_edge_one: Annotated[
-        float,
-        symbol(
-            id="b_e1",
-            glyph="b_{e,1}",
-            description="Effective web strip adjacent to the compression flange per EN 1993-1-5 Table 4.1",
-            unit="mm",
-        ),
-    ] = web_reduction["edge_one_fraction"] * effective_web_width
+        effective_web_edge_one: Annotated[
+            float,
+            symbol(
+                id="b_e1",
+                glyph="b_{e,1}",
+                description="Effective web strip adjacent to the compression flange per EN 1993-1-5 Table 4.1",
+                unit="mm",
+            ),
+        ] = web_reduction["edge_one_fraction"] * effective_web_width
 
-    effective_web_edge_two: Annotated[
-        float,
-        symbol(
-            id="b_e2",
-            glyph="b_{e,2}",
-            description="Effective web strip adjacent to the neutral axis or tension edge per EN 1993-1-5 Table 4.1",
-            unit="mm",
-        ),
-    ] = web_reduction["edge_two_fraction"] * effective_web_width
+        effective_web_edge_two: Annotated[
+            float,
+            symbol(
+                id="b_e2",
+                glyph="b_{e,2}",
+                description="Effective web strip adjacent to the neutral axis or lower-compression edge per EN 1993-1-5 Table 4.1",
+                unit="mm",
+            ),
+        ] = web_reduction["edge_two_fraction"] * effective_web_width
 
-    lost_web_width: Annotated[
-        float,
-        symbol(
-            id="b_lost_w",
-            glyph="b_{lost,w}",
-            description="Ineffective web strip width (0 if not Class 4)",
-            unit="mm",
-        ),
-    ] = (
-        web_compression_depth - effective_web_width
-        if is_class_four == 1
-        else 0.0
-    )
+        lost_web_width: Annotated[
+            float,
+            symbol(
+                id="b_lost_w",
+                glyph="b_{lost,w}",
+                description="Ineffective web strip width (0 if not Class 4)",
+                unit="mm",
+            ),
+        ] = (
+            web_compression_depth - effective_web_width
+            if is_class_four == 1
+            else 0.0
+        )
 
-    web_area_loss: Annotated[
-        float,
-        symbol(
-            id="A_lost_w",
-            glyph="A_{lost,w}",
-            description="Ineffective area of the web",
-            unit="mm^2",
-        ),
-    ] = lost_web_width * web_thickness
+        web_area_loss: Annotated[
+            float,
+            symbol(
+                id="A_lost_w",
+                glyph="A_{lost,w}",
+                description="Ineffective area of the web",
+                unit="mm^2",
+            ),
+        ] = lost_web_width * web_thickness
 
-    web_loss_lever_arm: Annotated[
-        float,
-        symbol(
-            id="d_w",
-            glyph="d_{w}",
-            description="Distance from gross centroid to centroid of ineffective web strip (toward compression face)",
-            unit="mm",
-        ),
-    ] = web_clear_depth / 2.0 - effective_web_edge_one - lost_web_width / 2.0
+        web_loss_lever_arm: Annotated[
+            float,
+            symbol(
+                id="d_w",
+                glyph="d_{w}",
+                description="Distance from gross centroid to centroid of ineffective web strip (toward compression face)",
+                unit="mm",
+                comment="Unused when b_lost,w = 0",
+            ),
+        ] = web_clear_depth / 2.0 - effective_web_edge_one - lost_web_width / 2.0
 
-    effective_area: Annotated[
-        float,
-        symbol(
-            id="A_eff",
-            glyph="A_{eff}",
-            description="Effective cross-sectional area in pure major-axis bending",
-            unit="mm^2",
-        ),
-    ] = (
-        profile["cross_section_area"] - flange_area_loss - web_area_loss
-        if is_class_four == 1
-        else profile["cross_section_area"]
-    )
+    with document_section(
+        id="effective-properties",
+        title="Effective major-axis section properties",
+    ):
+        effective_area: Annotated[
+            float,
+            symbol(
+                id="A_eff",
+                glyph="A_{eff}",
+                description="Effective cross-sectional area in pure major-axis bending",
+                unit="mm^2",
+            ),
+        ] = (
+            profile["cross_section_area"] - flange_area_loss - web_area_loss
+            if is_class_four == 1
+            else profile["cross_section_area"]
+        )
 
-    area_reduction_ratio: Annotated[
-        float,
-        symbol(
-            id="Delta_A_red",
-            glyph="Δ_{A,red}",
-            description="Ratio of effective area to gross cross-sectional area",
-            unit="",
-        ),
-    ] = effective_area / profile["cross_section_area"]
+        area_reduction_ratio: Annotated[
+            float,
+            symbol(
+                id="Delta_A_red",
+                glyph="Δ_{A,red}",
+                description="Ratio of effective area to gross cross-sectional area",
+                unit="",
+                comment="Effective-to-gross ratio (1.0 when Class 1–3)",
+            ),
+        ] = effective_area / profile["cross_section_area"]
 
-    neutral_axis_shift: Annotated[
-        float,
-        symbol(
-            id="e_N",
-            glyph="e_{N}",
-            description="Shift of effective centroidal axis toward the tension flange",
-            unit="mm",
-        ),
-    ] = (
-        flange_area_loss * flange_loss_lever_arm + web_area_loss * web_loss_lever_arm
-    ) / effective_area
+        neutral_axis_shift: Annotated[
+            float,
+            symbol(
+                id="e_N",
+                glyph="e_{N}",
+                description="Shift of effective centroidal axis toward the tension flange",
+                unit="mm",
+            ),
+        ] = (
+            flange_area_loss * flange_loss_lever_arm + web_area_loss * web_loss_lever_arm
+        ) / effective_area
 
-    flange_loss_local_inertia: Annotated[
-        float,
-        symbol(
-            id="I_0_f",
-            glyph="I_{0,f}",
-            description="Local centroidal second moment of area of lost flange strips",
-            unit="mm^4",
-        ),
-    ] = 2.0 * lost_flange_outstand_width * flange_thickness**3 / 12.0
+        flange_loss_local_inertia: Annotated[
+            float,
+            symbol(
+                id="I_0_f",
+                glyph="I_{0,f}",
+                description="Local centroidal second moment of area of lost flange strips",
+                unit="mm^4",
+            ),
+        ] = 2.0 * lost_flange_outstand_width * flange_thickness**3 / 12.0
 
-    web_loss_local_inertia: Annotated[
-        float,
-        symbol(
-            id="I_0_w",
-            glyph="I_{0,w}",
-            description="Local centroidal second moment of area of lost web strip",
-            unit="mm^4",
-        ),
-    ] = web_thickness * lost_web_width**3 / 12.0
+        web_loss_local_inertia: Annotated[
+            float,
+            symbol(
+                id="I_0_w",
+                glyph="I_{0,w}",
+                description="Local centroidal second moment of area of lost web strip",
+                unit="mm^4",
+            ),
+        ] = web_thickness * lost_web_width**3 / 12.0
 
-    flange_loss_inertia: Annotated[
-        float,
-        symbol(
-            id="I_lost_f",
-            glyph="I_{lost,f}",
-            description="Second moment of area of lost flange strips about the effective axis",
-            unit="mm^4",
-        ),
-    ] = flange_loss_local_inertia + flange_area_loss * (
-        flange_loss_lever_arm + neutral_axis_shift
-    ) ** 2
+        flange_loss_inertia: Annotated[
+            float,
+            symbol(
+                id="I_lost_f",
+                glyph="I_{lost,f}",
+                description="Second moment of area of lost flange strips about the effective axis",
+                unit="mm^4",
+            ),
+        ] = flange_loss_local_inertia + flange_area_loss * (
+            flange_loss_lever_arm + neutral_axis_shift
+        ) ** 2
 
-    web_loss_inertia: Annotated[
-        float,
-        symbol(
-            id="I_lost_w",
-            glyph="I_{lost,w}",
-            description="Second moment of area of lost web strip about the effective axis",
-            unit="mm^4",
-        ),
-    ] = web_loss_local_inertia + web_area_loss * (
-        web_loss_lever_arm + neutral_axis_shift
-    ) ** 2
+        web_loss_inertia: Annotated[
+            float,
+            symbol(
+                id="I_lost_w",
+                glyph="I_{lost,w}",
+                description="Second moment of area of lost web strip about the effective axis",
+                unit="mm^4",
+            ),
+        ] = web_loss_local_inertia + web_area_loss * (
+            web_loss_lever_arm + neutral_axis_shift
+        ) ** 2
 
-    effective_second_moment_of_area: Annotated[
-        float,
-        symbol(
-            id="I_eff",
-            glyph="I_{eff}",
-            description="Effective second moment of area about the major axis",
-            unit="mm^4",
-        ),
-    ] = (
-        profile["second_moment_of_area_about_major_axis"]
-        + profile["cross_section_area"] * neutral_axis_shift**2
-        - flange_loss_inertia
-        - web_loss_inertia
-        if is_class_four == 1
-        else profile["second_moment_of_area_about_major_axis"]
-    )
+        effective_second_moment_of_area: Annotated[
+            float,
+            symbol(
+                id="I_eff",
+                glyph="I_{eff}",
+                description="Effective second moment of area about the major axis",
+                unit="mm^4",
+            ),
+        ] = (
+            profile["second_moment_of_area_about_major_axis"]
+            + profile["cross_section_area"] * neutral_axis_shift**2
+            - flange_loss_inertia
+            - web_loss_inertia
+            if is_class_four == 1
+            else profile["second_moment_of_area_about_major_axis"]
+        )
 
-    effective_compression_modulus: Annotated[
-        float,
-        symbol(
-            id="W_eff_c",
-            glyph="W_{eff,c}",
-            description="Effective elastic section modulus to the extreme compression fibre",
-            unit="mm^3",
-        ),
-    ] = effective_second_moment_of_area / (section_depth / 2.0 + neutral_axis_shift)
+        effective_compression_modulus: Annotated[
+            float,
+            symbol(
+                id="W_eff_c",
+                glyph="W_{eff,c}",
+                description="Effective elastic section modulus to the extreme compression fibre",
+                unit="mm^3",
+            ),
+        ] = effective_second_moment_of_area / (section_depth / 2.0 + neutral_axis_shift)
 
-    effective_tension_modulus: Annotated[
-        float,
-        symbol(
-            id="W_eff_t",
-            glyph="W_{eff,t}",
-            description="Effective elastic section modulus to the extreme tension fibre",
-            unit="mm^3",
-        ),
-    ] = effective_second_moment_of_area / (section_depth / 2.0 - neutral_axis_shift)
+        effective_tension_modulus: Annotated[
+            float,
+            symbol(
+                id="W_eff_t",
+                glyph="W_{eff,t}",
+                description="Effective elastic section modulus to the extreme tension fibre",
+                unit="mm^3",
+            ),
+        ] = effective_second_moment_of_area / (section_depth / 2.0 - neutral_axis_shift)
 
-    effective_section_modulus: Annotated[
-        float,
-        symbol(
-            id="W_eff",
-            glyph="W_{eff}",
-            description="Governing effective elastic section modulus in pure major-axis bending",
-            unit="mm^3",
-        ),
-    ] = min(effective_compression_modulus, effective_tension_modulus)
+        effective_section_modulus: Annotated[
+            float,
+            symbol(
+                id="W_eff",
+                glyph="W_{eff}",
+                description="Governing effective elastic section modulus in pure major-axis bending",
+                unit="mm^3",
+                comment="Equals S_yy for Class 1–3; use Z_yy for Class 1–2 M_c,Rd",
+            ),
+        ] = min(effective_compression_modulus, effective_tension_modulus)
 
     return {
         "cross_section_area": profile["cross_section_area"],

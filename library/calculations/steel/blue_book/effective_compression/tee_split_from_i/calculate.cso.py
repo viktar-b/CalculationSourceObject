@@ -57,7 +57,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -69,62 +69,48 @@ def calculate(
         id="scope",
         content=(
             "Cross-section classification and effective section properties in "
-            "uniform pure compression (psi = 1.0) for a parallel-flange rolled "
+            "uniform pure compression (ψ = 1.0) for a parallel-flange hot-rolled "
             "structural tee split from an I- or H-section, per BS EN 1993-1-1 "
             "Table 5.2 (sheet 2 of 3), BS EN 1993-1-5 Cl. 4.4(2) and Table 4.2, "
-            "and SCI P363, based on fixture #36 (wsw4cfbd74c). Default dimensions "
-            "(b_t = 253 mm, h_t = 338.9 mm, t_w = 11.7 mm, t_f = 16.2 mm, "
-            "r_t = 15.2 mm) correspond to a T 254 x 343 x 63 split from a "
-            "UKB 686 x 254 x 125 (fixture #36's subheading mislabelled it as "
-            "split from a UC). "
+            "and SCI P363 (Blue Book). Default dimensions (b_t = 253 mm, "
+            "h_t = 338.9 mm, t_w = 11.7 mm, t_f = 16.2 mm, r_t = 15.2 mm) "
+            "represent a UKT 254 x 343 x 63 split from a UKB 686 x 254 x 125 "
+            "in S355 (EN 10025-2). Allowed discrete inputs: g_st in "
+            "235/275/355/420/460 and p_std in 2/3/4 (EN 10025-2/-3/-4, "
+            "supporting UK NA.2.4). Qualifiers wm and fm denote stem (web) and "
+            "flange thickness-stepped nominal yield strengths; wp and fp denote "
+            "stem (web) and flange outstand plate-buckling reductions. "
             "Both the two flange outstands (c_f = (b_t - t_w) / 2 - r_t) and the "
             "single stem (web) outstand (c_w = h_t, matching the rolled tee "
-            "diagram in BS EN 1993-1-1 Table 5.2 sheet 2, fixture #28, and "
-            "fixture #36) are classified and reduced as unstiffened outstand "
-            "compression elements (Class 1 <= 9 epsilon, Class 2 <= 10 epsilon, "
-            "Class 3 <= 14 epsilon, k_sigma = 0.43 for psi = 1.0, each using its "
-            "own element yield strength). When Class 4, A_eff deducts ineffective "
-            "strips from both free flange tips and the free stem toe: "
-            "A_eff = A_t - c_w * t_w * (1 - rho_w) - 2 * c_f * t_f * (1 - rho_f). "
-            "Using the full depth c_w = h_t is conservative relative to the clear "
-            "flat stem width h_t - t_f - r_t under BS EN 1993-1-5 Cl. 4.4 because "
-            "it also reduces the flange-junction overlap t_f and fillet length r_t; "
-            "the t_f * t_w overlap cancels algebraically in A_t, so A_eff > 0 for "
-            "all valid geometries. Class 1 to 3 sections retain the full gross "
-            "area A_t even in the narrow band 13.93 epsilon < c/t <= 14 epsilon "
-            "(between the Winter limit lambda_p = 0.748 and the Class 3 limit). "
-            "Because a rolled tee is monosymmetric about z-z, asymmetric stem "
-            "reduction in a Class 4 section shifts the effective centroid from "
-            "C_y to C_{y,eff} by e_{N,z} = C_y - C_{y,eff} (positive toward the "
-            "outer flange face), inducing an additional bending moment "
-            "N_Ed * e_{N,z} about axis y-y under BS EN 1993-1-1 Cl. 6.2.4 and "
-            "Cl. 6.3.3. "
-            "Intentional differences versus fixture #36: "
-            "(1) gross section properties compose steel/blue_book/sections/tee_split_from_i "
-            "(which inherits the four geometric fixes from fixture #28: exact "
-            "concave fillet spandrel centroidal inertia I_{r,0}, both fillets "
-            "2*I_root in I_yy, missing root-fillet parallel-axis terms in I_zz, "
-            "and shear-centre-to-toe depth h_s = h_t - t_f/2 in U_t and X_t, plus "
-            "corrected units/descriptions; A_t, m_m, c_w/t_w, c_f/t_f, C_y, and "
-            "z_0 are unchanged, and U_t requires I_yy > I_zz); "
-            "(2) replaced the inline yield-strength ladder (which hardcoded "
-            "f_{y,420} = 420 N/mm^2 without thickness stepping, returned -1 for "
-            "unknown grades, and left f_{y,fl} and f_{y,section} unitless) with "
-            "shared/en1993/material/yield_strength across EN 10025-2/-3/-4; "
-            "(3) replaced boolean flags isClassOne..isClassFour with mutually "
-            "exclusive int indicators (0 or 1) plus integer section_class (1 to 4), "
-            "and enforced rho <= 1.0 inside shared/en1993/plates/outstand_element "
-            "instead of emitting checkWeb/checkFlange booleans; "
-            "(4) added explicit outstand widths, ineffective strip areas, "
-            "effective centroid C_{y,eff}, and centroid shift e_{N,z} (not "
-            "computed in fixture #36; for extreme stem slenderness where "
-            "h_t * rho_w < t_f + r_t, the removed strip boundary enters the "
-            "fillet/flange-junction zone); and "
-            "(5) restored missing descriptions/units and normalized dimensionless "
-            "units from '-' to ''. "
-            "Effective section properties only; does not establish compression "
-            "resistance, combined axial-bending capacity for N_Ed * e_{N,z}, "
-            "buckling capacity, or code compliance."
+            "diagram in BS EN 1993-1-1 Table 5.2 sheet 2) are classified and "
+            "reduced as unstiffened outstand compression elements (Class 1 <= "
+            "9 ε, Class 2 <= 10 ε, Class 3 <= 14 ε; tip-compressed mode "
+            "m_σ = 1, k_σ = 0.43 for ψ = 1.0; each using its own element yield "
+            "strength, with governing class C_sec = 1 to 4 and mutually "
+            "exclusive 0/1 flags isClassOne..isClassFour). When Class 4, A_eff "
+            "deducts ineffective strips from both free flange tips and the free "
+            "stem toe: A_eff = A_t - c_w t_w (1 - ρ_wp) - 2 c_f t_f (1 - ρ_fp). "
+            "Using the full depth c_w = h_t is conservative relative to the "
+            "clear flat stem width h_t - t_f - r_t under BS EN 1993-1-5 Cl. 4.4 "
+            "(for extreme stem slenderness where h_t · ρ_wp < t_f + r_t, the "
+            "removed strip boundary enters the fillet/flange-junction zone; the "
+            "t_f t_w overlap cancels algebraically in A_t, so A_eff > 0 for all "
+            "valid geometries). Class 1 to 3 sections retain A_eff = A_t even "
+            "in the narrow band 13.93 ε < c/t <= 14 ε (between λ_p = 0.748 and "
+            "the Class 3 limit). Note that f_y,section = min(f_y,wm, f_y,fm) is "
+            "exported for downstream N_c,Rd checks while plate reductions use "
+            "each element's own yield strength (slightly conservative relative "
+            "to using flange-thickness f_y for the stem). Distances C_y, "
+            "y_w,loss, and C_y,eff are measured downward from the outer flange "
+            "face; asymmetric Class 4 reduction shifts the y-y centroidal axis "
+            "along z-z by e_N,z = C_y - C_y,eff (positive upward toward the "
+            "outer flange face, matching z_0 > 0), inducing an additional "
+            "bending moment ΔM_Ed,y = N_Ed · e_N,z about y-y that increases "
+            "compression at the stem toe (BS EN 1993-1-1 Cl. 6.2.2.5(4), "
+            "Cl. 6.2.4(4), Cl. 6.2.9.3, and Cl. 6.3.3). Effective section "
+            "properties only; does not establish compression resistance, "
+            "combined axial-bending capacity for N_Ed · e_N,z, buckling "
+            "capacity, or code compliance."
         ),
     )
     figure(
@@ -133,8 +119,9 @@ def calculate(
         media_type="image/svg+xml",
         caption=(
             "Schematic tee split from an I-section showing b_t, h_t, t_f, t_w, "
-            "root fillets r_t, centroid C at distance C_y from the outer flange "
-            "face, and EN 1993-1-1 axes y-y and z-z."
+            "root fillets r_t, centroid C at distance C_y measured downward from "
+            "the outer flange face, and EN 1993-1-1 axes y-y and z-z (e_N,z is "
+            "taken positive upward toward the outer flange face)."
         ),
         alt=(
             "Schematic T-section cross-section with horizontal flange of breadth "
@@ -174,6 +161,7 @@ def calculate(
                 glyph='f_{y,"section"}',
                 description="Governing nominal yield strength of section",
                 unit="N/mm^2",
+                comment="BS EN 1993-1-1 Cl. 3.2.1 / UK NA.2.4; exported for N_c,Rd = A_eff · f_y,section / γ_M0 (plate reductions use each element's own f_y)",
             ),
         ] = min(web_material["yield_strength"], flange_material["yield_strength"])
 
@@ -350,7 +338,7 @@ def calculate(
                 glyph='A_{"eff"}',
                 description="Effective cross-sectional area in pure compression",
                 unit="mm^2",
-                comment="BS EN 1993-1-5 Cl. 4.4(2)",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); pair with f_y,section for N_c,Rd",
             ),
         ] = (
             profile["cross_section_area"]
@@ -365,7 +353,7 @@ def calculate(
                 glyph='Delta_{A,"reduction"}',
                 description="Ratio of effective area to gross cross-sectional area",
                 unit="",
-                comment="BS EN 1993-1-5 Cl. 4.4(2)",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); retained ratio A_eff / A_t",
             ),
         ] = effective_area / profile["cross_section_area"]
 
@@ -405,9 +393,9 @@ def calculate(
             symbol(
                 id="e_Nz",
                 glyph="e_{N,z}",
-                description="Effective centroid shift along z-z relative to gross centroid (positive toward outer flange face)",
+                description="Shift of y-y centroidal axis along z-z, C_y - C_y,eff (positive upward toward outer flange face; increases stem-toe compression)",
                 unit="mm",
-                comment="BS EN 1993-1-1 Cl. 6.2.4 / 6.3.3",
+                comment="BS EN 1993-1-1 Cl. 6.2.2.5(4) / Cl. 6.2.9.3 / Cl. 6.2.4(4) / Cl. 6.3.3; ΔM_Ed,y = N_Ed · e_N,z",
             ),
         ] = (
             profile["centroid_distance_from_flange"]

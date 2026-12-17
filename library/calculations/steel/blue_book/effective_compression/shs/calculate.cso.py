@@ -1,4 +1,4 @@
-"""Effective section properties for square hollow sections (SHS) in pure compression."""
+"""Effective section properties for cold-formed square hollow sections (SHS) in pure compression."""
 
 from typing import Annotated
 
@@ -25,11 +25,11 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
 
 @calculation(
     id="blue-book-shs-effective-compression",
-    title="Blue Book: Square hollow section effective properties (pure compression)",
+    title="Blue Book: Cold-formed square hollow section effective properties (pure compression)",
     metadata={
         "ogFixture": "fixtures/og-cso/30-pure-compression-effective-section-properties-hot-formed-square-hollow-sections-wsw18d572f5.json",
         "ogSourceId": "wsw18d572f5",
-        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006 / SCI P363",
     },
 )
 @section(
@@ -48,7 +48,7 @@ def calculate(
         float, symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2")
     ] = 210000.0,
     poisson_ratio: Annotated[
-        float, symbol(glyph="v_{t}", description="Poisson's ratio", unit="")
+        float, symbol(glyph="nu_{t}", description="Poisson's ratio", unit="")
     ] = 0.3,
     density: Annotated[
         float, symbol(glyph="rho_{t}", description="Density", unit="kg/m^3")
@@ -56,41 +56,36 @@ def calculate(
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
+    assert (
+        section_thickness <= 40.0
+    ), "Section thickness must not exceed 40 mm (BS EN 10219-1/-2:2006)"
+
     text(
         id="scope",
         content=(
             "Cross-section classification and effective area in uniform pure "
-            "compression (psi = 1.0) for a square hollow section (SHS) per "
-            "BS EN 1993-1-1 Table 5.2 (sheet 1 of 3), BS EN 1993-1-5 Cl. 4.4(2) "
-            "and Table 4.1, and SCI P363, matching frozen fixture #30 "
-            "(wsw18d572f5). Gross section properties compose "
-            "steel/blue_book/sections/shs and therefore use the BS EN 10219-2 "
-            "Annex B tiered corner radii (r_in = t_t, 1.5 t_t, 2 t_t and "
-            "r_out = 2 t_t, 2.5 t_t, 3 t_t for t_t <= 6, 6 < t_t <= 10, and "
-            "t_t > 10 mm) matching fixtures #22 and #30; for BS EN 10210-1/2 "
-            "hot-finished hollow sections, check r_in = t_t, r_out = 1.5 t_t "
-            "and BS EN 10210-1 nominal yield strengths for project use. The "
-            "flat width follows EN 1993-1-1 Table 5.2 for hollow sections, "
-            "c = h_t - 3 t_t (c/t = (h_t - 3 t_t) / t_t). For Class 4 sections "
-            "(c/t > 42 epsilon), A_eff reduces all four identical flat faces: "
-            "A_eff = A_t - 4 c t_t (1 - rho) = A_t - 4 t_t^2 (c/t) (1 - rho), "
-            "matching fixture #30's factor of 4. Class 1 to 3 sections retain "
-            "the full gross area A_t even when c/t falls between the Winter "
-            "threshold (lambda_p = 0.6732) and 42 epsilon. "
-            "Intentional differences versus fixture #30: fixed the "
-            "'BS EN 1993-1-4 Table 4.1' citation typo on k_sigma to "
-            "'BS EN 1993-1-5 Table 4.1' via shared/en1993/plates/internal_element; "
-            "replaced the inline yield-strength ladder (which hardcoded "
-            "f_y,420 = 420 N/mm^2 without thickness stepping and returned -1 "
-            "for unknown grades) with shared/en1993/material/yield_strength "
-            "across EN 10025-2/-3/-4 (adding en10025_part and S235, enforcing "
-            "valid grade/part combinations, and thickness-stepping S420 under "
-            "EN 10025-3/-4); replaced boolean flags isClassOne..isClassFour "
-            "with mutually exclusive int indicators (0 or 1) plus integer "
-            "section_class (1 to 4); clamped rho <= 1.0 directly in "
-            "internal_element instead of emitting a separate checkPsi boolean; "
-            "and restored blank descriptions and normalized dimensionless units "
-            "from '-' to ''. Effective section properties only; does not "
+            "compression (psi = 1.0) for a cold-formed square hollow section "
+            "(SHS) per BS EN 1993-1-1 Table 5.2 (sheet 1 of 3), BS EN 1993-1-5 "
+            "Cl. 4.4(2) and Table 4.1, BS EN 10219-1/-2:2006, and SCI P363, "
+            "valid for wall thickness t_t <= 40 mm. Gross section properties use "
+            "BS EN 10219-2:2006 Annex B cold-formed concentric corner radii "
+            "(r_in = t_t, 1.5 t_t, 2 t_t and r_out = 2 t_t, 2.5 t_t, 3 t_t for "
+            "t_t <= 6, 6 < t_t <= 10, and t_t > 10 mm). Hot-finished hollow "
+            "sections to BS EN 10210-2 (r_in = t_t, r_out = 1.5 t_t, buckling "
+            "curves a/a0) are a separate product standard and are excluded. "
+            "Cold-formed hollow-section yield strengths are governed by "
+            "BS EN 10219-1 (t_t <= 40 mm), which matches EN 10025 values up to "
+            "40 mm for the covered grades and should be verified directly "
+            "against the product standard or mill certificate. Flat width "
+            "follows EN 1993-1-1 Table 5.2, c = h_t - 3 t_t (conservatively "
+            "exceeding the straight flat h_t - 2 r_out for t_t > 6 mm). "
+            "Cross-section class is reported as C_sec (1 to 4). For Class 4 "
+            "sections (c/t > 42 epsilon), A_eff = A_t - 4 t_t^2 (c/t) (1 - rho) "
+            "reduces all four identical faces; Class 1 to 3 sections retain "
+            "full gross area A_t even when c/t falls between lambda_p = 0.6732 "
+            "and 42 epsilon. In the embedded plate-reduction step, unclamped "
+            "rho_0 applies only when lambda_p > lambda_p,lim (clamped to "
+            "rho = 1.0 otherwise). Effective section properties only; does not "
             "establish compression resistance, buckling capacity, or code "
             "compliance."
         ),
@@ -193,7 +188,7 @@ def calculate(
                 glyph='A_{"eff"}',
                 description="Effective cross-sectional area in pure compression",
                 unit="mm^2",
-                comment="BS EN 1993-1-5 Cl. 4.4(2); reduces all four flat faces when Class 4",
+                comment="BS EN 1993-1-5 Cl. 4.4(2); 4 faces when Class 4; c = h_t - 3 t_t conservatively overlaps corner arcs for t_t > 6 mm",
             ),
         ] = (
             profile["cross_section_area"]

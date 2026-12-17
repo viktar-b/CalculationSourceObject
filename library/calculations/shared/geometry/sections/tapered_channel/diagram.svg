@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="540" height="390" viewBox="0 0 540 390" role="img" aria-label="Tapered channel cross-section with depth d_t, breadth b_t, outer flange thickness s_t, inner flange thickness n_t, web thickness t_w, clear depths h_t and L_t, taper segments a_h,t and a_v,t, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="402" viewBox="0 0 540 402" role="img" aria-label="Tapered channel cross-section with depth d_t, breadth b_t, outer flange thickness s_t, inner flange thickness n_t, web thickness t_w, clear depths h_t and L_t, taper segments a_h,t and a_v,t, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
   <title>Tapered channel cross-section</title>
-  <rect width="540" height="390" fill="#ffffff"/>
+  <rect width="540" height="402" fill="#ffffff"/>
   <!-- Section -->
   <path d="M160 66H340V88L190 112V240L340 264V286H160Z" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2" stroke-linejoin="miter"/>
   <!-- Subtle taper construction guides -->
@@ -91,4 +91,5 @@
     <text x="160" y="20" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
     <text x="234" y="168" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
   </g>
+  <text x="270" y="394" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale</text>
 </svg>
