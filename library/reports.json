@@ -1,0 +1,33 @@
+[
+  {
+    "id": "square-section-properties",
+    "title": "Square section properties",
+    "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "circle-section-properties",
+    "title": "Circle section properties",
+    "source": "calculations/shared/geometry/sections/circle/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "en1993-yield-strength",
+    "title": "EN 10025-2 / EN 1993-1-1 yield strength",
+    "source": "calculations/shared/en1993/material/yield_strength.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-hot-formed-i-section",
+    "title": "Blue Book: Hot-formed I-section properties",
+    "source": "calculations/steel/blue_book/sections/hot_formed_i_section/calculate.cso.py",
+    "function": "calculate"
+  },
+  {
+    "id": "blue-book-hot-formed-i-summary",
+    "title": "Blue Book: Hot-formed I-section and yield strength summary",
+    "source": "calculations/steel/blue_book/summaries/hot_formed_i_summary.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  }
+]
