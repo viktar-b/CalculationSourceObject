@@ -37,10 +37,24 @@ export function runPythonProcess({
         moduleDirectory,
       ]
     : ['-m', 'cso_python'];
-  return spawnSync(
-    process.env.PYTHON ??
-      (moduleDirectory && process.platform === 'win32' ? 'python' : 'python3'),
-    ['-I', '-X', 'utf8', ...entrypoint, command, ...args],
-    { env: isolatedEnvironment(), ...limits },
-  );
+  const executable =
+    process.env.PYTHON?.trim() ||
+    (moduleDirectory && process.platform === 'win32' ? 'python' : 'python3');
+  try {
+    return spawnSync(
+      executable,
+      ['-I', '-X', 'utf8', ...entrypoint, command, ...args],
+      { env: isolatedEnvironment(), ...limits },
+    );
+  } catch (error) {
+    return {
+      pid: 0,
+      output: [],
+      stdout: Buffer.alloc(0),
+      stderr: Buffer.alloc(0),
+      status: null,
+      signal: null,
+      error: error instanceof Error ? error : new Error(String(error)),
+    };
+  }
 }

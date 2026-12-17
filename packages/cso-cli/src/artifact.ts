@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -8,7 +8,7 @@ import {
   type ArtifactCollection,
   type ArtifactPlan,
 } from '@cs-object/core';
-import { writeAtomically } from './atomic-file.ts';
+import { protectInput, writeAtomically } from './atomic-file.ts';
 import { stringifyJson } from './json.ts';
 import { runPythonProcess } from './python-process.ts';
 import { parseStrictJson } from './strict-json.ts';
@@ -71,19 +71,6 @@ function compilePlan(sourcePath: string, functionName: string): ArtifactPlan {
   return ArtifactPlanSchema.parse(response.plan);
 }
 
-function protectInput(inputPath: string, outPath: string) {
-  if (
-    inputPath === outPath ||
-    (existsSync(outPath) &&
-      existsSync(inputPath) &&
-      realpathSync(outPath) === realpathSync(inputPath))
-  ) {
-    throw new Error(
-      `artifact.html must be different from the input file ${inputPath}`,
-    );
-  }
-}
-
 function compileManifest(
   manifestPath: string,
   outPath: string,
@@ -97,9 +84,9 @@ function compileManifest(
   const project = dirname(manifestPath);
   function compileReport(report: typeof first) {
     const sourcePath = resolve(project, report.source);
-    protectInput(sourcePath, outPath);
+    protectInput(sourcePath, outPath, 'artifact.html');
     if (report.reference)
-      protectInput(resolve(project, report.reference), outPath);
+      protectInput(resolve(project, report.reference), outPath, 'artifact.html');
     try {
       const plan = compilePlan(sourcePath, report.function.normalize('NFKC'));
       return { id: report.id, title: report.title, plan };
@@ -116,7 +103,7 @@ function compileManifest(
 export function buildArtifactProject() {
   const sourcePath = resolve('reports.json');
   const outPath = resolve('artifact.html');
-  protectInput(sourcePath, outPath);
+  protectInput(sourcePath, outPath, 'artifact.html');
   const payload = compileManifest(sourcePath, outPath);
   const runtime = readFileSync(
     new URL('./browser/artifact.js', import.meta.url),

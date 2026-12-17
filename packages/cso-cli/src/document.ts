@@ -1,9 +1,12 @@
+import { realpathSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { CommandReportSchema } from '@cs-object/core';
 import {
   prepareExecutionDocument,
   DocumentPreparationError,
 } from '@cs-object/react';
 import { captureAssets, sha256 } from './assets.ts';
+import { protectEvidenceInput, protectInput } from './atomic-file.ts';
 import {
   jsonBytes,
   retainSource,
@@ -57,6 +60,23 @@ export async function documentCommand(
       }
     }
     stage = 'write';
+    const root = dirname(realpathSync(options.sourcePath));
+    const guarded = [
+      options.sourcePath,
+      ...(options.referencePath ? [options.referencePath] : []),
+      ...result.capture.execution.sourceManifest.map((entry) =>
+        resolve(root, entry.moduleId),
+      ),
+      ...result.capture.execution.assets.map((asset) =>
+        resolve(root, dirname(asset.moduleId), asset.path),
+      ),
+    ];
+    for (const inputPath of guarded) {
+      protectInput(inputPath, options.outPath);
+      if (options.retainEvidence) {
+        protectEvidenceInput(inputPath, options.outPath);
+      }
+    }
     const successful = CommandReportSchema.parse({
       ...report,
       ok: true,
