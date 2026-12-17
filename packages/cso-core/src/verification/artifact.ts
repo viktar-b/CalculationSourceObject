@@ -1,4 +1,8 @@
 import { type ArtifactPlan, artifactNodeOrder } from '../contracts/artifact.ts';
+import {
+  formatInputChoices,
+  matchesInputChoice,
+} from '../contracts/input-parameter.ts';
 import type { NumericKind } from '../contracts/numbers.ts';
 import { evaluateOperation, validateNumber } from './numeric.ts';
 
@@ -61,8 +65,17 @@ export function evaluateArtifactPlan(
         ok: false,
         message: `${parameter.description}: ${checked.message}`,
       };
+    const normalized = kind === 'int' && value === 0 ? 0 : value;
+    if (
+      parameter.choices &&
+      !matchesInputChoice(normalized, parameter.choices)
+    )
+      return {
+        ok: false,
+        message: `${parameter.description} must be one of: ${formatInputChoices(parameter.choices)}.`,
+      };
     values.set(parameter.name, {
-      value: kind === 'int' && value === 0 ? 0 : value,
+      value: normalized,
       numericKind: kind,
     });
   }

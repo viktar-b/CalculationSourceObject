@@ -4,6 +4,10 @@ import { validateOperation } from '../verification/numeric.ts';
 import { NonemptyStringSchema, PythonIdentifierSchema } from './common.ts';
 import { addSymbolDisplayIssues } from './glyphs.ts';
 import {
+  InputChoiceSchema,
+  addInputParameterIssues,
+} from './input-parameter.ts';
+import {
   isMatchingNumericDraft,
   NumericKindSchema,
   numericValueIssue,
@@ -28,34 +32,9 @@ const input = z
     ...quantity,
     default: z.number().optional(),
     defaultNumericKind: NumericKindSchema.optional(),
+    choices: z.array(InputChoiceSchema).min(1).optional(),
   })
-  .superRefine((parameter, ctx) => {
-    const kind = parameter.defaultNumericKind ?? parameter.numericType;
-    if (parameter.default === undefined) {
-      if (parameter.defaultNumericKind)
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Numeric kind requires a default value',
-        });
-      return;
-    }
-    const issue = numericValueIssue({
-      value: parameter.default,
-      numericKind: kind,
-    });
-    if (issue)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['default'],
-        message: issue.message,
-      });
-    if (parameter.numericType === 'int' && kind !== 'int')
-      ctx.addIssue({
-        code: 'custom',
-        path: ['defaultNumericKind'],
-        message: 'An integer input requires an integer default',
-      });
-  });
+  .superRefine(addInputParameterIssues);
 
 const nodeKey = NonemptyStringSchema;
 const node = z.discriminatedUnion('mode', [

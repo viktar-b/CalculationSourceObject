@@ -17,6 +17,7 @@ import importlib.metadata
 from pathlib import Path
 from typing import Any
 
+from .annotations import ValueType
 from .comparison import (
     collect_applicability_outcomes,
     collect_branch_outcomes,
@@ -44,22 +45,23 @@ ACTIVE: contextvars.ContextVar[Any] = contextvars.ContextVar(
 
 def _declared_number(
     raw: Any,
-    numeric_type: str,
+    expected: str | ValueType,
     *,
     location: Json,
     code: str,
     subject: str,
+    choice_stage: str = "execution",
 ) -> int | float:
-    value = number(raw, location, "execution")
-    if numeric_type == "int" and type(value) is not int:
-        raise SourceError(
-            code,
-            f"{subject} is declared int and requires a Python int; received float",
-            location=location,
-            stage="execution",
-            valueDisplay={"kind": "python-float", "text": repr(value)},
-        )
-    return value
+    value_type = expected if isinstance(expected, ValueType) else ValueType(expected)
+    return value_type.validate_value(
+        raw,
+        location=location,
+        stage="execution",
+        type_code=code,
+        subject=subject,
+        choice_code="INPUT_CHOICE_INVALID",
+        choice_stage=choice_stage,
+    )
 
 
 def _uses_external_methods(methods: list[Json]) -> bool:
@@ -323,10 +325,11 @@ class Execution:
         invocation.record["resolvedInputs"] = {
             name: _declared_number(
                 resolved[name],
-                definition.parameters[name].declared.numeric_type,
+                definition.parameters[name].declared.value_type,
                 location=span(invocation.module.id, param),
                 code="INPUT_TYPE_MISMATCH",
                 subject=f"Parameter {name!r}",
+                choice_stage="usage" if invocation is self.root else "execution",
             )
             for name, param in invocation.parameters.items()
         }

@@ -66,7 +66,7 @@ class CalculationHandle:
                     default=spec.default_value
                     if spec.default is not None
                     else inspect.Parameter.empty,
-                    annotation=int if spec.documented.numeric_type == "int" else float,
+                    annotation=spec.declared.value_type.runtime_annotation(),
                 )
                 for name, spec in definition.parameters.items()
             ],

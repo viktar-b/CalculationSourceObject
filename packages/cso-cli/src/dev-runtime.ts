@@ -203,8 +203,10 @@ export function createDevRuntime(
     );
     if (verified.kind === 'failed')
       throw new HttpError(
-        422,
-        'Calculation failed verification',
+        verified.outcome.exitCode === 2 ? 400 : 422,
+        verified.outcome.exitCode === 2
+          ? 'Invalid calculation inputs'
+          : 'Calculation failed verification',
         verified.outcome.report.diagnostics,
       );
     const { execution } = verified.capture;

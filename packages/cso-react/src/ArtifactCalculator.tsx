@@ -223,7 +223,9 @@ export function ArtifactCalculator(
           ? ''
           : defaultInputText(
               input.default,
-              input.defaultNumericKind ?? input.numericType,
+              input.choices
+                ? input.numericType
+                : (input.defaultNumericKind ?? input.numericType),
             )),
     ]),
   );

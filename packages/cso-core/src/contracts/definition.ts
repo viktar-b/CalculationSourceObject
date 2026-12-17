@@ -8,7 +8,11 @@ import {
   SourceManifestSchema,
   sourceClosureHash,
 } from './common.ts';
-import { NumericKindSchema, numericValueIssue } from './numbers.ts';
+import { NumericKindSchema } from './numbers.ts';
+import {
+  addInputParameterIssues,
+  inputParameterShape,
+} from './input-parameter.ts';
 
 const DefinitionOutputSchema = z.strictObject({
   name: NonemptyStringSchema,
@@ -19,46 +23,8 @@ const DefinitionOutputSchema = z.strictObject({
 });
 
 const DefinitionInputSchema = z
-  .strictObject({
-    name: PythonIdentifierSchema,
-    numericType: NumericKindSchema,
-    glyph: NonemptyStringSchema,
-    description: NonemptyStringSchema,
-    unit: z.string(),
-    default: z.number().optional(),
-    defaultNumericKind: NumericKindSchema.optional(),
-  })
-  .superRefine((input, ctx) => {
-    if (input.default === undefined) {
-      if (input.defaultNumericKind !== undefined)
-        ctx.addIssue({
-          code: 'custom',
-          path: ['defaultNumericKind'],
-          message: 'Numeric kind requires a default value',
-          params: { diagnosticCode: 'ORPHAN_DEFAULT_NUMERIC_KIND' },
-        });
-      return;
-    }
-    const kind = input.defaultNumericKind ?? input.numericType;
-    const issue = numericValueIssue({
-      value: input.default,
-      numericKind: kind,
-    });
-    if (issue)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['default'],
-        message: issue.message,
-        params: { diagnosticCode: issue.code },
-      });
-    if (input.numericType === 'int' && kind !== 'int')
-      ctx.addIssue({
-        code: 'custom',
-        path: ['defaultNumericKind'],
-        message: 'An integer input requires an integer default',
-        params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
-      });
-  });
+  .strictObject(inputParameterShape)
+  .superRefine(addInputParameterIssues);
 
 export const CalculationDefinitionSchema = z
   .strictObject({

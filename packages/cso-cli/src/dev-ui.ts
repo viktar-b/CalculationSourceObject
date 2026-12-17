@@ -1,6 +1,6 @@
 export const devPage = {
   html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calculation report</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#17212b;font:16px system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:28px}h1{font-size:28px;margin-top:0}.workspace{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:24px}.controls,section{background:white;border:1px solid #d9dee5;border-radius:8px;padding:22px}label{display:block;margin:18px 0 6px}label small{display:block;color:#536172}input{width:100%;padding:10px;border:1px solid #a8b3c0;border-radius:4px;font:inherit}button,.download{display:inline-block;margin:18px 8px 0 0;padding:10px 14px;border:0;border-radius:4px;background:#164d87;color:white;font:inherit;cursor:pointer;text-decoration:none}button:disabled{opacity:.55;cursor:wait}a[hidden],iframe[hidden]{display:none}#status{line-height:1.5;min-height:24px}#checks{padding-left:20px;font-size:14px;line-height:1.6}#outputs{display:grid;grid-template-columns:1fr auto;gap:6px}#outputs dt,#outputs dd{margin:0}#report{width:100%;height:1000px;border:1px solid #d9dee5;background:white}pre{overflow:auto;padding:14px;background:#edf1f6;border-radius:4px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:19px}@media(max-width:900px){main{padding:16px}.workspace{grid-template-columns:1fr}#report{height:850px}}:focus-visible{outline:3px solid #d99726;outline-offset:2px}
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#17212b;font:16px system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:28px}h1{font-size:28px;margin-top:0}.workspace{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:24px}.controls,section{background:white;border:1px solid #d9dee5;border-radius:8px;padding:22px}label{display:block;margin:18px 0 6px}label small{display:block;color:#536172}input,select{width:100%;padding:10px;border:1px solid #a8b3c0;border-radius:4px;font:inherit;background:white}button,.download{display:inline-block;margin:18px 8px 0 0;padding:10px 14px;border:0;border-radius:4px;background:#164d87;color:white;font:inherit;cursor:pointer;text-decoration:none}button:disabled{opacity:.55;cursor:wait}a[hidden],iframe[hidden]{display:none}#status{line-height:1.5;min-height:24px}#checks{padding-left:20px;font-size:14px;line-height:1.6}#outputs{display:grid;grid-template-columns:1fr auto;gap:6px}#outputs dt,#outputs dd{margin:0}#report{width:100%;height:1000px;border:1px solid #d9dee5;background:white}pre{overflow:auto;padding:14px;background:#edf1f6;border-radius:4px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:19px}@media(max-width:900px){main{padding:16px}.workspace{grid-template-columns:1fr}#report{height:850px}}:focus-visible{outline:3px solid #d99726;outline-offset:2px}
 </style></head><body><main><h1>Calculation report</h1><div class="workspace"><div class="controls"><form id="inputs"><div id="fields"></div><button id="calculate" type="submit" disabled>Calculate</button></form><p id="status" role="status" aria-live="polite">Loading calculation…</p><p>Reload this page after changing the calculation input definitions.</p><h2>Outputs</h2><dl id="outputs"></dl><ul id="checks"></ul><a id="pdf" class="download" hidden>Download PDF</a><a id="evidence" hidden>Download evidence</a><h2>Calculate with curl</h2><pre id="curl"></pre></div><section aria-label="Calculation report preview"><iframe id="report" title="Calculation report" sandbox="" hidden></iframe></section></div></main><script src="/app.js"></script></body></html>`,
   script: String.raw`
 const form = document.querySelector('#inputs');
@@ -35,7 +35,7 @@ function inputToken(raw, name, numericType) {
   return jsonNumber.test(text) ? text : numberText(value, hasFloatSyntax ? 'float' : 'int');
 }
 function inputJson() {
-  const entries = Array.from(fields.querySelectorAll('input'), input =>
+  const entries = Array.from(fields.querySelectorAll('input,select'), input =>
     JSON.stringify(input.name) + ':' + inputToken(input.value, input.name, input.dataset.numericType === 'int' ? 'int' : 'float')
   );
   return '{"inputs":{' + entries.join(',') + '}}';
@@ -76,6 +76,7 @@ async function readJson(response) {
   return body;
 }
 form.addEventListener('input', invalidate);
+form.addEventListener('change', invalidate);
 form.addEventListener('submit', async event => {
   event.preventDefault();
   invalidate();
@@ -135,8 +136,26 @@ pdf.addEventListener('click', async event => {
       const label = document.createElement('label'); label.htmlFor = 'input-' + index;
       label.textContent = input.description + (input.unit ? ' (' + input.unit + ')' : '');
       const name = document.createElement('small'); name.textContent = input.name; label.append(name);
-      const field = document.createElement('input'); field.id = label.htmlFor; field.name = input.name; field.type = 'number'; field.step = input.numericType === 'int' ? '1' : 'any'; field.required = true; field.dataset.numericType = input.numericType;
-      if (input.default !== undefined) field.value = numberText(input.default, input.defaultNumericKind ?? input.numericType);
+      let field;
+      if (Array.isArray(input.choices) && input.choices.length > 0) {
+        field = document.createElement('select');
+        if (input.default === undefined) {
+          const placeholder = document.createElement('option');
+          placeholder.value = ''; placeholder.textContent = 'Select…'; placeholder.disabled = true; placeholder.selected = true;
+          field.append(placeholder);
+        }
+        for (const choice of input.choices) {
+          const option = document.createElement('option');
+          const text = numberText(choice.value, input.numericType);
+          option.value = text; option.textContent = choice.label ?? text;
+          field.append(option);
+        }
+      } else {
+        field = document.createElement('input');
+        field.type = 'number'; field.step = input.numericType === 'int' ? '1' : 'any';
+      }
+      field.id = label.htmlFor; field.name = input.name; field.required = true; field.dataset.numericType = input.numericType;
+      if (input.default !== undefined) field.value = numberText(input.default, input.choices ? input.numericType : (input.defaultNumericKind ?? input.numericType));
       fields.append(label, field);
     }
     button.disabled = false; status.textContent = 'Enter inputs and calculate.'; updateCurl();

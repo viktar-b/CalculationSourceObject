@@ -271,7 +271,8 @@ test('dev UI preserves float defaults/tokens and serializes -0 by declared numer
         element.listeners.set(type, listener);
       },
       querySelectorAll(selector) {
-        return element.children.filter((child) => child.tag === selector);
+        const tags = new Set(selector.split(',').map((part) => part.trim()));
+        return element.children.filter((child) => tags.has(child.tag));
       },
       requestSubmit() {
         element.listeners.get('submit')?.({ preventDefault() {} });

@@ -37,21 +37,19 @@ def describe_input(name: str, parameter: ParameterDefinition, module_id: str) ->
         location=span(module_id, parameter.node),
         role="input",
     )
-    item["numericType"] = parameter.declared.numeric_type
+    value_type = parameter.declared.value_type
+    item["numericType"] = value_type.kind
     if parameter.default is not None:
-        default_value = parameter.default_value
-        if (
-            parameter.declared.numeric_type == "int"
-            and type(default_value) is not int
-        ):
-            raise SourceError(
-                "DEFAULT_TYPE_MISMATCH",
-                f"Default for int input {name!r} requires a Python int",
-                location=span(module_id, parameter.default),
-            )
+        default_value = value_type.validate_default(
+            parameter.default_value,
+            location=span(module_id, parameter.default),
+            name=name,
+        )
         item["default"] = default_value
-        if default_value is not None:
-            item["defaultNumericKind"] = numeric_kind(default_value)
+        item["defaultNumericKind"] = numeric_kind(default_value)
+    choices = value_type.describe_choices()
+    if choices is not None:
+        item["choices"] = choices
     return item
 
 

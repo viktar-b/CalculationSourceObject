@@ -6,6 +6,8 @@ import {
 import { resolve } from 'node:path';
 import {
   PythonIdentifierSchema,
+  formatInputChoices,
+  matchesInputChoice,
   type CalculationDefinition,
 } from '@cs-object/core';
 import { UsageError, executionTimeout } from './arguments.ts';
@@ -118,10 +120,14 @@ export function parseDevInputRequest(
         400,
         `${name} requires a finite ${input.numericType === 'int' ? 'safe integer' : 'number'}`,
       );
-    entries.push([
-      name,
-      input.numericType === 'int' && Object.is(value, -0) ? 0 : value,
-    ]);
+    const normalized =
+      input.numericType === 'int' && Object.is(value, -0) ? 0 : value;
+    if (input.choices && !matchesInputChoice(normalized, input.choices))
+      throw new HttpError(
+        400,
+        `${name} must be one of: ${formatInputChoices(input.choices)}`,
+      );
+    entries.push([name, normalized]);
   }
   // JSON.parse rounds large integer tokens and strips float spellings before we inspect them.
   const tokenEntries: [string, string][] = [];

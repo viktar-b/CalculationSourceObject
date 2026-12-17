@@ -16,7 +16,6 @@ from .source import (
     authoring_name,
     compact,
     literal,
-    number,
     span,
 )
 
@@ -182,7 +181,11 @@ class Definitions:
                 documented=declared,
                 default=default,
                 default_value=(
-                    number(literal(default, module.id), span(module.id, default))
+                    declared.value_type.validate_default(
+                        literal(default, module.id),
+                        location=span(module.id, default),
+                        name=name,
+                    )
                     if default is not None
                     else None
                 ),
@@ -476,6 +479,11 @@ class Definitions:
                 {
                     "name": name,
                     "type": spec.declared.numeric_type,
+                    **(
+                        {"choices": spec.declared.value_type.describe_choices()}
+                        if spec.declared.value_type.has_choices
+                        else {}
+                    ),
                     **(
                         {"documentedType": spec.documented.numeric_type}
                         if spec.documented.numeric_type != spec.declared.numeric_type

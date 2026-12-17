@@ -20,7 +20,6 @@ from .source import (
     SourceError,
     authoring_name,
     kwargs,
-    numeric_kind,
     span,
 )
 from .source_plan import OPS, lower_expression
@@ -175,8 +174,6 @@ def build_artifact_plan(
         item = describe_input(name, parameter, module.id)
         if "comment" in metadata:
             item["comment"] = metadata["comment"]
-        if "default" in item:
-            item["defaultNumericKind"] = numeric_kind(item["default"])
         inputs.append(item)
 
     items: list[Json] = []

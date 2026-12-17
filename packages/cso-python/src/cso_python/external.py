@@ -130,6 +130,8 @@ def read_declaration(
         key: annotation(value, module, aliases) for key, value in output_nodes.items()
     }
     for declared in [*inputs.values(), *outputs.values()]:
+        if declared.value_type.has_choices:
+            fail("External functions do not support Literal choice parameters")
         if declared.metadata is None or {"id", "root_key"} & declared.metadata.keys():
             fail(
                 "External quantities require shared metadata without local identity fields"

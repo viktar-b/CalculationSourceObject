@@ -35,7 +35,7 @@ HELPERS = {
 }
 IMPORTS = {
     "__future__": {"annotations"},
-    "typing": {"Annotated", "Any", "TypeAlias"},
+    "typing": {"Annotated", "Any", "Literal", "TypeAlias"},
     "math": MATH_FUNCTION_NAMES | {"pi", "isclose"},
     "cso_python": HELPERS,
 }
@@ -226,6 +226,8 @@ def kwargs(call: ast.Call, module: str, allowed: set[str], required: set[str]) -
                 valid = False
         elif key == "root":
             valid = type(value) is bool
+        elif key == "labels":
+            valid = isinstance(value, dict)
         else:
             valid = isinstance(value, str) and (
                 bool(value) or key in {"comment", "unit"}
@@ -494,6 +496,12 @@ class Capture:
                 ):
                     self.unsupported(
                         module, node, "Import Annotated and symbol for metadata aliases"
+                    )
+                from .annotations import uses_literal
+
+                if uses_literal(node.value) and "Literal" not in imported:
+                    self.unsupported(
+                        module, node, "Import Literal from typing for choice inputs"
                     )
                 aliases[node.target.id] = declared
                 names = [node.target.id]
@@ -766,13 +774,13 @@ class Capture:
     ) -> None:
         if getattr(fn, "type_params", []):
             self.unsupported(module, fn, "Generic function parameters are unsupported")
-        for node in [
+        for node, is_return in [
             *(
-                a.annotation
+                (a.annotation, False)
                 for a in [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]
                 if a.annotation
             ),
-            *([fn.returns] if fn.returns else []),
+            *([(fn.returns, True)] if fn.returns else []),
         ]:
             if not (
                 isinstance(node, ast.Name)
@@ -780,15 +788,26 @@ class Capture:
                 or isinstance(node, ast.Constant)
                 and node.value is None
             ):
-                from .annotations import annotation
+                from .annotations import annotation, uses_literal
 
-                annotation(node, module, aliases or {})
+                declared = annotation(node, module, aliases or {})
+                if is_return and declared.value_type.has_choices:
+                    self.unsupported(
+                        module,
+                        node,
+                        "Literal choices are supported only on calculation input parameters",
+                    )
                 if (
                     isinstance(node, ast.Subscript)
+                    and authoring_name(node.value) == "Annotated"
                     and not {"Annotated", "symbol"} <= imported
                 ):
                     self.unsupported(
                         module, node, "Import Annotated and symbol for input metadata"
+                    )
+                if uses_literal(node) and "Literal" not in imported:
+                    self.unsupported(
+                        module, node, "Import Literal from typing for choice inputs"
                     )
             if (
                 isinstance(node, ast.Name)
