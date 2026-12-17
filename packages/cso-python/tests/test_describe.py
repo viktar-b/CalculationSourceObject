@@ -83,6 +83,7 @@ class DescribeTest(unittest.TestCase):
                     "description": "Amount",
                     "unit": "m",
                     "default": 2,
+                    "defaultNumericKind": "int",
                 },
                 {
                     "name": "increment",
@@ -91,6 +92,7 @@ class DescribeTest(unittest.TestCase):
                     "description": "Increment",
                     "unit": "m",
                     "default": 1e100,
+                    "defaultNumericKind": "float",
                 },
             ],
         )
@@ -151,6 +153,7 @@ def adjust(amount: float = 1.5):
                     "description": "Amount",
                     "unit": "m",
                     "default": 1.5,
+                    "defaultNumericKind": "float",
                 }
             ],
         )
@@ -176,6 +179,30 @@ def adjust(amount: float = 1.5):
         self.assertNotEqual(
             before_binding, (self.root / "_cso_bindings/defaulted_step.py").read_text()
         )
+
+    def test_emits_default_numeric_kind_only_when_default_present(self) -> None:
+        self.source.write_text("""from typing import Annotated
+from cso_python import calculation, section, symbol
+
+@calculation(id="kinds", title="Kinds")
+@section(title="Kinds", root=True)
+def calc(
+    required: Annotated[float, symbol(glyph="r", description="Required", unit="")],
+    modulus: Annotated[float, symbol(glyph="E", description="Modulus", unit="Pa")] = 200e9,
+    ratio: Annotated[float, symbol(glyph="k", description="Ratio", unit="")] = 2,
+    count: Annotated[int, symbol(glyph="n", description="Count", unit="")] = 0,
+):
+    out: Annotated[float, symbol(glyph="y", description="Out", unit="")] = required + modulus + ratio + count
+    return {"out": out}
+""")
+        result, response = self.run_describe(function="calc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        inputs = {item["name"]: item for item in response["definition"]["inputs"]}
+        self.assertNotIn("default", inputs["required"])
+        self.assertNotIn("defaultNumericKind", inputs["required"])
+        self.assertEqual(inputs["modulus"]["defaultNumericKind"], "float")
+        self.assertEqual(inputs["ratio"]["defaultNumericKind"], "int")
+        self.assertEqual(inputs["count"]["defaultNumericKind"], "int")
 
     def test_reports_static_definition_failures(self) -> None:
         original = self.source.read_text()

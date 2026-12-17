@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  CalculationDefinitionSchema,
   ExecutionResponseSchema,
   PreparedDocumentSchema,
   ReferenceCaseSchema,
@@ -11,7 +12,9 @@ import {
 } from '@cs-object/core';
 import { prepareExecutionDocument } from '@cs-object/react';
 import { afterEach, expect, it } from 'vitest';
+import { startDevServer } from '../../packages/cso-cli/src/dev-server.ts';
 import { executeAndVerify } from '../../packages/cso-cli/src/verification.ts';
+import { parseVerifiedArgs } from '../../packages/cso-cli/src/verified-arguments.ts';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -197,5 +200,121 @@ it('checks captured input kinds against authoritative bindings without changing 
     expect(
       report.diagnostics.some((d) => d.code === 'INPUT_NUMERIC_KIND_MISMATCH'),
     ).toBe(true);
+  }
+});
+
+it('preserves numeric token spelling across CLI verification and cso dev', async () => {
+  const { sourcePath: floatSquare } = capture('1.0', 'quantity * quantity');
+  for (const token of ['5.97e24', '1e16', '9007199254740992.0', '200e9', '3e8']) {
+    const result = executeAndVerify(
+      parseVerifiedArgs('verify', [
+        floatSquare,
+        '--function',
+        'calculate',
+        '--input',
+        `quantity=${token}`,
+      ]),
+    );
+    expect(result.kind, `${token}: ${JSON.stringify(result)}`).toBe('verified');
+    if (result.kind === 'verified') {
+      expect(result.report.provenance.resolvedInputKinds).toEqual({
+        quantity: 'float',
+      });
+    }
+  }
+  const intOnFloat = executeAndVerify(
+    parseVerifiedArgs('verify', [
+      floatSquare,
+      '--function',
+      'calculate',
+      '--input',
+      'quantity=1',
+    ]),
+  );
+  expect(intOnFloat.kind).toBe('verified');
+  if (intOnFloat.kind === 'verified') {
+    expect(intOnFloat.report.provenance.resolvedInputKinds).toEqual({
+      quantity: 'int',
+    });
+  }
+
+  const directory = mkdtempSync(join(tmpdir(), 'cso-token-kind-'));
+  directories.push(directory);
+  const intSource = join(directory, 'count.cso.py');
+  writeFileSync(
+    intSource,
+    `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="count", title="Count")
+@section(id="main", title="Main", root=True)
+def calc(count: Annotated[int, symbol(glyph="n", description="Count", unit="")] = 1):
+    out: Annotated[int, symbol(glyph="y", description="Out", unit="")] = count
+    return {"out": out}
+`,
+  );
+  for (const token of ['1.0', '9007199254740990.5', '1e-400']) {
+    const result = executeAndVerify(
+      parseVerifiedArgs('verify', [
+        intSource,
+        '--function',
+        'calc',
+        '--input',
+        `count=${token}`,
+      ]),
+    );
+    expect(result.kind).toBe('failed');
+    if (result.kind === 'failed') {
+      expect(result.outcome.report.diagnostics[0]?.code).toBe(
+        'INPUT_TYPE_MISMATCH',
+      );
+    }
+  }
+
+  const devSource = join(directory, 'modulus.cso.py');
+  writeFileSync(
+    devSource,
+    `from typing import Annotated
+from cso_python import calculation, section, symbol
+@calculation(id="modulus", title="Modulus")
+@section(id="main", title="Main", root=True)
+def calc(
+    modulus: Annotated[float, symbol(glyph="E", description="Modulus", unit="Pa")] = 200e9,
+    ratio: Annotated[float, symbol(glyph="r", description="Ratio", unit="")] = 2,
+    count: Annotated[int, symbol(glyph="n", description="Count", unit="")] = 1,
+):
+    out: Annotated[float, symbol(glyph="y", description="Out", unit="")] = modulus * modulus + ratio + count
+    return {"out": out}
+`,
+  );
+  const server = await startDevServer({
+    sourcePath: devSource,
+    functionName: 'calc',
+    port: 0,
+  });
+  try {
+    const definition = CalculationDefinitionSchema.parse(
+      await (await fetch(`${server.origin}/api/definition`)).json(),
+    );
+    expect(
+      definition.inputs.map((input) => [input.name, input.defaultNumericKind]),
+    ).toEqual([
+      ['modulus', 'float'],
+      ['ratio', 'int'],
+      ['count', 'int'],
+    ]);
+    for (const body of [
+      '{"inputs":{"modulus":200e9,"count":-0}}',
+      '{"inputs":{"modulus":200000000000.0,"ratio":2,"count":0}}',
+      '{"inputs":{"modulus":1e9,"ratio":2,"count":0}}',
+    ]) {
+      const response = await fetch(`${server.origin}/api/calculate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      expect(response.status, `${body}: ${await response.text()}`).toBe(200);
+    }
+  } finally {
+    await server.close();
   }
 });
