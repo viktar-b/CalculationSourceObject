@@ -39,7 +39,7 @@ export const ModuleIdSchema = UnicodeStringSchema.refine(
   },
 );
 export const PythonIdentifierSchema = UnicodeStringSchema.regex(
-  /^(?:_|\p{ID_Start})(?:_|\p{ID_Continue})*$/u,
+  /^(?:_|\p{ID_Start})\p{ID_Continue}*$/u,
 );
 const parameterMapSchema = <T>(valueSchema: z.ZodType<T>) =>
   z

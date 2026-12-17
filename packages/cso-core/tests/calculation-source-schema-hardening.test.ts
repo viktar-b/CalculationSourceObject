@@ -1,4 +1,5 @@
 import {
+  CalculationSourceValueTreeSchema,
   safeParseCalculationSourceJson,
 } from '@cs-object/core';
 import { describe, expect, test } from 'vitest';
@@ -356,6 +357,76 @@ describe('calculation source schema hardening', () => {
     };
 
     expect(safeParseCalculationSourceJson(source).success).toBe(true);
+  });
+
+  test('rejects reachable and detached value-tree cycles while allowing shared DAG operands', () => {
+    const selfCycle = CalculationSourceValueTreeSchema.safeParse({
+      rootKey: 'k',
+      nodes: [
+        {
+          key: 'k',
+          mode: 'FUNCTION',
+          funcSpec: { id: 'fg.uminus' },
+          funcArgs: [{ key: 'k' }],
+        },
+      ],
+    });
+    expect(selfCycle.success).toBe(false);
+    if (!selfCycle.success) {
+      expect(selfCycle.error.issues).toMatchObject([
+        {
+          code: 'custom',
+          path: ['nodes', 0, 'funcArgs', 0, 'key'],
+          params: { diagnosticCode: 'FORMULA_CYCLE' },
+        },
+      ]);
+    }
+
+    const detachedCycle = minimalSource();
+    firstSymbol(detachedCycle).valueTree.nodes.push(
+      {
+        key: 'd1',
+        mode: 'FUNCTION',
+        funcSpec: { id: 'fg.uminus' },
+        funcArgs: [{ key: 'd2' }],
+      },
+      {
+        key: 'd2',
+        mode: 'FUNCTION',
+        funcSpec: { id: 'fg.uminus' },
+        funcArgs: [{ key: 'd1' }],
+      },
+    );
+    expect(invalidSourceMessage(detachedCycle)).toContain('cycle');
+
+    // Chained comparison `0 < x < 10` shares operand `x` with in-degree 2.
+    const chainedComparison = CalculationSourceValueTreeSchema.safeParse({
+      rootKey: 'and',
+      nodes: [
+        { key: 'zero', mode: 'LITERAL', literal: { kind: 'number', value: 0 } },
+        { key: 'x', mode: 'LITERAL', literal: { kind: 'number', value: 5 } },
+        { key: 'ten', mode: 'LITERAL', literal: { kind: 'number', value: 10 } },
+        {
+          key: 'lt1',
+          mode: 'FUNCTION',
+          funcSpec: { id: 'fg.lt' },
+          funcArgs: [{ key: 'zero' }, { key: 'x' }],
+        },
+        {
+          key: 'lt2',
+          mode: 'FUNCTION',
+          funcSpec: { id: 'fg.lt' },
+          funcArgs: [{ key: 'x' }, { key: 'ten' }],
+        },
+        {
+          key: 'and',
+          mode: 'FUNCTION',
+          funcSpec: { id: 'fg.and' },
+          funcArgs: [{ key: 'lt1' }, { key: 'lt2' }],
+        },
+      ],
+    });
+    expect(chainedComparison.success).toBe(true);
   });
 
 });

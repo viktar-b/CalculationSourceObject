@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from cso_python.bindings import generate
+from cso_python.execution import execute
 
 
 class DescribeTest(unittest.TestCase):
@@ -127,6 +128,53 @@ class DescribeTest(unittest.TestCase):
                 for item in definition["sourceManifest"]
                 if item["moduleId"] == definition["entryModuleId"]
             ),
+        )
+
+    def test_describe_matches_execute_closure_for_uncalled_method(self) -> None:
+        parent = self.root / "empty_method.cso.py"
+        parent.write_text("""from typing import Annotated
+from cso_python import calculation, load_calculation, method, section, symbol, table
+
+adjust = load_calculation("defaulted_step.cso.py", function="adjust")
+
+@calculation(id="empty", title="Empty comparison")
+@section(title="Empty comparison", root=True)
+def calc(x: Annotated[float, symbol(glyph="x_{1}", description="X", unit="m")] = 1.0):
+    method(id="adj", calculation=adjust, title="Adjust")
+    table(id="t", method="adj", title="Cases", cases={})
+    return {"x": x}
+""")
+        result, described = self.run_describe(parent, "calc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        executed = execute(parent, "calc", {})
+        self.assertTrue(executed["ok"], executed)
+        definition = described["definition"]
+        execution = executed["execution"]
+        self.assertEqual(
+            definition["sourceClosureHash"], execution["sourceClosureHash"]
+        )
+        self.assertEqual(definition["sourceManifest"], execution["sourceManifest"])
+        self.assertEqual(
+            [item["moduleId"] for item in definition["sourceManifest"]],
+            ["defaulted_step.cso.py", "empty_method.cso.py", "metadata.py"],
+        )
+
+        self.source.write_text(
+            self.source.read_text().replace("amount + increment", "amount + increment * 1")
+        )
+        result, updated = self.run_describe(parent, "calc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        updated_exec = execute(parent, "calc", {})
+        self.assertTrue(updated_exec["ok"], updated_exec)
+        self.assertEqual(
+            updated["definition"]["fingerprint"], definition["fingerprint"]
+        )
+        self.assertNotEqual(
+            updated["definition"]["sourceClosureHash"], definition["sourceClosureHash"]
+        )
+        self.assertEqual(
+            updated["definition"]["sourceClosureHash"],
+            updated_exec["execution"]["sourceClosureHash"],
         )
 
     def test_legacy_given_keeps_declared_input_type(self) -> None:

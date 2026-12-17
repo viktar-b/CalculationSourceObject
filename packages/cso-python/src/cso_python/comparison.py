@@ -11,7 +11,16 @@ import hashlib
 from pathlib import Path
 
 from .annotations import symbol_annotation
-from .source import Json, SourceError, authoring_name, compact, identity, kwargs, span
+from .source import (
+    Json,
+    SourceError,
+    authoring_name,
+    compact,
+    identity,
+    kwargs,
+    number as _checked_number,
+    span,
+)
 from .source_plan import _describe_call, lower_expression
 
 _NUMERIC_CALLS = {
@@ -1337,6 +1346,60 @@ def _predicate_values(invocation) -> dict[str, int | float]:
     return values
 
 
+def _compare(function_id: str, left: int | float, right: int | float) -> bool:
+    if function_id == "fg.lt":
+        return left < right
+    if function_id == "fg.le":
+        return left <= right
+    if function_id == "fg.gt":
+        return left > right
+    if function_id == "fg.ge":
+        return left >= right
+    if function_id == "fg.eq":
+        return left == right
+    return left != right
+
+
+def _numeric_function(
+    function_id: str,
+    arguments: list[str],
+    evaluate_number,
+    evaluate_predicate,
+    *,
+    code: str,
+    message: str,
+    location: Json | None,
+) -> int | float:
+    if function_id == "fg.cnd" and len(arguments) == 3:
+        return evaluate_number(
+            arguments[1] if evaluate_predicate(arguments[0]) else arguments[2]
+        )
+    if function_id == "fg.pi" and not arguments:
+        return math.pi
+    if function_id == "fg.uminus" and len(arguments) == 1:
+        result: object = -evaluate_number(arguments[0])
+    elif function_id in _NUMERIC_CALLS:
+        result = _NUMERIC_CALLS[function_id](
+            *(evaluate_number(argument) for argument in arguments)
+        )
+    elif function_id in _OPERATORS and len(arguments) == 2:
+        left = evaluate_number(arguments[0])
+        right = evaluate_number(arguments[1])
+        if function_id == "fg.add":
+            result = left + right
+        elif function_id == "fg.subtract":
+            result = left - right
+        elif function_id == "fg.multiply":
+            result = left * right
+        elif function_id == "fg.divide":
+            result = left / right
+        else:
+            result = left**right
+    else:
+        raise SourceError(code, message, location=location)
+    return _checked_number(result, location, "execution")
+
+
 def _check_value(
     nodes: list[Json], values: dict[str, int | float]
 ) -> tuple[bool, set[str]]:
@@ -1364,22 +1427,24 @@ def _check_value(
             left = predicate(arguments[0])
             right = predicate(arguments[1])
             return left != right
-        left = number(arguments[0])
-        right = number(arguments[1])
-        return {
-            "fg.lt": left < right,
-            "fg.le": left <= right,
-            "fg.gt": left > right,
-            "fg.ge": left >= right,
-            "fg.eq": left == right,
-            "fg.ne": left != right,
-        }[function_id]
+        if function_id not in _COMPARISONS or len(arguments) != 2:
+            raise SourceError(
+                "INVALID_CHECK",
+                "Check evidence requires numeric comparisons",
+                location=node.get("location"),
+            )
+        return _compare(
+            function_id,
+            evaluate_number(arguments[0]),
+            evaluate_number(arguments[1]),
+        )
 
-    def number(key: str) -> int | float:
+    def evaluate_number(key: str) -> int | float:
         node = by_key[key]
         used.add(key)
+        location = node.get("location")
         if node["mode"] == "LITERAL":
-            return node["literal"]["value"]
+            return _checked_number(node["literal"]["value"], location, "execution")
         if node["mode"] == "SYMBOL":
             ref = node.get("ref") or {}
             name = (
@@ -1389,30 +1454,20 @@ def _check_value(
             )
             if name not in values:
                 raise SourceError(
-                    "INVALID_CHECK", "Check evidence is missing a captured operand"
+                    "INVALID_CHECK",
+                    "Check evidence is missing a captured operand",
+                    location=location,
                 )
-            return values[name]
-        function_id = node["funcSpec"]["id"]
-        arguments = [argument["key"] for argument in node["funcArgs"]]
-        if function_id == "fg.cnd":
-            return number(arguments[1] if predicate(arguments[0]) else arguments[2])
-        if function_id == "fg.uminus":
-            return -number(arguments[0])
-        if function_id in _NUMERIC_CALLS:
-            return _NUMERIC_CALLS[function_id](*(number(key) for key in arguments))
-        left = number(arguments[0])
-        right = number(arguments[1])
-        if function_id == "fg.add":
-            return left + right
-        if function_id == "fg.subtract":
-            return left - right
-        if function_id == "fg.multiply":
-            return left * right
-        if function_id == "fg.divide":
-            return left / right
-        if function_id == "fg.pow":
-            return left**right
-        raise SourceError("INVALID_CHECK", "Check evidence uses an unsupported operand")
+            return _checked_number(values[name], location, "execution")
+        return _numeric_function(
+            node["funcSpec"]["id"],
+            [argument["key"] for argument in node["funcArgs"]],
+            evaluate_number,
+            predicate,
+            code="INVALID_CHECK",
+            message="Check evidence uses an unsupported operand",
+            location=location,
+        )
 
     return predicate(nodes[0]["key"]), used
 
@@ -1567,66 +1622,41 @@ def _predicate_value(nodes, values, key: str, used: set[str]) -> bool:
         left = _predicate_value(nodes, values, arguments[0], used)
         right = _predicate_value(nodes, values, arguments[1], used)
         return left != right
-    if function_id not in _COMPARISONS:
+    if function_id not in _COMPARISONS or len(arguments) != 2:
         raise SourceError(
             "INVALID_CONDITIONAL",
             "A conditional test requires numeric comparisons",
             location=node.get("metadata", {}).get("location"),
         )
-    left = _number_value(nodes, values, arguments[0], used)
-    right = _number_value(nodes, values, arguments[1], used)
-    return {
-        "fg.lt": left < right,
-        "fg.le": left <= right,
-        "fg.gt": left > right,
-        "fg.ge": left >= right,
-        "fg.eq": left == right,
-        "fg.ne": left != right,
-    }[function_id]
+    return _compare(
+        function_id,
+        _number_value(nodes, values, arguments[0], used),
+        _number_value(nodes, values, arguments[1], used),
+    )
 
 
 def _number_value(nodes, values, key: str, used: set[str]) -> int | float:
     node = nodes[key]
     used.add(key)
+    location = node.get("metadata", {}).get("location")
     mode = node["mode"]
     if mode == "LITERAL":
-        return node["literal"]["value"]
+        return _checked_number(node["literal"]["value"], location, "execution")
     if mode == "SYMBOL":
         symbol_id = node["symbol"]["id"]
         if symbol_id not in values:
             raise SourceError(
                 "INVALID_CONDITIONAL",
                 "Conditional evidence is missing a captured operand",
-                location=node.get("metadata", {}).get("location"),
+                location=location,
             )
-        return values[symbol_id]
-    function_id = node["funcSpec"]["id"]
-    arguments = [argument["key"] for argument in node["funcArgs"]]
-    if function_id == "fg.cnd":
-        selected = _predicate_value(nodes, values, arguments[0], used)
-        return _number_value(
-            nodes, values, arguments[1] if selected else arguments[2], used
-        )
-    if function_id == "fg.uminus":
-        return -_number_value(nodes, values, arguments[0], used)
-    if function_id in _NUMERIC_CALLS:
-        return _NUMERIC_CALLS[function_id](
-            *(_number_value(nodes, values, key, used) for key in arguments)
-        )
-    if function_id in _OPERATORS and len(arguments) == 2:
-        left = _number_value(nodes, values, arguments[0], used)
-        right = _number_value(nodes, values, arguments[1], used)
-        if function_id == "fg.add":
-            return left + right
-        if function_id == "fg.subtract":
-            return left - right
-        if function_id == "fg.multiply":
-            return left * right
-        if function_id == "fg.divide":
-            return left / right
-        return left**right
-    raise SourceError(
-        "INVALID_CONDITIONAL",
-        "Conditional evidence uses an unsupported operand",
-        location=node.get("metadata", {}).get("location"),
+        return _checked_number(values[symbol_id], location, "execution")
+    return _numeric_function(
+        node["funcSpec"]["id"],
+        [argument["key"] for argument in node["funcArgs"]],
+        lambda child: _number_value(nodes, values, child, used),
+        lambda child: _predicate_value(nodes, values, child, used),
+        code="INVALID_CONDITIONAL",
+        message="Conditional evidence uses an unsupported operand",
+        location=location,
     )

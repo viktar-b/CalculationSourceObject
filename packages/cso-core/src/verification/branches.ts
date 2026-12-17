@@ -1,4 +1,5 @@
-import { evaluateOperation } from './numeric.ts';
+import type { NumericKind } from '../contracts/numbers.ts';
+import { evaluateOperation, validateNumber } from './numeric.ts';
 type FormulaNode = {
   readonly key: string;
   readonly mode?: string;
@@ -76,7 +77,12 @@ const referenceKey = (node: FormulaNode): string | undefined => {
       : undefined;
 };
 
-const literalNumber = (node: FormulaNode): number | undefined => {
+type TypedNumber = {
+  readonly value: number;
+  readonly numericKind?: NumericKind;
+};
+
+const literalValue = (node: FormulaNode): TypedNumber | undefined => {
   const literal = node.literal;
   if (
     literal &&
@@ -84,9 +90,60 @@ const literalNumber = (node: FormulaNode): number | undefined => {
     'value' in literal &&
     typeof literal.value === 'number'
   ) {
-    return literal.value;
+    const numericKind =
+      'numericKind' in literal &&
+      (literal.numericKind === 'int' || literal.numericKind === 'float')
+        ? literal.numericKind
+        : undefined;
+    return {
+      value: literal.value,
+      ...(numericKind === undefined ? {} : { numericKind }),
+    };
   }
   return undefined;
+};
+
+const validatedNumber = (
+  value: number | undefined,
+  numericKind?: NumericKind,
+): TypedNumber | undefined => {
+  if (value === undefined) return undefined;
+  const validated = validateNumber(value, numericKind);
+  return validated.ok
+    ? {
+        value: validated.value,
+        ...(validated.numericKind === undefined
+          ? {}
+          : { numericKind: validated.numericKind }),
+      }
+    : undefined;
+};
+
+const lookupNumber = (
+  key: string | undefined,
+  values: ReadonlyMap<string, number>,
+  numericKinds?: ReadonlyMap<string, NumericKind>,
+): TypedNumber | undefined => {
+  if (key === undefined) return undefined;
+  const value = values.get(key);
+  if (value === undefined) return undefined;
+  const numericKind = numericKinds?.get(key);
+  return { value, ...(numericKind === undefined ? {} : { numericKind }) };
+};
+
+const withVisiting = <T>(
+  visiting: Set<string>,
+  key: string,
+  onCycle: T,
+  run: () => T,
+): T => {
+  if (visiting.has(key)) return onCycle;
+  visiting.add(key);
+  try {
+    return run();
+  } finally {
+    visiting.delete(key);
+  }
 };
 
 export type ReproducedBranch = {
@@ -96,138 +153,191 @@ export type ReproducedBranch = {
   readonly selectedKey: string;
 };
 
-const comparisons: Record<string, (left: number, right: number) => boolean> = {
-  'fg.lt': (left, right) => left < right,
-  'fg.le': (left, right) => left <= right,
-  'fg.gt': (left, right) => left > right,
-  'fg.ge': (left, right) => left >= right,
-  'fg.eq': (left, right) => left === right,
-  'fg.ne': (left, right) => left !== right,
+const comparisons = new Map<string, (left: number, right: number) => boolean>([
+  ['fg.lt', (left, right) => left < right],
+  ['fg.le', (left, right) => left <= right],
+  ['fg.gt', (left, right) => left > right],
+  ['fg.ge', (left, right) => left >= right],
+  ['fg.eq', (left, right) => left === right],
+  ['fg.ne', (left, right) => left !== right],
+]);
+
+const comparisonLabels = new Map<string, string>([
+  ['fg.lt', '<'],
+  ['fg.le', '<='],
+  ['fg.gt', '>'],
+  ['fg.ge', '>='],
+  ['fg.eq', '=='],
+  ['fg.ne', '!='],
+]);
+
+const operatorLabels = new Map<string, string>([
+  ['fg.add', '+'],
+  ['fg.subtract', '-'],
+  ['fg.multiply', '*'],
+  ['fg.divide', '/'],
+  ['fg.pow', '^'],
+]);
+
+const createPredicateEvaluator = (
+  byKey: ReadonlyMap<string, FormulaNode>,
+  visiting: Set<string>,
+  resolveSymbol: (node: FormulaNode) => TypedNumber | undefined,
+) => {
+  const predicate = (key: string, used?: Set<string>): boolean | undefined =>
+    withVisiting(visiting, key, undefined, () => {
+      const node = byKey.get(key);
+      const operation = node ? functionId(node) : undefined;
+      const keys = node ? argumentKeys(node) : [];
+      if (!operation || keys.length === 0) return undefined;
+      used?.add(key);
+      if (operation === 'fg.and') {
+        for (const argument of keys) {
+          const value = predicate(argument, used);
+          if (value === undefined) return undefined;
+          if (!value) return false;
+        }
+        return true;
+      }
+      if (operation === 'fg.or') {
+        for (const argument of keys) {
+          const value = predicate(argument, used);
+          if (value === undefined) return undefined;
+          if (value) return true;
+        }
+        return false;
+      }
+      if (operation === 'fg.not') {
+        const value = predicate(keys[0] ?? '', used);
+        return value === undefined ? undefined : !value;
+      }
+      if (operation === 'fg.xor') {
+        const left = predicate(keys[0] ?? '', used);
+        if (left === undefined) return undefined;
+        const right = predicate(keys[1] ?? '', used);
+        return right === undefined ? undefined : left !== right;
+      }
+      const compare = comparisons.get(operation);
+      if (!compare) return undefined;
+      const left = numberValue(keys[0] ?? '', used);
+      const right = numberValue(keys[1] ?? '', used);
+      if (left === undefined || right === undefined) return undefined;
+      return compare(left.value, right.value);
+    });
+
+  const numberValue = (
+    key: string,
+    used?: Set<string>,
+  ): TypedNumber | undefined =>
+    withVisiting(visiting, key, undefined, () => {
+      const node = byKey.get(key);
+      if (!node?.mode) return undefined;
+      used?.add(key);
+      if (node.mode === 'LITERAL') {
+        const literal = literalValue(node);
+        return literal
+          ? validatedNumber(literal.value, literal.numericKind)
+          : undefined;
+      }
+      if (node.mode === 'SYMBOL') {
+        const resolved = resolveSymbol(node);
+        return resolved
+          ? validatedNumber(resolved.value, resolved.numericKind)
+          : undefined;
+      }
+      const operation = functionId(node);
+      const keys = argumentKeys(node);
+      if (operation === 'fg.cnd') {
+        const selected = predicate(keys[0] ?? '', used);
+        if (selected === undefined) return undefined;
+        return numberValue(keys[selected ? 1 : 2] ?? '', used);
+      }
+      if (!operation) return undefined;
+      const operands = keys.map((argument) => numberValue(argument, used));
+      const resolved = operands.filter(
+        (operand): operand is TypedNumber => operand !== undefined,
+      );
+      if (resolved.length !== operands.length) return undefined;
+      const result = evaluateOperation(
+        operation,
+        resolved.map((operand) => operand.value),
+        resolved.map((operand) => operand.numericKind),
+      );
+      return result.ok
+        ? {
+            value: result.value,
+            ...(result.numericKind === undefined
+              ? {}
+              : { numericKind: result.numericKind }),
+          }
+        : undefined;
+    });
+
+  return { predicate };
 };
 
 export function reproduceBranches(
   nodes: readonly FormulaNode[],
   rootKey: string,
   values: ReadonlyMap<string, number>,
+  numericKinds?: ReadonlyMap<string, NumericKind>,
 ): ReproducedBranch[] | undefined {
   const byKey = new Map(nodes.map((node) => [node.key, node]));
+  const visiting = new Set<string>();
   const branches: ReproducedBranch[] = [];
-  const visit = (key: string): boolean => {
-    const node = byKey.get(key);
-    if (!node) return false;
-    if (node.mode !== 'FUNCTION') return true;
-    const operation = functionId(node);
-    const keys = argumentKeys(node);
-    if (operation === 'fg.cnd') {
-      const used = new Set<string>();
-      const selected = predicate(keys[0] ?? '', used);
-      if (selected === undefined) return false;
-      const chosen = keys[selected ? 1 : 2] ?? '';
-      if (!markEvaluated(chosen, used)) return false;
-      used.add(key);
-      branches.push({
-        nodeKey: key,
-        value: selected,
-        usedKeys: [...used].sort(),
-        selectedKey: chosen,
-      });
-      return true;
-    }
-    return keys.every((argument) => visit(argument));
-  };
-  const predicate = (key: string, used: Set<string>): boolean | undefined => {
-    const node = byKey.get(key);
-    const operation = node ? functionId(node) : undefined;
-    const keys = node ? argumentKeys(node) : [];
-    if (!operation || keys.length === 0) return undefined;
-    used.add(key);
-    if (operation === 'fg.and') {
-      for (const argument of keys) {
-        const value = predicate(argument, used);
-        if (value === undefined) return undefined;
-        if (!value) return false;
-      }
-      return true;
-    }
-    if (operation === 'fg.or') {
-      for (const argument of keys) {
-        const value = predicate(argument, used);
-        if (value === undefined) return undefined;
-        if (value) return true;
-      }
-      return false;
-    }
-    if (operation === 'fg.not') {
-      const value = predicate(keys[0] ?? '', used);
-      return value === undefined ? undefined : !value;
-    }
-    if (operation === 'fg.xor') {
-      const left = predicate(keys[0] ?? '', used);
-      if (left === undefined) return undefined;
-      const right = predicate(keys[1] ?? '', used);
-      return right === undefined ? undefined : left !== right;
-    }
-    const compare = comparisons[operation];
-    if (!compare) return undefined;
-    const left = numberValue(keys[0] ?? '', used);
-    const right = numberValue(keys[1] ?? '', used);
-    if (left === undefined || right === undefined) return undefined;
-    return compare(left, right);
-  };
-  const numberValue = (key: string, used: Set<string>): number | undefined => {
-    const node = byKey.get(key);
-    if (!node?.mode) return undefined;
-    used.add(key);
-    if (node.mode === 'LITERAL') return literalNumber(node);
-    if (node.mode === 'SYMBOL') {
-      const id = symbolId(node);
-      return id === undefined ? undefined : values.get(id);
-    }
-    const operation = functionId(node);
-    const keys = argumentKeys(node);
-    if (operation === 'fg.cnd') {
-      const selected = predicate(keys[0] ?? '', used);
-      if (selected === undefined) return undefined;
-      return numberValue(keys[selected ? 1 : 2] ?? '', used);
-    }
-    if (operation === 'fg.uminus') {
-      const value = numberValue(keys[0] ?? '', used);
-      return value === undefined ? undefined : -value;
-    }
-    const operands = keys.map((key) => numberValue(key, used));
-    if (operands.some((value) => value === undefined) || !operation)
-      return undefined;
-    const result = evaluateOperation(
-      operation,
-      operands.filter((value): value is number => value !== undefined),
-    );
-    return result.ok ? result.value : undefined;
-  };
-  const markEvaluated = (key: string, used: Set<string>): boolean => {
-    const node = byKey.get(key);
-    if (!node) return false;
-    if (node.mode === 'FUNCTION' && functionId(node) === 'fg.cnd') {
-      const nested = new Set<string>();
+  const { predicate } = createPredicateEvaluator(byKey, visiting, (node) =>
+    lookupNumber(symbolId(node), values, numericKinds),
+  );
+  const visit = (key: string): boolean =>
+    withVisiting(visiting, key, false, () => {
+      const node = byKey.get(key);
+      if (!node) return false;
+      if (node.mode !== 'FUNCTION') return true;
+      const operation = functionId(node);
       const keys = argumentKeys(node);
-      const selected = predicate(keys[0] ?? '', nested);
-      if (selected === undefined) return false;
-      const chosen = keys[selected ? 1 : 2] ?? '';
-      if (!markEvaluated(chosen, nested)) return false;
-      nested.add(key);
-      branches.push({
-        nodeKey: key,
-        value: selected,
-        usedKeys: [...nested].sort(),
-        selectedKey: chosen,
-      });
-      for (const item of nested) used.add(item);
-      return true;
-    }
-    used.add(key);
-    return argumentKeys(node).every((argument) =>
-      markEvaluated(argument, used),
-    );
-  };
+      if (operation === 'fg.cnd') {
+        const used = new Set<string>();
+        const selected = predicate(keys[0] ?? '', used);
+        if (selected === undefined) return false;
+        const chosen = keys[selected ? 1 : 2] ?? '';
+        if (!markEvaluated(chosen, used)) return false;
+        used.add(key);
+        branches.push({
+          nodeKey: key,
+          value: selected,
+          usedKeys: [...used].sort(),
+          selectedKey: chosen,
+        });
+        return true;
+      }
+      return keys.every((argument) => visit(argument));
+    });
+  const markEvaluated = (key: string, used: Set<string>): boolean =>
+    withVisiting(visiting, key, false, () => {
+      const node = byKey.get(key);
+      if (!node) return false;
+      if (node.mode === 'FUNCTION' && functionId(node) === 'fg.cnd') {
+        const nested = new Set<string>();
+        const keys = argumentKeys(node);
+        const selected = predicate(keys[0] ?? '', nested);
+        if (selected === undefined) return false;
+        const chosen = keys[selected ? 1 : 2] ?? '';
+        if (!markEvaluated(chosen, nested)) return false;
+        nested.add(key);
+        branches.push({
+          nodeKey: key,
+          value: selected,
+          usedKeys: [...nested].sort(),
+          selectedKey: chosen,
+        });
+        for (const item of nested) used.add(item);
+        return true;
+      }
+      used.add(key);
+      return argumentKeys(node).every((argument) =>
+        markEvaluated(argument, used),
+      );
+    });
   return visit(rootKey) ? branches : undefined;
 }
 
@@ -235,78 +345,16 @@ export function reproducePredicate(
   nodes: readonly FormulaNode[],
   rootKey: string,
   values: ReadonlyMap<string, number>,
+  numericKinds?: ReadonlyMap<string, NumericKind>,
 ): { value: boolean; usedKeys: readonly string[] } | undefined {
   const byKey = new Map(nodes.map((node) => [node.key, node]));
   const used = new Set<string>();
-  const predicate = (key: string): boolean | undefined => {
-    const node = byKey.get(key);
-    const operation = node ? functionId(node) : undefined;
-    const keys = node ? argumentKeys(node) : [];
-    if (!operation || keys.length === 0) return undefined;
-    used.add(key);
-    if (operation === 'fg.and') {
-      for (const argument of keys) {
-        const value = predicate(argument);
-        if (value === undefined) return undefined;
-        if (!value) return false;
-      }
-      return true;
-    }
-    if (operation === 'fg.or') {
-      for (const argument of keys) {
-        const value = predicate(argument);
-        if (value === undefined) return undefined;
-        if (value) return true;
-      }
-      return false;
-    }
-    if (operation === 'fg.not') {
-      const value = predicate(keys[0] ?? '');
-      return value === undefined ? undefined : !value;
-    }
-    if (operation === 'fg.xor') {
-      const left = predicate(keys[0] ?? '');
-      if (left === undefined) return undefined;
-      const right = predicate(keys[1] ?? '');
-      return right === undefined ? undefined : left !== right;
-    }
-    const compare = comparisons[operation];
-    if (!compare) return undefined;
-    const left = numberValue(keys[0] ?? '');
-    const right = numberValue(keys[1] ?? '');
-    if (left === undefined || right === undefined) return undefined;
-    return compare(left, right);
-  };
-  const numberValue = (key: string): number | undefined => {
-    const node = byKey.get(key);
-    if (!node?.mode) return undefined;
-    used.add(key);
-    if (node.mode === 'LITERAL') return literalNumber(node);
-    if (node.mode === 'SYMBOL') {
-      const name = referenceKey(node);
-      return name === undefined ? undefined : values.get(name);
-    }
-    const operation = functionId(node);
-    const keys = argumentKeys(node);
-    if (operation === 'fg.cnd') {
-      const selected = predicate(keys[0] ?? '');
-      if (selected === undefined) return undefined;
-      return numberValue(keys[selected ? 1 : 2] ?? '');
-    }
-    if (operation === 'fg.uminus') {
-      const value = numberValue(keys[0] ?? '');
-      return value === undefined ? undefined : -value;
-    }
-    const operands = keys.map((key) => numberValue(key));
-    if (operands.some((value) => value === undefined) || !operation)
-      return undefined;
-    const result = evaluateOperation(
-      operation,
-      operands.filter((value): value is number => value !== undefined),
-    );
-    return result.ok ? result.value : undefined;
-  };
-  const value = predicate(rootKey);
+  const { predicate } = createPredicateEvaluator(
+    byKey,
+    new Set<string>(),
+    (node) => lookupNumber(referenceKey(node), values, numericKinds),
+  );
+  const value = predicate(rootKey, used);
   return value === undefined
     ? undefined
     : { value, usedKeys: [...used].sort() };
@@ -316,80 +364,19 @@ const usedDependencies = (
   nodes: readonly FormulaNode[],
   rootKey: string,
   identify: (node: FormulaNode) => string | undefined,
-  measure: (node: FormulaNode) => number | undefined,
+  measure: (node: FormulaNode) => TypedNumber | undefined,
 ): readonly string[] | undefined => {
   const byKey = new Map(nodes.map((node) => [node.key, node]));
+  const visiting = new Set<string>();
   const dependencies = new Set<string>();
-  const predicate = (key: string): boolean | undefined => {
-    const node = byKey.get(key);
-    const operation = node ? functionId(node) : undefined;
-    const keys = node ? argumentKeys(node) : [];
-    if (!node || !operation || keys.length === 0) return undefined;
-    if (operation === 'fg.and') {
-      for (const argument of keys) {
-        const value = predicate(argument);
-        if (value === undefined) return undefined;
-        if (!value) return false;
-      }
-      return true;
-    }
-    if (operation === 'fg.or') {
-      for (const argument of keys) {
-        const value = predicate(argument);
-        if (value === undefined) return undefined;
-        if (value) return true;
-      }
-      return false;
-    }
-    if (operation === 'fg.not') {
-      const value = predicate(keys[0] ?? '');
-      return value === undefined ? undefined : !value;
-    }
-    if (operation === 'fg.xor') {
-      const left = predicate(keys[0] ?? '');
-      if (left === undefined) return undefined;
-      const right = predicate(keys[1] ?? '');
-      return right === undefined ? undefined : left !== right;
-    }
-    const compare = comparisons[operation];
-    if (!compare) return undefined;
-    const left = numberValue(keys[0] ?? '');
-    const right = numberValue(keys[1] ?? '');
-    if (left === undefined || right === undefined) return undefined;
-    return compare(left, right);
-  };
-  const numberValue = (key: string): number | undefined => {
-    const node = byKey.get(key);
-    if (!node?.mode) return undefined;
-    if (node.mode === 'LITERAL') return literalNumber(node);
-    if (node.mode === 'SYMBOL') {
-      const identity = identify(node);
-      if (identity === undefined) return undefined;
-      dependencies.add(identity);
-      return measure(node);
-    }
-    const operation = functionId(node);
-    const keys = argumentKeys(node);
-    if (operation === 'fg.cnd') {
-      const selected = predicate(keys[0] ?? '');
-      if (selected === undefined) return undefined;
-      return numberValue(keys[selected ? 1 : 2] ?? '');
-    }
-    if (operation === 'fg.uminus') {
-      const value = numberValue(keys[0] ?? '');
-      return value === undefined ? undefined : -value;
-    }
-    if (!operation) return undefined;
-    const operands = keys.map((key) => numberValue(key));
-    if (operands.some((value) => value === undefined) || !operation)
-      return undefined;
-    const result = evaluateOperation(
-      operation,
-      operands.filter((value): value is number => value !== undefined),
-    );
-    return result.ok ? result.value : undefined;
-  };
+  const { predicate } = createPredicateEvaluator(byKey, visiting, (node) => {
+    const identity = identify(node);
+    if (identity === undefined) return undefined;
+    dependencies.add(identity);
+    return measure(node);
+  });
   const visit = (key: string): boolean => {
+    if (visiting.has(key)) return false;
     const node = byKey.get(key);
     if (!node?.mode) return false;
     if (node.mode === 'LITERAL' || node.mode === 'GIVEN_PARAMETER') return true;
@@ -407,50 +394,81 @@ const usedDependencies = (
         operation === 'fg.or' ||
         operation === 'fg.not' ||
         operation === 'fg.xor' ||
-        comparisons[operation])
+        comparisons.has(operation))
     ) {
       return predicate(key) !== undefined;
     }
-    if (operation === 'fg.cnd') {
-      const selected = predicate(keys[0] ?? '');
-      if (selected === undefined) return false;
-      return visit(keys[selected ? 1 : 2] ?? '');
-    }
-    return keys.every((argument) => visit(argument));
+    return withVisiting(visiting, key, false, () => {
+      if (operation === 'fg.cnd') {
+        const selected = predicate(keys[0] ?? '');
+        if (selected === undefined) return false;
+        return visit(keys[selected ? 1 : 2] ?? '');
+      }
+      return keys.every((argument) => visit(argument));
+    });
   };
   return visit(rootKey) ? [...dependencies] : undefined;
+};
+
+const referencedDependencies = (
+  nodes: readonly FormulaNode[],
+  rootKey: string,
+  identify: (node: FormulaNode) => string | undefined,
+): string[] => {
+  const byKey = new Map(nodes.map((node) => [node.key, node]));
+  const seen = new Set<string>();
+  const dependencies = new Set<string>();
+  const stack = [rootKey];
+  while (stack.length > 0) {
+    const key = stack.pop();
+    if (key === undefined || seen.has(key)) continue;
+    seen.add(key);
+    const node = byKey.get(key);
+    if (!node) continue;
+    if (node.mode === 'SYMBOL') {
+      const identity = identify(node);
+      if (identity !== undefined) dependencies.add(identity);
+      continue;
+    }
+    for (const argument of argumentKeys(node)) stack.push(argument);
+  }
+  return [...dependencies];
 };
 
 export function usedSymbolIds(
   nodes: readonly FormulaNode[],
   rootKey: string,
   values: ReadonlyMap<string, number>,
+  numericKinds?: ReadonlyMap<string, NumericKind>,
 ): readonly string[] | undefined {
-  return usedDependencies(
-    nodes,
-    rootKey,
-    (node) => symbolId(node),
-    (node) => {
-      const id = symbolId(node);
-      return id === undefined ? undefined : values.get(id);
-    },
+  return usedDependencies(nodes, rootKey, symbolId, (node) =>
+    lookupNumber(symbolId(node), values, numericKinds),
   );
+}
+
+export function referencedSymbolIds(
+  nodes: readonly FormulaNode[],
+  rootKey: string,
+): readonly string[] {
+  return referencedDependencies(nodes, rootKey, symbolId);
 }
 
 export function usedReferenceNames(
   nodes: readonly FormulaNode[],
   rootKey: string,
   values: ReadonlyMap<string, number>,
+  numericKinds?: ReadonlyMap<string, NumericKind>,
 ): readonly string[] | undefined {
-  return usedDependencies(
-    nodes,
-    rootKey,
-    (node) => referenceKey(node),
-    (node) => {
-      const name = referenceKey(node);
-      return name === undefined ? undefined : values.get(name);
-    },
+  return usedDependencies(nodes, rootKey, referenceKey, (node) =>
+    lookupNumber(referenceKey(node), values, numericKinds),
   );
+}
+
+export function referencedReferenceNames(
+  nodes: readonly FormulaNode[],
+  rootKey: string,
+): readonly string[] {
+  return referencedDependencies(nodes, rootKey, referenceKey);
 }
 
 export function branchLabel(
@@ -459,58 +477,47 @@ export function branchLabel(
   key: string,
 ): string | undefined {
   const byKey = new Map(nodes.map((node) => [node.key, node]));
-  const walk = (nodeKey: string): string | undefined => {
-    const node = byKey.get(nodeKey);
-    if (!node?.mode) return undefined;
-    if (node.mode === 'LITERAL') {
-      const draft = node.draft;
-      return String(draft ?? literalNumber(node) ?? '');
-    }
-    if (node.mode === 'SYMBOL') {
-      const ref = reference(node);
-      if (ref.kind === 'output' && ref.call && ref.output) {
-        return `${ref.call}.${ref.output}`;
+  const visiting = new Set<string>();
+  const walk = (nodeKey: string): string | undefined =>
+    withVisiting(visiting, nodeKey, undefined, () => {
+      const node = byKey.get(nodeKey);
+      if (!node?.mode) return undefined;
+      if (node.mode === 'LITERAL') {
+        const draft = node.draft;
+        return String(draft ?? literalValue(node)?.value ?? '');
       }
-      const name = ref.name ?? ref.output;
-      return name ? (glyphs.get(name) ?? name) : undefined;
-    }
-    if (node.mode === 'GIVEN_PARAMETER') {
-      return typeof node.parameter === 'string'
-        ? (glyphs.get(node.parameter) ?? node.parameter)
-        : undefined;
-    }
-    const operation = functionId(node);
-    const keys = argumentKeys(node);
-    const rendered = keys.map((argument) => walk(argument));
-    if (rendered.some((item) => item === undefined)) return undefined;
-    const text = rendered as string[];
-    if (operation === 'fg.cnd') {
-      return `(${text[1]} if ${text[0]} else ${text[2]})`;
-    }
-    if (operation === 'fg.and' || operation === 'fg.or') {
-      return `(${text.join(operation === 'fg.and' ? ' and ' : ' or ')})`;
-    }
-    if (operation === 'fg.not') return `not (${text[0]})`;
-    if (operation === 'fg.xor') return `((${text[0]}) xor (${text[1]}))`;
-    const comparison = {
-      'fg.lt': '<',
-      'fg.le': '<=',
-      'fg.gt': '>',
-      'fg.ge': '>=',
-      'fg.eq': '==',
-      'fg.ne': '!=',
-    }[operation ?? ''];
-    if (comparison) return `${text[0]} ${comparison} ${text[1]}`;
-    if (operation === 'fg.uminus') return `-${text[0]}`;
-    const operator = {
-      'fg.add': '+',
-      'fg.subtract': '-',
-      'fg.multiply': '*',
-      'fg.divide': '/',
-      'fg.pow': '^',
-    }[operation ?? ''];
-    if (operator) return `(${text[0]} ${operator} ${text[1]})`;
-    return `${operation}(${text.join(', ')})`;
-  };
+      if (node.mode === 'SYMBOL') {
+        const ref = reference(node);
+        if (ref.kind === 'output' && ref.call && ref.output) {
+          return `${ref.call}.${ref.output}`;
+        }
+        const name = ref.name ?? ref.output;
+        return name ? (glyphs.get(name) ?? name) : undefined;
+      }
+      if (node.mode === 'GIVEN_PARAMETER') {
+        return typeof node.parameter === 'string'
+          ? (glyphs.get(node.parameter) ?? node.parameter)
+          : undefined;
+      }
+      const operation = functionId(node);
+      const keys = argumentKeys(node);
+      const rendered = keys.map((argument) => walk(argument));
+      if (rendered.some((item) => item === undefined)) return undefined;
+      const text = rendered as string[];
+      if (operation === 'fg.cnd') {
+        return `(${text[1]} if ${text[0]} else ${text[2]})`;
+      }
+      if (operation === 'fg.and' || operation === 'fg.or') {
+        return `(${text.join(operation === 'fg.and' ? ' and ' : ' or ')})`;
+      }
+      if (operation === 'fg.not') return `not (${text[0]})`;
+      if (operation === 'fg.xor') return `((${text[0]}) xor (${text[1]}))`;
+      const comparison = comparisonLabels.get(operation ?? '');
+      if (comparison) return `${text[0]} ${comparison} ${text[1]}`;
+      if (operation === 'fg.uminus') return `-${text[0]}`;
+      const operator = operatorLabels.get(operation ?? '');
+      if (operator) return `(${text[0]} ${operator} ${text[1]})`;
+      return `${operation}(${text.join(', ')})`;
+    });
   return walk(key);
 }

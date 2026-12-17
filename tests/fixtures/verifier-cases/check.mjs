@@ -468,7 +468,7 @@ const cyclicExecution = (api) => {
     ],
   };
   execution.invocations[0].symbols[0].address.nodeKey = 'left';
-  return api.ExecutionPayloadSchema.parse(execution);
+  return execution;
 };
 
 const malformedOperandExecution = (api) => {
@@ -1183,24 +1183,29 @@ for (const [apiName, api] of [
     `${apiName} child given retains the caller binding site`,
   );
 
-  const missingOperand = malformedOperandExecution(api);
-  assert.equal(
-    api.ExecutionPayloadSchema.safeParse(missingOperand).success,
-    false,
-    `${apiName} missing operand is a boundary-invalid execution`,
-  );
-  const missingOperandReport = report(api, `${apiName} missing operand`, {
-    execution: missingOperand,
-  });
-  expectFailure(
-    missingOperandReport,
-    'executionValidity',
-    'MISSING_FORMULA_OPERAND',
-    `${apiName} missing operand`,
-  );
+  for (const [label, execution, code] of [
+    [
+      'missing operand',
+      malformedOperandExecution(api),
+      'MISSING_FORMULA_OPERAND',
+    ],
+    ['cycle', cyclicExecution(api), 'FORMULA_CYCLE'],
+  ]) {
+    assert.equal(
+      api.ExecutionPayloadSchema.safeParse(execution).success,
+      false,
+      `${apiName} ${label} is a boundary-invalid execution`,
+    );
+    const boundaryReport = report(api, `${apiName} ${label}`, { execution });
+    expectFailure(
+      boundaryReport,
+      'executionValidity',
+      code,
+      `${apiName} ${label}`,
+    );
+  }
 
   for (const [label, execution, code] of [
-    ['cycle', cyclicExecution(api), 'FORMULA_CYCLE'],
     ['invalid arity', invalidArityExecution(api), 'INVALID_FUNCTION_ARITY'],
     [
       'unsafe intermediate with safe final',
