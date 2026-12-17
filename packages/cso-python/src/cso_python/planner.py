@@ -730,12 +730,22 @@ class Planner:
                     }
                 )
             elif isinstance(node, ast.AnnAssign):
+                same_parameter_given = (
+                    isinstance(node.target, ast.Name)
+                    and isinstance(node.value, ast.Call)
+                    and authoring_name(node.value.func) == "given"
+                    and len(node.value.args) == 1
+                    and not node.value.keywords
+                    and isinstance(node.value.args[0], ast.Name)
+                    and node.value.args[0].id == node.target.id
+                )
                 if (
                     not isinstance(node.target, ast.Name)
                     or node.value is None
                     or node.target.id in inv.symbols
                     or node.target.id in inv.calls
                     or node.target.id in inv.parameter_symbols
+                    or (node.target.id in inv.parameters and not same_parameter_given)
                     or node.target.id in inv.module.imported
                     or node.target.id.startswith("__cso_")
                 ):
@@ -1016,14 +1026,14 @@ class Planner:
             elif (
                 isinstance(node, ast.Expr)
                 and isinstance(node.value, ast.Call)
-                and authoring_name(node.value.func) == "check"
+                and authoring_name(node.value.func)
+                in {"check", "applicable", "boolean"}
             ):
-                continue
-            elif (
-                isinstance(node, ast.Expr)
-                and isinstance(node.value, ast.Call)
-                and authoring_name(node.value.func) in {"applicable", "boolean"}
-            ):
+                name = authoring_name(node.value.func)
+                if name not in inv.module.imported:
+                    self.error(
+                        inv, node, "UNSUPPORTED_SYNTAX", f"Unimported helper {name}"
+                    )
                 continue
             elif (
                 isinstance(node, ast.Expr)

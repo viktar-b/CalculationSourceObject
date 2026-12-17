@@ -22,7 +22,7 @@ from .comparison import (
     collect_branch_outcomes,
     collect_boolean_outcomes,
     collect_check_outcomes,
-    validate_boolean_placements,
+    validate_comparison_placements,
 )
 from .exporter import authored_output_to_stderr
 from .glyphs import qualify_glyphs
@@ -93,7 +93,7 @@ class Execution:
         self.root = self.planner.plan(
             self.planner.capture.entry, function, supplied=inputs
         )
-        validate_boolean_placements(self.planner)
+        validate_comparison_placements(self.planner)
         self.external_methods = _uses_external_methods(self.planner.methods)
         self.has_external = bool(self.planner.external_calls) or self.external_methods
         if self.has_external and not supports_external:
@@ -267,8 +267,9 @@ class Execution:
         self.modules[module.path] = namespace
 
         def imported(name, globals=None, locals=None, fromlist=(), level=0):
-            if name in module.local_imports:
-                dependency = self.planner.capture.modules[module.local_imports[name]]
+            target = module.local_imports.get((level, name))
+            if target is not None:
+                dependency = self.planner.capture.modules[target]
                 proxy = types.ModuleType(name)
                 proxy.__dict__.update(self.load_module(dependency))
                 return proxy

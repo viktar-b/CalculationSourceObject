@@ -1,4 +1,6 @@
 import {
+  createSheetFromCalculationSourceJson,
+  createSheetFromValueTreeJson,
   type SheetDocument,
   SheetDocumentSchema,
   type SheetValueNode,
@@ -759,3 +761,129 @@ test.each(['fg.and', 'fg.or'])(
     );
   },
 );
+
+test.each([
+  {
+    name: 'uminus self-cycle',
+    nodes: [
+      { kind: 'function', key: 'k', functionId: 'fg.uminus', argKeys: ['k'] },
+    ] satisfies SheetValueNode[],
+  },
+  {
+    name: 'right-spine add cycle',
+    nodes: [
+      {
+        kind: 'function',
+        key: 'k',
+        functionId: 'fg.add',
+        argKeys: ['a', 'k'],
+      },
+      { kind: 'literal', key: 'a', value: { kind: 'number', value: 1 } },
+    ] satisfies SheetValueNode[],
+  },
+  {
+    name: 'two-node cycle',
+    nodes: [
+      { kind: 'function', key: 'k', functionId: 'fg.abs', argKeys: ['b'] },
+      { kind: 'function', key: 'b', functionId: 'fg.abs', argKeys: ['k'] },
+    ] satisfies SheetValueNode[],
+  },
+  {
+    name: 'named function cycle',
+    nodes: [
+      { kind: 'function', key: 'k', functionId: 'fg.max', argKeys: ['k'] },
+    ] satisfies SheetValueNode[],
+  },
+])(
+  'throws deterministically when rendering unvalidated $name',
+  ({ nodes }) => {
+    const cyclicSheet: SheetDocument = {
+      ...sheet,
+      symbols: [
+        {
+          ...sheet.symbols[0],
+          valueTree: { rootKey: 'k', result: { kind: 'empty' }, nodes },
+        },
+      ],
+    };
+
+    expect(() =>
+      renderToStaticMarkup(createElement(FormulaSheet, { sheet: cyclicSheet })),
+    ).toThrow("Recursive formula node 'k'");
+  },
+);
+
+test('renders a chained-comparison DAG with shared operand key', () => {
+  const dagSheet = SheetDocumentSchema.parse({
+    ...sheet,
+    symbols: [
+      ...sheet.symbols,
+      {
+        ...sheet.symbols[0],
+        id: 'range',
+        glyph: 'r',
+        valueTree: {
+          rootKey: 'and',
+          result: { kind: 'boolean', value: true },
+          nodes: [
+            { kind: 'literal', key: 'zero', value: { kind: 'number', value: 0 } },
+            { kind: 'symbol', key: 'x', symbolId: 'side-length' },
+            { kind: 'literal', key: 'ten', value: { kind: 'number', value: 100 } },
+            { kind: 'function', key: 'lt1', functionId: 'fg.lt', argKeys: ['zero', 'x'] },
+            { kind: 'function', key: 'lt2', functionId: 'fg.lt', argKeys: ['x', 'ten'] },
+            { kind: 'function', key: 'and', functionId: 'fg.and', argKeys: ['lt1', 'lt2'] },
+          ],
+        },
+      },
+    ],
+  });
+  const html = renderToStaticMarkup(
+    createElement(ValueTreeMathmlRenderer, {
+      sheet: dagSheet,
+      valueTree: dagSheet.symbols[1].valueTree,
+      viewOptions: {},
+      noRootContainer: true,
+    }),
+  );
+
+  expect(htmlText(html).replaceAll('&lt;', '<')).toBe(
+    '0 < a t and a t < 100.00',
+  );
+});
+
+test('renders sheets when a user section collides with the default synthetic root ID', () => {
+  const vt = createSheetFromValueTreeJson(
+    {
+      sections: [
+        {
+          id: 'foo-sheet',
+          title: 'User section',
+          symbols: [{ id: 'x', valueTree: [{ key: 'k', literal: 1 }] }],
+        },
+      ],
+    },
+    { id: 'foo', label: 'Foo' },
+  );
+  expect(
+    htmlText(renderToStaticMarkup(createElement(FormulaSheet, { sheet: vt.sheet }))),
+  ).toContain('User section');
+
+  const cso = createSheetFromCalculationSourceJson(
+    {
+      schemaVersion: '1.0.0',
+      title: 'T',
+      source: { id: 'src', metadata: {} },
+      rootSectionIds: ['src-root-section', 's2'],
+      sections: [
+        { id: 'src-root-section', title: 'S1', items: [] },
+        { id: 's2', title: 'S2', items: [] },
+      ],
+    },
+    { id: 'src', label: 'Src' },
+  );
+  const csoText = htmlText(
+    renderToStaticMarkup(createElement(FormulaSheet, { sheet: cso.sheet })),
+  );
+  expect(csoText).toContain('S1');
+  expect(csoText).toContain('S2');
+});

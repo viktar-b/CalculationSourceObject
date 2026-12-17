@@ -247,7 +247,7 @@ class CapturedModule:
     imported: set[str]
     aliases: dict[str, Any] = field(default_factory=dict)
     handles: dict[str, Any] = field(default_factory=dict)
-    local_imports: dict[str, Path] = field(default_factory=dict)
+    local_imports: dict[tuple[int, str], Path] = field(default_factory=dict)
     externals: dict[str, Any] = field(default_factory=dict)
     adapter: bool = False
 
@@ -367,7 +367,7 @@ class Capture:
         aliases = {}
         handles = {}
         externals = {}
-        local_imports = {}
+        local_imports: dict[tuple[int, str], Path] = {}
         imported = set()
         bound = set()
         for node in tree.body:
@@ -422,7 +422,7 @@ class Capture:
                         if initializer.exists():
                             self.load(initializer, span(module, node))
                     dependency = self.load(target, span(module, node))
-                    local_imports[node.module] = dependency.path
+                    local_imports[(node.level, node.module)] = dependency.path
                     for entry in node.names:
                         name = entry.asname or entry.name
                         if entry.name in dependency.aliases:

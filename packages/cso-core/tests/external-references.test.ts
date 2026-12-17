@@ -8,12 +8,14 @@ import { ExternalCallSchema } from '../src/contracts/external.ts';
 import {
   BoundReferenceCaseSchema,
   ExternalOutputReferenceCaseSchema,
+  ExternalReferenceBindingSchema,
   externalReferenceBindingFrom,
   ReferenceCasesSchema,
   ReferenceFileSchema,
   referenceBindingKey,
   referenceMatchesExecution,
   referenceSourceBindingFrom,
+  safeExternalReferenceBindingFrom,
 } from '../src/contracts/reference.ts';
 import { verifyExecution } from '../src/verification/verify.ts';
 import chainCaptures from './fixtures/external-chain-executions.json';
@@ -27,7 +29,15 @@ test('captured external native integers cannot have a negative-zero sign', () =>
   if (!call) throw new Error('Missing external fixture');
   call.outputs[0].value = -0;
   call.outputs[0].numericKind = 'int';
-  expect(ExternalCallSchema.safeParse(call).success).toBe(false);
+  const rejected = ExternalCallSchema.safeParse(call);
+  expect(rejected.success).toBe(false);
+  if (!rejected.success) {
+    expect(rejected.error.issues).toHaveLength(1);
+    expect(rejected.error.issues[0]).toMatchObject({
+      code: 'custom',
+      params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
+    });
+  }
   call.outputs[0].numericKind = 'float';
   expect(ExternalCallSchema.safeParse(call).success).toBe(true);
 });
@@ -459,5 +469,99 @@ describe('scoped independent external output references', () => {
         }),
       ]),
     );
+  });
+  test('rejects missing or partial entry numeric kinds without throwing in safeParse or verifyExecution', () => {
+    const execution = capture();
+    const failingRef = scoped(execution, 'area', 999);
+    const invalidRef = {
+      ...failingRef,
+      expected: [{ ...failingRef.expected[0], value: 1e25 }],
+    };
+
+    const missingKinds = structuredClone(execution);
+    delete missingKinds.entry.resolvedInputKinds;
+    const partialKinds = structuredClone(execution);
+    partialKinds.entry.resolvedInputKinds = {};
+
+    for (const candidate of [missingKinds, partialKinds]) {
+      const parsed = ExecutionPayloadSchema.safeParse(candidate);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              code: 'custom',
+              path: ['entry', 'resolvedInputKinds'],
+              params: { diagnosticCode: 'REFERENCE_INPUT_KINDS_REQUIRED' },
+            }),
+          ]),
+        );
+      }
+      expect(safeExternalReferenceBindingFrom(candidate)).toBeUndefined();
+      expect(() => externalReferenceBindingFrom(candidate)).toThrow();
+      expect(referenceMatchesExecution(failingRef, candidate)).toBe(false);
+      expect(
+        BoundReferenceCaseSchema.safeParse({
+          execution: candidate,
+          referenceCase: failingRef,
+        }).success,
+      ).toBe(false);
+      for (const referenceCase of [failingRef, invalidRef]) {
+        const report = verifyExecution({
+          execution: candidate,
+          referenceCases: [referenceCase as typeof failingRef],
+        });
+        expect(report.ok).toBe(false);
+        expect(report.checks.executionValidity.status).toBe('failed');
+      }
+    }
+
+    const missingBindingKinds = structuredClone(failingRef.binding);
+    delete missingBindingKinds.resolvedInputKinds;
+    const partialBindingKinds = {
+      ...failingRef.binding,
+      resolvedInputKinds: {},
+    };
+    for (const binding of [missingBindingKinds, partialBindingKinds]) {
+      expect(ExternalReferenceBindingSchema.safeParse(binding).success).toBe(
+        false,
+      );
+      expect(
+        ReferenceFileSchema.safeParse({
+          referenceVersion: '3',
+          cases: [{ ...failingRef, binding }],
+        }).success,
+      ).toBe(false);
+    }
+
+    const missingInvocation = structuredClone(execution);
+    missingInvocation.invocations = missingInvocation.invocations.filter(
+      (item) => item.id !== execution.externalCalls?.[0]?.id,
+    );
+    expect(safeExternalReferenceBindingFrom(missingInvocation)).toBeUndefined();
+    expect(() => externalReferenceBindingFrom(missingInvocation)).toThrow(
+      'External reference binding requires captured invocation input origins',
+    );
+    expect(referenceMatchesExecution(failingRef, missingInvocation)).toBe(false);
+    expect(
+      BoundReferenceCaseSchema.safeParse({
+        execution: missingInvocation,
+        referenceCase: failingRef,
+      }).success,
+    ).toBe(false);
+  });
+  test('external output reference expectations reject negative-zero integers', () => {
+    const execution = capture();
+    const reference = scoped(execution, 'count', 1);
+    const negInt = ExternalOutputReferenceCaseSchema.safeParse({
+      ...reference,
+      expected: [{ ...reference.expected[0], value: -0, numericKind: 'int' }],
+    });
+    expect(negInt.success).toBe(false);
+    const negFloat = ExternalOutputReferenceCaseSchema.safeParse({
+      ...reference,
+      expected: [{ ...reference.expected[0], value: -0, numericKind: 'float' }],
+    });
+    expect(negFloat.success).toBe(true);
   });
 });

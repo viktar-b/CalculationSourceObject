@@ -682,4 +682,120 @@ describe('execution evidence contract', () => {
       }),
     ).toContain('ITEM_NAMESPACE_MISMATCH');
   });
+
+  test('validates symbolic formula node literals through NumericValueSchema', () => {
+    const execution = makeExecution();
+    const literalIssues = (literal: Record<string, unknown>) => {
+      const parsed = ExecutionPayloadSchema.safeParse({
+        ...execution,
+        methods: [
+          {
+            id: namespacedId('method', 'root', 'm'),
+            localId: 'm',
+            invocationId: 'root',
+            title: 'M',
+            moduleId: 'estimate.cso.py',
+            function: 'calculate',
+            sourceHash: 'a'.repeat(64),
+            interfaceFingerprint: 'a'.repeat(64),
+            revision: 'a'.repeat(64),
+            parameterNames: [],
+            outputNames: [],
+            quantities: [
+              {
+                variableName: 'y',
+                localId: 'y',
+                kind: 'formula',
+                role: 'output',
+                selectionName: 'y',
+                glyph: 'y',
+                description: 'Y',
+                unit: '',
+                formulaText: '2',
+                nodes: [
+                  {
+                    key: 'n1',
+                    location: span('estimate.cso.py', 1),
+                    mode: 'LITERAL',
+                    literal,
+                  },
+                ],
+              },
+            ],
+            content: [{ kind: 'quantity', variableName: 'y' }],
+            helpers: [],
+            location: span('estimate.cso.py', 1),
+          },
+        ],
+      });
+      return parsed.success
+        ? []
+        : parsed.error.issues.filter((issue) =>
+            issue.path
+              .join('.')
+              .startsWith('methods.0.quantities.0.nodes.0.literal'),
+          );
+    };
+
+    for (const [literal, expectedCode] of [
+      [{ kind: 'number', numericKind: 'int', value: 1.5 }, 'NUMERIC_KIND_MISMATCH'],
+      [
+        { kind: 'number', numericKind: 'int', value: 1e20 },
+        'UNSUPPORTED_NUMERIC_RANGE',
+      ],
+      [{ kind: 'number', numericKind: 'int', value: -0 }, 'NUMERIC_KIND_MISMATCH'],
+    ] as const) {
+      expect(literalIssues(literal)).toEqual([
+        expect.objectContaining({
+          code: 'custom',
+          path: ['methods', 0, 'quantities', 0, 'nodes', 0, 'literal', 'value'],
+          params: { diagnosticCode: expectedCode },
+        }),
+      ]);
+    }
+    expect(literalIssues({ kind: 'number', value: 2 })).not.toEqual([]);
+    expect(
+      literalIssues({ kind: 'number', numericKind: 'int', value: 2, extra: 1 }),
+    ).not.toEqual([]);
+    for (const valid of [
+      { kind: 'number', numericKind: 'int', value: 2 },
+      { kind: 'number', numericKind: 'float', value: 1e20 },
+      { kind: 'number', numericKind: 'float', value: -0 },
+    ]) {
+      expect(literalIssues(valid)).toEqual([]);
+    }
+  });
+
+  test('formats unstringifiable boundary values without throwing during verifyExecution', () => {
+    const throwingTag = {
+      toString: null,
+      valueOf: null,
+      get [Symbol.toStringTag]() {
+        throw new Error('tag');
+      },
+    };
+    const cases: unknown[] = [
+      JSON.parse('{"toString":null,"valueOf":null}'),
+      Object.create(null),
+      {
+        toString() {
+          throw new Error('boom');
+        },
+      },
+      [],
+      throwingTag,
+    ];
+    for (const value of cases) {
+      const report = verifyExecution({
+        execution: { observations: [{ value }] },
+      } as unknown as Parameters<typeof verifyExecution>[0]);
+      expect(report.ok).toBe(false);
+      expect(report.checks.executionValidity.status).toBe('failed');
+      const diagnostic = report.diagnostics.find(
+        (item) => item.code === 'NONNUMERIC_RESULT',
+      );
+      expect(diagnostic?.valueDisplay?.kind).toBe('unsupported');
+      expect(diagnostic?.valueDisplay?.text.length).toBeGreaterThan(0);
+    }
+  });
 });

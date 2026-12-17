@@ -26,10 +26,10 @@ import {
 import {
   BoundReferenceCaseSchema,
   ExternalReferenceBindingSchema,
-  externalReferenceBindingFrom,
   ReferenceBindingSchema,
   referenceBindingKey,
   referenceSourceBindingFrom,
+  safeExternalReferenceBindingFrom,
   type ExternalOutputReferenceCase,
   type LegacyReferenceCase,
   type ReferenceCase,
@@ -225,10 +225,23 @@ const displayForBoundaryValue = (
   if (typeof value === 'string') {
     return { kind: 'unsupported', text: value || '<empty string>' };
   }
-  return {
-    kind: 'unsupported',
-    text: value === undefined ? 'undefined' : String(value),
-  };
+  if (value === undefined) {
+    return { kind: 'unsupported', text: 'undefined' };
+  }
+  try {
+    const text = String(value);
+    if (text.length > 0) return { kind: 'unsupported', text };
+  } catch {
+    // Fall back for objects without primitive conversion or throwing toString.
+  }
+  try {
+    return {
+      kind: 'unsupported',
+      text: Object.prototype.toString.call(value) || '<unrepresentable>',
+    };
+  } catch {
+    return { kind: 'unsupported', text: '<unrepresentable>' };
+  }
 };
 
 const definitionContext = (
@@ -317,6 +330,9 @@ const applyReferenceIssueContext = (
       const binding = ReferenceBindingSchema.safeParse(rawBinding);
       const externalBinding =
         ExternalReferenceBindingSchema.safeParse(rawBinding);
+      const executionExternalBinding = externalBinding.success
+        ? safeExternalReferenceBindingFrom(referenceExecution)
+        : undefined;
       if (
         (binding.success &&
           referenceBindingKey(binding.data) ===
@@ -324,12 +340,9 @@ const applyReferenceIssueContext = (
               referenceSourceBindingFrom(referenceExecution),
             )) ||
         (externalBinding.success &&
-          referenceExecution.externalCalls !== undefined &&
-          referenceExecution.environment !== undefined &&
+          executionExternalBinding !== undefined &&
           referenceBindingKey(externalBinding.data) ===
-            referenceBindingKey(
-              externalReferenceBindingFrom(referenceExecution),
-            ))
+            referenceBindingKey(executionExternalBinding))
       ) {
         execution = referenceExecution;
       }

@@ -69,6 +69,10 @@ describe('verified usage and strict capture', () => {
         ['K', 2],
         ['__proto__', -3],
       ]),
+      inputTokens: Object.fromEntries([
+        ['K', '2'],
+        ['__proto__', '-3'],
+      ]),
       referencePath: `${process.cwd()}/reference.json`,
     });
   });
@@ -80,12 +84,33 @@ describe('verified usage and strict capture', () => {
     ['--format', 'json', '--format', 'json'],
     ['--reference'],
     ['--input', 'width=NaN'],
+    ['--input', 'width=1e400'],
+    ['--input', 'width=9007199254740992'],
     ['--input', 'width=9007199254740993'],
     ['--out', 'out.pdf'],
     ['--inputs-json', '{}'],
     ['extra.cso.py'],
   ])('rejects ambiguous usage %j', (...args) => {
     expect(() => parseVerifiedArgs('verify', [...base, ...args])).toThrow();
+  });
+  test('forwards float token spellings and wide floats in verified options', () => {
+    const parsed = parseVerifiedArgs('verify', [
+      ...base,
+      '--input',
+      'x=1.0',
+      '--input',
+      'E=200e9',
+      '--input',
+      'm=5.97e24',
+      '--input',
+      'b=9007199254740992.0',
+    ]);
+    expect(parsed.inputTokens).toEqual({
+      x: '1.0',
+      E: '200e9',
+      m: '5.97e24',
+      b: '9007199254740992.0',
+    });
   });
   test('requires PDF destination and documents verified generation', () => {
     expect(() => parseVerifiedArgs('pdf', base)).toThrow('--out is required');
