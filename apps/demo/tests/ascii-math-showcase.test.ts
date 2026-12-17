@@ -25,7 +25,8 @@ type MathElementName =
   | 'mfrac'
   | 'msub'
   | 'msup'
-  | 'msubsup';
+  | 'msubsup'
+  | 'mover';
 
 type MathElementCounts = Record<MathElementName, number>;
 
@@ -38,6 +39,7 @@ const mathElementNames: readonly MathElementName[] = [
   'msub',
   'msup',
   'msubsup',
+  'mover',
 ];
 
 const emptyElementCounts = (): MathElementCounts => ({
@@ -49,6 +51,7 @@ const emptyElementCounts = (): MathElementCounts => ({
   msub: 0,
   msup: 0,
   msubsup: 0,
+  mover: 0,
 });
 
 const addNodeCounts = (counts: MathElementCounts, node: NotationNode): void => {
@@ -99,6 +102,12 @@ const addNodeCounts = (counts: MathElementCounts, node: NotationNode): void => {
       addNodeCounts(counts, node.base);
       addNodeCounts(counts, node.subscript);
       addNodeCounts(counts, node.superscript);
+      return;
+    }
+    case 'overbar': {
+      counts.mover += 1;
+      counts.mo += 1;
+      addNodeCounts(counts, node.base);
       return;
     }
     default:

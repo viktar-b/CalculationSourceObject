@@ -37,31 +37,29 @@ def describe_input(name: str, parameter: ParameterDefinition, module_id: str) ->
         location=span(module_id, parameter.node),
         role="input",
     )
-    item["numericType"] = parameter.declared.numeric_type
+    value_type = parameter.declared.value_type
+    item["numericType"] = value_type.kind
     if parameter.default is not None:
-        default_value = parameter.default_value
-        if (
-            parameter.declared.numeric_type == "int"
-            and type(default_value) is not int
-        ):
-            raise SourceError(
-                "DEFAULT_TYPE_MISMATCH",
-                f"Default for int input {name!r} requires a Python int",
-                location=span(module_id, parameter.default),
-            )
+        default_value = value_type.validate_default(
+            parameter.default_value,
+            location=span(module_id, parameter.default),
+            name=name,
+        )
         item["default"] = default_value
-        if default_value is not None:
-            item["defaultNumericKind"] = numeric_kind(default_value)
+        item["defaultNumericKind"] = numeric_kind(default_value)
+    choices = value_type.describe_choices()
+    if choices is not None:
+        item["choices"] = choices
     return item
 
 
-def describe(source: Path, function: str) -> Json:
+def describe(source: Path, function: str, *, root: Path | None = None) -> Json:
     try:
         if not function.isidentifier():
             raise SourceError(
                 "INVALID_USAGE", "Function must be an identifier", stage="usage"
             )
-        capture = Capture(source)
+        capture = Capture(source, root=root)
         definition = Definitions(capture).get(capture.entry, function)
         manifest = capture.manifest()
         entry = next(
@@ -128,20 +126,25 @@ def describe_from_argv(argv: list[str]) -> int:
     )
     parser.add_argument("source", type=Path)
     parser.add_argument("--function", required=True, action="append")
+    parser.add_argument("--project-root", action="append", default=[], type=Path)
     args = parser.parse_args(argv)
-    if len(args.function) != 1:
+    if len(args.function) != 1 or len(args.project_root) > 1:
         response = {
             "ok": False,
             "diagnostics": [
                 {
                     "code": "DUPLICATE_OPTION",
-                    "message": "Duplicate --function",
+                    "message": "Duplicate --function or --project-root",
                     "stage": "usage",
                 }
             ],
         }
     else:
-        response = describe(args.source, args.function[0])
+        response = describe(
+            args.source,
+            args.function[0],
+            root=args.project_root[0] if args.project_root else None,
+        )
     print(json.dumps(response, ensure_ascii=False, allow_nan=False))
     return (
         0

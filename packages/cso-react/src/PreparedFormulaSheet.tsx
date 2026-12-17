@@ -157,7 +157,14 @@ const notationSheet = (
 type Notation = ReturnType<typeof notationSheet>;
 
 const readableName = (name: string): string =>
-  name.replaceAll('_', ' ').replace(/\b\w/u, (letter) => letter.toUpperCase());
+  name
+    .replaceAll('_', ' ')
+    .replace(
+      /\b(en|bs|as|nzs|iso|din|astm|aisc|ec)(\d+)\b/giu,
+      (_, prefix: string, digits: string) =>
+        `${prefix.toUpperCase()} ${digits}`,
+    )
+    .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 
 const SymbolicValueNote = (): ReactElement => (
   <p className="cso-symbolic-note">
@@ -233,6 +240,19 @@ export const PreparedFormulaSheet = ({
     document.assets.map((asset) => [asset.asset.id, asset]),
   );
   const symbols = new Map(sheet.symbols.map((symbol) => [symbol.id, symbol]));
+  const rootInputUnits = new Map(
+    document.sections.flatMap((section) =>
+      section.items.flatMap((item) => {
+        const unit =
+          item.kind === 'symbol' && item.invocationId === 'root' && item.localId
+            ? item.symbol.unit?.trim()
+            : undefined;
+        return item.kind === 'symbol' && item.localId && unit
+          ? [[item.localId, unit] as const]
+          : [];
+      }),
+    ),
+  );
   const capturedSymbols = [
     ...document.detachedSymbols,
     ...document.sections.flatMap((section) =>
@@ -1434,10 +1454,11 @@ export const PreparedFormulaSheet = ({
                 {' '}
                 Supplied values:{' '}
                 {Object.entries(document.source.resolvedInputs)
-                  .map(
-                    ([key, value]) =>
-                      `${readableName(key)} = ${Object.is(value, -0) ? '-0' : value}`,
-                  )
+                  .map(([key, value]) => {
+                    const unit = rootInputUnits.get(key);
+                    const formattedValue = Object.is(value, -0) ? '-0' : value;
+                    return `${readableName(key)} = ${formattedValue}${unit ? ` ${unit}` : ''}`;
+                  })
                   .join(', ')}
                 .
               </>

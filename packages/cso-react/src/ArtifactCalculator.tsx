@@ -65,14 +65,16 @@ function sheetNode(node: ArtifactFormula['nodes'][number]): SheetValueNode {
 function artifactSheet(
   plan: ArtifactPlan,
   values: ReadonlyMap<string, number>,
+  numericKinds: ReadonlyMap<string, NumericKind>,
 ): SheetDocument {
   const symbols: SheetSymbol[] = [];
   for (const item of [...plan.inputs, ...plan.items]) {
     if ('kind' in item && item.kind === 'text') continue;
     const value = values.get(item.name);
-    if (value === undefined)
+    const numericKind = numericKinds.get(item.name);
+    if (value === undefined || numericKind === undefined)
       throw Error(`Missing evaluated quantity ${item.name}`);
-    const result = { kind: 'number', value } as const;
+    const result = { kind: 'number', value, numericKind } as const;
     symbols.push({
       id: item.name,
       glyph: item.glyph,
@@ -107,11 +109,13 @@ function artifactSheet(
 function ArtifactReport({
   plan,
   values,
+  numericKinds,
 }: {
   readonly plan: ArtifactPlan;
   readonly values: ReadonlyMap<string, number>;
+  readonly numericKinds: ReadonlyMap<string, NumericKind>;
 }) {
-  const sheet = artifactSheet(plan, values);
+  const sheet = artifactSheet(plan, values, numericKinds);
   const rows = new Map<
     string,
     {
@@ -223,7 +227,9 @@ export function ArtifactCalculator(
           ? ''
           : defaultInputText(
               input.default,
-              input.defaultNumericKind ?? input.numericType,
+              input.choices
+                ? input.numericType
+                : (input.defaultNumericKind ?? input.numericType),
             )),
     ]),
   );
@@ -290,7 +296,11 @@ export function ArtifactCalculator(
       problem={open ? undefined : problem}
     >
       {run?.ok ? (
-        <ArtifactReport plan={plan} values={run.values} />
+        <ArtifactReport
+          plan={plan}
+          values={run.values}
+          numericKinds={run.numericKinds}
+        />
       ) : (
         <WorkspaceEmpty>Calculate to preview the report.</WorkspaceEmpty>
       )}

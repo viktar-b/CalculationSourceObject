@@ -546,13 +546,15 @@ def _walk_steps(
     for step in steps:
         node = step.node
         if isinstance(node, ast.Assert):
-            from .source_plan import input_precondition_text
+            from .source_plan import input_precondition_text, parameter_symbol_labels
 
             content.append(
                 {
                     "kind": "text",
                     "localId": f"input-precondition-{node.lineno}",
-                    "content": input_precondition_text(node),
+                    "content": input_precondition_text(
+                        node, parameter_symbol_labels(definition)
+                    ),
                 }
             )
             continue

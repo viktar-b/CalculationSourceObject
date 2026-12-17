@@ -222,6 +222,19 @@ Execution preserves values without coercion
 and rejects booleans. Use `float` when a formula can produce a fractional value,
 including Python division.
 
+Restrict a calculation input parameter to a finite, ordered numeric set with
+`typing.Literal[...]` (all `int` or all `float`, no booleans or duplicates).
+Supply optional display labels for every declared choice via `labels={...}` on
+`symbol(...)` (for example, `labels={235: "S235", 355: "S355"}`). Choice inputs
+are allowed only on calculation input parameters and their `TypeAlias` aliases
+(not computed body assignments, return annotations, or `external_function`
+declarations). Defaults must belong to the declared choices
+(`INVALID_DEFAULT_CHOICE`). Out-of-domain inputs fail at intake and execution
+with `INPUT_CHOICE_INVALID` (exit `2` in the CLI, HTTP `400` in `cso dev`) and
+render as a dropdown (`<select>`) in `cso dev`, `create-cs-object`, and browser
+artifacts. Generated `.pyi` stubs emit `Literal[...]` for `int` choices and
+`float` for `float` choices (per PEP 586).
+
 During composition, a documented caller quantity keeps its identity, glyph,
 description and unit. Forward it without repeating an input declaration.
 Declared callee units must match exactly; conversions belong in explicit
@@ -244,6 +257,15 @@ Imports mirror those relative paths, for example
 For ordinary Python imports, run the consumer from that root or put the root
 on its import path. The generation root's own directory name need not be a
 Python identifier.
+
+When running a nested parent calculation that imports sibling modules through
+`_cso_bindings`, pass `--project-root <directory>` pointing at that generation
+root to `cso verify`, `cso html`, `cso pdf`, `cso dev`, or the Python `execute`,
+`describe`, and `artifact-plan` commands (or set `"projectRoot"` in
+`reports.json`). The project root must be an existing directory containing the
+entry file after resolving symlinks; `entryModuleId` and `sourceManifest` paths
+are recorded relative to that root. Omitting `--project-root` defaults to the
+entry file's directory.
 
 `_cso_bindings/` is generated output. Never edit
 it. Generate after a fresh checkout and after interface changes. These include

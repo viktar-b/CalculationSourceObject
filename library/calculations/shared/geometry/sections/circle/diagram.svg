@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="300" viewBox="0 0 460 300" role="img" aria-label="Solid circular cross-section with radius r_t, diameter D_t, centroid C, centroidal axes x and y, tangent axes x_1 and y_1, and out-of-plane axes z and z_1">
+  <title>Solid circular cross-section</title>
+  <rect width="460" height="300" fill="#ffffff"/>
+  <!-- Section -->
+  <circle cx="230" cy="145" r="80" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2"/>
+  <!-- Tangent reference axes x_1, y_1 -->
+  <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
+    <line x1="128" y1="225" x2="365" y2="225"/>
+    <line x1="150" y1="242" x2="150" y2="30"/>
+  </g>
+  <!-- Centroidal axes x, y -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <line x1="124" y1="145" x2="340" y2="145"/>
+    <line x1="230" y1="242" x2="230" y2="30"/>
+  </g>
+  <!-- Positive-direction axis arrowheads -->
+  <g stroke="#94a3b8" stroke-width="1.1" fill="none">
+    <path d="M358 221.8L365 225l-7 3.2M146.8 37L150 30l3.2 7"/>
+  </g>
+  <g stroke="#475569" stroke-width="1.2" fill="none">
+    <path d="M333 141.8L340 145l-7 3.2M226.8 37L230 30l3.2 7"/>
+  </g>
+  <!-- Radius arrow at 45 deg -->
+  <g stroke="#1e3a5f" stroke-width="1.3" fill="none">
+    <line x1="230" y1="145" x2="285" y2="90"/>
+    <path d="M276.5 92.2L285 90l-2.2 8.5"/>
+  </g>
+  <!-- Out-of-plane axis markers (z at C, z_1 at x_1/y_1 intersection) -->
+  <circle cx="230" cy="145" r="5.2" fill="#ffffff" stroke="#1e3a5f" stroke-width="1.2"/>
+  <circle cx="230" cy="145" r="1.9" fill="#1e3a5f"/>
+  <circle cx="150" cy="225" r="4.6" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+  <circle cx="150" cy="225" r="1.6" fill="#64748b"/>
+  <!-- Dimension lines & ticks -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Bottom D_t -->
+    <line x1="150" y1="232" x2="150" y2="266"/>
+    <line x1="310" y1="154" x2="310" y2="266"/>
+    <line x1="150" y1="258" x2="310" y2="258"/>
+    <path d="M158 254.5L150 258l8 3.5M302 254.5L310 258l-8 3.5"/>
+    <!-- Top C_x -->
+    <line x1="150" y1="36" x2="150" y2="59"/>
+    <line x1="230" y1="36" x2="230" y2="59"/>
+    <line x1="150" y1="44" x2="230" y2="44"/>
+    <path d="M157 40.8L150 44l7 3.2M223 40.8L230 44l-7 3.2"/>
+    <!-- Left C_y -->
+    <line x1="94" y1="145" x2="120" y2="145"/>
+    <line x1="94" y1="225" x2="124" y2="225"/>
+    <line x1="102" y1="145" x2="102" y2="225"/>
+    <path d="M98.8 152L102 145l3.2 7M98.8 218L102 225l3.2-7"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="16" font-style="italic">
+    <text x="262" y="128" text-anchor="start">r<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="230" y="280" text-anchor="middle">D<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="190" y="34" text-anchor="middle">C<tspan baseline-shift="sub" font-size="11" font-style="normal">x</tspan></text>
+    <text x="86" y="190" text-anchor="end">C<tspan baseline-shift="sub" font-size="11" font-style="normal">y</tspan></text>
+    <text x="348" y="150" font-size="14" fill="#334155">x</text>
+    <text x="230" y="22" text-anchor="middle" font-size="14" fill="#334155">y</text>
+    <text x="345" y="214" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="150" y="22" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="141" y="241" text-anchor="end" font-size="13" fill="#64748b">z<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="219" y="160" text-anchor="end" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C, <tspan font-style="italic" font-weight="400">z</tspan></text>
+  </g>
+</svg>

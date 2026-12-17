@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="390" viewBox="0 0 500 390" role="img" aria-label="Schematic square tee-beam cross-section with overall depth d_t, flange breadth b_t, flange thickness s_t, web thickness t_t, web depth a_t, centroid C at height C_y above bottom edge axis x_1, horizontal centroidal axis x, and coinciding vertical axes y and y_1">
+  <title>Square tee-beam cross-section (schematic)</title>
+  <rect width="500" height="390" fill="#ffffff"/>
+  <!-- Edge reference axis x_1 (bottom edge of web); y_1 coincides with vertical symmetry axis y -->
+  <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
+    <line x1="144" y1="302" x2="408" y2="302"/>
+  </g>
+  <!-- Square tee-beam profile (sharp corners, schematic proportions; C is exact for drawn profile) -->
+  <path d="M162 82H338V106H265V302H235V106H162Z" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2" stroke-linejoin="miter"/>
+  <!-- Centroidal axes x, y (y coincides with y_1) -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <line x1="144" y1="158" x2="408" y2="158"/>
+    <line x1="250" y1="326" x2="250" y2="60"/>
+  </g>
+  <!-- Centroid marker -->
+  <circle cx="250" cy="158" r="3.2" fill="#1e3a5f"/>
+  <!-- Dimension lines & arrowheads -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Top b_t -->
+    <line x1="162" y1="40" x2="162" y2="75"/>
+    <line x1="338" y1="40" x2="338" y2="75"/>
+    <line x1="162" y1="48" x2="338" y2="48"/>
+    <path d="M170 44.5L162 48l8 3.5M330 44.5L338 48l-8 3.5"/>
+    <!-- Left outer d_t -->
+    <line x1="68" y1="82" x2="154" y2="82"/>
+    <line x1="68" y1="302" x2="142" y2="302"/>
+    <line x1="76" y1="82" x2="76" y2="302"/>
+    <path d="M72.5 90L76 82l3.5 8M72.5 294L76 302l3.5-8"/>
+    <!-- Left inner C_y -->
+    <line x1="114" y1="158" x2="142" y2="158"/>
+    <line x1="122" y1="158" x2="122" y2="302"/>
+    <path d="M118.8 165L122 158l3.2 7M118.8 295L122 302l3.2-7"/>
+    <!-- Right inner a_t -->
+    <line x1="345" y1="106" x2="420" y2="106"/>
+    <line x1="368" y1="106" x2="368" y2="302"/>
+    <path d="M364.5 114L368 106l3.5 8M364.5 294L368 302l3.5-8"/>
+    <!-- Right outer s_t (external arrows) -->
+    <line x1="345" y1="82" x2="420" y2="82"/>
+    <line x1="412" y1="62" x2="412" y2="126"/>
+    <path d="M408.5 74L412 82l3.5-8M408.5 114L412 106l3.5 8"/>
+    <!-- Web thickness t_t (external arrows) -->
+    <line x1="208" y1="238" x2="296" y2="238"/>
+    <path d="M227 234.5L235 238l-8 3.5M273 234.5L265 238l8 3.5"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="15" font-style="italic">
+    <text x="250" y="36" text-anchor="middle">b<tspan baseline-shift="sub" font-size="10.5" font-style="normal">t</tspan></text>
+    <text x="64" y="197" text-anchor="end">d<tspan baseline-shift="sub" font-size="10.5" font-style="normal">t</tspan></text>
+    <text x="111" y="235" text-anchor="end">C<tspan baseline-shift="sub" font-size="10.5" font-style="normal">y</tspan></text>
+    <text x="379" y="235" text-anchor="start">a<tspan baseline-shift="sub" font-size="10.5" font-style="normal">t</tspan></text>
+    <text x="423" y="99" text-anchor="start">s<tspan baseline-shift="sub" font-size="10.5" font-style="normal">t</tspan></text>
+    <text x="304" y="243" text-anchor="start">t<tspan baseline-shift="sub" font-size="10.5" font-style="normal">t</tspan></text>
+    <text x="416" y="163" font-size="14" fill="#334155">x</text>
+    <text x="416" y="307" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="250" y="344" text-anchor="middle" font-size="14" fill="#334155">y<tspan font-style="normal" fill="#64748b">, </tspan><tspan font-style="italic" fill="#64748b">y</tspan><tspan baseline-shift="sub" font-size="9.5" font-style="normal" fill="#64748b">1</tspan></text>
+    <text x="271" y="151" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
+  </g>
+  <text x="250" y="374" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale (y<tspan baseline-shift="sub" font-size="8">1</tspan> coincides with y, so C<tspan baseline-shift="sub" font-size="8">x</tspan> = 0)</text>
+</svg>

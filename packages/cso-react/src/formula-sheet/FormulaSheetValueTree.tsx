@@ -114,6 +114,11 @@ export const FormulaSheetValueTree = ({
                         sheet={sheet}
                         valueTree={{ ...symbol.valueTree, rootKey }}
                         noRootContainer={true}
+                        groupLeadingNegative={
+                          index > 0 &&
+                          node?.kind === 'function' &&
+                          node.functionId === 'fg.multiply'
+                        }
                         viewOptions={{ numerical, literalsAsDrafts: true }}
                       />
                       {grouped && <mo>)</mo>}

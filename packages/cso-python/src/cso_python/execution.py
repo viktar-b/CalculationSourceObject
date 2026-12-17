@@ -17,6 +17,7 @@ import importlib.metadata
 from pathlib import Path
 from typing import Any
 
+from .annotations import ValueType
 from .comparison import (
     collect_applicability_outcomes,
     collect_branch_outcomes,
@@ -44,22 +45,23 @@ ACTIVE: contextvars.ContextVar[Any] = contextvars.ContextVar(
 
 def _declared_number(
     raw: Any,
-    numeric_type: str,
+    expected: str | ValueType,
     *,
     location: Json,
     code: str,
     subject: str,
+    choice_stage: str = "execution",
 ) -> int | float:
-    value = number(raw, location, "execution")
-    if numeric_type == "int" and type(value) is not int:
-        raise SourceError(
-            code,
-            f"{subject} is declared int and requires a Python int; received float",
-            location=location,
-            stage="execution",
-            valueDisplay={"kind": "python-float", "text": repr(value)},
-        )
-    return value
+    value_type = expected if isinstance(expected, ValueType) else ValueType(expected)
+    return value_type.validate_value(
+        raw,
+        location=location,
+        stage="execution",
+        type_code=code,
+        subject=subject,
+        choice_code="INPUT_CHOICE_INVALID",
+        choice_stage=choice_stage,
+    )
 
 
 def _uses_external_methods(methods: list[Json]) -> bool:
@@ -88,8 +90,9 @@ class Execution:
         *,
         supports_external: bool = True,
         supports_booleans: bool = True,
+        root: Path | None = None,
     ):
-        self.planner = Planner(source)
+        self.planner = Planner(source, root=root)
         self.root = self.planner.plan(
             self.planner.capture.entry, function, supplied=inputs
         )
@@ -322,10 +325,11 @@ class Execution:
         invocation.record["resolvedInputs"] = {
             name: _declared_number(
                 resolved[name],
-                definition.parameters[name].declared.numeric_type,
+                definition.parameters[name].declared.value_type,
                 location=span(invocation.module.id, param),
                 code="INPUT_TYPE_MISMATCH",
                 subject=f"Parameter {name!r}",
+                choice_stage="usage" if invocation is self.root else "execution",
             )
             for name, param in invocation.parameters.items()
         }
@@ -627,12 +631,14 @@ def versions() -> Json:
 def execute(
     source: Path, function: str, inputs: Json, *,
     supports_external: bool = True, supports_booleans: bool = True,
+    root: Path | None = None,
 ) -> Json:
     execution = Execution.__new__(Execution)
     try:
         execution.__init__(
             source, function, inputs,
             supports_external=supports_external, supports_booleans=supports_booleans,
+            root=root,
         )
         return execution.response()
     except (SourceError, OSError, ValueError, UnicodeError, RuntimeError) as error:
@@ -767,13 +773,18 @@ def execute_from_argv(argv: list[str]) -> int:
     parser.add_argument("--function", required=True, action="append")
     parser.add_argument("--inputs-json", action="append", default=[])
     parser.add_argument("--input", action="append", default=[])
+    parser.add_argument("--project-root", action="append", default=[], type=Path)
     parser.add_argument("--supported-execution-protocol", action="append", default=[])
     args = parser.parse_args(argv)
     try:
-        if len(args.function) != 1 or len(args.inputs_json) > 1:
+        if (
+            len(args.function) != 1
+            or len(args.inputs_json) > 1
+            or len(args.project_root) > 1
+        ):
             raise SourceError(
                 "DUPLICATE_OPTION",
-                "Duplicate --function or --inputs-json",
+                "Duplicate --function, --inputs-json or --project-root",
                 stage="usage",
             )
         if not args.function[0].isidentifier():
@@ -813,6 +824,7 @@ def execute_from_argv(argv: list[str]) -> int:
                     version in args.supported_execution_protocol for version in ("4", "5")
                 ),
                 supports_booleans="5" in args.supported_execution_protocol,
+                root=args.project_root[0] if args.project_root else None,
             )
     except (SourceError, ValueError) as error:
         diagnostic = (

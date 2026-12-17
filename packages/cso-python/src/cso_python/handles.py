@@ -13,10 +13,17 @@ from .source import Capture, SourceError
 
 
 class CalculationHandle:
-    def __init__(self, path: Path, function: str, fingerprint: str | None):
+    def __init__(
+        self,
+        path: Path,
+        function: str,
+        fingerprint: str | None,
+        root: Path | None = None,
+    ):
         self.path = path
         self.function = function
         self.fingerprint = fingerprint
+        self.root = root
         self._execution = None
         self._input_names: frozenset[str] | None = None
         self._lock = threading.Lock()
@@ -39,7 +46,7 @@ class CalculationHandle:
         self._lock = threading.Lock()
 
     def _definition(self) -> Definition:
-        capture = Capture(self.path)
+        capture = Capture(self.path, root=self.root)
         definition = Definitions(capture).get(self.path, self.function)
         if self.fingerprint is not None and definition.fingerprint != self.fingerprint:
             raise SourceError(
@@ -59,7 +66,7 @@ class CalculationHandle:
                     default=spec.default_value
                     if spec.default is not None
                     else inspect.Parameter.empty,
-                    annotation=int if spec.documented.numeric_type == "int" else float,
+                    annotation=spec.declared.value_type.runtime_annotation(),
                 )
                 for name, spec in definition.parameters.items()
             ],
@@ -84,7 +91,7 @@ class CalculationHandle:
             ):
                 self._execution = None
                 self._input_names = None
-                engine = Execution(self.path, self.function, inputs)
+                engine = Execution(self.path, self.function, inputs, root=self.root)
                 definition = engine.planner.definitions.get(self.path, self.function)
                 if (
                     self.fingerprint is not None
@@ -105,7 +112,11 @@ class CalculationHandle:
 
 
 def load_calculation(
-    path: str, *, function: str, fingerprint: str | None = None
+    path: str,
+    *,
+    function: str,
+    fingerprint: str | None = None,
+    project_root: str | None = None,
 ) -> CalculationHandle:
     """Bind a local calculation; loading does not execute its authored function."""
     if (
@@ -117,4 +128,11 @@ def load_calculation(
             "INVALID_CALL", "Use a relative .cso.py path and named function"
         )
     caller = Path(sys._getframe(1).f_code.co_filename).resolve()
-    return CalculationHandle((caller.parent / path).absolute(), function, fingerprint)
+    handle_root: Path | None = None
+    if project_root is not None:
+        if not isinstance(project_root, str) or Path(project_root).is_absolute():
+            raise SourceError("INVALID_CALL", "Use a relative project root path")
+        handle_root = (caller.parent / project_root).absolute()
+    return CalculationHandle(
+        (caller.parent / path).absolute(), function, fingerprint, root=handle_root
+    )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,11 @@ from .annotations import Annotation, symbol_annotation
 from .definitions import Definitions
 from .exporter import derived_section_id
 from .notation import parse_notation
-from .source_plan import compile_source_plan, input_precondition_text
+from .source_plan import (
+    compile_source_plan,
+    input_precondition_text,
+    parameter_symbol_labels,
+)
 from .source import (
     Capture,
     Invocation,
@@ -30,8 +35,8 @@ from .source import (
 
 
 class Planner:
-    def __init__(self, entry: Path):
-        self.capture = Capture(entry)
+    def __init__(self, entry: Path, *, root: Path | None = None):
+        self.capture = Capture(entry, root=root)
         self.definitions = Definitions(self.capture)
         self.invocations: list[Invocation] = []
         self.sections: list[Json] = []
@@ -371,6 +376,7 @@ class Planner:
                 {symbol.cso["id"] for symbol in inv.symbols.values()},
                 False,
                 plan.steps,
+                parameter_symbol_labels(definition),
             )
         documented_parameters = {
             symbol.definition["givenSource"]["parameterName"]
@@ -719,6 +725,7 @@ class Planner:
         ids: set[str],
         grouped: bool,
         steps: list,
+        labels: Mapping[str, str] | None = None,
     ) -> None:
         for step in steps:
             node = step.node
@@ -732,7 +739,7 @@ class Planner:
                         "kind": "text",
                         "id": item_id,
                         "metadata": self.metadata(inv, local_id, node),
-                        "text": {"content": input_precondition_text(node)},
+                        "text": {"content": input_precondition_text(node, labels)},
                     }
                 )
             elif isinstance(node, ast.AnnAssign):
@@ -1020,7 +1027,7 @@ class Planner:
                         "metadata": self.metadata(inv, config["id"], node),
                     }
                 )
-                self.body(inv, child, ids, True, step.child_steps or [])
+                self.body(inv, child, ids, True, step.child_steps or [], labels)
             elif (
                 isinstance(node, ast.Expr)
                 and isinstance(node.value, ast.Call)

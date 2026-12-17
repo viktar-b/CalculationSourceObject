@@ -1,4 +1,8 @@
 import { type ArtifactPlan, artifactNodeOrder } from '../contracts/artifact.ts';
+import {
+  formatInputChoices,
+  matchesInputChoice,
+} from '../contracts/input-parameter.ts';
 import type { NumericKind } from '../contracts/numbers.ts';
 import { evaluateOperation, validateNumber } from './numeric.ts';
 
@@ -7,6 +11,7 @@ export type ArtifactEvaluation =
   | {
       ok: true;
       values: ReadonlyMap<string, number>;
+      numericKinds: ReadonlyMap<string, NumericKind>;
       outputs: Record<string, number>;
     }
   | { ok: false; message: string };
@@ -61,8 +66,17 @@ export function evaluateArtifactPlan(
         ok: false,
         message: `${parameter.description}: ${checked.message}`,
       };
+    const normalized = kind === 'int' && value === 0 ? 0 : value;
+    if (
+      parameter.choices &&
+      !matchesInputChoice(normalized, parameter.choices)
+    )
+      return {
+        ok: false,
+        message: `${parameter.description} must be one of: ${formatInputChoices(parameter.choices)}.`,
+      };
     values.set(parameter.name, {
-      value: kind === 'int' && value === 0 ? 0 : value,
+      value: normalized,
       numericKind: kind,
     });
   }
@@ -133,6 +147,9 @@ export function evaluateArtifactPlan(
     ok: true,
     values: new Map(
       Array.from(values, ([name, quantity]) => [name, quantity.value]),
+    ),
+    numericKinds: new Map(
+      Array.from(values, ([name, quantity]) => [name, quantity.numericKind]),
     ),
     outputs: Object.fromEntries(outputs),
   };

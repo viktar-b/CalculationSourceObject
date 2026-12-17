@@ -7,7 +7,7 @@ import {
   collectCsoSymbols,
   hasCompleteResolvedInputKinds,
 } from './common.ts';
-import { NumericValueSchema } from './numbers.ts';
+import { NumericKindSchema, NumericValueSchema } from './numbers.ts';
 import type {
   ExecutionPayload,
   MethodContentItem,
@@ -17,7 +17,7 @@ import type {
 const ExternalQuantitySchema = NumericValueSchema.safeExtend({
   name: z.string().min(1),
   symbolId: z.string().min(1),
-  numericType: z.enum(['int', 'float']),
+  numericType: NumericKindSchema,
 });
 const MetadataSchema = z.strictObject({
   glyph: z.string().min(1),
@@ -27,10 +27,10 @@ const MetadataSchema = z.strictObject({
   notation_scope: z.string().min(1).optional(),
 });
 const DeclaredInputsSchema = z.array(
-  z.tuple([PythonIdentifierSchema, z.enum(['int', 'float']), MetadataSchema]),
+  z.tuple([PythonIdentifierSchema, NumericKindSchema, MetadataSchema]),
 );
 const DeclaredOutputsSchema = z.array(
-  z.tuple([z.string().min(1), z.enum(['int', 'float']), MetadataSchema]),
+  z.tuple([z.string().min(1), NumericKindSchema, MetadataSchema]),
 );
 const ExternalInterfaceSchema = z
   .strictObject({

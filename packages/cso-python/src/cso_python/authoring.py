@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, TypeAlias, TypeVar
@@ -35,6 +35,7 @@ class SymbolSpec:
     id: str | None = None
     root_key: str | None = None
     notation_scope: str | None = None
+    labels: Mapping[int, str] | Mapping[float, str] | None = None
 
 
 def calculation(
@@ -88,6 +89,7 @@ def symbol(
     id: str | None = None,
     root_key: str | None = None,
     notation_scope: str | None = None,
+    labels: Mapping[int, str] | Mapping[float, str] | None = None,
 ) -> SymbolSpec:
     """Declare CalculationSourceObject symbol metadata for source parsing."""
 
@@ -99,6 +101,7 @@ def symbol(
         id=id,
         root_key=root_key,
         notation_scope=notation_scope,
+        labels=labels,
     )
 
 

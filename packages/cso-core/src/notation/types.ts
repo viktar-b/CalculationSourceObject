@@ -32,7 +32,8 @@ export type NotationNode =
   | NotationFraction
   | NotationSubscript
   | NotationSuperscript
-  | NotationSubsup;
+  | NotationSubsup
+  | NotationOverbar;
 
 export interface NotationIdentifier {
   readonly kind: 'identifier';
@@ -83,4 +84,9 @@ export interface NotationSubsup {
   readonly base: NotationNode;
   readonly subscript: NotationNode;
   readonly superscript: NotationNode;
+}
+
+export interface NotationOverbar {
+  readonly kind: 'overbar';
+  readonly base: NotationNode;
 }

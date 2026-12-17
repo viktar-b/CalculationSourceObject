@@ -128,6 +128,12 @@ export {
 export { assertNever } from './shared/assertNever.ts';
 export { formatNumerical } from './shared/formatNumerical.ts';
 export type { NumericKind } from './contracts/numbers.ts';
+export {
+  InputChoiceSchema,
+  formatInputChoices,
+  matchesInputChoice,
+  type InputChoice,
+} from './contracts/input-parameter.ts';
 
 export {
   compactGlyphScope,

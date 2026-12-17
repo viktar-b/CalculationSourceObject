@@ -39,11 +39,20 @@ export function buildArtifactHtml(
   ].join('');
 }
 
-function compilePlan(sourcePath: string, functionName: string): ArtifactPlan {
+function compilePlan(
+  sourcePath: string,
+  functionName: string,
+  projectRoot?: string,
+): ArtifactPlan {
   const result = runPythonProcess({
     command: 'artifact-plan',
     moduleDirectory: fileURLToPath(new URL('./python/', import.meta.url)),
-    args: [sourcePath, '--function', functionName],
+    args: [
+      sourcePath,
+      '--function',
+      functionName,
+      ...(projectRoot ? ['--project-root', projectRoot] : []),
+    ],
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) throw result.error;
@@ -98,6 +107,21 @@ export function compileManifest(
     }
     return resolved;
   }
+  function resolveContainedDirectory(directory: string): string {
+    const resolved = realpathSync(resolve(project, directory));
+    const within = relative(projectRoot, resolved);
+    if (
+      within === '..' ||
+      within.startsWith(`..${sep}`) ||
+      isAbsolute(within)
+    ) {
+      throw new Error('Project root resolves outside the project directory');
+    }
+    if (!statSync(resolved).isDirectory()) {
+      throw new Error('Project root is not a directory');
+    }
+    return resolved;
+  }
   function compileReport(report: typeof first) {
     const sourcePath = resolve(project, report.source);
     protectInput(sourcePath, outPath, 'artifact.html');
@@ -106,7 +130,14 @@ export function compileManifest(
     try {
       const realSource = resolveContainedSource(report.source);
       protectInput(realSource, outPath, 'artifact.html');
-      const plan = compilePlan(realSource, report.function.normalize('NFKC'));
+      const realProjectRoot = report.projectRoot
+        ? resolveContainedDirectory(report.projectRoot)
+        : undefined;
+      const plan = compilePlan(
+        realSource,
+        report.function.normalize('NFKC'),
+        realProjectRoot,
+      );
       return { id: report.id, title: report.title, plan };
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);

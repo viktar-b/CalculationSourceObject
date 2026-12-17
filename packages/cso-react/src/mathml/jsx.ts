@@ -5,6 +5,7 @@ import type {
   MathMLTokenAttributes,
   MathMathMLAttributes,
   OperatorMathMLAttributes,
+  OverMathMLAttributes,
   SpaceMathMLAttributes,
 } from './attributes.ts';
 
@@ -20,6 +21,7 @@ declare module 'react' {
       mspace: SpaceMathMLAttributes;
       mfrac: FractionMathMLAttributes;
       mroot: MathMathMLAttributes;
+      mover: OverMathMLAttributes;
       mrow: MathMathMLAttributes;
       msqrt: MathMathMLAttributes;
       mtable: MathMLTableAttributes;

@@ -60,6 +60,11 @@ export interface MathMathMLAttributes extends MathMLGlobalAttributes {
   xmlns?: string | undefined;
 }
 
+// Overscript attributes (for mover)
+export interface OverMathMLAttributes extends MathMathMLAttributes {
+  accent?: 'true' | 'false' | undefined;
+}
+
 // Fraction attributes (for mfrac)
 export interface FractionMathMLAttributes extends MathMLGlobalAttributes {
   children?: [ReactNode, ReactNode];

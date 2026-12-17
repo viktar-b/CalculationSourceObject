@@ -8,6 +8,16 @@ const ReportSchema = z.strictObject({
   title: z.string().min(1),
   source: z.string().regex(/^calculations\/(?!.*\.\.\/)[^/].*\.cso\.py$/),
   function: PythonIdentifierSchema,
+  projectRoot: z
+    .string()
+    .min(1)
+    .refine(
+      (path) =>
+        !/^[a-z]:|^\/|\\/i.test(path) &&
+        path.split('/').every((part) => part !== '' && part !== '..'),
+      'Use a project-relative directory path with forward slashes',
+    )
+    .optional(),
   reference: z.string().optional(),
 });
 

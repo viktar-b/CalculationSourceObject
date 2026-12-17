@@ -21,7 +21,11 @@ import type { VerifiedOptions } from './verified-arguments.ts';
 
 export type DevTarget = Pick<
   VerifiedOptions,
-  'sourcePath' | 'functionName' | 'referencePath' | 'executionTimeoutMs'
+  | 'sourcePath'
+  | 'functionName'
+  | 'projectRoot'
+  | 'referencePath'
+  | 'executionTimeoutMs'
 >;
 type Invocation = {
   definition: CalculationDefinition;
@@ -57,7 +61,12 @@ const defaults: DevLimits = {
 function describe(options: DevTarget): CalculationDefinition {
   const result = runPythonProcess({
     command: 'describe',
-    args: [options.sourcePath, '--function', options.functionName],
+    args: [
+      options.sourcePath,
+      '--function',
+      options.functionName,
+      ...(options.projectRoot ? ['--project-root', options.projectRoot] : []),
+    ],
     timeout: 30_000,
     killSignal: 'SIGKILL',
     maxBuffer: 4 * 1024 * 1024,
@@ -194,8 +203,10 @@ export function createDevRuntime(
     );
     if (verified.kind === 'failed')
       throw new HttpError(
-        422,
-        'Calculation failed verification',
+        verified.outcome.exitCode === 2 ? 400 : 422,
+        verified.outcome.exitCode === 2
+          ? 'Invalid calculation inputs'
+          : 'Calculation failed verification',
         verified.outcome.report.diagnostics,
       );
     const { execution } = verified.capture;
@@ -244,7 +255,7 @@ export function createDevRuntime(
       const document = prepareExecutionDocument({
         ...(execution.externalCalls ? {verificationReport: verified.capture.verification} : {}),
         execution,
-        assets: captureAssets(options.sourcePath, execution),
+        assets: captureAssets(options.sourcePath, execution, options.projectRoot),
       });
       const html = Buffer.from(buildPreparedHtml(document));
       const bytes =

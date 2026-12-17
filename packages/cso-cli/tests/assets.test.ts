@@ -17,7 +17,7 @@ import {
   sourceClosureHash,
 } from '@cs-object/core';
 import { afterEach, expect, test } from 'vitest';
-import { captureAssets } from '../src/assets.ts';
+import { captureAssets, resolveProjectRoot } from '../src/assets.ts';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 const dataUrl =
@@ -167,4 +167,65 @@ test('allows XML declaration and prolog comments while rejecting extra processin
     'SVG requires UTF-8 SVG markup without document types or entities',
   );
   expect(performance.now() - started).toBeLessThan(1000);
+});
+
+test('resolves assets inside an explicit projectRoot and rejects escapes or non-ancestors', () => {
+  const { root, sourcePath, execution } = fixture('diagram.svg', svg);
+  const project = dirname(root);
+  const nestedDir = join(project, 'theme', 'nested');
+  const nestedSource = join(nestedDir, 'parent.cso.py');
+  mkdirSync(nestedDir, { recursive: true });
+  writeFileSync(nestedSource, 'pass\n');
+  const nestedExecution = {
+    ...execution,
+    assets: [
+      {
+        ...execution.assets[0],
+        moduleId: 'calculation/report.cso.py',
+      },
+    ],
+  };
+  expect(captureAssets(nestedSource, nestedExecution, project)).toEqual([
+    { asset: nestedExecution.assets[0], dataUrl },
+  ]);
+
+  const siblingOutside = mkdtempSync(join(tmpdir(), 'cso-assets-outside-'));
+  roots.push(siblingOutside);
+  expect(() => resolveProjectRoot(nestedSource, siblingOutside)).toThrow(
+    'Entry source resolves outside the project root',
+  );
+  expect(() => resolveProjectRoot(nestedSource, sourcePath)).toThrow(
+    'Project root must be a directory',
+  );
+  const escaping = {
+    ...nestedExecution,
+    assets: [
+      {
+        ...nestedExecution.assets[0],
+        path: '../../outside.svg',
+      },
+    ],
+  };
+  const innerProject = join(project, 'inner');
+  const innerSub = join(innerProject, 'sub');
+  const innerEntry = join(innerSub, 'entry.cso.py');
+  mkdirSync(innerSub, { recursive: true });
+  writeFileSync(innerEntry, 'pass\n');
+  writeFileSync(join(project, 'outside.svg'), svg);
+  expect(() =>
+    captureAssets(
+      innerEntry,
+      {
+        ...escaping,
+        assets: [
+          {
+            ...escaping.assets[0],
+            moduleId: 'sub/entry.cso.py',
+            path: '../../outside.svg',
+          },
+        ],
+      },
+      innerProject,
+    ),
+  ).toThrow('Asset resolves outside the project root');
 });

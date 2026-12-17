@@ -125,4 +125,13 @@ describe('ASCII notation regressions', () => {
 
     expect(html).toContain('<mi mathvariant="normal">N</mi>');
   });
+
+  test('renders overbar notation with MathML mover', () => {
+    expect(renderNotation('bar(lambda)')).toContain(
+      '<mover accent="true"><mi>λ</mi><mo stretchy="true">¯</mo></mover>',
+    );
+    expect(renderNotation('bar(lambda)_{p}')).toContain(
+      '<msub><mover accent="true"><mi>λ</mi><mo stretchy="true">¯</mo></mover><mi>p</mi></msub>',
+    );
+  });
 });

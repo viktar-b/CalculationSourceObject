@@ -10,6 +10,7 @@ import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { renderSpecialValueFunction } from '../src/mathml/function-renderers.tsx';
+import { requiresExplicitOperandGroup } from '../src/mathml/symbol-value/operand-grouping.ts';
 import { ValueTreeMathmlRenderer } from '../src/mathml/symbol-value/ValueTreeMathmlRenderer.tsx';
 
 (
@@ -886,4 +887,421 @@ test('renders sheets when a user section collides with the default synthetic roo
   );
   expect(csoText).toContain('S1');
   expect(csoText).toContain('S2');
+});
+
+test('formats integer numericKind without trailing decimals while keeping floats and untyped numbers', () => {
+  const numericSheet = SheetDocumentSchema.parse({
+    ...sheet,
+    sections: [
+      {
+        id: 'root',
+        title: 'Numbers',
+        items: [
+          { kind: 'symbol', id: 'int-input' },
+          { kind: 'symbol', id: 'int-sum' },
+          { kind: 'symbol', id: 'float-input' },
+        ],
+      },
+    ],
+    symbols: [
+      {
+        id: 'int-input',
+        glyph: 'f_y',
+        description: 'Nominal grade',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 355, numericKind: 'int' },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: 355, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'int-sum',
+        glyph: 'n',
+        description: 'Adjusted count',
+        valueTree: {
+          rootKey: 'add',
+          result: { kind: 'number', value: 356, numericKind: 'int' },
+          nodes: [
+            {
+              kind: 'function',
+              key: 'add',
+              functionId: 'fg.add',
+              argKeys: ['base', 'one'],
+            },
+            { kind: 'symbol', key: 'base', symbolId: 'int-input' },
+            {
+              kind: 'literal',
+              key: 'one',
+              value: { kind: 'number', value: 1, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'float-input',
+        glyph: 'k',
+        description: 'Unit factor',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 1 },
+          nodes: [
+            { kind: 'literal', key: 'v', value: { kind: 'number', value: 1 } },
+          ],
+        },
+      },
+    ],
+  });
+
+  const html = renderToStaticMarkup(
+    createElement(FormulaSheet, { sheet: numericSheet }),
+  );
+  const text = htmlText(html);
+
+  expect(text).not.toContain('355.00');
+  expect(text).not.toContain('356.00');
+  expect(html).toContain('>355<');
+  expect(html).toContain('>356<');
+  expect(html).toContain('<mn>355</mn>');
+  expect(html).toContain('<mn>1</mn>');
+  expect(text).toContain('Unit factor k 1.00');
+});
+
+test('formats scientific notation in substitutions without double parentheses and fences power bases', () => {
+  const sciSheet = SheetDocumentSchema.parse({
+    ...sheet,
+    sections: [{ id: 'root', title: 'Scientific', items: [] }],
+    symbols: [
+      {
+        id: 'big',
+        glyph: 'I',
+        description: 'Large value',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 1_234_000 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: 1_234_000 },
+            },
+          ],
+        },
+      },
+      {
+        id: 'neg-big',
+        glyph: 'M',
+        description: 'Negative large value',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: -19_530_000 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: -19_530_000 },
+            },
+          ],
+        },
+      },
+      {
+        id: 'sum',
+        glyph: 'S',
+        description: 'Sum with negative scientific',
+        valueTree: {
+          rootKey: 'add',
+          result: { kind: 'number', value: -19_529_995 },
+          nodes: [
+            {
+              kind: 'function',
+              key: 'add',
+              functionId: 'fg.add',
+              argKeys: ['left', 'right'],
+            },
+            {
+              kind: 'literal',
+              key: 'left',
+              value: { kind: 'number', value: 5 },
+            },
+            { kind: 'symbol', key: 'right', symbolId: 'neg-big' },
+          ],
+        },
+      },
+      {
+        id: 'squared',
+        glyph: 'Q',
+        description: 'Squared scientific',
+        valueTree: {
+          rootKey: 'pow',
+          result: { kind: 'number', value: 1_234_000 ** 2 },
+          nodes: [
+            {
+              kind: 'function',
+              key: 'pow',
+              functionId: 'fg.pow',
+              argKeys: ['base', 'exp'],
+            },
+            { kind: 'symbol', key: 'base', symbolId: 'big' },
+            {
+              kind: 'literal',
+              key: 'exp',
+              value: { kind: 'number', value: 2, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  const renderSym = (index: number) =>
+    renderToStaticMarkup(
+      createElement(ValueTreeMathmlRenderer, {
+        sheet: sciSheet,
+        valueTree: sciSheet.symbols[index].valueTree,
+        viewOptions: { numerical: true },
+        noRootContainer: true,
+      }),
+    );
+
+  const bigHtml = renderSym(0);
+  expect(bigHtml).toBe(
+    '<mrow><mn>1.234</mn><mo lspace="0.15em" rspace="0.15em">×</mo><msup><mn>10</mn><mn>6</mn></msup></mrow>',
+  );
+  expect(bigHtml).not.toContain('e+');
+
+  const sumHtml = renderSym(2);
+  expect(htmlText(sumHtml)).toBe('5.00 + ( -1.953 × 10 7 )');
+  expect(sumHtml).not.toContain('((');
+  expect(sumHtml).not.toContain('e+');
+  expect(sumHtml.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
+  expect(sumHtml.match(/<mo fence="true">\)<\/mo>/g)).toHaveLength(1);
+
+  const powHtml = renderSym(3);
+  expect(htmlText(powHtml)).toBe('( 1.234 × 10 6 ) 2');
+  expect(powHtml.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
+  expect(powHtml.match(/<mo fence="true">\)<\/mo>/g)).toHaveLength(1);
+});
+
+test('wraps only the leading negative factor in added or subtracted products and 3-arg additions', () => {
+  const productSheet = SheetDocumentSchema.parse({
+    ...sheet,
+    sections: [{ id: 'root', title: 'Products', items: [] }],
+    symbols: [
+      {
+        id: 'neg-a',
+        glyph: 'c_1',
+        description: 'Negative factor',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: -4.35 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: -4.35 },
+            },
+          ],
+        },
+      },
+      {
+        id: 'neg-b',
+        glyph: 'c_2',
+        description: 'Small negative factor',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: -0.00444 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: -0.00444 },
+            },
+          ],
+        },
+      },
+      {
+        id: 'add-prod',
+        glyph: 'y_1',
+        description: 'Added negative-leading product',
+        valueTree: {
+          rootKey: 'add',
+          result: { kind: 'number', value: 0 },
+          nodes: [
+            {
+              kind: 'function',
+              key: 'add',
+              functionId: 'fg.add',
+              argKeys: ['a', 'prod'],
+            },
+            { kind: 'literal', key: 'a', value: { kind: 'number', value: 10 } },
+            {
+              kind: 'function',
+              key: 'prod',
+              functionId: 'fg.multiply',
+              argKeys: ['c1', 'x'],
+            },
+            { kind: 'symbol', key: 'c1', symbolId: 'neg-a' },
+            {
+              kind: 'literal',
+              key: 'x',
+              value: { kind: 'number', value: 59.01 },
+            },
+          ],
+        },
+      },
+      {
+        id: 'sub-prod',
+        glyph: 'y_2',
+        description: 'Subtracted negative-leading product',
+        valueTree: {
+          rootKey: 'sub',
+          result: { kind: 'number', value: 0 },
+          nodes: [
+            {
+              kind: 'function',
+              key: 'sub',
+              functionId: 'fg.subtract',
+              argKeys: ['a', 'prod'],
+            },
+            { kind: 'literal', key: 'a', value: { kind: 'number', value: 10 } },
+            {
+              kind: 'function',
+              key: 'prod',
+              functionId: 'fg.multiply',
+              argKeys: ['c2', 'r'],
+            },
+            { kind: 'symbol', key: 'c2', symbolId: 'neg-b' },
+            {
+              kind: 'literal',
+              key: 'r',
+              value: { kind: 'number', value: 3, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'nested-prod',
+        glyph: 'y_3',
+        description: 'Added nested negative-leading product',
+        valueTree: {
+          rootKey: 'add',
+          result: { kind: 'number', value: 0 },
+          nodes: [
+            {
+              kind: 'function',
+              key: 'add',
+              functionId: 'fg.add',
+              argKeys: ['a', 'outer'],
+            },
+            { kind: 'literal', key: 'a', value: { kind: 'number', value: 10 } },
+            {
+              kind: 'function',
+              key: 'outer',
+              functionId: 'fg.multiply',
+              argKeys: ['inner', 'two'],
+            },
+            {
+              kind: 'function',
+              key: 'inner',
+              functionId: 'fg.multiply',
+              argKeys: ['c1', 'x'],
+            },
+            { kind: 'symbol', key: 'c1', symbolId: 'neg-a' },
+            {
+              kind: 'literal',
+              key: 'x',
+              value: { kind: 'number', value: 59.01 },
+            },
+            {
+              kind: 'literal',
+              key: 'two',
+              value: { kind: 'number', value: 2, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  const addNumeric = renderToStaticMarkup(
+    createElement(ValueTreeMathmlRenderer, {
+      sheet: productSheet,
+      valueTree: productSheet.symbols[2].valueTree,
+      viewOptions: { numerical: true },
+      noRootContainer: true,
+    }),
+  );
+  expect(htmlText(addNumeric)).toBe('10.00 + ( -4.35 ) ⋅ 59.01');
+  expect(htmlText(addNumeric)).not.toContain('+ -');
+  expect(addNumeric.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
+
+  const subNumeric = renderToStaticMarkup(
+    createElement(ValueTreeMathmlRenderer, {
+      sheet: productSheet,
+      valueTree: productSheet.symbols[3].valueTree,
+      viewOptions: { numerical: true },
+      noRootContainer: true,
+    }),
+  );
+  expect(htmlText(subNumeric)).toBe('10.00 - ( -0.00444 ) ⋅ 3');
+  expect(htmlText(subNumeric)).not.toContain('- -');
+  expect(subNumeric.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
+
+  const nestedNumeric = renderToStaticMarkup(
+    createElement(ValueTreeMathmlRenderer, {
+      sheet: productSheet,
+      valueTree: productSheet.symbols[4].valueTree,
+      viewOptions: { numerical: true },
+      noRootContainer: true,
+    }),
+  );
+  expect(htmlText(nestedNumeric)).toBe('10.00 + ( -4.35 ) ⋅ 59.01 ⋅ 2');
+  expect(nestedNumeric.match(/<mo fence="true">\(<\/mo>/g)).toHaveLength(1);
+
+  const negNode: SheetValueNode = {
+    kind: 'literal',
+    key: 'neg',
+    value: { kind: 'number', value: -2 },
+  };
+  for (const parentFunctionId of [
+    'fg.add',
+    'fg.subtract',
+    'fg.multiply',
+  ] as const) {
+    expect(
+      requiresExplicitOperandGroup({
+        sheet: productSheet,
+        node: negNode,
+        numerical: true,
+        literalsAsDrafts: false,
+        parentFunctionId,
+        argumentIndex: 0,
+      }),
+    ).toBe(false);
+    expect(
+      requiresExplicitOperandGroup({
+        sheet: productSheet,
+        node: negNode,
+        numerical: true,
+        literalsAsDrafts: false,
+        parentFunctionId,
+        argumentIndex: 1,
+      }),
+    ).toBe(true);
+    expect(
+      requiresExplicitOperandGroup({
+        sheet: productSheet,
+        node: negNode,
+        numerical: true,
+        literalsAsDrafts: false,
+        parentFunctionId,
+        argumentIndex: 2,
+      }),
+    ).toBe(true);
+  }
 });

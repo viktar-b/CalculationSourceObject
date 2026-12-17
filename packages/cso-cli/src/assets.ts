@@ -11,11 +11,27 @@ import { DocumentPreparationError } from '@cs-object/react';
 export const sha256 = (bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex');
 
+export function resolveProjectRoot(
+  sourcePath: string,
+  projectRoot?: string,
+): string {
+  const entryPath = realpathSync(sourcePath);
+  if (projectRoot === undefined) return dirname(entryPath);
+  const root = realpathSync(projectRoot);
+  if (!statSync(root).isDirectory())
+    throw new Error('Project root must be a directory');
+  const within = relative(root, entryPath);
+  if (within === '..' || within.startsWith(`..${sep}`) || isAbsolute(within))
+    throw new Error('Entry source resolves outside the project root');
+  return root;
+}
+
 export function captureAssets(
   sourcePath: string,
   execution: ExecutionPayload,
+  projectRoot?: string,
 ): ResolvedAsset[] {
-  const root = dirname(realpathSync(sourcePath));
+  const root = resolveProjectRoot(sourcePath, projectRoot);
   const captures = new Map<string, Buffer>();
   return execution.assets.map((asset) => {
     try {
@@ -28,7 +44,11 @@ export function captureAssets(
         within.startsWith(`..${sep}`) ||
         isAbsolute(within)
       )
-        throw new Error('Asset resolves outside the entry source directory');
+        throw new Error(
+          projectRoot === undefined
+            ? 'Asset resolves outside the entry source directory'
+            : 'Asset resolves outside the project root',
+        );
       if (!statSync(path).isFile())
         throw new Error('Asset is not a regular file');
       let bytes = captures.get(path);

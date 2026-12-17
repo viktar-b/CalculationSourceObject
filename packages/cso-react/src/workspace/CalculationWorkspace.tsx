@@ -180,11 +180,29 @@ export function CalculationWorkspace({
   );
 }
 
+interface WorkspaceInputChoice {
+  readonly value: number;
+  readonly label?: string;
+}
+
 interface WorkspaceInputField {
   name: string;
   description: string;
   unit: string;
   numericType: 'int' | 'float';
+  choices?: readonly WorkspaceInputChoice[];
+}
+
+function choiceOptionText(
+  value: number,
+  numericType: 'int' | 'float',
+): string {
+  if (Object.is(value, -0)) return numericType === 'int' ? '0' : '-0.0';
+  if (numericType !== 'float') return String(value);
+  if (Number.isInteger(value) && !Number.isSafeInteger(value))
+    return value.toExponential();
+  const text = String(value);
+  return /[.e]/i.test(text) ? text : `${text}.0`;
 }
 
 export function WorkspaceInputs({
@@ -216,27 +234,61 @@ export function WorkspaceInputs({
         }}
       >
         <div id="fields" className="space-y-4">
-          {fields.map((input) => (
-            <div key={input.name} className="space-y-2">
-              <Label htmlFor={`input-${input.name}`}>
-                {input.description}
-                {input.unit && ` (${input.unit})`}
-              </Label>
-              <Input
-                id={`input-${input.name}`}
-                name={input.name}
-                type="number"
-                step={input.numericType === 'int' ? '1' : 'any'}
-                required
-                value={
-                  Object.hasOwn(values, input.name) ? values[input.name] : ''
-                }
-                onChange={(event) =>
-                  onEdit(input.name, event.currentTarget.value)
-                }
-              />
-            </div>
-          ))}
+          {fields.map((input) => {
+            const currentValue = Object.hasOwn(values, input.name)
+              ? values[input.name]
+              : '';
+            return (
+              <div key={input.name} className="space-y-2">
+                <Label htmlFor={`input-${input.name}`}>
+                  {input.description}
+                  {input.unit && ` (${input.unit})`}
+                </Label>
+                {input.choices && input.choices.length > 0 ? (
+                  <select
+                    id={`input-${input.name}`}
+                    name={input.name}
+                    data-slot="select"
+                    required
+                    value={currentValue}
+                    onChange={(event) =>
+                      onEdit(input.name, event.currentTarget.value)
+                    }
+                    className="h-8 w-full min-w-0 rounded-none border border-input bg-background px-2.5 py-1 text-xs transition-colors outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive/20 md:text-xs dark:bg-input/30 dark:disabled:bg-input/80"
+                  >
+                    {currentValue === '' && (
+                      <option value="" disabled>
+                        Select…
+                      </option>
+                    )}
+                    {input.choices.map((choice) => {
+                      const optionValue = choiceOptionText(
+                        choice.value,
+                        input.numericType,
+                      );
+                      return (
+                        <option key={optionValue} value={optionValue}>
+                          {choice.label ?? optionValue}
+                        </option>
+                      );
+                    })}
+                  </select>
+                ) : (
+                  <Input
+                    id={`input-${input.name}`}
+                    name={input.name}
+                    type="number"
+                    step={input.numericType === 'int' ? '1' : 'any'}
+                    required
+                    value={currentValue}
+                    onChange={(event) =>
+                      onEdit(input.name, event.currentTarget.value)
+                    }
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
         <Button
           type="submit"

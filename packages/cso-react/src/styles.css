@@ -61,6 +61,10 @@ math {
   font-size: max(0.71em, 8px);
 }
 
+[data-formula-sheet] mtable[data-logical-lines="true"] mtd {
+  padding-block: 0.2em;
+}
+
 [data-formula-sheet-print-root] {
   display: none;
 }
@@ -68,7 +72,18 @@ math {
 @media print {
   @page {
     size: A4;
-    margin: 10mm;
+    margin: 10mm 10mm 14mm 10mm;
+
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-family:
+        "Plus Jakarta Sans", Inter, ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 9px;
+      color: #667085;
+      vertical-align: top;
+      padding-top: 2mm;
+    }
   }
 
   html,
@@ -152,7 +167,7 @@ math {
 .cso-external-call td:last-child { font-variant-numeric: tabular-nums; }
 .cso-external-call .cso-external-quantity-cell { padding: 0; }
 .cso-external-coverage { margin-top: 2mm !important; font-size: 10px; }
-.cso-evidence-note { margin-top: 5mm; font-size: 10px; color: #475467; }
+.cso-evidence-note { margin-top: 5mm; font-size: 10px; color: #475467; break-inside: avoid; page-break-inside: avoid; }
 .cso-method h3, .cso-comparison h3 { font-size: 13px; font-weight: 650; margin: 0 0 2mm; }
 .cso-document h3, .cso-document h4, .cso-document h5 { break-after: avoid; }
 .cso-method-quantity, .cso-method-text, .cso-method-call, .cso-branch-note { margin: 1mm 0; }

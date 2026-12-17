@@ -4,6 +4,7 @@ import {
   type CalculationSourceObject,
   CalculationSourceObjectSchema,
   type CalculationSourceSectionItem,
+  compactGlyphScope,
   contractIssuesToDiagnostics,
   type Diagnostic,
   deriveApplicability,
@@ -1179,15 +1180,65 @@ export const prepareExecutionDocument = (
         : undefined,
       grouped,
     );
-  const sections = reachableSections(cso)
-    .filter(
-      (section) =>
-        !replaced(section) &&
-        !externalByInvocation.has(String(section.metadata?.invocationId)),
-    )
-    .map((section) => ({
+  const invocationsById = new Map(
+    execution.invocations.map((invocation) => [invocation.id, invocation]),
+  );
+  const assetShaById = new Map(
+    assets.map((entry) => [entry.asset.id, entry.asset.sha256]),
+  );
+  const filteredSections = reachableSections(cso).filter(
+    (section) =>
+      !replaced(section) &&
+      !externalByInvocation.has(String(section.metadata?.invocationId)),
+  );
+  const childRootSectionIds = new Set<string>();
+  const seenChildInvocations = new Set<string>();
+  const childRootTitleCounts = new Map<string, number>();
+  for (const section of filteredSections) {
+    const invocationId = section.metadata?.invocationId;
+    if (
+      typeof invocationId !== 'string' ||
+      invocationId === 'root' ||
+      seenChildInvocations.has(invocationId)
+    ) {
+      continue;
+    }
+    seenChildInvocations.add(invocationId);
+    childRootSectionIds.add(section.id);
+    childRootTitleCounts.set(
+      section.title,
+      (childRootTitleCounts.get(section.title) ?? 0) + 1,
+    );
+  }
+  const seenFigureHashes = new Set<string>();
+  const seenPreconditions = new Set<string>();
+  const sections = filteredSections.map((section) => {
+    const sectionInvocationId =
+      typeof section.metadata?.invocationId === 'string'
+        ? section.metadata.invocationId
+        : undefined;
+    const invocation =
+      sectionInvocationId !== undefined
+        ? invocationsById.get(sectionInvocationId)
+        : undefined;
+    let title = section.title;
+    if (
+      childRootSectionIds.has(section.id) &&
+      (childRootTitleCounts.get(section.title) ?? 0) >= 2 &&
+      invocation &&
+      'callBindingName' in invocation &&
+      invocation.callBindingName
+    ) {
+      const label = invocation.callBindingName.replaceAll('_', ' ');
+      const abbr = compactGlyphScope(invocation.callBindingName);
+      title =
+        abbr !== invocation.callBindingName
+          ? `${section.title} — ${label} (${abbr})`
+          : `${section.title} — ${label}`;
+    }
+    return {
       id: section.id,
-      title: section.title,
+      title,
       sourcePlacementId: placementId(section.id, 'heading'),
       context: [],
       localId: section.metadata?.localId,
@@ -1243,6 +1294,30 @@ export const prepareExecutionDocument = (
             ...retained,
           ];
         }
+        const itemInvocationId = item.metadata?.invocationId;
+        const isChildItem =
+          typeof itemInvocationId === 'string' && itemInvocationId !== 'root';
+        if (item.kind === 'figure') {
+          const assetId = item.figure?.assetId;
+          const sha =
+            typeof assetId === 'string' ? assetShaById.get(assetId) : undefined;
+          if (sha) {
+            if (isChildItem && seenFigureHashes.has(sha)) return [];
+            seenFigureHashes.add(sha);
+          }
+        }
+        if (
+          item.kind === 'text' &&
+          typeof item.metadata?.localId === 'string' &&
+          item.metadata.localId.startsWith('input-precondition-') &&
+          typeof item.text?.content === 'string'
+        ) {
+          const key = item.text.content.trim().replace(/\s+/gu, ' ');
+          if (key) {
+            if (isChildItem && seenPreconditions.has(key)) return [];
+            seenPreconditions.add(key);
+          }
+        }
         return [
           {
             ...itemFields(item),
@@ -1260,7 +1335,8 @@ export const prepareExecutionDocument = (
           } as PreparedDocumentItem,
         ];
       }),
-    }));
+    };
+  });
   const displayed = new Set(
     sections.flatMap((section) =>
       section.items.flatMap((item) =>

@@ -71,6 +71,12 @@ class NotationSubsup:
     kind: ClassVar[Literal["subsup"]] = "subsup"
 
 
+@dataclass(frozen=True)
+class NotationOverbar:
+    base: NotationNode
+    kind: ClassVar[Literal["overbar"]] = "overbar"
+
+
 NotationNode: TypeAlias = (
     NotationIdentifier
     | NotationNumber
@@ -81,6 +87,7 @@ NotationNode: TypeAlias = (
     | NotationSubscript
     | NotationSuperscript
     | NotationSubsup
+    | NotationOverbar
 )
 NotationExpression: TypeAlias = tuple[NotationNode, ...]
 NotationParseDiagnosticCode: TypeAlias = Literal[
@@ -442,9 +449,13 @@ class _NotationParser:
             self.index += len(punctuation)
             return self.node(_ALIASES[punctuation])
         if character == "\\":
-            return self.parse_backslash_word()
+            return self.parse_backslash_word(depth)
         word = self.parse_word()
         if word is not None:
+            if word == "bar":
+                overbar = self.parse_overbar(depth)
+                if overbar is not None:
+                    return overbar
             return self.node(_ALIASES.get(word, _identifier(word)))
         self.index += 1
         canonical = _CANONICAL_SCALARS.get(character)
@@ -499,10 +510,26 @@ class _NotationParser:
             "Notation text is missing a closing quote",
         )
 
-    def parse_backslash_word(self) -> NotationNode:
+    def parse_overbar(self, depth: int) -> NotationNode | None:
+        next_character = self.peek()
+        if next_character not in {"{", "("}:
+            return None
+        closing = "}" if next_character == "{" else ")"
+        return self.node(
+            NotationOverbar(base=self.parse_group(closing, "none", depth))
+        )
+
+    def parse_backslash_word(self, depth: int) -> NotationNode:
         start = self.index
         self.index += 1
         word = self.parse_word()
+        if word == "bar":
+            after_word = self.index
+            self.skip_whitespace()
+            overbar = self.parse_overbar(depth)
+            if overbar is not None:
+                return overbar
+            self.index = after_word
         if word is not None and word in _BACKSLASH_ALIASES:
             return self.node(_ALIASES[word])
         return self.node(NotationIdentifier(value=self.characters[start : self.index]))
@@ -666,6 +693,8 @@ def _node_identity(node: NotationNode) -> Identity:
             _node_identity(node.base),
             _node_identity(node.superscript),
         ]
+    if isinstance(node, NotationOverbar):
+        return ["overbar", _node_identity(node.base)]
     return [
         "subsup",
         _node_identity(node.base),

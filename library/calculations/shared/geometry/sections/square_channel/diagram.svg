@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="348" viewBox="0 0 480 348" role="img" aria-label="Square channel cross-section with depth d_t, breadth b_t, flange thickness t_f, web thickness t_web, clear web depth a_t, centroid C, centroidal axes x and y, and edge axes x_1 and y_1">
+  <title>Square channel cross-section</title>
+  <rect width="480" height="348" fill="#ffffff"/>
+  <!-- Section -->
+  <path d="M160 64H290V92H188V236H290V264H160Z" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2" stroke-linejoin="miter"/>
+  <!-- Edge reference axes x_1, y_1 -->
+  <g stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="5 3" fill="none">
+    <line x1="132" y1="264" x2="372" y2="264"/>
+    <line x1="160" y1="280" x2="160" y2="28"/>
+  </g>
+  <!-- Centroidal axes x, y -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <line x1="132" y1="164" x2="372" y2="164"/>
+    <line x1="206.8" y1="280" x2="206.8" y2="28"/>
+  </g>
+  <!-- Centroid marker -->
+  <circle cx="206.8" cy="164" r="3.2" fill="#1e3a5f"/>
+  <!-- Dimension lines & ticks -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Bottom b_t -->
+    <line x1="160" y1="272" x2="160" y2="306"/>
+    <line x1="290" y1="272" x2="290" y2="306"/>
+    <line x1="160" y1="298" x2="290" y2="298"/>
+    <path d="M168 294.5L160 298l8 3.5M282 294.5L290 298l-8 3.5"/>
+    <!-- Top C_x -->
+    <line x1="160" y1="36" x2="160" y2="58"/>
+    <line x1="206.8" y1="36" x2="206.8" y2="58"/>
+    <line x1="160" y1="44" x2="206.8" y2="44"/>
+    <path d="M166.5 41L160 44l6.5 3M200.3 41L206.8 44l-6.5 3"/>
+    <!-- Left C_y -->
+    <line x1="100" y1="164" x2="128" y2="164"/>
+    <line x1="100" y1="264" x2="128" y2="264"/>
+    <line x1="108" y1="164" x2="108" y2="264"/>
+    <path d="M104.8 171L108 164l3.2 7M104.8 257L108 264l3.2-7"/>
+    <!-- Web thickness t_web (outside arrows) -->
+    <line x1="132" y1="116" x2="160" y2="116"/>
+    <path d="M153 113L160 116l-7 3"/>
+    <line x1="188" y1="116" x2="203" y2="116"/>
+    <path d="M195 113L188 116l7 3"/>
+    <!-- Right chain: top t_f, a_t, bottom t_f -->
+    <line x1="296" y1="64" x2="422" y2="64"/>
+    <line x1="296" y1="92" x2="334" y2="92"/>
+    <line x1="296" y1="236" x2="334" y2="236"/>
+    <line x1="296" y1="264" x2="422" y2="264"/>
+    <line x1="326" y1="64" x2="326" y2="264"/>
+    <!-- Top t_f arrows -->
+    <path d="M323 70.5L326 64l3 6.5M323 85.5L326 92l3-6.5"/>
+    <!-- Clear web depth a_t arrows -->
+    <path d="M323 99L326 92l3 7M323 229L326 236l3-7"/>
+    <!-- Bottom t_f arrows -->
+    <path d="M323 242.5L326 236l3 6.5M323 257.5L326 264l3-6.5"/>
+    <!-- Right overall d_t -->
+    <line x1="414" y1="64" x2="414" y2="264"/>
+    <path d="M410.5 72L414 64l3.5 8M410.5 256L414 264l3.5-8"/>
+  </g>
+  <!-- Labels -->
+  <g fill="#101828" font-family="Arial, Helvetica, sans-serif" font-size="16" font-style="italic">
+    <text x="225" y="320" text-anchor="middle">b<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="183.4" y="34" text-anchor="middle">C<tspan baseline-shift="sub" font-size="11" font-style="normal">x</tspan></text>
+    <text x="92" y="219" text-anchor="end">C<tspan baseline-shift="sub" font-size="11" font-style="normal">y</tspan></text>
+    <text x="126" y="121" text-anchor="end">t<tspan baseline-shift="sub" font-size="10.5" font-style="normal">web</tspan></text>
+    <text x="336" y="81" text-anchor="start" font-size="15">t<tspan baseline-shift="sub" font-size="10.5" font-style="normal">f</tspan></text>
+    <text x="336" y="136" text-anchor="start">a<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="336" y="253" text-anchor="start" font-size="15">t<tspan baseline-shift="sub" font-size="10.5" font-style="normal">f</tspan></text>
+    <text x="426" y="169" text-anchor="start">d<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="378" y="169" font-size="14" fill="#334155">x</text>
+    <text x="206.8" y="20" text-anchor="middle" font-size="14" fill="#334155">y</text>
+    <text x="378" y="258" font-size="13" fill="#64748b">x<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="160" y="20" text-anchor="middle" font-size="13" fill="#64748b">y<tspan baseline-shift="sub" font-size="9.5" font-style="normal">1</tspan></text>
+    <text x="216" y="156" font-size="13" font-style="normal" font-weight="600" fill="#1e3a5f">C</text>
+  </g>
+  <text x="240" y="340" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#64748b">Schematic — not to scale</text>
+</svg>

@@ -106,4 +106,46 @@ test('compileManifest rejects source symlinks that resolve outside the project d
   expect(() =>
     compileManifest(dirManifest, join(dirProject, 'artifact.html')),
   ).toThrow('Source resolves outside the project directory');
+
+  const rootEscProject = join(root, 'root-esc-project');
+  mkdirSync(join(rootEscProject, 'calculations'), { recursive: true });
+  writeFileSync(join(rootEscProject, 'calculations', 'a.cso.py'), 'pass\n');
+  symlinkSync(
+    outside,
+    join(rootEscProject, 'linked-root'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
+  const rootEscManifest = join(rootEscProject, 'reports.json');
+  writeFileSync(
+    rootEscManifest,
+    JSON.stringify([
+      {
+        id: 'esc',
+        title: 'Esc',
+        source: 'calculations/a.cso.py',
+        function: 'f',
+        projectRoot: 'linked-root',
+      },
+    ]),
+  );
+  expect(() =>
+    compileManifest(rootEscManifest, join(rootEscProject, 'artifact.html')),
+  ).toThrow('Project root resolves outside the project directory');
+
+  const travManifest = join(rootEscProject, 'trav.json');
+  writeFileSync(
+    travManifest,
+    JSON.stringify([
+      {
+        id: 'trav',
+        title: 'Trav',
+        source: 'calculations/a.cso.py',
+        function: 'f',
+        projectRoot: '../outside',
+      },
+    ]),
+  );
+  expect(() =>
+    compileManifest(travManifest, join(rootEscProject, 'artifact.html')),
+  ).toThrow('Use a project-relative directory path with forward slashes');
 });

@@ -21,6 +21,8 @@ const nodeSemantic = (node: NotationNode): string => {
       return `superscript(${nodeSemantic(node.base)},${nodeSemantic(node.superscript)})`;
     case 'subsup':
       return `subsup(${nodeSemantic(node.base)},${nodeSemantic(node.subscript)},${nodeSemantic(node.superscript)})`;
+    case 'overbar':
+      return `overbar(${nodeSemantic(node.base)})`;
     default:
       return assertNever(node);
   }

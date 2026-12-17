@@ -30,6 +30,7 @@ export function runPythonExecution(
       options.sourcePath,
       '--function',
       options.functionName,
+      ...(options.projectRoot ? ['--project-root', options.projectRoot] : []),
       '--inputs-json',
       stringifyInputJson(options.inputs, options.inputTokens),
       '--supported-execution-protocol',
