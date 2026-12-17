@@ -25,15 +25,15 @@ library/
     │   │   └── sections/      # Pure 2D profiles independent of any design code (20 shapes + primitives)
     │   └── en1993/            # Shared Eurocode 3 primitives reused across steel themes
     │       ├── material/      # EN 10025-2/-3/-4 yield strength f_y(t, grade, part) + shared choice aliases
-    │       ├── plates/        # Planned: epsilon, psi, k_sigma, lambda_p, rho (EN 1993-1-5)
-    │       └── buckling/      # Planned: Perry-Robertson Phi/chi, LTB chi_LT (EN 1993-1-1)
+    │       ├── plates/        # epsilon, k_sigma, lambda_p, rho, b_e1/b_e2 (EN 1993-1-5)
+    │       └── buckling/      # Perry-Robertson Phi/chi + curve alias (EN 1993-1-1)
     └── steel/
         └── blue_book/         # Themed Steel for Life Blue Book (SCI P363) modules
-            ├── sections/      # 8 gross hot-formed profiles (I, CHS, SHS, RHS, PFC, L, 2L, T)
+            ├── sections/      # 8 gross profiles (I, CHS, SHS, RHS, PFC, L, 2L, T)
             ├── summaries/     # Composed cross-cutting summaries (run with --project-root calculations)
-            ├── effective_compression/  # Planned: Class 4 axial effective properties (8 profiles)
-            ├── effective_bending/      # Planned: Class 4 bending effective properties (8 profiles)
-            ├── capacity_compression/   # Planned: N_c,Rd + N_b,y/z/t/tf,Rd (8 profiles)
+            ├── effective_compression/  # Class 4 axial effective properties (8 profiles)
+            ├── effective_bending/      # Class 4 bending effective properties (8 profiles)
+            ├── capacity_compression/   # N_c,Rd + N_b,y/z/T/TF,Rd (8 profiles)
             ├── capacity_bending/       # Planned: M_c,Rd, M_b,Rd, V_pl,Rd, combined checks
             └── capacity_tension/       # Planned: N_pl,Rd, N_u,Rd
 ```
@@ -68,18 +68,20 @@ library/
 
 ## Steel for Life Blue Book (SCI P363) roadmap
 
-- **Wave 0 (this scaffold):** 52 frozen OG CSO fixtures, `catalog.json`,
+- **Wave 0 (scaffold — done):** 52 frozen OG CSO fixtures, `catalog.json`,
   `reports.json`, `square`, `circle`, shared `en1993/material/yield_strength`,
   `hot_formed_i_section`, and composed `steel/blue_book/summaries/hot_formed_i_summary.cso.py`.
-- **Wave 1 (25 remaining `basic-section-properties`):** 18 standalone shapes
-  under `shared/geometry/sections/` + 7 remaining gross hot-formed profiles under
-  `steel/blue_book/sections/`, each with a fresh SVG and independent geometric
-  check (polygon integrals for straight-edged sections, closed-form for curved).
-- **Wave 2 (shared EC3 primitives):** `en1993/plates` (`epsilon`, `psi`,
-  `k_sigma`, `lambda_p`, `rho`) and `en1993/buckling` (`Phi`, `chi`, `chi_LT`).
-- **Wave 3 (24 EC3 templates):** 8 compression-effective, 8 bending-effective
-  (reviewing `#45` title typo and `#52` WIP flag), and 8 compression-capacity
-  reports composed against Wave 1 + Wave 2.
+- **Wave 1 (25 `basic-section-properties` — done):** 18 standalone shapes
+  under `shared/geometry/sections/` + 7 remaining gross profiles under
+  `steel/blue_book/sections/`, each with a fresh passive SVG and independent
+  geometric check (all 28/28 section-property templates implemented).
+- **Wave 2 (shared EC3 primitives — done):** `en1993/plates` (`internal_element`,
+  `outstand_element`, `modes.py`) and `en1993/buckling` (`perry_robertson`,
+  `curves.py`).
+- **Wave 3 (24 EC3 templates — done):** 8 compression-effective (`#29–#36`),
+  8 compression-capacity (`#37–#44`), and 8 bending-effective (`#45–#52`)
+  reports composed against Wave 1 + Wave 2 (all 52/52 catalog templates
+  implemented; 57 runnable reports total in `reports.json`).
 - **Wave 4 (beyond the initial 52):** Shear, bending (`M_c,Rd`), LTB (`M_b,Rd`),
   tension, combined `N + M_y + M_z`, web bearing/buckling, and UK steel section
   catalogues (UB, UC, UBP, PFC, RHS, SHS, CHS, EHS, L, 2L, T).

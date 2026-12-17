@@ -203,7 +203,7 @@ def calculate(
             float,
             symbol(
                 id="I_xx",
-                glyph="I_{xx}",
+                glyph='I_{"xx"}',
                 description="Second moment of area about principal axes y-y and z-z",
                 unit="mm^4",
             ),

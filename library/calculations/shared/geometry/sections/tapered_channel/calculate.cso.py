@@ -192,7 +192,7 @@ def calculate(
         float,
         symbol(
             id="y_trapz_top",
-            glyph="y_{trapz,top}",
+            glyph='y_{trapz,"top"}',
             description="Top trapezoidal flange centroid (y-axis)",
             unit="mm",
         ),
@@ -211,7 +211,7 @@ def calculate(
         float,
         symbol(
             id="y_trapz_bot",
-            glyph="y_{trapz,bot}",
+            glyph='y_{trapz,"bot"}',
             description="Bottom trapezoidal flange centroid (y-axis)",
             unit="mm",
         ),

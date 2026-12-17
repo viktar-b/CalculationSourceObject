@@ -251,7 +251,7 @@ def calculate(
             float,
             symbol(
                 id="C_y_bot",
-                glyph="C_{y,bot}",
+                glyph='C_{y,"bot"}',
                 description="Distance from toe of web to centroid",
                 unit="mm",
             ),
@@ -554,10 +554,11 @@ def calculate(
         ] = (
             4
             * plastic_section_modulus_about_y_axis**2
-            * (
+            * max(
+                0.0,
                 1
                 - second_moment_of_area_about_z_axis
-                / second_moment_of_area_about_y_axis
+                / second_moment_of_area_about_y_axis,
             )
             / (cross_section_area**2 * shear_centre_to_toe_depth**2)
         ) ** 0.25

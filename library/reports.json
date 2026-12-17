@@ -192,6 +192,174 @@
     "function": "calculate"
   },
   {
+    "id": "blue-book-hot-formed-i-effective-compression",
+    "title": "Blue Book: Hot-formed I-section effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/hot_formed_i_section/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-shs-effective-compression",
+    "title": "Blue Book: Square hollow section effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/shs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-rhs-effective-compression",
+    "title": "Blue Book: Rectangular hollow section effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/rhs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-chs-effective-compression",
+    "title": "Blue Book: Circular hollow section effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/chs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-pfc-effective-compression",
+    "title": "Blue Book: Parallel flange channel effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/pfc/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-equal-leg-angle-effective-compression",
+    "title": "Blue Book: Equal leg angle effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/equal_leg_angle/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-back-to-back-equal-angles-effective-compression",
+    "title": "Blue Book: Back-to-back equal angles effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/back_to_back_equal_angles/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-tee-split-from-i-effective-compression",
+    "title": "Blue Book: Tee split from I-section effective properties (pure compression)",
+    "source": "calculations/steel/blue_book/effective_compression/tee_split_from_i/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-hot-formed-i-capacity-compression",
+    "title": "Blue Book: Hot-formed I-section compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/hot_formed_i_section/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-shs-capacity-compression",
+    "title": "Blue Book: Square hollow section compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/shs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-rhs-capacity-compression",
+    "title": "Blue Book: Rectangular hollow section compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/rhs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-chs-capacity-compression",
+    "title": "Blue Book: Circular hollow section compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/chs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-pfc-capacity-compression",
+    "title": "Blue Book: Parallel flange channel compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/pfc/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-equal-leg-angle-capacity-compression",
+    "title": "Blue Book: Equal leg angle compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/equal_leg_angle/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-tee-split-from-i-capacity-compression",
+    "title": "Blue Book: Tee split from I-section compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/tee_split_from_i/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-back-to-back-equal-angles-capacity-compression",
+    "title": "Blue Book: Back-to-back equal angles compression capacity",
+    "source": "calculations/steel/blue_book/capacity_compression/back_to_back_equal_angles/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-hot-formed-i-effective-bending",
+    "title": "Blue Book: Hot-formed I-section effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/hot_formed_i_section/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-shs-effective-bending",
+    "title": "Blue Book: Square hollow section effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/shs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-rhs-effective-bending",
+    "title": "Blue Book: Rectangular hollow section effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/rhs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-chs-effective-bending",
+    "title": "Blue Book: Circular hollow section effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/chs/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-pfc-effective-bending",
+    "title": "Blue Book: Parallel flange channel effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/pfc/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-equal-leg-angle-effective-bending",
+    "title": "Blue Book: Equal leg angle effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/equal_leg_angle/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-back-to-back-equal-angles-effective-bending",
+    "title": "Blue Book: Back-to-back equal angles effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/back_to_back_equal_angles/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
+    "id": "blue-book-tee-split-from-i-effective-bending",
+    "title": "Blue Book: Tee split from I-section effective properties (pure bending)",
+    "source": "calculations/steel/blue_book/effective_bending/tee_split_from_i/calculate.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations"
+  },
+  {
     "id": "blue-book-hot-formed-i-summary",
     "title": "Blue Book: Hot-formed I-section and yield strength summary",
     "source": "calculations/steel/blue_book/summaries/hot_formed_i_summary.cso.py",

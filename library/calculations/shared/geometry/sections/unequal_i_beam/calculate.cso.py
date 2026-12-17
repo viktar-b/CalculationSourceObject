@@ -32,19 +32,19 @@ def calculate(
     ] = 5.0,
     top_flange_width: Annotated[
         float,
-        symbol(glyph="b_{f,top}", description="Width of top flange", unit="mm"),
+        symbol(glyph='b_{f,"top"}', description="Width of top flange", unit="mm"),
     ] = 50.0,
     top_flange_thickness: Annotated[
         float,
-        symbol(glyph="t_{f,top}", description="Top flange thickness", unit="mm"),
+        symbol(glyph='t_{f,"top"}', description="Top flange thickness", unit="mm"),
     ] = 5.0,
     bottom_flange_width: Annotated[
         float,
-        symbol(glyph="b_{f,bot}", description="Width of bottom flange", unit="mm"),
+        symbol(glyph='b_{f,"bot"}', description="Width of bottom flange", unit="mm"),
     ] = 30.0,
     bottom_flange_thickness: Annotated[
         float,
-        symbol(glyph="t_{f,bot}", description="Bottom flange thickness", unit="mm"),
+        symbol(glyph='t_{f,"bot"}', description="Bottom flange thickness", unit="mm"),
     ] = 4.0,
 ) -> CalculationResults:
     assert section_depth > 0, "Section depth must be positive"
@@ -179,7 +179,7 @@ def calculate(
             float,
             symbol(
                 id="I_xx",
-                glyph="I_{xx}",
+                glyph='I_{"xx"}',
                 description="Final second moment of area about the x-axis",
                 unit="mm^4",
             ),

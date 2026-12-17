@@ -201,7 +201,7 @@ def calculate(
 
     notch_depth: Annotated[
         float,
-        symbol(id="n_notch", glyph="n_{notch}", description="Notch depth", unit=""),
+        symbol(id="n_notch", glyph="n_{notch}", description="Notch depth", unit="mm"),
     ] = (
         math.ceil((section_depth - depth_between_fillets) / 2 * 0.5) * 2
     )
@@ -209,7 +209,7 @@ def calculate(
     surface_area_per_metre: Annotated[
         float,
         symbol(
-            id="A_m", glyph="A_{m}", description="Surface Area per Metre", unit="mm^2"
+            id="A_m", glyph="A_{m}", description="Surface area per unit length (section perimeter)", unit="mm"
         ),
     ] = (
         2 * section_depth
@@ -225,7 +225,7 @@ def calculate(
             id="A_m_div_m_m",
             glyph="(A_{m})/(m_{m})",
             description="Surface Area per Tonne",
-            unit="mm^2 / t",
+            unit="m^2/t",
         ),
     ] = (
         surface_area_per_metre / mass_per_metre_length
@@ -250,7 +250,7 @@ def calculate(
         symbol(
             id="I_yy_2",
             glyph="I_{yy_{2}}",
-            description="Second moment of area about major axis (1)",
+            description="Second moment of area about major axis (2)",
             unit="mm^4",
         ),
     ] = (
