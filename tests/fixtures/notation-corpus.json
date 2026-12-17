@@ -150,6 +150,103 @@
       }
     },
     {
+      "name": "overbar with round parentheses",
+      "source": "bar(lambda)",
+      "expected": {
+        "ok": true,
+        "value": [
+          {
+            "kind": "overbar",
+            "base": {
+              "kind": "group",
+              "fence": "none",
+              "body": [{ "kind": "identifier", "value": "λ" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "backslash overbar with Unicode Greek",
+      "source": "\\bar{λ}",
+      "expected": {
+        "ok": true,
+        "value": [
+          {
+            "kind": "overbar",
+            "base": {
+              "kind": "group",
+              "fence": "none",
+              "body": [{ "kind": "identifier", "value": "λ" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "subscripted overbar",
+      "source": "bar(lambda)_{p}",
+      "expected": {
+        "ok": true,
+        "value": [
+          {
+            "kind": "subscript",
+            "base": {
+              "kind": "overbar",
+              "base": {
+                "kind": "group",
+                "fence": "none",
+                "body": [{ "kind": "identifier", "value": "λ" }]
+              }
+            },
+            "subscript": {
+              "kind": "group",
+              "fence": "none",
+              "body": [{ "kind": "identifier", "value": "p" }]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "plain bar unit stays an identifier",
+      "source": "bar",
+      "expected": {
+        "ok": true,
+        "value": [{ "kind": "identifier", "value": "bar" }]
+      }
+    },
+    {
+      "name": "bar followed by space and parentheses stays an identifier",
+      "source": "bar (x)",
+      "expected": {
+        "ok": true,
+        "value": [
+          { "kind": "identifier", "value": "bar" },
+          {
+            "kind": "group",
+            "fence": "round",
+            "body": [{ "kind": "identifier", "value": "x" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty overbar round group",
+      "source": "bar()",
+      "expected": { "ok": false, "code": "EMPTY_GROUP", "offset": 4 }
+    },
+    {
+      "name": "empty overbar curly group",
+      "source": "bar{}",
+      "expected": { "ok": false, "code": "EMPTY_GROUP", "offset": 4 }
+    },
+    {
+      "name": "empty backslash overbar group",
+      "source": "\\bar{}",
+      "expected": { "ok": false, "code": "EMPTY_GROUP", "offset": 5 }
+    },
+    {
       "name": "scalar offset after supplementary Unicode",
       "source": "𝛼{missing",
       "expected": { "ok": false, "code": "UNCLOSED_GROUP", "offset": 1 }
@@ -287,6 +384,30 @@
       "name": "fraction grouping",
       "left": "{a+b}/c",
       "right": "a+b/c",
+      "equal": false
+    },
+    {
+      "name": "overbar round and curly forms",
+      "left": "bar(lambda)",
+      "right": "bar{lambda}",
+      "equal": true
+    },
+    {
+      "name": "overbar alias and Unicode Greek",
+      "left": "bar(lambda)",
+      "right": "bar(λ)",
+      "equal": true
+    },
+    {
+      "name": "overbar call and backslash forms",
+      "left": "bar(lambda)",
+      "right": "\\bar{lambda}",
+      "equal": true
+    },
+    {
+      "name": "overbar differs from bare symbol",
+      "left": "bar(lambda)",
+      "right": "lambda",
       "equal": false
     }
   ]

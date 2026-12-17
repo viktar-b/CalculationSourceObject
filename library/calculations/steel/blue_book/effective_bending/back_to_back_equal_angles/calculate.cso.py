@@ -142,7 +142,11 @@ def calculate(
             "(21 ε √k_σ) and effective width; the flanges stay in elastic tension "
             "for all practical angles (t_t / h_t <= 0.382; in plastic bending the "
             "PNA can lie slightly inside t_t when t_t^2 > A_root, placing a thin "
-            "inner flange sliver in compression).\n\n"
+            "inner flange sliver in compression). Per BS EN 1993-1-5:2006 "
+            "Table 4.2, for Class 4 stems b_eff,sc lies adjacent to the free tip "
+            "when ψ_sc < 0 (b_lost,sc removed next to the neutral axis z_c) and "
+            "adjacent to the root z_r when ψ_sc >= 0 (b_lost,sc removed at the "
+            "free tip).\n\n"
             "Case 2 (flanges in compression, subscript fc) treats the two flange "
             "outstands as uniformly compressed (ψ = 1.0, mode 1; Class 1/2/3 limits "
             "9/10/14 ε) and checks any root-compressed stem strip b_c,sf below z_r "
@@ -382,8 +386,9 @@ def calculate(
             symbol(
                 id="b_lost_sc",
                 glyph="b_{lost,sc}",
-                description="Ineffective width removed at each free stem tip",
+                description="Ineffective width removed from each compressed vertical stem",
                 unit="mm",
+                comment="Next to NA z_c for ψ_sc < 0; at free tip for ψ_sc >= 0 (Table 4.2)",
             ),
         ] = (
             (1.0 - stem_tip_plate["reduction_factor"]) * stem_sc_compressed_width
@@ -406,7 +411,7 @@ def calculate(
             symbol(
                 id="A_lost_sc",
                 glyph="A_{lost,sc}",
-                description="Total ineffective area removed from the two stem tips",
+                description="Total ineffective area removed from the two compressed stems (Case 1)",
                 unit="mm^2",
             ),
         ] = 2.0 * stem_sc_lost_width * thickness
@@ -436,10 +441,15 @@ def calculate(
             symbol(
                 id="z_lost_sc",
                 glyph="z_{lost,sc}",
-                description="Centroid of removed stem-tip strips from outer top flange face",
+                description="Centroid of removed stem strips from outer top flange face (Case 1)",
                 unit="mm",
+                comment="BS EN 1993-1-5:2006 Table 4.2: free-tip b_eff (ψ < 0) vs root (ψ >= 0)",
             ),
-        ] = side_length - stem_sc_lost_width / 2.0
+        ] = (
+            side_length - stem_sc_compressed_width + stem_sc_lost_width / 2.0
+            if stem_sc_stress_ratio < 0.0
+            else side_length - stem_sc_lost_width / 2.0
+        )
 
         stem_sc_neutral_axis_shift: Annotated[
             float,

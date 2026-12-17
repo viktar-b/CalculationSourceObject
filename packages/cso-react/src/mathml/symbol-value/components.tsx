@@ -7,9 +7,10 @@
  */
 
 import type { SheetBinaryOperator, SheetLiteral } from '@cs-object/core';
-import { assertNever, formatNumerical } from '@cs-object/core';
+import { assertNever } from '@cs-object/core';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { AsciiMathView } from '../../ascii-math/AsciiMathView.tsx';
+import { renderNumericalMathmlContent } from '../../formula-sheet/NumericalValue.tsx';
 import type { MathMLGlobalAttributes } from '../attributes.ts';
 
 interface SymbolValueBinaryOperatorMathmlViewProps {
@@ -110,7 +111,7 @@ export const SymbolValueLiteralMathmlView = ({
     case 'boolean':
       return <mi>{literal.value ? 'true' : 'false'}</mi>;
     case 'number':
-      return <mn>{formatNumerical(literal.value)}</mn>;
+      return renderNumericalMathmlContent(literal.value, literal.numericKind);
     case 'string':
       return <mtext>{literal.value}</mtext>;
     default:

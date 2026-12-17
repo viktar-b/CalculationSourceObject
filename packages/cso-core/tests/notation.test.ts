@@ -4,6 +4,7 @@ import {
   SheetDocumentSchema,
   notationIdentity,
   parseNotation,
+  scopedGlyph,
 } from '../src/index.ts';
 
 const parsed = (source: string) => {
@@ -148,6 +149,102 @@ describe('notation parser', () => {
       notationIdentity(parsed('"x"')),
     );
     expect(parsed('࢏')).toEqual([{ kind: 'text', value: '࢏' }]);
+  });
+
+  test('parses bar overbar accents without hijacking plain bar identifiers', () => {
+    const lambdaOverbar = [
+      {
+        kind: 'overbar',
+        base: {
+          kind: 'group',
+          fence: 'none',
+          body: [{ kind: 'identifier', value: 'λ' }],
+        },
+      },
+    ];
+    for (const source of [
+      'bar(lambda)',
+      'bar{lambda}',
+      '\\bar{λ}',
+      '\\bar(lambda)',
+      '\\bar {lambda}',
+    ]) {
+      expect(parsed(source), source).toEqual(lambdaOverbar);
+    }
+
+    expect(parsed('bar(lambda)_{p}')).toEqual([
+      {
+        kind: 'subscript',
+        base: lambdaOverbar[0],
+        subscript: {
+          kind: 'group',
+          fence: 'none',
+          body: [{ kind: 'identifier', value: 'p' }],
+        },
+      },
+    ]);
+    expect(parsed('\\bar{lambda}_{p}')).toEqual(parsed('bar(lambda)_{p}'));
+
+    expect(parsed('bar')).toEqual([{ kind: 'identifier', value: 'bar' }]);
+    expect(parsed('10 bar')).toEqual([
+      { kind: 'number', value: '10' },
+      { kind: 'identifier', value: 'bar' },
+    ]);
+    expect(parsed('bar (x)')).toEqual([
+      { kind: 'identifier', value: 'bar' },
+      {
+        kind: 'group',
+        fence: 'round',
+        body: [{ kind: 'identifier', value: 'x' }],
+      },
+    ]);
+    expect(parsed('bar_1')).toEqual([
+      {
+        kind: 'subscript',
+        base: { kind: 'identifier', value: 'bar' },
+        subscript: { kind: 'number', value: '1' },
+      },
+    ]);
+    expect(parsed('barometer')).toEqual([
+      { kind: 'identifier', value: 'barometer' },
+    ]);
+    expect(parsed('\\bar x')).toEqual([
+      { kind: 'identifier', value: '\\bar' },
+      { kind: 'identifier', value: 'x' },
+    ]);
+
+    const expectedIdentity = notationIdentity(parsed('bar(lambda)'));
+    for (const source of ['bar{lambda}', 'bar(λ)', '\\bar{lambda}', '\\bar{λ}']) {
+      expect(notationIdentity(parsed(source)), source).toBe(expectedIdentity);
+    }
+    expect(notationIdentity(parsed('bar(lambda)'))).not.toBe(
+      notationIdentity(parsed('lambda')),
+    );
+
+    expect(parseNotation('bar()')).toMatchObject({
+      ok: false,
+      diagnostic: { code: 'EMPTY_GROUP', offset: 4 },
+    });
+    expect(parseNotation('bar{}')).toMatchObject({
+      ok: false,
+      diagnostic: { code: 'EMPTY_GROUP', offset: 4 },
+    });
+    expect(parseNotation('\\bar{}')).toMatchObject({
+      ok: false,
+      diagnostic: { code: 'EMPTY_GROUP', offset: 5 },
+    });
+    expect(parseNotation(`${'bar('.repeat(65)}x${')'.repeat(65)}`)).toMatchObject(
+      {
+        ok: false,
+        diagnostic: { code: 'NOTATION_DEPTH_LIMIT', offset: 259 },
+      },
+    );
+
+    expect(scopedGlyph('bar(lambda)_{p}', 'web_plate')).toBe(
+      'bar(lambda)_{p,wp}',
+    );
+    expect(scopedGlyph('bar(lambda)', 'fb')).toBe('{bar(lambda)}_{fb}');
+    expect(parseNotation(scopedGlyph('bar(lambda)', 'fb')).ok).toBe(true);
   });
 
   test('returns independent alias nodes on every parse', () => {

@@ -150,7 +150,7 @@ def calculate(
             "Default C_xb = 1 is BC2–BC2 (axially free, u ≠ 0, not merely pinned); "
             "C_xb = 3 or 6 requires verified axial restraint u = 0 (Table D.1). "
             "Verify tolerance class per Cl. 8.4 before using Q_wk = 40. Uses the "
-            "2007 baseline (λ_x0 = 0.20, β = 0.60, η = 1.0; check +A1:2017 for "
+            "2007 baseline (λ̄_x0 = 0.20, β = 0.60, η = 1.0; check +A1:2017 for "
             "current UK projects). W_eff = χ_x S_t gives M_c,Rd = χ_x f_y S_t / "
             "γ_M1 with γ_M1 >= 1.1 per Cl. 8.5.2(1)–(2) (UK NA); I_eff = χ_x I "
             "is strength-basis only. Effective section properties only."
@@ -410,7 +410,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_x",
-                glyph="lambda_{x}",
+                glyph="bar(lambda)_{x}",
                 description="Relative meridional shell slenderness",
                 unit="",
                 comment="Cl. 8.5.2 Eq. (8.17)",
@@ -421,7 +421,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_x0",
-                glyph="lambda_{x0}",
+                glyph="bar(lambda)_{x0}",
                 description="Squash limit relative slenderness",
                 unit="",
                 comment="Cl. D.1.2.2",
@@ -443,7 +443,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_xp",
-                glyph="lambda_{xp}",
+                glyph="bar(lambda)_{xp}",
                 description="Plastic limit relative slenderness",
                 unit="",
                 comment="Cl. 8.5.2 Eq. (8.16)",

@@ -259,7 +259,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_yy",
-                glyph="λ_{yy}",
+                glyph="bar(lambda)_{yy}",
                 description="Non-dimensional slenderness for major-axis flexural buckling (BS EN 1993-1-1 Cl. 6.3.1.3(1), eqs. 6.50-6.51)",
                 unit="",
             ),
@@ -381,7 +381,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_zz",
-                glyph="λ_{zz}",
+                glyph="bar(lambda)_{zz}",
                 description="Non-dimensional slenderness for minor-axis flexural buckling (BS EN 1993-1-1 Cl. 6.3.1.3(1), eqs. 6.50-6.51)",
                 unit="",
             ),
@@ -517,7 +517,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_T",
-                glyph="λ_{T}",
+                glyph="bar(lambda)_{T}",
                 description="Non-dimensional slenderness for torsional buckling (BS EN 1993-1-1 Cl. 6.3.1.4(2), eqs. 6.52-6.53)",
                 unit="",
             ),

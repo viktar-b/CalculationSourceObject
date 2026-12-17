@@ -18,8 +18,8 @@ def calculate(
     slenderness: Annotated[
         float,
         symbol(
-            glyph="λ_{rel}",
-            description="Non-dimensional slenderness (λ_rel ≡ λ̄)",
+            glyph='bar(lambda)_{"rel"}',
+            description="Non-dimensional slenderness (λ̄_rel ≡ λ̄)",
             unit="",
         ),
     ] = 1.0,
@@ -42,9 +42,9 @@ def calculate(
             "torsional, or torsional-flexural buckling per BS EN 1993-1-1 "
             "Cl. 6.3.1.2, eq. (6.49) (and Cl. 6.3.1.4 for torsional and "
             "torsional-flexural modes), evaluated from the non-dimensional "
-            "slenderness (λ_rel ≡ λ̄) and the Table 6.1 imperfection factor "
+            "slenderness (λ̄_rel ≡ λ̄) and the Table 6.1 imperfection factor "
             "alpha (a0 = 0.13, a = 0.21, b = 0.34, c = 0.49, d = 0.76). Caps "
-            "chi <= 1.0, and sets chi = 1.0 for lambda-bar <= 0.2 where "
+            "chi <= 1.0, and sets chi = 1.0 for λ̄_rel <= 0.2 where "
             "buckling effects may be ignored per Cl. 6.3.1.2(4). Design "
             "buckling resistance N_b,Rd = chi * A * f_y / gamma_M1 (Class 1–3) "
             "or N_b,Rd = chi * A_eff * f_y / gamma_M1 (Class 4) per "
@@ -69,7 +69,7 @@ def calculate(
             glyph="χ_{0}",
             description="Unclamped Perry-Robertson reduction factor",
             unit="",
-            comment="Applies only when λ_rel > 0.2; otherwise χ = 1",
+            comment="Applies only when λ̄_rel > 0.2; otherwise χ = 1",
         ),
     ] = 1.0 / (auxiliary_factor + math.sqrt(auxiliary_factor**2 - slenderness**2))
     reduction_factor: Annotated[

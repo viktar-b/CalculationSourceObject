@@ -207,10 +207,14 @@ class NotationParser {
       if (resolved !== undefined) return this.node({ ...resolved });
     }
 
-    if (character === '\\') return this.parseBackslashWord();
+    if (character === '\\') return this.parseBackslashWord(depth);
 
     const word = this.parseWord();
     if (word !== undefined) {
+      if (word === 'bar') {
+        const overbar = this.parseOverbar(depth);
+        if (overbar !== undefined) return overbar;
+      }
       const resolved = notationAliases.get(word);
       return this.node(
         resolved === undefined
@@ -281,10 +285,26 @@ class NotationParser {
     );
   }
 
-  private parseBackslashWord(): NotationNode {
+  private parseOverbar(depth: number): NotationNode | undefined {
+    const next = this.peek();
+    if (next !== '{' && next !== '(') return undefined;
+    return this.node({
+      kind: 'overbar',
+      base: this.parseGroup(next === '{' ? '}' : ')', 'none', depth),
+    });
+  }
+
+  private parseBackslashWord(depth: number): NotationNode {
     const start = this.index;
     this.index += 1;
     const word = this.parseWord();
+    if (word === 'bar') {
+      const afterWord = this.index;
+      this.skipWhitespace();
+      const overbar = this.parseOverbar(depth);
+      if (overbar !== undefined) return overbar;
+      this.index = afterWord;
+    }
     if (word !== undefined && backslashNotationAliases.has(word)) {
       const resolved = notationAliases.get(word);
       if (resolved !== undefined) return this.node({ ...resolved });

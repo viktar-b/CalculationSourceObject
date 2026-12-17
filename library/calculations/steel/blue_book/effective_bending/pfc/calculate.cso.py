@@ -344,7 +344,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_p_f",
-                glyph='lambda_{"p,flange"}',
+                glyph='bar(lambda)_{"p,flange"}',
                 description="Non-dimensional plate slenderness of compression flange",
                 unit="",
             ),
@@ -457,7 +457,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_p_w",
-                glyph='lambda_{"p,web"}',
+                glyph='bar(lambda)_{"p,web"}',
                 description="Non-dimensional plate slenderness of web",
                 unit="",
             ),

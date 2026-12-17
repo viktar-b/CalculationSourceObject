@@ -168,7 +168,7 @@ def calculate(
             "double reduction per Cl. 6.3.1.3(1) Eq. (6.50)-(6.51) and "
             "Cl. 6.3.1.4(2) Eq. (6.52)-(6.53). Default 100 x 50 x 6.3 RHS "
             "(S355) with L_cr,y = L_cr,z = L_cr,T = 14000 mm represents a very "
-            "slender column (lambda_zz approx 9.6). Pure concentric axial "
+            "slender column (λ̄_zz approx 9.6). Pure concentric axial "
             "compression only; does not cover bending, shear, combined "
             "axial-bending interaction, or independent engineering approval."
         ),
@@ -245,7 +245,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_yy",
-                glyph="lambda_{yy}",
+                glyph="bar(lambda)_{yy}",
                 description="Non-dimensional slenderness for flexural buckling about y-y axis",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
@@ -281,7 +281,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_zz",
-                glyph="lambda_{zz}",
+                glyph="bar(lambda)_{zz}",
                 description="Non-dimensional slenderness for flexural buckling about z-z axis",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
@@ -320,7 +320,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_T",
-                glyph="lambda_{T}",
+                glyph="bar(lambda)_{T}",
                 description="Non-dimensional slenderness for torsional buckling",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52)-(6.53); uses z-z buckling curve per Cl. 6.3.1.4(3)",

@@ -71,13 +71,13 @@ def calculate(
             "centred on the web. Axes x, y, and out-of-plane z pass through the "
             "centroid C; reference edges x_1 and y_1 lie along the bottom of the "
             "lower flange and the leftmost edge of the wider flange, so "
-            "C_x = max(b_{f,bot}, b_{f,top}) / 2 and C_y and the candidate plastic "
-            "neutral axis heights y_{pna,1..3} are measured upward from x_1. S_x uses "
+            "C_x = max(b_f,bot, b_f,top) / 2 and C_y and the candidate plastic "
+            "neutral axis heights y_pna,1..3 are measured upward from x_1. S_x uses "
             "the farther extreme-fibre distance max(C_y, d_t - C_y) to return the "
             "governing minimum elastic modulus. I_zz = I_xx + I_yy is the geometric "
             "polar second moment of area about the centroidal z-axis, not the "
             "Saint-Venant torsion constant. All three PNA regimes are evaluated "
-            "unconditionally as candidates; Z_{x,final} selects the active branch "
+            "unconditionally as candidates; Z_x,final selects the active branch "
             "(assigning an exact flange-web boundary to the web regime). Results are "
             "computed at full unrounded precision. Geometric properties only; does "
             "not establish structural capacity or code compliance."
@@ -89,13 +89,13 @@ def calculate(
         media_type="image/svg+xml",
         caption=(
             "Schematic unequal I-beam cross-section showing d_t, h_w, t_w, "
-            "b_{f,top}, t_{f,top}, b_{f,bot}, t_{f,bot}, centroid coordinates "
+            "b_f,top, t_f,top, b_f,bot, t_f,bot, centroid coordinates "
             "C_x and C_y, centroidal axes x and y, and bounding-edge axes x_1 and y_1."
         ),
         alt=(
-            "Unequal I-beam cross-section with wider top flange b_{f,top} of "
-            "thickness t_{f,top}, narrower bottom flange b_{f,bot} of thickness "
-            "t_{f,bot}, web of depth h_w and thickness t_w, overall depth d_t, "
+            "Unequal I-beam cross-section with wider top flange b_f,top of "
+            "thickness t_f,top, narrower bottom flange b_f,bot of thickness "
+            "t_f,bot, web of depth h_w and thickness t_w, overall depth d_t, "
             "centroid C at (C_x, C_y) from bounding-edge axes x_1 and y_1, and "
             "centroidal axes x and y."
         ),

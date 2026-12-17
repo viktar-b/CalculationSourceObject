@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,7 +12,11 @@ from cso_python.bindings import generate
 from cso_python.describe import describe
 from cso_python.execution import Execution, execute
 from cso_python.source import SourceError
-from cso_python.source_plan import symbolic_plan
+from cso_python.source_plan import (
+    input_precondition_text,
+    plain_notation,
+    symbolic_plan,
+)
 
 IMPORTS = (
     "from typing import Annotated\n"
@@ -215,3 +220,126 @@ class SourcePlanTest(unittest.TestCase):
         with self.assertRaises(SourceError) as caught:
             generate(self.directory)
         self.assertEqual(caught.exception.diagnostic["code"], "UNSUPPORTED_SYNTAX")
+
+    def test_input_precondition_text_punctuation_labels_and_precedence(self):
+        self.assertEqual(plain_notation("nu_{t}"), "ν_t")
+        self.assertEqual(plain_notation('bar(lambda)_{"rel"}'), "λ\u0304_rel")
+        self.assertEqual(plain_notation("bar(lambda)_{p}"), "λ\u0304_p")
+        self.assertEqual(plain_notation('gamma_{"M1,sh"}'), "γ_M1,sh")
+        self.assertEqual(plain_notation('b_{f,"top"}'), "b_f,top")
+        self.assertEqual(plain_notation("bar(ab)"), "bar(ab)")
+
+        def parse_assert(code: str) -> ast.Assert:
+            stmt = ast.parse(code).body[0]
+            assert isinstance(stmt, ast.Assert)
+            return stmt
+
+        labels = {
+            "poisson_ratio": plain_notation("nu_{t}"),
+            "plate_slenderness": plain_notation("bar(lambda)_{p}"),
+            "section_depth": plain_notation("h"),
+            "flange_thickness": plain_notation("t_{f}"),
+            "root_radius": plain_notation("r"),
+        }
+
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert(
+                    'assert plate_slenderness >= 0.0, "Slenderness must be non-negative"'
+                ),
+                labels,
+            ),
+            "Input requirement: Slenderness must be non-negative. Condition: λ\u0304_p >= 0.0",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert(
+                    'assert plate_slenderness >= 0.0, "Already punctuated.  "'
+                ),
+                labels,
+            ),
+            "Input requirement: Already punctuated. Condition: λ\u0304_p >= 0.0",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert('assert poisson_ratio > 0, "Must be positive!"'),
+                labels,
+            ),
+            "Input requirement: Must be positive! Condition: ν_t > 0",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert('assert poisson_ratio < 0.5, "Within range?"'),
+                labels,
+            ),
+            "Input requirement: Within range? Condition: ν_t < 0.5",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert(
+                    'assert section_depth > 2 * (flange_thickness + root_radius) and not (poisson_ratio <= 0 or plate_slenderness == 0), "Geometry invalid"'
+                ),
+                labels,
+            ),
+            "Input requirement: Geometry invalid. Condition: h > 2 * (t_f + r) and not (ν_t <= 0 or λ\u0304_p == 0)",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert(
+                    'assert (-poisson_ratio) ** 2 < abs(plate_slenderness - unnamed) / (2 * 3) + 2 ** -root_radius, "Check precedence"'
+                ),
+                labels,
+            ),
+            "Input requirement: Check precedence. Condition: (-ν_t) ** 2 < abs(λ\u0304_p - unnamed) / (2 * 3) + 2 ** -r",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert('assert 0 < poisson_ratio <= 0.5, "Bounds"'),
+                labels,
+            ),
+            "Input requirement: Bounds. Condition: 0 < ν_t <= 0.5",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert(
+                    'assert (section_depth > 0) ^ (root_radius > 0), "Exclusive"'
+                ),
+                labels,
+            ),
+            "Input requirement: Exclusive. Condition: (h > 0) ^ (r > 0)",
+        )
+        self.assertEqual(
+            input_precondition_text(
+                parse_assert('assert poisson_ratio != 0, "No labels"'),
+            ),
+            "Input requirement: No labels. Condition: poisson_ratio != 0",
+        )
+
+    def test_precondition_labels_match_across_symbolic_plan_and_execution(self):
+        nu = 'Annotated[float, symbol(glyph="nu_{t}", description="Poisson ratio", unit="")]'
+        lam = 'Annotated[float, symbol(glyph="bar(lambda)_{p}", description="Plate slenderness", unit="")]'
+        path = self.write(
+            "precond.cso.py",
+            source(
+                'assert plate_slenderness >= 0.0 and poisson_ratio < 0.5, "Inputs out of range"\n'
+                f"out: {RESULT} = plate_slenderness + poisson_ratio\n"
+                'return {"out": out}',
+                parameters=f"plate_slenderness: {lam} = 1.0, poisson_ratio: {nu} = 0.3",
+            ),
+        )
+        expected = (
+            "Input requirement: Inputs out of range. "
+            "Condition: λ\u0304_p >= 0.0 and ν_t < 0.5"
+        )
+        planned = symbolic_plan(path, "calculate")
+        self.assertTrue(planned["ok"], planned)
+        self.assertEqual(planned["plan"]["content"][0]["content"], expected)
+
+        executed = execute(path, "calculate", {})
+        self.assertTrue(executed["ok"], executed)
+        text_items = [
+            item["text"]["content"]
+            for item in executed["execution"]["cso"]["sections"][0]["items"]
+            if item["kind"] == "text"
+        ]
+        self.assertIn(expected, text_items)

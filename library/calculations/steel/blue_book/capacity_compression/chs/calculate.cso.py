@@ -151,7 +151,7 @@ def calculate(
             "Cl. 6.3.1.1-6.3.1.4, BS EN 1993-1-6:2007 Cl. 8.5.2 and Annex D.1.2 "
             "(for Class 4 sections), and SCI P363 (Blue Book). Standalone default "
             "inputs represent a CHS 42.4 x 3.2 in S275 at L_cr,y = L_cr,t = "
-            "14000 mm (lambda_yy approx 11.6, extreme slenderness outside typical "
+            "14000 mm (λ̄_yy approx 11.6, extreme slenderness outside typical "
             "column practice). Allowed discrete choices: steel grade g_st in "
             "{235, 275, 355, 420, 460} (S235-S460), product standard part p_std "
             "in {2, 3, 4} (2 = EN 10025-2, 3 = EN 10025-3, 4 = EN 10025-4), "
@@ -282,7 +282,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_yy",
-                glyph='lambda_{"yy"}',
+                glyph='bar(lambda)_{"yy"}',
                 description="Non-dimensional slenderness for flexural buckling",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
@@ -374,7 +374,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_T",
-                glyph="lambda_{T}",
+                glyph="bar(lambda)_{T}",
                 description="Non-dimensional slenderness for torsional buckling",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52)-(6.53)",

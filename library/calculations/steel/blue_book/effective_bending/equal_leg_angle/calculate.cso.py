@@ -145,7 +145,11 @@ def calculate(
             "the shifted centroid further lowers W_eff,y,tip; for heel in "
             "compression, the vertical-leg root-compressed zone likewise uses gross "
             "c_t rather than an intermediate effective-flange centroid per EN "
-            "1993-1-5 Cl. 4.3(4). Ineffective strips are deducted as rectangles of "
+            "1993-1-5 Cl. 4.3(4). Per BS EN 1993-1-5:2006 Table 4.2, for tip in "
+            "compression b_eff,tip lies adjacent to the free tip when ψ_tip < 0 "
+            "(so b_lost,tip is deducted next to the neutral axis) and adjacent to "
+            "the supported root when ψ_tip >= 0 (b_lost,tip deducted at the free "
+            "tip). Ineffective strips are deducted as rectangles of "
             "thickness t_t (ignoring minor toe-fillet overlap), and W_eff uses the "
             "gross extreme-fibre distance max(z_eff, h_t - z_eff). Does not check "
             "LTB, shear, axial interaction, or principal-axis Class 4 reductions."
@@ -346,8 +350,9 @@ def calculate(
             symbol(
                 id="b_lost_tip",
                 glyph="b_{lost,tip}",
-                description="Ineffective width deducted at free vertical-leg tip",
+                description="Ineffective width deducted from vertical-leg compressed zone",
                 unit="mm",
+                comment="Next to NA for ψ_tip < 0; at free tip for ψ_tip >= 0 (Table 4.2)",
             ),
         ] = tip_compression_depth - tip_effective_width
 
@@ -356,7 +361,7 @@ def calculate(
             symbol(
                 id="A_lost_tip",
                 glyph="A_{lost,tip}",
-                description="Ineffective area deducted from vertical-leg tip",
+                description="Ineffective area deducted from vertical-leg compressed zone",
                 unit="mm^2",
             ),
         ] = tip_lost_width * thickness
@@ -386,10 +391,15 @@ def calculate(
             symbol(
                 id="z_lost_tip",
                 glyph="z_{lost,tip}",
-                description="Distance from outer heel back to centroid of deducted tip strip",
+                description="Distance from outer heel back to centroid of deducted vertical-leg strip",
                 unit="mm",
+                comment="BS EN 1993-1-5:2006 Table 4.2: free-tip b_eff (ψ < 0) vs root (ψ >= 0)",
             ),
-        ] = side_length - tip_lost_width / 2.0
+        ] = (
+            side_length - tip_compression_depth + tip_lost_width / 2.0
+            if tip_stress_ratio < 0.0
+            else side_length - tip_lost_width / 2.0
+        )
 
         tip_effective_centroid_z: Annotated[
             float,
@@ -419,7 +429,7 @@ def calculate(
             symbol(
                 id="I_lost_y_tip",
                 glyph="I_{lost,y,tip}",
-                description="Second moment of area of deducted tip strip about gross y-y axis",
+                description="Second moment of area of deducted vertical-leg strip about gross y-y axis",
                 unit="mm^4",
             ),
         ] = (

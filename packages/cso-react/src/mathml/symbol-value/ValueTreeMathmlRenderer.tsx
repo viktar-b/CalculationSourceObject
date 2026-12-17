@@ -30,7 +30,10 @@ import {
   SymbolValueRootMathmlView,
 } from './components.tsx';
 import { displayedLiteralDraft } from './literal-display.ts';
-import { requiresExplicitOperandGroup } from './operand-grouping.ts';
+import {
+  isNegativeOperand,
+  requiresExplicitOperandGroup,
+} from './operand-grouping.ts';
 
 export interface SymbolValueViewOptions {
   readonly literalsAsDrafts?: boolean;
@@ -42,6 +45,7 @@ interface ValueTreeMathmlRendererProps {
   readonly valueTree: SheetValueTree;
   readonly viewOptions: SymbolValueViewOptions;
   readonly noRootContainer?: boolean;
+  readonly groupLeadingNegative?: boolean;
 }
 
 interface ValueTreeNodeMathmlViewProps {
@@ -50,6 +54,7 @@ interface ValueTreeNodeMathmlViewProps {
   readonly node: SheetValueNode;
   readonly viewOptions: SymbolValueViewOptions;
   readonly ancestors: ReadonlySet<string>;
+  readonly groupLeadingNegative?: boolean;
 }
 
 const emptyAncestors: ReadonlySet<string> = new Set();
@@ -59,6 +64,7 @@ export const ValueTreeMathmlRenderer = ({
   valueTree,
   viewOptions,
   noRootContainer,
+  groupLeadingNegative = false,
 }: ValueTreeMathmlRendererProps): ReactElement => {
   const rootNode = getValueNodeByKeyOrUndefined(valueTree, valueTree.rootKey);
 
@@ -73,6 +79,7 @@ export const ValueTreeMathmlRenderer = ({
       node={rootNode}
       viewOptions={viewOptions}
       ancestors={emptyAncestors}
+      groupLeadingNegative={groupLeadingNegative}
     />
   );
 
@@ -89,6 +96,7 @@ const ValueTreeNodeMathmlView = ({
   node,
   viewOptions,
   ancestors,
+  groupLeadingNegative = false,
 }: ValueTreeNodeMathmlViewProps): ReactElement => {
   if (ancestors.has(node.key)) {
     throw new Error(`Recursive formula node '${node.key}'`);
@@ -126,6 +134,7 @@ const ValueTreeNodeMathmlView = ({
         node={node}
         viewOptions={viewOptions}
         ancestors={ancestors}
+        groupLeadingNegative={groupLeadingNegative}
       />
     );
   }
@@ -139,6 +148,7 @@ const ValueTreeFunctionMathmlView = ({
   node,
   viewOptions,
   ancestors,
+  groupLeadingNegative = false,
 }: ValueTreeNodeMathmlViewProps): ReactElement => {
   if (node.kind !== 'function') {
     return <>{'Error (Expected function value-tree node)'}</>;
@@ -149,7 +159,19 @@ const ValueTreeFunctionMathmlView = ({
   const argNodes = node.argKeys.map((argKey) =>
     getValueNodeByKey(valueTree, argKey),
   );
+  const numerical = Boolean(viewOptions.numerical);
+  const literalsAsDrafts = Boolean(viewOptions.literalsAsDrafts);
   const argReactNodes = argNodes.map((argNode, index) => {
+    const childGroupLeadingNegative =
+      ((node.functionId === 'fg.add' || node.functionId === 'fg.subtract') &&
+        index >= 1 &&
+        argNode.kind === 'function' &&
+        argNode.functionId === 'fg.multiply') ||
+      (groupLeadingNegative &&
+        index === 0 &&
+        node.functionId === 'fg.multiply' &&
+        argNode.kind === 'function' &&
+        argNode.functionId === 'fg.multiply');
     const rendered = (
       <ValueTreeNodeMathmlView
         key={argNode.key}
@@ -158,16 +180,27 @@ const ValueTreeFunctionMathmlView = ({
         node={argNode}
         viewOptions={viewOptions}
         ancestors={nextAncestors}
+        groupLeadingNegative={childGroupLeadingNegative}
       />
     );
-    const grouped = requiresExplicitOperandGroup({
-      sheet,
-      node: argNode,
-      numerical: Boolean(viewOptions.numerical),
-      literalsAsDrafts: Boolean(viewOptions.literalsAsDrafts),
-      parentFunctionId: node.functionId,
-      argumentIndex: index,
-    });
+    const grouped =
+      requiresExplicitOperandGroup({
+        sheet,
+        node: argNode,
+        numerical,
+        literalsAsDrafts,
+        parentFunctionId: node.functionId,
+        argumentIndex: index,
+      }) ||
+      (groupLeadingNegative &&
+        index === 0 &&
+        node.functionId === 'fg.multiply' &&
+        isNegativeOperand({
+          sheet,
+          node: argNode,
+          numerical,
+          literalsAsDrafts,
+        }));
     return grouped ? (
       <SymbolValueGroupMathmlView key={argNode.key} cursor={undefined}>
         {[rendered]}

@@ -116,7 +116,7 @@ def calculate(
             "meridional shell buckling per BS EN 1993-1-6:2007 gives A_eff = "
             "χ_x A_t, preserving σ_x,Rk A_t = χ_x f_y A_t. Limitations: implements "
             "the BS EN 1993-1-6:2007 Annex D.1.2 baseline (β_x = 0.60, η = 1.0, "
-            "λ_x,0 = 0.20); BS EN 1993-1-6:2007+A1:2017 revises the meridional "
+            "λ̄_x,0 = 0.20); BS EN 1993-1-6:2007+A1:2017 revises the meridional "
             "imperfection and interaction parameters—check +A1:2017 for current "
             "UK projects. Eq. (D.2) uses 0.605 (ν_t = 0.3) and covers unstiffened "
             "constant-thickness cylinders under uniform meridional compression "
@@ -320,7 +320,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_x",
-                glyph="lambda_{x}",
+                glyph="bar(lambda)_{x}",
                 description="Relative meridional shell slenderness",
                 unit="",
                 comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eq. (8.17)",
@@ -359,7 +359,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_x0",
-                glyph="lambda_{x,0}",
+                glyph="bar(lambda)_{x,0}",
                 description="Squash limit relative slenderness (pure meridional compression)",
                 unit="",
                 comment="BS EN 1993-1-6:2007 Annex D.1.2.2",
@@ -381,7 +381,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_xp",
-                glyph="lambda_{x,p}",
+                glyph="bar(lambda)_{x,p}",
                 description="Plastic limit relative slenderness",
                 unit="",
                 comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eq. (8.16)",

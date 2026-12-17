@@ -210,7 +210,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_yy",
-                glyph='lambda_{"yy"}',
+                glyph='bar(lambda)_{"yy"}',
                 description="Non-dimensional slenderness for flexural buckling",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.3(1), Eq. (6.50)-(6.51); uses A_eff without double reduction",
@@ -280,7 +280,7 @@ def calculate(
             float,
             symbol(
                 id="lambda_torsion",
-                glyph='lambda_{"torsion"}',
+                glyph='bar(lambda)_{"torsion"}',
                 description="Non-dimensional slenderness for torsional buckling",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.1.4(2), Eq. (6.52)-(6.53)",

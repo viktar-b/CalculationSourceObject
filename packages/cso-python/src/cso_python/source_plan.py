@@ -6,13 +6,28 @@ import ast
 import copy
 import hashlib
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn
 
 from .annotations import symbol_annotation
-from .definitions import Definitions
+from .definitions import Definition, Definitions
 from .function_calls import BUILTIN_FUNCTION_NAMES, CALLS
+from .notation import (
+    NotationExpression,
+    NotationFraction,
+    NotationGroup,
+    NotationIdentifier,
+    NotationNode,
+    NotationNumber,
+    NotationOperator,
+    NotationOverbar,
+    NotationSubscript,
+    NotationSuperscript,
+    NotationText,
+    parse_notation,
+)
 from .source import (
     Capture,
     CapturedModule,
@@ -163,7 +178,8 @@ def compile_source_plan(
     quantities: list[Json] = []
     calls: list[Json] = []
     content: list[Json] = []
-    _collect(module, steps, expressions, quantities, calls, content)
+    labels = parameter_symbol_labels(definition)
+    _collect(module, steps, expressions, quantities, calls, content, labels)
     for call in calls:
         if call.get("kind") != "external":
             continue
@@ -297,6 +313,7 @@ def _collect(
     quantities: list[Json],
     calls: list[Json],
     content: list[Json],
+    labels: Mapping[str, str],
 ) -> None:
     for step in steps:
         node = step.node
@@ -322,7 +339,10 @@ def _collect(
         else:
             if isinstance(node, ast.Assert):
                 content.append(
-                    {"kind": "text", "content": input_precondition_text(node)}
+                    {
+                        "kind": "text",
+                        "content": input_precondition_text(node, labels),
+                    }
                 )
             described = _describe_call(node)
             if described is not None:
@@ -334,7 +354,9 @@ def _collect(
             ):
                 content.append({"kind": authoring_name(node.value.func)})
         if step.child_steps:
-            _collect(module, step.child_steps, expressions, quantities, calls, content)
+            _collect(
+                module, step.child_steps, expressions, quantities, calls, content, labels
+            )
 
 
 def _describe_call(node: ast.stmt) -> Json | None:
@@ -638,5 +660,144 @@ def lower_expression(
     return nodes
 
 
-def input_precondition_text(node: ast.Assert) -> str:
-    return f"Input requirement: {node.msg.value} Condition: {ast.unparse(node.test)}"
+_BOOL_OPS: dict[type[ast.boolop], tuple[str, int]] = {
+    ast.Or: ("or", 1),
+    ast.And: ("and", 2),
+}
+_COMPARE_OPS: dict[type[ast.cmpop], str] = {
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+    ast.Eq: "==",
+    ast.NotEq: "!=",
+}
+_BIN_OPS: dict[type[ast.operator], tuple[str, int]] = {
+    ast.BitXor: ("^", 5),
+    ast.Add: ("+", 6),
+    ast.Sub: ("-", 6),
+    ast.Mult: ("*", 7),
+    ast.Div: ("/", 7),
+    ast.Pow: ("**", 9),
+}
+_UNARY_OPS: dict[type[ast.unaryop], tuple[str, int, int]] = {
+    ast.Not: ("not ", 3, 3),
+    ast.UAdd: ("+", 8, 9),
+    ast.USub: ("-", 8, 9),
+}
+
+
+def plain_notation(glyph: str) -> str:
+    """Render notation as readable plain text without braces or quotes."""
+    parsed = parse_notation(glyph)
+    if not parsed.ok:
+        return glyph
+
+    def render_expression(expression: NotationExpression) -> str:
+        return "".join(render_node(node) for node in expression)
+
+    def render_node(node: NotationNode) -> str:
+        if isinstance(
+            node, (NotationIdentifier, NotationNumber, NotationOperator, NotationText)
+        ):
+            return node.value
+        if isinstance(node, NotationGroup):
+            body = render_expression(node.body)
+            if node.fence == "round":
+                return f"({body})"
+            if node.fence == "square":
+                return f"[{body}]"
+            return body
+        if isinstance(node, NotationOverbar):
+            base = render_node(node.base)
+            return f"{base}\u0304" if len(base) == 1 else f"bar({base})"
+        if isinstance(node, NotationFraction):
+            return f"{render_node(node.numerator)}/{render_node(node.denominator)}"
+        if isinstance(node, NotationSubscript):
+            return f"{render_node(node.base)}_{render_node(node.subscript)}"
+        if isinstance(node, NotationSuperscript):
+            return f"{render_node(node.base)}^{render_node(node.superscript)}"
+        return (
+            f"{render_node(node.base)}_{render_node(node.subscript)}"
+            f"^{render_node(node.superscript)}"
+        )
+
+    return render_expression(parsed.value)
+
+
+def parameter_symbol_labels(definition: Definition) -> dict[str, str]:
+    """Map parameters declaring a symbol glyph to readable plain-text labels."""
+    labels: dict[str, str] = {}
+    for name, parameter in definition.parameters.items():
+        metadata = parameter.declared.metadata or parameter.documented.metadata
+        glyph = metadata.get("glyph") if metadata is not None else None
+        if isinstance(glyph, str):
+            labels[name] = plain_notation(glyph)
+    return labels
+
+
+def _format_condition(expr: ast.expr, labels: Mapping[str, str]) -> str:
+    def wrap(node: ast.expr, min_prec: int) -> str:
+        text, prec = render(node)
+        return f"({text})" if prec < min_prec else text
+
+    def render(node: ast.expr) -> tuple[str, int]:
+        if isinstance(node, ast.Name):
+            return labels.get(node.id, node.id), 10
+        if isinstance(node, ast.Constant):
+            text = ast.unparse(node)
+            prec = 8 if isinstance(node.value, (int, float)) and text.startswith("-") else 10
+            return text, prec
+        if isinstance(node, ast.Attribute):
+            return ast.unparse(node), 10
+        if isinstance(node, ast.Call):
+            parts = [wrap(arg, 0) for arg in node.args]
+            for keyword in node.keywords:
+                if keyword.arg is None:
+                    return ast.unparse(node), 0
+                parts.append(f"{keyword.arg}={wrap(keyword.value, 0)}")
+            return f"{ast.unparse(node.func)}({', '.join(parts)})", 10
+        if isinstance(node, ast.UnaryOp):
+            unary_spec = _UNARY_OPS.get(type(node.op))
+            if unary_spec is not None:
+                op_text, prec, operand_min = unary_spec
+                return f"{op_text}{wrap(node.operand, operand_min)}", prec
+        if isinstance(node, ast.BinOp):
+            bin_spec = _BIN_OPS.get(type(node.op))
+            if bin_spec is not None:
+                op_text, prec = bin_spec
+                if isinstance(node.op, ast.Pow):
+                    left_min, right_min = 10, 8
+                else:
+                    left_min, right_min = prec, prec + 1
+                return (
+                    f"{wrap(node.left, left_min)} {op_text} {wrap(node.right, right_min)}",
+                    prec,
+                )
+        if isinstance(node, ast.BoolOp):
+            bool_spec = _BOOL_OPS.get(type(node.op))
+            if bool_spec is not None:
+                op_text, prec = bool_spec
+                return f" {op_text} ".join(wrap(value, prec) for value in node.values), prec
+        if isinstance(node, ast.Compare) and all(
+            type(op) in _COMPARE_OPS for op in node.ops
+        ):
+            parts = [wrap(node.left, 5)]
+            for op, comparator in zip(node.ops, node.comparators):
+                parts.append(_COMPARE_OPS[type(op)])
+                parts.append(wrap(comparator, 5))
+            return " ".join(parts), 4
+        return ast.unparse(node), 0
+
+    return render(expr)[0]
+
+
+def input_precondition_text(
+    node: ast.Assert, parameter_labels: Mapping[str, str] | None = None
+) -> str:
+    assert isinstance(node.msg, ast.Constant) and isinstance(node.msg.value, str)
+    message = node.msg.value.strip()
+    if message and not message.endswith((".", "!", "?")):
+        message = f"{message}."
+    condition = _format_condition(node.test, parameter_labels or {})
+    return f"Input requirement: {message} Condition: {condition}"

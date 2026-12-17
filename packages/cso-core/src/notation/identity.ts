@@ -80,6 +80,8 @@ const nodeIdentity = (node: NotationNode): Identity => {
         nodeIdentity(node.subscript),
         nodeIdentity(node.superscript),
       ];
+    case 'overbar':
+      return ['overbar', nodeIdentity(node.base)];
   }
 };
 

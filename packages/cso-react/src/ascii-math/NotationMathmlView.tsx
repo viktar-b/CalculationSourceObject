@@ -141,6 +141,13 @@ const NotationNodeMathmlView = ({
           {renderNode(node.superscript)}
         </msubsup>
       );
+    case 'overbar':
+      return (
+        <mover accent="true">
+          {renderNode(node.base)}
+          <mo stretchy="true">{'¯'}</mo>
+        </mover>
+      );
     default:
       return assertNever(node);
   }

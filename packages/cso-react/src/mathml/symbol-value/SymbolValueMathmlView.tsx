@@ -10,6 +10,7 @@ interface SymbolValueMathmlViewProps {
   readonly valueTree: SheetValueTree;
   readonly viewOptions: SymbolValueViewOptions;
   readonly noRootContainer?: boolean;
+  readonly groupLeadingNegative?: boolean;
 }
 
 export const SymbolValueMathmlView = ({
@@ -17,6 +18,7 @@ export const SymbolValueMathmlView = ({
   valueTree,
   viewOptions,
   noRootContainer,
+  groupLeadingNegative,
 }: SymbolValueMathmlViewProps): ReactElement => {
   return (
     <ValueTreeMathmlRenderer
@@ -24,6 +26,7 @@ export const SymbolValueMathmlView = ({
       valueTree={valueTree}
       viewOptions={viewOptions}
       noRootContainer={noRootContainer}
+      groupLeadingNegative={groupLeadingNegative}
     />
   );
 };

@@ -142,7 +142,10 @@ def calculate(
             "slightly unconservative for Case B—and similarly where f_y,fm ≠ "
             "f_y,wm—though the clear stem remains wholly in plastic tension while "
             "y_pna <= z_rt).\n\n"
-            "In Case B, per EN 1993-1-5 Cl. 4.4(3), the flange outstands are "
+            "In Case A, per BS EN 1993-1-5:2006 Table 4.2, for Class 4 stems "
+            "b_eff,st lies at the free tip when ψ_w,tip < 0 (b_lost,st omitted "
+            "next to C_y) and at the root z_rt when ψ_w,tip >= 0 (b_lost,st "
+            "omitted at the free tip). In Case B, per EN 1993-1-5 Cl. 4.4(3), the flange outstands are "
             "reduced first (gated on cls_f,fl = 4) to obtain the intermediate "
             "centroid C_y,fl (equal to gross C_y when cls_f,fl <= 3). The "
             "root-compressed stem zone b_c,rt = max(0, C_y,fl - z_rt) is then "
@@ -302,9 +305,12 @@ def calculate(
             content=(
                 "Bending sense M_y,-: the flange acts in tension (Class 1), so the "
                 "clear flat stem governs classification per EN 1993-1-1 Table 5.2 "
-                "(sheet 2, tip in compression). For Class 4, the ineffective strip "
-                "b_lost,st is removed at the free stem tip (z = h_t), shifting the "
-                "effective neutral axis by e_N,st toward the flange (decreasing z)."
+                "(sheet 2, tip in compression). For Class 4, per BS EN 1993-1-5:2006 "
+                "Table 4.2, b_eff,st lies at the free stem tip when ψ_w,tip < 0 "
+                "(b_lost,st omitted adjacent to the gross neutral axis C_y) and at "
+                "the root z_rt when ψ_w,tip >= 0 (b_lost,st omitted at the free "
+                "stem tip, z = h_t), shifting the effective neutral axis by e_N,st "
+                "toward the flange (decreasing z)."
             ),
         )
 
@@ -399,8 +405,9 @@ def calculate(
             symbol(
                 id="b_lost_st",
                 glyph="b_{lost,st}",
-                description="Ineffective width omitted at stem tip (Case A)",
+                description="Ineffective stem width omitted from compressed zone (Case A)",
                 unit="mm",
+                comment="Next to NA C_y for ψ_w,tip < 0; at free tip for ψ_w,tip >= 0 (Table 4.2)",
             ),
         ] = stem_tip_compressed_width - stem_tip_effective_width
 
@@ -409,7 +416,7 @@ def calculate(
             symbol(
                 id="A_lost_st",
                 glyph="A_{lost,st}",
-                description="Ineffective area omitted at stem tip (Case A)",
+                description="Ineffective stem area omitted from compressed zone (Case A)",
                 unit="mm^2",
             ),
         ] = web_thickness * stem_tip_lost_width
@@ -439,10 +446,16 @@ def calculate(
             symbol(
                 id="d_st",
                 glyph="d_{st}",
-                description="Distance from gross centroid to ineffective stem-tip strip centroid",
+                description="Distance from gross centroid to omitted stem strip centroid (Case A)",
                 unit="mm",
+                comment="BS EN 1993-1-5:2006 Table 4.2: free-tip b_eff (ψ < 0) vs root (ψ >= 0)",
             ),
-        ] = gross_section["centroid_distance_from_web_toe"] - stem_tip_lost_width / 2.0
+        ] = (
+            stem_tip_lost_width / 2.0
+            if stem_tip_stress_ratio < 0.0
+            else gross_section["centroid_distance_from_web_toe"]
+            - stem_tip_lost_width / 2.0
+        )
 
         neutral_axis_shift_stem_compression: Annotated[
             float,
@@ -462,7 +475,7 @@ def calculate(
             symbol(
                 id="I_lost_st",
                 glyph="I_{lost,st}",
-                description="Second moment of area of omitted stem-tip strip about gross y-y",
+                description="Second moment of area of omitted stem strip about gross y-y",
                 unit="mm^4",
             ),
         ] = (

@@ -114,7 +114,12 @@ export const FormulaSheetSymbolRow = ({
           ) : (
             <FormulaSheetResultCell
               literal={symbol.valueTree.result}
-              numericKind={numericKind}
+              numericKind={
+                numericKind ??
+                (symbol.valueTree.result.kind === 'number'
+                  ? symbol.valueTree.result.numericKind
+                  : undefined)
+              }
             />
           )}
 

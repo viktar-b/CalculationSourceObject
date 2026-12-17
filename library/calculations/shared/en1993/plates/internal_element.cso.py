@@ -136,7 +136,7 @@ def calculate(
         float,
         symbol(
             id="lambda_p",
-            glyph="λ_{p}",
+            glyph="bar(lambda)_{p}",
             description="Non-dimensional plate slenderness per EN 1993-1-5 Cl. 4.4(2)",
             unit="",
         ),
@@ -146,7 +146,7 @@ def calculate(
         float,
         symbol(
             id="lambda_p_lim",
-            glyph="λ_{p,lim}",
+            glyph='bar(lambda)_{p,"lim"}',
             description="Limiting plate slenderness for full effectiveness",
             unit="",
             comment="BS EN 1993-1-5 Cl. 4.4(2)",
@@ -160,7 +160,7 @@ def calculate(
             glyph="ρ_{0}",
             description="Unclamped Winter plate-buckling reduction factor",
             unit="",
-            comment="Candidate branch; applies only when λ_p > λ_{p,lim}",
+            comment="Candidate branch; applies only when λ̄_p > λ̄_p,lim",
         ),
     ] = (plate_slenderness - 0.055 * (3.0 + stress_ratio)) / plate_slenderness**2
 

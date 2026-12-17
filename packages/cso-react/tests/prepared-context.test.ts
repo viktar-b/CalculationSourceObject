@@ -1,8 +1,15 @@
+import { createHash } from 'node:crypto';
 import {
   CalculationSourceObjectSchema,
+  type ExecutionPayload,
   PreparedDocumentSchema,
+  sourceClosureHash,
 } from '@cs-object/core';
-import { PreparedFormulaSheet, prepareLegacyDocument } from '@cs-object/react';
+import {
+  PreparedFormulaSheet,
+  prepareExecutionDocument,
+  prepareLegacyDocument,
+} from '@cs-object/react';
 import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
@@ -321,5 +328,478 @@ describe('prepared engineering context', () => {
     }
     first.operands.push({ symbolId: 'missing', context: [] });
     expect(PreparedDocumentSchema.safeParse(document).success).toBe(false);
+  });
+});
+
+describe('execution preparation and footer formatting', () => {
+  const span = (moduleId: string, line: number) => ({
+    moduleId,
+    start: { line, column: 0 },
+    end: { line, column: 20 },
+  });
+  const sha256 = (content: string) =>
+    createHash('sha256').update(content).digest('hex');
+
+  test('disambiguates repeated child headings, deduplicates child figures/preconditions, and formats footer codes', () => {
+    const moduleId = 'synthetic.cso.py';
+    const moduleHash = sha256('synthetic-module');
+    const sourceManifest = [{ moduleId, sha256: moduleHash }];
+    const sharedSvg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    const distinctSvg = '<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>';
+    const sharedSha = sha256(sharedSvg);
+    const distinctSha = sha256(distinctSvg);
+    const assetA = {
+      id: 'asset-a',
+      moduleId,
+      path: 'a.svg',
+      mediaType: 'image/svg+xml' as const,
+      sha256: sharedSha,
+    };
+    const assetB = {
+      id: 'asset-b',
+      moduleId,
+      path: 'b.svg',
+      mediaType: 'image/svg+xml' as const,
+      sha256: sharedSha,
+    };
+    const assetC = {
+      id: 'asset-c',
+      moduleId,
+      path: 'c.svg',
+      mediaType: 'image/svg+xml' as const,
+      sha256: distinctSha,
+    };
+    const resolvedAssets = [
+      {
+        asset: assetA,
+        dataUrl: `data:image/svg+xml;base64,${Buffer.from(sharedSvg).toString('base64')}`,
+      },
+      {
+        asset: assetB,
+        dataUrl: `data:image/svg+xml;base64,${Buffer.from(sharedSvg).toString('base64')}`,
+      },
+      {
+        asset: assetC,
+        dataUrl: `data:image/svg+xml;base64,${Buffer.from(distinctSvg).toString('base64')}`,
+      },
+    ];
+    const rootSectionId = JSON.stringify(['section', 'root', 'main']);
+    const webSectionId = JSON.stringify(['section', 'root/web_material', 'fn']);
+    const webSubId = JSON.stringify(['section', 'root/web_material', 'sub']);
+    const flangeSectionId = JSON.stringify([
+      'section',
+      'root/flange_material',
+      'fn',
+    ]);
+    const uniqueSectionId = JSON.stringify(['section', 'root/helper', 'fn']);
+    const enSymbolId = JSON.stringify(['symbol', 'root', 'en10025_part']);
+    const depthSymbolId = JSON.stringify(['symbol', 'root', 'section_depth']);
+
+    const execution: ExecutionPayload = {
+      cso: {
+        schemaVersion: '1.0.0',
+        title: 'Synthetic execution',
+        source: { id: 'synthetic', metadata: {} },
+        rootSectionIds: [rootSectionId],
+        sections: [
+          {
+            id: rootSectionId,
+            title: 'Check',
+            metadata: {
+              invocationId: 'root',
+              localId: 'main',
+              location: span(moduleId, 1),
+            },
+            items: [
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: enSymbolId,
+                  glyph: 'p',
+                  unit: '',
+                  description: 'Standard part',
+                  valueTree: {
+                    rootKey: 'n1',
+                    result: { kind: 'number', value: 2, numericKind: 'int' },
+                    nodes: [
+                      {
+                        key: 'n1',
+                        mode: 'LITERAL',
+                        literal: {
+                          kind: 'number',
+                          value: 2,
+                          numericKind: 'int',
+                        },
+                        result: {
+                          kind: 'number',
+                          value: 2,
+                          numericKind: 'int',
+                        },
+                      },
+                    ],
+                  },
+                  metadata: {
+                    invocationId: 'root',
+                    localId: 'en10025_part',
+                    location: span(moduleId, 2),
+                  },
+                },
+              },
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: depthSymbolId,
+                  glyph: 'h',
+                  unit: 'mm',
+                  description: 'Section depth',
+                  valueTree: {
+                    rootKey: 'n1',
+                    result: { kind: 'number', value: 300 },
+                    nodes: [
+                      {
+                        key: 'n1',
+                        mode: 'LITERAL',
+                        literal: { kind: 'number', value: 300 },
+                        result: { kind: 'number', value: 300 },
+                      },
+                    ],
+                  },
+                  metadata: {
+                    invocationId: 'root',
+                    localId: 'section_depth',
+                    location: span(moduleId, 3),
+                  },
+                },
+              },
+              {
+                kind: 'section',
+                id: webSectionId,
+                metadata: {
+                  invocationId: 'root',
+                  location: span(moduleId, 4),
+                },
+              },
+              {
+                kind: 'section',
+                id: flangeSectionId,
+                metadata: {
+                  invocationId: 'root',
+                  location: span(moduleId, 5),
+                },
+              },
+              {
+                kind: 'section',
+                id: uniqueSectionId,
+                metadata: {
+                  invocationId: 'root',
+                  location: span(moduleId, 6),
+                },
+              },
+            ],
+          },
+          {
+            id: webSectionId,
+            title: 'Nominal yield strength',
+            metadata: {
+              invocationId: 'root/web_material',
+              localId: 'fn',
+              location: span(moduleId, 10),
+            },
+            items: [
+              {
+                kind: 'figure',
+                id: JSON.stringify(['figure', 'root/web_material', 'fig-1']),
+                figure: {
+                  assetId: 'asset-a',
+                  caption: 'Diagram',
+                  alt: 'Diagram',
+                },
+                metadata: {
+                  invocationId: 'root/web_material',
+                  localId: 'fig-1',
+                  location: span(moduleId, 11),
+                },
+              },
+              {
+                kind: 'text',
+                id: JSON.stringify([
+                  'text',
+                  'root/web_material',
+                  'input-precondition-12',
+                ]),
+                text: { content: 'Requires  t > 0.' },
+                metadata: {
+                  invocationId: 'root/web_material',
+                  localId: 'input-precondition-12',
+                  location: span(moduleId, 12),
+                },
+              },
+              {
+                kind: 'text',
+                id: JSON.stringify(['text', 'root/web_material', 'note-13']),
+                text: { content: 'Authored note' },
+                metadata: {
+                  invocationId: 'root/web_material',
+                  localId: 'note-13',
+                  location: span(moduleId, 13),
+                },
+              },
+              {
+                kind: 'section',
+                id: webSubId,
+                metadata: {
+                  invocationId: 'root/web_material',
+                  location: span(moduleId, 14),
+                },
+              },
+            ],
+          },
+          {
+            id: webSubId,
+            title: 'Nominal yield strength',
+            metadata: {
+              invocationId: 'root/web_material',
+              localId: 'sub',
+              location: span(moduleId, 15),
+            },
+            items: [],
+          },
+          {
+            id: flangeSectionId,
+            title: 'Nominal yield strength',
+            metadata: {
+              invocationId: 'root/flange_material',
+              localId: 'fn',
+              location: span(moduleId, 10),
+            },
+            items: [
+              {
+                kind: 'figure',
+                id: JSON.stringify(['figure', 'root/flange_material', 'fig-1']),
+                figure: {
+                  assetId: 'asset-b',
+                  caption: 'Diagram',
+                  alt: 'Diagram',
+                },
+                metadata: {
+                  invocationId: 'root/flange_material',
+                  localId: 'fig-1',
+                  location: span(moduleId, 11),
+                },
+              },
+              {
+                kind: 'text',
+                id: JSON.stringify([
+                  'text',
+                  'root/flange_material',
+                  'input-precondition-12',
+                ]),
+                text: { content: 'Requires t > 0.' },
+                metadata: {
+                  invocationId: 'root/flange_material',
+                  localId: 'input-precondition-12',
+                  location: span(moduleId, 12),
+                },
+              },
+              {
+                kind: 'text',
+                id: JSON.stringify([
+                  'text',
+                  'root/flange_material',
+                  'input-precondition-16',
+                ]),
+                text: { content: 'Requires grade valid.' },
+                metadata: {
+                  invocationId: 'root/flange_material',
+                  localId: 'input-precondition-16',
+                  location: span(moduleId, 16),
+                },
+              },
+              {
+                kind: 'text',
+                id: JSON.stringify(['text', 'root/flange_material', 'note-13']),
+                text: { content: 'Authored note' },
+                metadata: {
+                  invocationId: 'root/flange_material',
+                  localId: 'note-13',
+                  location: span(moduleId, 13),
+                },
+              },
+              {
+                kind: 'figure',
+                id: JSON.stringify(['figure', 'root/flange_material', 'fig-2']),
+                figure: { assetId: 'asset-c', caption: 'Other', alt: 'Other' },
+                metadata: {
+                  invocationId: 'root/flange_material',
+                  localId: 'fig-2',
+                  location: span(moduleId, 17),
+                },
+              },
+            ],
+          },
+          {
+            id: uniqueSectionId,
+            title: 'Single helper',
+            metadata: {
+              invocationId: 'root/helper',
+              localId: 'fn',
+              location: span(moduleId, 20),
+            },
+            items: [],
+          },
+        ],
+      },
+      entry: {
+        moduleId,
+        function: 'check',
+        sourceHash: moduleHash,
+        invocationId: 'root',
+        resolvedInputs: { en10025_part: 2, section_depth: 300 },
+      },
+      sourceManifest,
+      sourceClosureHash: sourceClosureHash(sourceManifest),
+      invocations: [
+        {
+          id: 'root',
+          moduleId,
+          function: 'check',
+          resolvedInputs: { en10025_part: 2, section_depth: 300 },
+          inputBindings: [
+            {
+              kind: 'parsedDefault',
+              parameterName: 'en10025_part',
+              parameterLocation: span(moduleId, 1),
+              value: 2,
+              defaultLocation: span(moduleId, 1),
+            },
+            {
+              kind: 'parsedDefault',
+              parameterName: 'section_depth',
+              parameterLocation: span(moduleId, 1),
+              value: 300,
+              defaultLocation: span(moduleId, 1),
+            },
+          ],
+          symbols: [
+            {
+              symbolId: enSymbolId,
+              localId: 'en10025_part',
+              variableName: 'en10025_part',
+              definitionLocation: span(moduleId, 2),
+              kind: 'input',
+              givenSource: {
+                kind: 'parameter',
+                parameterName: 'en10025_part',
+              },
+            },
+            {
+              symbolId: depthSymbolId,
+              localId: 'section_depth',
+              variableName: 'section_depth',
+              definitionLocation: span(moduleId, 3),
+              kind: 'input',
+              givenSource: {
+                kind: 'parameter',
+                parameterName: 'section_depth',
+              },
+            },
+          ],
+        },
+        {
+          id: 'root/web_material',
+          parentInvocationId: 'root',
+          callBindingName: 'web_material',
+          callSite: span(moduleId, 4),
+          moduleId,
+          function: 'yield_strength',
+          resolvedInputs: {},
+          inputBindings: [],
+          symbols: [],
+        },
+        {
+          id: 'root/flange_material',
+          parentInvocationId: 'root',
+          callBindingName: 'flange_material',
+          callSite: span(moduleId, 5),
+          moduleId,
+          function: 'yield_strength',
+          resolvedInputs: {},
+          inputBindings: [],
+          symbols: [],
+        },
+        {
+          id: 'root/helper',
+          parentInvocationId: 'root',
+          callBindingName: 'helper',
+          callSite: span(moduleId, 6),
+          moduleId,
+          function: 'helper',
+          resolvedInputs: {},
+          inputBindings: [],
+          symbols: [],
+        },
+      ],
+      observations: [
+        {
+          symbolId: enSymbolId,
+          invocationId: 'root',
+          kind: 'input',
+          value: 2,
+          numericKind: 'int',
+          definitionLocation: span(moduleId, 2),
+        },
+        {
+          symbolId: depthSymbolId,
+          invocationId: 'root',
+          kind: 'input',
+          value: 300,
+          definitionLocation: span(moduleId, 3),
+        },
+      ],
+      operationObservations: [],
+      assets: [assetA, assetB, assetC],
+      versions: {
+        pythonPackage: '0.1.0-synthetic',
+        pythonInterpreter: 'synthetic',
+        pythonVersion: '3.14',
+      },
+    };
+
+    const document = prepareExecutionDocument({
+      execution,
+      assets: resolvedAssets,
+    });
+    const byId = new Map(
+      document.sections.map((section) => [section.id, section]),
+    );
+    expect(byId.get(webSectionId)?.title).toBe(
+      'Nominal yield strength — web material (wm)',
+    );
+    expect(byId.get(flangeSectionId)?.title).toBe(
+      'Nominal yield strength — flange material (fm)',
+    );
+    expect(byId.get(webSubId)?.title).toBe('Nominal yield strength');
+    expect(byId.get(uniqueSectionId)?.title).toBe('Single helper');
+
+    const flangeItems = byId.get(flangeSectionId)?.items ?? [];
+    expect(flangeItems.map((item) => item.localId)).toEqual([
+      'input-precondition-16',
+      'note-13',
+      'fig-2',
+    ]);
+    expect(flangeItems.map((item) => item.sourcePlacementId)).toEqual([
+      JSON.stringify([flangeSectionId, 2]),
+      JSON.stringify([flangeSectionId, 3]),
+      JSON.stringify([flangeSectionId, 4]),
+    ]);
+    expect(document.assets).toHaveLength(3);
+
+    const html = render(document);
+    expect(html).toContain('EN 10025 part = 2');
+    expect(html).not.toContain('En10025');
+    expect(html).toContain('Section depth = 300 mm');
+    expect(html.match(/Authored note/g)).toHaveLength(2);
+    expect(html.match(/Requires\s+t &gt; 0\./g)).toHaveLength(1);
+    expect(html).toContain('Requires grade valid.');
   });
 });
