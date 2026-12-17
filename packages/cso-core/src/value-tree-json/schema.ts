@@ -85,16 +85,60 @@ type ValueTreeJsonSymbolForRefinement = z.infer<
 
 const collectSymbolReferences = (
   sections: readonly ValueTreeJsonSectionForRefinement[],
+  ctx: z.RefinementCtx,
 ): Set<string> => {
   const symbolReferences = new Set<string>();
+  const seenSectionIds = new Set<string>();
+  const symbolRefOwners = new Map<string, string>();
+  const recordReference = (
+    reference: string,
+    owner: string,
+    path: (string | number)[],
+  ) => {
+    const existing = symbolRefOwners.get(reference);
+    if (existing !== undefined && existing !== owner) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Duplicate symbol reference '${reference}'`,
+        path,
+      });
+      return;
+    }
+    symbolRefOwners.set(reference, owner);
+    symbolReferences.add(reference);
+  };
 
-  for (const section of sections) {
-    for (const symbol of section.symbols) {
-      if (symbol.id) {
-        symbolReferences.add(symbol.id);
+  for (const [sectionIndex, section] of sections.entries()) {
+    if (section.id) {
+      if (seenSectionIds.has(section.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Duplicate section id '${section.id}'`,
+          path: ['sections', sectionIndex, 'id'],
+        });
+      } else {
+        seenSectionIds.add(section.id);
       }
-      if (symbol.varname) {
-        symbolReferences.add(symbol.varname);
+    }
+    for (const [symbolIndex, symbol] of section.symbols.entries()) {
+      const owner = `${sectionIndex}:${symbolIndex}`;
+      if (symbol.id) {
+        recordReference(symbol.id, owner, [
+          'sections',
+          sectionIndex,
+          'symbols',
+          symbolIndex,
+          'id',
+        ]);
+      }
+      if (symbol.varname && symbol.varname !== symbol.id) {
+        recordReference(symbol.varname, owner, [
+          'sections',
+          sectionIndex,
+          'symbols',
+          symbolIndex,
+          'varname',
+        ]);
       }
     }
   }
@@ -233,7 +277,7 @@ const addValueTreeReferenceIssues = (
   sections: readonly ValueTreeJsonSectionForRefinement[],
   ctx: z.RefinementCtx,
 ): void => {
-  const symbolReferences = collectSymbolReferences(sections);
+  const symbolReferences = collectSymbolReferences(sections, ctx);
 
   for (const [sectionIndex, section] of sections.entries()) {
     for (const [symbolIndex, symbol] of section.symbols.entries()) {

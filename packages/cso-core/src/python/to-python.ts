@@ -325,8 +325,13 @@ const pythonCallExpression = (
   functionId: string,
   args: readonly PythonExpression[],
   name: string,
+  minArgs = 1,
 ): PythonExpression => {
-  requireAtLeastOneArg(functionId, args);
+  if (args.length < minArgs) {
+    throw new Error(
+      `Cannot export function '${functionId}' with ${args.length} args to Python`,
+    );
+  }
 
   return {
     code: `${name}(${args.map((arg) => arg.code).join(', ')})`,
@@ -405,7 +410,7 @@ const functionExpressionRenderers: Readonly<
   'fg.cnd': (args) => {
     requireArgCount('fg.cnd', args, 3);
     return {
-      code: `${parenthesize(args[1], PythonPrecedence.Conditional + 1)} if ${args[0].code} else ${args[2].code}`,
+      code: `${parenthesize(args[1], PythonPrecedence.Conditional + 1)} if ${parenthesize(args[0], PythonPrecedence.Conditional + 1)} else ${args[2].code}`,
       precedence: PythonPrecedence.Conditional,
       usesMath: combineMathUsage(args),
     };
@@ -443,8 +448,8 @@ const functionExpressionRenderers: Readonly<
     binaryExpression('fg.lt', args, '<', PythonPrecedence.Compare, {
       ...comparisonOptions,
     }),
-  'fg.max': (args) => pythonCallExpression('fg.max', args, 'max'),
-  'fg.min': (args) => pythonCallExpression('fg.min', args, 'min'),
+  'fg.max': (args) => pythonCallExpression('fg.max', args, 'max', 2),
+  'fg.min': (args) => pythonCallExpression('fg.min', args, 'min', 2),
   'fg.multiply': (args) =>
     binaryExpression('fg.multiply', args, '*', PythonPrecedence.MultiplyDivide),
   'fg.ne': (args) =>
@@ -526,16 +531,24 @@ const renderValueNode = ({
   context,
   node,
   nodeLookup,
-  stack,
+  active,
+  budget,
 }: {
   readonly context: PythonRenderContext;
   readonly node: SheetValueNode;
   readonly nodeLookup: ReadonlyMap<string, SheetValueNode>;
-  readonly stack: readonly string[];
+  readonly active: Set<string>;
+  readonly budget: { remaining: number };
 }): PythonExpression => {
-  if (stack.includes(node.key)) {
+  if (active.has(node.key)) {
     throw new Error(
       `Cycle inside value tree at node '${node.key}' while exporting Python`,
+    );
+  }
+  budget.remaining -= 1;
+  if (budget.remaining < 0) {
+    throw new Error(
+      'Value tree exceeds maximum Python export expansion limit due to shared nodes',
     );
   }
 
@@ -566,24 +579,30 @@ const renderValueNode = ({
         return literalToPython(node.result);
       }
 
-      const args = node.argKeys.map((argKey) => {
-        const argNode = nodeLookup.get(argKey);
+      active.add(node.key);
+      try {
+        const args = node.argKeys.map((argKey) => {
+          const argNode = nodeLookup.get(argKey);
 
-        if (!argNode) {
-          throw new Error(
-            `Function argument '${argKey}' does not resolve for Python export`,
-          );
-        }
+          if (!argNode) {
+            throw new Error(
+              `Function argument '${argKey}' does not resolve for Python export`,
+            );
+          }
 
-        return renderValueNode({
-          context,
-          node: argNode,
-          nodeLookup,
-          stack: [...stack, node.key],
+          return renderValueNode({
+            context,
+            node: argNode,
+            nodeLookup,
+            active,
+            budget,
+          });
         });
-      });
 
-      return renderFunctionExpression(node.functionId, args);
+        return renderFunctionExpression(node.functionId, args);
+      } finally {
+        active.delete(node.key);
+      }
     }
     default:
       return assertNever(node);
@@ -607,7 +626,8 @@ const renderSymbolExpression = (
     context,
     node: rootNode,
     nodeLookup,
-    stack: [],
+    active: new Set(),
+    budget: { remaining: Math.max(256, nodeLookup.size * 8) },
   });
 };
 
@@ -680,14 +700,7 @@ const orderSymbolsForPython = (
 ): readonly SheetSymbol[] => {
   const symbolById = new Map(symbols.map((symbol) => [symbol.id, symbol]));
   const dependenciesBySymbolId = new Map(
-    symbols.map((symbol) => [
-      symbol.id,
-      new Set(
-        [...collectSymbolDependencies(symbol)].filter(
-          (symbolId) => symbolId !== symbol.id,
-        ),
-      ),
-    ]),
+    symbols.map((symbol) => [symbol.id, collectSymbolDependencies(symbol)]),
   );
   const orderedSymbols: SheetSymbol[] = [];
   const resolvedSymbolIds = new Set<string>();

@@ -344,4 +344,212 @@ describe('Python export', () => {
     expect(commentCode).not.toContain('\0');
     expect(commentCode).toContain('    # Widthin mm [mm]');
   });
+
+  test('parenthesizes nested fg.cnd tests, requires 2+ args for min/max, and rejects self-cycles', () => {
+    const nestedCnd = createPythonFromSheetDocument({
+      id: 't',
+      title: 'T',
+      rootSectionId: 'r',
+      sections: [{ id: 'r', title: 'R', items: [{ kind: 'symbol', id: 'x' }] }],
+      symbols: [
+        {
+          id: 'x',
+          glyph: 'x_1',
+          description: 'x',
+          valueTree: {
+            rootKey: 'r',
+            result: { kind: 'number', value: 10 },
+            nodes: [
+              {
+                kind: 'function',
+                key: 'r',
+                functionId: 'fg.cnd',
+                argKeys: ['c', 't', 'f'],
+              },
+              {
+                kind: 'function',
+                key: 'c',
+                functionId: 'fg.cnd',
+                argKeys: ['c2', 't2', 'f2'],
+              },
+              { kind: 'literal', key: 'c2', value: { kind: 'boolean', value: true } },
+              { kind: 'literal', key: 't2', value: { kind: 'number', value: 1 } },
+              { kind: 'literal', key: 'f2', value: { kind: 'number', value: 0 } },
+              { kind: 'literal', key: 't', value: { kind: 'number', value: 10 } },
+              { kind: 'literal', key: 'f', value: { kind: 'number', value: 20 } },
+            ],
+          },
+        },
+      ],
+    });
+    expect(nestedCnd).toContain('10 if (1 if True else 0) else 20');
+
+    for (const functionId of ['fg.min', 'fg.max'] as const) {
+      expect(() =>
+        createPythonFromSheetDocument({
+          id: 't',
+          title: 'T',
+          rootSectionId: 'r',
+          sections: [
+            { id: 'r', title: 'R', items: [{ kind: 'symbol', id: 'x' }] },
+          ],
+          symbols: [
+            {
+              id: 'x',
+              glyph: 'x_1',
+              description: 'x',
+              valueTree: {
+                rootKey: 'r',
+                result: { kind: 'number', value: 5 },
+                nodes: [
+                  { kind: 'function', key: 'r', functionId, argKeys: ['a'] },
+                  { kind: 'literal', key: 'a', value: { kind: 'number', value: 5 } },
+                ],
+              },
+            },
+          ],
+        }),
+      ).toThrow(/with 1 args/);
+    }
+
+    expect(() =>
+      createPythonFromSheetDocument({
+        id: 't',
+        title: 'T',
+        rootSectionId: 'r',
+        sections: [{ id: 'r', title: 'R', items: [{ kind: 'symbol', id: 'x' }] }],
+        symbols: [
+          {
+            id: 'x',
+            glyph: 'x_1',
+            description: 'x',
+            valueTree: {
+              rootKey: 'r',
+              result: { kind: 'number', value: 1 },
+              nodes: [
+                {
+                  kind: 'function',
+                  key: 'r',
+                  functionId: 'fg.add',
+                  argKeys: ['a', 'b'],
+                },
+                { kind: 'symbol', key: 'a', symbolId: 'x' },
+                { kind: 'literal', key: 'b', value: { kind: 'number', value: 1 } },
+              ],
+            },
+          },
+        ],
+      }),
+    ).toThrow(/export order/i);
+  });
+
+  test('allows small shared chained-comparison nodes while rejecting exponential diamond DAGs', () => {
+    const chained = createPythonFromSheetDocument({
+      id: 'c',
+      title: 'C',
+      rootSectionId: 'r',
+      sections: [
+        {
+          id: 'r',
+          title: 'R',
+          items: [
+            { kind: 'symbol', id: 'x' },
+            { kind: 'symbol', id: 'y' },
+          ],
+        },
+      ],
+      symbols: [
+        {
+          id: 'x',
+          glyph: 'x',
+          description: 'x',
+          valueTree: {
+            rootKey: 'r',
+            result: { kind: 'number', value: 5 },
+            nodes: [
+              { kind: 'literal', key: 'r', value: { kind: 'number', value: 5 } },
+            ],
+          },
+        },
+        {
+          id: 'y',
+          glyph: 'y',
+          description: 'y',
+          valueTree: {
+            rootKey: 'n1',
+            result: { kind: 'boolean', value: true },
+            nodes: [
+              {
+                kind: 'function',
+                key: 'n1',
+                functionId: 'fg.and',
+                argKeys: ['n5', 'n6'],
+              },
+              { kind: 'literal', key: 'n2', value: { kind: 'number', value: 0 } },
+              { kind: 'symbol', key: 'n3', symbolId: 'x' },
+              { kind: 'literal', key: 'n4', value: { kind: 'number', value: 10 } },
+              {
+                kind: 'function',
+                key: 'n5',
+                functionId: 'fg.lt',
+                argKeys: ['n2', 'n3'],
+              },
+              {
+                kind: 'function',
+                key: 'n6',
+                functionId: 'fg.lt',
+                argKeys: ['n3', 'n4'],
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(chained).toContain('0 < x and x < 10');
+
+    const depth = 20;
+    const nodes: (
+      | {
+          kind: 'literal';
+          key: string;
+          value: { kind: 'number'; value: number };
+        }
+      | {
+          kind: 'function';
+          key: string;
+          functionId: 'fg.add';
+          argKeys: string[];
+        }
+    )[] = [{ kind: 'literal', key: 'n0', value: { kind: 'number', value: 1 } }];
+    for (let i = 1; i <= depth; i += 1) {
+      nodes.push({
+        kind: 'function',
+        key: `n${i}`,
+        functionId: 'fg.add',
+        argKeys: [`n${i - 1}`, `n${i - 1}`],
+      });
+    }
+    const started = performance.now();
+    expect(() =>
+      createPythonFromSheetDocument({
+        id: 'd',
+        title: 'D',
+        rootSectionId: 'r',
+        sections: [{ id: 'r', title: 'R', items: [{ kind: 'symbol', id: 'x' }] }],
+        symbols: [
+          {
+            id: 'x',
+            glyph: 'x_1',
+            description: 'x',
+            valueTree: {
+              rootKey: `n${depth}`,
+              result: { kind: 'number', value: 1 },
+              nodes,
+            },
+          },
+        ],
+      }),
+    ).toThrow(/expansion limit/);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
