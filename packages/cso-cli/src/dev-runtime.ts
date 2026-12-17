@@ -26,6 +26,7 @@ export type DevTarget = Pick<
 type Invocation = {
   definition: CalculationDefinition;
   inputs: Record<string, number>;
+  inputTokens?: Readonly<Record<string, string>>;
 };
 export type DevLimits = {
   maximumRuns: number;
@@ -180,10 +181,15 @@ export function createDevRuntime(
   function assertOpen() {
     if (closed) throw new HttpError(503, 'Server is shutting down');
   }
-  function execute({ definition, inputs }: Invocation) {
+  function execute({ definition, inputs, inputTokens }: Invocation) {
     assertOpen();
     const verified = executeAndVerify(
-      { ...options, command: 'verify', inputs },
+      {
+        ...options,
+        command: 'verify',
+        inputs,
+        ...(inputTokens === undefined ? {} : { inputTokens }),
+      },
       options.executionTimeoutMs ?? 30_000,
     );
     if (verified.kind === 'failed')

@@ -12,7 +12,7 @@ import { chromium } from 'playwright';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { type DevelopmentOptions, UsageError } from './arguments.ts';
-import { stringifyJson } from './json.ts';
+import { stringifyInputJson } from './json.ts';
 import { runPythonProcess } from './python-process.ts';
 import { writeAtomically } from './atomic-file.ts';
 
@@ -23,6 +23,7 @@ export type AnnotatedPythonPdfOptions = DevelopmentOptions;
 export interface PythonExporterOptions {
   readonly functionName: string;
   readonly inputs: Record<string, unknown>;
+  readonly inputTokens?: Readonly<Record<string, string>>;
   readonly sourcePath: string;
 }
 export interface FormulaSheetHtmlOptions {
@@ -41,6 +42,7 @@ const escapeHtml = (value: string): string =>
 export const runPythonExporter = ({
   functionName,
   inputs,
+  inputTokens,
   sourcePath,
 }: PythonExporterOptions): CalculationSourceObject => {
   const result = runPythonProcess({
@@ -50,7 +52,7 @@ export const runPythonExporter = ({
       '--function',
       functionName,
       '--inputs-json',
-      stringifyJson(inputs),
+      stringifyInputJson(inputs, inputTokens),
     ],
     maxBuffer: 32 * 1024 * 1024,
   });

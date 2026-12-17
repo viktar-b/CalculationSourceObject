@@ -16,6 +16,7 @@ import {
   type DevTarget,
 } from './dev-runtime.ts';
 import { jsonBytes } from './evidence.ts';
+import { floatTokenPattern } from './json.ts';
 import { parseStrictJson } from './strict-json.ts';
 import { devPage } from './dev-ui.ts';
 
@@ -64,10 +65,15 @@ export function parseDevArgs(args: string[]): DevOptions {
       : {}),
   };
 }
-export function parseDevInputs(
+export interface ParsedDevInputs {
+  readonly inputs: Record<string, number>;
+  readonly inputTokens: Record<string, string>;
+}
+
+export function parseDevInputRequest(
   text: string,
   definition: Pick<CalculationDefinition, 'inputs'>,
-): Record<string, number> {
+): ParsedDevInputs {
   let body: unknown;
   try {
     body = parseStrictJson(text);
@@ -109,32 +115,53 @@ export function parseDevInputs(
       input.numericType === 'int' && Object.is(value, -0) ? 0 : value,
     ]);
   }
-  // JSON.parse rounds large integer tokens before numeric types can inspect them.
+  // JSON.parse rounds large integer tokens and strips float spellings before we inspect them.
+  const tokenEntries: [string, string][] = [];
   for (const match of text.matchAll(
     /("(?:[^"\\]|\\.)*")\s*:\s*(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
   )) {
     const name: unknown = JSON.parse(match[1]);
     const token = match[2];
-    if (
-      typeof name === 'string' &&
-      parameters.get(name)?.numericType === 'int' &&
-      /[.eE]/.test(token)
-    )
+    const input = typeof name === 'string' ? parameters.get(name) : undefined;
+    if (input?.numericType === 'int' && floatTokenPattern.test(token))
       throw new HttpError(
         400,
         `${name} requires an integer token without a decimal or exponent`,
       );
-    if (!/[.eE]/.test(token) && !Number.isSafeInteger(Number(token)))
+    const parsed = Number(token);
+    if (!floatTokenPattern.test(token) && !Number.isSafeInteger(parsed))
       throw new HttpError(
         400,
         'Integer tokens must be within the safe integer range; use a decimal or exponent for floats',
       );
+    if (typeof name === 'string' && input) {
+      tokenEntries.push([
+        name,
+        Object.is(parsed, -0)
+          ? input.numericType === 'int'
+            ? '0'
+            : '-0.0'
+          : token,
+      ]);
+    }
   }
+  if (tokenEntries.length !== entries.length)
+    throw new HttpError(400, 'inputs must be an object of JSON numbers');
   for (const input of definition.inputs) {
     if (!Object.hasOwn(values, input.name) && input.default === undefined)
       throw new HttpError(400, `Missing input ${input.name}`);
   }
-  return Object.fromEntries(entries);
+  return {
+    inputs: Object.fromEntries(entries),
+    inputTokens: Object.fromEntries(tokenEntries),
+  };
+}
+
+export function parseDevInputs(
+  text: string,
+  definition: Pick<CalculationDefinition, 'inputs'>,
+): Record<string, number> {
+  return parseDevInputRequest(text, definition).inputs;
 }
 function withLinks(
   summary: ReturnType<ReturnType<typeof createDevRuntime>['summary']>,
@@ -241,7 +268,7 @@ export async function startDevServer(options: DevOptions, limits?: DevLimits) {
         const definition = runtime.definition();
         const invocation = {
           definition,
-          inputs: parseDevInputs(body, definition),
+          ...parseDevInputRequest(body, definition),
         };
         if (url.pathname === '/api/calculate')
           return send(

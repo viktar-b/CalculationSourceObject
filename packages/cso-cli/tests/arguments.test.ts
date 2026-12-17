@@ -95,7 +95,14 @@ describe('development command boundaries', () => {
     ['--input'],
     ['--input', 'width=NaN'],
     ['--input', 'width=Infinity'],
+    ['--input', 'width=-Infinity'],
+    ['--input', 'width=1e400'],
+    ['--input', 'width=-1e400'],
+    ['--input', 'width=9007199254740992'],
+    ['--input', 'width=-9007199254740992'],
     ['--input', 'width=9007199254740993'],
+    ['--inputs-json', '{"width":9007199254740992}'],
+    ['--inputs-json', '{"width":1e400}'],
     ['--input', 'width='],
     ['--input', 'width=0x10'],
     ['--input', 'width=  '],
@@ -143,6 +150,47 @@ describe('development command boundaries', () => {
     ]);
     expect(parsed.functionName).toBe('K');
     expect(parsed.inputs).toEqual({ K: 2 });
+  });
+  test('preserves raw numeric token spellings and accepts wide finite floats', () => {
+    const parsed = parseCliArgs([
+      ...base,
+      '--input',
+      'mass=5.97e24',
+      '--input',
+      'scale=1e16',
+      '--input',
+      'boundary=9007199254740992.0',
+      '--input',
+      'wholeFloat=1.0',
+      '--input',
+      'underflow=1e-400',
+      '--input',
+      'rounded=9007199254740990.5',
+      '--input',
+      'negZero=-0',
+      '--input',
+      'negUnderflow=-1e-400',
+      '--inputs-json',
+      '{"modulus":200e9,"speed":3e8,"plainInt":1,"negFloatZero":-0.0}',
+    ]);
+    expect(parsed.inputs.mass).toBe(5.97e24);
+    expect(parsed.inputs.scale).toBe(1e16);
+    expect(parsed.inputs.boundary).toBe(9007199254740992);
+    expect(Object.is(parsed.inputs.negZero, -0)).toBe(true);
+    expect(parsed.inputTokens).toEqual({
+      mass: '5.97e24',
+      scale: '1e16',
+      boundary: '9007199254740992.0',
+      wholeFloat: '1.0',
+      underflow: '1e-400',
+      rounded: '9007199254740990.5',
+      negZero: '-0.0',
+      negUnderflow: '-0.0',
+      modulus: '200e9',
+      speed: '3e8',
+      plainInt: '1',
+      negFloatZero: '-0.0',
+    });
   });
   test('retains zero, negative and scientific numeric values', () => {
     expect(
