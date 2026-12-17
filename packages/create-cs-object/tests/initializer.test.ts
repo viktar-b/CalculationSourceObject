@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createServer as createHttpServer, request as httpRequest } from 'node:http';
+import { createRequire } from 'node:module';
 import {
   existsSync,
   mkdirSync,
@@ -365,5 +367,146 @@ test('template App numeric helpers preserve float spelling and serialize -0 clea
         count: '1',
       }),
     );
+  }
+});
+
+test('template Vite config disables CORS, checks Host and Origin, and omits upstream Origin', async () => {
+  const seenOrigins: (string | undefined)[] = [];
+  const backend = createHttpServer((req, res) => {
+    seenOrigins.push(req.headers.origin);
+    if (req.headers.origin !== undefined) {
+      res.writeHead(403).end('unexpected origin');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    if (req.method === 'POST' && req.url === '/api/runs') {
+      res.end(
+        JSON.stringify({
+          html: '/api/runs/1/html',
+          pdf: '/api/runs/1/pdf',
+          evidence: '/api/runs/1/evidence',
+        }),
+      );
+      return;
+    }
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const backendAddress = backend.address();
+  assert.ok(backendAddress && typeof backendAddress === 'object');
+  const backendOrigin = `http://127.0.0.1:${backendAddress.port}`;
+  const require = createRequire(import.meta.url);
+  const viteUrl = pathToFileURL(require.resolve('vite')).href;
+  const zodUrl = pathToFileURL(require.resolve('zod')).href;
+  const rawConfig = readFileSync(
+    join(packageRoot, 'template/vite.config.ts'),
+    'utf8',
+  )
+    .replace(
+      "import tailwindcss from '@tailwindcss/vite';",
+      'const tailwindcss = () => [];',
+    )
+    .replace(
+      "import react from '@vitejs/plugin-react';",
+      'const react = () => [];',
+    )
+    .replace("from 'vite';", `from ${JSON.stringify(viteUrl)};`)
+    .replace("from 'zod';", `from ${JSON.stringify(zodUrl)};`);
+  const compiled = ts.transpileModule(rawConfig, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2023,
+      module: ts.ModuleKind.ESNext,
+    },
+  }).outputText;
+  const configPath = join(temporary, 'template-vite-config.mjs');
+  writeFileSync(configPath, compiled, 'utf8');
+  const previousBackends = process.env.CSO_REPORT_BACKENDS;
+  process.env.CSO_REPORT_BACKENDS = JSON.stringify([
+    { id: 'calc', title: 'Calc', origin: backendOrigin },
+  ]);
+  const vite = (await import(viteUrl)) as typeof import('vite');
+  const loaded = (await import(
+    `${pathToFileURL(configPath).href}?t=${Date.now()}`
+  )) as { default: import('vite').UserConfig };
+  const server = await vite.createServer({
+    ...loaded.default,
+    configFile: false,
+    root: temporary,
+    logLevel: 'silent',
+    server: { ...loaded.default.server, port: 0, strictPort: false },
+  });
+  const send = (
+    path: string,
+    method: string,
+    headers: Record<string, string>,
+    body?: string,
+  ) =>
+    new Promise<{ status: number; acao: string | undefined }>(
+      (resolve, reject) => {
+        const address = server.httpServer?.address();
+        assert.ok(address && typeof address === 'object');
+        const req = httpRequest(
+          { hostname: '127.0.0.1', port: address.port, path, method, headers },
+          (res) => {
+            res.resume();
+            res.on('end', () =>
+              resolve({
+                status: res.statusCode ?? 0,
+                acao: res.headers['access-control-allow-origin'],
+              }),
+            );
+          },
+        );
+        req.on('error', reject);
+        if (body) req.write(body);
+        req.end();
+      },
+    );
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    assert.ok(address && typeof address === 'object');
+    const port = address.port;
+    const sameOrigin = `http://127.0.0.1:${port}`;
+    assert.deepEqual(await send('/api/reports/', 'GET', {}), {
+      status: 200,
+      acao: undefined,
+    });
+    assert.deepEqual(
+      await send(
+        '/api/reports/calc/runs',
+        'POST',
+        { Origin: sameOrigin, 'Content-Type': 'application/json' },
+        '{"inputs":{}}',
+      ),
+      { status: 200, acao: undefined },
+    );
+    assert.deepEqual(
+      await send('/api/reports/calc/describe', 'GET', { Origin: sameOrigin }),
+      { status: 200, acao: undefined },
+    );
+    assert.deepEqual(seenOrigins, [undefined, undefined]);
+    const rejected: Record<string, string>[] = [
+      { Origin: `http://127.0.0.1:${port + 1}` },
+      { Origin: `http://localhost:${port}` },
+      { Origin: 'null' },
+      { Host: `localhost:${port}` },
+    ];
+    for (const headers of rejected) {
+      assert.deepEqual(await send('/api/reports/', 'GET', headers), {
+        status: 403,
+        acao: undefined,
+      });
+    }
+    const missing = await send('/missing', 'GET', {
+      Origin: `http://localhost:${port}`,
+    });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.acao, undefined);
+  } finally {
+    await server.close();
+    await new Promise<void>((resolve) => backend.close(() => resolve()));
+    if (previousBackends === undefined) delete process.env.CSO_REPORT_BACKENDS;
+    else process.env.CSO_REPORT_BACKENDS = previousBackends;
   }
 });

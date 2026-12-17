@@ -33,6 +33,14 @@ function assertPassiveSvgAssetsInPage(
       parsed.documentElement.namespaceURI !== 'http://www.w3.org/2000/svg'
     )
       throw new Error('Invalid SVG XML');
+    const walker = parsed.createTreeWalker(
+      parsed,
+      NodeFilter.SHOW_PROCESSING_INSTRUCTION |
+        NodeFilter.SHOW_DOCUMENT_TYPE |
+        NodeFilter.SHOW_ENTITY_REFERENCE,
+    );
+    const disallowed = walker.nextNode();
+    if (disallowed) throw new Error(`Active SVG node ${disallowed.nodeName}`);
     const forbidden = new Set([
       'script',
       'foreignobject',
@@ -64,6 +72,10 @@ function assertPassiveSvgAssetsInPage(
           name === 'base' ||
           ((name === 'href' || name === 'src') &&
             !/^#[^\s]*$/.test(attr.value)) ||
+          (attr.namespaceURI === null &&
+            !name.startsWith('aria-') &&
+            !name.startsWith('data-') &&
+            /\\|\/\*/.test(attr.value)) ||
           (/url\s*\(/i.test(attr.value) &&
             !/^url\(\s*#[A-Za-z_][\w.-]*\s*\)$/.test(attr.value))
         )
