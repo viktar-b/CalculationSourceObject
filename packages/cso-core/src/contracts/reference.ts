@@ -4,6 +4,7 @@ import {
   ExecutionBindingSchema,
   exactCaptureHash,
   executionBindingKey,
+  hasCompleteResolvedInputKinds,
   NonemptyStringSchema,
   NonNegativeNumberSchema,
   ResolvedInputEvidenceSchema,
@@ -103,7 +104,7 @@ export const ExternalReferenceBindingSchema = ReferenceBindingSchema.safeExtend(
       });
     ids.add(call.externalCallId);
   }
-  if (binding.resolvedInputKinds === undefined)
+  if (!hasCompleteResolvedInputKinds(binding))
     ctx.addIssue({
       code: 'custom',
       path: ['resolvedInputKinds'],
@@ -209,38 +210,60 @@ export const referenceSourceBindingFrom = (
     ? {}
     : { resolvedInputKinds: execution.entry.resolvedInputKinds }),
 });
-export const externalReferenceBindingFrom = (
-  execution: ExecutionPayload,
-): ExternalReferenceBinding => {
+const externalReferenceBindingInputFrom = (execution: ExecutionPayload) => {
   if (
     execution.externalCalls === undefined ||
     execution.environment === undefined
   )
-    throw new Error(
-      'External reference binding requires captured external evidence and environment',
+    return {
+      ok: false as const,
+      message:
+        'External reference binding requires captured external evidence and environment',
+    };
+  const calls = [];
+  for (const call of execution.externalCalls) {
+    const invocation = execution.invocations.find(
+      (invocation) => invocation.id === call.id,
     );
-  return ExternalReferenceBindingSchema.parse({
-    ...referenceSourceBindingFrom(execution),
-    pythonInterpreter: execution.versions.pythonInterpreter,
-    environment: execution.environment,
-    calls: execution.externalCalls.map((call) => {
-      const invocation = execution.invocations.find(
-        (invocation) => invocation.id === call.id,
-      );
-      if (!invocation)
-        throw new Error(
-          'External reference binding requires captured invocation input origins',
-        );
+    if (!invocation)
       return {
-        externalCallId: call.id,
-        declarationModuleId: call.declaration.moduleId,
-        declarationName: call.declaration.name,
-        declarationFingerprint: call.declaration.fingerprint,
-        adapter: call.adapter,
-        inputBindings: invocation.inputBindings,
+        ok: false as const,
+        message:
+          'External reference binding requires captured invocation input origins',
       };
-    }),
-  });
+    calls.push({
+      externalCallId: call.id,
+      declarationModuleId: call.declaration.moduleId,
+      declarationName: call.declaration.name,
+      declarationFingerprint: call.declaration.fingerprint,
+      adapter: call.adapter,
+      inputBindings: invocation.inputBindings,
+    });
+  }
+  return {
+    ok: true as const,
+    value: {
+      ...referenceSourceBindingFrom(execution),
+      pythonInterpreter: execution.versions.pythonInterpreter,
+      environment: execution.environment,
+      calls,
+    },
+  };
+};
+export const externalReferenceBindingFrom = (
+  execution: ExecutionPayload,
+): ExternalReferenceBinding => {
+  const input = externalReferenceBindingInputFrom(execution);
+  if (!input.ok) throw new Error(input.message);
+  return ExternalReferenceBindingSchema.parse(input.value);
+};
+export const safeExternalReferenceBindingFrom = (
+  execution: ExecutionPayload,
+): ExternalReferenceBinding | undefined => {
+  const input = externalReferenceBindingInputFrom(execution);
+  if (!input.ok) return undefined;
+  const parsed = ExternalReferenceBindingSchema.safeParse(input.value);
+  return parsed.success ? parsed.data : undefined;
 };
 export const referenceBindingKey = (
   binding: ReferenceBinding | ExternalReferenceBinding,
@@ -292,13 +315,13 @@ export const referenceMatchesExecution = (
   reference: ReferenceCase,
   execution: ExecutionPayload,
 ): boolean => {
-  if (isExternalOutputReferenceCase(reference))
+  if (isExternalOutputReferenceCase(reference)) {
+    const binding = safeExternalReferenceBindingFrom(execution);
     return (
-      execution.externalCalls !== undefined &&
-      execution.environment !== undefined &&
-      referenceBindingKey(reference.binding) ===
-        referenceBindingKey(externalReferenceBindingFrom(execution))
+      binding !== undefined &&
+      referenceBindingKey(reference.binding) === referenceBindingKey(binding)
     );
+  }
   return (
     referenceBindingKey(reference.binding) ===
     referenceBindingKey(referenceSourceBindingFrom(execution))

@@ -22,6 +22,7 @@ import {
 } from './execution.ts';
 import { ExternalCallSchema, methodExternalCalls } from './external.ts';
 import { addSymbolDisplayIssues, scopedGlyph } from './glyphs.ts';
+import { NumericKindSchema, NumericValueSchema } from './numbers.ts';
 import { VerificationReportSchema } from './reports.ts';
 
 import { PreparedOutcomeRowSchema } from './table-outcomes.ts';
@@ -406,12 +407,11 @@ const ApplicabilityNoteSchema = z.strictObject({
   state: z.literal('not-applicable'),
   reasons: z.array(NonemptyStringSchema).min(1),
 });
-const PreparedTableCellSchema = z.strictObject({
+const PreparedTableCellSchema = NumericValueSchema.safeExtend({
   heading: NonemptyStringSchema,
   invocationId: NonemptyStringSchema,
   symbolId: NonemptyStringSchema,
-  value: z.number().finite(),
-  numericKind: z.enum(['int', 'float']),
+  numericKind: NumericKindSchema,
   applicability: ApplicabilityNoteSchema.optional(),
 });
 const PreparedTableRowSchema = z.strictObject({

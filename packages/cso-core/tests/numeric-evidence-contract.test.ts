@@ -3,9 +3,15 @@ import { CalculationSourceLiteralSchema } from '../src/calculation-source/object
 import {
   ExecutionBindingSchema,
   ProvenanceSchema,
+  ResolvedInputEvidenceSchema,
   ResolvedInputsSchema,
   executionBindingKey,
 } from '../src/contracts/common.ts';
+import { PreparedDocumentItemSchema } from '../src/contracts/document.ts';
+import {
+  NumericValueSchema,
+  numericValueIssue,
+} from '../src/contracts/numbers.ts';
 import { ReferenceFileSchema } from '../src/contracts/reference.ts';
 import { SheetLiteralSchema } from '../src/sheet-model/schema.ts';
 
@@ -135,5 +141,110 @@ describe('numeric evidence at public contract seams', () => {
       ...binding,
       ...evidence,
     });
+  });
+
+  it('rejects negative-zero integers at contract seams without changing numericValueIssue', () => {
+    expect(numericValueIssue({ value: -0, numericKind: 'int' })).toBeUndefined();
+    const rejected = NumericValueSchema.safeParse({
+      value: -0,
+      numericKind: 'int',
+    });
+    expect(rejected.success).toBe(false);
+    if (!rejected.success) {
+      expect(rejected.error.issues).toEqual([
+        expect.objectContaining({
+          code: 'custom',
+          path: ['value'],
+          params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
+        }),
+      ]);
+    }
+    for (const valid of [
+      { value: -0, numericKind: 'float' },
+      { value: 0, numericKind: 'int' },
+      { value: -0 },
+    ]) {
+      expect(NumericValueSchema.safeParse(valid).success).toBe(true);
+    }
+    for (const schema of [CalculationSourceLiteralSchema, SheetLiteralSchema]) {
+      expect(
+        schema.safeParse({ kind: 'number', value: -0, numericKind: 'int' })
+          .success,
+      ).toBe(false);
+    }
+    const negIntInputs = {
+      resolvedInputs: { quantity: -0 },
+      resolvedInputKinds: { quantity: 'int' },
+    };
+    expect(ResolvedInputEvidenceSchema.safeParse(negIntInputs).success).toBe(
+      false,
+    );
+    expect(
+      ExecutionBindingSchema.safeParse({ ...binding, ...negIntInputs }).success,
+    ).toBe(false);
+    expect(ProvenanceSchema.safeParse(negIntInputs).success).toBe(false);
+  });
+
+  it('validates prepared table cells through NumericValueSchema', () => {
+    const hash = 'a'.repeat(64);
+    const parseCell = (cell: Record<string, unknown>) =>
+      PreparedDocumentItemSchema.safeParse({
+        kind: 'table',
+        id: 't1',
+        title: 'T',
+        methodId: 'm1',
+        functionIdentity: {
+          moduleId: 'm.cso.py',
+          function: 'f',
+          sourceHash: hash,
+          revision: hash,
+        },
+        casesAxis: 'columns',
+        cases: [{ heading: 'C', invocationId: 'root/c' }],
+        groups: [
+          {
+            role: 'output',
+            label: 'Outputs',
+            rows: [
+              {
+                quantity: 'y',
+                role: 'output',
+                glyph: 'y',
+                description: 'y',
+                unit: '',
+                cells: [
+                  {
+                    heading: 'C',
+                    invocationId: 'root/c',
+                    symbolId: 's',
+                    ...cell,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        replacedSections: [],
+        context: [],
+        sourcePlacementId: 'p',
+      });
+
+    for (const invalid of [
+      { value: 1.5, numericKind: 'int' },
+      { value: 1e20, numericKind: 'int' },
+      { value: -0, numericKind: 'int' },
+      { value: Number.NaN, numericKind: 'float' },
+      { value: 2 },
+      { value: 2, numericKind: 'int', extra: true },
+    ]) {
+      expect(parseCell(invalid).success).toBe(false);
+    }
+    for (const valid of [
+      { value: 2, numericKind: 'int' },
+      { value: 1e20, numericKind: 'float' },
+      { value: -0, numericKind: 'float' },
+    ]) {
+      expect(parseCell(valid).success).toBe(true);
+    }
   });
 });
