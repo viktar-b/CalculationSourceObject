@@ -50,6 +50,7 @@ def calculate(
             glyph="f_{y,235}",
             description="Yield strength for S235 (BS EN 10025-2:2019)",
             unit="N/mm^2",
+            conditional="table",
         ),
     ] = (
         195.0
@@ -67,6 +68,7 @@ def calculate(
             glyph="f_{y,275}",
             description="Yield strength for S275 (selected EN 10025 part)",
             unit="N/mm^2",
+            conditional="table",
         ),
     ] = (
         240.0
@@ -92,6 +94,7 @@ def calculate(
             glyph="f_{y,355}",
             description="Yield strength for S355 (selected EN 10025 part)",
             unit="N/mm^2",
+            conditional="table",
         ),
     ] = (
         320.0
@@ -117,6 +120,7 @@ def calculate(
             glyph='f_{y,420"N"}',
             description="Yield strength for S420N/NL (BS EN 10025-3:2019)",
             unit="N/mm^2",
+            conditional="table",
         ),
     ] = (
         340.0
@@ -138,6 +142,7 @@ def calculate(
             glyph='f_{y,420"M"}',
             description="Yield strength for S420M/ML (BS EN 10025-4:2019)",
             unit="N/mm^2",
+            conditional="table",
         ),
     ] = (
         365.0
@@ -160,6 +165,7 @@ def calculate(
             description="Yield strength for S460 (BS EN 10025-2:2019)",
             unit="N/mm^2",
             comment="Long products, 3 ≤ t ≤ 150 mm only",
+            conditional="table",
         ),
     ] = (
         390.0
@@ -179,6 +185,7 @@ def calculate(
             glyph="f_{y,460,fg}",
             description="Yield strength for S460N/NL or S460M/ML (BS EN 10025-3/-4:2019)",
             unit="N/mm^2",
+            conditional="table",
         ),
     ] = (
         385.0
@@ -202,6 +209,7 @@ def calculate(
             glyph="f_{y}",
             description="Selected nominal yield strength",
             unit="N/mm^2",
+            conditional="table",
         ),
     ] = (
         fy_235

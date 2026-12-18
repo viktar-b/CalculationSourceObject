@@ -98,6 +98,9 @@ const convertSourceSymbol = (symbol: CalculationSourceSymbol): SheetSymbol => ({
   comment: symbol.comment ?? '',
   ...(symbol.choices !== undefined ? { choices: symbol.choices } : {}),
   ...(symbol.bounds !== undefined ? { bounds: symbol.bounds } : {}),
+  ...(symbol.conditional !== undefined
+    ? { conditional: symbol.conditional }
+    : {}),
   valueTree: {
     rootKey: symbol.valueTree.rootKey,
     result: sourceLiteralToSheetLiteral(symbol.valueTree.result),

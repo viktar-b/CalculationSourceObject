@@ -2,7 +2,6 @@ import {
   type SheetDocument,
   SheetOperatorPriority,
   type SheetSymbol,
-  type SheetValueNode,
   type SheetValueTree,
   getFunctionBinaryOperatorById,
   getSymbolById,
@@ -70,66 +69,13 @@ const hasActiveSymbol = (tree: SheetValueTree): boolean => {
   return false;
 };
 
-const isSimpleLookupValue = (node: SheetValueNode): boolean =>
-  node.kind === 'literal' || node.kind === 'symbol';
-
-const countSubtreeNodes = (
-  tree: SheetValueTree,
-  key: string,
-  limit = 8,
-): number => {
-  const nodes = new Map(tree.nodes.map((node) => [node.key, node]));
-  const visit = (
-    currentKey: string,
-    remaining: number,
-    ancestors: ReadonlySet<string>,
-  ): number => {
-    if (remaining <= 0 || ancestors.has(currentKey)) {
-      return remaining;
-    }
-    const node = nodes.get(currentKey);
-    if (!node) {
-      return remaining;
-    }
-    if (node.kind !== 'function') {
-      return 1;
-    }
-    const nextAncestors = new Set(ancestors);
-    nextAncestors.add(currentKey);
-    let total = 1;
-    for (const argKey of node.argKeys) {
-      total += visit(argKey, remaining - total, nextAncestors);
-      if (total >= remaining) {
-        return remaining;
-      }
-    }
-    return total;
-  };
-  return visit(key, limit, new Set());
-};
-
-const containsConditional = (
-  tree: SheetValueTree,
-  rootKey: string,
-): boolean => {
-  const nodes = new Map(tree.nodes.map((node) => [node.key, node]));
-  const pending = [rootKey];
-  const visited = new Set<string>();
-  while (pending.length > 0) {
-    const key = pending.pop();
-    if (key === undefined || visited.has(key)) continue;
-    visited.add(key);
-    const node = nodes.get(key);
-    if (node?.kind !== 'function') continue;
-    if (node.functionId === 'fg.cnd') return true;
-    pending.push(...node.argKeys);
-  }
-  return false;
-};
-
 const tryBuildLookupTable = (
-  tree: SheetValueTree,
+  symbol: SheetSymbol,
 ): FlattenedConditional | undefined => {
+  if (symbol.conditional !== 'table') {
+    return undefined;
+  }
+  const tree = symbol.valueTree;
   const rootNode = getValueNodeByKeyOrUndefined(tree, tree.rootKey);
   if (
     rootNode?.kind !== 'function' ||
@@ -138,27 +84,7 @@ const tryBuildLookupTable = (
   ) {
     return undefined;
   }
-  const flattened = flattenConditionalChain(tree, rootNode, new Set());
-  const branchCount = flattened.clauses.length + 1;
-  if (branchCount < 4 || branchCount > 8) {
-    return undefined;
-  }
-  if (
-    !isSimpleLookupValue(flattened.otherwiseNode) ||
-    flattened.clauses.some((clause) => !isSimpleLookupValue(clause.valueNode))
-  ) {
-    return undefined;
-  }
-  if (
-    flattened.clauses.some(
-      (clause) =>
-        containsConditional(tree, clause.conditionNode.key) ||
-        countSubtreeNodes(tree, clause.conditionNode.key) > 7,
-    )
-  ) {
-    return undefined;
-  }
-  return flattened;
+  return flattenConditionalChain(tree, rootNode, new Set());
 };
 
 export const FormulaSheetValueTree = ({
@@ -166,7 +92,7 @@ export const FormulaSheetValueTree = ({
   symbol,
   symbolicOnly = false,
 }: FormulaSheetValueTreeProps): ReactElement => {
-  const flattened = tryBuildLookupTable(symbol.valueTree);
+  const flattened = tryBuildLookupTable(symbol);
   if (flattened) {
     const branchMap = symbolicOnly
       ? undefined

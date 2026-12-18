@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ConditionalDisplaySchema,
   addSymbolDisplayIssues,
   SymbolDisplaySchema,
 } from '../contracts/glyphs.ts';
@@ -230,6 +231,7 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
   comment: z.string().optional(),
   choices: inputParameterShape.choices,
   bounds: InputBoundsSchema.optional(),
+  conditional: ConditionalDisplaySchema.optional(),
   aliases: z.unknown().optional(),
   metadata: JsonObjectSchema.optional(),
   valueTree: CalculationSourceValueTreeSchema,
@@ -263,6 +265,26 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
       );
     } else if (symbol.bounds !== undefined) {
       addInputBoundsIssues(symbol.bounds, undefined, ctx);
+    }
+    if (symbol.conditional === 'table') {
+      const root = symbol.valueTree.nodes.find(
+        (node) => node.key === symbol.valueTree.rootKey,
+      );
+      if (
+        root?.mode !== 'FUNCTION' ||
+        root.funcSpec?.id !== 'fg.cnd' ||
+        root.funcArgs?.length !== 3
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['conditional'],
+          message: 'conditional "table" requires a root fg.cnd expression',
+          params: {
+            diagnosticCode: 'INVALID_METADATA',
+            symbolId: symbol.id,
+          },
+        });
+      }
     }
   });
 

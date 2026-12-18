@@ -635,6 +635,27 @@ def build_symbol(
     if unit:
         metadata.setdefault("symbolUnit", unit)
 
+    conditional = parsed_symbol.spec.get("conditional")
+    if conditional is not None and (
+        type(conditional) is not str or conditional not in {"brace", "table"}
+    ):
+        raise ExportError(
+            f"Symbol '{parsed_symbol.variable_name}' has invalid conditional {conditional!r}"
+        )
+    if conditional == "table":
+        root_node = next(
+            (item for item in lowerer.nodes if item.get("key") == root_key), None
+        )
+        if (
+            root_node is None
+            or root_node.get("mode") != "FUNCTION"
+            or (root_node.get("funcSpec") or {}).get("id") != "fg.cnd"
+            or len(root_node.get("funcArgs") or ()) != 3
+        ):
+            raise ExportError(
+                f"Symbol '{parsed_symbol.variable_name}' uses conditional='table' without a conditional expression"
+            )
+
     return {
         "id": symbol_id,
         "glyph": str(parsed_symbol.spec["glyph"]),
@@ -642,6 +663,7 @@ def build_symbol(
         "description": description,
         "unit": unit,
         "comment": str(parsed_symbol.spec.get("comment", "")),
+        **({"conditional": "table"} if conditional == "table" else {}),
         "metadata": metadata,
         "valueTree": {
             "rootKey": root_key,

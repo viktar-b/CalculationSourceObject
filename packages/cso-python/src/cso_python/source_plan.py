@@ -327,6 +327,14 @@ def _collect(
             declared = symbol_annotation(node, module.id, module.aliases)
             spec = declared.metadata
             assert spec is not None
+            if spec.get("conditional") == "table" and not isinstance(
+                node.value, ast.IfExp
+            ):
+                raise SourceError(
+                    "INVALID_METADATA",
+                    'conditional="table" requires a conditional (if/else) expression',
+                    location=span(module.id, node),
+                )
             name = node.target.id
             quantities.append(
                 {

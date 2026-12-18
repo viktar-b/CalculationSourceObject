@@ -551,6 +551,13 @@ class Planner:
         self, inv: Invocation, name: str, declared: Annotation, binding: Json
     ) -> None:
         spec = declared.metadata
+        if "conditional" in spec:
+            self.error(
+                inv,
+                inv.parameters[name],
+                "INVALID_METADATA",
+                "conditional is supported only on body symbol assignments",
+            )
         if {"id", "root_key"} & spec.keys():
             self.error(
                 inv,
@@ -813,6 +820,18 @@ class Planner:
                     )
                 ids.add(sid)
                 nodes = self.expression(inv, node.value, given=True)
+                if spec.get("conditional") == "table" and (
+                    not nodes
+                    or nodes[0].get("mode") != "FUNCTION"
+                    or (nodes[0].get("funcSpec") or {}).get("id") != "fg.cnd"
+                    or len(nodes[0].get("funcArgs") or ()) != 3
+                ):
+                    self.error(
+                        inv,
+                        node,
+                        "INVALID_METADATA",
+                        'conditional="table" requires a conditional (if/else) expression',
+                    )
                 root_key = spec.get("root_key", "n1")
                 if root_key != "n1":
                     if any(n["key"] == root_key for n in nodes[1:]):
@@ -901,6 +920,11 @@ class Planner:
                     **(
                         {"bounds": parameter_bounds}
                         if parameter_bounds is not None
+                        else {}
+                    ),
+                    **(
+                        {"conditional": "table"}
+                        if spec.get("conditional") == "table"
                         else {}
                     ),
                     "valueTree": {"rootKey": root_key, "nodes": nodes},

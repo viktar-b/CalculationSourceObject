@@ -555,10 +555,11 @@ describe('visual polish contracts', () => {
     expect(symbolicHtml).not.toContain('cso-choice-pill');
   });
 
-  test('#184 renders 4-8 branch simple fg.cnd as cso-lookup-table and keeps 3-branch or compound vertical', () => {
+  test('#184 renders cso-lookup-table only when conditional is table, without branch or complexity caps', () => {
     const buildConditional = (
       thresholds: readonly number[],
       compoundFirst = false,
+      conditional?: 'brace' | 'table',
     ): SheetDocument => {
       const nodes: SheetValueNode[] = [
         { kind: 'symbol', key: 'tref', symbolId: 't' },
@@ -628,6 +629,7 @@ describe('visual polish contracts', () => {
           id: 'fy',
           glyph: 'f_y',
           description: 'Yield strength',
+          ...(conditional !== undefined ? { conditional } : {}),
           valueTree: {
             rootKey: otherwiseKey,
             result: { kind: 'number', value: 265 },
@@ -637,11 +639,31 @@ describe('visual polish contracts', () => {
       ]);
     };
 
-    const fourBranch = buildConditional([16, 40, 63]);
+    const fourBranchDefault = buildConditional([16, 40, 63]);
+    const defaultHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet: fourBranchDefault,
+        symbol: fourBranchDefault.symbols[1],
+      }),
+    );
+    expect(defaultHtml).not.toContain('cso-lookup-table');
+    expect(defaultHtml).toContain('<mtable');
+
+    const fourBranchBrace = buildConditional([16, 40, 63], false, 'brace');
+    expect(
+      renderToStaticMarkup(
+        createElement(FormulaSheetValueTree, {
+          sheet: fourBranchBrace,
+          symbol: fourBranchBrace.symbols[1],
+        }),
+      ),
+    ).not.toContain('cso-lookup-table');
+
+    const fourBranchTable = buildConditional([16, 40, 63], false, 'table');
     const tableHtml = renderToStaticMarkup(
       createElement(FormulaSheetValueTree, {
-        sheet: fourBranch,
-        symbol: fourBranch.symbols[1],
+        sheet: fourBranchTable,
+        symbol: fourBranchTable.symbols[1],
       }),
     );
     expect(tableHtml).toContain('class="cso-lookup-table"');
@@ -650,33 +672,33 @@ describe('visual polish contracts', () => {
 
     const symbolicHtml = renderToStaticMarkup(
       createElement(FormulaSheetValueTree, {
-        sheet: fourBranch,
-        symbol: fourBranch.symbols[1],
+        sheet: fourBranchTable,
+        symbol: fourBranchTable.symbols[1],
         symbolicOnly: true,
       }),
     );
     expect(symbolicHtml).toContain('class="cso-lookup-table"');
     expect(symbolicHtml).not.toContain('cso-lookup-col--active');
 
-    const threeBranch = buildConditional([16, 40]);
+    const twoBranchTable = buildConditional([16], false, 'table');
     expect(
       renderToStaticMarkup(
         createElement(FormulaSheetValueTree, {
-          sheet: threeBranch,
-          symbol: threeBranch.symbols[1],
+          sheet: twoBranchTable,
+          symbol: twoBranchTable.symbols[1],
         }),
       ),
-    ).not.toContain('cso-lookup-table');
+    ).toContain('class="cso-lookup-table"');
 
-    const compound = buildConditional([16, 40, 63], true);
+    const compoundTable = buildConditional([16, 40, 63], true, 'table');
     expect(
       renderToStaticMarkup(
         createElement(FormulaSheetValueTree, {
-          sheet: compound,
-          symbol: compound.symbols[1],
+          sheet: compoundTable,
+          symbol: compoundTable.symbols[1],
         }),
       ),
-    ).not.toContain('cso-lookup-table');
+    ).toContain('class="cso-lookup-table"');
   });
 
   test('#203, #204, #207 render key outputs, hoist hero figure once, and keep footer with compact labels', () => {

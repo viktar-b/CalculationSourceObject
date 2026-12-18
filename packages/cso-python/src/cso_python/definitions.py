@@ -180,6 +180,12 @@ class Definitions:
                     location=span(module.id, node),
                 )
             declared = annotation(node.annotation, module.id, module.aliases)
+            if declared.metadata is not None and "conditional" in declared.metadata:
+                raise SourceError(
+                    "INVALID_METADATA",
+                    "conditional is supported only on body symbol assignments",
+                    location=span(module.id, node),
+                )
             default = defaults.get(name)
             parameters[name] = ParameterDefinition(
                 node=node,
@@ -323,6 +329,16 @@ class Definitions:
                     assigned.add(node.target.id)
                     documented_names.append(node.target.id)
                     declared = symbol_annotation(node, module.id, module.aliases)
+                    if (
+                        declared.metadata is not None
+                        and declared.metadata.get("conditional") == "table"
+                        and not isinstance(node.value, ast.IfExp)
+                    ):
+                        raise SourceError(
+                            "INVALID_METADATA",
+                            'conditional="table" requires a conditional (if/else) expression',
+                            location=span(module.id, node),
+                        )
                     known[node.target.id] = declared
                     if (
                         isinstance(node.value, ast.Call)

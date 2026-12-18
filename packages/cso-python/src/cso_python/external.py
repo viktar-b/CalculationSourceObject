@@ -134,7 +134,9 @@ def read_declaration(
             fail("External functions do not support Literal choice parameters")
         if declared.value_type.has_bounds:
             fail("External functions do not support bounded parameters")
-        if declared.metadata is None or {"id", "root_key"} & declared.metadata.keys():
+        if declared.metadata is None or {"id", "root_key", "conditional"} & declared.metadata.keys():
+            if declared.metadata is not None and "conditional" in declared.metadata:
+                fail("External functions do not support conditional display metadata")
             fail(
                 "External quantities require shared metadata without local identity fields"
             )
