@@ -262,6 +262,18 @@ definition fingerprint and are emitted under `bounds` only when declared;
 generated `.pyi` stubs remain `int` or `float`. Keep leading `assert`
 statements for multi-parameter relational preconditions.
 
+Conditional expressions (`a if cond else b`) render as vertical piecewise
+braces by default (`conditional="brace"`). Pass `conditional="table"` on
+`symbol(...)` to render a flattened horizontal lookup table for a body symbol
+whose root expression is an `if`/`else` chain (with no automatic branch-count or
+expression-size heuristic). `conditional` is rejected on unknown values,
+signature parameters, return annotations, `TypeAlias` declarations,
+`external_function` quantities, and (when set to `"table"`) non-conditional
+expressions (`INVALID_METADATA`, or `INVALID_EXTERNAL_DECLARATION` on
+`external_function` quantities). The field is omitted on the wire when absent
+or `"brace"`, does not affect the definition fingerprint, and symbolic
+`method(...)` procedure blocks currently render conditionals as `"brace"`.
+
 During composition, a documented caller quantity keeps its identity, glyph,
 description and unit. Forward it without repeating an input declaration.
 Declared callee units must match exactly; conversions belong in explicit

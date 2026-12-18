@@ -96,20 +96,13 @@ const PLAIN_NUMERIC_DRAFT_PATTERN = /^[\u2212-]?\d+(?:\.\d+)?$/u;
 const NEGATIVE_ZERO_INTEGER_PATTERN = /^[\u2212-]0+$/u;
 const COMPARISON_OPERATORS = new Set(['=', '≠', '<', '≤', '>', '≥']);
 
-const formatNumericDraft = (draft: string): string => {
-  const trimmed = draft.trim();
-  if (TRAILING_ZERO_DECIMAL_PATTERN.test(trimmed)) {
-    const stripped = trimmed.replace(/\.0+$/u, '');
-    return NEGATIVE_ZERO_INTEGER_PATTERN.test(stripped)
-      ? '0'
-      : toUnicodeMinus(stripped);
-  }
-  if (PLAIN_NUMERIC_DRAFT_PATTERN.test(trimmed)) {
-    return NEGATIVE_ZERO_INTEGER_PATTERN.test(trimmed)
-      ? '0'
-      : toUnicodeMinus(trimmed);
-  }
-  return draft;
+const formatNumericDraft = (trimmed: string): string => {
+  const normalized = TRAILING_ZERO_DECIMAL_PATTERN.test(trimmed)
+    ? trimmed.replace(/\.0+$/u, '')
+    : trimmed;
+  return NEGATIVE_ZERO_INTEGER_PATTERN.test(normalized)
+    ? '0'
+    : toUnicodeMinus(normalized);
 };
 
 export const SymbolValueDraftMathmlView = ({
@@ -128,9 +121,16 @@ export const SymbolValueDraftMathmlView = ({
   if (parseScientific(trimmed)) {
     return renderScientificMathml(trimmed);
   }
+  if (PLAIN_NUMERIC_DRAFT_PATTERN.test(trimmed)) {
+    return (
+      <mrow>
+        <mn>{formatNumericDraft(trimmed)}</mn>
+      </mrow>
+    );
+  }
   return (
     <mrow>
-      <mtext>{formatNumericDraft(draft)}</mtext>
+      <mtext>{draft}</mtext>
     </mrow>
   );
 };

@@ -17,7 +17,11 @@ import { FormulaSheetItemIndex } from './FormulaSheetItemIndex.tsx';
 import type { FormulaSheetRowProps } from './FormulaSheetRowProps.ts';
 import { FormulaSheetValueTree } from './FormulaSheetValueTree.tsx';
 import { NumericalValue } from './NumericalValue.tsx';
-import { type SymbolDomain, SymbolDomainView } from './SymbolDomainView.tsx';
+import {
+  type SymbolDomain,
+  SymbolDomainView,
+  hasSignedZeroPair,
+} from './SymbolDomainView.tsx';
 import { FORMULA_SHEET_ROW_BORDER_CLASS } from './tokens.ts';
 
 export type FormulaSheetSymbolRowProps = FormulaSheetRowProps<SheetSymbol> & {
@@ -103,47 +107,47 @@ export const FormulaSheetSymbolRow = ({
   const origin =
     suppliedOrigin ??
     (compactBinding ? bindingOrigin({ sheet, symbol }) : undefined);
+  const result = symbol.valueTree.result;
+  const numericValue = result.kind === 'number' ? result.value : undefined;
+  const resolvedNumericKind =
+    numericKind ??
+    (result.kind === 'number' ? result.numericKind : undefined);
   const resolvedDomain: SymbolDomain | undefined =
     domain ??
     (symbol.bounds
       ? {
           kind: 'bounds',
           bounds: symbol.bounds,
-          value:
-            symbol.valueTree.result.kind === 'number'
-              ? symbol.valueTree.result.value
-              : undefined,
+          value: numericValue,
           glyph: symbol.glyph,
           unit: symbolUnit,
           symbolicOnly,
         }
-      : undefined);
-  const result = symbol.valueTree.result;
-  const resolvedNumericKind =
-    numericKind ??
-    (result.kind === 'number' ? result.numericKind : undefined);
+      : !origin && symbol.choices?.length
+        ? {
+            kind: 'choices',
+            choices: symbol.choices,
+            value: numericValue,
+            glyph: symbol.glyph,
+            symbolicOnly,
+            numericKind: resolvedNumericKind,
+          }
+        : undefined);
   const formattedValue =
     result.kind === 'number' ? (
-      <NumericalValue
-        value={result.value}
-        numericKind={resolvedNumericKind}
-      />
+      Object.is(result.value, -0) &&
+      resolvedDomain?.kind === 'choices' &&
+      hasSignedZeroPair(resolvedDomain.choices) ? (
+        '-0.0'
+      ) : (
+        <NumericalValue
+          value={result.value}
+          numericKind={resolvedNumericKind}
+        />
+      )
     ) : (
       sheetLiteralToDisplayString(result)
     );
-  const matchedChoiceLabel = (() => {
-    if (symbolicOnly || !symbol.choices?.length || result.kind === 'empty') {
-      return undefined;
-    }
-    const actual = result.value;
-    const match = symbol.choices.find((choice) => {
-      const expected: number | string | boolean = choice.value;
-      return typeof expected === 'number' && typeof actual === 'number'
-        ? Object.is(expected, actual)
-        : expected === actual;
-    });
-    return match?.label && match.label.length > 0 ? match.label : undefined;
-  })();
   const hasDerivation =
     showFormula &&
     !origin &&
@@ -158,6 +162,17 @@ export const FormulaSheetSymbolRow = ({
         ? ' cso-symbol-row--output'
         : '';
   const valueCellClass = 'cso-quantity-value';
+  const choicesBlock =
+    !origin &&
+    resolvedDomain?.kind === 'choices' &&
+    resolvedDomain.choices.length > 0 ? (
+      <div className="cso-domain-sub">
+        <FormulaSheetSpacerCell className="cso-quantity-spacer" />
+        <div className="cso-domain-sub-body">
+          <SymbolDomainView domain={resolvedDomain} />
+        </div>
+      </div>
+    ) : null;
   const derivationBlock = hasDerivation ? (
     <div className="flex min-w-0" data-derivation="true">
       <div className="w-full min-w-0 overflow-visible border-t border-dashed border-slate-200 text-[14px]">
@@ -209,25 +224,6 @@ export const FormulaSheetSymbolRow = ({
               <span className="rounded-sm bg-orange-500 px-1.5 py-0 text-black opacity-70">
                 NaN
               </span>
-            ) : matchedChoiceLabel ? (
-              <span
-                className={
-                  matchedChoiceLabel.length <= 10
-                    ? 'cso-value-stack'
-                    : 'cso-value-stack cso-value-stack--stacked'
-                }
-              >
-                <span>{formattedValue}</span>
-                <span
-                  className="cso-choice-pill"
-                  data-choice-label={matchedChoiceLabel}
-                >
-                  <span className="cso-choice-sep" aria-hidden="true">
-                    {'\u00b7 '}
-                  </span>
-                  {matchedChoiceLabel}
-                </span>
-              </span>
             ) : (
               formattedValue
             )}
@@ -238,13 +234,14 @@ export const FormulaSheetSymbolRow = ({
           </FormulaSheetUnitCell>
           <FormulaSheetCommentCell className="cso-quantity-comment">
             {origin ? <div>{origin}</div> : null}
-            {resolvedDomain ? (
+            {resolvedDomain?.kind === 'bounds' ? (
               <SymbolDomainView domain={resolvedDomain} />
             ) : null}
             {symbolComment}
           </FormulaSheetCommentCell>
         </div>
 
+        {choicesBlock}
         {derivationBlock}
       </div>
     </div>

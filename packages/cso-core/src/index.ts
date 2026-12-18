@@ -144,9 +144,11 @@ export {
 } from './contracts/input-parameter.ts';
 
 export {
+  ConditionalDisplaySchema,
   compactGlyphScope,
   scopedGlyph,
   symbolDisplayIdentity,
+  type ConditionalDisplay,
 } from './contracts/glyphs.ts';
 export { notationIdentity } from './notation/identity.ts';
 export { parseNotation } from './notation/parse.ts';

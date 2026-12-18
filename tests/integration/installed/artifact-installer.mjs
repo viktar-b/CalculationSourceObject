@@ -342,7 +342,7 @@ try {
     revisedItems.some((item) => item.text.includes('Allow for cutting waste.')),
   );
   const literals = await page
-    .locator('[data-formula="total_fabric"] [data-derivation] mtext')
+    .locator('[data-formula="total_fabric"] [data-derivation] mn')
     .allTextContents();
   assert.ok(
     literals.includes('1'),

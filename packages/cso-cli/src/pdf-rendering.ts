@@ -417,11 +417,11 @@ function inspectLayoutInPage(media: 'screen' | 'print'): Diagnostic[] {
       continue;
     }
     const row = math.closest('.cso-symbol-row') ?? sheet;
-    const cell = math.closest('td') ?? row;
+    const cell = math.closest('td, th') ?? row;
     const rowBounds = cell.getBoundingClientRect();
     let containerLeft = Math.max(sheetBounds.left, rowBounds.left);
     let containerRight = Math.min(sheetBounds.right, rowBounds.right);
-    const parent = math.closest('td') ?? math.parentElement;
+    const parent = math.closest('td, th') ?? math.parentElement;
     const parentOverflow =
       parent &&
       math.getBoundingClientRect().width >
@@ -461,7 +461,7 @@ function inspectLayoutInPage(media: 'screen' | 'print'): Diagnostic[] {
       });
       continue;
     }
-    const container = svg.closest('td, .cso-symbol-row') ?? sheet;
+    const container = svg.closest('td, th, .cso-symbol-row') ?? sheet;
     const containerBounds = container.getBoundingClientRect();
     recordOverflow({
       element: svg,

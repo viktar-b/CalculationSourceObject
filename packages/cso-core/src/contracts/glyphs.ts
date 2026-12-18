@@ -5,6 +5,9 @@ import { parseNotation } from '../notation/parse.ts';
 const subscriptPattern = /^([^_^]+)_(?:\{([^{}]+)\}|([A-Za-z0-9]+))$/;
 const basePattern = /^(?:[A-Za-z0-9]+|\\[A-Za-z]+)$/;
 
+export const ConditionalDisplaySchema = z.enum(['brace', 'table']);
+export type ConditionalDisplay = z.infer<typeof ConditionalDisplaySchema>;
+
 /** Display identity travels with its quantity and authored scope. */
 export const SymbolDisplaySchema = z
   .strictObject({

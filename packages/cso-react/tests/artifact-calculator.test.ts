@@ -92,7 +92,7 @@ test('renders the report sheet in authored order, including numbered input and f
   expect(html.match(/data-derivation="true"/g)).toHaveLength(1);
   expect(html).toContain('Measured before cutting.');
   expect(html).toContain('Use equal pieces.');
-  expect(html).toContain('<mtext>2</mtext>');
+  expect(html).toContain('<mn>2</mn>');
   expect(html).toContain('<msub');
   expect(html.match(/<mfrac/g)).toHaveLength(2);
   expect(html).toContain('data-output="cut_length">3</output>');
@@ -115,4 +115,30 @@ test('a missing required input leaves no result until a value is supplied', () =
   expect(html).toContain('Calculate to preview the report.');
   expect(html).not.toContain('cso-symbol-row');
   expect(html).not.toContain('<output');
+});
+test('renders choice inputs as a vertical domain sub-row with a numeric value cell', () => {
+  const plan = ArtifactPlanSchema.parse({
+    ...example,
+    inputs: [
+      {
+        ...example.inputs[0],
+        numericType: 'int',
+        default: 6,
+        choices: [
+          { value: 3, label: 'Short' },
+          { value: 6, label: 'Standard' },
+        ],
+      },
+    ],
+  });
+  const html = renderToStaticMarkup(createElement(ArtifactCalculator, { plan }));
+  expect(html).not.toContain('cso-choice-pill');
+  expect(html).toContain('class="cso-domain-sub"');
+  expect(html).toContain('data-domain="choices"');
+  expect(html).toContain(
+    'class="cso-domain-choice cso-domain-choice--active" data-choice-value="6" data-choice-active="true"',
+  );
+  expect(html).toContain(
+    'class="cso-domain-choice cso-domain-choice--dim" data-choice-value="3"',
+  );
 });

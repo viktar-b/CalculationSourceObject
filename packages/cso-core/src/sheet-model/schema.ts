@@ -7,6 +7,7 @@ import {
 } from '../contracts/input-parameter.ts';
 import { NumericValueSchema } from '../contracts/numbers.ts';
 import {
+  ConditionalDisplaySchema,
   SymbolDisplaySchema,
   addSymbolDisplayIssues,
 } from '../contracts/glyphs.ts';
@@ -84,6 +85,7 @@ export const SheetSymbolSchema = SymbolDisplaySchema.safeExtend({
   comment: z.string().optional(),
   choices: inputParameterShape.choices,
   bounds: InputBoundsSchema.optional(),
+  conditional: ConditionalDisplaySchema.optional(),
   valueTree: SheetValueTreeSchema,
 })
   .strict()
@@ -115,6 +117,26 @@ export const SheetSymbolSchema = SymbolDisplaySchema.safeExtend({
       );
     } else if (symbol.bounds !== undefined) {
       addInputBoundsIssues(symbol.bounds, undefined, ctx);
+    }
+    if (symbol.conditional === 'table') {
+      const root = symbol.valueTree.nodes.find(
+        (node) => node.key === symbol.valueTree.rootKey,
+      );
+      if (
+        root?.kind !== 'function' ||
+        root.functionId !== 'fg.cnd' ||
+        root.argKeys.length !== 3
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['conditional'],
+          message: 'conditional "table" requires a root fg.cnd expression',
+          params: {
+            diagnosticCode: 'INVALID_METADATA',
+            symbolId: symbol.id,
+          },
+        });
+      }
     }
   });
 

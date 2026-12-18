@@ -498,6 +498,7 @@ def annotation(
                         "comment",
                         "notation_scope",
                         "labels",
+                        "conditional",
                     },
                     {"glyph", "description", "unit"},
                 )

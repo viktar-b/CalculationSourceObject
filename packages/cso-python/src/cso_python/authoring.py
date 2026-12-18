@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import (
     Annotated,
     Any,
+    Literal,
     NoReturn,
     TypeAlias,
     TypeVar,
@@ -50,6 +51,16 @@ class SymbolSpec:
     root_key: str | None = None
     notation_scope: str | None = None
     labels: Mapping[int, str] | Mapping[float, str] | None = None
+    conditional: Literal["brace", "table"] = "brace"
+
+    def __post_init__(self) -> None:
+        if type(self.conditional) is not str or self.conditional not in {
+            "brace",
+            "table",
+        }:
+            raise ValueError(
+                f"conditional must be 'brace' or 'table', got {self.conditional!r}"
+            )
 
 
 @dataclass(frozen=True)
@@ -257,6 +268,7 @@ def symbol(
     root_key: str | None = None,
     notation_scope: str | None = None,
     labels: Mapping[int, str] | Mapping[float, str] | None = None,
+    conditional: Literal["brace", "table"] = "brace",
 ) -> SymbolSpec:
     """Declare CalculationSourceObject symbol metadata for source parsing."""
 
@@ -269,6 +281,7 @@ def symbol(
         root_key=root_key,
         notation_scope=notation_scope,
         labels=labels,
+        conditional=conditional,
     )
 
 

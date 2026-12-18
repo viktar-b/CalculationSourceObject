@@ -330,7 +330,22 @@ describe('visual polish contracts', () => {
       renderToStaticMarkup(
         createElement(SymbolValueDraftMathmlView, { draft: '2.0' }),
       ),
-    ).toBe('<mrow><mtext>2</mtext></mrow>');
+    ).toBe('<mrow><mn>2</mn></mrow>');
+    expect(
+      renderToStaticMarkup(
+        createElement(SymbolValueDraftMathmlView, { draft: '18.47' }),
+      ),
+    ).toBe('<mrow><mn>18.47</mn></mrow>');
+    expect(
+      renderToStaticMarkup(
+        createElement(SymbolValueDraftMathmlView, { draft: '2.0', position: 1 }),
+      ),
+    ).toBe('<mrow><mtext>2</mtext><mtext>.0</mtext></mrow>');
+    expect(
+      renderToStaticMarkup(
+        createElement(SymbolValueDraftMathmlView, { draft: 'abc' }),
+      ),
+    ).toBe('<mrow><mtext>abc</mtext></mrow>');
   });
 
   test('#196 renders -0 literals and drafts as 0 without parentheses', () => {
@@ -467,7 +482,7 @@ describe('visual polish contracts', () => {
     );
   });
 
-  test('#208 renders a choice label pill only when symbol.choices matches an evaluated value', () => {
+  test('#208 renders symbol.choices as a vertical left-bordered domain sub-row with purely numeric Value cell', () => {
     const sheet = makeSheet([
       {
         id: 'matched',
@@ -493,7 +508,10 @@ describe('visual polish contracts', () => {
         id: 'unmatched',
         glyph: 'd',
         description: 'Other class',
-        choices: [{ value: 1, label: 'Class 1' }],
+        choices: [
+          { value: 1, label: 'Class 1' },
+          { value: 2, label: 'Class 2' },
+        ],
         valueTree: {
           rootKey: 'v',
           result: { kind: 'number', value: 3, numericKind: 'int' },
@@ -506,6 +524,37 @@ describe('visual polish contracts', () => {
           ],
         },
       },
+      {
+        id: 'unlabeled',
+        glyph: 'k',
+        description: 'Factor',
+        choices: [{ value: 1 }, { value: 2 }],
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 2, numericKind: 'int' },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: 2, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'delegated',
+        glyph: 'c_{ch}',
+        description: 'Child section class',
+        choices: [
+          { value: 1, label: 'Class 1' },
+          { value: 2, label: 'Class 2' },
+        ],
+        valueTree: {
+          rootKey: 'r',
+          result: { kind: 'number', value: 1, numericKind: 'int' },
+          nodes: [{ kind: 'symbol', key: 'r', symbolId: 'matched' }],
+        },
+      },
     ]);
 
     const matchedHtml = renderToStaticMarkup(
@@ -515,10 +564,22 @@ describe('visual polish contracts', () => {
         sheetItemIndex: 1,
       }),
     );
-    expect(matchedHtml).toContain('class="cso-value-stack"');
+    expect(matchedHtml).not.toContain('cso-value-stack');
+    expect(matchedHtml).not.toContain('cso-choice-pill');
+    expect(matchedHtml).not.toContain('cso-choice-sep');
+    expect(matchedHtml).not.toContain('data-choice-label');
+    expect(matchedHtml).not.toContain('cso-quantity-cells--derived');
+    expect(matchedHtml).toContain('class="cso-domain-sub"');
+    expect(matchedHtml).toContain('data-domain="choices"');
+    expect(matchedHtml).toContain('<span>∈</span>');
     expect(matchedHtml).toContain(
-      '<span class="cso-choice-pill" data-choice-label="Class 1"><span class="cso-choice-sep" aria-hidden="true">· </span>Class 1</span>',
+      'class="cso-domain-choice cso-domain-choice--active" data-choice-value="1" data-choice-active="true"',
     );
+    expect(matchedHtml).toContain('Class 1<span class="cso-domain-choice-marker" aria-hidden="true"> ◂</span>');
+    expect(matchedHtml).toContain(
+      'class="cso-domain-choice cso-domain-choice--dim" data-choice-value="2"',
+    );
+    expect(matchedHtml).not.toContain('Class 2<span class="cso-domain-choice-marker"');
 
     const unmatchedHtml = renderToStaticMarkup(
       createElement(FormulaSheetSymbolRow, {
@@ -527,7 +588,10 @@ describe('visual polish contracts', () => {
         sheetItemIndex: 2,
       }),
     );
-    expect(unmatchedHtml).not.toContain('cso-choice-pill');
+    expect(unmatchedHtml).toContain('data-domain="choices"');
+    expect(unmatchedHtml).not.toContain('cso-domain-choice--active');
+    expect(unmatchedHtml).not.toContain('◂');
+    expect(unmatchedHtml.match(/cso-domain-choice--dim/g)).toHaveLength(2);
 
     const symbolicHtml = renderToStaticMarkup(
       createElement(FormulaSheetSymbolRow, {
@@ -535,15 +599,149 @@ describe('visual polish contracts', () => {
         item: sheet.symbols[0],
         sheetItemIndex: 1,
         symbolicOnly: true,
+        showFormula: false,
       }),
     );
-    expect(symbolicHtml).not.toContain('cso-choice-pill');
+    expect(symbolicHtml).toContain('—');
+    expect(symbolicHtml).toContain('data-domain="choices"');
+    expect(symbolicHtml).not.toContain('cso-domain-choice--active');
+    expect(symbolicHtml).not.toContain('cso-domain-choice--dim');
+    expect(symbolicHtml).not.toContain('◂');
+
+    const unlabeledHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet,
+        item: sheet.symbols[2],
+        sheetItemIndex: 3,
+      }),
+    );
+    expect(unlabeledHtml).toContain('cso-domain-choices-list--codes-only');
+    expect(unlabeledHtml).not.toContain('cso-domain-choice-text');
+    expect(unlabeledHtml).toContain(
+      'class="cso-domain-choice-code">2<span class="cso-domain-choice-marker" aria-hidden="true"> ◂</span>',
+    );
+
+    const delegatedHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet,
+        item: sheet.symbols[3],
+        sheetItemIndex: 4,
+        compactBinding: true,
+      }),
+    );
+    expect(delegatedHtml).toContain('data-binding-origin="matched"');
+    expect(delegatedHtml).not.toContain('cso-domain-sub');
+    expect(delegatedHtml).not.toContain('data-domain="choices"');
+
+    const emptySuppliedHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet,
+        item: sheet.symbols[0],
+        sheetItemIndex: 5,
+        domain: { kind: 'choices', choices: [], glyph: 'c' },
+      }),
+    );
+    expect(emptySuppliedHtml).not.toContain('cso-domain-sub');
+
+    const mixedSheet = makeSheet([
+      {
+        id: 'mixed',
+        glyph: 'm',
+        description: 'Mixed',
+        choices: [{ value: 1, label: 'Named' }, { value: 2 }],
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 2, numericKind: 'int' },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: 2, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'signed',
+        glyph: 'z',
+        description: 'Signed zero',
+        choices: [{ value: -0 }, { value: 0 }],
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: -0, numericKind: 'float' },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: -0, numericKind: 'float' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'formatted',
+        glyph: 'n',
+        description: 'Formatted codes',
+        choices: [{ value: -5 }, { value: 10000 }],
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: -5, numericKind: 'int' },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: -5, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+    ]);
+    const mixedHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet: mixedSheet,
+        item: mixedSheet.symbols[0],
+        sheetItemIndex: 6,
+      }),
+    );
+    expect(mixedHtml).toContain(
+      'class="cso-domain-choice-code">2<span class="cso-domain-choice-marker" aria-hidden="true"> ◂</span></span><span class="cso-domain-choice-text"></span>',
+    );
+
+    const signedHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet: mixedSheet,
+        item: mixedSheet.symbols[1],
+        sheetItemIndex: 7,
+      }),
+    );
+    expect(signedHtml).toMatch(/cso-quantity-value[^>]*>-0\.0</);
+    expect(signedHtml).toContain(
+      'data-choice-value="-0.0" data-choice-active="true"><span class="cso-domain-choice-code">-0.0<span class="cso-domain-choice-marker"',
+    );
+    expect(signedHtml).toContain(
+      'data-choice-value="0"><span class="cso-domain-choice-code">0</span>',
+    );
+
+    const formattedHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet: mixedSheet,
+        item: mixedSheet.symbols[2],
+        sheetItemIndex: 8,
+      }),
+    );
+    expect(formattedHtml).toContain(
+      'data-choice-value="-5" data-choice-active="true"><span class="cso-domain-choice-code">\u22125<span class="cso-domain-choice-marker"',
+    );
+    expect(formattedHtml).toContain(
+      'data-choice-value="10000"><span class="cso-domain-choice-code">10\u2009000</span>',
+    );
   });
 
-  test('#184 renders 4-8 branch simple fg.cnd as cso-lookup-table and keeps 3-branch or compound vertical', () => {
+  test('#184 renders cso-lookup-table only when conditional is table, without branch or complexity caps', () => {
     const buildConditional = (
       thresholds: readonly number[],
       compoundFirst = false,
+      conditional?: 'brace' | 'table',
     ): SheetDocument => {
       const nodes: SheetValueNode[] = [
         { kind: 'symbol', key: 'tref', symbolId: 't' },
@@ -613,6 +811,7 @@ describe('visual polish contracts', () => {
           id: 'fy',
           glyph: 'f_y',
           description: 'Yield strength',
+          ...(conditional !== undefined ? { conditional } : {}),
           valueTree: {
             rootKey: otherwiseKey,
             result: { kind: 'number', value: 265 },
@@ -622,46 +821,185 @@ describe('visual polish contracts', () => {
       ]);
     };
 
-    const fourBranch = buildConditional([16, 40, 63]);
+    const fourBranchDefault = buildConditional([16, 40, 63]);
+    const defaultHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet: fourBranchDefault,
+        symbol: fourBranchDefault.symbols[1],
+      }),
+    );
+    expect(defaultHtml).not.toContain('cso-lookup-table');
+    expect(defaultHtml).toContain('<mtable');
+
+    const fourBranchBrace = buildConditional([16, 40, 63], false, 'brace');
+    expect(
+      renderToStaticMarkup(
+        createElement(FormulaSheetValueTree, {
+          sheet: fourBranchBrace,
+          symbol: fourBranchBrace.symbols[1],
+        }),
+      ),
+    ).not.toContain('cso-lookup-table');
+
+    const fourBranchTable = buildConditional([16, 40, 63], false, 'table');
     const tableHtml = renderToStaticMarkup(
       createElement(FormulaSheetValueTree, {
-        sheet: fourBranch,
-        symbol: fourBranch.symbols[1],
+        sheet: fourBranchTable,
+        symbol: fourBranchTable.symbols[1],
       }),
     );
     expect(tableHtml).toContain('class="cso-lookup-table"');
     expect(tableHtml.match(/cso-lookup-col--active/g)).toHaveLength(2);
     expect(tableHtml).toContain('<th scope="col">otherwise</th>');
+    expect(tableHtml).not.toContain('cso-lookup-sub');
 
     const symbolicHtml = renderToStaticMarkup(
       createElement(FormulaSheetValueTree, {
-        sheet: fourBranch,
-        symbol: fourBranch.symbols[1],
+        sheet: fourBranchTable,
+        symbol: fourBranchTable.symbols[1],
         symbolicOnly: true,
       }),
     );
     expect(symbolicHtml).toContain('class="cso-lookup-table"');
     expect(symbolicHtml).not.toContain('cso-lookup-col--active');
 
-    const threeBranch = buildConditional([16, 40]);
+    const twoBranchTable = buildConditional([16], false, 'table');
     expect(
       renderToStaticMarkup(
         createElement(FormulaSheetValueTree, {
-          sheet: threeBranch,
-          symbol: threeBranch.symbols[1],
+          sheet: twoBranchTable,
+          symbol: twoBranchTable.symbols[1],
         }),
       ),
-    ).not.toContain('cso-lookup-table');
+    ).toContain('class="cso-lookup-table"');
 
-    const compound = buildConditional([16, 40, 63], true);
+    const compoundTable = buildConditional([16, 40, 63], true, 'table');
+    const compoundInactiveHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet: compoundTable,
+        symbol: compoundTable.symbols[1],
+      }),
+    );
+    expect(compoundInactiveHtml).toContain('class="cso-lookup-table"');
+    expect(compoundInactiveHtml).not.toContain('cso-lookup-sub');
+
+    const compoundActiveSheet = makeSheet([
+      {
+        id: 't',
+        glyph: 't',
+        description: 'Thickness',
+        valueTree: {
+          rootKey: 'tv',
+          result: { kind: 'number', value: 10 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'tv',
+              value: { kind: 'number', value: 10 },
+            },
+          ],
+        },
+      },
+      compoundTable.symbols[1],
+    ]);
+    const compoundActiveHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet: compoundActiveSheet,
+        symbol: compoundActiveSheet.symbols[1],
+      }),
+    );
+    expect(compoundActiveHtml).toContain('class="cso-lookup-sub"');
+    expect(compoundActiveHtml).toMatch(
+      /cso-lookup-sub[\s\S]*<mn>10<\/mn>[\s\S]*<mn>16<\/mn>/,
+    );
     expect(
       renderToStaticMarkup(
         createElement(FormulaSheetValueTree, {
-          sheet: compound,
-          symbol: compound.symbols[1],
+          sheet: compoundActiveSheet,
+          symbol: compoundActiveSheet.symbols[1],
+          symbolicOnly: true,
         }),
       ),
-    ).not.toContain('cso-lookup-table');
+    ).not.toContain('cso-lookup-sub');
+
+    const nestedSheet = makeSheet([
+      {
+        id: 't',
+        glyph: 't',
+        description: 'Thickness',
+        valueTree: {
+          rootKey: 'tv',
+          result: { kind: 'number', value: 10 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'tv',
+              value: { kind: 'number', value: 10 },
+            },
+          ],
+        },
+      },
+      {
+        id: 'p',
+        glyph: 'p',
+        description: 'Case',
+        valueTree: {
+          rootKey: 'pv',
+          result: { kind: 'number', value: 2 },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'pv',
+              value: { kind: 'number', value: 2 },
+            },
+          ],
+        },
+      },
+      {
+        id: 'fy',
+        glyph: 'f_y',
+        description: 'Nested yield',
+        conditional: 'table',
+        valueTree: {
+          rootKey: 'outer',
+          result: { kind: 'number', value: 355 },
+          nodes: [
+            { kind: 'symbol', key: 'tref', symbolId: 't' },
+            { kind: 'symbol', key: 'pref', symbolId: 'p' },
+            { kind: 'literal', key: 'l16', value: { kind: 'number', value: 16 } },
+            { kind: 'literal', key: 'l40', value: { kind: 'number', value: 40 } },
+            { kind: 'literal', key: 'l2', value: { kind: 'number', value: 2 } },
+            { kind: 'literal', key: 'l355', value: { kind: 'number', value: 355 } },
+            { kind: 'literal', key: 'l345', value: { kind: 'number', value: 345 } },
+            { kind: 'literal', key: 'l335', value: { kind: 'number', value: 335 } },
+            { kind: 'literal', key: 'l325', value: { kind: 'number', value: 325 } },
+            { kind: 'literal', key: 'l200', value: { kind: 'number', value: 200 } },
+            { kind: 'function', key: 'oc1', functionId: 'fg.le', argKeys: ['tref', 'l16'] },
+            { kind: 'function', key: 'oc2', functionId: 'fg.le', argKeys: ['tref', 'l40'] },
+            { kind: 'function', key: 'ic1', functionId: 'fg.eq', argKeys: ['pref', 'l2'] },
+            { kind: 'function', key: 'ic2', functionId: 'fg.eq', argKeys: ['pref', 'l2'] },
+            { kind: 'function', key: 'in1', functionId: 'fg.cnd', argKeys: ['ic1', 'l355', 'l345'] },
+            { kind: 'function', key: 'in2', functionId: 'fg.cnd', argKeys: ['ic2', 'l335', 'l325'] },
+            { kind: 'function', key: 'mid', functionId: 'fg.cnd', argKeys: ['oc2', 'in2', 'l200'] },
+            { kind: 'function', key: 'outer', functionId: 'fg.cnd', argKeys: ['oc1', 'in1', 'mid'] },
+          ],
+        },
+      },
+    ]);
+    const nestedHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet: nestedSheet,
+        symbol: nestedSheet.symbols[2],
+      }),
+    );
+    const tds = nestedHtml.match(/<td[^>]*>[\s\S]*?<\/td>/g) ?? [];
+    expect(tds).toHaveLength(3);
+    expect(tds[0]).toContain('cso-cnd-row--active');
+    expect(tds[0]).toContain('cso-cnd-row--inactive');
+    expect(tds[1]).toContain('cso-cnd-table');
+    expect(tds[1]).not.toContain('cso-cnd-row--active');
+    expect(tds[1]).not.toContain('cso-cnd-row--inactive');
+    expect(nestedHtml).not.toContain('cso-lookup-sub');
   });
 
   test('#203, #204, #207 render key outputs, hoist hero figure once, and keep footer with compact labels', () => {
@@ -810,5 +1148,65 @@ describe('visual polish contracts', () => {
     );
     expect(declaredHtml).toContain('7 of 14 outputs');
     expect(declaredHtml).toContain('cso-key-results-grid--compact');
+  });
+
+  test('#189 wraps each split long-addition term in a single mrow with untrimmed + spacing', () => {
+    const nodes: SheetValueNode[] = [];
+    const symbols: SheetSymbol[] = [];
+    for (let i = 1; i <= 5; i += 1) {
+      symbols.push({
+        id: `a${i}`,
+        glyph: `A_${i}`,
+        description: `Term ${i}`,
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: i * 10 },
+          nodes: [
+            { kind: 'literal', key: 'v', value: { kind: 'number', value: i * 10 } },
+          ],
+        },
+      });
+      nodes.push({ kind: 'symbol', key: `r${i}`, symbolId: `a${i}` });
+    }
+    let acc = 'r1';
+    for (let i = 2; i <= 5; i += 1) {
+      const key = `s${i}`;
+      nodes.push({
+        kind: 'function',
+        key,
+        functionId: 'fg.add',
+        argKeys: [acc, `r${i}`],
+      });
+      acc = key;
+    }
+    symbols.push({
+      id: 'sum',
+      glyph: 'A_t',
+      description: 'Total',
+      valueTree: {
+        rootKey: acc,
+        result: { kind: 'number', value: 150 },
+        nodes,
+      },
+    });
+    const sheet = makeSheet(symbols);
+    const html = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet,
+        symbol: sheet.symbols[5],
+      }),
+    );
+    const termMaths = [
+      ...html.matchAll(
+        /<span class="cso-formula-term"><math class="cso-math" display="inline">([\s\S]*?)<\/math><\/span>/g,
+      ),
+    ];
+    expect(termMaths).toHaveLength(10);
+    for (const [, inner] of termMaths) {
+      expect(inner.startsWith('<mrow>')).toBe(true);
+      expect(inner.endsWith('</mrow>')).toBe(true);
+    }
+    expect(html.match(/<mo form="infix" lspace="0" rspace="0\.25em">=<\/mo>/g)).toHaveLength(2);
+    expect(html.match(/<mo form="infix" lspace="0\.22em" rspace="0\.22em">\+<\/mo>/g)).toHaveLength(8);
   });
 });

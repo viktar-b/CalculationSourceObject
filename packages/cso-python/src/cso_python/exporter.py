@@ -635,6 +635,17 @@ def build_symbol(
     if unit:
         metadata.setdefault("symbolUnit", unit)
 
+    if "conditional" in parsed_symbol.spec:
+        conditional = parsed_symbol.spec["conditional"]
+        if type(conditional) is not str or conditional not in {"brace", "table"}:
+            raise ExportError(
+                f"Symbol '{parsed_symbol.variable_name}' has invalid conditional {conditional!r}"
+            )
+        if conditional == "table":
+            raise ExportError(
+                f"Symbol '{parsed_symbol.variable_name}' uses conditional='table', which legacy export does not support"
+            )
+
     return {
         "id": symbol_id,
         "glyph": str(parsed_symbol.spec["glyph"]),
@@ -771,6 +782,29 @@ def convert_annotated_python(
         if not response["ok"]:
             raise ExportError(response["diagnostics"][0]["message"])
         return response["execution"]["cso"]
+    for sig_annotation in [
+        *(arg.annotation for arg in function.args.posonlyargs if arg.annotation),
+        *(
+            [function.args.vararg.annotation]
+            if function.args.vararg and function.args.vararg.annotation
+            else []
+        ),
+        *(
+            [function.args.kwarg.annotation]
+            if function.args.kwarg and function.args.kwarg.annotation
+            else []
+        ),
+        *([function.returns] if function.returns else []),
+    ]:
+        for call in ast.walk(sig_annotation):
+            if (
+                isinstance(call, ast.Call)
+                and call_name(call.func) == "symbol"
+                and any(kw.arg == "conditional" for kw in call.keywords)
+            ):
+                raise ExportError(
+                    "conditional is supported only on body symbol assignments"
+                )
     document = parse_calculation_decorator(function)
     source_id = str(document["source"]["id"])
     sections, parsed_symbols = parse_sections(

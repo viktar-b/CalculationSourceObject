@@ -1072,6 +1072,27 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         const csoSymbol = csoSymbols.get(definition.symbolId);
         const csoSymbolPath = csoSymbolPaths.get(definition.symbolId);
         if (csoSymbol && csoSymbolPath) {
+          if (csoSymbol.conditional !== undefined) {
+            if (
+              csoSymbol.conditional === 'table' &&
+              definition.kind !== 'formula'
+            ) {
+              issue(
+                'INVALID_METADATA',
+                [...csoSymbolPath, 'conditional'],
+                'conditional "table" requires a formula symbol definition',
+              );
+            } else if (
+              definition.kind === 'input' ||
+              definition.kind === 'externalResult'
+            ) {
+              issue(
+                'INVALID_METADATA',
+                [...csoSymbolPath, 'conditional'],
+                'conditional is supported only on body symbol assignments',
+              );
+            }
+          }
           checkMetadata(
             csoSymbol.metadata,
             [...csoSymbolPath, 'metadata'],

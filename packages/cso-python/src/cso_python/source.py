@@ -229,6 +229,8 @@ def kwargs(call: ast.Call, module: str, allowed: set[str], required: set[str]) -
             valid = type(value) is bool
         elif key == "labels":
             valid = isinstance(value, dict)
+        elif key == "conditional":
+            valid = isinstance(value, str) and value in {"brace", "table"}
         else:
             valid = isinstance(value, str) and (
                 bool(value) or key in {"comment", "unit"}
@@ -483,6 +485,12 @@ class Capture:
                         "Module annotations must declare TypeAlias metadata",
                     )
                 declared = annotation(node.value, module, aliases)
+                if declared.metadata is not None and "conditional" in declared.metadata:
+                    raise SourceError(
+                        "INVALID_METADATA",
+                        "conditional is supported only on body symbol assignments",
+                        location=span(module, node),
+                    )
                 if (
                     declared.metadata is None
                     and not declared.value_type.has_bounds
@@ -816,6 +824,12 @@ class Capture:
                         module,
                         node,
                         "Input bounds are supported only on calculation input parameters",
+                    )
+                if declared.metadata is not None and "conditional" in declared.metadata:
+                    raise SourceError(
+                        "INVALID_METADATA",
+                        "conditional is supported only on body symbol assignments",
+                        location=span(module, node),
                     )
                 self._require_annotation_imports(module, node, node, imported)
             if (

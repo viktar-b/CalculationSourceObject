@@ -98,7 +98,6 @@ def calculate(
             glyph="g_{st}",
             description="Steel grade",
             unit="",
-            comment="Allowed: 235, 275, 355, 420, 460 (S235–S460)",
             labels={
                 235: "S235",
                 275: "S275",
@@ -114,7 +113,6 @@ def calculate(
             glyph="p_{std}",
             description="EN 10025 product standard part",
             unit="",
-            comment="2: EN 10025-2; 3: -3 (N/NL); 4: -4 (M/ML)",
             labels={
                 2: "EN 10025-2 (non-alloy)",
                 3: "EN 10025-3 (normalized, N/NL)",

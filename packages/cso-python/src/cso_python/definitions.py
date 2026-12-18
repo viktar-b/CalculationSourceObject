@@ -180,6 +180,12 @@ class Definitions:
                     location=span(module.id, node),
                 )
             declared = annotation(node.annotation, module.id, module.aliases)
+            if declared.metadata is not None and "conditional" in declared.metadata:
+                raise SourceError(
+                    "INVALID_METADATA",
+                    "conditional is supported only on body symbol assignments",
+                    location=span(module.id, node),
+                )
             default = defaults.get(name)
             parameters[name] = ParameterDefinition(
                 node=node,
@@ -323,6 +329,16 @@ class Definitions:
                     assigned.add(node.target.id)
                     documented_names.append(node.target.id)
                     declared = symbol_annotation(node, module.id, module.aliases)
+                    if (
+                        declared.metadata is not None
+                        and declared.metadata.get("conditional") == "table"
+                        and not isinstance(node.value, ast.IfExp)
+                    ):
+                        raise SourceError(
+                            "INVALID_METADATA",
+                            'conditional="table" requires a conditional (if/else) expression',
+                            location=span(module.id, node),
+                        )
                     known[node.target.id] = declared
                     if (
                         isinstance(node.value, ast.Call)
@@ -484,6 +500,11 @@ class Definitions:
                 "Calculation needs one final return dictionary",
                 location=span(module.id, fn),
             )
+        def fingerprint_metadata(meta: Json | None) -> Json | None:
+            if meta is None or "conditional" not in meta:
+                return meta
+            return {key: value for key, value in meta.items() if key != "conditional"}
+
         interface: Json = {
             "function": function,
             "parameters": [
@@ -505,7 +526,7 @@ class Definitions:
                         if spec.documented.numeric_type != spec.declared.numeric_type
                         else {}
                     ),
-                    "metadata": spec.documented.metadata,
+                    "metadata": fingerprint_metadata(spec.documented.metadata),
                     **(
                         {"default": spec.default_value}
                         if spec.default is not None
@@ -520,7 +541,7 @@ class Definitions:
                     "name": name,
                     "selection": ast.dump(spec.selection, include_attributes=False),
                     "type": spec.annotation.numeric_type,
-                    "metadata": spec.annotation.metadata,
+                    "metadata": fingerprint_metadata(spec.annotation.metadata),
                 }
                 for name, spec in outputs.items()
             ],
