@@ -232,3 +232,122 @@ test('conditional branches and power scripts stay legible in screen and print', 
     await browser.close();
   }
 });
+
+test('split long additions stay inline and draft-literal operators keep horizontal spacing in screen and print', async () => {
+  const longAddSheet: SheetDocument = {
+    id: 'long-add',
+    title: 'Long addition probe',
+    rootSectionId: 'root',
+    sections: [
+      { id: 'root', title: 'Long addition', items: [{ kind: 'symbol', id: 'sum' }] },
+    ],
+    symbols: [
+      ...[1, 2, 3, 4, 5].map((n) => ({
+        id: `t${n}`,
+        glyph: `A_${n}`,
+        description: `Term ${n}`,
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number' as const, value: n * 10 },
+          nodes: [{ kind: 'literal' as const, key: 'v', value: { kind: 'number' as const, value: n * 10 } }],
+        },
+      })),
+      {
+        id: 'sum',
+        glyph: 'A_t',
+        description: 'Total',
+        valueTree: {
+          rootKey: 's5',
+          result: { kind: 'number', value: 150 },
+          nodes: [
+            ...[1, 2, 3, 4, 5].map((n) => ({ kind: 'symbol' as const, key: `r${n}`, symbolId: `t${n}` })),
+            { kind: 'function', key: 's2', functionId: 'fg.add', argKeys: ['r1', 'r2'] },
+            { kind: 'function', key: 's3', functionId: 'fg.add', argKeys: ['s2', 'r3'] },
+            { kind: 'function', key: 's4', functionId: 'fg.add', argKeys: ['s3', 'r4'] },
+            { kind: 'function', key: 's5', functionId: 'fg.add', argKeys: ['s4', 'r5'] },
+          ],
+        },
+      },
+    ],
+  };
+  const draftSubSheet: SheetDocument = {
+    id: 'draft-sub',
+    title: 'Draft subtraction probe',
+    rootSectionId: 'root',
+    sections: [
+      { id: 'root', title: 'Draft subtraction', items: [{ kind: 'symbol', id: 'diff' }] },
+    ],
+    symbols: [
+      {
+        id: 'diff',
+        glyph: 'e',
+        description: 'Difference',
+        valueTree: {
+          rootKey: 'sub',
+          result: { kind: 'number', value: 18.47 },
+          nodes: [
+            { kind: 'function', key: 'sub', functionId: 'fg.subtract', argKeys: ['l', 'r'] },
+            { kind: 'literal', key: 'l', value: { kind: 'number', value: 18.47 }, draft: '18.47' },
+            { kind: 'literal', key: 'r', value: { kind: 'number', value: -0 }, draft: '-0.0' },
+          ],
+        },
+      },
+    ],
+  };
+  const probeHtml = [
+    `<style>${css}</style>`,
+    `<section data-probe="long-add">${renderToStaticMarkup(createElement(FormulaSheet, { sheet: longAddSheet }))}</section>`,
+    `<section data-probe="draft-sub">${renderToStaticMarkup(createElement(FormulaSheet, { sheet: draftSubSheet }))}</section>`,
+  ].join('');
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+    await page.setContent(probeHtml);
+    for (const media of ['screen', 'print'] as const) {
+      await page.emulateMedia({ media });
+      await page.evaluate(() => document.fonts.ready);
+      const terms = await page
+        .locator('[data-probe="long-add"] .cso-formula-term')
+        .evaluateAll((els) =>
+          els.map((el) => {
+            const row = el.querySelector('math > mrow');
+            const op = row?.children[0]?.getBoundingClientRect();
+            const operand = row?.children[1]?.getBoundingClientRect();
+            if (!op || !operand) throw new Error('Missing mrow operator/operand');
+            const opMidY = (op.top + op.bottom) / 2;
+            const operandMidY = (operand.top + operand.bottom) / 2;
+            return {
+              dx: operand.left - op.right,
+              dy: Math.abs(opMidY - operandMidY),
+            };
+          }),
+        );
+      expect(terms).toHaveLength(10);
+      for (const term of terms) {
+        expect(term.dx, `${media} operator to left of operand`).toBeGreaterThanOrEqual(-0.5);
+        expect(term.dy, `${media} operator vertically inline with operand`).toBeLessThan(8);
+      }
+
+      const minusGaps = await page
+        .locator('[data-probe="draft-sub"] mo')
+        .evaluateAll((mos) =>
+          mos
+            .filter((mo) => mo.textContent?.trim() === '\u2212')
+            .map((mo) => {
+              const prev = mo.previousElementSibling?.getBoundingClientRect();
+              const cur = mo.getBoundingClientRect();
+              const next = mo.nextElementSibling?.getBoundingClientRect();
+              if (!prev || !next) throw new Error('Missing subtraction operands');
+              return { left: cur.left - prev.right, right: next.left - cur.right };
+            }),
+        );
+      expect(minusGaps.length).toBeGreaterThan(0);
+      for (const gap of minusGaps) {
+        expect(gap.left, `${media} space before minus`).toBeGreaterThanOrEqual(2);
+        expect(gap.right, `${media} space after minus`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});

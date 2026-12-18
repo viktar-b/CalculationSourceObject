@@ -92,7 +92,7 @@ test('renders the report sheet in authored order, including numbered input and f
   expect(html.match(/data-derivation="true"/g)).toHaveLength(1);
   expect(html).toContain('Measured before cutting.');
   expect(html).toContain('Use equal pieces.');
-  expect(html).toContain('<mtext>2</mtext>');
+  expect(html).toContain('<mn>2</mn>');
   expect(html).toContain('<msub');
   expect(html.match(/<mfrac/g)).toHaveLength(2);
   expect(html).toContain('data-output="cut_length">3</output>');

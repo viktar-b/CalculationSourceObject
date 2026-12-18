@@ -330,7 +330,22 @@ describe('visual polish contracts', () => {
       renderToStaticMarkup(
         createElement(SymbolValueDraftMathmlView, { draft: '2.0' }),
       ),
-    ).toBe('<mrow><mtext>2</mtext></mrow>');
+    ).toBe('<mrow><mn>2</mn></mrow>');
+    expect(
+      renderToStaticMarkup(
+        createElement(SymbolValueDraftMathmlView, { draft: '18.47' }),
+      ),
+    ).toBe('<mrow><mn>18.47</mn></mrow>');
+    expect(
+      renderToStaticMarkup(
+        createElement(SymbolValueDraftMathmlView, { draft: '2.0', position: 1 }),
+      ),
+    ).toBe('<mrow><mtext>2</mtext><mtext>.0</mtext></mrow>');
+    expect(
+      renderToStaticMarkup(
+        createElement(SymbolValueDraftMathmlView, { draft: 'abc' }),
+      ),
+    ).toBe('<mrow><mtext>abc</mtext></mrow>');
   });
 
   test('#196 renders -0 literals and drafts as 0 without parentheses', () => {
@@ -810,5 +825,65 @@ describe('visual polish contracts', () => {
     );
     expect(declaredHtml).toContain('7 of 14 outputs');
     expect(declaredHtml).toContain('cso-key-results-grid--compact');
+  });
+
+  test('#189 wraps each split long-addition term in a single mrow with untrimmed + spacing', () => {
+    const nodes: SheetValueNode[] = [];
+    const symbols: SheetSymbol[] = [];
+    for (let i = 1; i <= 5; i += 1) {
+      symbols.push({
+        id: `a${i}`,
+        glyph: `A_${i}`,
+        description: `Term ${i}`,
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: i * 10 },
+          nodes: [
+            { kind: 'literal', key: 'v', value: { kind: 'number', value: i * 10 } },
+          ],
+        },
+      });
+      nodes.push({ kind: 'symbol', key: `r${i}`, symbolId: `a${i}` });
+    }
+    let acc = 'r1';
+    for (let i = 2; i <= 5; i += 1) {
+      const key = `s${i}`;
+      nodes.push({
+        kind: 'function',
+        key,
+        functionId: 'fg.add',
+        argKeys: [acc, `r${i}`],
+      });
+      acc = key;
+    }
+    symbols.push({
+      id: 'sum',
+      glyph: 'A_t',
+      description: 'Total',
+      valueTree: {
+        rootKey: acc,
+        result: { kind: 'number', value: 150 },
+        nodes,
+      },
+    });
+    const sheet = makeSheet(symbols);
+    const html = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet,
+        symbol: sheet.symbols[5],
+      }),
+    );
+    const termMaths = [
+      ...html.matchAll(
+        /<span class="cso-formula-term"><math class="cso-math" display="inline">([\s\S]*?)<\/math><\/span>/g,
+      ),
+    ];
+    expect(termMaths).toHaveLength(10);
+    for (const [, inner] of termMaths) {
+      expect(inner.startsWith('<mrow>')).toBe(true);
+      expect(inner.endsWith('</mrow>')).toBe(true);
+    }
+    expect(html.match(/<mo form="infix" lspace="0" rspace="0\.25em">=<\/mo>/g)).toHaveLength(2);
+    expect(html.match(/<mo form="infix" lspace="0\.22em" rspace="0\.22em">\+<\/mo>/g)).toHaveLength(8);
   });
 });

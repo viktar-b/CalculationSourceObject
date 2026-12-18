@@ -129,6 +129,7 @@ math {
 .cso-long-formula > .cso-eq-rhs {
   flex-direction: column;
   align-items: stretch;
+  gap: 6px;
 }
 
 .cso-eq-part {
@@ -451,7 +452,7 @@ math {
   .cso-document { margin: 0; }
   .cso-section, .cso-symbol-placement { display: block; }
 }
-.cso-formula-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 2mm; padding: 2mm 0; }
+.cso-formula-terms { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0; padding: 0; }
 .cso-formula-term { display: inline-block; white-space: nowrap; }
 .cso-formula-term math { font-size: var(--cso-font-size-math); }
 .cso-engineering-context { margin: 2mm 0 3mm; overflow-wrap: anywhere; }

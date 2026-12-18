@@ -344,32 +344,34 @@ export const FormulaSheetValueTree = ({
                     key={`${index}-${rootKey}`}
                   >
                     <math {...defaultMathBlockProps} display="inline">
-                      {index === 0 ? (
-                        <mo form="infix" lspace="0.25em" rspace="0.25em">
-                          =
-                        </mo>
-                      ) : (
-                        <mo form="infix" lspace="0.22em" rspace="0.22em">
-                          +
-                        </mo>
-                      )}
-                      {grouped && <mo>(</mo>}
-                      <SymbolValueMathmlView
-                        sheet={sheet}
-                        valueTree={{ ...symbol.valueTree, rootKey }}
-                        noRootContainer={true}
-                        groupLeadingNegative={
-                          index > 0 &&
-                          effectiveNode?.kind === 'function' &&
-                          effectiveNode.functionId === 'fg.multiply'
-                        }
-                        viewOptions={{
-                          numerical,
-                          literalsAsDrafts: true,
-                          branchMap,
-                        }}
-                      />
-                      {grouped && <mo>)</mo>}
+                      <mrow>
+                        {index === 0 ? (
+                          <mo form="infix" lspace="0" rspace="0.25em">
+                            =
+                          </mo>
+                        ) : (
+                          <mo form="infix" lspace="0.22em" rspace="0.22em">
+                            +
+                          </mo>
+                        )}
+                        {grouped && <mo>(</mo>}
+                        <SymbolValueMathmlView
+                          sheet={sheet}
+                          valueTree={{ ...symbol.valueTree, rootKey }}
+                          noRootContainer={true}
+                          groupLeadingNegative={
+                            index > 0 &&
+                            effectiveNode?.kind === 'function' &&
+                            effectiveNode.functionId === 'fg.multiply'
+                          }
+                          viewOptions={{
+                            numerical,
+                            literalsAsDrafts: true,
+                            branchMap,
+                          }}
+                        />
+                        {grouped && <mo>)</mo>}
+                      </mrow>
                     </math>
                   </span>
                 );

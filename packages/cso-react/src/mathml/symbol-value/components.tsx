@@ -128,9 +128,16 @@ export const SymbolValueDraftMathmlView = ({
   if (parseScientific(trimmed)) {
     return renderScientificMathml(trimmed);
   }
+  if (PLAIN_NUMERIC_DRAFT_PATTERN.test(trimmed)) {
+    return (
+      <mrow>
+        <mn>{formatNumericDraft(draft)}</mn>
+      </mrow>
+    );
+  }
   return (
     <mrow>
-      <mtext>{formatNumericDraft(draft)}</mtext>
+      <mtext>{draft}</mtext>
     </mrow>
   );
 };
