@@ -482,7 +482,7 @@ describe('visual polish contracts', () => {
     );
   });
 
-  test('#208 renders a choice label pill only when symbol.choices matches an evaluated value', () => {
+  test('#208 renders symbol.choices as a vertical left-bordered domain sub-row with purely numeric Value cell', () => {
     const sheet = makeSheet([
       {
         id: 'matched',
@@ -508,7 +508,10 @@ describe('visual polish contracts', () => {
         id: 'unmatched',
         glyph: 'd',
         description: 'Other class',
-        choices: [{ value: 1, label: 'Class 1' }],
+        choices: [
+          { value: 1, label: 'Class 1' },
+          { value: 2, label: 'Class 2' },
+        ],
         valueTree: {
           rootKey: 'v',
           result: { kind: 'number', value: 3, numericKind: 'int' },
@@ -521,6 +524,37 @@ describe('visual polish contracts', () => {
           ],
         },
       },
+      {
+        id: 'unlabeled',
+        glyph: 'k',
+        description: 'Factor',
+        choices: [{ value: 1 }, { value: 2 }],
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 2, numericKind: 'int' },
+          nodes: [
+            {
+              kind: 'literal',
+              key: 'v',
+              value: { kind: 'number', value: 2, numericKind: 'int' },
+            },
+          ],
+        },
+      },
+      {
+        id: 'delegated',
+        glyph: 'c_{ch}',
+        description: 'Child section class',
+        choices: [
+          { value: 1, label: 'Class 1' },
+          { value: 2, label: 'Class 2' },
+        ],
+        valueTree: {
+          rootKey: 'r',
+          result: { kind: 'number', value: 1, numericKind: 'int' },
+          nodes: [{ kind: 'symbol', key: 'r', symbolId: 'matched' }],
+        },
+      },
     ]);
 
     const matchedHtml = renderToStaticMarkup(
@@ -530,10 +564,22 @@ describe('visual polish contracts', () => {
         sheetItemIndex: 1,
       }),
     );
-    expect(matchedHtml).toContain('class="cso-value-stack"');
+    expect(matchedHtml).not.toContain('cso-value-stack');
+    expect(matchedHtml).not.toContain('cso-choice-pill');
+    expect(matchedHtml).not.toContain('cso-choice-sep');
+    expect(matchedHtml).not.toContain('data-choice-label');
+    expect(matchedHtml).not.toContain('cso-quantity-cells--derived');
+    expect(matchedHtml).toContain('class="cso-domain-sub"');
+    expect(matchedHtml).toContain('data-domain="choices"');
+    expect(matchedHtml).toContain('<span>∈</span>');
     expect(matchedHtml).toContain(
-      '<span class="cso-choice-pill" data-choice-label="Class 1"><span class="cso-choice-sep" aria-hidden="true">· </span>Class 1</span>',
+      'class="cso-domain-choice cso-domain-choice--active" data-choice-value="1" data-choice-active="true"',
     );
+    expect(matchedHtml).toContain('Class 1<span class="cso-domain-choice-marker" aria-hidden="true"> ◂</span>');
+    expect(matchedHtml).toContain(
+      'class="cso-domain-choice cso-domain-choice--dim" data-choice-value="2"',
+    );
+    expect(matchedHtml).not.toContain('Class 2<span class="cso-domain-choice-marker"');
 
     const unmatchedHtml = renderToStaticMarkup(
       createElement(FormulaSheetSymbolRow, {
@@ -542,7 +588,10 @@ describe('visual polish contracts', () => {
         sheetItemIndex: 2,
       }),
     );
-    expect(unmatchedHtml).not.toContain('cso-choice-pill');
+    expect(unmatchedHtml).toContain('data-domain="choices"');
+    expect(unmatchedHtml).not.toContain('cso-domain-choice--active');
+    expect(unmatchedHtml).not.toContain('◂');
+    expect(unmatchedHtml.match(/cso-domain-choice--dim/g)).toHaveLength(2);
 
     const symbolicHtml = renderToStaticMarkup(
       createElement(FormulaSheetSymbolRow, {
@@ -550,9 +599,39 @@ describe('visual polish contracts', () => {
         item: sheet.symbols[0],
         sheetItemIndex: 1,
         symbolicOnly: true,
+        showFormula: false,
       }),
     );
-    expect(symbolicHtml).not.toContain('cso-choice-pill');
+    expect(symbolicHtml).toContain('—');
+    expect(symbolicHtml).toContain('data-domain="choices"');
+    expect(symbolicHtml).not.toContain('cso-domain-choice--active');
+    expect(symbolicHtml).not.toContain('cso-domain-choice--dim');
+    expect(symbolicHtml).not.toContain('◂');
+
+    const unlabeledHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet,
+        item: sheet.symbols[2],
+        sheetItemIndex: 3,
+      }),
+    );
+    expect(unlabeledHtml).toContain('cso-domain-choices-list--codes-only');
+    expect(unlabeledHtml).not.toContain('cso-domain-choice-text');
+    expect(unlabeledHtml).toContain(
+      'class="cso-domain-choice-code">2<span class="cso-domain-choice-marker" aria-hidden="true"> ◂</span>',
+    );
+
+    const delegatedHtml = renderToStaticMarkup(
+      createElement(FormulaSheetSymbolRow, {
+        sheet,
+        item: sheet.symbols[3],
+        sheetItemIndex: 4,
+        compactBinding: true,
+      }),
+    );
+    expect(delegatedHtml).toContain('data-binding-origin="matched"');
+    expect(delegatedHtml).not.toContain('cso-domain-sub');
+    expect(delegatedHtml).not.toContain('data-domain="choices"');
   });
 
   test('#184 renders cso-lookup-table only when conditional is table, without branch or complexity caps', () => {

@@ -10,7 +10,6 @@ SteelGrade: TypeAlias = Annotated[
         glyph="g_{st}",
         description="Steel grade",
         unit="",
-        comment="Allowed values: 235, 275, 355, 420, or 460",
         labels={
             235: "S235",
             275: "S275",
@@ -27,7 +26,6 @@ En10025Part: TypeAlias = Annotated[
         glyph="p_{std}",
         description="EN 10025 product standard part",
         unit="",
-        comment="Allowed values: 2 (non-alloy), 3 (N/NL), or 4 (M/ML)",
         labels={
             2: "EN 10025-2 (non-alloy)",
             3: "EN 10025-3 (normalized, N/NL)",

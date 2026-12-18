@@ -1,23 +1,33 @@
 import {
   type InputBounds,
+  type InputChoice,
   formatBoundValue,
   matchesInputBounds,
   parseNotation,
 } from '@cs-object/core';
 import type { CSSProperties, ReactElement } from 'react';
 import { NotationMathmlView } from '../ascii-math/NotationMathmlView.tsx';
+import { GlyphMathBlock } from '../mathml/GlyphMathBlock.tsx';
 import { renderScientificMathml } from '../mathml/scientific.tsx';
 
 export { renderScientificMathml };
 
-export type SymbolDomain = {
-  readonly kind: 'bounds';
-  readonly bounds: InputBounds;
-  readonly value?: number;
-  readonly glyph: string;
-  readonly unit?: string;
-  readonly symbolicOnly?: boolean;
-};
+export type SymbolDomain =
+  | {
+      readonly kind: 'bounds';
+      readonly bounds: InputBounds;
+      readonly value?: number;
+      readonly glyph: string;
+      readonly unit?: string;
+      readonly symbolicOnly?: boolean;
+    }
+  | {
+      readonly kind: 'choices';
+      readonly choices: readonly InputChoice[];
+      readonly value?: number;
+      readonly glyph: string;
+      readonly symbolicOnly?: boolean;
+    };
 
 export interface SymbolDomainViewProps {
   readonly domain: SymbolDomain;
@@ -46,6 +56,9 @@ const INLINE_MATH_STYLE: CSSProperties = {
 
 const renderBoundNumber = (value: number): ReactElement =>
   renderScientificMathml(formatBoundValue(value));
+
+const formatChoiceValue = (value: number): string =>
+  Object.is(value, -0) ? '-0.0' : String(value);
 
 const renderGlyph = (glyph: string): ReactElement => {
   const parsed = parseNotation(glyph);
@@ -110,6 +123,66 @@ export const SymbolDomainView = ({
   showGlyphForOneSided = false,
   hideReason = false,
 }: SymbolDomainViewProps): ReactElement | null => {
+  if (domain.kind === 'choices') {
+    const { choices, value, glyph, symbolicOnly = false } = domain;
+    if (choices.length === 0) return null;
+    const hasLabels = choices.some(
+      (choice) => choice.label !== undefined && choice.label.length > 0,
+    );
+    return (
+      <div className="cso-domain-choices" data-domain="choices">
+        <span className="cso-domain-choices-lhs">
+          <GlyphMathBlock glyph={glyph} mathProps={{ className: 'shrink-0' }} />
+          <span>{'\u2208'}</span>
+        </span>
+        <div
+          className={
+            hasLabels
+              ? 'cso-domain-choices-list'
+              : 'cso-domain-choices-list cso-domain-choices-list--codes-only'
+          }
+        >
+          {choices.map((choice) => {
+            const code = formatChoiceValue(choice.value);
+            const active =
+              !symbolicOnly &&
+              value !== undefined &&
+              Object.is(choice.value, value);
+            const dim = !symbolicOnly && !active;
+            const rowClass = active
+              ? 'cso-domain-choice cso-domain-choice--active'
+              : dim
+                ? 'cso-domain-choice cso-domain-choice--dim'
+                : 'cso-domain-choice';
+            const marker = active ? (
+              <span className="cso-domain-choice-marker" aria-hidden="true">
+                {' \u25c2'}
+              </span>
+            ) : null;
+            return (
+              <span
+                key={code}
+                className={rowClass}
+                data-choice-value={code}
+                data-choice-active={active ? 'true' : undefined}
+              >
+                <span className="cso-domain-choice-code">
+                  {code}
+                  {!hasLabels ? marker : null}
+                </span>
+                {hasLabels ? (
+                  <span className="cso-domain-choice-text">
+                    {choice.label ?? ''}
+                    {marker}
+                  </span>
+                ) : null}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
   const { bounds, value, glyph, unit, symbolicOnly = false } = domain;
   const lo = bounds.gt ?? bounds.ge;
   const hi = bounds.lt ?? bounds.le;

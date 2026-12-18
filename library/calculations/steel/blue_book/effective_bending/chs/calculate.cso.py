@@ -66,7 +66,6 @@ def calculate(
             glyph="g_{st}",
             description="Steel grade",
             unit="",
-            comment="Allowed: 235, 275, 355, 420, 460 (S235–S460)",
             labels={
                 235: "S235",
                 275: "S275",
@@ -82,7 +81,6 @@ def calculate(
             glyph="p_{std}",
             description="EN 10025 product standard part",
             unit="",
-            comment="2: EN 10025-2; 3: -3 (N/NL); 4: -4 (M/ML)",
             labels={
                 2: "EN 10025-2 (non-alloy)",
                 3: "EN 10025-3 (normalized, N/NL)",
@@ -105,7 +103,7 @@ def calculate(
             glyph="Q_{wk}",
             description="Fabrication tolerance quality parameter per BS EN 1993-1-6:2007 Table D.2",
             unit="",
-            comment="16 = Class C normal, 25 = Class B high, 40 = Class A excellent (Table D.2)",
+            comment="Table D.2",
             labels={
                 40: "Class A - excellent (Q = 40)",
                 25: "Class B - high (Q = 25)",
@@ -119,7 +117,7 @@ def calculate(
             glyph="C_{xb}",
             description="Long-cylinder end boundary condition parameter per BS EN 1993-1-6:2007 Table D.1",
             unit="",
-            comment="1 = BC2–BC2 axially free, 3 = BC1–BC2, 6 = BC1–BC1 axially restrained (Table D.1)",
+            comment="Table D.1",
             labels={
                 6: "BC1–BC1 (both ends radially and axially restrained, u = 0)",
                 3: "BC1–BC2 (one end BC1, one end axially free BC2)",

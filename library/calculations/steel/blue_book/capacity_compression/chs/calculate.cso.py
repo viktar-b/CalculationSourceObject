@@ -116,7 +116,6 @@ def calculate(
             glyph="Q_{wk}",
             description="Fabrication tolerance quality parameter (BS EN 1993-1-6 Table D.2)",
             unit="",
-            comment="16 = Class C (normal), 25 = Class B (high), 40 = Class A (excellent)",
             labels={
                 16: "Class C (normal, Q = 16)",
                 25: "Class B (high, Q = 25)",
@@ -130,7 +129,7 @@ def calculate(
             glyph="C_{xb}",
             description="Long-cylinder boundary condition parameter (BS EN 1993-1-6 Table D.1)",
             unit="",
-            comment="1 = BC2-BC2 (axially free), 3 = BC1-BC2, 6 = BC1-BC1 (axially restrained); Table 5.1",
+            comment="Table 5.1",
             labels={
                 1: "BC2-BC2 (axially free, C_xb = 1)",
                 3: "BC1-BC2 (one axially restrained, one free, C_xb = 3)",

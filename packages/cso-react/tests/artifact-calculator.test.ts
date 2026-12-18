@@ -116,3 +116,29 @@ test('a missing required input leaves no result until a value is supplied', () =
   expect(html).not.toContain('cso-symbol-row');
   expect(html).not.toContain('<output');
 });
+test('renders choice inputs as a vertical domain sub-row with a numeric value cell', () => {
+  const plan = ArtifactPlanSchema.parse({
+    ...example,
+    inputs: [
+      {
+        ...example.inputs[0],
+        numericType: 'int',
+        default: 6,
+        choices: [
+          { value: 3, label: 'Short' },
+          { value: 6, label: 'Standard' },
+        ],
+      },
+    ],
+  });
+  const html = renderToStaticMarkup(createElement(ArtifactCalculator, { plan }));
+  expect(html).not.toContain('cso-choice-pill');
+  expect(html).toContain('class="cso-domain-sub"');
+  expect(html).toContain('data-domain="choices"');
+  expect(html).toContain(
+    'class="cso-domain-choice cso-domain-choice--active" data-choice-value="6" data-choice-active="true"',
+  );
+  expect(html).toContain(
+    'class="cso-domain-choice cso-domain-choice--dim" data-choice-value="3"',
+  );
+});
