@@ -166,7 +166,7 @@ export function executionTimeout(value: string): number {
   return milliseconds;
 }
 
-export const help = `Usage: cso <verify|html|pdf|bindings|dev|dev-export|dev-render> [arguments]
+export const help = `Usage: cso <verify|html|pdf|bindings|authoring|calc|lint|render-pages|dev|dev-export|dev-render> [arguments]
 Use cso <command> --help for usage. dev-export and dev-render require
 --source <file.cso.py> --function <name> --out <path>.
 
@@ -175,6 +175,10 @@ Development export/render establishes no numerical verification or independent
 reference agreement. Inspect every PDF page before delivery.
 
 Commands:
+  authoring              Read or export version-matched authoring guidance and exemplars.
+  calc                   Discover, scaffold, find callers, and check .cso.py calculations.
+  lint                   Run static authoring quality checks on .cso.py files and SVGs.
+  render-pages           Rasterize a PDF to PNG pages via pdftoppm for visual inspection.
   dev                    Serve a verified calculation, editable inputs and report on localhost.
   bindings               Generate typed calculation handles; --check reports stale files without writing.
   dev-export             Export CSO JSON using the selected installed Python module.

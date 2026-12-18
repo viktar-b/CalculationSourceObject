@@ -1,0 +1,1046 @@
+import { spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const cliEntry = join(root, 'packages/cso-cli/dist/cli.js');
+const libraryDir = join(root, 'library');
+const libraryCalcsDir = join(libraryDir, 'calculations');
+const libraryReportsPath = join(libraryDir, 'reports.json');
+const libraryCatalogPath = join(libraryDir, 'catalog.json');
+const pythonPkgDir = join(root, 'packages/cso-python');
+const isWin = process.platform === 'win32';
+const npmCmd = isWin ? 'npm.cmd' : 'npm';
+
+interface ReportEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly source: string;
+  readonly function: string;
+  readonly projectRoot?: string;
+}
+
+class UsageError extends Error {}
+
+const rootHelp = `Usage: tsx scripts/repo-cli.ts <cso|lib|repo> [arguments]
+
+Repository developer CLI (normally invoked through npm run):
+  npm run cso -- <args...>    Run the workspace @cs-object/cli with .venv Python.
+  npm run lib -- <cmd>        Discover, scaffold, lint, verify, or render library/ calculations.
+  npm run repo -- <cmd>       Rebuild the cso-python wheel or run sequenced checks.
+Exit codes: 0 success, 1 failure, 2 invalid usage.
+`;
+
+const libHelp = `Usage: npm run lib -- <list|callers|new|verify|lint|render> [arguments]
+
+Commands for library/calculations (bindings are always generated in a temp copy):
+  list [--scope <prefix>] [--json]
+      List library calculations with inputs, outputs, and binding imports.
+  callers <id-or-path> [--json]
+      List downstream library calculations importing a calculation binding.
+  new <relpath> [--id <id>] [--title <title>] [--with-svg] [--json]
+      Scaffold a new calculation under library/calculations and register reports.json.
+  verify [--all | --affected <ref> | <id-or-path...>] [--layout] [--json]
+      Verify library calculations without mutating library/calculations.
+  lint [--all | --affected <ref> | <id-or-path...>] [--strict] [--json]
+      Run static authoring lint checks against library calculations.
+  render <id-or-path...> [--out-dir <dir>] [--dpi 140] [--json]
+      Write checked HTML, PDF, and rasterized PNG pages under <out-dir>/<slug>/.
+Exit codes: 0 success, 1 failure, 2 invalid usage.
+`;
+
+const repoHelp = `Usage: npm run repo -- <rebuild-wheel|check> [arguments]
+
+Repository maintenance commands:
+  rebuild-wheel     Build and force-reinstall cs-object from packages/cso-python into .venv.
+  check [--quick]   Run sequenced, dist-safe workspace checks (--quick skips Phase C).
+Exit codes: 0 success, 1 failure, 2 invalid usage.
+`;
+
+function toPosix(value: string): string {
+  return value.split(sep).join('/');
+}
+
+function slugify(value: string): string {
+  return value
+    .replace(/\.cso\.py$/, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+}
+
+function venvPython(): string {
+  if (process.env.PYTHON) return process.env.PYTHON;
+  return join(root, '.venv', isWin ? 'Scripts/python.exe' : 'bin/python');
+}
+
+function venvPip(): string {
+  return join(dirname(venvPython()), isWin ? 'pip.exe' : 'pip');
+}
+
+function csoEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, PYTHON: venvPython() };
+}
+
+function ensureCliBuilt(): void {
+  if (!existsSync(cliEntry)) {
+    throw new Error(
+      `Built CLI not found at ${cliEntry}. Run npm run build:cli first.`,
+    );
+  }
+}
+
+function ensurePython(): string {
+  const py = venvPython();
+  if (!existsSync(py)) {
+    throw new Error(
+      `Python interpreter not found at ${py}. Set PYTHON or run workspace setup.`,
+    );
+  }
+  return py;
+}
+
+function runInherited(
+  command: string,
+  args: readonly string[],
+  cwd: string = root,
+  env: NodeJS.ProcessEnv = csoEnv(),
+): number {
+  const result = spawnSync(command, [...args], {
+    cwd,
+    env,
+    stdio: 'inherit',
+  });
+  if (result.error) {
+    process.stderr.write(`error: ${result.error.message}\n`);
+    return 1;
+  }
+  return result.status ?? 1;
+}
+
+function runCaptured(
+  command: string,
+  args: readonly string[],
+  cwd: string = root,
+  env: NodeJS.ProcessEnv = csoEnv(),
+) {
+  return spawnSync(command, [...args], {
+    cwd,
+    env,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function loadReports(): ReportEntry[] {
+  if (!existsSync(libraryReportsPath)) return [];
+  return JSON.parse(readFileSync(libraryReportsPath, 'utf8')) as ReportEntry[];
+}
+
+function listAllLibraryRelPaths(): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (
+        entry.name.startsWith('.') ||
+        entry.name === '_cso_bindings' ||
+        entry.name === '__pycache__' ||
+        entry.name === 'node_modules'
+      ) {
+        continue;
+      }
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.cso.py')) {
+        out.push(toPosix(relative(libraryCalcsDir, full)));
+      }
+    }
+  };
+  walk(libraryCalcsDir);
+  return out.sort();
+}
+
+function resolveLibraryTarget(spec: string): {
+  readonly id: string;
+  readonly relToCalcs: string;
+  readonly functionName?: string;
+} {
+  const reports = loadReports();
+  const byId = reports.find((entry) => entry.id === spec);
+  if (byId) {
+    const abs = resolve(libraryDir, byId.source);
+    return {
+      id: byId.id,
+      relToCalcs: toPosix(relative(libraryCalcsDir, abs)),
+      functionName: byId.function,
+    };
+  }
+  const bySource = reports.find(
+    (entry) => entry.source === spec || entry.source === `calculations/${spec}`,
+  );
+  if (bySource) {
+    const abs = resolve(libraryDir, bySource.source);
+    return {
+      id: bySource.id,
+      relToCalcs: toPosix(relative(libraryCalcsDir, abs)),
+      functionName: bySource.function,
+    };
+  }
+  const candidates = [
+    resolve(spec),
+    resolve(libraryDir, spec),
+    resolve(libraryCalcsDir, spec),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate) && candidate.endsWith('.cso.py')) {
+      const rel = toPosix(relative(libraryCalcsDir, candidate));
+      if (!rel.startsWith('..')) {
+        const matched = reports.find(
+          (entry) => resolve(libraryDir, entry.source) === candidate,
+        );
+        return {
+          id: matched?.id ?? slugify(rel),
+          relToCalcs: rel,
+          functionName: matched?.function,
+        };
+      }
+    }
+  }
+  throw new UsageError(`Unknown library calculation '${spec}'`);
+}
+
+function resolveAffectedLibraryPaths(ref: string): string[] {
+  const diff = runCaptured('git', ['diff', '--name-only', ref], root);
+  const status = runCaptured(
+    'git',
+    ['status', '--porcelain', '--untracked-files=all'],
+    root,
+  );
+  if (diff.status !== 0 && status.status !== 0) {
+    throw new UsageError(`Could not inspect git diff against '${ref}'`);
+  }
+  const changed = new Set<string>();
+  for (const line of (diff.stdout || '').split('\n')) {
+    if (line.trim()) changed.add(resolve(root, line.trim()));
+  }
+  for (const line of (status.stdout || '').split('\n')) {
+    const rawEntry = line.slice(3).trim();
+    if (!rawEntry) continue;
+    const file = rawEntry.includes(' -> ')
+      ? (rawEntry.split(' -> ').at(-1)?.trim() ?? '')
+      : rawEntry;
+    if (file) changed.add(resolve(root, file));
+  }
+  const allPaths = listAllLibraryRelPaths();
+  const seeds = new Set<string>();
+  for (const abs of changed) {
+    const rel = toPosix(relative(libraryCalcsDir, abs));
+    if (rel.startsWith('..')) continue;
+    if (rel.endsWith('.cso.py')) {
+      if (existsSync(abs)) seeds.add(rel);
+    } else if (rel.endsWith('.py') || rel.endsWith('.svg')) {
+      const folder = toPosix(dirname(rel));
+      for (const candidate of allPaths) {
+        if (toPosix(dirname(candidate)) === folder) seeds.add(candidate);
+      }
+    }
+  }
+  const affected = new Set(seeds);
+  const queue = [...seeds];
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (!current) continue;
+    const res = runCaptured(process.execPath, [
+      cliEntry,
+      'calc',
+      'callers',
+      join(libraryCalcsDir, current),
+      '--project-root',
+      libraryCalcsDir,
+      '--json',
+    ]);
+    if (res.status !== 0) continue;
+    try {
+      const parsed = JSON.parse(res.stdout) as {
+        callers?: { path: string }[];
+      };
+      for (const caller of parsed.callers ?? []) {
+        if (!affected.has(caller.path)) {
+          affected.add(caller.path);
+          queue.push(caller.path);
+        }
+      }
+    } catch {
+      // Ignore unparseable caller output for a single file.
+    }
+  }
+  return [...affected].sort();
+}
+
+function copyLibraryToTemp(prefix: string): {
+  readonly tempRoot: string;
+  readonly workCalcs: string;
+} {
+  const tempRoot = mkdtempSync(join(tmpdir(), prefix));
+  const workCalcs = join(tempRoot, 'calculations');
+  cpSync(libraryCalcsDir, workCalcs, {
+    recursive: true,
+    filter: (item) =>
+      !item.includes('__pycache__') && !item.includes('_cso_bindings'),
+  });
+  return { tempRoot, workCalcs };
+}
+
+function generateBindings(workCalcs: string): void {
+  const res = runCaptured(process.execPath, [cliEntry, 'bindings', workCalcs]);
+  if (res.error || res.status !== 0) {
+    const detail =
+      res.error?.message ?? (res.stderr || res.stdout || '').trim();
+    throw new Error(`Binding generation failed: ${detail}`);
+  }
+}
+
+function requireValue(args: readonly string[], index: number, flag: string): string {
+  const value = args[index + 1];
+  if (!value || value.startsWith('--')) {
+    throw new UsageError(`${flag} requires a value`);
+  }
+  return value;
+}
+
+function libList(args: readonly string[]): number {
+  let scope: string | undefined;
+  let asJson = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--json') asJson = true;
+    else if (arg === '--scope') {
+      scope = requireValue(args, i, '--scope').replace(/\/+$/, '');
+      i += 1;
+    } else if (arg.startsWith('--')) {
+      throw new UsageError(`Unknown option ${arg}`);
+    } else {
+      throw new UsageError(`Unexpected argument ${arg}`);
+    }
+  }
+  const res = runCaptured(process.execPath, [
+    cliEntry,
+    'calc',
+    'list',
+    libraryCalcsDir,
+    '--project-root',
+    libraryCalcsDir,
+    '--json',
+  ]);
+  if (res.error || res.status !== 0) {
+    if (res.stderr) process.stderr.write(res.stderr);
+    if (res.stdout) process.stdout.write(res.stdout);
+    return res.status ?? 1;
+  }
+  const parsed = JSON.parse(res.stdout) as {
+    ok: boolean;
+    root: string;
+    calculations: {
+      path: string;
+      function?: string;
+      id?: string;
+      title?: string;
+      outputs?: string[];
+      error?: string;
+    }[];
+  };
+  const filtered = scope
+    ? parsed.calculations.filter(
+        (item) => item.path === scope || item.path.startsWith(`${scope}/`),
+      )
+    : parsed.calculations;
+  if (asJson) {
+    process.stdout.write(
+      `${JSON.stringify({ ok: parsed.ok, root: parsed.root, scope: scope ?? null, count: filtered.length, calculations: filtered })}\n`,
+    );
+    return 0;
+  }
+  for (const item of filtered) {
+    if (item.error && !item.function) {
+      process.stdout.write(`${item.path}  ERROR: ${item.error}\n`);
+      continue;
+    }
+    const outputs = (item.outputs ?? []).join(', ');
+    process.stdout.write(
+      `${item.path}:${item.function}  [${item.id || '-'}]  ${item.title || ''}  -> {${outputs}}\n`,
+    );
+  }
+  return 0;
+}
+
+function libCallers(args: readonly string[]): number {
+  let targetArg: string | undefined;
+  let asJson = false;
+  for (const arg of args) {
+    if (arg === '--json') asJson = true;
+    else if (arg.startsWith('--')) throw new UsageError(`Unknown option ${arg}`);
+    else if (!targetArg) targetArg = arg;
+    else throw new UsageError(`Unexpected argument ${arg}`);
+  }
+  if (!targetArg) throw new UsageError('A library calculation id or path is required');
+  const resolved = resolveLibraryTarget(targetArg);
+  const cliArgs = [
+    cliEntry,
+    'calc',
+    'callers',
+    join(libraryCalcsDir, resolved.relToCalcs),
+    '--project-root',
+    libraryCalcsDir,
+  ];
+  if (asJson) cliArgs.push('--json');
+  return runInherited(process.execPath, cliArgs);
+}
+
+function libNew(args: readonly string[]): number {
+  let relArg: string | undefined;
+  let idArg: string | undefined;
+  let titleArg: string | undefined;
+  let withSvg = false;
+  let asJson = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--with-svg') withSvg = true;
+    else if (arg === '--json') asJson = true;
+    else if (arg === '--id') {
+      idArg = requireValue(args, i, '--id');
+      i += 1;
+    } else if (arg === '--title') {
+      titleArg = requireValue(args, i, '--title');
+      i += 1;
+    } else if (arg.startsWith('--')) {
+      throw new UsageError(`Unknown option ${arg}`);
+    } else if (!relArg) {
+      relArg = arg;
+    } else {
+      throw new UsageError(`Unexpected argument ${arg}`);
+    }
+  }
+  if (!relArg) {
+    throw new UsageError(
+      'A destination path relative to library/calculations is required',
+    );
+  }
+  const normalizedRel = relArg.endsWith('.cso.py')
+    ? relArg
+    : `${relArg.replace(/\/+$/, '')}/calculate.cso.py`;
+  const destination = resolve(libraryCalcsDir, normalizedRel);
+  const relFromCalcs = toPosix(relative(libraryCalcsDir, destination));
+  if (relFromCalcs.startsWith('..')) {
+    throw new UsageError('Destination must stay inside library/calculations');
+  }
+  const cliArgs = [
+    cliEntry,
+    'calc',
+    'new',
+    destination,
+    '--register',
+    libraryReportsPath,
+    '--json',
+  ];
+  if (idArg) cliArgs.push('--id', idArg);
+  if (titleArg) cliArgs.push('--title', titleArg);
+  if (withSvg) cliArgs.push('--with-svg');
+  const res = runCaptured(process.execPath, cliArgs);
+  if (res.error || res.status !== 0) {
+    if (asJson && res.stdout.trim()) process.stdout.write(res.stdout);
+    else process.stderr.write(res.stderr || res.stdout || `${res.error?.message ?? 'failed'}\n`);
+    return res.status ?? 1;
+  }
+  const created = JSON.parse(res.stdout) as {
+    ok: boolean;
+    id: string;
+    title: string;
+    created: string[];
+    registered: boolean;
+  };
+  let catalogUpdated = false;
+  if (created.registered && relFromCalcs.startsWith('shared/') && existsSync(libraryCatalogPath)) {
+    const catalog = JSON.parse(readFileSync(libraryCatalogPath, 'utf8')) as {
+      sharedComponents?: Record<string, unknown>[];
+      [key: string]: unknown;
+    };
+    const list = catalog.sharedComponents ?? [];
+    if (!list.some((item) => item.id === created.id)) {
+      const theme = toPosix(dirname(relFromCalcs));
+      list.push({
+        id: created.id,
+        title: created.title,
+        theme,
+        standards: [],
+        status: 'implemented',
+        source: `calculations/${relFromCalcs}`,
+        function: 'calculate',
+        description: created.title,
+      });
+      catalog.sharedComponents = list;
+      writeFileSync(libraryCatalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');
+      catalogUpdated = true;
+    }
+  }
+  const payload = {
+    ...created,
+    source: `calculations/${relFromCalcs}`,
+    catalogUpdated,
+    ...(catalogUpdated
+      ? {}
+      : {
+          note: 'Add a catalog entry in library/catalog.json if this calculation belongs in composedReports or templates.',
+        }),
+  };
+  if (asJson) {
+    process.stdout.write(`${JSON.stringify(payload)}\n`);
+  } else {
+    for (const file of created.created) process.stdout.write(`created ${file}\n`);
+    if (created.registered) process.stdout.write(`registered ${created.id} in library/reports.json\n`);
+    if (catalogUpdated) process.stdout.write(`added ${created.id} to library/catalog.json sharedComponents\n`);
+    else if (payload.note) process.stdout.write(`note: ${payload.note}\n`);
+  }
+  return 0;
+}
+
+function libVerify(args: readonly string[]): number {
+  let all = false;
+  let affectedRef: string | undefined;
+  let layout = false;
+  let asJson = false;
+  const targets: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--all') all = true;
+    else if (arg === '--layout') layout = true;
+    else if (arg === '--json') asJson = true;
+    else if (arg === '--affected') {
+      affectedRef = requireValue(args, i, '--affected');
+      i += 1;
+    } else if (arg.startsWith('--')) {
+      throw new UsageError(`Unknown option ${arg}`);
+    } else {
+      targets.push(arg);
+    }
+  }
+  const modes = Number(all) + Number(Boolean(affectedRef)) + Number(targets.length > 0);
+  if (modes !== 1) {
+    throw new UsageError(
+      'Specify exactly one of --all, --affected <ref>, or one or more <id-or-path>',
+    );
+  }
+  if (all) {
+    const scriptArgs = [join(libraryDir, 'scripts/verify-library.mjs')];
+    if (!layout) scriptArgs.push('--skip-layout');
+    return runInherited(process.execPath, scriptArgs);
+  }
+  const reports = loadReports();
+  const selected = affectedRef
+    ? resolveAffectedLibraryPaths(affectedRef).map((rel) => {
+        const matched = reports.find((r) => r.source === `calculations/${rel}`);
+        return {
+          id: matched?.id ?? slugify(rel),
+          relToCalcs: rel,
+          functionName: matched?.function,
+        };
+      })
+    : targets.map((spec) => resolveLibraryTarget(spec));
+  if (selected.length === 0) {
+    if (asJson) {
+      process.stdout.write(`${JSON.stringify({ ok: true, checked: 0, results: [] })}\n`);
+    } else {
+      process.stdout.write('No affected library calculations to verify.\n');
+    }
+    return 0;
+  }
+  const { tempRoot, workCalcs } = copyLibraryToTemp('cso-lib-verify-');
+  const results: unknown[] = [];
+  let failed = false;
+  try {
+    generateBindings(workCalcs);
+    for (const item of selected) {
+      const cliArgs = [
+        cliEntry,
+        'calc',
+        'check',
+        join(workCalcs, item.relToCalcs),
+        '--project-root',
+        workCalcs,
+        '--json',
+      ];
+      if (item.functionName) cliArgs.push('--function', item.functionName);
+      if (layout) cliArgs.push('--layout');
+      const res = runCaptured(process.execPath, cliArgs);
+      if (res.error || res.status !== 0) failed = true;
+      let parsed: { ok?: boolean; results?: unknown[] } | undefined;
+      try {
+        parsed = JSON.parse(res.stdout) as { ok?: boolean; results?: unknown[] };
+      } catch {
+        // Handled below.
+      }
+      if (parsed?.results) {
+        results.push(...parsed.results);
+      } else {
+        failed = true;
+        results.push({
+          path: item.relToCalcs,
+          function: item.functionName ?? '',
+          ok: false,
+          diagnostics: [
+            {
+              code: 'CHECK_FAILED',
+              message:
+                res.error?.message ?? (res.stderr || res.stdout || 'failed').trim(),
+            },
+          ],
+        });
+      }
+    }
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+  if (asJson) {
+    process.stdout.write(
+      `${JSON.stringify({ ok: !failed, checked: results.length, results })}\n`,
+    );
+  } else {
+    for (const rawItem of results) {
+      const item = rawItem as {
+        path: string;
+        function: string;
+        ok: boolean;
+        diagnostics?: unknown[];
+      };
+      process.stdout.write(
+        `${item.ok ? 'PASS' : 'FAIL'} ${item.path}${item.function ? `:${item.function}` : ''}\n`,
+      );
+      if (!item.ok && item.diagnostics && item.diagnostics.length > 0) {
+        process.stdout.write(`  ${JSON.stringify(item.diagnostics[0])}\n`);
+      }
+    }
+    const passed = (results as { ok: boolean }[]).filter((r) => r.ok).length;
+    process.stdout.write(
+      `Checked ${results.length} library calculation(s): ${passed} passed, ${results.length - passed} failed.\n`,
+    );
+  }
+  return failed ? 1 : 0;
+}
+
+function libLint(args: readonly string[]): number {
+  let all = false;
+  let affectedRef: string | undefined;
+  let strict = false;
+  let asJson = false;
+  const targets: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--all') all = true;
+    else if (arg === '--strict') strict = true;
+    else if (arg === '--json') asJson = true;
+    else if (arg === '--affected') {
+      affectedRef = requireValue(args, i, '--affected');
+      i += 1;
+    } else if (arg.startsWith('--')) {
+      throw new UsageError(`Unknown option ${arg}`);
+    } else {
+      targets.push(arg);
+    }
+  }
+  const modes = Number(all) + Number(Boolean(affectedRef)) + Number(targets.length > 0);
+  if (modes > 1) {
+    throw new UsageError(
+      'Specify at most one of --all, --affected <ref>, or explicit <id-or-path> targets',
+    );
+  }
+  if (modes === 0 || all) {
+    const cliArgs = [
+      cliEntry,
+      'lint',
+      libraryCalcsDir,
+      '--project-root',
+      libraryCalcsDir,
+    ];
+    if (strict) cliArgs.push('--strict');
+    if (asJson) cliArgs.push('--json');
+    return runInherited(process.execPath, cliArgs);
+  }
+  const relPaths = affectedRef
+    ? resolveAffectedLibraryPaths(affectedRef)
+    : targets.map((spec) => resolveLibraryTarget(spec).relToCalcs);
+  if (relPaths.length === 0) {
+    if (asJson) {
+      process.stdout.write(
+        `${JSON.stringify({ ok: true, root: libraryCalcsDir, checkedFiles: 0, counts: { error: 0, warning: 0, info: 0 }, findings: [] })}\n`,
+      );
+    } else {
+      process.stdout.write('No affected library calculations to lint.\n');
+    }
+    return 0;
+  }
+  if (relPaths.length === 1) {
+    const cliArgs = [
+      cliEntry,
+      'lint',
+      join(libraryCalcsDir, relPaths[0] ?? ''),
+      '--project-root',
+      libraryCalcsDir,
+    ];
+    if (strict) cliArgs.push('--strict');
+    if (asJson) cliArgs.push('--json');
+    return runInherited(process.execPath, cliArgs);
+  }
+  const allFindings: {
+    path: string;
+    line: number;
+    severity: 'error' | 'warning' | 'info';
+    code: string;
+    message: string;
+    fix: string;
+  }[] = [];
+  const counts = { error: 0, warning: 0, info: 0 };
+  let failed = false;
+  for (const rel of relPaths) {
+    const cliArgs = [
+      cliEntry,
+      'lint',
+      join(libraryCalcsDir, rel),
+      '--project-root',
+      libraryCalcsDir,
+      '--json',
+    ];
+    if (strict) cliArgs.push('--strict');
+    const res = runCaptured(process.execPath, cliArgs);
+    if (res.status !== 0) failed = true;
+    const parsed = JSON.parse(res.stdout) as {
+      counts: { error: number; warning: number; info: number };
+      findings: typeof allFindings;
+    };
+    counts.error += parsed.counts.error;
+    counts.warning += parsed.counts.warning;
+    counts.info += parsed.counts.info;
+    allFindings.push(...parsed.findings);
+  }
+  if (asJson) {
+    process.stdout.write(
+      `${JSON.stringify({ ok: !failed, root: libraryCalcsDir, checkedFiles: relPaths.length, counts, findings: allFindings })}\n`,
+    );
+  } else {
+    for (const item of allFindings) {
+      process.stdout.write(
+        `${item.path}:${item.line} [${item.severity}] ${item.code} ${item.message}\n  fix: ${item.fix}\n`,
+      );
+    }
+    process.stdout.write(
+      `Checked ${relPaths.length} file(s): ${counts.error} error(s), ${counts.warning} warning(s), ${counts.info} info.\n`,
+    );
+  }
+  return failed ? 1 : 0;
+}
+
+function libRender(args: readonly string[]): number {
+  let outDirArg = '.scratch/renders';
+  let dpi = 140;
+  let asJson = false;
+  const targets: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--json') asJson = true;
+    else if (arg === '--out-dir') {
+      outDirArg = requireValue(args, i, '--out-dir');
+      i += 1;
+    } else if (arg === '--dpi') {
+      const value = requireValue(args, i, '--dpi');
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed) || parsed < 36 || parsed > 600) {
+        throw new UsageError('--dpi must be an integer between 36 and 600');
+      }
+      dpi = parsed;
+      i += 1;
+    } else if (arg.startsWith('--')) {
+      throw new UsageError(`Unknown option ${arg}`);
+    } else {
+      targets.push(arg);
+    }
+  }
+  if (targets.length === 0) {
+    throw new UsageError('At least one library calculation id or path is required');
+  }
+  const selected = targets.map((spec) => resolveLibraryTarget(spec));
+  const outBase = resolve(outDirArg);
+  mkdirSync(outBase, { recursive: true });
+  const { tempRoot, workCalcs } = copyLibraryToTemp('cso-lib-render-');
+  const rendered: {
+    id: string;
+    path: string;
+    ok: boolean;
+    html?: string;
+    pdf?: string;
+    pages: string[];
+    error?: string;
+  }[] = [];
+  let failed = false;
+  try {
+    generateBindings(workCalcs);
+    for (const item of selected) {
+      const destDir = join(outBase, slugify(item.id));
+      mkdirSync(destDir, { recursive: true });
+      const sourcePath = join(workCalcs, item.relToCalcs);
+      const fnName = item.functionName ?? 'calculate';
+      const htmlPath = join(destDir, 'report.html');
+      const pdfPath = join(destDir, 'report.pdf');
+      const htmlRes = runCaptured(process.execPath, [
+        cliEntry,
+        'html',
+        sourcePath,
+        '--function',
+        fnName,
+        '--project-root',
+        workCalcs,
+        '--out',
+        htmlPath,
+        '--check-layout',
+        '--no-evidence',
+        '--format',
+        'json',
+      ]);
+      if (htmlRes.error || htmlRes.status !== 0) {
+        failed = true;
+        rendered.push({
+          id: item.id,
+          path: item.relToCalcs,
+          ok: false,
+          pages: [],
+          error: (htmlRes.stderr || htmlRes.stdout || htmlRes.error?.message || 'html failed').trim(),
+        });
+        continue;
+      }
+      const pdfRes = runCaptured(process.execPath, [
+        cliEntry,
+        'pdf',
+        sourcePath,
+        '--function',
+        fnName,
+        '--project-root',
+        workCalcs,
+        '--out',
+        pdfPath,
+        '--no-evidence',
+        '--format',
+        'json',
+      ]);
+      if (pdfRes.error || pdfRes.status !== 0) {
+        failed = true;
+        rendered.push({
+          id: item.id,
+          path: item.relToCalcs,
+          ok: false,
+          html: htmlPath,
+          pages: [],
+          error: (pdfRes.stderr || pdfRes.stdout || pdfRes.error?.message || 'pdf failed').trim(),
+        });
+        continue;
+      }
+      const pagesRes = runCaptured(process.execPath, [
+        cliEntry,
+        'render-pages',
+        pdfPath,
+        '--out-dir',
+        destDir,
+        '--dpi',
+        String(dpi),
+        '--json',
+      ]);
+      if (pagesRes.error || pagesRes.status !== 0) {
+        failed = true;
+        rendered.push({
+          id: item.id,
+          path: item.relToCalcs,
+          ok: false,
+          html: htmlPath,
+          pdf: pdfPath,
+          pages: [],
+          error: (pagesRes.stderr || pagesRes.stdout || pagesRes.error?.message || 'render-pages failed').trim(),
+        });
+        continue;
+      }
+      const pagesParsed = JSON.parse(pagesRes.stdout) as { pages: string[] };
+      rendered.push({
+        id: item.id,
+        path: item.relToCalcs,
+        ok: true,
+        html: htmlPath,
+        pdf: pdfPath,
+        pages: pagesParsed.pages,
+      });
+    }
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+  if (asJson) {
+    process.stdout.write(`${JSON.stringify({ ok: !failed, dpi, rendered })}\n`);
+  } else {
+    for (const item of rendered) {
+      if (!item.ok) {
+        process.stdout.write(`FAIL ${item.id}: ${item.error}\n`);
+        continue;
+      }
+      process.stdout.write(`PASS ${item.id} (${item.pages.length} page(s))\n`);
+      for (const page of item.pages) process.stdout.write(`  ${page}\n`);
+    }
+  }
+  return failed ? 1 : 0;
+}
+
+function libCommand(args: readonly string[]): number {
+  const [sub, ...rest] = args;
+  if (!sub || sub === '--help' || rest.includes('--help')) {
+    process.stdout.write(libHelp);
+    return 0;
+  }
+  ensureCliBuilt();
+  ensurePython();
+  if (sub === 'list') return libList(rest);
+  if (sub === 'callers') return libCallers(rest);
+  if (sub === 'new') return libNew(rest);
+  if (sub === 'verify') return libVerify(rest);
+  if (sub === 'lint') return libLint(rest);
+  if (sub === 'render') return libRender(rest);
+  throw new UsageError(`Unknown lib subcommand '${sub}'`);
+}
+
+function repoRebuildWheel(): number {
+  const py = ensurePython();
+  const pip = venvPip();
+  if (!existsSync(pip)) {
+    throw new Error(`pip not found next to ${py}`);
+  }
+  const wheelDir = mkdtempSync(join(tmpdir(), 'cso-wheel-'));
+  try {
+    const buildStatus = runInherited(pip, [
+      'wheel',
+      '--no-deps',
+      '-w',
+      wheelDir,
+      pythonPkgDir,
+    ]);
+    if (buildStatus !== 0) return buildStatus;
+    const wheel = readdirSync(wheelDir).find(
+      (name) => name.startsWith('cs_object-') && name.endsWith('.whl'),
+    );
+    if (!wheel) {
+      throw new Error(`No cs_object-*.whl produced in ${wheelDir}`);
+    }
+    const installStatus = runInherited(pip, [
+      'install',
+      '--force-reinstall',
+      '--no-deps',
+      join(wheelDir, wheel),
+    ]);
+    if (installStatus !== 0) return installStatus;
+  } finally {
+    rmSync(wheelDir, { recursive: true, force: true });
+  }
+  return runInherited(py, [
+    '-I',
+    '-c',
+    'import cso_python; print(cso_python.__file__)',
+  ]);
+}
+
+function repoCheck(args: readonly string[]): number {
+  let quick = false;
+  for (const arg of args) {
+    if (arg === '--quick') quick = true;
+    else throw new UsageError(`Unknown option ${arg}`);
+  }
+  const wheelStatus = repoRebuildWheel();
+  if (wheelStatus !== 0) return wheelStatus;
+  const steps: { label: string; cmd: string; args: string[] }[] = [
+    { label: 'test:python', cmd: npmCmd, args: ['run', 'test:python'] },
+    { label: 'typecheck', cmd: npmCmd, args: ['run', 'typecheck'] },
+    { label: 'lint', cmd: npmCmd, args: ['run', 'lint'] },
+    { label: 'test:projects', cmd: npmCmd, args: ['run', 'test:projects'] },
+    { label: 'build:cli', cmd: npmCmd, args: ['run', 'build:cli'] },
+    {
+      label: 'build create-cs-object',
+      cmd: npmCmd,
+      args: ['run', 'build', '--workspace', 'create-cs-object'],
+    },
+    { label: 'build:demo', cmd: npmCmd, args: ['run', 'build:demo'] },
+    { label: 'test:ci', cmd: npmCmd, args: ['run', 'test:ci'] },
+    { label: 'test:pr-title', cmd: npmCmd, args: ['run', 'test:pr-title'] },
+    { label: 'test:integration', cmd: npmCmd, args: ['run', 'test:integration'] },
+    {
+      label: 'verify-library --skip-layout',
+      cmd: process.execPath,
+      args: [join(libraryDir, 'scripts/verify-library.mjs'), '--skip-layout'],
+    },
+  ];
+  if (!quick) {
+    steps.push(
+      {
+        label: 'test:library-archives',
+        cmd: npmCmd,
+        args: ['run', 'test:library-archives'],
+      },
+      { label: 'test:isolation', cmd: npmCmd, args: ['run', 'test:isolation'] },
+      { label: 'test:packages', cmd: npmCmd, args: ['run', 'test:packages'] },
+    );
+  }
+  for (const step of steps) {
+    process.stdout.write(`\n==> ${step.label}\n`);
+    const status = runInherited(step.cmd, step.args);
+    if (status !== 0) return status;
+  }
+  return 0;
+}
+
+function repoCommand(args: readonly string[]): number {
+  const [sub, ...rest] = args;
+  if (!sub || sub === '--help' || rest.includes('--help')) {
+    process.stdout.write(repoHelp);
+    return 0;
+  }
+  if (sub === 'rebuild-wheel') return repoRebuildWheel();
+  if (sub === 'check') return repoCheck(rest);
+  throw new UsageError(`Unknown repo subcommand '${sub}'`);
+}
+
+function main(): number {
+  const [mode, ...rest] = process.argv.slice(2);
+  if (!mode || mode === '--help') {
+    process.stdout.write(rootHelp);
+    return 0;
+  }
+  if (mode === 'cso') {
+    ensureCliBuilt();
+    return runInherited(process.execPath, [cliEntry, ...rest]);
+  }
+  if (mode === 'lib') return libCommand(rest);
+  if (mode === 'repo') return repoCommand(rest);
+  throw new UsageError(`Unknown mode '${mode}'`);
+}
+
+try {
+  process.exitCode = main();
+} catch (error) {
+  if (error instanceof UsageError) {
+    process.stderr.write(`usage error: ${error.message}\n`);
+    process.exitCode = 2;
+  } else {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`error: ${message}\n`);
+    process.exitCode = 1;
+  }
+}

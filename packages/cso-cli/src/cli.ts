@@ -7,6 +7,10 @@ import { CommandReportSchema } from '@cs-object/core';
 import { parseVerifiedArgs, verifiedHelp } from './verified-arguments.ts';
 import { verifyCommand } from './verification.ts';
 import { bindingsCommand, bindingsHelp } from './bindings.ts';
+import { authoringCommand, authoringHelp } from './authoring.ts';
+import { calcCommand, calcHelp } from './calc.ts';
+import { lintCommand, lintHelp } from './lint.ts';
+import { renderPagesCommand, renderPagesHelp } from './render-pages.ts';
 
 const [command, ...args] = process.argv.slice(2);
 if (
@@ -17,6 +21,10 @@ if (
     'pdf',
     'html',
     'bindings',
+    'authoring',
+    'calc',
+    'lint',
+    'render-pages',
     'dev',
     'dev-export',
     'dev-render',
@@ -30,8 +38,45 @@ if (
         ? (await import('./dev-server.ts')).devHelp
         : command === 'bindings'
           ? bindingsHelp
-          : help,
+          : command === 'authoring'
+            ? authoringHelp
+            : command === 'calc'
+              ? calcHelp
+              : command === 'lint'
+                ? lintHelp
+                : command === 'render-pages'
+                  ? renderPagesHelp
+                  : help,
   );
+} else if (command === 'authoring') {
+  process.exitCode = authoringCommand(args);
+} else if (command === 'calc') {
+  try {
+    process.exitCode = await calcCommand(args);
+  } catch (error: unknown) {
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = error instanceof UsageError ? 2 : 1;
+  }
+} else if (command === 'lint') {
+  try {
+    process.exitCode = lintCommand(args);
+  } catch (error: unknown) {
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = error instanceof UsageError ? 2 : 1;
+  }
+} else if (command === 'render-pages') {
+  try {
+    process.exitCode = renderPagesCommand(args);
+  } catch (error: unknown) {
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = error instanceof UsageError ? 2 : 1;
+  }
 } else if (command === 'dev') {
   try {
     const { devCommand } = await import('./dev-server.ts');

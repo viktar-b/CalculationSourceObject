@@ -38,6 +38,7 @@ function createLocalProject(target: string) {
     scripts: {
       setup: 'npm install && node scripts/setup.ts',
       dev: 'node scripts/dev.ts',
+      cso: 'node scripts/cso.ts',
       build: 'tsc -b && vite build',
       typecheck: 'tsc -b --pretty false',
     },

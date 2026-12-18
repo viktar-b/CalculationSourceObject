@@ -227,8 +227,8 @@ export async function exerciseReferenceAuthoring(options: {
     },
     {
       name: 'text',
-      before: 'Two equal perpendicular rectangles.',
-      after: 'Two identical perpendicular rectangles.',
+      before: 'Rectangle labelled l_edge and w_rect',
+      after: 'Single rectangle labelled l_edge and w_rect',
     },
   ];
   for (const [index, edit] of edits.entries()) {

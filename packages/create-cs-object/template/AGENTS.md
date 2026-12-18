@@ -1,26 +1,26 @@
 # Work on this calculation
 
-Before changing formulas, read [brief.md](brief.md) and the relevant material in
-[references](references/README.md). Ask about missing assumptions that change
-the result, units, load case, or acceptance criteria. Record the agreed scope
-in the brief and cite the source of each engineering requirement.
+Read [brief.md](brief.md) and relevant files in [references](references/README.md) before changing formulas. Ask about missing assumptions that change the result, units, load case, or acceptance criteria. Record the agreed scope in `brief.md`.
 
-Edit formulas in `calculations/report.cso.py`; the browser edits numeric inputs.
-Edit page layout in `src/App.tsx`, theme tokens in `src/index.css`, and shared UI
-components in `src/components/ui/`. Keep numeric input names and validation
-derived from the Python definition. Add shadcn components with
-`npx shadcn@latest add <component>`.
-Add each runnable report to `reports.json` with a unique ID, title, source path
-and entry function. Restart the local server to update the report menu.
-Read [authoring.md](authoring.md) before changing source or notation. Keep inputs,
-units, assumptions, intermediate steps, references, and outputs inspectable.
+## Routes
 
-For verification commands and completion criteria, follow
-[Check the result](authoring.md#check-the-result). Run the calculation with
-representative inputs and review its rendered report.
-Report source-to-document consistency, independent numerical agreement, and
-human engineering approval separately. Establish expected reference values
-independently of the execution under test. When delivering a PDF, inspect every
-page before delivery.
+`npm run cso -- ...` runs the installed CLI with the project's `.venv` Python automatically.
 
-This project runs on localhost. Deployment is outside its calculation workflow.
+| Route | Command | Skill / Guide |
+| :--- | :--- | :--- |
+| **Author a calculation** | `npm run cso -- calc list calculations --json`, `npm run cso -- calc new calculations/<name>.cso.py` | [`$author-calc`](.agents/skills/author-calc/SKILL.md) · [authoring-contract.md](authoring-contract.md) |
+| **Check and lint** | `npm run cso -- calc check calculations/<name>.cso.py --bindings --layout --lint` | [authoring.md](authoring.md#check-the-result) |
+| **Review rendered output** | `npm run cso -- render-pages output/<name>.pdf --out-dir output/pages` | [`$review-calc`](.agents/skills/review-calc/SKILL.md) |
+| **Read contract topic** | `npm run cso -- authoring --list` | [authoring-contract.md](authoring-contract.md) |
+
+## Authoring rules
+
+- Keep calculations self-explanatory and strictly scoped to [brief.md](brief.md). Express ranges with `bounds(...)`, discrete options with `Literal[...]` and `symbol(labels=...)`, and multi-parameter rules with leading `assert`. Omit `text()` unless an assumption made outside this calculation affects the result.
+- Bare one-letter variable glyphs are banned in new calculations; use qualified glyphs such as `w_{rect}` and `t_{el}`.
+- Read [authoring-contract.md](authoring-contract.md) before editing `.cso.py` sources (exported by `npm run setup`, along with `authoring/references/` for tables, external functions, browser artifacts, and metadata).
+- Register each runnable report in [reports.json](reports.json) with a unique ID, title, source path, and entry function, then restart `npm run dev`.
+- Edit page layout in `src/App.tsx`, theme tokens in `src/index.css`, and shared UI components in `src/components/ui/`. Keep numeric input names and validation derived from the Python definition.
+
+## Reporting
+
+Report source-to-document consistency, independent numerical agreement, and human engineering approval separately. Establish expected reference values independently of the execution under test. When delivering a PDF, inspect every page at normal size. This project runs on localhost; deployment is outside its calculation workflow.

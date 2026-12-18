@@ -1,0 +1,259 @@
+from __future__ import annotations
+
+from importlib.resources import files
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+def _run_cli(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-I", "-X", "utf8", "-m", "cso_python", *args],
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
+    )
+
+
+def _write(path: Path, content: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8", newline="\n")
+    return path
+
+
+class CatalogAndLintTest(unittest.TestCase):
+    def test_catalog_list_and_callers_prune_generated_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root / "shared" / "base.cso.py",
+                """
+from typing import Annotated, Literal
+from cso_python import CalculationResults, bounds, calculation, section, symbol
+
+@calculation(id="base-calc", title="Base calc")
+@section(id="base", title="Base", root=True)
+def calculate(
+    width: Annotated[float, symbol(glyph="w_{el}", description="Width", unit="mm"), bounds(gt=0)] = 10.0,
+    grade: Annotated[Literal[1, 2], symbol(glyph="g_{el}", description="Grade", unit="")] = 1,
+) -> CalculationResults:
+    area: Annotated[float, symbol(glyph="A_{el}", description="Area", unit="mm^2")] = width * width
+    return {"area": area}
+""".lstrip(),
+            )
+            _write(
+                root / "caller_a.cso.py",
+                """
+from _cso_bindings.shared.base import calculate as base_calc
+""".lstrip(),
+            )
+            _write(
+                root / "caller_b.cso.py",
+                """
+from _cso_bindings.shared import base
+""".lstrip(),
+            )
+            _write(root / "broken.cso.py", "def bad(:\n")
+            _write(root / "_cso_bindings" / "ignored.cso.py", "x = 1\n")
+            _write(root / ".venv" / "ignored.cso.py", "x = 1\n")
+            _write(root / "venv" / "lib" / "python3.14" / "site-packages" / "pkg" / "ignored.cso.py", "x = 1\n")
+            _write(root / "custom_env" / "pyvenv.cfg", "home = /usr/bin\n")
+            _write(root / "custom_env" / "lib" / "python3.14" / "ignored.cso.py", "x = 1\n")
+            _write(root / "node_modules" / "ignored.cso.py", "x = 1\n")
+
+            listed = _run_cli("catalog", "list", str(root), "--project-root", str(root))
+            self.assertEqual(listed.returncode, 0, listed.stderr)
+            payload = json.loads(listed.stdout)
+            self.assertTrue(payload["ok"])
+            by_path = {item["path"]: item for item in payload["calculations"]}
+            self.assertNotIn("_cso_bindings/ignored.cso.py", by_path)
+            self.assertNotIn(".venv/ignored.cso.py", by_path)
+            self.assertNotIn(
+                "venv/lib/python3.14/site-packages/pkg/ignored.cso.py", by_path
+            )
+            self.assertNotIn("custom_env/lib/python3.14/ignored.cso.py", by_path)
+            self.assertNotIn("node_modules/ignored.cso.py", by_path)
+            self.assertIn("broken.cso.py", by_path)
+            self.assertIn("error", by_path["broken.cso.py"])
+
+            base = by_path["shared/base.cso.py"]
+            self.assertEqual(base["id"], "base-calc")
+            self.assertEqual(base["outputs"], ["area"])
+            input_names = [inp["name"] for inp in base["inputs"]]
+            self.assertEqual(input_names, ["width", "grade"])
+            self.assertEqual(base["inputs"][0]["bounds"], {"gt": 0})
+            self.assertEqual(
+                [c["value"] for c in base["inputs"][1]["choices"]], [1, 2]
+            )
+
+            callers = _run_cli(
+                "catalog",
+                "callers",
+                str(root / "shared" / "base.cso.py"),
+                "--project-root",
+                str(root),
+            )
+            self.assertEqual(callers.returncode, 0, callers.stderr)
+            cp = json.loads(callers.stdout)
+            self.assertTrue(cp["ok"])
+            self.assertEqual(cp["bindingModule"], "_cso_bindings.shared.base")
+            self.assertEqual(
+                [c["path"] for c in cp["callers"]],
+                ["caller_a.cso.py", "caller_b.cso.py"],
+            )
+
+            outside = _run_cli(
+                "catalog",
+                "callers",
+                str(root / "shared" / "base.cso.py"),
+                "--project-root",
+                str(root / "shared" / "nope"),
+            )
+            self.assertEqual(outside.returncode, 2)
+
+            # Bindings generation shares the same pruning and ignores venv/site-packages.
+            (root / "broken.cso.py").unlink()
+            (root / "caller_b.cso.py").unlink()
+            (root / "_cso_bindings" / "ignored.cso.py").unlink()
+            bound = _run_cli("bindings", str(root))
+            self.assertEqual(bound.returncode, 0, bound.stdout + bound.stderr)
+
+    def test_lint_packaged_examples_are_strict_clean(self) -> None:
+        examples_dir = files("cso_python").joinpath("authoring", "examples")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            for entry in examples_dir.iterdir():
+                if entry.is_file() and entry.name.endswith(".cso.py"):
+                    (dest / entry.name).write_text(
+                        entry.read_text(encoding="utf-8"), encoding="utf-8"
+                    )
+            res = _run_cli("lint", str(dest), "--project-root", str(dest), "--strict")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            payload = json.loads(res.stdout)
+            self.assertEqual(payload["counts"]["error"], 0, payload["findings"])
+            self.assertEqual(payload["counts"]["warning"], 0, payload["findings"])
+
+    def test_lint_triggers_all_rules_and_strict_mode(self) -> None:
+        shared_text = (
+            "Applies only when lateral restraint prevents out-of-plane buckling "
+            "along the entire span."
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root / "callee.cso.py",
+                f"""
+from typing import Annotated
+from cso_python import CalculationResults, bounds, calculation, section, symbol, text
+
+@calculation(id="callee", title="Callee")
+@section(id="callee", title="Callee", root=True)
+def calculate(
+    width: Annotated[float, symbol(glyph="w_{{el}}", description="Width", unit="mm"), bounds(gt=0)] = 10.0,
+) -> CalculationResults:
+    text(id="note", content={shared_text!r})
+    return {{"width": width}}
+""".lstrip(),
+            )
+            _write(
+                root / "script.svg",
+                '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+            )
+            _write(
+                root / "external.svg",
+                '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/a.png"/></svg>',
+            )
+            _write(
+                root / "mismatch.svg",
+                '<svg xmlns="http://www.w3.org/2000/svg"><text>unrelated</text></svg>',
+            )
+            _write(
+                root / "clean.svg",
+                '<svg xmlns="http://www.w3.org/2000/svg"><text>w<tspan>el</tspan></text></svg>',
+            )
+            long_prose = " ".join(["assumption"] * 75)
+            _write(
+                root / "dirty.cso.py",
+                f"""
+from typing import Annotated, Literal
+from _cso_bindings.callee import calculate as run_callee
+from cso_python import CalculationResults, bounds, calculation, figure, section, symbol, text
+
+@calculation(id="dirty", title="Dirty", metadata={{"keyOutputs": ["missing_key"]}})
+@section(id="dirty", title="Dirty", root=True)
+def calculate(
+    width: Annotated[float, symbol(glyph="w_{{el}}", description="Element width", unit="mm"), bounds(gt=0, le=100)] = 10.0,
+    depth: Annotated[float, symbol(glyph="h_{{el}}", description="Element depth", unit="mm")] = 20.0,
+    mode: Annotated[Literal[1, 2], symbol(glyph="m_{{el}}", description="Mode", unit="", comment="Allowed values: 1 or 2")] = 1,
+) -> CalculationResults:
+    assert depth > 0
+    figure(id="f1", path="script.svg", media_type="image/svg+xml", caption="s", alt="s")
+    figure(id="f2", path="external.svg", media_type="image/svg+xml", caption="e", alt="e")
+    figure(id="f3", path="mismatch.svg", media_type="image/svg+xml", caption="m", alt="m")
+    figure(id="f4", path="clean.svg", media_type="image/svg+xml", caption="c", alt="c")
+    text(id="t1", content="Valid values are 1 and 2.")
+    text(id="t2", content="Width must be positive.")
+    text(id="t3", content="Covers thickness up to 100 mm.")
+    text(id="t4", content="Here el means element width.")
+    text(id="t5", content={long_prose!r})
+    text(id="t6", content={shared_text!r})
+    area: Annotated[float, symbol(glyph="A_{{el}}", description="Area", unit="mm^2")] = width * depth
+    return {{"area": area}}
+""".lstrip(),
+            )
+
+            res = _run_cli("lint", str(root / "dirty.cso.py"), "--project-root", str(root))
+            self.assertEqual(res.returncode, 1)
+            payload = json.loads(res.stdout)
+            codes = {item["code"] for item in payload["findings"]}
+            for expected in (
+                "UNKNOWN_KEY_OUTPUT",
+                "SVG_NON_PASSIVE",
+                "SVG_GLYPH_MISMATCH",
+                "SINGLE_PARAM_ASSERT",
+                "COMMENT_DUPLICATES_CHOICES",
+                "TEXT_DUPLICATES_CHOICES",
+                "TEXT_DUPLICATES_BOUNDS",
+                "TEXT_GLOSSARY_REDUNDANT",
+                "TEXT_OVERSIZED",
+                "TEXT_DUPLICATES_CALLEE",
+            ):
+                self.assertIn(expected, codes, f"Missing {expected} in {sorted(codes)}")
+            non_passive = [f for f in payload["findings"] if f["code"] == "SVG_NON_PASSIVE"]
+            self.assertEqual(len(non_passive), 2)
+            self.assertEqual(payload["counts"]["error"], 3)
+
+            # Warning-only file passes without --strict and fails with --strict.
+            _write(
+                root / "warn_only.cso.py",
+                """
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+
+@calculation(id="warn-only", title="Warn only")
+@section(id="warn", title="Warn", root=True)
+def calculate(
+    width: Annotated[float, symbol(glyph="w_{el}", description="Width", unit="mm")] = 10.0,
+) -> CalculationResults:
+    assert width > 0
+    return {"width": width}
+""".lstrip(),
+            )
+            loose = _run_cli("lint", str(root / "warn_only.cso.py"))
+            self.assertEqual(loose.returncode, 0, loose.stdout)
+            self.assertTrue(json.loads(loose.stdout)["ok"])
+            strict = _run_cli("lint", str(root / "warn_only.cso.py"), "--strict")
+            self.assertEqual(strict.returncode, 1, strict.stdout)
+            self.assertFalse(json.loads(strict.stdout)["ok"])
+
+            # Broken syntax yields SOURCE_PARSE_ERROR.
+            _write(root / "syntax.cso.py", "def oops(:\n")
+            broken = _run_cli("lint", str(root / "syntax.cso.py"))
+            self.assertEqual(broken.returncode, 1)
+            self.assertEqual(
+                json.loads(broken.stdout)["findings"][0]["code"], "SOURCE_PARSE_ERROR"
+            )

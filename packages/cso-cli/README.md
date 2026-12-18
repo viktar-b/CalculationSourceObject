@@ -2,8 +2,10 @@
 
 `cso verify` captures one Python execution and independently checks its formulas.
 `cso html` and `cso pdf` verify that same execution before preparing a document.
-`cso bindings` generates typed calculation handles. `dev-export` and `dev-render`
-retain the unverified development paths.
+`cso bindings` generates typed calculation handles. `cso authoring`, `cso calc`,
+`cso lint`, and `cso render-pages` export the authoring guide, discover/scaffold/check
+calculations, run static quality checks, and rasterize PDF pages to PNG.
+`dev-export` and `dev-render` retain the unverified development paths.
 
 `dev-render` is a math-only preview. It omits standalone text, figures, methods,
 tables and unknown document items, and warns on stderr when these are present.

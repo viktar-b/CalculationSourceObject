@@ -62,8 +62,8 @@ try {
     '-m',
     'cso_python',
     'authoring',
-    '--out',
-    join(project, 'authoring-contract.md'),
+    '--out-dir',
+    project,
   ]);
   const require = createRequire(import.meta.url);
   const cliRequire = createRequire(
