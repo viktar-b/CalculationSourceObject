@@ -331,7 +331,7 @@ describe('prepared engineering context', () => {
   });
 });
 
-describe('execution preparation and footer formatting', () => {
+describe('execution preparation and heading disambiguation', () => {
   const span = (moduleId: string, line: number) => ({
     moduleId,
     start: { line, column: 0 },
@@ -340,7 +340,7 @@ describe('execution preparation and footer formatting', () => {
   const sha256 = (content: string) =>
     createHash('sha256').update(content).digest('hex');
 
-  test('disambiguates repeated child headings, deduplicates child figures/text blocks, and formats footer codes', () => {
+  test('disambiguates repeated child headings, deduplicates child figures/text blocks, and omits the execution footer', () => {
     const moduleId = 'synthetic.cso.py';
     const moduleHash = sha256('synthetic-module');
     const sourceManifest = [{ moduleId, sha256: moduleHash }];
@@ -793,9 +793,9 @@ describe('execution preparation and footer formatting', () => {
     expect(document.assets).toHaveLength(3);
 
     const html = render(document);
-    expect(html).toContain('Standard part = 2');
-    expect(html).not.toContain('En10025');
-    expect(html).toContain('Section depth = 300 mm');
+    expect(html).not.toMatch(/<footer\b/);
+    expect(html).not.toContain('Source calculation:');
+    expect(html).not.toContain('Supplied values:');
     expect(
       html.match(
         /<div class="cso-prose-body"[^>]*><p>Authored note<\/p><\/div>/g,

@@ -57,12 +57,12 @@ substitutions, units, explanations, diagrams, assumptions, qualifications and
 results. Full source/audit data stays in machine-readable evidence. Internal
 records and historical reviews do not become an automatic printed appendix.
 
-`PreparedFormulaSheet` accepts `showSourceDetails={false}` to omit source-status
-and the closing source/input note. Its default is `true`. Input rows and all
-calculation content remain unchanged. Execution details close the report rather
-than preceding its authored calculation. No automatic results overview is added.
-Examples uses this option beside its Python viewer. CLI/PDF rendering keeps
-the default.
+`PreparedFormulaSheet` accepts `showSourceDetails={false}` to omit the legacy
+unverified-preview header note. Its default is `true`. Input rows and all
+calculation content remain unchanged. Standard execution reports omit the
+closing verification and supplied-values footer; external-result consistency
+summaries still close reports that include external calls. Examples uses this
+option beside its Python viewer. CLI/PDF rendering keeps the default.
 
 [Context preparation](../packages/cso-react/src/prepare-context.ts) selects
 which source fields have a presentation role. Preserve unmapped extensions,

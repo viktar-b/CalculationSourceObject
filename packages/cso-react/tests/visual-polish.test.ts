@@ -1002,7 +1002,7 @@ describe('visual polish contracts', () => {
     expect(nestedHtml).not.toContain('cso-lookup-sub');
   });
 
-  test('#203, #204, #207 render key outputs, hoist hero figure once, and keep footer with compact labels', () => {
+  test('#203, #204, #207 render key outputs, hoist hero figure once, and omit footer without external coverage', () => {
     const hash = 'b'.repeat(64);
     const moduleId = 'sec.cso.py';
     const loc = (line: number) => ({
@@ -1135,11 +1135,12 @@ describe('visual polish contracts', () => {
     expect(fallbackHtml.indexOf('cso-figure-hero')).toBeLessThan(
       fallbackHtml.indexOf('data-source-placement="p-width"'),
     );
-    expect(fallbackHtml.match(/<footer\b/g)).toHaveLength(1);
-    expect(fallbackHtml.match(/class="cso-keep-with-footer"/g)).toHaveLength(1);
-    expect(fallbackHtml).toContain('Flange width = 100 mm');
-    expect(fallbackHtml).not.toContain('(BS EN 1993-1-1 Cl. 6.1) = 100');
-    expect(fallbackHtml).toContain('Axis (y-y) = 1 mm');
+    expect(fallbackHtml).not.toMatch(/<footer\b/);
+    expect(fallbackHtml).not.toContain('cso-keep-with-footer');
+    expect(fallbackHtml).not.toContain('Supplied values:');
+    expect(fallbackHtml).not.toContain(
+      'Numerical verification is reported separately.',
+    );
 
     const declaredHtml = renderToStaticMarkup(
       createElement(PreparedFormulaSheet, {
