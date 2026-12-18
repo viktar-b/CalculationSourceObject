@@ -22,6 +22,16 @@ from cso_python import (
         "ogFixture": "fixtures/og-cso/25-basic-section-properties-parallel-flange-channels-wsw85bf4be7.json",
         "ogSourceId": "wsw85bf4be7",
         "standard": "BS EN 1993-1-1 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "mass_per_metre_length",
+            "second_moment_of_area_about_major_axis",
+            "second_moment_of_area_about_minor_axis",
+            "elastic_section_modulus_about_the_major_axis",
+            "plastic_section_modulus_about_major_axis",
+            "torsional_constant",
+            "warping_constant",
+        ],
     },
 )
 @section(id="properties", title="Parallel flange channel properties", root=True)

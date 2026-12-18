@@ -21,6 +21,16 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/15-basic-section-properties-square-tee-beam-wsw2dc9d93a.json",
         "ogSourceId": "wsw2dc9d93a",
+        "keyOutputs": [
+            "area",
+            "centroid_y",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+            "plastic_modulus_x",
+            "plastic_modulus_y",
+        ],
     },
 )
 @section(id="square-tee-beam", title="Square tee-beam section", root=True)

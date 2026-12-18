@@ -21,6 +21,15 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/10-basic-section-properties-tapered-i-beam-wsw2d52fddf.json",
         "ogSourceId": "wsw2d52fddf",
+        "keyOutputs": [
+            "area",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+            "plastic_modulus_x",
+            "plastic_modulus_y",
+        ],
     },
 )
 @section(id="tapered-i-beam", title="Tapered-flange I-beam section", root=True)

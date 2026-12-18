@@ -74,14 +74,14 @@ interface ValueTreeNodeMathmlViewProps {
 
 type FunctionValueNode = Extract<SheetValueNode, { kind: 'function' }>;
 
-interface ConditionalClause {
+export interface ConditionalClause {
   readonly cndKey: string;
   readonly conditionNode: SheetValueNode;
   readonly valueNode: SheetValueNode;
   readonly ancestors: ReadonlySet<string>;
 }
 
-interface FlattenedConditional {
+export interface FlattenedConditional {
   readonly clauses: readonly ConditionalClause[];
   readonly otherwiseNode: SheetValueNode;
   readonly otherwiseAncestors: ReadonlySet<string>;
@@ -141,7 +141,7 @@ export const resolveEffectiveValueNode = (
   return current;
 };
 
-const flattenConditionalChain = (
+export const flattenConditionalChain = (
   valueTree: SheetValueTree,
   rootNode: FunctionValueNode,
   ancestors: ReadonlySet<string>,
@@ -177,7 +177,7 @@ const flattenConditionalChain = (
   }
 };
 
-const resolveActiveBranchIndex = (
+export const resolveActiveBranchIndex = (
   clauses: readonly ConditionalClause[],
   branchMap: ReadonlyMap<string, boolean> | undefined,
 ): number | undefined => {

@@ -29,6 +29,15 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/32-pure-compression-effective-section-properties-hot-formed-circular-hollow-sections-wsw3ec2300e.json",
         "ogSourceId": "wsw3ec2300e",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "governing_yield_strength",
+            "local_buckling_ratio",
+            "section_class",
+            "characteristic_buckling_stress",
+            "effective_area",
+            "area_reduction_factor",
+        ],
     },
 )
 @section(

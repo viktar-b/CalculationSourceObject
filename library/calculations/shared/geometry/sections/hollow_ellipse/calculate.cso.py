@@ -21,6 +21,14 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/08-basic-section-properties-hollow-ellipse-wsw5d4a65c3.json",
         "ogSourceId": "wsw5d4a65c3",
+        "keyOutputs": [
+            "area",
+            "outer_perimeter",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+        ],
     },
 )
 @section(id="hollow-ellipse", title="Hollow elliptical section", root=True)

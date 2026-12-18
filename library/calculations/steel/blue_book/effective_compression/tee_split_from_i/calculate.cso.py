@@ -30,6 +30,16 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/36-pure-compression-effective-section-properties-hot-formed-tees-split-from-I-section-wsw4cfbd74c.json",
         "ogSourceId": "wsw4cfbd74c",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "governing_yield_strength",
+            "web_local_buckling_ratio",
+            "flange_local_buckling_ratio",
+            "section_class",
+            "effective_area",
+            "area_reduction_factor",
+            "centroid_shift_z",
+        ],
     },
 )
 @section(

@@ -21,6 +21,14 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/02-basic-section-properties-square-hollow-wsw5263dcdc.json",
         "ogSourceId": "wsw5263dcdc",
+        "keyOutputs": [
+            "area",
+            "outer_perimeter",
+            "second_moment_x",
+            "radius_gyration_x",
+            "elastic_modulus",
+            "plastic_modulus",
+        ],
     },
 )
 @section(id="square-hollow", title="Square hollow section", root=True)

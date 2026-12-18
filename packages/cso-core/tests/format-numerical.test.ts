@@ -508,8 +508,10 @@ describe('PreparedDocumentSchema outputSymbolIds', () => {
   const hash = 'a'.repeat(64);
   const makeDoc = ({
     outputSymbolIds,
+    keyOutputSymbolIds,
   }: {
     outputSymbolIds?: string[];
+    keyOutputSymbolIds?: string[];
   } = {}) => ({
     documentVersion: '2' as const,
     title: 'Doc',
@@ -549,12 +551,17 @@ describe('PreparedDocumentSchema outputSymbolIds', () => {
     ],
     detachedSymbols: [],
     ...(outputSymbolIds !== undefined ? { outputSymbolIds } : {}),
+    ...(keyOutputSymbolIds !== undefined ? { keyOutputSymbolIds } : {}),
     assets: [],
     historicalReviews: [],
   });
 
-  it('accepts omitted or valid outputSymbolIds and rejects unresolved or empty IDs', () => {
-    expect(PreparedDocumentSchema.safeParse(makeDoc()).success).toBe(true);
+  it('accepts omitted or valid outputSymbolIds and keyOutputSymbolIds and rejects unresolved or empty IDs', () => {
+    const omitted = PreparedDocumentSchema.safeParse(makeDoc());
+    expect(omitted.success).toBe(true);
+    if (omitted.success) {
+      expect('keyOutputSymbolIds' in omitted.data).toBe(false);
+    }
     expect(
       PreparedDocumentSchema.safeParse(makeDoc({ outputSymbolIds: ['y'] }))
         .success,
@@ -571,6 +578,26 @@ describe('PreparedDocumentSchema outputSymbolIds', () => {
       customCodes(
         PreparedDocumentSchema.safeParse(
           makeDoc({ outputSymbolIds: ['missing'] }),
+        ),
+      ),
+    ).toContain('UNRESOLVED_DOCUMENT_SYMBOL');
+
+    expect(
+      PreparedDocumentSchema.safeParse(makeDoc({ keyOutputSymbolIds: ['y'] }))
+        .success,
+    ).toBe(true);
+    expect(
+      PreparedDocumentSchema.safeParse(makeDoc({ keyOutputSymbolIds: [] }))
+        .success,
+    ).toBe(true);
+    expect(
+      PreparedDocumentSchema.safeParse(makeDoc({ keyOutputSymbolIds: [''] }))
+        .success,
+    ).toBe(false);
+    expect(
+      customCodes(
+        PreparedDocumentSchema.safeParse(
+          makeDoc({ keyOutputSymbolIds: ['missing'] }),
         ),
       ),
     ).toContain('UNRESOLVED_DOCUMENT_SYMBOL');

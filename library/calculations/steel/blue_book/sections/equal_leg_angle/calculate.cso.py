@@ -22,6 +22,16 @@ from cso_python import (
         "ogFixture": "fixtures/og-cso/26-basic-section-properties-equal-leg-angles-wsw7b44ffe6.json",
         "ogSourceId": "wsw7b44ffe6",
         "standard": "BS EN 1993-1-1 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "mass_per_metre_length",
+            "centroid_distance",
+            "second_moment_of_area_yy",
+            "second_moment_of_area_uu",
+            "second_moment_of_area_vv",
+            "radius_of_gyration_vv",
+            "torsional_constant",
+        ],
     },
 )
 @section(id="equal-leg-angle", title="Equal leg angle section properties", root=True)

@@ -32,6 +32,15 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/31-pure-compression-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw8b2bf41b.json",
         "ogSourceId": "wsw8b2bf41b",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "governing_yield_strength",
+            "web_local_buckling_ratio",
+            "flange_local_buckling_ratio",
+            "section_class",
+            "effective_area",
+            "area_reduction_factor",
+        ],
     },
 )
 @section(

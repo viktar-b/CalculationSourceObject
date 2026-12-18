@@ -32,6 +32,15 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/46-pure-bending-effective-section-properties-hot-formed-square-hollow-sections-wsw8935cfd3.json",
         "ogSourceId": "wsw8935cfd3",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "yield_strength",
+            "section_class",
+            "effective_area",
+            "neutral_axis_shift",
+            "effective_second_moment_of_area",
+            "effective_modulus",
+        ],
     },
 )
 @section(

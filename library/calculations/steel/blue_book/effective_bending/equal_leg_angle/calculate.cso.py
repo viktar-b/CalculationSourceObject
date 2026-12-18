@@ -31,6 +31,15 @@ from _cso_bindings.steel.blue_book.sections.equal_leg_angle.calculate import (
         "ogFixture": "fixtures/og-cso/50-pure-bending-effective-section-properties-hot-formed-equal-leg-angles-wsw168a1987.json",
         "ogSourceId": "wsw168a1987",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "yield_strength",
+            "governing_section_class",
+            "governing_effective_inertia_y",
+            "tip_effective_modulus_y",
+            "heel_effective_modulus_y",
+            "governing_effective_modulus_y",
+        ],
     },
 )
 @section(

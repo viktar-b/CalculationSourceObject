@@ -27,6 +27,16 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     title="Blue Book: Tee split from I-section compression capacity",
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "section_class",
+            "effective_area",
+            "governing_yield_strength",
+            "compression_resistance",
+            "buckling_resistance_y",
+            "buckling_resistance_z",
+            "buckling_resistance_tf",
+            "buckling_resistance",
+        ],
     },
 )
 @section(

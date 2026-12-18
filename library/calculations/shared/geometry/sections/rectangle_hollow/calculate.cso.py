@@ -21,6 +21,14 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/04-basic-section-properties-rectangle-hollow-wsw3c0cd6ae.json",
         "ogSourceId": "wsw3c0cd6ae",
+        "keyOutputs": [
+            "area",
+            "outer_perimeter",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+        ],
     },
 )
 @section(id="rectangle-hollow", title="Rectangular hollow section", root=True)

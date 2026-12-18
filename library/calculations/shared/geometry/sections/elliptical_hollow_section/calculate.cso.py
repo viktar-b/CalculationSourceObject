@@ -22,6 +22,16 @@ from cso_python import (
         "ogFixture": "fixtures/og-cso/24-basic-section-properties-cold-and-hot-formed-elliptical-hollow-sections-wsw30681bd7.json",
         "ogSourceId": "wsw30681bd7",
         "standard": "BS EN 1993-1-1 / BS EN 10210-2 / SCI P363",
+        "keyOutputs": [
+            "area",
+            "mass_per_metre",
+            "second_moment_yy",
+            "second_moment_zz",
+            "radius_gyration_zz",
+            "elastic_modulus_yy",
+            "plastic_modulus_yy",
+            "torsional_constant",
+        ],
     },
 )
 @section(

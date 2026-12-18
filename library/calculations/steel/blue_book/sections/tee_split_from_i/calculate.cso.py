@@ -22,6 +22,16 @@ from cso_python import (
         "ogFixture": "fixtures/og-cso/28-basic-section-properties-tees-split-from-I-section-wsw95c79ef3.json",
         "ogSourceId": "wsw95c79ef3",
         "standard": "BS EN 1993-1-1 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "mass_per_metre_length",
+            "centroid_distance_from_flange",
+            "second_moment_of_area_about_y_axis",
+            "second_moment_of_area_about_z_axis",
+            "elastic_section_modulus_toe_about_y_axis",
+            "plastic_section_modulus_about_y_axis",
+            "torsional_constant",
+        ],
     },
 )
 @section(id="properties", title="Section properties", root=True)

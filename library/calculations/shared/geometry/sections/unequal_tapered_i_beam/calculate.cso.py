@@ -21,6 +21,16 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/12-basic-section-properties-unequal-tapered-i-beam-wsw45ef1741.json",
         "ogSourceId": "wsw45ef1741",
+        "keyOutputs": [
+            "total_area_of_the_section",
+            "distance_to_centroid_y_axis_from_the_bottom_of_the_section",
+            "second_moment_of_area_about_x_axis",
+            "second_moment_of_area_about_y_axis",
+            "elastic_section_modulus_about_x_axis",
+            "elastic_section_modulus_about_y_axis",
+            "plastic_section_modulus_about_x_axis",
+            "plastic_section_mosulus_about_y_axis",
+        ],
     },
 )
 @section(id="properties", title="Unequal tapered I-beam section", root=True)

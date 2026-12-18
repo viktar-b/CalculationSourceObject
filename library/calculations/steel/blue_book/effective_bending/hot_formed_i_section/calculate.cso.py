@@ -34,6 +34,16 @@ from _cso_bindings.steel.blue_book.sections.hot_formed_i_section.calculate impor
         "ogFixture": "fixtures/og-cso/45-pure-bending-effective-section-properties-hot-formed-I-sections-wsw2e0f7600.json",
         "ogSourceId": "wsw2e0f7600",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "flange_yield_strength",
+            "web_yield_strength",
+            "section_class",
+            "effective_area",
+            "neutral_axis_shift",
+            "effective_second_moment_of_area",
+            "effective_section_modulus",
+        ],
     },
 )
 @section(
