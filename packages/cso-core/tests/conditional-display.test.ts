@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CalculationSourceSymbolSchema,
   ConditionalDisplaySchema,
+  ExecutionPayloadSchema,
   SheetSymbolSchema,
   createSheetFromCalculationSourceObject,
 } from '../src/index.ts';
+import externalFixture from './fixtures/external-execution.json';
 
 const sourceCndTree = {
   rootKey: 'n1',
@@ -267,5 +269,120 @@ describe('ConditionalDisplaySchema and symbol validation', () => {
     const b = converted.sheet.symbols.find((sym) => sym.id === 'b');
     expect(a?.conditional).toBe('table');
     expect(b && 'conditional' in b).toBe(false);
+  });
+
+  it('rejects disallowed conditional symbols in ExecutionPayloadSchema', () => {
+    const cndWithResult = (value: number) => ({
+      rootKey: 'n1',
+      result: { kind: 'number' as const, value, numericKind: 'float' as const },
+      nodes: [
+        {
+          key: 'n1',
+          mode: 'FUNCTION' as const,
+          funcSpec: { id: 'fg.cnd' },
+          funcArgs: [{ key: 'n2' }, { key: 'n3' }, { key: 'n4' }],
+        },
+        {
+          key: 'n2',
+          mode: 'LITERAL' as const,
+          literal: { kind: 'boolean' as const, value: true },
+        },
+        {
+          key: 'n3',
+          mode: 'LITERAL' as const,
+          literal: { kind: 'number' as const, value, numericKind: 'float' as const },
+        },
+        {
+          key: 'n4',
+          mode: 'LITERAL' as const,
+          literal: { kind: 'number' as const, value: 0, numericKind: 'float' as const },
+        },
+      ],
+    });
+    const cloneFixture = () =>
+      ExecutionPayloadSchema.parse(structuredClone(externalFixture));
+    const findCsoSymbol = (
+      payload: ReturnType<typeof cloneFixture>,
+      id: string,
+    ) => {
+      for (const section of payload.cso.sections) {
+        for (const item of section.items) {
+          if (item.kind === 'symbol' && item.symbol.id === id) {
+            return item.symbol;
+          }
+        }
+      }
+      throw new Error(`Missing symbol ${id}`);
+    };
+    const diagnosticCodes = (
+      result: ReturnType<typeof ExecutionPayloadSchema.safeParse>,
+    ) =>
+      result.success
+        ? []
+        : result.error.issues.flatMap((issue) =>
+            issue.code === 'custom' &&
+            typeof issue.params?.diagnosticCode === 'string'
+              ? [issue.params.diagnosticCode]
+              : [],
+          );
+
+    const unsupportedTable = cloneFixture();
+    const doubledId = '["symbol","root","doubled"]';
+    const doubledSym = findCsoSymbol(unsupportedTable, doubledId);
+    doubledSym.conditional = 'table';
+    doubledSym.valueTree = cndWithResult(18);
+    const rootInv = unsupportedTable.invocations[0];
+    const doubledIdx = rootInv.symbols.findIndex((s) => s.symbolId === doubledId);
+    const doubledDef = rootInv.symbols[doubledIdx];
+    rootInv.symbols[doubledIdx] = {
+      symbolId: doubledDef.symbolId,
+      localId: doubledDef.localId,
+      variableName: doubledDef.variableName,
+      definitionLocation: doubledDef.definitionLocation,
+      kind: 'unsupported',
+      reason: 'documented_result',
+    };
+    const doubledObs = unsupportedTable.observations.find(
+      (o) => o.symbolId === doubledId,
+    );
+    if (doubledObs) doubledObs.kind = 'unsupported';
+    expect(
+      diagnosticCodes(ExecutionPayloadSchema.safeParse(unsupportedTable)),
+    ).toContain('INVALID_METADATA');
+
+    doubledSym.conditional = 'brace';
+    expect(ExecutionPayloadSchema.safeParse(unsupportedTable).success).toBe(
+      true,
+    );
+
+    const inputBrace = cloneFixture();
+    findCsoSymbol(inputBrace, '["symbol","root","length"]').conditional =
+      'brace';
+    expect(
+      diagnosticCodes(ExecutionPayloadSchema.safeParse(inputBrace)),
+    ).toContain('INVALID_METADATA');
+
+    const inputTable = cloneFixture();
+    const lengthSym = findCsoSymbol(inputTable, '["symbol","root","length"]');
+    lengthSym.conditional = 'table';
+    lengthSym.valueTree = cndWithResult(3);
+    expect(
+      diagnosticCodes(ExecutionPayloadSchema.safeParse(inputTable)),
+    ).toContain('INVALID_METADATA');
+
+    const externalBrace = cloneFixture();
+    findCsoSymbol(
+      externalBrace,
+      '["symbol","root/first","__cso_result_0"]',
+    ).conditional = 'brace';
+    expect(
+      diagnosticCodes(ExecutionPayloadSchema.safeParse(externalBrace)),
+    ).toContain('INVALID_METADATA');
+
+    const formulaTable = cloneFixture();
+    const validDoubled = findCsoSymbol(formulaTable, doubledId);
+    validDoubled.conditional = 'table';
+    validDoubled.valueTree = cndWithResult(18);
+    expect(ExecutionPayloadSchema.safeParse(formulaTable).success).toBe(true);
   });
 });

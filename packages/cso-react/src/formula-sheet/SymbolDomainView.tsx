@@ -1,6 +1,7 @@
 import {
   type InputBounds,
   type InputChoice,
+  type NumericKind,
   formatBoundValue,
   matchesInputBounds,
   parseNotation,
@@ -9,6 +10,7 @@ import type { CSSProperties, ReactElement } from 'react';
 import { NotationMathmlView } from '../ascii-math/NotationMathmlView.tsx';
 import { GlyphMathBlock } from '../mathml/GlyphMathBlock.tsx';
 import { renderScientificMathml } from '../mathml/scientific.tsx';
+import { NumericalValue } from './NumericalValue.tsx';
 
 export { renderScientificMathml };
 
@@ -27,6 +29,7 @@ export type SymbolDomain =
       readonly value?: number;
       readonly glyph: string;
       readonly symbolicOnly?: boolean;
+      readonly numericKind?: NumericKind;
     };
 
 export interface SymbolDomainViewProps {
@@ -59,6 +62,10 @@ const renderBoundNumber = (value: number): ReactElement =>
 
 const formatChoiceValue = (value: number): string =>
   Object.is(value, -0) ? '-0.0' : String(value);
+
+export const hasSignedZeroPair = (choices: readonly InputChoice[]): boolean =>
+  choices.some((choice) => Object.is(choice.value, -0)) &&
+  choices.some((choice) => Object.is(choice.value, 0));
 
 const renderGlyph = (glyph: string): ReactElement => {
   const parsed = parseNotation(glyph);
@@ -124,11 +131,18 @@ export const SymbolDomainView = ({
   hideReason = false,
 }: SymbolDomainViewProps): ReactElement | null => {
   if (domain.kind === 'choices') {
-    const { choices, value, glyph, symbolicOnly = false } = domain;
+    const {
+      choices,
+      value,
+      glyph,
+      symbolicOnly = false,
+      numericKind,
+    } = domain;
     if (choices.length === 0) return null;
     const hasLabels = choices.some(
       (choice) => choice.label !== undefined && choice.label.length > 0,
     );
+    const signedZeroPair = hasSignedZeroPair(choices);
     return (
       <div className="cso-domain-choices" data-domain="choices">
         <span className="cso-domain-choices-lhs">
@@ -144,6 +158,8 @@ export const SymbolDomainView = ({
         >
           {choices.map((choice) => {
             const code = formatChoiceValue(choice.value);
+            const hasLabel =
+              choice.label !== undefined && choice.label.length > 0;
             const active =
               !symbolicOnly &&
               value !== undefined &&
@@ -167,13 +183,20 @@ export const SymbolDomainView = ({
                 data-choice-active={active ? 'true' : undefined}
               >
                 <span className="cso-domain-choice-code">
-                  {code}
-                  {!hasLabels ? marker : null}
+                  {signedZeroPair && Object.is(choice.value, -0) ? (
+                    '-0.0'
+                  ) : (
+                    <NumericalValue
+                      value={choice.value}
+                      numericKind={numericKind}
+                    />
+                  )}
+                  {!hasLabel ? marker : null}
                 </span>
                 {hasLabels ? (
                   <span className="cso-domain-choice-text">
                     {choice.label ?? ''}
-                    {marker}
+                    {hasLabel ? marker : null}
                   </span>
                 ) : null}
               </span>

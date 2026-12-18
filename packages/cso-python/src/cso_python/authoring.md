@@ -269,9 +269,10 @@ whose root expression is an `if`/`else` chain (with no automatic branch-count or
 expression-size heuristic). `conditional` is rejected on unknown values,
 signature parameters, return annotations, `TypeAlias` declarations,
 `external_function` quantities, and (when set to `"table"`) non-conditional
-expressions (`INVALID_METADATA`). The field is omitted on the wire when absent
-or `"brace"`; symbolic `method(...)` procedure blocks currently render
-conditionals as `"brace"`.
+expressions (`INVALID_METADATA`, or `INVALID_EXTERNAL_DECLARATION` on
+`external_function` quantities). The field is omitted on the wire when absent
+or `"brace"`, does not affect the definition fingerprint, and symbolic
+`method(...)` procedure blocks currently render conditionals as `"brace"`.
 
 During composition, a documented caller quantity keeps its identity, glyph,
 description and unit. Forward it without repeating an input declaration.

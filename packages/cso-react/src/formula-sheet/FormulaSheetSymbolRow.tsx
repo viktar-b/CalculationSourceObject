@@ -17,7 +17,11 @@ import { FormulaSheetItemIndex } from './FormulaSheetItemIndex.tsx';
 import type { FormulaSheetRowProps } from './FormulaSheetRowProps.ts';
 import { FormulaSheetValueTree } from './FormulaSheetValueTree.tsx';
 import { NumericalValue } from './NumericalValue.tsx';
-import { type SymbolDomain, SymbolDomainView } from './SymbolDomainView.tsx';
+import {
+  type SymbolDomain,
+  SymbolDomainView,
+  hasSignedZeroPair,
+} from './SymbolDomainView.tsx';
 import { FORMULA_SHEET_ROW_BORDER_CLASS } from './tokens.ts';
 
 export type FormulaSheetSymbolRowProps = FormulaSheetRowProps<SheetSymbol> & {
@@ -105,6 +109,9 @@ export const FormulaSheetSymbolRow = ({
     (compactBinding ? bindingOrigin({ sheet, symbol }) : undefined);
   const result = symbol.valueTree.result;
   const numericValue = result.kind === 'number' ? result.value : undefined;
+  const resolvedNumericKind =
+    numericKind ??
+    (result.kind === 'number' ? result.numericKind : undefined);
   const resolvedDomain: SymbolDomain | undefined =
     domain ??
     (symbol.bounds
@@ -123,17 +130,21 @@ export const FormulaSheetSymbolRow = ({
             value: numericValue,
             glyph: symbol.glyph,
             symbolicOnly,
+            numericKind: resolvedNumericKind,
           }
         : undefined);
-  const resolvedNumericKind =
-    numericKind ??
-    (result.kind === 'number' ? result.numericKind : undefined);
   const formattedValue =
     result.kind === 'number' ? (
-      <NumericalValue
-        value={result.value}
-        numericKind={resolvedNumericKind}
-      />
+      Object.is(result.value, -0) &&
+      resolvedDomain?.kind === 'choices' &&
+      hasSignedZeroPair(resolvedDomain.choices) ? (
+        '-0.0'
+      ) : (
+        <NumericalValue
+          value={result.value}
+          numericKind={resolvedNumericKind}
+        />
+      )
     ) : (
       sheetLiteralToDisplayString(result)
     );
@@ -152,7 +163,9 @@ export const FormulaSheetSymbolRow = ({
         : '';
   const valueCellClass = 'cso-quantity-value';
   const choicesBlock =
-    !origin && resolvedDomain?.kind === 'choices' ? (
+    !origin &&
+    resolvedDomain?.kind === 'choices' &&
+    resolvedDomain.choices.length > 0 ? (
       <div className="cso-domain-sub">
         <FormulaSheetSpacerCell className="cso-quantity-spacer" />
         <div className="cso-domain-sub-body">

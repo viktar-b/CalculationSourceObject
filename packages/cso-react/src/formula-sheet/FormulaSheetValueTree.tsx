@@ -102,6 +102,25 @@ export const FormulaSheetValueTree = ({
       ...flattened.clauses.map((clause) => clause.valueNode),
       flattened.otherwiseNode,
     ];
+    const activeValueNode =
+      !symbolicOnly && activeIndex !== undefined
+        ? valueNodes[activeIndex]
+        : undefined;
+    const effectiveActiveNode =
+      activeValueNode !== undefined
+        ? resolveEffectiveValueNode(
+            symbol.valueTree,
+            activeValueNode,
+            true,
+            branchMap,
+          )
+        : undefined;
+    const showActiveSubstitution =
+      effectiveActiveNode?.kind === 'function' &&
+      hasActiveSymbol({
+        ...symbol.valueTree,
+        rootKey: effectiveActiveNode.key,
+      });
     return (
       <div className="cso-lookup-wrap">
         <table className="cso-lookup-table">
@@ -126,7 +145,10 @@ export const FormulaSheetValueTree = ({
                         rootKey: clause.conditionNode.key,
                       }}
                       noRootContainer={true}
-                      viewOptions={{ literalsAsDrafts: true }}
+                      viewOptions={{
+                        literalsAsDrafts: true,
+                        ...(branchMap ? { branchMap } : {}),
+                      }}
                     />
                   </math>
                 </th>
@@ -183,6 +205,9 @@ export const FormulaSheetValueTree = ({
                         viewOptions={{
                           literalsAsDrafts: true,
                           numerical: false,
+                          ...(activeIndex === index && branchMap
+                            ? { branchMap }
+                            : {}),
                         }}
                       />
                     </math>
@@ -200,6 +225,30 @@ export const FormulaSheetValueTree = ({
             </tr>
           </tbody>
         </table>
+        {showActiveSubstitution && effectiveActiveNode ? (
+          <div className="cso-lookup-sub">
+            <math {...defaultMathBlockProps} display="inline">
+              <mrow>
+                <mo form="infix" lspace="0" rspace="0.25em">
+                  =
+                </mo>
+                <SymbolValueMathmlView
+                  sheet={sheet}
+                  valueTree={{
+                    ...symbol.valueTree,
+                    rootKey: effectiveActiveNode.key,
+                  }}
+                  noRootContainer={true}
+                  viewOptions={{
+                    literalsAsDrafts: true,
+                    numerical: true,
+                    ...(branchMap ? { branchMap } : {}),
+                  }}
+                />
+              </mrow>
+            </math>
+          </div>
+        ) : null}
       </div>
     );
   }

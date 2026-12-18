@@ -500,6 +500,11 @@ class Definitions:
                 "Calculation needs one final return dictionary",
                 location=span(module.id, fn),
             )
+        def fingerprint_metadata(meta: Json | None) -> Json | None:
+            if meta is None or "conditional" not in meta:
+                return meta
+            return {key: value for key, value in meta.items() if key != "conditional"}
+
         interface: Json = {
             "function": function,
             "parameters": [
@@ -521,7 +526,7 @@ class Definitions:
                         if spec.documented.numeric_type != spec.declared.numeric_type
                         else {}
                     ),
-                    "metadata": spec.documented.metadata,
+                    "metadata": fingerprint_metadata(spec.documented.metadata),
                     **(
                         {"default": spec.default_value}
                         if spec.default is not None
@@ -536,7 +541,7 @@ class Definitions:
                     "name": name,
                     "selection": ast.dump(spec.selection, include_attributes=False),
                     "type": spec.annotation.numeric_type,
-                    "metadata": spec.annotation.metadata,
+                    "metadata": fingerprint_metadata(spec.annotation.metadata),
                 }
                 for name, spec in outputs.items()
             ],
