@@ -1,7 +1,15 @@
 import { spawnSync } from 'node:child_process';
 
 type PythonProcessRequest = {
-  command: 'execute' | 'describe' | 'bindings' | 'export' | 'artifact-plan';
+  command:
+    | 'execute'
+    | 'describe'
+    | 'bindings'
+    | 'export'
+    | 'artifact-plan'
+    | 'authoring'
+    | 'catalog'
+    | 'lint';
   args: string[];
   /** Use the initializer's bundled Python library in an isolated interpreter. */
   moduleDirectory?: string;

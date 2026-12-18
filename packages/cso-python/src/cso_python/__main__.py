@@ -12,6 +12,14 @@ def main(argv: list[str] | None = None) -> int:
         from .guidance import authoring_from_argv
 
         return authoring_from_argv(arguments[1:])
+    if arguments and arguments[0] == "catalog":
+        from .catalog import catalog_from_argv
+
+        return catalog_from_argv(arguments[1:])
+    if arguments and arguments[0] == "lint":
+        from .linting import lint_from_argv
+
+        return lint_from_argv(arguments[1:])
     if arguments and arguments[0] == "bindings":
         from .bindings import bindings_from_argv
         return bindings_from_argv(arguments[1:])
@@ -46,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands.add_parser("artifact-plan", help="Compile a browser calculation plan.")
     commands.add_parser("authoring", help="Read version-matched calculation authoring guidance.")
+    commands.add_parser("catalog", help="List .cso.py calculations and downstream callers.")
+    commands.add_parser("lint", help="Run static authoring quality checks on .cso.py files.")
     commands.add_parser("bindings", help="Generate typed calculation handles")
     add_export_arguments(export)
     return export_from_args(parser.parse_args(argv))

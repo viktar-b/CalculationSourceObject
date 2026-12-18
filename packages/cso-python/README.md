@@ -6,6 +6,8 @@ from your installed wheel before writing calculations:
 
 ```sh
 python -m cso_python authoring
+python -m cso_python authoring --list
+python -m cso_python authoring --out-dir .
 python -m cso_python authoring --out authoring-contract.md
 ```
 

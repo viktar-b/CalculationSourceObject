@@ -10,17 +10,18 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+from .catalog import discover_sources
 from .definitions import Definitions
 from .source import Capture, SourceError, authoring_name
 
 
 def generate(directory: Path, *, check: bool = False) -> dict:
     root = directory.resolve(strict=True)
-    sources = sorted(root.rglob("*.cso.py"))
-    if not sources:
-        raise SourceError("MISSING_SOURCE", "No .cso.py calculations found")
     if not root.is_dir():
         raise SourceError("INVALID_DEPENDENCY_PATH", "Bindings require a directory")
+    _, sources = discover_sources(root)
+    if not sources:
+        raise SourceError("MISSING_SOURCE", "No .cso.py calculations found")
     output = root / "_cso_bindings"
     if output.is_symlink() or any(path.is_symlink() for path in output.rglob("*")):
         raise SourceError(

@@ -77,6 +77,7 @@ test('the installed archive creates a complete project without installing', () =
     .parse(JSON.parse(readFileSync(join(project, 'package.json'), 'utf8')));
   assert.equal(manifest.name, 'area-report');
   assert.equal(manifest.scripts.dev, 'node scripts/dev.ts');
+  assert.equal(manifest.scripts.cso, 'node scripts/cso.ts');
   assert.equal(manifest.dependencies['@cs-object/cli'], '1.2.0');
   assert.equal(manifest.dependencies['@cs-object/core'], '1.2.0');
   assert.equal(manifest.dependencies['@base-ui/react'], '^1.8.0');
@@ -97,6 +98,9 @@ test('the installed archive creates a complete project without installing', () =
     'src/components/ui/button.tsx',
     'src/components/ui/dropdown-menu.tsx',
     'reports.json',
+    'scripts/cso.ts',
+    '.agents/skills/author-calc/SKILL.md',
+    '.agents/skills/review-calc/SKILL.md',
   ])
     assert.ok(readFileSync(join(project, file)).length > 0, file);
   assert.deepEqual(

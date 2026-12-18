@@ -5,13 +5,16 @@ This guide ships with the generated project. Write constrained Python in
 source for numerical execution and the report. Start with
 [`calculations/report.cso.py`](calculations/report.cso.py), then replace the
 rectangle example with the calculation in [brief.md](brief.md). Keep the
-brief, sources and reviewable report consistent.
+brief, sources, and reviewable report consistent.
+
+Use `npm run cso -- <command>` to invoke the installed CLI with this project's
+`.venv` Python automatically.
 
 ## Before writing formulas
 
-State the purpose, input ranges, units, assumptions, required outputs and
+State the purpose, input ranges, units, assumptions, required outputs, and
 acceptance cases in [brief.md](brief.md). Keep source documents or links under
-[`references/`](references/README.md), with the edition, page or clause and the
+[`references/`](references/README.md), with the edition, page or clause, and the
 assumption each supports. Ask for a decision when a missing assumption would
 change the result. Establish expected numerical values independently of the
 calculation being checked; formula agreement alone does not establish
@@ -19,30 +22,37 @@ engineering correctness.
 
 ## Installed language contract
 
-Setup exports [the installed authoring contract](authoring-contract.md) from the
-project's Python wheel. It covers notation, numeric declarations, formulas,
-composition, external functions, tables, figures and verification limits. Its
-header identifies the installed `cs-object` version. Read it before editing
-`.cso.py` sources. The composed-report recipe includes complete local files.
+Setup exports [authoring-contract.md](authoring-contract.md) plus disclosed
+references and runnable exemplars under `authoring/` from the project's Python
+wheel. Read the core contract before editing `.cso.py` sources, and open the
+matching topic when your calculation uses that branch:
 
-If you used `--skip-install`, run `npm run setup` first. To refresh the guide
-after changing Python package versions, run setup again, or export it directly:
+- Core contract (`bounds`, `Literal` + `labels`, `conditional="table"`, notation, prose restraint, formulas, bindings, `--project-root`): [authoring-contract.md](authoring-contract.md)
+- `method`, `table`, `check`, `applicable`, `boolean`: `authoring/references/tables-and-checks.md`
+- `external_function` adapters: `authoring/references/external-functions.md`
+- Browser Artifact subset: `authoring/references/browser-artifacts.md`
+- `metadata` (`standard`, `reference`, `keyOutputs`), layout, `cso lint`: `authoring/references/metadata-and-layout.md`
+- Runnable exemplars: `authoring/examples/`
+
+If you used `--skip-install`, run `npm run setup` first. To refresh the exported
+files after upgrading `cs-object`, run `npm run setup` again or export directly:
 
 ```sh
-./.venv/bin/python -m cso_python authoring --out authoring-contract.md
+./.venv/bin/python -m cso_python authoring --out-dir .
 ```
 
-In PowerShell use `& .\.venv\Scripts\python.exe -I -X utf8 -m cso_python authoring --out authoring-contract.md`.
-This file is generated from the installed package. Record project-specific
-instructions here, rather than editing the exported contract.
+In PowerShell use `& .\.venv\Scripts\python.exe -I -X utf8 -m cso_python authoring --out-dir .`.
+Those exported files are generated from the installed package. Record
+project-specific instructions here rather than editing the exported contract.
 
 Save authored Python as UTF-8 with LF line endings. The project's `.gitattributes`
 keeps source and stub files at LF. Source hashes cover exact bytes, so encoding
 or newline changes can invalidate reference bindings.
 
-Numeric input validation checks types and finite values. Physical ranges stated
-in the brief are assumptions until explicitly enforced. Test valid boundaries
-and record any required range enforcement in the brief.
+Enforce single-input ranges with `bounds(...)`, fixed discrete sets with
+`typing.Literal[...]` plus `symbol(labels=...)`, and multi-parameter rules with
+leading `assert` statements. Add `text(...)` only for assumptions made outside
+the calculation that cannot be encoded in those fields.
 
 ## Generate calculation bindings
 
@@ -68,15 +78,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Bindings are stale.' }
 ## Check the result
 
 Add each top-level runnable function to [reports.json](reports.json) with its
-ID, title, source path and function name, then restart `npm run dev`. The
-browser derives editable inputs from the Python definition and calls the
-verified local API. Recalculate with representative and boundary inputs.
-Review every input, unit, intermediate formula, explanation, figure and
-returned result in the report. Check that the displayed substitutions and
-outputs match the intended engineering method.
+ID, title, source path, and function name, then restart `npm run dev`. The
+browser derives editable inputs, dropdowns, and bounds validation from the
+Python definition and calls the verified local API.
 
-From the project root, verify one execution and generate checked HTML with the
-project's Python interpreter. In a POSIX shell:
+For a quick single-command pass across bindings, verification, layout, and lint:
+
+```sh
+npm run cso -- calc check calculations/report.cso.py --project-root calculations --bindings --layout --lint
+```
+
+From the project root, you can also run the individual CLI commands in a POSIX shell:
 
 ```sh
 PYTHON="$PWD/.venv/bin/python" npx --no-install cso verify calculations/report.cso.py \
@@ -126,9 +138,10 @@ reference bindings; review and explicitly rebind them while preserving
 independently established expected values. Never obtain expected values by
 copying the execution being tested.
 
-When delivering a PDF, download and inspect every page at normal size for
-missing steps, unreadable notation, clipped content and pagination. The browser
-and PDF need the same run and inputs. HTML-only work can finish with checked
-HTML and visual inspection. Report what passed, failed or was not checked;
-successful generation does not establish human engineering approval.
-See [README.md](README.md) for local setup, report registration and UI customization.
+When delivering a PDF, rasterize with `npm run cso -- render-pages output/<name>.pdf --out-dir output/pages`
+and inspect every page at normal size for missing steps, unreadable notation,
+clipped content, and pagination. The browser and PDF need the same run and inputs.
+HTML-only work can finish with checked HTML and visual inspection. Report what
+passed, failed, or was not checked; successful generation does not establish
+human engineering approval.
+See [README.md](README.md) for local setup, report registration, and UI customization.
