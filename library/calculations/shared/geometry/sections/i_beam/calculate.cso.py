@@ -21,6 +21,15 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/09-basic-section-properties-i-beam-wsw6712fc08.json",
         "ogSourceId": "wsw6712fc08",
+        "keyOutputs": [
+            "area",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+            "plastic_modulus_x",
+            "plastic_modulus_y",
+        ],
     },
 )
 @section(id="i-beam", title="Parallel-flange I-beam section", root=True)

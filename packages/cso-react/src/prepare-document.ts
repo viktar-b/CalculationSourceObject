@@ -1239,6 +1239,28 @@ export const prepareExecutionDocument = (
         .map((output) => output.symbolId),
     ),
   ];
+  const rawKeyOutputs = cso.source.metadata?.keyOutputs;
+  const keyOutputSymbolIds: string[] = [];
+  if (Array.isArray(rawKeyOutputs)) {
+    const rootOutputByName = new Map<string, string>();
+    for (const output of execution.authoring?.outputs ?? []) {
+      if (
+        output.invocationId === rootInvocationId &&
+        symbolById.has(output.symbolId)
+      ) {
+        rootOutputByName.set(output.name, output.symbolId);
+      }
+    }
+    const seenKeyOutputs = new Set<string>();
+    for (const entry of rawKeyOutputs) {
+      if (typeof entry !== 'string') continue;
+      const symbolId = rootOutputByName.get(entry);
+      if (symbolId !== undefined && !seenKeyOutputs.has(symbolId)) {
+        seenKeyOutputs.add(symbolId);
+        keyOutputSymbolIds.push(symbolId);
+      }
+    }
+  }
   const shownBoundsBySymbol = new Map<string, InputBounds[]>();
   const sections = filteredSections.map((section) => {
     const sectionInvocationId =
@@ -1429,6 +1451,7 @@ export const prepareExecutionDocument = (
     sections,
     detachedSymbols: definitions.filter((symbol) => !displayed.has(symbol.id)),
     ...(outputSymbolIds.length > 0 ? { outputSymbolIds } : {}),
+    ...(keyOutputSymbolIds.length > 0 ? { keyOutputSymbolIds } : {}),
     assets,
     historicalReviews: [
       parseHistoricalReview({

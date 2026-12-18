@@ -29,6 +29,15 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/38-pure-compression-section-capacity-hot-formed-square-hollow-sections-wsw2bc7311b.json",
         "ogSourceId": "wsw2bc7311b",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006 / SCI P363",
+        "keyOutputs": [
+            "section_class",
+            "effective_area",
+            "governing_yield_strength",
+            "compression_resistance",
+            "flexural_buckling_resistance",
+            "torsional_buckling_resistance",
+            "buckling_resistance",
+        ],
     },
 )
 @section(

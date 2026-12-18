@@ -21,6 +21,14 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/01-basic-section-properties-square-wsw29e8fc72.json",
         "ogSourceId": "wsw29e8fc72",
+        "keyOutputs": [
+            "area",
+            "perimeter",
+            "second_moment_x",
+            "radius_gyration_x",
+            "elastic_modulus",
+            "plastic_modulus",
+        ],
     },
 )
 @section(id="square", title="Solid square section", root=True)

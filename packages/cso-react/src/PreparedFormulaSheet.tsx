@@ -185,6 +185,9 @@ const readableName = (name: string): string =>
     )
     .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 
+const compactFooterLabel = (label: string): string =>
+  label.replace(/\s*\([^)]{8,}\)\s*$/u, '').trim() || label;
+
 const PRECONDITION_TEXT_PATTERN =
   /^Input requirement:\s*([\s\S]*?)\s*Condition:\s*([\s\S]+)$/u;
 const CONDITION_KEYWORD_PATTERN = /^(and|or|not)(?![\p{L}\p{M}\p{N}_])/u;
@@ -218,6 +221,29 @@ const CONDITION_MATH_STYLE: CSSProperties = {
 };
 
 type PreparedTextItem = Extract<PreparedDocumentItem, { kind: 'text' }>;
+type PreparedFigureItem = Extract<PreparedDocumentItem, { kind: 'figure' }>;
+type QuantityItem = Extract<
+  PreparedDocumentItem,
+  { kind: 'symbol' | 'symbolRef' }
+>;
+type SectionBlock =
+  | {
+      readonly kind: 'constraints';
+      readonly key: string;
+      readonly inherited: readonly PreparedInheritedBound[];
+      readonly preconditions: readonly {
+        readonly item: PreparedTextItem;
+        readonly parsed: ParsedPrecondition;
+      }[];
+    }
+  | {
+      readonly kind: 'quantities';
+      readonly run: readonly QuantityItem[];
+    }
+  | {
+      readonly kind: 'item';
+      readonly item: PreparedDocumentItem;
+    };
 interface ParsedPrecondition {
   readonly message: string;
   readonly condition: string;
@@ -546,6 +572,21 @@ export const PreparedFormulaSheet = ({
       (symbol): symbol is SheetSymbol =>
         symbol !== undefined && symbol.valueTree.result.kind === 'number',
     );
+  const declaredKeyOutputs =
+    document.keyOutputSymbolIds && document.keyOutputSymbolIds.length > 0
+      ? document.keyOutputSymbolIds
+          .map((id) => symbols.get(id))
+          .filter(
+            (symbol): symbol is SheetSymbol =>
+              symbol !== undefined && symbol.valueTree.result.kind === 'number',
+          )
+      : [];
+  const keyResultSymbols =
+    declaredKeyOutputs.length > 0
+      ? declaredKeyOutputs
+      : outputSymbols.length <= 12
+        ? outputSymbols
+        : outputSymbols.slice(-6);
   const inputSet = new Set<string>();
   if (document.source.kind === 'execution') {
     const rootInputNames = new Set(Object.keys(document.source.resolvedInputs));
@@ -909,9 +950,57 @@ export const PreparedFormulaSheet = ({
       'literal'
     );
   };
+  const findLeadingFigure = (
+    section: PreparedDocumentSection,
+  ): PreparedFigureItem | undefined => {
+    for (const item of section.items) {
+      if (item.kind === 'figure') return item;
+      if (item.kind === 'text') continue;
+      if (item.kind === 'symbol' || item.kind === 'symbolRef') {
+        const id = item.kind === 'symbol' ? item.symbol.id : item.id;
+        if (inputSet.has(id)) continue;
+        const symbol = symbols.get(id);
+        if (
+          symbol &&
+          item.invocationId === section.invocationId &&
+          getValueNodeByKey(symbol.valueTree, symbol.valueTree.rootKey).kind ===
+            'literal'
+        ) {
+          continue;
+        }
+        return undefined;
+      }
+      return undefined;
+    }
+    return undefined;
+  };
+  const firstRootSectionId = document.rootSectionIds[0];
+  const firstRootSection = firstRootSectionId
+    ? sections.get(firstRootSectionId)
+    : undefined;
+  let heroFigure = firstRootSection
+    ? findLeadingFigure(firstRootSection)
+    : undefined;
+  if (!heroFigure && firstRootSection) {
+    const firstChildItem = firstRootSection.items.find(
+      (item) => item.kind === 'section',
+    );
+    const firstChildSection = firstChildItem
+      ? sections.get(firstChildItem.id)
+      : undefined;
+    if (
+      firstChildSection &&
+      (firstRootSection.invocationId === undefined ||
+        firstChildSection.invocationId !== firstRootSection.invocationId)
+    ) {
+      heroFigure = findLeadingFigure(firstChildSection);
+    }
+  }
+  const hoistedFigurePlacement = heroFigure?.sourcePlacementId;
   const renderSectionItem = (
     item: PreparedDocumentItem,
     depth: number,
+    attachFooter?: ReactElement,
   ): ReactElement => {
     switch (item.kind) {
           case 'externalCall': {
@@ -1070,7 +1159,7 @@ export const PreparedFormulaSheet = ({
                 data-source-placement={item.sourcePlacementId}
               >
                 <EngineeringMetadata entries={item.context} />
-                {renderSection(child, depth + 1)}
+                {renderSection(child, depth + 1, attachFooter)}
               </div>
             );
           }
@@ -1793,24 +1882,48 @@ export const PreparedFormulaSheet = ({
       }
     }
   };
+  let footerAttached = false;
+  const wrapWithFooter = (
+    content: ReactElement,
+    footer: ReactElement,
+  ): ReactElement => {
+    footerAttached = true;
+    return (
+      <div key="keep-with-footer" className="cso-keep-with-footer">
+        {content}
+        {footer}
+      </div>
+    );
+  };
   const renderSection = (
     section: PreparedDocumentSection,
     depth = 0,
+    attachFooter?: ReactElement,
   ): ReactElement => {
+    const items =
+      hoistedFigurePlacement !== undefined
+        ? section.items.filter(
+            (item) =>
+              !(
+                item.kind === 'figure' &&
+                item.sourcePlacementId === hoistedFigurePlacement
+              ),
+          )
+        : section.items;
     const inheritedBounds = section.inheritedBounds ?? [];
     let inheritedInsertIndex = 0;
     if (inheritedBounds.length > 0) {
       while (
-        inheritedInsertIndex < section.items.length &&
-        isLeadingInputItem(section.items[inheritedInsertIndex])
+        inheritedInsertIndex < items.length &&
+        isLeadingInputItem(items[inheritedInsertIndex])
       ) {
         inheritedInsertIndex += 1;
       }
     }
     let inheritedEmitted = inheritedBounds.length === 0;
-    const renderedItems: ReactElement[] = [];
-    for (let index = 0; index < section.items.length; ) {
-      const item = section.items[index];
+    const blocks: SectionBlock[] = [];
+    for (let index = 0; index < items.length; ) {
+      const item = items[index];
       const parsed = isPreconditionItem(item);
       if (parsed && item.kind === 'text') {
         const run: {
@@ -1818,8 +1931,8 @@ export const PreparedFormulaSheet = ({
           readonly parsed: ParsedPrecondition;
         }[] = [{ item, parsed }];
         let next = index + 1;
-        while (next < section.items.length) {
-          const candidate = section.items[next];
+        while (next < items.length) {
+          const candidate = items[next];
           const candidateParsed = isPreconditionItem(candidate);
           if (!candidateParsed || candidate.kind !== 'text') break;
           run.push({ item: candidate, parsed: candidateParsed });
@@ -1828,45 +1941,68 @@ export const PreparedFormulaSheet = ({
         const attachInherited =
           !inheritedEmitted && index === inheritedInsertIndex;
         if (attachInherited) inheritedEmitted = true;
-        renderedItems.push(
-          renderConstraintsStrip(
-            `constraints-${item.sourcePlacementId}`,
-            attachInherited ? inheritedBounds : [],
-            run,
-          ),
-        );
+        blocks.push({
+          kind: 'constraints',
+          key: `constraints-${item.sourcePlacementId}`,
+          inherited: attachInherited ? inheritedBounds : [],
+          preconditions: run,
+        });
         index = next;
         continue;
       }
       if (!inheritedEmitted && index === inheritedInsertIndex) {
         inheritedEmitted = true;
-        renderedItems.push(
-          renderConstraintsStrip(
-            `constraints-${section.id}-inherited`,
-            inheritedBounds,
-            [],
-          ),
-        );
+        blocks.push({
+          kind: 'constraints',
+          key: `constraints-${section.id}-inherited`,
+          inherited: inheritedBounds,
+          preconditions: [],
+        });
       }
       if (item.kind === 'symbol' || item.kind === 'symbolRef') {
-        type QuantityItem = Extract<
-          PreparedDocumentItem,
-          { kind: 'symbol' | 'symbolRef' }
-        >;
         const run: QuantityItem[] = [item];
         let next = index + 1;
         while (
-          next < section.items.length &&
+          next < items.length &&
           (inheritedEmitted || next !== inheritedInsertIndex)
         ) {
-          const candidate = section.items[next];
+          const candidate = items[next];
           if (candidate.kind !== 'symbol' && candidate.kind !== 'symbolRef') {
             break;
           }
           run.push(candidate);
           next += 1;
         }
-        const hasNotes = run.some((entry) => {
+        blocks.push({ kind: 'quantities', run });
+        index = next;
+        continue;
+      }
+      blocks.push({ kind: 'item', item });
+      index += 1;
+    }
+    if (!inheritedEmitted) {
+      blocks.push({
+        kind: 'constraints',
+        key: `constraints-${section.id}-inherited`,
+        inherited: inheritedBounds,
+        preconditions: [],
+      });
+    }
+    const renderedItems = blocks.map((block, blockIndex) => {
+      const trailingFooter =
+        attachFooter && !footerAttached && blockIndex === blocks.length - 1
+          ? attachFooter
+          : undefined;
+      if (block.kind === 'constraints') {
+        const strip = renderConstraintsStrip(
+          block.key,
+          block.inherited,
+          block.preconditions,
+        );
+        return trailingFooter ? wrapWithFooter(strip, trailingFooter) : strip;
+      }
+      if (block.kind === 'quantities') {
+        const hasNotes = block.run.some((entry) => {
           const id = entry.kind === 'symbol' ? entry.symbol.id : entry.id;
           const sym = requiredItem(symbols, id);
           return (
@@ -1875,9 +2011,11 @@ export const PreparedFormulaSheet = ({
             Boolean(sym.comment && sym.comment.trim().length > 0)
           );
         });
-        renderedItems.push(
+        const firstEntry = block.run[0];
+        const lastEntry = block.run[block.run.length - 1];
+        return (
           <div
-            key={`quantity-group-${item.sourcePlacementId}`}
+            key={`quantity-group-${firstEntry.sourcePlacementId}`}
             className={
               hasNotes
                 ? 'cso-quantity-group'
@@ -1885,24 +2023,36 @@ export const PreparedFormulaSheet = ({
             }
           >
             <ReportQuantityHeader noNotes={!hasNotes} />
-            {run.map((entry) => renderSectionItem(entry, depth))}
-          </div>,
+            {trailingFooter ? (
+              <>
+                {block.run
+                  .slice(0, -1)
+                  .map((entry) => renderSectionItem(entry, depth))}
+                {wrapWithFooter(
+                  renderSectionItem(lastEntry, depth),
+                  trailingFooter,
+                )}
+              </>
+            ) : (
+              block.run.map((entry) => renderSectionItem(entry, depth))
+            )}
+          </div>
         );
-        index = next;
-        continue;
       }
-      renderedItems.push(renderSectionItem(item, depth));
-      index += 1;
-    }
-    if (!inheritedEmitted) {
-      renderedItems.push(
-        renderConstraintsStrip(
-          `constraints-${section.id}-inherited`,
-          inheritedBounds,
-          [],
-        ),
-      );
-    }
+      if (block.item.kind === 'section') {
+        return renderSectionItem(block.item, depth, trailingFooter);
+      }
+      const rendered = renderSectionItem(block.item, depth);
+      if (
+        trailingFooter &&
+        (block.item.kind === 'text' ||
+          block.item.kind === 'figure' ||
+          block.item.kind === 'externalCall')
+      ) {
+        return wrapWithFooter(rendered, trailingFooter);
+      }
+      return rendered;
+    });
     return (
       <ReportSection
         key={section.id}
@@ -1942,6 +2092,11 @@ export const PreparedFormulaSheet = ({
             )}
           </p>
         ))}
+        {depth === 0 && heroFigure && section.id === firstRootSectionId ? (
+          <div className="cso-figure-hero">
+            {renderSectionItem(heroFigure, 0)}
+          </div>
+        ) : null}
         {renderedItems}
       </ReportSection>
     );
@@ -1955,6 +2110,70 @@ export const PreparedFormulaSheet = ({
   const inputEntries = executionSource
     ? Object.entries(executionSource.resolvedInputs)
     : [];
+  const footerNode = (
+    <footer className="cso-evidence-note">
+      {!document.verification && document.source.kind === 'execution' ? (
+        <p>Numerical verification is reported separately.</p>
+      ) : null}
+      {executionSource && (showSourceFunction || inputEntries.length > 0) ? (
+        <p>
+          {showSourceFunction ? (
+            <>Source calculation: {readableName(executionSource.function)}.</>
+          ) : null}
+          {inputEntries.length > 0 ? (
+            <>
+              {showSourceFunction ? ' ' : null}
+              Supplied values:{' '}
+              {inputEntries.map(([key, value], entryIndex) => {
+                const label = compactFooterLabel(
+                  rootInputLabels.get(key) || readableName(key),
+                );
+                const unit = rootInputUnits.get(key);
+                const formattedValue = formatEvidenceValue(value);
+                const hasFormattedUnit = Boolean(unit && /[\^*_]/u.test(unit));
+                return (
+                  <Fragment key={key}>
+                    {entryIndex > 0 ? ', ' : null}
+                    {hasFormattedUnit && unit ? (
+                      <>
+                        {`${label} = ${formattedValue} `}
+                        {formatUnitText(unit)}
+                      </>
+                    ) : (
+                      `${label} = ${formattedValue}${unit ? ` ${unit}` : ''}`
+                    )}
+                  </Fragment>
+                );
+              })}
+              .
+            </>
+          ) : null}
+        </p>
+      ) : null}
+      {document.verification?.externalCoverage ? (
+        <p>
+          External-result consistency:{' '}
+          {document.verification.checks.externalResultConsistency?.status}.
+          Formula checks:{' '}
+          {document.verification.checks.formulaConsistency.counts?.checked ?? 0}
+          . Captured external calls:{' '}
+          {document.verification.externalCoverage.calls}. External results:{' '}
+          {document.verification.externalCoverage.results}.
+        </p>
+      ) : null}
+    </footer>
+  );
+  const renderedRootSections = document.rootSectionIds.map((id, rootIndex) => {
+    const section = sections.get(id);
+    if (!section) {
+      throw new Error(`Missing prepared root '${id}'`);
+    }
+    return renderSection(
+      section,
+      0,
+      rootIndex === document.rootSectionIds.length - 1 ? footerNode : undefined,
+    );
+  });
   return (
     <ReportSheet
       title={document.title}
@@ -1966,11 +2185,24 @@ export const PreparedFormulaSheet = ({
       }
     >
       <EngineeringMetadata entries={document.context} variant="header" />
-      {outputSymbols.length >= 1 && outputSymbols.length <= 12 ? (
+      {keyResultSymbols.length >= 1 ? (
         <aside className="cso-key-results" aria-label="Key results">
-          <div className="cso-summary-head">Key results</div>
-          <div className="cso-key-results-grid">
-            {outputSymbols.map((symbol) => {
+          <div className="cso-summary-head">
+            <span>Key results</span>
+            {keyResultSymbols.length < outputSymbols.length ? (
+              <span className="cso-summary-note">
+                {keyResultSymbols.length} of {outputSymbols.length} outputs
+              </span>
+            ) : null}
+          </div>
+          <div
+            className={
+              keyResultSymbols.length >= 7
+                ? 'cso-key-results-grid cso-key-results-grid--compact'
+                : 'cso-key-results-grid'
+            }
+          >
+            {keyResultSymbols.map((symbol) => {
               const result = symbol.valueTree.result;
               if (result.kind !== 'number') return null;
               const unit = symbol.unit?.trim() ?? '';
@@ -2023,63 +2255,8 @@ export const PreparedFormulaSheet = ({
           </ol>
         </nav>
       ) : null}
-      {document.rootSectionIds.map((id) => {
-        const section = sections.get(id);
-        if (!section) {
-          throw new Error(`Missing prepared root '${id}'`);
-        }
-        return renderSection(section, 0);
-      })}
-      <footer className="cso-evidence-note">
-        {!document.verification && document.source.kind === 'execution' ? (
-          <p>Numerical verification is reported separately.</p>
-        ) : null}
-        {executionSource && (showSourceFunction || inputEntries.length > 0) ? (
-          <p>
-            {showSourceFunction ? (
-              <>Source calculation: {readableName(executionSource.function)}.</>
-            ) : null}
-            {inputEntries.length > 0 ? (
-              <>
-                {showSourceFunction ? ' ' : null}
-                Supplied values:{' '}
-                {inputEntries.map(([key, value], entryIndex) => {
-                  const label = rootInputLabels.get(key) || readableName(key);
-                  const unit = rootInputUnits.get(key);
-                  const formattedValue = formatEvidenceValue(value);
-                  const hasFormattedUnit = Boolean(unit && /[\^*_]/u.test(unit));
-                  return (
-                    <Fragment key={key}>
-                      {entryIndex > 0 ? ', ' : null}
-                      {hasFormattedUnit && unit ? (
-                        <>
-                          {`${label} = ${formattedValue} `}
-                          {formatUnitText(unit)}
-                        </>
-                      ) : (
-                        `${label} = ${formattedValue}${unit ? ` ${unit}` : ''}`
-                      )}
-                    </Fragment>
-                  );
-                })}
-                .
-              </>
-            ) : null}
-          </p>
-        ) : null}
-        {document.verification?.externalCoverage ? (
-          <p>
-            External-result consistency:{' '}
-            {document.verification.checks.externalResultConsistency?.status}.
-            Formula checks:{' '}
-            {document.verification.checks.formulaConsistency.counts?.checked ??
-              0}
-            . Captured external calls:{' '}
-            {document.verification.externalCoverage.calls}. External results:{' '}
-            {document.verification.externalCoverage.results}.
-          </p>
-        ) : null}
-      </footer>
+      {renderedRootSections}
+      {footerAttached ? null : footerNode}
     </ReportSheet>
   );
 };

@@ -31,6 +31,16 @@ from _cso_bindings.steel.blue_book.sections.tee_split_from_i.calculate import (
         "ogFixture": "fixtures/og-cso/52-pure-bending-effective-section-properties-hot-formed-tees-split-from-I-section-wsw2533a7de.json",
         "ogSourceId": "wsw2533a7de",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "flange_yield_strength",
+            "web_yield_strength",
+            "governing_section_class",
+            "governing_effective_second_moment",
+            "effective_modulus_stem_compression",
+            "effective_modulus_flange_compression",
+            "governing_effective_modulus",
+        ],
     },
 )
 @section(

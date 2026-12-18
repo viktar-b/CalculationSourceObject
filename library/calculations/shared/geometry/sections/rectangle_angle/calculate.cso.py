@@ -21,6 +21,15 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/17-basic-section-properties-rectangle-angle-wsw37b7710a.json",
         "ogSourceId": "wsw37b7710a",
+        "keyOutputs": [
+            "area",
+            "centroid_x",
+            "centroid_y",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+        ],
     },
 )
 @section(id="rectangle-angle", title="Rectangular angle section", root=True)

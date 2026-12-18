@@ -30,6 +30,16 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     title="Blue Book: Back-to-back equal angles compression capacity",
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "section_class",
+            "effective_area",
+            "governing_yield_strength",
+            "compression_resistance",
+            "buckling_resistance_x",
+            "buckling_resistance_y",
+            "buckling_resistance_tf",
+            "governing_buckling_resistance",
+        ],
     },
 )
 @section(

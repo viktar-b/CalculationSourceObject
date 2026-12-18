@@ -34,6 +34,15 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/29-pure-compression-effective-section-properties-hot-formed-I-sections-wsw97c4d10e.json",
         "ogSourceId": "wsw97c4d10e",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "governing_yield_strength",
+            "web_slenderness",
+            "flange_slenderness",
+            "section_class",
+            "effective_area",
+            "area_reduction_factor",
+        ],
     },
 )
 @section(

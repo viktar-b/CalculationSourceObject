@@ -21,6 +21,14 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/07-basic-section-properties-ellipse-wsw30884d59.json",
         "ogSourceId": "wsw30884d59",
+        "keyOutputs": [
+            "area",
+            "perimeter",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+        ],
     },
 )
 @section(id="ellipse", title="Solid elliptical section", root=True)

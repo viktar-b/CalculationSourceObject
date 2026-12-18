@@ -21,6 +21,15 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/16-basic-section-properties-tapered-tee-beam-wsw1ecc831d.json",
         "ogSourceId": "wsw1ecc831d",
+        "keyOutputs": [
+            "area",
+            "centroid_y",
+            "second_moment_x",
+            "radius_gyration_x",
+            "elastic_modulus_x",
+            "plastic_modulus_x",
+            "plastic_modulus_y",
+        ],
     },
 )
 @section(id="tapered-tee-beam", title="Tapered tee-beam section", root=True)

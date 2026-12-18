@@ -1,13 +1,17 @@
+import { createHash } from 'node:crypto';
 import {
+  PreparedDocumentSchema,
   type SheetDocument,
   SheetDocumentSchema,
   type SheetSymbol,
+  type SheetValueNode,
 } from '@cs-object/core';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { FormattedProse } from '../src/formula-sheet/FormattedProse.tsx';
 import { FormulaSheetSymbolRow } from '../src/formula-sheet/FormulaSheetSymbolRow.tsx';
+import { FormulaSheetValueTree } from '../src/formula-sheet/FormulaSheetValueTree.tsx';
 import { NumericalValue } from '../src/formula-sheet/NumericalValue.tsx';
 import { GlyphMathBlock } from '../src/mathml/GlyphMathBlock.tsx';
 import { SymbolValueMathBlock } from '../src/mathml/SymbolValueMathBlock.tsx';
@@ -17,6 +21,7 @@ import {
   ValueTreeMathmlRenderer,
 } from '../src/mathml/symbol-value/ValueTreeMathmlRenderer.tsx';
 import { UnitMathBlock } from '../src/mathml/UnitMathBlock.tsx';
+import { PreparedFormulaSheet } from '../src/PreparedFormulaSheet.tsx';
 
 const htmlText = (html: string): string =>
   html
@@ -533,5 +538,277 @@ describe('visual polish contracts', () => {
       }),
     );
     expect(symbolicHtml).not.toContain('cso-choice-pill');
+  });
+
+  test('#184 renders 4-8 branch simple fg.cnd as cso-lookup-table and keeps 3-branch or compound vertical', () => {
+    const buildConditional = (
+      thresholds: readonly number[],
+      compoundFirst = false,
+    ): SheetDocument => {
+      const nodes: SheetValueNode[] = [
+        { kind: 'symbol', key: 'tref', symbolId: 't' },
+      ];
+      let otherwiseKey = 'v-else';
+      nodes.push({
+        kind: 'literal',
+        key: otherwiseKey,
+        value: { kind: 'number', value: 200 },
+      });
+      for (let i = thresholds.length - 1; i >= 0; i -= 1) {
+        const cndKey = `cnd-${i}`;
+        const condKey = `cond-${i}`;
+        const limKey = `lim-${i}`;
+        const valKey = `val-${i}`;
+        nodes.push({
+          kind: 'literal',
+          key: limKey,
+          value: { kind: 'number', value: thresholds[i] },
+        });
+        nodes.push({
+          kind: 'function',
+          key: condKey,
+          functionId: 'fg.le',
+          argKeys: ['tref', limKey],
+        });
+        if (compoundFirst && i === 0) {
+          nodes.push({
+            kind: 'function',
+            key: valKey,
+            functionId: 'fg.add',
+            argKeys: ['tref', limKey],
+          });
+        } else {
+          nodes.push({
+            kind: 'literal',
+            key: valKey,
+            value: { kind: 'number', value: 275 - i * 10 },
+          });
+        }
+        nodes.push({
+          kind: 'function',
+          key: cndKey,
+          functionId: 'fg.cnd',
+          argKeys: [condKey, valKey, otherwiseKey],
+        });
+        otherwiseKey = cndKey;
+      }
+      return makeSheet([
+        {
+          id: 't',
+          glyph: 't',
+          description: 'Thickness',
+          valueTree: {
+            rootKey: 'tv',
+            result: { kind: 'number', value: 20 },
+            nodes: [
+              {
+                kind: 'literal',
+                key: 'tv',
+                value: { kind: 'number', value: 20 },
+              },
+            ],
+          },
+        },
+        {
+          id: 'fy',
+          glyph: 'f_y',
+          description: 'Yield strength',
+          valueTree: {
+            rootKey: otherwiseKey,
+            result: { kind: 'number', value: 265 },
+            nodes,
+          },
+        },
+      ]);
+    };
+
+    const fourBranch = buildConditional([16, 40, 63]);
+    const tableHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet: fourBranch,
+        symbol: fourBranch.symbols[1],
+      }),
+    );
+    expect(tableHtml).toContain('class="cso-lookup-table"');
+    expect(tableHtml.match(/cso-lookup-col--active/g)).toHaveLength(2);
+    expect(tableHtml).toContain('<th scope="col">otherwise</th>');
+
+    const symbolicHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet: fourBranch,
+        symbol: fourBranch.symbols[1],
+        symbolicOnly: true,
+      }),
+    );
+    expect(symbolicHtml).toContain('class="cso-lookup-table"');
+    expect(symbolicHtml).not.toContain('cso-lookup-col--active');
+
+    const threeBranch = buildConditional([16, 40]);
+    expect(
+      renderToStaticMarkup(
+        createElement(FormulaSheetValueTree, {
+          sheet: threeBranch,
+          symbol: threeBranch.symbols[1],
+        }),
+      ),
+    ).not.toContain('cso-lookup-table');
+
+    const compound = buildConditional([16, 40, 63], true);
+    expect(
+      renderToStaticMarkup(
+        createElement(FormulaSheetValueTree, {
+          sheet: compound,
+          symbol: compound.symbols[1],
+        }),
+      ),
+    ).not.toContain('cso-lookup-table');
+  });
+
+  test('#203, #204, #207 render key outputs, hoist hero figure once, and keep footer with compact labels', () => {
+    const hash = 'b'.repeat(64);
+    const moduleId = 'sec.cso.py';
+    const loc = (line: number) => ({
+      moduleId,
+      start: { line, column: 0 },
+      end: { line, column: 20 },
+    });
+    const symId = (name: string) => JSON.stringify(['symbol', 'root', name]);
+    const rootSecId = JSON.stringify(['section', 'root', 'main']);
+    const figId = JSON.stringify(['figure', 'root', 'fig-1']);
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const pngSha = createHash('sha256')
+      .update(Buffer.from(pngBase64, 'base64'))
+      .digest('hex');
+    const makeNumItem = (
+      name: string,
+      description: string,
+      value: number,
+      line: number,
+    ) => ({
+      kind: 'symbol' as const,
+      sourcePlacementId: `p-${name}`,
+      invocationId: 'root',
+      localId: name,
+      location: loc(line),
+      operands: [],
+      context: [],
+      symbol: {
+        id: symId(name),
+        glyph: name,
+        description,
+        unit: 'mm',
+        valueTree: {
+          rootKey: 'v',
+          nodes: [
+            {
+              key: 'v',
+              mode: 'LITERAL' as const,
+              literal: { kind: 'number' as const, value },
+            },
+          ],
+          result: { kind: 'number' as const, value },
+        },
+      },
+    });
+    const outputNames = Array.from({ length: 14 }, (_, i) => `r${i + 1}`);
+    const outputIds = outputNames.map(symId);
+    const buildDoc = (keyOutputSymbolIds?: string[]) =>
+      PreparedDocumentSchema.parse({
+        documentVersion: '2',
+        title: 'Section check',
+        context: [],
+        source: {
+          kind: 'execution',
+          entryModuleId: moduleId,
+          entrySourceHash: hash,
+          sourceClosureHash: hash,
+          function: 'calculate',
+          resolvedInputs: {
+            width: 100,
+            axis: 1,
+          },
+        },
+        rootSectionIds: [rootSecId],
+        sections: [
+          {
+            id: rootSecId,
+            title: 'Section check',
+            sourcePlacementId: 'sec-root',
+            invocationId: 'root',
+            localId: 'main',
+            location: loc(1),
+            context: [],
+            items: [
+              makeNumItem(
+                'width',
+                'Flange width (BS EN 1993-1-1 Cl. 6.1)',
+                100,
+                2,
+              ),
+              makeNumItem('axis', 'Axis (y-y)', 1, 3),
+              {
+                kind: 'figure',
+                id: figId,
+                sourcePlacementId: 'p-fig-1',
+                invocationId: 'root',
+                localId: 'fig-1',
+                location: loc(4),
+                context: [],
+                figure: {
+                  assetId: 'asset-1',
+                  alt: 'Cross-section diagram',
+                  caption: 'Geometry',
+                },
+              },
+              ...outputNames.map((name, i) =>
+                makeNumItem(name, `Output ${i + 1}`, i + 1, 5 + i),
+              ),
+            ],
+          },
+        ],
+        detachedSymbols: [],
+        outputSymbolIds: outputIds,
+        ...(keyOutputSymbolIds ? { keyOutputSymbolIds } : {}),
+        assets: [
+          {
+            asset: {
+              id: 'asset-1',
+              moduleId,
+              path: 'diagram.png',
+              mediaType: 'image/png',
+              sha256: pngSha,
+            },
+            dataUrl: `data:image/png;base64,${pngBase64}`,
+          },
+        ],
+        historicalReviews: [],
+      });
+
+    const fallbackHtml = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document: buildDoc() }),
+    );
+    expect(fallbackHtml).toContain('6 of 14 outputs');
+    expect(fallbackHtml).not.toContain('cso-key-results-grid--compact');
+    expect(fallbackHtml.match(/class="cso-figure-hero"/g)).toHaveLength(1);
+    expect(fallbackHtml.match(/data-source-placement="p-fig-1"/g)).toHaveLength(
+      1,
+    );
+    expect(fallbackHtml.indexOf('cso-figure-hero')).toBeLessThan(
+      fallbackHtml.indexOf('data-source-placement="p-width"'),
+    );
+    expect(fallbackHtml.match(/<footer\b/g)).toHaveLength(1);
+    expect(fallbackHtml.match(/class="cso-keep-with-footer"/g)).toHaveLength(1);
+    expect(fallbackHtml).toContain('Flange width = 100 mm');
+    expect(fallbackHtml).not.toContain('(BS EN 1993-1-1 Cl. 6.1) = 100');
+    expect(fallbackHtml).toContain('Axis (y-y) = 1 mm');
+
+    const declaredHtml = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, {
+        document: buildDoc(outputIds.slice(0, 7)),
+      }),
+    );
+    expect(declaredHtml).toContain('7 of 14 outputs');
+    expect(declaredHtml).toContain('cso-key-results-grid--compact');
   });
 });

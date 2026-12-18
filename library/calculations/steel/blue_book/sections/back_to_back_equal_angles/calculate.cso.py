@@ -22,6 +22,16 @@ from cso_python import (
         "ogFixture": "fixtures/og-cso/27-basic-section-properties-back-to-back-equal-angles-wsw6216df5d.json",
         "ogSourceId": "wsw6216df5d",
         "standard": "BS EN 1993-1-1 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "mass_per_metre_length",
+            "second_moment_of_area_xx",
+            "second_moment_of_area_yy",
+            "radius_of_gyration_xx",
+            "radius_of_gyration_yy",
+            "elastic_section_modulus_xx",
+            "elastic_section_modulus_yy",
+        ],
     },
 )
 @section(

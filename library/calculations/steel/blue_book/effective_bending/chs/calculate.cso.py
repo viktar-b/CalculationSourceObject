@@ -28,6 +28,15 @@ from _cso_bindings.steel.blue_book.sections.chs.calculate import (
         "ogFixture": "fixtures/og-cso/48-pure-bending-effective-section-properties-hot-formed-circular-hollow-sections-wsw330c01b4.json",
         "ogSourceId": "wsw330c01b4",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "yield_strength",
+            "section_class",
+            "characteristic_buckling_stress",
+            "effective_area",
+            "effective_second_moment_of_area",
+            "effective_modulus",
+        ],
     },
 )
 @section(

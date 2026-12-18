@@ -30,6 +30,15 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/35-pure-compression-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw7de957c3.json",
         "ogSourceId": "wsw7de957c3",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10056-1 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "governing_yield_strength",
+            "leg_slenderness_ratio",
+            "section_class",
+            "effective_area",
+            "area_reduction_factor",
+            "centroid_shift_x",
+        ],
     },
 )
 @section(

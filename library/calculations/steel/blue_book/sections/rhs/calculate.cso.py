@@ -22,6 +22,16 @@ from cso_python import (
         "ogFixture": "fixtures/og-cso/23-basic-section-properties-cold-and-hot-formed-rectangular-hollow-sections-wsw857e4637.json",
         "ogSourceId": "wsw857e4637",
         "standard": "BS EN 1993-1-1 / BS EN 10219-2:2006 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "mass_per_metre_length",
+            "second_moment_of_area_y",
+            "second_moment_of_area_z",
+            "radius_of_gyration_z",
+            "elastic_modulus_y",
+            "plastic_modulus_y",
+            "torsional_constant",
+        ],
     },
 )
 @section(

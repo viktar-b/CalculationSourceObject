@@ -31,6 +31,16 @@ from _cso_bindings.steel.blue_book.sections.back_to_back_equal_angles.calculate 
         "ogFixture": "fixtures/og-cso/51-pure-bending-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw83cae5b5.json",
         "ogSourceId": "wsw83cae5b5",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "yield_strength",
+            "governing_section_class",
+            "governing_neutral_axis_shift",
+            "governing_effective_second_moment",
+            "stem_sc_effective_modulus",
+            "flange_fc_effective_modulus",
+            "governing_effective_modulus",
+        ],
     },
 )
 @section(

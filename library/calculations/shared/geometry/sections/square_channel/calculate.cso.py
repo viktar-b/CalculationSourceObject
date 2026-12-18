@@ -21,6 +21,16 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/13-basic-section-properties-square-channel-wsw8d0e0b3b.json",
         "ogSourceId": "wsw8d0e0b3b",
+        "keyOutputs": [
+            "area",
+            "centroid_x",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+            "plastic_modulus_x",
+            "plastic_modulus_y",
+        ],
     },
 )
 @section(id="square_channel", title="Square channel section", root=True)

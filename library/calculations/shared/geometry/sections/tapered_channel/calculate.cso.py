@@ -21,6 +21,16 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/14-basic-section-properties-tapered-channel-wsw7a6b58e2.json",
         "ogSourceId": "wsw7a6b58e2",
+        "keyOutputs": [
+            "area",
+            "centroid_x",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+            "plastic_modulus_x",
+            "plastic_modulus_y",
+        ],
     },
 )
 @section(id="tapered_channel", title="Tapered channel section", root=True)

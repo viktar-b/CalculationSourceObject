@@ -21,6 +21,14 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/05-basic-section-properties-circle-wsw2e67b7da.json",
         "ogSourceId": "wsw2e67b7da",
+        "keyOutputs": [
+            "area",
+            "circumference",
+            "second_moment_x",
+            "polar_moment_z",
+            "elastic_modulus",
+            "plastic_modulus",
+        ],
     },
 )
 @section(id="circle", title="Solid circular section", root=True)

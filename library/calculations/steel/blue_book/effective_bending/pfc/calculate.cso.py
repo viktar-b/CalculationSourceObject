@@ -33,6 +33,16 @@ from cso_python import (
         "ogFixture": "fixtures/og-cso/49-pure-bending-effective-section-properties-hot-formed-parallel-flange-channels-wsw8c8b5ccb.json",
         "ogSourceId": "wsw8c8b5ccb",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "flange_yield_strength",
+            "web_yield_strength",
+            "section_class",
+            "effective_area",
+            "neutral_axis_shift",
+            "effective_second_moment_major",
+            "effective_section_modulus",
+        ],
     },
 )
 @section(

@@ -21,6 +21,14 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/19-basic-section-properties-cross-wsw37d7af0d.json",
         "ogSourceId": "wsw37d7af0d",
+        "keyOutputs": [
+            "area",
+            "perimeter",
+            "second_moment_x",
+            "second_moment_y",
+            "elastic_modulus_x",
+            "elastic_modulus_y",
+        ],
     },
 )
 @section(id="cross", title="Cross (cruciform) section", root=True)

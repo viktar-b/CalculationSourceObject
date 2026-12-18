@@ -34,6 +34,16 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
         "ogFixture": "fixtures/og-cso/33-pure-compression-effective-section-properties-hot-formed-parallel-flange-channels-wsw813d25ef.json",
         "ogSourceId": "wsw813d25ef",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / SCI P363",
+        "keyOutputs": [
+            "cross_section_area",
+            "governing_yield_strength",
+            "web_slenderness",
+            "flange_slenderness",
+            "section_class",
+            "effective_area",
+            "area_reduction_factor",
+            "centroid_shift_y",
+        ],
     },
 )
 @section(

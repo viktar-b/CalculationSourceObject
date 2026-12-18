@@ -27,6 +27,15 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     title="Blue Book: Hot-finished circular hollow section compression capacity",
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007 / BS EN 10210-2 / SCI P363",
+        "keyOutputs": [
+            "section_class",
+            "effective_area",
+            "governing_yield_strength",
+            "compression_resistance",
+            "flexural_buckling_resistance",
+            "torsional_buckling_resistance",
+            "buckling_resistance",
+        ],
     },
 )
 @section(
