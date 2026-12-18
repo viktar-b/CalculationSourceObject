@@ -141,7 +141,8 @@
     "id": "blue-book-hot-formed-i-section",
     "title": "Blue Book: Hot-formed I-section properties",
     "source": "calculations/steel/blue_book/sections/hot_formed_i_section/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "projectRoot": "calculations"
   },
   {
     "id": "blue-book-chs",
@@ -171,7 +172,8 @@
     "id": "blue-book-pfc",
     "title": "Blue Book: Parallel flange channel properties",
     "source": "calculations/steel/blue_book/sections/pfc/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "projectRoot": "calculations"
   },
   {
     "id": "blue-book-equal-leg-angle",
@@ -189,7 +191,8 @@
     "id": "blue-book-tee-split-from-i",
     "title": "Blue Book: Tee split from I- or H-section properties",
     "source": "calculations/steel/blue_book/sections/tee_split_from_i/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "projectRoot": "calculations"
   },
   {
     "id": "blue-book-hot-formed-i-effective-compression",
