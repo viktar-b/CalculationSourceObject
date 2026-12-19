@@ -93,7 +93,7 @@ export function SheetOutlineRail({
       className={cn(
         'cso-workspace-outline shrink-0 overflow-y-auto font-sans text-xs',
         layout === 'docked'
-          ? 'h-full w-60 border-l border-sidebar-border bg-sidebar/50 px-3 py-6'
+          ? 'h-full w-60 px-3 py-6'
           : cn(
               'sticky max-h-[calc(100dvh-9.5rem)] w-56 self-start py-1',
               stickyOffsetClassName,
