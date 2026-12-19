@@ -1337,5 +1337,119 @@ describe('visual polish contracts', () => {
     expect(html).toContain('justify-start overflow-hidden border-r border-slate-200');
     expect(html).toContain('class="cso-quantity-eq" aria-hidden="true">=</span>');
     expect(html).not.toContain('cso-quantity-group--no-notes');
+    expect(html).not.toContain('cso-section-number');
+  });
+
+  test('numbers nested section headings hierarchically (1, 1.1, 1.1.1) and mirrors numbers in TOC', () => {
+    const hash = '1'.repeat(64);
+    const moduleId = 'nested.cso.py';
+    const loc = (line: number) => ({
+      moduleId,
+      start: { line, column: 0 },
+      end: { line, column: 20 },
+    });
+    const secId = (localId: string) => JSON.stringify(['section', 'root', localId]);
+    const makeSection = (
+      localId: string,
+      title: string,
+      line: number,
+      childLocalIds: readonly string[] = [],
+    ) => ({
+      id: secId(localId),
+      title,
+      sourcePlacementId: `p-${localId}`,
+      invocationId: 'root',
+      localId,
+      location: loc(line),
+      context: [],
+      items: childLocalIds.map((child, idx) => ({
+        kind: 'section' as const,
+        id: secId(child),
+        sourcePlacementId: `ref-${localId}-${idx}`,
+        invocationId: 'root',
+        localId: child,
+        location: loc(line + idx + 1),
+        context: [],
+      })),
+    });
+
+    const singleRootDoc = PreparedDocumentSchema.parse({
+      documentVersion: '2',
+      title: 'Member summary',
+      context: [],
+      source: {
+        kind: 'execution',
+        entryModuleId: moduleId,
+        entrySourceHash: hash,
+        sourceClosureHash: hash,
+        function: 'calculate',
+        resolvedInputs: {},
+      },
+      rootSectionIds: [secId('root')],
+      sections: [
+        makeSection('root', 'Overview', 1, ['props', 'yield-w', 'yield-f', 'gov']),
+        makeSection('props', 'Section properties', 10, ['mat', 'geom']),
+        makeSection('mat', 'Material properties', 20, ['detail']),
+        makeSection('detail', 'Modulus details', 25),
+        makeSection('geom', 'Geometry', 30),
+        makeSection('yield-w', 'Web yield strength', 40),
+        makeSection('yield-f', 'Flange yield strength', 50),
+        makeSection('gov', 'Governing resistance', 60),
+      ],
+      detachedSymbols: [],
+      outputSymbolIds: [],
+      assets: [],
+      historicalReviews: [],
+    });
+
+    const singleHtml = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document: singleRootDoc }),
+    );
+    expect(singleHtml).toContain(
+      'data-section-depth="0" class="cso-section-heading">Overview</h2>',
+    );
+    expect(singleHtml).toContain(
+      'data-section-depth="1" data-section-number="1" class="cso-section-heading"><span class="cso-section-number">1</span> <span class="cso-section-title">Section properties</span></h3>',
+    );
+    expect(singleHtml).toContain(
+      'data-section-depth="2" data-section-number="1.1" class="cso-section-heading"><span class="cso-section-number">1.1</span> <span class="cso-section-title">Material properties</span></h4>',
+    );
+    expect(singleHtml).toContain(
+      'data-section-depth="3" data-section-number="1.1.1" class="cso-section-heading"><span class="cso-section-number">1.1.1</span> <span class="cso-section-title">Modulus details</span></h5>',
+    );
+    expect(singleHtml).toContain(
+      'data-section-depth="2" data-section-number="1.2" class="cso-section-heading"><span class="cso-section-number">1.2</span> <span class="cso-section-title">Geometry</span></h4>',
+    );
+    expect(singleHtml).toContain(
+      'data-section-depth="1" data-section-number="4" class="cso-section-heading"><span class="cso-section-number">4</span> <span class="cso-section-title">Governing resistance</span></h3>',
+    );
+    expect(singleHtml).toContain(
+      '<span class="cso-toc-number">1</span> Section properties</a>',
+    );
+    expect(singleHtml).toContain(
+      '<span class="cso-toc-number">4</span> Governing resistance</a>',
+    );
+
+    const multiRootDoc = PreparedDocumentSchema.parse({
+      ...singleRootDoc,
+      rootSectionIds: [secId('part-a'), secId('part-b')],
+      sections: [
+        makeSection('part-a', 'Part A', 1, ['sub-a']),
+        makeSection('sub-a', 'Sub A', 5),
+        makeSection('part-b', 'Part B', 10),
+      ],
+    });
+    const multiHtml = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document: multiRootDoc }),
+    );
+    expect(multiHtml).toContain(
+      'data-section-depth="0" data-section-number="1" class="cso-section-heading"><span class="cso-section-number">1</span> <span class="cso-section-title">Part A</span></h2>',
+    );
+    expect(multiHtml).toContain(
+      'data-section-depth="1" data-section-number="1.1" class="cso-section-heading"><span class="cso-section-number">1.1</span> <span class="cso-section-title">Sub A</span></h3>',
+    );
+    expect(multiHtml).toContain(
+      'data-section-depth="0" data-section-number="2" class="cso-section-heading"><span class="cso-section-number">2</span> <span class="cso-section-title">Part B</span></h2>',
+    );
   });
 });

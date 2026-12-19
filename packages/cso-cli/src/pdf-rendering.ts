@@ -312,10 +312,11 @@ function inspectPreparedPresentationInPage(
       (element) =>
         element.dataset.sourcePlacement === section.sourcePlacementId,
     );
-    if (
-      !heading ||
-      normalize(heading.textContent ?? '') !== normalize(section.title)
-    )
+    const headingTitle =
+      heading?.querySelector('.cso-section-title')?.textContent ??
+      heading?.textContent ??
+      '';
+    if (!heading || normalize(headingTitle) !== normalize(section.title))
       throw new Error(`Missing section ${section.id}`);
     const selector = `[data-source-placement=${JSON.stringify(section.sourcePlacementId)}]`;
     mappings.push({

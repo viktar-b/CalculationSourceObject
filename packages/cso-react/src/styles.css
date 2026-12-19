@@ -277,14 +277,15 @@ math {
 [data-formula-sheet] .cso-document-header { margin-bottom: 4mm; }
 [data-formula-sheet] .cso-document-header h1 { font-size: 21px; font-weight: 650; line-height: 1.25; margin-bottom: 2.5mm; }
 [data-formula-sheet] .cso-document-header p { font-size: 11px; color: #475467; }
-[data-formula-sheet] .cso-section-heading { font-size: 15px; font-weight: 650; color: #0f172a; border-top: 1px solid #98a2b3; padding: 3mm 0 1.5mm; margin-top: 3mm; break-after: avoid; page-break-after: avoid; }
-[data-formula-sheet] .cso-section-heading[data-section-depth="0"] { font-size: 15px; font-weight: 700; border-top: 1.5px solid #334155; padding: 3mm 0 1.5mm; }
+[data-formula-sheet] .cso-section-heading { font-size: 15px; font-weight: 650; color: #0f172a; border-top: 0; padding: 0 0 1.5mm; margin-top: 5mm; break-after: avoid; page-break-after: avoid; }
+[data-formula-sheet] .cso-section-heading[data-section-depth="0"] { font-size: 15.5px; font-weight: 700; border-top: 1.5px solid #334155; padding: 3mm 0 1.5mm; margin-top: 6mm; }
 [data-formula-sheet] .cso-section:first-of-type > .cso-section-heading[data-section-depth="0"] { margin-top: 0; }
-[data-formula-sheet] .cso-section-heading[data-section-depth="1"] { font-size: 13.5px; font-weight: 650; color: #1e293b; border-top: 1px solid #cbd5e1; padding: 2.5mm 0 1.25mm; margin-top: 3mm; }
-[data-formula-sheet] .cso-section-heading[data-section-depth="2"] { font-size: 12.5px; font-weight: 600; color: #334155; border-top: 1px solid #e2e8f0; padding: 2mm 0 1mm; margin-top: 2mm; }
-[data-formula-sheet] .cso-section-heading[data-section-depth="3"] { font-size: 11.5px; font-weight: 600; color: #334155; border-top: 0; padding: 1.5mm 0 1mm; margin-top: 1.5mm; }
+[data-formula-sheet] .cso-section-heading[data-section-depth="1"] { font-size: 14px; font-weight: 650; color: #0f172a; border-top: 0; padding: 0 0 1.5mm; margin-top: 5mm; }
+[data-formula-sheet] .cso-section-heading[data-section-depth="2"] { font-size: 12.5px; font-weight: 600; color: #1e293b; border-top: 0; padding: 0 0 1.25mm; margin-top: 4mm; }
+[data-formula-sheet] .cso-section-heading[data-section-depth="3"] { font-size: 11.5px; font-weight: 600; color: #334155; border-top: 0; padding: 0 0 1mm; margin-top: 3mm; }
 [data-formula-sheet] .cso-section-heading[data-section-depth="4"],
-[data-formula-sheet] h6.cso-section-heading { font-size: 11px; font-weight: 600; color: #475467; border-top: 0; padding: 1.25mm 0 0.75mm; margin-top: 1.25mm; }
+[data-formula-sheet] h6.cso-section-heading { font-size: 11px; font-weight: 600; color: #475467; border-top: 0; padding: 0 0 0.75mm; margin-top: 2.5mm; }
+[data-formula-sheet] .cso-section-number { font-variant-numeric: tabular-nums; font-weight: 600; color: #64748b; margin-right: 0.3em; }
 .cso-text { position: relative; max-width: 100%; font-size: var(--cso-font-size-prose); line-height: 1.5; color: #475467; padding: 2px 2px; margin: 2.5mm 0; border-left: 0; background: transparent; overflow-wrap: anywhere; text-wrap: pretty; orphans: 3; widows: 3; }
 .cso-text > .sr-only { top: 0; left: 0; white-space: normal; overflow-wrap: anywhere; }
 .cso-prose-body p { margin: 0; }
@@ -400,6 +401,7 @@ math {
 .cso-toc-item--child { padding-left: 3.5mm; font-weight: 400; color: #475467; }
 .cso-toc-item a { color: inherit; text-decoration: none; }
 .cso-toc-item a:hover { text-decoration: underline; }
+.cso-toc-number { font-variant-numeric: tabular-nums; color: #64748b; margin-right: 0.3em; }
 .cso-lookup-wrap { max-width: 100%; margin: 1mm 0; }
 .cso-lookup-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 10px; line-height: 1.25; }
 .cso-lookup-table th, .cso-lookup-table td { border: 1px solid #e2e8f0; padding: 3px 4px; text-align: center; vertical-align: middle; overflow-wrap: normal; }

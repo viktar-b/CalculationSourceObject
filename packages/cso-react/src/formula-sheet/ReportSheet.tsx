@@ -38,6 +38,7 @@ export function ReportSheet({
 export function ReportSection({
   id,
   anchorId,
+  sectionNumber,
   title,
   placement,
   depth = 0,
@@ -45,6 +46,7 @@ export function ReportSection({
 }: {
   id: string;
   anchorId?: string;
+  sectionNumber?: string;
   title: string;
   placement?: string;
   depth?: number;
@@ -57,9 +59,17 @@ export function ReportSection({
       <HeadingTag
         data-source-placement={placement}
         data-section-depth={depth}
+        data-section-number={sectionNumber}
         className="cso-section-heading"
       >
-        {title}
+        {sectionNumber ? (
+          <>
+            <span className="cso-section-number">{sectionNumber}</span>{' '}
+            <span className="cso-section-title">{title}</span>
+          </>
+        ) : (
+          title
+        )}
       </HeadingTag>
       {children}
     </section>

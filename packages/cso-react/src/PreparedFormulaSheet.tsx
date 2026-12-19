@@ -576,15 +576,19 @@ export const PreparedFormulaSheet = ({
     }
   }
   const sectionAnchors = new Map<string, string>();
+  const sectionNumbers = new Map<string, string>();
+  const numberRootSections = document.rootSectionIds.length > 1;
   const tocEntries: {
     readonly id: string;
     readonly anchorId: string;
+    readonly number?: string;
     readonly title: string;
     readonly depth: number;
   }[] = [];
   const collectSections = (
     sectionId: string,
     depth: number,
+    prefix: readonly number[],
     visited: Set<string>,
   ): void => {
     if (visited.has(sectionId)) return;
@@ -593,23 +597,39 @@ export const PreparedFormulaSheet = ({
     visited.add(sectionId);
     const anchorId = `cso-section-${sectionAnchors.size + 1}`;
     sectionAnchors.set(sectionId, anchorId);
-    if (depth <= 1 && section.title.trim().length > 0) {
+    const hasTitle = section.title.trim().length > 0;
+    const sectionNumber =
+      hasTitle && prefix.length > 0 ? prefix.join('.') : undefined;
+    if (sectionNumber !== undefined) {
+      sectionNumbers.set(sectionId, sectionNumber);
+    }
+    if (depth <= 1 && hasTitle) {
       tocEntries.push({
         id: sectionId,
         anchorId,
+        number: sectionNumber,
         title: section.title,
         depth,
       });
     }
+    let childIndex = 0;
     for (const item of section.items) {
-      if (item.kind === 'section') {
-        collectSections(item.id, depth + 1, visited);
-      }
+      if (item.kind !== 'section') continue;
+      const child = sections.get(item.id);
+      if (!child || visited.has(item.id)) continue;
+      const childHasTitle = child.title.trim().length > 0;
+      const nextPrefix = childHasTitle ? [...prefix, ++childIndex] : prefix;
+      collectSections(item.id, depth + 1, nextPrefix, visited);
     }
   };
   const visitedSections = new Set<string>();
+  let rootIndex = 0;
   for (const id of document.rootSectionIds) {
-    collectSections(id, 0, visitedSections);
+    const root = sections.get(id);
+    const rootHasTitle = Boolean(root && root.title.trim().length > 0);
+    const initialPrefix =
+      numberRootSections && rootHasTitle ? [++rootIndex] : [];
+    collectSections(id, 0, initialPrefix, visitedSections);
   }
   const shouldCompactSymbol = (
     item: Extract<PreparedDocumentItem, { kind: 'symbol' | 'symbolRef' }>,
@@ -2038,6 +2058,7 @@ export const PreparedFormulaSheet = ({
         key={section.id}
         id={section.id}
         anchorId={sectionAnchors.get(section.id)}
+        sectionNumber={sectionNumbers.get(section.id)}
         title={section.title}
         placement={section.sourcePlacementId}
         depth={depth}
@@ -2198,7 +2219,14 @@ export const PreparedFormulaSheet = ({
                     : 'cso-toc-item'
                 }
               >
-                <a href={`#${entry.anchorId}`}>{entry.title}</a>
+                <a href={`#${entry.anchorId}`}>
+                  {entry.number ? (
+                    <>
+                      <span className="cso-toc-number">{entry.number}</span>{' '}
+                    </>
+                  ) : null}
+                  {entry.title}
+                </a>
               </li>
             ))}
           </ol>
