@@ -332,6 +332,21 @@ export {
 } from './contracts/table-outcomes.ts';
 
 export {
+  CatalogReportListSchema,
+  CatalogReportSummarySchema,
+  ReportIdSchema,
+  ReportKindSchema,
+  ReportManifestEntrySchema,
+  ReportManifestSchema,
+  toCatalogReportSummary,
+  uniqueReportIds,
+  type CatalogReportList,
+  type CatalogReportSummary,
+  type ReportKind,
+  type ReportManifest,
+  type ReportManifestEntry,
+} from './contracts/project-manifest.ts';
+export {
   ArtifactPlanSchema,
   ArtifactManifestSchema,
   ArtifactReportSchema,

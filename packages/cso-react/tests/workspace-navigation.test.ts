@@ -1,0 +1,277 @@
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test } from 'vitest';
+import * as rootEntry from '@cs-object/react';
+import * as workspace from '@cs-object/react/workspace';
+import {
+  CalculationApp,
+  CalculationWorkspace,
+  DEFAULT_GROUP_ID,
+  filterAndGroupReports,
+  formatGroupLabel,
+  hasMixedReportKinds,
+  matchesReportQuery,
+  ReportPreview,
+  readReportIdFromHash,
+  reportHashHref,
+  resolveNavigationMode,
+  WorkspaceCommandPalette,
+  WorkspaceSidebar,
+  type WorkspaceReportItem,
+} from '@cs-object/react/workspace';
+
+const sampleCatalog: readonly WorkspaceReportItem[] = [
+  {
+    id: 'en1993-yield-strength',
+    title: 'EN 10025-2/-3/-4 nominal yield strength',
+    group: 'shared/en1993/material',
+    standards: ['BS EN 10025-2', 'BS EN 10025-3', 'BS EN 1993-1-1'],
+    tags: ['steel', 'material', 'S355'],
+    description: 'Thickness-stepped nominal minimum yield strength R_eH.',
+    kind: 'shared',
+  },
+  {
+    id: 'en1993-internal-plate-reduction',
+    title: 'EN 1993-1-5 internal compression element reduction',
+    group: 'shared/en1993/plates',
+    standards: ['BS EN 1993-1-5'],
+    tags: ['plate', 'buckling', 'EC3'],
+    description:
+      'Effective width and reduction factor rho for internal plates.',
+    kind: 'shared',
+  },
+  {
+    id: 'blue-book-hot-formed-i-summary',
+    title: 'Blue Book: Hot-formed I-section summary',
+    group: 'steel/blue_book',
+    standards: ['BS EN 1993-1-1', 'BS EN 10025-2'],
+    tags: ['section', 'i-beam', 'composed'],
+    description: 'Gross properties combined with thickness-dependent yield.',
+    kind: 'report',
+  },
+  {
+    id: 'square-section-properties',
+    title: 'Structural Shape - Square',
+    group: 'shared/geometry/sections',
+    description: 'Solid square structural shape properties.',
+  },
+];
+
+describe('@cs-object/react/workspace exports', () => {
+  test('exposes the full workspace framework API without leaking into root entry', () => {
+    expect(typeof workspace.CalculationApp).toBe('function');
+    expect(typeof workspace.CalculationWorkspace).toBe('function');
+    expect(typeof workspace.WorkspaceReportMenu).toBe('function');
+    expect(typeof workspace.WorkspaceSidebar).toBe('function');
+    expect(typeof workspace.WorkspaceCommandPalette).toBe('function');
+    expect(typeof workspace.WorkspaceInputs).toBe('function');
+    expect(typeof workspace.WorkspaceEmpty).toBe('function');
+    expect(typeof workspace.ReportPreview).toBe('function');
+    expect(typeof workspace.resolveNavigationMode).toBe('function');
+    expect(typeof workspace.filterAndGroupReports).toBe('function');
+
+    expect('CalculationApp' in rootEntry).toBe(false);
+    expect('CalculationWorkspace' in rootEntry).toBe(false);
+    expect('WorkspaceSidebar' in rootEntry).toBe(false);
+  });
+
+  test('publishes uncompiled Tailwind v4 workspace-theme.css with @source and zero-specificity defaults', () => {
+    const themeCss = readFileSync(
+      new URL('../dist/workspace-theme.css', import.meta.url),
+      'utf8',
+    );
+    expect(themeCss).toContain('@source "./workspace.js";');
+    expect(themeCss).toContain('@custom-variant dark (&:is(.dark *));');
+    expect(themeCss).toContain('@custom-variant data-open');
+    expect(themeCss).toContain('@custom-variant data-closed');
+    expect(themeCss).toContain('@custom-variant data-disabled');
+    expect(themeCss).toContain('@custom-variant data-highlighted');
+    expect(themeCss).toContain(':where(:root)');
+    expect(themeCss).toContain(':where(.dark)');
+    expect(themeCss).toContain('@theme inline');
+    expect(themeCss).toContain('@layer components');
+    expect(themeCss).toContain('.cso-workspace-paper');
+    expect(themeCss).toContain('.cso-workspace-sidebar');
+  });
+});
+
+describe('adaptive navigation mode selection', () => {
+  const ungrouped = (count: number): WorkspaceReportItem[] =>
+    Array.from({ length: count }, (_, index) => ({
+      id: `report-${index + 1}`,
+      title: `Report ${index + 1}`,
+    }));
+
+  test('selects dropdown for up to 5 ungrouped reports in auto mode', () => {
+    expect(resolveNavigationMode([], 'auto')).toBe('dropdown');
+    expect(resolveNavigationMode(ungrouped(1), 'auto')).toBe('dropdown');
+    expect(resolveNavigationMode(ungrouped(5), 'auto')).toBe('dropdown');
+  });
+
+  test('selects sidebar when report count exceeds 5 or any report defines a group', () => {
+    expect(resolveNavigationMode(ungrouped(6), 'auto')).toBe('sidebar');
+    expect(
+      resolveNavigationMode(
+        [{ id: 'single-grouped', title: 'Single', group: 'steel/blue_book' }],
+        'auto',
+      ),
+    ).toBe('sidebar');
+    expect(resolveNavigationMode(sampleCatalog, 'auto')).toBe('sidebar');
+  });
+
+  test('honors explicit dropdown and sidebar overrides', () => {
+    expect(resolveNavigationMode(sampleCatalog, 'dropdown')).toBe('dropdown');
+    expect(resolveNavigationMode(ungrouped(6), 'dropdown')).toBe('dropdown');
+    expect(resolveNavigationMode(ungrouped(1), 'sidebar')).toBe('sidebar');
+  });
+});
+
+describe('grouping, multi-field search, and URL hash helpers', () => {
+  test('formats path-like group slugs while preserving human-authored labels', () => {
+    expect(formatGroupLabel('shared/en1993/plates')).toBe(
+      'Shared / EN1993 / Plates',
+    );
+    expect(formatGroupLabel('steel/blue_book')).toBe('Steel / Blue Book');
+    expect(formatGroupLabel('Eurocode 3 — Buckling')).toBe(
+      'Eurocode 3 — Buckling',
+    );
+  });
+
+  test('detects mixed report and shared kinds accurately', () => {
+    expect(hasMixedReportKinds(sampleCatalog)).toBe(true);
+    expect(
+      hasMixedReportKinds([
+        { id: 'a', title: 'A' },
+        { id: 'b', title: 'B', kind: 'report' },
+      ]),
+    ).toBe(false);
+    expect(hasMixedReportKinds([{ id: 's', title: 'S', kind: 'shared' }])).toBe(
+      false,
+    );
+  });
+
+  test('matches queries across title, id, group, standards, tags, and description', () => {
+    const plate = sampleCatalog[1];
+    expect(matchesReportQuery(plate, '')).toBe(true);
+    expect(matchesReportQuery(plate, 'internal compression')).toBe(true);
+    expect(matchesReportQuery(plate, 'en1993-internal-plate')).toBe(true);
+    expect(matchesReportQuery(plate, 'shared/en1993/plates')).toBe(true);
+    expect(matchesReportQuery(plate, 'BS EN 1993-1-5')).toBe(true);
+    expect(matchesReportQuery(plate, 'EC3 buckling')).toBe(true);
+    expect(matchesReportQuery(plate, 'Effective width rho')).toBe(true);
+    expect(matchesReportQuery(plate, 'EC3 concrete')).toBe(false);
+  });
+
+  test('filters by query and kind and groups preserving catalog order', () => {
+    const allGroups = filterAndGroupReports([
+      ...sampleCatalog,
+      { id: 'ungrouped-report', title: 'Ungrouped check' },
+    ]);
+    expect(allGroups.map((group) => group.value)).toEqual([
+      'shared/en1993/material',
+      'shared/en1993/plates',
+      'steel/blue_book',
+      'shared/geometry/sections',
+      DEFAULT_GROUP_ID,
+    ]);
+
+    const sharedOnly = filterAndGroupReports(sampleCatalog, { kind: 'shared' });
+    expect(sharedOnly.flatMap((group) => group.items.map((r) => r.id))).toEqual(
+      ['en1993-yield-strength', 'en1993-internal-plate-reduction'],
+    );
+
+    const reportsOnly = filterAndGroupReports(sampleCatalog, {
+      kind: 'report',
+    });
+    expect(
+      reportsOnly.flatMap((group) => group.items.map((r) => r.id)),
+    ).toEqual(['blue-book-hot-formed-i-summary', 'square-section-properties']);
+
+    const standardSearch = filterAndGroupReports(sampleCatalog, {
+      query: '10025-2',
+    });
+    expect(
+      standardSearch.flatMap((group) => group.items.map((r) => r.id)),
+    ).toEqual(['en1993-yield-strength', 'blue-book-hot-formed-i-summary']);
+  });
+
+  test('round-trips URL hashes safely', () => {
+    expect(reportHashHref('blue-book-hot-formed-i-summary')).toBe(
+      '#blue-book-hot-formed-i-summary',
+    );
+    expect(readReportIdFromHash('#blue-book-hot-formed-i-summary')).toBe(
+      'blue-book-hot-formed-i-summary',
+    );
+    expect(readReportIdFromHash('')).toBeUndefined();
+    expect(readReportIdFromHash('#')).toBeUndefined();
+    expect(readReportIdFromHash('#%E0%A4%A')).toBe('%E0%A4%A');
+  });
+});
+
+describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and CalculationApp', () => {
+  test('renders CalculationWorkspace with custom brand and WorkspaceSidebar without throwing', () => {
+    const html = renderToStaticMarkup(
+      createElement(CalculationWorkspace, {
+        brand: createElement(
+          'span',
+          { 'data-testid': 'custom-brand' },
+          'ACME Structural',
+        ),
+        reportTitle: sampleCatalog[2].title,
+        panel: null,
+        onInputs: () => {},
+        onClose: () => {},
+        sidebar: createElement(WorkspaceSidebar, {
+          reports: sampleCatalog,
+          selected: sampleCatalog[2],
+          onSelect: () => {},
+          onOpenCommandPalette: () => {},
+        }),
+        children: createElement(ReportPreview, {}),
+      }),
+    );
+
+    expect(html).toContain('ACME Structural');
+    expect(html).not.toContain('>CSO<');
+    expect(html).toContain('cso-workspace-sidebar');
+    expect(html).toContain('Filter calculations...');
+    expect(html).toContain('4 calculations');
+    expect(html).toContain('Steel / Blue Book');
+    expect(html).toContain('href="#blue-book-hot-formed-i-summary"');
+    expect(html).toContain('aria-current="page"');
+    expect(html).toContain('BS EN 1993-1-1');
+    expect(html).toContain('Reports');
+    expect(html).toContain('Shared');
+    expect(html).toContain('Calculate to preview the report.');
+  });
+
+  test('renders WorkspaceCommandPalette closed and CalculationApp safely during SSR', () => {
+    const paletteHtml = renderToStaticMarkup(
+      createElement(WorkspaceCommandPalette, {
+        reports: sampleCatalog,
+        selected: sampleCatalog[0],
+        onSelect: () => {},
+        open: false,
+        onOpenChange: () => {},
+      }),
+    );
+    expect(paletteHtml).toBe('');
+
+    const appHtml = renderToStaticMarkup(
+      createElement(CalculationApp, {
+        brand: 'Blue Book',
+        navigation: 'sidebar',
+      }),
+    );
+    expect(appHtml).toContain('Blue Book');
+    expect(appHtml).toContain('cso-workspace-sidebar');
+    expect(appHtml).toContain('Search…');
+    expect(appHtml).toContain('id="pdf"');
+    expect(appHtml).toContain('id="checks"');
+    expect(appHtml).toContain('Source-to-document');
+    expect(appHtml).toContain('Independent reference');
+    expect(appHtml).toContain('PDF layout');
+    expect(appHtml).toContain('Human inspection');
+  });
+});

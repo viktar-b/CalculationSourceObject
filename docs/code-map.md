@@ -34,14 +34,22 @@ for composition.
 The [CLI entry point](../packages/cso-cli/src/cli.ts) separates verified commands
 from `dev-export` and `dev-render`. The local `cso dev` command uses the
 [server](../packages/cso-cli/src/dev-server.ts) to validate requests and the
-[runtime](../packages/cso-cli/src/dev-runtime.ts) to retain verified runs.
+[runtime](../packages/cso-cli/src/dev-runtime.ts) to retain verified runs,
+either for a single file (`cso dev <file.cso.py> --function <name>`) or for a
+multi-report calculation project via `cso dev --manifest <reports.json>`
+validated against [`ReportManifestSchema`](../packages/cso-core/src/contracts/project-manifest.ts).
+In manifest mode, one multiplexed
+loopback process initializes per-report runtimes lazily, shares a global
+bounded run-retention budget, watches sources to refresh generated bindings,
+and emits SSE reload events.
 The standalone [CLI browser UI](../packages/cso-cli/src/dev-ui.ts) edits declared
-inputs. Generated projects instead use their owned
-[React page](../packages/create-cs-object/template/src/App.tsx), with
-[Vite](../packages/create-cs-object/template/vite.config.ts) proxying `/api` to
-`cso dev`; [their launcher](../packages/create-cs-object/template/scripts/dev.ts)
-starts Vite and one CLI process for each entry in
-[the report registry](../packages/create-cs-object/template/reports.json).
+inputs. Generated projects instead mount `@cs-object/react/workspace`
+(`CalculationApp` and layered `@cs-object/react/workspace-theme.css` tokens)
+through a thin editable [React shell](../packages/create-cs-object/template/src/App.tsx),
+with [Vite](../packages/create-cs-object/template/vite.config.ts) proxying `/api`
+to the single `cso dev --manifest` process started by
+[their launcher](../packages/create-cs-object/template/scripts/dev.ts) from
+[the report manifest](../packages/create-cs-object/template/reports.json).
 The [legacy exporter](../packages/cso-python/src/cso_python/exporter.py)
 still serves older single-file sources. Development output is not verification.
 
@@ -50,13 +58,16 @@ The interactive HTML exporter takes a separate, source-derived path. Python
 Core [validates it](../packages/cso-core/src/contracts/artifact.ts) and
 [evaluates new inputs](../packages/cso-core/src/verification/artifact.ts),
 and React [renders the resulting formula sheet](../packages/cso-react/src/ArtifactCalculator.tsx).
-The artifact and the initializer share the [calculation workspace](../packages/cso-react/src/workspace/CalculationWorkspace.tsx),
-including its report dropdown and Inputs panel.
-The default initializer template copies these components and their theme for editing.
-The Artifact starter includes a self-contained builder and the Python source planner.
-The CLI [packages the runtime](../packages/cso-cli/src/artifact.ts) with a single plan
-or the plans listed in `reports.json`. Switching reports selects a plan already in
-the HTML file. Calculate applies the selected report's inputs in the browser. A verified
+Both the artifact and generated projects build on React's
+[workspace primitives](../packages/cso-react/src/workspace/CalculationWorkspace.tsx):
+the default initializer template imports `@cs-object/react/workspace` and
+`@cs-object/react/workspace-theme.css` directly rather than copying the full
+app, keeping project-level layout slots, theme overrides, and shadcn components
+editable. The Artifact starter includes a self-contained builder and the Python
+source planner. The CLI [packages the runtime](../packages/cso-cli/src/artifact.ts)
+with a single plan or the plans listed in `reports.json` (validated via
+`ReportManifestSchema`). Switching reports selects a plan already in the HTML
+file. Calculate applies the selected report's inputs in the browser. A verified
 execution still comes from the Python capture and independent Core checks above.
 
 ## Ownership
@@ -69,13 +80,18 @@ package and creates user projects outside this repository.
   authoring guidance (contract, disclosed references, exemplars, and downstream
   `.agents/skills/`). `python -m cso_python authoring` reads, exports, and verifies
   that installed bundle.
-- Core owns public schemas, reference identity, notation parsing, formula evaluation and conversion.
+- Core owns public schemas (including `ReportManifestSchema`), reference identity,
+  notation parsing, formula evaluation and conversion.
   It needs no Python, React, browser or filesystem access to verify supplied data.
-- React owns preparation, MathML rendering and engineering presentation.
-  It receives captured assets; it does not execute calculations or fetch files.
-- CLI owns process and filesystem access, reports, asset policy and HTML/PDF publication.
-- Initializer owns its synthetic project template, editable browser UI and setup scripts;
-  it delegates calculation, verification and report routes to the installed CLI.
+- React owns preparation, MathML rendering, engineering presentation, and the
+  `@cs-object/react/workspace` browser shell and layered theme tokens.
+  It receives captured assets or API responses; it does not execute Python or read local files.
+- CLI owns process and filesystem access, reports, asset policy, HTML/PDF
+  publication, and `cso dev` (single-file and multiplexed `--manifest` modes).
+- Initializer owns its synthetic project template, thin editable shell (`src/App.tsx`,
+  theme overrides, project-owned shadcn components) and setup scripts; it delegates
+  workspace UI to `@cs-object/react/workspace` and calculation, verification and
+  report routes to the installed CLI.
   [Fresh-project acceptance](../tests/integration/installed/initializer-acceptance.ts)
   exercises published-style dependencies through actual archives.
 - Demo consumes packages and explicit data directories through its
@@ -84,10 +100,18 @@ package and creates user projects outside this repository.
   It also supplies the Python files in a companion bundle. The demo's
   [source loader](../apps/demo/src/examples/python-source.ts) validates file
   hashes and the document's execution binding before exposing the code to React.
+- Library ([library/README.md](../library/README.md)) is an in-repo calculation
+  project workspace that dogfoods the `create-cs-object` thin shell, enriched
+  `reports.json` manifest, and multiplexed `cso dev --manifest` server while
+  staying outside `packages/` and `apps/demo` (nothing in `packages/` or
+  `apps/demo` may import from `library/`).
 
 See [ADR 0001](adr/0001-package-ownership-and-cso-handoff.md) for the dependency
-decision and [ADR 0002](adr/0002-evidence-and-engineering-presentation.md) for
-the distinction between evidence and the displayed calculation.
+decision, [ADR 0002](adr/0002-evidence-and-engineering-presentation.md) for
+the distinction between evidence and the displayed calculation, and
+[ADR 0006](adr/0006-local-calculation-projects.md) /
+[ADR 0007](adr/0007-editable-generated-browser-ui.md) for multiplexed local
+project serving and the thin browser shell.
 
 ## Other entry points
 

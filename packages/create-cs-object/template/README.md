@@ -17,21 +17,37 @@ formulas in `calculations/report.cso.py`, then calculate again. If you change th
 inputs, reload the browser page to rebuild its form. Existing report downloads
 remain tied to their captured run until that run expires or the server stops.
 
-Customize the page in `src/App.tsx` and its theme in `src/index.css`. The
-components in `src/components/ui/` are owned by this project. To add another
-shadcn component, run `npx shadcn@latest add <component>` and edit the page to
-use it. `components.json` records the chosen Vite, Base UI and Lyra preset.
+Customize the thin workspace shell in `src/App.tsx` and its theme in
+`src/index.css`. `src/App.tsx` renders `CalculationApp` from
+`@cs-object/react/workspace` (customizable with `brand`, `headerActions`,
+`navigation`, or lower-level workspace components), and `src/index.css` imports
+the default theme tokens from `@cs-object/react/workspace-theme.css` so you can
+override `:root` and `.dark` tokens locally while keeping workspace upgrades in
+`@cs-object/react`. The components in `src/components/ui/` are owned by this
+project. To add another shadcn component, run `npx shadcn@latest add <component>`
+and edit the page to use it. `components.json` records the chosen Vite, Base UI
+and Lyra preset.
 The input fields still come from the Python definition; page edits do not change
 the calculation or API validation. `npm run build` checks and builds the Vite
 frontend, but the local API and PDF routes still require `npm run dev`.
 
-The navbar menu lists runnable reports from [reports.json](reports.json).
-To add one, put its `.cso.py` source under `calculations/` and add an entry with
-a unique URL-safe `id`, a display `title`, the relative `source` path and its
-entry `function`. Add `reference` when the report has an independent numerical
-reference file. Restart `npm run dev` after editing the list. Each entry gets
-its own verified local API at `/api/reports/<id>/`; the menu switches between
-them without changing the input or report UI code.
+`npm run dev` runs Vite and a single multiplexed `cso dev --manifest reports.json`
+server on localhost, proxying `/api` (including `/api/reports`, `/api/events`,
+and `/api/reports/<id>/`). The workspace report selector lists runnable reports
+from [reports.json](reports.json). To add one, put its `.cso.py` source under
+`calculations/` and add an entry with a unique URL-safe `id`, a display `title`,
+the relative `source` path and its entry `function`. Add `reference` when the
+report has an independent numerical reference file, and optional metadata such
+as `group`, `description`, `standards`, `tags`, or `kind`. Each entry is served
+at `/api/reports/<id>/`; the workspace switches between them without changing
+the input or report UI code.
+
+Project scripts run the installed CLI with the project's `.venv` Python:
+
+- `npm run calc -- list calculations` or `npm run calc -- new calculations/<name>.cso.py`
+- `npm run verify` to check the reports registered in `reports.json` and their bindings
+- `npm run lint:calcs` to lint all calculations
+- `npm run cso -- <command>` to run any `cso` CLI command directly
 
 For the starter, send inputs to the frontend's `/api/reports/rectangle-area/calculate`
 route. Replace the origin with the address printed by `npm run dev`:

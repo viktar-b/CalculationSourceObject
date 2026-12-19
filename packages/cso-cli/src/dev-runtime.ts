@@ -37,6 +37,15 @@ export type DevLimits = {
   maximumBytes: number;
   maximumAgeMs: number;
 };
+export interface PdfRenderLock {
+  tryAcquire(): boolean;
+  release(): void;
+}
+export interface DevRuntimeHooks {
+  readonly skipInitialDescribe?: boolean;
+  readonly pdfLock?: PdfRenderLock;
+}
+export type DevRuntime = ReturnType<typeof createDevRuntime>;
 type PdfState =
   | { kind: 'pending' }
   | { kind: 'rendering'; promise: Promise<Buffer> }
@@ -95,8 +104,9 @@ function describe(options: DevTarget): CalculationDefinition {
 export function createDevRuntime(
   options: DevTarget,
   limits: DevLimits = defaults,
+  hooks?: DevRuntimeHooks,
 ) {
-  describe(options);
+  if (!hooks?.skipInitialDescribe) describe(options);
   const runs = new Map<string, Run>();
   let activePdf:
     | { run: Run; abort: AbortController; promise: Promise<Buffer> }
@@ -139,52 +149,64 @@ export function createDevRuntime(
     if (run.pdf.kind === 'failed') throw run.pdf.error;
     if (activePdf)
       throw new HttpError(429, 'Another PDF is rendering; retry shortly');
-    const abort = new AbortController();
-    const timer = setTimeout(
-      () => abort.abort(new Error('PDF rendering timed out')),
-      90_000,
-    );
-    const promise = renderPreparedPdf(
-      run.document,
-      run.html.toString('utf8'),
-      abort.signal,
-    )
-      .then((rendered) => {
-        const addedBytes =
-          rendered.pdf.length + jsonBytes(rendered.presentation).length;
-        prune(addedBytes, 0, run);
-        run.bytes += addedBytes;
-        run.pdf = {
-          kind: 'ready',
-          bytes: rendered.pdf,
-          presentation: rendered.presentation,
-        };
-        run.checks.rendering = { status: 'passed' };
-        return rendered.pdf;
-      })
-      .catch((error: unknown) => {
-        if (error instanceof HttpError && error.status === 413) {
-          run.pdf = { kind: 'pending' };
-          throw error;
-        }
-        const message =
-          error instanceof Error ? error.message : 'PDF rendering failed';
-        const failure = new HttpError(
-          422,
-          message,
-          error instanceof LayoutInspectionError ? error.diagnostics : [],
-        );
-        run.pdf = { kind: 'failed', error: failure };
-        run.checks.rendering = { status: 'failed' };
-        throw failure;
-      })
-      .finally(() => {
-        clearTimeout(timer);
-        activePdf = undefined;
-      });
-    run.pdf = { kind: 'rendering', promise };
-    activePdf = { run, abort, promise };
-    return promise;
+    if (hooks?.pdfLock && !hooks.pdfLock.tryAcquire())
+      throw new HttpError(429, 'Another PDF is rendering; retry shortly');
+    let releaseLock = () => {
+      hooks?.pdfLock?.release();
+      releaseLock = () => {};
+    };
+    try {
+      const abort = new AbortController();
+      const timer = setTimeout(
+        () => abort.abort(new Error('PDF rendering timed out')),
+        90_000,
+      );
+      const promise = renderPreparedPdf(
+        run.document,
+        run.html.toString('utf8'),
+        abort.signal,
+      )
+        .then((rendered) => {
+          const addedBytes =
+            rendered.pdf.length + jsonBytes(rendered.presentation).length;
+          prune(addedBytes, 0, run);
+          run.bytes += addedBytes;
+          run.pdf = {
+            kind: 'ready',
+            bytes: rendered.pdf,
+            presentation: rendered.presentation,
+          };
+          run.checks.rendering = { status: 'passed' };
+          return rendered.pdf;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof HttpError && error.status === 413) {
+            run.pdf = { kind: 'pending' };
+            throw error;
+          }
+          const message =
+            error instanceof Error ? error.message : 'PDF rendering failed';
+          const failure = new HttpError(
+            422,
+            message,
+            error instanceof LayoutInspectionError ? error.diagnostics : [],
+          );
+          run.pdf = { kind: 'failed', error: failure };
+          run.checks.rendering = { status: 'failed' };
+          throw failure;
+        })
+        .finally(() => {
+          clearTimeout(timer);
+          activePdf = undefined;
+          releaseLock();
+        });
+      run.pdf = { kind: 'rendering', promise };
+      activePdf = { run, abort, promise };
+      return promise;
+    } catch (error) {
+      releaseLock();
+      throw error;
+    }
   }
 
   function assertOpen() {
@@ -253,9 +275,15 @@ export function createDevRuntime(
     const { verified, execution, outputs } = execute(invocation);
     try {
       const document = prepareExecutionDocument({
-        ...(execution.externalCalls ? {verificationReport: verified.capture.verification} : {}),
+        ...(execution.externalCalls
+          ? { verificationReport: verified.capture.verification }
+          : {}),
         execution,
-        assets: captureAssets(options.sourcePath, execution, options.projectRoot),
+        assets: captureAssets(
+          options.sourcePath,
+          execution,
+          options.projectRoot,
+        ),
       });
       const html = Buffer.from(buildPreparedHtml(document));
       const bytes =
@@ -335,6 +363,10 @@ export function createDevRuntime(
         },
         presentation: run.pdf.kind === 'ready' ? run.pdf.presentation : [],
       });
+    },
+    retainedBytes,
+    isRenderingPdf() {
+      return activePdf !== undefined;
     },
     async close() {
       closed = true;

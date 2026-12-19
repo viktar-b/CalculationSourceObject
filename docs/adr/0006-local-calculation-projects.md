@@ -3,6 +3,7 @@
 **Status**: Accepted
 **Date**: 2026-09-27
 **Authors**: viktar-b, Codex
+**Amended**: 2026-12-19
 
 ## Context
 
@@ -55,6 +56,26 @@ review evidence is available separately.
 - Publishing versioned dependencies on npm and PyPI remains a separate release
   operation. Archive acceptance does not establish public registry availability.
 
+## Amendment (2026-12-19): Multi-report manifest server
+
+`cso dev --manifest <reports.json>` extends `cso dev` from a single calculation
+target to a full multi-report calculation project served by one multiplexed
+loopback process. Single-file `cso dev <file.cso.py> --function <name>` remains
+supported for direct CLI use.
+
+In manifest mode, the server validates `reports.json` against
+`ReportManifestSchema`, serves the report catalog and per-report API routes
+from one origin, initializes per-report runtimes lazily on first access, and
+enforces a single global bounded run-retention budget across all reports so an
+earlier run remains immutable while memory stays capped. Watching project
+sources and `reports.json` automatically refreshes generated bindings when
+definitions change and notifies connected browsers over Server-Sent Events
+(SSE) so open views reload without restarting the server.
+
+This keeps process coordination, validation, verification and HTML/PDF
+rendering in `@cs-object/cli` without spawning one CLI process per report
+(see [ADR-0007](0007-editable-generated-browser-ui.md)).
+
 ## Alternatives Considered
 
 ### Vercel as the initial delivery target
@@ -73,5 +94,6 @@ boundary when another consumer needs the server independently of the CLI.
 
 - [ADR-0001: Package ownership and the CSO handoff](0001-package-ownership-and-cso-handoff.md)
 - [ADR-0004: Verify hosted results and label on-demand PDF review](0004-hosted-verification-and-pdf-review.md)
+- [ADR-0007: Give generated projects an editable browser UI](0007-editable-generated-browser-ui.md)
 - [Initializer guide](../../packages/create-cs-object/README.md)
 - [CLI guide](../../packages/cso-cli/README.md)

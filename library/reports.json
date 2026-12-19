@@ -3,370 +3,1098 @@
     "id": "en1993-yield-strength",
     "title": "EN 10025-2/-3/-4 nominal yield strength",
     "source": "calculations/shared/en1993/material/yield_strength.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Thickness-stepped nominal minimum yield strength R_eH for S235, S275, S355, S420, and S460 across EN 10025-2, -3 (N/NL), and -4 (M/ML).",
+    "standards": [
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "material",
+      "yield-strength",
+      "steel"
+    ]
   },
   {
     "id": "en1993-internal-plate-reduction",
     "title": "EN 1993-1-5 internal compression element reduction",
     "source": "calculations/shared/en1993/plates/internal_element.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Steel factor epsilon, buckling factor k_sigma (Table 4.1), plate slenderness lambda_p, reduction factor rho, and edge fractions b_e1/b_e2 for internal compression elements.",
+    "standards": [
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "ec3",
+      "plate-buckling",
+      "class-4",
+      "effective-width"
+    ]
   },
   {
     "id": "en1993-outstand-plate-reduction",
     "title": "EN 1993-1-5 outstand compression element reduction",
     "source": "calculations/shared/en1993/plates/outstand_element.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Steel factor epsilon, buckling factor k_sigma (Table 4.2, tip- or root-compressed), plate slenderness lambda_p, and reduction factor rho for outstand compression elements.",
+    "standards": [
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "ec3",
+      "plate-buckling",
+      "class-4",
+      "effective-width"
+    ]
   },
   {
     "id": "en1993-perry-robertson-buckling",
     "title": "EN 1993-1-1 Perry-Robertson buckling reduction",
     "source": "calculations/shared/en1993/buckling/perry_robertson.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Auxiliary parameter Phi and buckling reduction factor chi per BS EN 1993-1-1 Cl. 6.3.1.2 eq. (6.49) with Table 6.1 curve choice alias.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "buckling",
+      "perry-robertson",
+      "compression"
+    ]
   },
   {
     "id": "square-section-properties",
     "title": "Square section properties",
     "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a solid square cross-section: area, perimeter, centroid, second moments of area, radii of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "square",
+      "solid"
+    ]
   },
   {
     "id": "square-hollow-section-properties",
     "title": "Square hollow section properties",
     "source": "calculations/shared/geometry/sections/square_hollow/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a square hollow cross-section: area, outer perimeter, centroid, second moments of area, radii of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "shs",
+      "hollow"
+    ]
   },
   {
     "id": "rectangle-section-properties",
     "title": "Rectangle section properties",
     "source": "calculations/shared/geometry/sections/rectangle/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a solid rectangular cross-section: area, perimeter, centroid, second moments of area, radii of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "rectangle",
+      "solid"
+    ]
   },
   {
     "id": "rectangle-hollow-section-properties",
     "title": "Rectangular hollow section properties",
     "source": "calculations/shared/geometry/sections/rectangle_hollow/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a rectangular hollow cross-section: area, outer perimeter, centroid, second moments of area, radii of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "rhs",
+      "hollow"
+    ]
   },
   {
     "id": "circle-section-properties",
     "title": "Circle section properties",
     "source": "calculations/shared/geometry/sections/circle/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a solid circular cross-section: area, circumference, second moment of area, polar moment, radius of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "circle",
+      "solid"
+    ]
   },
   {
     "id": "hollow-circle-section-properties",
     "title": "Hollow circle section properties",
     "source": "calculations/shared/geometry/sections/hollow_circle/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a hollow circular (annular) cross-section: area, outer perimeter, second moment of area, polar moment, radius of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "chs",
+      "hollow"
+    ]
   },
   {
     "id": "ellipse-section-properties",
     "title": "Ellipse section properties",
     "source": "calculations/shared/geometry/sections/ellipse/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a solid elliptical cross-section: area, perimeter, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "ellipse",
+      "solid"
+    ]
   },
   {
     "id": "hollow-ellipse-section-properties",
     "title": "Hollow ellipse section properties",
     "source": "calculations/shared/geometry/sections/hollow_ellipse/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a hollow elliptical cross-section: area, outer perimeter, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "ellipse",
+      "hollow"
+    ]
   },
   {
     "id": "i-beam-section-properties",
     "title": "I-beam section properties",
     "source": "calculations/shared/geometry/sections/i_beam/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a doubly symmetric squared I-beam: area, perimeter, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "i-section"
+    ]
   },
   {
     "id": "tapered-i-beam-section-properties",
     "title": "Tapered-flange I-beam section properties",
     "source": "calculations/shared/geometry/sections/tapered_i_beam/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Prismatic I-section with linearly tapered inner flange faces: area, perimeter, centroid, second moments of area, radii of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "i-section",
+      "tapered"
+    ]
   },
   {
     "id": "unequal-i-beam-section-properties",
     "title": "Unequal I-beam section properties",
     "source": "calculations/shared/geometry/sections/unequal_i_beam/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for an unequal-flange I-beam: area, centroid, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "i-section",
+      "asymmetric"
+    ]
   },
   {
     "id": "unequal-tapered-i-beam-section-properties",
     "title": "Unequal tapered I-beam section properties",
     "source": "calculations/shared/geometry/sections/unequal_tapered_i_beam/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for an unequal tapered-flange I-beam: area, centroid, second moments of area, polar moments, radii of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "i-section",
+      "tapered"
+    ]
   },
   {
     "id": "square-channel-section-properties",
     "title": "Square channel section properties",
     "source": "calculations/shared/geometry/sections/square_channel/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a sharp-cornered channel (C-section): area, centroid, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "channel"
+    ]
   },
   {
     "id": "tapered-channel-section-properties",
     "title": "Tapered channel section properties",
     "source": "calculations/shared/geometry/sections/tapered_channel/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a tapered-flange channel (C-section): area, centroid, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "channel",
+      "tapered"
+    ]
   },
   {
     "id": "square-tee-beam-section-properties",
     "title": "Square tee-beam section properties",
     "source": "calculations/shared/geometry/sections/square_tee_beam/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a sharp-cornered square tee-beam: area, centroid, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "tee"
+    ]
   },
   {
     "id": "tapered-tee-beam-section-properties",
     "title": "Tapered tee-beam section properties",
     "source": "calculations/shared/geometry/sections/tapered_tee_beam/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a tapered-flange tee-beam: area, centroid, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "tee",
+      "tapered"
+    ]
   },
   {
     "id": "rectangle-angle-section-properties",
     "title": "Rectangular angle section properties",
     "source": "calculations/shared/geometry/sections/rectangle_angle/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a rectangular angle (L-section): area, centroid, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "angle"
+    ]
   },
   {
     "id": "zed-beam-section-properties",
     "title": "Zed beam section properties",
     "source": "calculations/shared/geometry/sections/zed_beam/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for an equal-flange zed beam (Z-section): area, second moments of area, radii of gyration, elastic and plastic section moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "zed"
+    ]
   },
   {
     "id": "cross-section-properties",
     "title": "Cross (cruciform) section properties",
     "source": "calculations/shared/geometry/sections/cross/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Geometric section properties for a doubly symmetric cross (cruciform) section: area, perimeter, second moments of area, radii of gyration, elastic and plastic moduli.",
+    "tags": [
+      "section-properties",
+      "geometry",
+      "cruciform"
+    ]
   },
   {
     "id": "blue-book-hot-formed-i-section",
     "title": "Blue Book: Hot-formed I-section properties",
     "source": "calculations/steel/blue_book/sections/hot_formed_i_section/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for hot-rolled parallel-flange I- and H-sections: area, mass per metre, second moments of area, elastic/plastic moduli, torsion, warping, and buckling parameters.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10365",
+      "BS 4-1",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "i-section",
+      "section-properties"
+    ]
   },
   {
     "id": "blue-book-chs",
     "title": "Blue Book: Circular hollow section properties",
     "source": "calculations/steel/blue_book/sections/chs/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for cold-formed and hot-finished circular hollow sections (CHS): area, mass per metre, second moment of area, elastic/plastic moduli, and torsional constants.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210-2",
+      "BS EN 10219-2",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "chs",
+      "section-properties"
+    ]
   },
   {
     "id": "blue-book-shs",
     "title": "Blue Book: Cold-formed square hollow section properties",
     "source": "calculations/steel/blue_book/sections/shs/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm), including thickness-stepped corner radii, moduli, and torsional constants.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10219-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "shs",
+      "section-properties",
+      "cold-formed"
+    ]
   },
   {
     "id": "blue-book-rhs",
     "title": "Blue Book: Cold-formed rectangular hollow section properties",
     "source": "calculations/steel/blue_book/sections/rhs/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm), including thickness-stepped corner radii, moduli, and torsional constants.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10219-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "rhs",
+      "section-properties",
+      "cold-formed"
+    ]
   },
   {
     "id": "elliptical-hollow-section-properties",
     "title": "Elliptical hollow section properties",
     "source": "calculations/shared/geometry/sections/elliptical_hollow_section/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Hot-finished elliptical hollow section (EHS) properties per BS EN 10210-2 and SCI P363: area, mass per metre, second moments of area, section moduli, and torsional constant.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210-2",
+      "SCI P363"
+    ],
+    "tags": [
+      "section-properties",
+      "ehs",
+      "hollow",
+      "steel",
+      "ec3"
+    ]
   },
   {
     "id": "blue-book-pfc",
     "title": "Blue Book: Parallel flange channel properties",
     "source": "calculations/steel/blue_book/sections/pfc/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for hot-rolled parallel flange channels (PFC): area, mass per metre, centroid, second moments of area, elastic/plastic moduli, torsion, warping, and buckling parameters.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "pfc",
+      "channel",
+      "section-properties"
+    ]
   },
   {
     "id": "blue-book-equal-leg-angle",
     "title": "Blue Book: Equal leg angle properties",
     "source": "calculations/steel/blue_book/sections/equal_leg_angle/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for hot-rolled equal leg angles (L): area, mass per metre, centroid, geometric and principal (u-u, v-v) second moments of area, moduli, and torsional properties.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "section-properties"
+    ]
   },
   {
     "id": "blue-book-back-to-back-equal-angles",
     "title": "Blue Book: Back-to-back equal angle properties",
     "source": "calculations/steel/blue_book/sections/back_to_back_equal_angles/calculate.cso.py",
-    "function": "calculate"
+    "function": "calculate",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for back-to-back equal leg angles with optional spacing: area, mass per metre, centroid, second moments of area, radii of gyration, and elastic section moduli.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "double-angle",
+      "section-properties"
+    ]
   },
   {
     "id": "blue-book-tee-split-from-i",
     "title": "Blue Book: Tee split from I- or H-section properties",
     "source": "calculations/steel/blue_book/sections/tee_split_from_i/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Sections",
+    "kind": "report",
+    "description": "Gross section properties for structural tees split from rolled I- or H-sections: area, mass per metre, centroid, elastic/plastic moduli, torsion, warping, and buckling parameters.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "tee",
+      "section-properties"
+    ]
   },
   {
     "id": "blue-book-hot-formed-i-effective-compression",
     "title": "Blue Book: Hot-formed I-section effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/hot_formed_i_section/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Cross-section classification and Class 4 effective area in pure compression for hot-formed I- and H-sections per BS EN 1993-1-1 and BS EN 1993-1-5.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "i-section",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-shs-effective-compression",
     "title": "Blue Book: Cold-formed square hollow section effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/shs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Cross-section classification and effective area in pure compression for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10219-1/-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "shs",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-rhs-effective-compression",
     "title": "Blue Book: Cold-formed rectangular hollow section effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/rhs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Cross-section classification and effective area in pure compression for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10219-1/-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "rhs",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-chs-effective-compression",
     "title": "Blue Book: Circular hollow section effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/chs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007), and effective area in pure compression for circular hollow sections (CHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "chs",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-pfc-effective-compression",
     "title": "Blue Book: Parallel flange channel effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/pfc/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Cross-section classification, Class 4 effective area, and neutral-axis centroid shift in pure compression for hot-rolled parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "pfc",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-equal-leg-angle-effective-compression",
     "title": "Blue Book: Equal leg angle effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/equal_leg_angle/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Outstand leg slenderness, cross-section classification, and Class 4 effective area in pure compression for hot-rolled equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-back-to-back-equal-angles-effective-compression",
     "title": "Blue Book: Back-to-back equal angles effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/back_to_back_equal_angles/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Leg slenderness, cross-section classification, Class 4 effective area, and centroid shift in pure compression for back-to-back equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10056-1",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-tee-split-from-i-effective-compression",
     "title": "Blue Book: Tee split from I-section effective properties (pure compression)",
     "source": "calculations/steel/blue_book/effective_compression/tee_split_from_i/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Compression",
+    "kind": "report",
+    "description": "Cross-section classification, Class 4 effective area, and centroid shift in pure compression for structural tees split from rolled I- or H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "tee",
+      "compression",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-hot-formed-i-capacity-compression",
     "title": "Blue Book: Hot-formed I-section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/hot_formed_i_section/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance and major-axis, minor-axis, and torsional member buckling capacities for hot-formed I- and H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "i-section",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-shs-capacity-compression",
     "title": "Blue Book: Cold-formed square hollow section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/shs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance and flexural/torsional buckling resistance (buckling curve c) for cold-formed SHS to BS EN 10219-2:2006 (t <= 40 mm).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10219-1/-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "shs",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-rhs-capacity-compression",
     "title": "Blue Book: Cold-formed rectangular hollow section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/rhs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance and flexural/torsional buckling resistance (buckling curve c) for cold-formed RHS to BS EN 10219-2:2006 (t <= 40 mm).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10219-1/-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "rhs",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-chs-capacity-compression",
     "title": "Blue Book: Hot-finished circular hollow section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/chs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance and flexural/torsional member buckling capacity for hot-finished circular hollow sections (CHS) to BS EN 10210-2.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210-2",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "chs",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-pfc-capacity-compression",
     "title": "Blue Book: Parallel flange channel compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/pfc/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance and flexural, torsional, and torsional-flexural member buckling capacities for hot-rolled parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "pfc",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-equal-leg-angle-capacity-compression",
     "title": "Blue Book: Equal leg angle compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/equal_leg_angle/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance and principal-axis (u-u, v-v) flexural and torsional-flexural buckling capacities for hot-formed equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-tee-split-from-i-capacity-compression",
     "title": "Blue Book: Tee split from I-section compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/tee_split_from_i/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance and flexural, torsional, and torsional-flexural member buckling capacities for tees split from rolled I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "tee",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-back-to-back-equal-angles-capacity-compression",
     "title": "Blue Book: Back-to-back equal angles compression capacity",
     "source": "calculations/steel/blue_book/capacity_compression/back_to_back_equal_angles/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance, flexural and torsional-flexural buckling capacities, and built-up detailing checks for back-to-back equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "compression",
+      "buckling"
+    ]
   },
   {
     "id": "blue-book-hot-formed-i-effective-bending",
     "title": "Blue Book: Hot-formed I-section effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/hot_formed_i_section/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification, neutral-axis shift, and Class 4 effective major-axis second moment of area and section modulus in pure bending for hot-formed I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "i-section",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-shs-effective-bending",
     "title": "Blue Book: Cold-formed square hollow section effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/shs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification and Class 4 effective section properties in pure bending for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10219-1/-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "shs",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-rhs-effective-bending",
     "title": "Blue Book: Cold-formed rectangular hollow section effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/rhs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification and Class 4 effective major-axis section properties in pure bending for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10219-1/-2:2006",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "rhs",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-chs-effective-bending",
     "title": "Blue Book: Circular hollow section effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/chs/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007 Annex D), and effective section properties in pure bending for circular hollow sections (CHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "chs",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-pfc-effective-bending",
     "title": "Blue Book: Parallel flange channel effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/pfc/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification, neutral-axis shift, and Class 4 effective major-axis section properties in pure bending for hot-rolled parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "pfc",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-equal-leg-angle-effective-bending",
     "title": "Blue Book: Equal leg angle effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/equal_leg_angle/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification and governing Class 4 effective bending modulus (tip vs. heel in compression) for restrained hot-rolled equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-back-to-back-equal-angles-effective-bending",
     "title": "Blue Book: Back-to-back equal angles effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/back_to_back_equal_angles/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification and governing Class 4 effective major-axis bending properties (stem tips vs. flanges in compression) for back-to-back equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "angle",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-tee-split-from-i-effective-bending",
     "title": "Blue Book: Tee split from I-section effective properties (pure bending)",
     "source": "calculations/steel/blue_book/effective_bending/tee_split_from_i/calculate.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification and governing Class 4 effective major-axis bending properties (stem tip vs. flange in compression) for tees split from rolled I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "tee",
+      "bending",
+      "class-4"
+    ]
   },
   {
     "id": "blue-book-hot-formed-i-summary",
     "title": "Blue Book: Hot-formed I-section and yield strength summary",
     "source": "calculations/steel/blue_book/summaries/hot_formed_i_summary.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations"
+    "projectRoot": "calculations",
+    "group": "Blue Book · Summaries",
+    "kind": "report",
+    "description": "Composed Blue Book summary combining hot-formed I-section gross properties with thickness-dependent web and flange yield strengths and plastic axial resistance.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "SCI P363"
+    ],
+    "tags": [
+      "blue-book",
+      "ec3",
+      "i-section",
+      "summary",
+      "yield-strength"
+    ]
   }
 ]
