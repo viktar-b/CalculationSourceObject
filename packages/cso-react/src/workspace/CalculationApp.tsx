@@ -21,7 +21,12 @@ import {
   resolveNavigationMode,
   type WorkspaceNavigationMode,
 } from './navigation.ts';
-import { ReportPreview } from './ReportPreview.tsx';
+import {
+  ReportPreview,
+  type ReportPreviewScrollTarget,
+} from './ReportPreview.tsx';
+import type { SheetOutlineEntry } from './sheet-outline.ts';
+import { SheetOutlineMenu, SheetOutlineRail } from './SheetOutline.tsx';
 import { Button } from './ui/button.tsx';
 import {
   ChevronDownIcon,
@@ -395,12 +400,21 @@ export function CalculationApp({
   const [pageSearchQuery, setPageSearchQuery] = useState('');
   const [pageSearchMatchCount, setPageSearchMatchCount] = useState(0);
   const [pageSearchActiveIndex, setPageSearchActiveIndex] = useState(0);
+  const [outlineEntries, setOutlineEntries] = useState<
+    readonly SheetOutlineEntry[]
+  >([]);
+  const [activeOutlineId, setActiveOutlineId] = useState<string>();
+  const [outlineScrollTarget, setOutlineScrollTarget] =
+    useState<ReportPreviewScrollTarget>();
+  const [previewFitsRail, setPreviewFitsRail] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<{
     readonly kind: 'copied' | 'failed';
     readonly command: string;
   }>();
 
   const revision = useRef(0);
+  const previewRef = useRef<HTMLElement>(null);
+  const outlineScrollNonce = useRef(0);
   const sidebarSearchRef = useRef<HTMLInputElement>(null);
   const reportsRef = useRef(reports);
   reportsRef.current = reports;
@@ -438,13 +452,32 @@ export function CalculationApp({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isSidebarMode]);
 
+  useEffect(() => {
+    const preview = previewRef.current;
+    if (!preview) return;
+    const syncWidth = () => {
+      setPreviewFitsRail(preview.clientWidth >= 1096);
+    };
+    syncWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncWidth);
+    observer.observe(preview);
+    return () => observer.disconnect();
+  }, [isSidebarMode]);
+
   function selectReport(report: Report) {
     setSelectedId(report.id);
     setActiveSheet(null);
     setPageSearchActiveIndex(0);
+    setOutlineScrollTarget(undefined);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', reportHashHref(report.id));
     }
+  }
+
+  function jumpToOutlineSection(id: string) {
+    outlineScrollNonce.current += 1;
+    setOutlineScrollTarget({ id, nonce: outlineScrollNonce.current });
   }
 
   function stepPageSearchMatch(delta: number) {
@@ -800,12 +833,29 @@ export function CalculationApp({
     pageSearchMatchCount > 0
       ? (pageSearchActiveIndex % pageSearchMatchCount) + 1
       : 0;
+  const hasOutline = outlineEntries.length > 0;
+  const mountRightRail = hasOutline && previewFitsRail;
+  const railObscured = activeSheet !== null;
+  const showSubbarOutline = hasOutline && (!mountRightRail || railObscured);
 
   return (
     <CalculationWorkspace
       brand={brand}
       leadingNav={leadingNav}
       sidebar={sidebar}
+      previewRef={previewRef}
+      outline={
+        mountRightRail ? (
+          <SheetOutlineRail
+            entries={outlineEntries}
+            activeId={activeOutlineId}
+            onSelect={jumpToOutlineSection}
+            layout={isSidebarMode ? 'docked' : 'sticky'}
+            stickyOffsetClassName="top-20"
+            obscured={railObscured}
+          />
+        ) : undefined
+      }
       reportTitle={reportTitle}
       className={className}
       onInputs={() => setActiveSheet('inputs')}
@@ -862,7 +912,15 @@ export function CalculationApp({
               );
             })}
           </dl>
-          <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+            {showSubbarOutline && (
+              <SheetOutlineMenu
+                entries={outlineEntries}
+                activeId={activeOutlineId}
+                onSelect={jumpToOutlineSection}
+              />
+            )}
+            <div className="flex min-w-0 max-w-full items-center gap-1.5">
             <div className="relative min-w-0">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -937,6 +995,7 @@ export function CalculationApp({
                 </Button>
               </div>
             )}
+            </div>
           </div>
         </div>
       }
@@ -1042,6 +1101,9 @@ export function CalculationApp({
             count === 0 ? 0 : current % count,
           );
         }}
+        onOutlineChange={setOutlineEntries}
+        onActiveOutlineIdChange={setActiveOutlineId}
+        scrollTarget={outlineScrollTarget}
       />
     </CalculationWorkspace>
   );

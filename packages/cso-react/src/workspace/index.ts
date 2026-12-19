@@ -46,7 +46,22 @@ export {
 export {
   ReportPreview,
   type ReportPreviewProps,
+  type ReportPreviewScrollTarget,
 } from './ReportPreview.tsx';
+export {
+  KEY_RESULTS_OUTLINE_ID,
+  type OutlinePosition,
+  type SheetOutlineEntry,
+  extractSheetOutline,
+  findOutlineTarget,
+  resolveActiveOutlineId,
+} from './sheet-outline.ts';
+export {
+  SheetOutlineMenu,
+  SheetOutlineRail,
+  type SheetOutlineProps,
+  type SheetOutlineRailProps,
+} from './SheetOutline.tsx';
 export {
   WorkspaceCommandPalette,
   type WorkspaceCommandPaletteProps,

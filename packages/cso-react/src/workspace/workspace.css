@@ -25,7 +25,8 @@
   }
   .cso-workspace-toolbar,
   .cso-workspace-drawer,
-  .cso-workspace-sidebar {
+  .cso-workspace-sidebar,
+  .cso-workspace-outline {
     display: none;
   }
   .cso-workspace-preview {
