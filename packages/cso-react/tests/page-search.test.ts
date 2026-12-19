@@ -40,26 +40,28 @@ function mustNormalize(query: string): NormalizedSearchQuery {
 
 describe('page search query normalization and MathML glyph matching', () => {
   test('matches overbarred subscripted Greek glyph with ASCII, Unicode, or bar() syntax', () => {
-    const lambdaPLim = el('msub', [
-      el('mover', [el('mi', 'λ'), el('mo', '¯')]),
-      el('mrow', [el('mi', 'p'), el('mo', ','), el('mtext', 'lim')]),
-    ]);
-    const forms = extractMathForms(lambdaPLim);
-    expect(forms.hasBar).toBe(true);
-    expect(forms.expr).toBe('bar(lambda)_p,lim');
-    expect(forms.plain).toBe('lambda_p,lim');
-    expect(forms.compact).toBe('lambdaplim');
+    for (const accent of ['¯', '‾']) {
+      const lambdaPLim = el('msub', [
+        el('mover', [el('mi', 'λ'), el('mo', accent)]),
+        el('mrow', [el('mi', 'p'), el('mo', ','), el('mtext', 'lim')]),
+      ]);
+      const forms = extractMathForms(lambdaPLim);
+      expect(forms.hasBar).toBe(true);
+      expect(forms.expr).toBe('bar(lambda)_p,lim');
+      expect(forms.plain).toBe('lambda_p,lim');
+      expect(forms.compact).toBe('lambdaplim');
 
-    for (const query of [
-      'lambda_p',
-      'λ_p',
-      'bar(lambda)_p',
-      'bar(lambda)_{p,"lim"}',
-      'λ_p,lim',
-      'lambda_p,lim',
-      'bar(λ)',
-    ]) {
-      expect(matchesMathForms(forms, mustNormalize(query)), query).toBe(true);
+      for (const query of [
+        'lambda_p',
+        'λ_p',
+        'bar(lambda)_p',
+        'bar(lambda)_{p,"lim"}',
+        'λ_p,lim',
+        'lambda_p,lim',
+        'bar(λ)',
+      ]) {
+        expect(matchesMathForms(forms, mustNormalize(query)), query).toBe(true);
+      }
     }
 
     const lambdaCt = el('msub', [el('mi', 'λ'), el('mtext', 'ct')]);

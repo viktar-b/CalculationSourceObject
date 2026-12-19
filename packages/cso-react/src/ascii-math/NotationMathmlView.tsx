@@ -51,6 +51,17 @@ const needsInlineDenominatorParens = (node: NotationNode): boolean => {
   return false;
 };
 
+const isSingleGlyphBase = (node: NotationNode): boolean => {
+  const flat = flattenTransparentGroups([node]);
+  if (flat.length !== 1) return false;
+  const sole = flat[0];
+  return (
+    sole !== undefined &&
+    (sole.kind === 'identifier' || sole.kind === 'number') &&
+    [...sole.value].length === 1
+  );
+};
+
 export const NotationMathmlView = ({
   expression,
   identifierMathVariant,
@@ -192,7 +203,15 @@ export const NotationNodeMathmlView = ({
       return (
         <mover accent="true">
           {renderNode(node.base)}
-          <mo stretchy="true">{'¯'}</mo>
+          <mo
+            className="cso-overbar-rule"
+            form="postfix"
+            lspace="0"
+            rspace="0"
+            stretchy={isSingleGlyphBase(node.base) ? 'false' : 'true'}
+          >
+            {'‾'}
+          </mo>
         </mover>
       );
     default:

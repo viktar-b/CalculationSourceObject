@@ -351,3 +351,125 @@ test('split long additions stay inline and draft-literal operators keep horizont
     await browser.close();
   }
 });
+
+test('overbar symbols hug their base width and keep tight subscript kerning in screen and print', async () => {
+  const overbarSheet: SheetDocument = {
+    id: 'overbar-probe',
+    title: 'Overbar layout probe',
+    rootSectionId: 'root',
+    sections: [
+      {
+        id: 'root',
+        title: 'Overbar symbols',
+        items: [
+          { kind: 'symbol', id: 'plain-lam' },
+          { kind: 'symbol', id: 'bar-lam' },
+          { kind: 'symbol', id: 'bar-i' },
+          { kind: 'symbol', id: 'bar-multi' },
+          { kind: 'symbol', id: 'bar-sq' },
+        ],
+      },
+    ],
+    symbols: [
+      {
+        id: 'plain-lam',
+        glyph: 'lambda_{p}',
+        description: 'Plain lambda',
+        valueTree: valueTree(0.97),
+      },
+      {
+        id: 'bar-lam',
+        glyph: 'bar(lambda)_{p}',
+        description: 'Overbarred lambda',
+        valueTree: valueTree(0.97),
+      },
+      {
+        id: 'bar-i',
+        glyph: 'bar(i)_{p}',
+        description: 'Narrow overbarred i',
+        valueTree: valueTree(0.5),
+      },
+      {
+        id: 'bar-multi',
+        glyph: 'bar(a+b)',
+        description: 'Multi-character overbar',
+        valueTree: valueTree(3),
+      },
+      {
+        id: 'bar-sq',
+        glyph: 'r_{sq}',
+        description: 'Squared overbarred lambda',
+        valueTree: valueTree(operation('pow', 'bar-lam', 2)),
+      },
+    ],
+  };
+  const probeHtml = `<style>${css}</style><section data-probe="overbar">${renderToStaticMarkup(
+    createElement(FormulaSheet, { sheet: overbarSheet }),
+  )}</section>`;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
+    await page.setContent(probeHtml);
+    for (const media of ['screen', 'print'] as const) {
+      await page.emulateMedia({ media });
+      await page.evaluate(() => document.fonts.ready);
+      const metrics = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.cso-symbol-row')];
+        const plainRow = rows[0];
+        const plainMsub = plainRow?.querySelector('msub');
+        const plainBase = plainMsub?.children[0]?.getBoundingClientRect();
+        const plainSub = plainMsub?.children[1]?.getBoundingClientRect();
+        if (!plainBase || !plainSub) throw new Error('Missing plain lambda_p');
+
+        const movers = [...document.querySelectorAll('mover')].map((mover) => {
+          const base = mover.children[0];
+          const rule = mover.children[1];
+          if (!base || !rule) throw new Error('Missing mover children');
+          const parent = mover.parentElement;
+          const sub =
+            parent?.tagName.toLowerCase() === 'msub' ||
+            parent?.tagName.toLowerCase() === 'msubsup'
+              ? parent.children[1]
+              : null;
+          const rb = base.getBoundingClientRect();
+          const rm = mover.getBoundingClientRect();
+          const rr = rule.getBoundingClientRect();
+          const rs = sub?.getBoundingClientRect();
+          const style = getComputedStyle(mover);
+          return {
+            baseText: base.textContent ?? '',
+            baseW: rb.width,
+            moverW: rm.width,
+            overhang: rm.width - rb.width,
+            barTopClearance: rb.top - rm.top,
+            borderTopPx: Number.parseFloat(style.borderTopWidth),
+            ruleW: rr.width,
+            ruleH: rr.height,
+            subGap: rs ? rs.left - rb.right : null,
+          };
+        });
+        return {
+          plainGap: plainSub.left - plainBase.right,
+          movers,
+        };
+      });
+
+      expect(metrics.movers.length).toBeGreaterThanOrEqual(4);
+      for (const item of metrics.movers) {
+        expect(item.borderTopPx, `${media} ${item.baseText} border-top`).toBeGreaterThan(0.5);
+        expect(item.barTopClearance, `${media} ${item.baseText} bar above base`).toBeGreaterThan(0.5);
+        expect(Math.abs(item.overhang), `${media} ${item.baseText} width hugs base`).toBeLessThanOrEqual(0.5);
+        expect(item.ruleW, `${media} ${item.baseText} rule width`).toBe(0);
+        expect(item.ruleH, `${media} ${item.baseText} rule height`).toBe(0);
+        if (item.subGap !== null) {
+          expect(
+            Math.abs(item.subGap - metrics.plainGap),
+            `${media} ${item.baseText} subscript gap matches plain lambda_p`,
+          ).toBeLessThanOrEqual(0.5);
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
