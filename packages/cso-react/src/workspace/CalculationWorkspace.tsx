@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useId, useRef } from 'react';
+import { type ReactNode, type RefObject, useId, useRef } from 'react';
 import { Button } from './ui/button.tsx';
 import { cn } from './ui/cn.ts';
 import {
@@ -25,6 +25,8 @@ export interface CalculationWorkspaceProps {
   readonly onClose: () => void;
   readonly brand?: ReactNode;
   readonly sidebar?: ReactNode;
+  readonly outline?: ReactNode;
+  readonly previewRef?: RefObject<HTMLElement | null>;
   readonly leadingNav?: ReactNode;
   readonly beforeInputs?: ReactNode;
   readonly afterInputs?: ReactNode;
@@ -88,6 +90,8 @@ export function CalculationWorkspace({
   onClose,
   brand,
   sidebar,
+  outline,
+  previewRef,
   leadingNav,
   beforeInputs,
   afterInputs,
@@ -117,15 +121,20 @@ export function CalculationWorkspace({
       )}
       {checks && <div className="shrink-0">{checks}</div>}
       <section
+        ref={previewRef}
         className={cn(
-          'cso-workspace-preview flex min-w-0 justify-center overflow-x-auto bg-muted/40 p-4 sm:p-8',
+          'cso-workspace-preview flex min-w-0 items-start justify-center bg-muted/40 p-4 sm:px-6 sm:py-8',
+          outline && 'gap-6',
           sidebar
-            ? 'min-h-0 flex-1 overflow-y-auto'
-            : 'min-h-[calc(100dvh-4rem)]',
+            ? 'min-h-0 flex-1 overflow-x-auto overflow-y-auto'
+            : outline
+              ? 'min-h-[calc(100dvh-4rem)] overflow-x-clip'
+              : 'min-h-[calc(100dvh-4rem)] overflow-x-auto',
         )}
         aria-label="Formula sheet preview"
       >
         {children}
+        {outline}
       </section>
     </>
   );

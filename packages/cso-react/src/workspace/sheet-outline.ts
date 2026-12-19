@@ -1,0 +1,102 @@
+export const KEY_RESULTS_OUTLINE_ID = '__cso-key-results__';
+
+export interface SheetOutlineEntry {
+  readonly id: string;
+  readonly kind: 'key-results' | 'section';
+  readonly title: string;
+  readonly number?: string;
+  readonly depth: number;
+}
+
+export interface OutlinePosition {
+  readonly id: string;
+  readonly top: number;
+}
+
+function outlineIndentDepth(sectionNumber: string | undefined): number {
+  if (!sectionNumber) return 0;
+  const parts = sectionNumber.split('.').filter((part) => part.length > 0);
+  return Math.min(3, Math.max(0, parts.length - 1));
+}
+
+function extractHeadingTitle(heading: Element): string {
+  const titleNode = heading.querySelector('.cso-section-title');
+  const raw = titleNode?.textContent ?? heading.textContent ?? '';
+  return raw.replace(/\s+/gu, ' ').trim();
+}
+
+/**
+ * Extracts navigable outline entries from a prepared formula sheet document.
+ * Returns an empty list for single-section sheets so simple reports stay calm.
+ */
+export function extractSheetOutline(
+  doc: Document,
+): readonly SheetOutlineEntry[] {
+  const headings = [...doc.querySelectorAll('.cso-section-heading')];
+  const sections: SheetOutlineEntry[] = [];
+  let fallbackIndex = 0;
+
+  for (const heading of headings) {
+    const title = extractHeadingTitle(heading);
+    if (title.length === 0) continue;
+    const section = heading.closest('section[id]');
+    let id = section?.getAttribute('id') ?? heading.getAttribute('id') ?? '';
+    if (id.length === 0) {
+      fallbackIndex += 1;
+      id = `cso-outline-section-${fallbackIndex}`;
+      (section ?? heading).setAttribute('id', id);
+    }
+    const number =
+      heading.getAttribute('data-section-number')?.trim() || undefined;
+    sections.push({
+      id,
+      kind: 'section',
+      title,
+      number,
+      depth: outlineIndentDepth(number),
+    });
+  }
+
+  if (sections.length < 2) {
+    return [];
+  }
+
+  const entries: SheetOutlineEntry[] = [];
+  if (doc.querySelector('.cso-key-results')) {
+    entries.push({
+      id: KEY_RESULTS_OUTLINE_ID,
+      kind: 'key-results',
+      title: 'Key results',
+      depth: 0,
+    });
+  }
+  entries.push(...sections);
+  return entries;
+}
+
+export function findOutlineTarget(doc: Document, id: string): Element | null {
+  if (id === KEY_RESULTS_OUTLINE_ID) {
+    return doc.querySelector('.cso-key-results');
+  }
+  return doc.getElementById(id);
+}
+
+/**
+ * Resolves the active outline entry given viewport-relative top offsets.
+ * Picks the last entry whose top has reached or passed `activationOffset`.
+ */
+export function resolveActiveOutlineId(
+  positions: readonly OutlinePosition[],
+  activationOffset = 80,
+): string | undefined {
+  if (positions.length === 0) return undefined;
+  let active = positions[0].id;
+  for (const position of positions) {
+    if (position.top <= activationOffset) {
+      active = position.id;
+    } else {
+      break;
+    }
+  }
+  return active;
+}
