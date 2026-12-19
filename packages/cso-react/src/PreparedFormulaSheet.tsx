@@ -3,7 +3,6 @@ import {
   type CalculationSourceSymbol,
   createSheetFromCalculationSourceObject,
   getValueNodeByKey,
-  groupThousands,
   parseNotation,
   type PreparedDocument,
   PreparedDocumentSchema,
@@ -25,7 +24,6 @@ import {
 } from 'react';
 import { NotationMathmlView } from './ascii-math/NotationMathmlView.tsx';
 import { EngineeringMetadata } from './EngineeringMetadata.tsx';
-import { formatUnitText } from './formula-sheet/FormattedProse.tsx';
 import { FormulaSheetItemIndex } from './formula-sheet/FormulaSheetItemIndex.tsx';
 import {
   bindingOrigin,
@@ -184,9 +182,6 @@ const readableName = (name: string): string =>
         `${prefix.toUpperCase()} ${digits}`,
     )
     .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-
-const compactFooterLabel = (label: string): string =>
-  label.replace(/\s*\([^)]{8,}\)\s*$/u, '').trim() || label;
 
 const PRECONDITION_TEXT_PATTERN =
   /^Input requirement:\s*([\s\S]*?)\s*Condition:\s*([\s\S]+)$/u;
@@ -455,16 +450,6 @@ type SubHeadingTag = 'h3' | 'h4' | 'h5' | 'h6';
 const subHeadingTag = (level: number): SubHeadingTag =>
   `h${Math.min(6, Math.max(3, level))}` as SubHeadingTag;
 
-const formatEvidenceValue = (value: number): string => {
-  if (Object.is(value, -0) || value === 0) return '0';
-  if (!Number.isFinite(value)) return String(value);
-  const text = String(value);
-  if (/e/iu.test(text)) return text;
-  const dot = text.indexOf('.');
-  if (dot === -1) return groupThousands(text);
-  return `${groupThousands(text.slice(0, dot))}${text.slice(dot)}`;
-};
-
 const StatusBadge = ({
   tone,
   label,
@@ -531,32 +516,6 @@ export const PreparedFormulaSheet = ({
     document.assets.map((asset) => [asset.asset.id, asset]),
   );
   const symbols = new Map(sheet.symbols.map((symbol) => [symbol.id, symbol]));
-  const rootInputLabels = new Map(
-    document.sections.flatMap((section) =>
-      section.items.flatMap((item) => {
-        const description =
-          item.kind === 'symbol' && item.invocationId === 'root' && item.localId
-            ? item.symbol.description?.trim()
-            : undefined;
-        return item.kind === 'symbol' && item.localId && description
-          ? [[item.localId, description] as const]
-          : [];
-      }),
-    ),
-  );
-  const rootInputUnits = new Map(
-    document.sections.flatMap((section) =>
-      section.items.flatMap((item) => {
-        const unit =
-          item.kind === 'symbol' && item.invocationId === 'root' && item.localId
-            ? item.symbol.unit?.trim()
-            : undefined;
-        return item.kind === 'symbol' && item.localId && unit
-          ? [[item.localId, unit] as const]
-          : [];
-      }),
-    ),
-  );
   const capturedSymbols = [
     ...document.detachedSymbols,
     ...document.sections.flatMap((section) =>
@@ -2101,68 +2060,20 @@ export const PreparedFormulaSheet = ({
       </ReportSection>
     );
   };
-  const executionSource =
-    showSourceDetails && document.source.kind === 'execution'
-      ? document.source
-      : undefined;
-  const showSourceFunction =
-    executionSource !== undefined && executionSource.function !== 'calculate';
-  const inputEntries = executionSource
-    ? Object.entries(executionSource.resolvedInputs)
-    : [];
-  const footerNode = (
-    <footer className="cso-evidence-note">
-      {!document.verification && document.source.kind === 'execution' ? (
-        <p>Numerical verification is reported separately.</p>
-      ) : null}
-      {executionSource && (showSourceFunction || inputEntries.length > 0) ? (
-        <p>
-          {showSourceFunction ? (
-            <>Source calculation: {readableName(executionSource.function)}.</>
-          ) : null}
-          {inputEntries.length > 0 ? (
-            <>
-              {showSourceFunction ? ' ' : null}
-              Supplied values:{' '}
-              {inputEntries.map(([key, value], entryIndex) => {
-                const label = compactFooterLabel(
-                  rootInputLabels.get(key) || readableName(key),
-                );
-                const unit = rootInputUnits.get(key);
-                const formattedValue = formatEvidenceValue(value);
-                const hasFormattedUnit = Boolean(unit && /[\^*_]/u.test(unit));
-                return (
-                  <Fragment key={key}>
-                    {entryIndex > 0 ? ', ' : null}
-                    {hasFormattedUnit && unit ? (
-                      <>
-                        {`${label} = ${formattedValue} `}
-                        {formatUnitText(unit)}
-                      </>
-                    ) : (
-                      `${label} = ${formattedValue}${unit ? ` ${unit}` : ''}`
-                    )}
-                  </Fragment>
-                );
-              })}
-              .
-            </>
-          ) : null}
-        </p>
-      ) : null}
-      {document.verification?.externalCoverage ? (
+  const verification = document.verification;
+  const externalCoverage = verification?.externalCoverage;
+  const footerNode =
+    verification && externalCoverage ? (
+      <footer className="cso-evidence-note">
         <p>
           External-result consistency:{' '}
-          {document.verification.checks.externalResultConsistency?.status}.
-          Formula checks:{' '}
-          {document.verification.checks.formulaConsistency.counts?.checked ?? 0}
-          . Captured external calls:{' '}
-          {document.verification.externalCoverage.calls}. External results:{' '}
-          {document.verification.externalCoverage.results}.
+          {verification.checks.externalResultConsistency?.status}. Formula
+          checks: {verification.checks.formulaConsistency.counts?.checked ?? 0}.
+          Captured external calls: {externalCoverage.calls}. External results:{' '}
+          {externalCoverage.results}.
         </p>
-      ) : null}
-    </footer>
-  );
+      </footer>
+    ) : undefined;
   const renderedRootSections = document.rootSectionIds.map((id, rootIndex) => {
     const section = sections.get(id);
     if (!section) {

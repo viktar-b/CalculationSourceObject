@@ -326,9 +326,14 @@ describe('Prepared document rendering and preservation', () => {
         .flatMap((section) => section.items)
         .filter((item) => item.kind === 'symbol'),
     ).toHaveLength(payload.observations.length);
-    expect(
-      renderToStaticMarkup(createElement(PreparedFormulaSheet, { document })),
-    ).toContain('Numerical verification is reported separately.');
+    const html = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document }),
+    );
+    expect(html).not.toMatch(/<footer\b/);
+    expect(html).not.toContain(
+      'Numerical verification is reported separately.',
+    );
+    expect(html).not.toContain('Supplied values:');
   });
   test('retains standalone text, repeated symbols, child order and parent restoration', () => {
     const document = PreparedDocumentSchema.parse(
