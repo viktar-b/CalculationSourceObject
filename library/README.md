@@ -122,7 +122,7 @@ npm run dev --workspace @cs-object/library
   entry combines its runnable entrypoint (`id`, `title`, `source`, `function`,
   optional `projectRoot` and `reference`) with catalog metadata (`group`,
   `description`, `standards`, `tags`, `kind`) used directly by the browser
-  sidebar and `Cmd+K` palette.
+  sidebar filter (with in-page keyword and glyph search on the verification bar).
 - **Single multiplexed server & live reload**: Vite proxies `/api` to one
   `cso dev --manifest reports.json` loopback process
   ([ADR-0006](../docs/adr/0006-local-calculation-projects.md)) that initializes

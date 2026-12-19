@@ -226,7 +226,6 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
           reports: sampleCatalog,
           selected: sampleCatalog[2],
           onSelect: () => {},
-          onOpenCommandPalette: () => {},
         }),
         children: createElement(ReportPreview, {}),
       }),
@@ -266,7 +265,8 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     );
     expect(appHtml).toContain('Blue Book');
     expect(appHtml).toContain('cso-workspace-sidebar');
-    expect(appHtml).toContain('Search…');
+    expect(appHtml).not.toContain('Search…');
+    expect(appHtml).toContain('id="page-search"');
     expect(appHtml).toContain('id="pdf"');
     expect(appHtml).toContain('id="checks"');
     expect(appHtml).toContain('Source-to-document');

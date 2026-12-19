@@ -35,6 +35,15 @@ export {
   type WorkspaceReportItem,
 } from './navigation.ts';
 export {
+  applyPageSearchHighlights,
+  clearPageSearchHighlights,
+  extractMathForms,
+  matchesMathForms,
+  type NormalizedSearchQuery,
+  normalizePageSearchQuery,
+  setActivePageSearchMatch,
+} from './page-search.ts';
+export {
   ReportPreview,
   type ReportPreviewProps,
 } from './ReportPreview.tsx';

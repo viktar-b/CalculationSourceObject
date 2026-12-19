@@ -32,6 +32,14 @@ export function ChevronDownIcon(props: IconProps) {
   );
 }
 
+export function ChevronUpIcon(props: IconProps) {
+  return (
+    <svg aria-hidden="true" {...baseIconProps(props)}>
+      <path d="M3.5 10 8 5.5 12.5 10" />
+    </svg>
+  );
+}
+
 export function CheckIcon(props: IconProps) {
   return (
     <svg aria-hidden="true" {...baseIconProps(props)}>

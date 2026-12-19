@@ -23,11 +23,16 @@ import {
 } from './navigation.ts';
 import { ReportPreview } from './ReportPreview.tsx';
 import { Button } from './ui/button.tsx';
-import { MenuIcon, SearchIcon, SidebarIcon } from './ui/icons.tsx';
 import {
-  WorkspaceCommandPalette,
-  WorkspaceSidebar,
-} from './WorkspaceNavigator.tsx';
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CloseIcon,
+  MenuIcon,
+  SearchIcon,
+  SidebarIcon,
+} from './ui/icons.tsx';
+import { Input } from './ui/input.tsx';
+import { WorkspaceSidebar } from './WorkspaceNavigator.tsx';
 
 export interface CalculationAppProps {
   /** Custom brand content displayed on the left side of the header. Defaults to "CSO". */
@@ -398,13 +403,16 @@ export function CalculationApp({
   const [activeSheet, setActiveSheet] = useState<'inputs' | 'api' | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [commandOpen, setCommandOpen] = useState(false);
+  const [pageSearchQuery, setPageSearchQuery] = useState('');
+  const [pageSearchMatchCount, setPageSearchMatchCount] = useState(0);
+  const [pageSearchActiveIndex, setPageSearchActiveIndex] = useState(0);
   const [copyFeedback, setCopyFeedback] = useState<{
     readonly kind: 'copied' | 'failed';
     readonly command: string;
   }>();
 
   const revision = useRef(0);
+  const sidebarSearchRef = useRef<HTMLInputElement>(null);
   const reportsRef = useRef(reports);
   reportsRef.current = reports;
   const selectedIdRef = useRef(selectedId);
@@ -417,12 +425,45 @@ export function CalculationApp({
   const isSidebarMode = resolvedNav === 'sidebar';
   const curl = curlPreview(base, selected, definition, values);
 
+  useEffect(() => {
+    if (!isSidebarMode || typeof window === 'undefined') return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === 'k'
+      ) {
+        event.preventDefault();
+        if (window.matchMedia('(min-width: 1024px)').matches) {
+          setSidebarOpen(true);
+          window.requestAnimationFrame(() => {
+            sidebarSearchRef.current?.focus();
+            sidebarSearchRef.current?.select();
+          });
+        } else {
+          setMobileNavOpen(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSidebarMode]);
+
   function selectReport(report: Report) {
     setSelectedId(report.id);
     setActiveSheet(null);
+    setPageSearchActiveIndex(0);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', reportHashHref(report.id));
     }
+  }
+
+  function stepPageSearchMatch(delta: number) {
+    if (pageSearchMatchCount <= 0) return;
+    setPageSearchActiveIndex(
+      (current) =>
+        (current + delta + pageSearchMatchCount) % pageSearchMatchCount,
+    );
   }
 
   async function copyCurl() {
@@ -761,69 +802,58 @@ export function CalculationApp({
       open={sidebarOpen}
       mobileOpen={mobileNavOpen}
       onMobileOpenChange={setMobileNavOpen}
-      onOpenCommandPalette={() => setCommandOpen(true)}
+      searchInputRef={sidebarSearchRef}
     />
   ) : undefined;
 
+  const hasPageSearch = pageSearchQuery.trim().length > 0;
+  const displayMatchNumber =
+    pageSearchMatchCount > 0
+      ? (pageSearchActiveIndex % pageSearchMatchCount) + 1
+      : 0;
+
   return (
-    <>
-      <CalculationWorkspace
-        brand={brand}
-        leadingNav={leadingNav}
-        sidebar={sidebar}
-        reportTitle={reportTitle}
-        className={className}
-        onInputs={() => setActiveSheet('inputs')}
-        onClose={() => setActiveSheet(null)}
-        beforeInputs={
-          <>
-            {isSidebarMode && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label="Search calculations"
-                aria-keyshortcuts="Meta+K Control+K"
-                onClick={() => setCommandOpen(true)}
-                className="hidden h-8 gap-2 px-2.5 text-muted-foreground sm:inline-flex"
-              >
-                <SearchIcon className="size-3.5" />
-                <span className="text-xs">Search…</span>
-                <kbd className="pointer-events-none ml-0.5 inline-flex h-4 items-center border border-border bg-muted px-1 font-mono text-[10px] leading-none text-muted-foreground">
-                  ⌘K
-                </kbd>
-              </Button>
-            )}
-            {headerActions}
-            <Button
-              type="button"
-              variant="ghost"
-              aria-haspopup="dialog"
-              onClick={() => setActiveSheet('api')}
-            >
-              API
-            </Button>
-          </>
-        }
-        afterInputs={
+    <CalculationWorkspace
+      brand={brand}
+      leadingNav={leadingNav}
+      sidebar={sidebar}
+      reportTitle={reportTitle}
+      className={className}
+      onInputs={() => setActiveSheet('inputs')}
+      onClose={() => setActiveSheet(null)}
+      beforeInputs={
+        <>
+          {headerActions}
           <Button
             type="button"
-            id="pdf"
-            disabled={!run || busy}
-            onClick={() => void downloadPdf()}
+            variant="ghost"
+            aria-haspopup="dialog"
+            onClick={() => setActiveSheet('api')}
           >
-            {run?.checks.visualInspection.status === 'pending'
-              ? 'PDF · review pending'
-              : 'PDF'}
+            API
           </Button>
-        }
-        status={status}
-        problem={problem}
-        checks={
+        </>
+      }
+      afterInputs={
+        <Button
+          type="button"
+          id="pdf"
+          disabled={!run || busy}
+          onClick={() => void downloadPdf()}
+        >
+          {run?.checks.visualInspection.status === 'pending'
+            ? 'PDF · review pending'
+            : 'PDF'}
+        </Button>
+      }
+      status={status}
+      problem={problem}
+      checks={
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b px-4 py-2 text-xs sm:px-6">
           <dl
             id="checks"
             aria-label="Verification status"
-            className="flex flex-wrap gap-x-5 gap-y-1 border-b px-4 py-2 text-xs sm:px-6"
+            className="flex flex-wrap gap-x-5 gap-y-1"
           >
             {visibleChecks.map(([key, label]) => {
               const value = run?.checks[key].status;
@@ -845,116 +875,187 @@ export function CalculationApp({
               );
             })}
           </dl>
-        }
-        panel={
-          activeSheet === null
-            ? null
-            : activeSheet === 'api'
-              ? {
-                  title: 'API details',
-                  content: (
-                    <section
-                      aria-label="Terminal command"
-                      className="space-y-3"
-                    >
-                      <p className="text-xs text-muted-foreground">
-                        Run this command in your terminal. The response contains
-                        only the calculation outputs.
-                      </p>
-                      <div className="overflow-hidden rounded-md border bg-muted/30">
-                        <div className="flex items-center justify-between border-b px-3 py-2">
-                          <span className="font-mono text-xs text-muted-foreground">
-                            bash
-                          </span>
-                          <Button
-                            id="copy-curl"
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            disabled={curl.kind !== 'ready'}
-                            onClick={() => void copyCurl()}
-                          >
-                            {curl.kind === 'ready' &&
-                            copyFeedback?.command === curl.command
-                              ? copyFeedback.kind === 'copied'
-                                ? 'Copied'
-                                : 'Retry copy'
-                              : 'Copy'}
-                          </Button>
-                        </div>
-                        <pre
-                          id="curl"
-                          className="whitespace-pre-wrap break-all px-3 py-4 font-mono text-xs leading-6"
+          <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
+            <div className="relative min-w-0">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="page-search"
+                type="search"
+                value={pageSearchQuery}
+                disabled={!run}
+                onChange={(event) => {
+                  setPageSearchQuery(event.currentTarget.value);
+                  setPageSearchActiveIndex(0);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    stepPageSearchMatch(event.shiftKey ? -1 : 1);
+                  } else if (event.key === 'Escape' && pageSearchQuery) {
+                    event.preventDefault();
+                    setPageSearchQuery('');
+                    setPageSearchActiveIndex(0);
+                  }
+                }}
+                placeholder="Find in sheet (text or glyph)…"
+                aria-label="Find keyword or glyph on page"
+                className="h-7 w-44 max-w-full bg-background pl-7 pr-6 text-xs sm:w-56 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {pageSearchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear page search"
+                  onClick={() => {
+                    setPageSearchQuery('');
+                    setPageSearchActiveIndex(0);
+                  }}
+                  className="absolute top-1/2 right-1 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <CloseIcon className="size-3" />
+                </button>
+              )}
+            </div>
+            {hasPageSearch && (
+              <div className="flex shrink-0 items-center gap-0.5 font-mono text-[11px] tabular-nums">
+                <span
+                  id="page-search-count"
+                  aria-live="polite"
+                  className={
+                    pageSearchMatchCount > 0
+                      ? 'px-1 text-muted-foreground'
+                      : 'px-1 text-destructive'
+                  }
+                >
+                  {displayMatchNumber}/{pageSearchMatchCount}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Previous match"
+                  disabled={pageSearchMatchCount === 0}
+                  onClick={() => stepPageSearchMatch(-1)}
+                >
+                  <ChevronUpIcon className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Next match"
+                  disabled={pageSearchMatchCount === 0}
+                  onClick={() => stepPageSearchMatch(1)}
+                >
+                  <ChevronDownIcon className="size-3.5" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      }
+      panel={
+        activeSheet === null
+          ? null
+          : activeSheet === 'api'
+            ? {
+                title: 'API details',
+                content: (
+                  <section aria-label="Terminal command" className="space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      Run this command in your terminal. The response contains
+                      only the calculation outputs.
+                    </p>
+                    <div className="overflow-hidden rounded-md border bg-muted/30">
+                      <div className="flex items-center justify-between border-b px-3 py-2">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          bash
+                        </span>
+                        <Button
+                          id="copy-curl"
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={curl.kind !== 'ready'}
+                          onClick={() => void copyCurl()}
                         >
-                          {curl.kind === 'ready'
-                            ? curl.fragments.map((fragment, index) => (
-                                <span
-                                  key={`${fragment.kind}-${index}`}
-                                  data-syntax={fragment.kind}
-                                  className={syntaxColor[fragment.kind]}
-                                >
-                                  {fragment.text}
-                                </span>
-                              ))
-                            : curl.message}
-                        </pre>
+                          {curl.kind === 'ready' &&
+                          copyFeedback?.command === curl.command
+                            ? copyFeedback.kind === 'copied'
+                              ? 'Copied'
+                              : 'Retry copy'
+                            : 'Copy'}
+                        </Button>
                       </div>
-                      {curl.kind === 'ready' &&
-                        copyFeedback?.command === curl.command &&
-                        copyFeedback.kind === 'failed' && (
-                          <p role="alert" className="text-xs text-destructive">
-                            Copy failed. Select the command to copy it manually.
-                          </p>
-                        )}
-                    </section>
-                  ),
-                }
-              : {
-                  title: 'Inputs',
-                  content: (
-                    <>
-                      <WorkspaceInputs
-                        fields={definition?.inputs ?? []}
-                        values={values}
-                        onEdit={edit}
-                        onCalculate={onSubmit}
-                        disabled={!definition}
-                        busy={busy}
-                      />
-                      <a
-                        id="evidence"
-                        hidden={
-                          !run ||
-                          run.checks.rendering.status === 'not_applicable'
-                        }
-                        className="text-xs text-muted-foreground underline [hidden]:hidden"
-                        href={
-                          run && selected
-                            ? resolveApiAsset(base, run.evidence)
-                            : undefined
-                        }
-                        download
+                      <pre
+                        id="curl"
+                        className="whitespace-pre-wrap break-all px-3 py-4 font-mono text-xs leading-6"
                       >
-                        Download evidence
-                      </a>
-                    </>
-                  ),
-                }
-        }
-      >
-        <ReportPreview
-          htmlUrl={run ? resolveApiAsset(base, run.html) : undefined}
-        />
-      </CalculationWorkspace>
-      {isSidebarMode && (
-        <WorkspaceCommandPalette
-          reports={reports}
-          selected={selected}
-          onSelect={selectReport}
-          open={commandOpen}
-          onOpenChange={setCommandOpen}
-        />
-      )}
-    </>
+                        {curl.kind === 'ready'
+                          ? curl.fragments.map((fragment, index) => (
+                              <span
+                                key={`${fragment.kind}-${index}`}
+                                data-syntax={fragment.kind}
+                                className={syntaxColor[fragment.kind]}
+                              >
+                                {fragment.text}
+                              </span>
+                            ))
+                          : curl.message}
+                      </pre>
+                    </div>
+                    {curl.kind === 'ready' &&
+                      copyFeedback?.command === curl.command &&
+                      copyFeedback.kind === 'failed' && (
+                        <p role="alert" className="text-xs text-destructive">
+                          Copy failed. Select the command to copy it manually.
+                        </p>
+                      )}
+                  </section>
+                ),
+              }
+            : {
+                title: 'Inputs',
+                content: (
+                  <>
+                    <WorkspaceInputs
+                      fields={definition?.inputs ?? []}
+                      values={values}
+                      onEdit={edit}
+                      onCalculate={onSubmit}
+                      disabled={!definition}
+                      busy={busy}
+                    />
+                    <a
+                      id="evidence"
+                      hidden={
+                        !run || run.checks.rendering.status === 'not_applicable'
+                      }
+                      className="text-xs text-muted-foreground underline [hidden]:hidden"
+                      href={
+                        run && selected
+                          ? resolveApiAsset(base, run.evidence)
+                          : undefined
+                      }
+                      download
+                    >
+                      Download evidence
+                    </a>
+                  </>
+                ),
+              }
+      }
+    >
+      <ReportPreview
+        htmlUrl={run ? resolveApiAsset(base, run.html) : undefined}
+        searchQuery={pageSearchQuery}
+        activeMatchIndex={pageSearchActiveIndex}
+        onSearchMatchCountChange={(count) => {
+          setPageSearchMatchCount(count);
+          setPageSearchActiveIndex((current) =>
+            count === 0 ? 0 : current % count,
+          );
+        }}
+      />
+    </CalculationWorkspace>
   );
 }

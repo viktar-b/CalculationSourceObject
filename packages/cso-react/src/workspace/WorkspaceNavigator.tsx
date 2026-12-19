@@ -1,6 +1,14 @@
 'use client';
 
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   DEFAULT_GROUP_ID,
   filterAndGroupReports,
@@ -66,8 +74,8 @@ export interface WorkspaceSidebarProps<
   readonly mobileOpen?: boolean;
   /** Mobile drawer open state change callback. */
   readonly onMobileOpenChange?: (open: boolean) => void;
-  /** Optional callback for the sidebar Cmd+K trigger chip. */
-  readonly onOpenCommandPalette?: () => void;
+  /** Optional ref attached to the desktop sidebar filter input for keyboard focus. */
+  readonly searchInputRef?: RefObject<HTMLInputElement | null>;
   readonly className?: string;
 }
 
@@ -160,12 +168,12 @@ function NavigatorList<Report extends WorkspaceReportItem>({
   reports,
   selected,
   onSelect,
-  onOpenCommandPalette,
+  searchInputRef,
 }: {
   readonly reports: readonly Report[];
   readonly selected?: Report;
   readonly onSelect: (report: Report) => void;
-  readonly onOpenCommandPalette?: () => void;
+  readonly searchInputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<ReportKindFilter>('all');
@@ -218,13 +226,14 @@ function NavigatorList<Report extends WorkspaceReportItem>({
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchInputRef}
             id={searchId}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
             placeholder="Filter calculations..."
             aria-label="Filter calculations"
-            className="h-8 bg-background pl-8 pr-7 text-xs"
+            className="h-8 bg-background pl-8 pr-7 text-xs [&::-webkit-search-cancel-button]:hidden"
           />
           {query && (
             <button
@@ -269,16 +278,6 @@ function NavigatorList<Report extends WorkspaceReportItem>({
               ? `${filteredCount} of ${reports.length} ${reports.length === 1 ? 'calculation' : 'calculations'}`
               : `${reports.length} ${reports.length === 1 ? 'calculation' : 'calculations'}`}
           </span>
-          {onOpenCommandPalette && (
-            <button
-              type="button"
-              onClick={onOpenCommandPalette}
-              className="inline-flex cursor-pointer items-center gap-1 border border-sidebar-border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:text-sidebar-foreground"
-            >
-              <span>Quick jump</span>
-              <kbd className="font-mono text-[10px]">⌘K</kbd>
-            </button>
-          )}
         </div>
       </div>
 
@@ -363,7 +362,7 @@ export function WorkspaceSidebar<
   open = true,
   mobileOpen = false,
   onMobileOpenChange,
-  onOpenCommandPalette,
+  searchInputRef,
   className,
 }: WorkspaceSidebarProps<Report>) {
   return (
@@ -380,7 +379,7 @@ export function WorkspaceSidebar<
             reports={reports}
             selected={selected}
             onSelect={onSelect}
-            onOpenCommandPalette={onOpenCommandPalette}
+            searchInputRef={searchInputRef}
           />
         </aside>
       )}
