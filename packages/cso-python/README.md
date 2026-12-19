@@ -116,8 +116,9 @@ Use full captured execution or prepared HTML/PDF instead.
 
 [Public helpers](src/cso_python/__init__.py), [capture](src/cso_python/source.py),
 [definitions](src/cso_python/definitions.py), [planner](src/cso_python/planner.py),
-[execution](src/cso_python/execution.py) and [bindings](src/cso_python/bindings.py)
-implement the pipeline described in [the code map](../../docs/code-map.md).
+[execution](src/cso_python/execution.py), [bindings](src/cso_python/bindings.py),
+and [guidance](src/cso_python/guidance.py) implement the pipeline described in
+[the code map](../../docs/code-map.md).
 
 With the wheel installed, run `python -m pip install -r tests/requirements.txt`
 and `python -I tests/run.py` from this package directory. The test-only mypy pin

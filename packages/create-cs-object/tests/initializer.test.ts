@@ -100,6 +100,7 @@ test('the installed archive creates a complete project without installing', () =
     'reports.json',
     'scripts/cso.ts',
     'AGENTS.md',
+    'CLAUDE.md',
     'authoring.md',
   ])
     assert.ok(readFileSync(join(project, file)).length > 0, file);
@@ -154,15 +155,50 @@ test('the installed archive creates an offline Artifact project with a working s
   );
   for (const file of [
     'AGENTS.md',
+    'CLAUDE.md',
     '.cso/python/cso_python/authoring.md',
     '.cso/python/cso_python/authoring/references/browser-artifacts.md',
   ]) {
     assert.ok(readFileSync(join(project, file), 'utf8').length > 0, file);
   }
-  const agentsDoc = readFileSync(join(project, 'AGENTS.md'), 'utf8');
+  assert.equal(
+    existsSync(join(project, '.cso/python/cso_python/authoring/skills')),
+    false,
+    'Artifact projects must not bundle full-CLI skills',
+  );
+  assert.equal(
+    existsSync(join(project, '.cso/python/cso_python/authoring/examples')),
+    false,
+    'Artifact projects must not bundle incompatible full-CSO examples',
+  );
+  const agentsDoc = readFileSync(join(project, 'AGENTS.md'), 'utf8').replace(
+    /^```[\s\S]*?^```/gm,
+    '',
+  );
   for (const match of agentsDoc.matchAll(/\]\(([^)]+)\)/g)) {
-    const target = match[1]?.split('#')[0];
-    if (target) assert.ok(existsSync(join(project, target)), `Broken artifact AGENTS link: ${target}`);
+    const [target = '', anchor = ''] = (match[1] ?? '').split('#');
+    if (!target) continue;
+    const resolved = join(project, target);
+    assert.ok(existsSync(resolved), `Broken artifact AGENTS link: ${target}`);
+    if (anchor && resolved.endsWith('.md')) {
+      const headings = [
+        ...readFileSync(resolved, 'utf8')
+          .replace(/^```[\s\S]*?^```/gm, '')
+          .matchAll(/^#{1,6}\s+(.+?)\s*$/gm),
+      ].map((m) =>
+        (m[1] ?? '')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .replaceAll('`', '')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9 _-]/g, '')
+          .replaceAll(' ', '-'),
+      );
+      assert.ok(
+        headings.includes(anchor),
+        `Missing anchor #${anchor} in ${target}`,
+      );
+    }
   }
 });
 
@@ -199,7 +235,7 @@ test('invalid names and options fail before creating a destination', () => {
   assert.equal(invoke(['--help']).status, 0);
 });
 
-test('the installed template preserves Python bytes with automatic CRLF checkout', () => {
+test('the installed template preserves Python and Markdown bytes with automatic CRLF checkout', () => {
   const result = invoke(['lf-report', '--skip-install']);
   assert.equal(result.status, 0, result.stderr);
   const project = join(temporary, 'lf-report');
@@ -207,7 +243,13 @@ test('the installed template preserves Python bytes with automatic CRLF checkout
   const stub = join(project, 'calculations/metadata.pyi');
   writeFileSync(metadata, 'title = "Café"\n', 'utf8');
   writeFileSync(stub, 'title: str\n', 'utf8');
-  const files = [join(project, 'calculations/report.cso.py'), metadata, stub];
+  const files = [
+    join(project, 'calculations/report.cso.py'),
+    metadata,
+    stub,
+    join(project, 'AGENTS.md'),
+    join(project, 'authoring.md'),
+  ];
   const expected = files.map((path) => readFileSync(path));
   for (const args of [
     ['init', '--quiet'],

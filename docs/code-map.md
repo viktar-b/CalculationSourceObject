@@ -65,8 +65,10 @@ Installable libraries and tools live in `packages/`. `apps/demo` is the
 application that consumes them. The initializer keeps its template inside its
 package and creates user projects outside this repository.
 
-- Python owns source parsing, execution, generated handles and the wheel-shipped
-  authoring contract. `python -m cso_python authoring` exports that installed guide.
+- Python owns source parsing, execution, generated handles, and the wheel-shipped
+  authoring guidance (contract, disclosed references, exemplars, and downstream
+  `.agents/skills/`). `python -m cso_python authoring` reads, exports, and verifies
+  that installed bundle.
 - Core owns public schemas, reference identity, notation parsing, formula evaluation and conversion.
   It needs no Python, React, browser or filesystem access to verify supplied data.
 - React owns preparation, MathML rendering and engineering presentation.

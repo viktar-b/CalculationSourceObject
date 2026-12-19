@@ -53,7 +53,10 @@ def main(argv: list[str] | None = None) -> int:
         "describe", help="Describe a calculation without executing authored code."
     )
     commands.add_parser("artifact-plan", help="Compile a browser calculation plan.")
-    commands.add_parser("authoring", help="Read version-matched calculation authoring guidance.")
+    commands.add_parser(
+        "authoring",
+        help="Read, export, or verify version-matched authoring guidance and agent skills.",
+    )
     commands.add_parser("catalog", help="List .cso.py calculations and downstream callers.")
     commands.add_parser("lint", help="Run static authoring quality checks on .cso.py files.")
     commands.add_parser("bindings", help="Generate typed calculation handles")

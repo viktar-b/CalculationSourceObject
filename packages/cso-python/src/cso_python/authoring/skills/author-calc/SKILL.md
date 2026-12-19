@@ -1,39 +1,40 @@
 ---
 name: author-calc
-description: Author or update a constrained .cso.py calculation in a CSO project using the exported authoring contract, deterministic CLI, and visual inspection.
-disable-model-invocation: true
+description: Author, edit, or compose .cso.py calculations. Use when creating formulas, changing inputs, bounds, choices, or units, or scaffolding a calculation in a CSO project.
 ---
 
-# Author a Calculation
+# Author a calculation
 
-Read `brief.md` (if present) and the exported [authoring contract](../../../authoring-contract.md) before editing `.cso.py` code. Follow its [core invariants](../../../authoring-contract.md#core-invariants), and load topic references under `authoring/references/` only when the calculation uses that feature (`tables-and-checks`, `external-functions`, `browser-artifacts`, `metadata-and-layout`).
+Read `brief.md` (if present) and the exported [authoring contract](../../../authoring-contract.md) before editing `.cso.py` code. Follow [Core invariants](../../../authoring-contract.md#core-invariants), and load topic files from [Optional reference topics](../../../authoring-contract.md#optional-reference-topics) only when the calculation uses that feature.
+
+In a `create-cs-object` project, run `npm run cso -- ...` for every `cso` command below. In a Python-only environment without the Node CLI, use `python -m cso_python <catalog|bindings|lint|execute>`.
 
 ## Workflow
 
 1. Discover existing calculations before writing new formulas and reuse matching interfaces via `_cso_bindings`:
 
 ```sh
-npm run cso -- calc list calculations --json
+cso calc list <project-root> --json
 ```
 
 2. Check downstream callers before changing an existing interface or unit:
 
 ```sh
-npm run cso -- calc callers calculations/<name>.cso.py --project-root calculations --json
+cso calc callers <file.cso.py> --project-root <project-root> --json
 ```
 
-3. Scaffold a new calculation when creating one (add `--with-svg` only when a diagram is needed):
+3. Scaffold a new calculation when creating one (add `--with-svg` when a diagram is needed, and `--register reports.json` when `reports.json` is present):
 
 ```sh
-npm run cso -- calc new calculations/<name>.cso.py --title "<Title>" --register reports.json
+cso calc new <project-root>/<name>.cso.py --title "<Title>"
 ```
 
 4. Implement the calculation per [authoring-contract.md](../../../authoring-contract.md), then run bindings, lint, layout, and PDF checks:
 
 ```sh
-npm run cso -- calc check calculations/<name>.cso.py --project-root calculations --bindings --layout --lint --strict --pdf-dir output
-npm run cso -- render-pages output/<id>.pdf --out-dir output/pages --dpi 140
+cso calc check <file.cso.py> --project-root <project-root> --bindings --layout --lint --strict --pdf-dir output
+cso render-pages output/<id>.pdf --out-dir output/pages --dpi 140
 ```
 
-5. Exercise representative and boundary inputs across branches with `npm run cso -- verify ... --input name=value`. Open every rendered PNG to inspect notation, units, substitutions, figures, and pagination.
-6. Report source-to-document consistency, independent numerical agreement, and human engineering approval separately, along with any unchecked or failed step.
+5. Exercise representative and boundary inputs across branches with `cso verify ... --input name=value`. Open every rendered PNG and check it against [Verification and completion](../../../authoring-contract.md#verification-and-completion).
+6. Report outcomes using the three separate judgments in [Core invariants](../../../authoring-contract.md#core-invariants), plus any unchecked or failed step.

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Author a calculation
 
-Read the single-source [authoring contract](../../../packages/cso-python/src/cso_python/authoring.md) (starting with [Core invariants](../../../packages/cso-python/src/cso_python/authoring.md#core-invariants)) before editing `.cso.py` code. For library placement rules, also read [library/README.md](../../../library/README.md). Load topic files under `packages/cso-python/src/cso_python/authoring/references/` only when the calculation uses that feature (`tables-and-checks`, `external-functions`, `browser-artifacts`, `metadata-and-layout`).
+Read the single-source [authoring contract](../../../packages/cso-python/src/cso_python/authoring.md) starting with [Core invariants](../../../packages/cso-python/src/cso_python/authoring.md#core-invariants) before editing `.cso.py` code. For library placement rules, also read [library/README.md](../../../library/README.md). Load disclosed topics from [Optional reference topics](../../../packages/cso-python/src/cso_python/authoring.md#optional-reference-topics) only when the calculation uses that feature.
 
 ## Repository boundaries
 
@@ -28,8 +28,8 @@ Read the single-source [authoring contract](../../../packages/cso-python/src/cso
 5. Run static lint and fix every error (and any avoidable warning):
    - Library: `npm run lib -- lint <id-or-path>` (use `--strict` on new files).
    - Standalone project: `npm run cso -- lint <file.cso.py> --strict`.
-6. Verify execution, formulas, and layout against the target and affected callers (plus representative and boundary inputs across branches):
+6. Verify execution, formulas, and layout against the target and affected callers, plus representative and boundary inputs across branches:
    - Library: `npm run lib -- verify <id-or-path> --layout` or `npm run lib -- verify --affected origin/main --layout`.
    - Standalone project: `npm run cso -- calc check <file.cso.py> --project-root <dir> --bindings --layout --lint --strict`.
-7. When a visual check is needed or a figure changed, render PNG pages and inspect them directly:
+7. When a visual check is needed or a figure changed, render PNG pages and inspect them directly against [Verification and completion](../../../packages/cso-python/src/cso_python/authoring.md#verification-and-completion):
    - Library: `npm run lib -- render <id-or-path> --out-dir .scratch/renders`.

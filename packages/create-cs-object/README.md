@@ -90,11 +90,11 @@ its template; it does not select sibling archives automatically.
 
 Shared language rules and downstream agent skills belong to the Python package.
 The template's `AGENTS.md` and `authoring.md` own only the brief, local commands,
-report registration, and UI pointers. Setup exports the exact installed wheel's
-contract, references, examples, and `.agents/skills/` (pruning stale generated
-files while leaving custom skills untouched), so no shared rule or skill copy is
-released with the initializer. `--skip-install` leaves that export pending until
-setup.
+report registration, and UI pointers. Setup exports the installed wheel's
+authoring contract, references, examples, and `.agents/skills/`. Re-exporting
+prunes stale wheel-generated files and leaves custom project skills untouched,
+so no shared rule or skill copy ships with the initializer. `--skip-install`
+leaves that export pending until setup.
 Before releasing either package, follow the Python package's
 [release checks](../cso-python/README.md#release-checks), including the external
 installed-consumer recipe and local link checks. Keep the exact Python pin in

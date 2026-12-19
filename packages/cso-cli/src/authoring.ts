@@ -1,6 +1,6 @@
 import { runPythonProcess } from './python-process.ts';
 
-export const authoringHelp = `Usage: cso authoring [topic] [--list] [--json] [--out <file> | --out-dir <dir> [--check]]
+export const authoringHelp = `Usage: cso authoring [topic] [--list] [--json] [--out <file> | --out-dir <dir> [--check | --force]]
 
 Read, export, or verify the version-matched calculation authoring contract,
 disclosed reference topics, runnable exemplars, and agent skills from the

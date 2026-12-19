@@ -12,6 +12,7 @@ from typing import Any
 
 from .definitions import Definitions
 from .describe import describe_input
+from .guidance import GENERATED_PREFIX_PY
 from .source import Capture, SourceError, authoring_name
 
 PRUNED_DIRS = frozenset(
@@ -47,7 +48,14 @@ def discover_sources(
         )
         for filename in sorted(filenames):
             if filename.endswith(".cso.py"):
-                found.append(current_path / filename)
+                candidate = current_path / filename
+                try:
+                    with candidate.open("r", encoding="utf-8") as handle:
+                        if handle.readline().startswith(GENERATED_PREFIX_PY):
+                            continue
+                except (OSError, UnicodeDecodeError):
+                    pass
+                found.append(candidate)
     found.sort()
     return root, found
 

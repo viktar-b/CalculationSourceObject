@@ -7,11 +7,11 @@ Run `npm run build` from this directory after editing. Building requires Node.js
 
 ## Write the calculation
 
-Read the bundled single-source rules before writing or editing formulas:
+Read the bundled authoring contract before writing or editing formulas:
 - Core invariants and notation rules: `.cso/python/cso_python/authoring.md`
-- Exact browser Artifact subset and rejected features: `.cso/python/cso_python/authoring/references/browser-artifacts.md`
+- Browser Artifact subset and rejected features: `.cso/python/cso_python/authoring/references/browser-artifacts.md`
 
-Starter example (`calculations/curtain.cso.py`):
+Example (`calculations/curtain.cso.py`):
 
 ```python
 from typing import Annotated
@@ -28,11 +28,6 @@ def calculate(
     fabric_area: Annotated[float, symbol(glyph="A_{pan}", description="Fabric area", unit="m^2")] = panel_width * panel_height
     return {"area": fabric_area}
 ```
-
-If a requested condition or math call is outside the Artifact subset listed in
-`.cso/python/cso_python/authoring/references/browser-artifacts.md`, explain the
-limitation to the user or switch to a full `create-cs-object` project rather
-than removing the requirement.
 
 ## Build and try it
 

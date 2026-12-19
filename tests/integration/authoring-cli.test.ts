@@ -54,8 +54,12 @@ describe('authoring CLI integration with installed cs-object', () => {
     };
     expect(listPayload.ok).toBe(true);
     expect(listPayload.topics.some((t) => t.topic === 'core')).toBe(true);
-    expect(listPayload.topics.some((t) => t.topic === 'skills/author-calc')).toBe(true);
-    expect(listPayload.topics.some((t) => t.topic === 'skills/review-calc')).toBe(true);
+    expect(
+      listPayload.topics.some((t) => t.topic === 'skills/author-calc'),
+    ).toBe(true);
+    expect(
+      listPayload.topics.some((t) => t.topic === 'skills/review-calc'),
+    ).toBe(true);
 
     const outDir = join(dir, 'docs');
     const exported = runCso(['authoring', '--out-dir', outDir, '--json']);
@@ -73,6 +77,10 @@ describe('authoring CLI integration with installed cs-object', () => {
     expect(
       existsSync(join(outDir, '.agents/skills/review-calc/SKILL.md')),
     ).toBe(true);
+
+    const listedCalcs = runCso(['calc', 'list', outDir, '--json']);
+    expect(listedCalcs.status, listedCalcs.stderr).toBe(0);
+    expect(JSON.parse(listedCalcs.stdout).calculations).toEqual([]);
 
     const checked = runCso([
       'authoring',

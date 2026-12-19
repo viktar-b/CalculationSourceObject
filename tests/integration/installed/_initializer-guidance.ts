@@ -67,7 +67,15 @@ export async function exerciseGuidance(options: {
     const exportedSkill = await run({
       cwd: project,
       command: installedPython,
-      args: ['-I', '-X', 'utf8', '-m', 'cso_python', 'authoring', `skills/${skillName}`],
+      args: [
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'authoring',
+        `skills/${skillName}`,
+      ],
     });
     const skillPath = join(project, '.agents/skills', skillName, 'SKILL.md');
     const skillContent = readFileSync(skillPath, 'utf8');
@@ -76,16 +84,34 @@ export async function exerciseGuidance(options: {
       exportedSkill,
       `Setup must export exact installed skill ${skillName}`,
     );
-    assert(skillContent.startsWith('---\n'), `Frontmatter must be at byte 0 for ${skillName}`);
+    assert(
+      skillContent.startsWith('---\n'),
+      `Frontmatter must be at byte 0 for ${skillName}`,
+    );
   }
   const checkJson = JSON.parse(
     await run({
       cwd: project,
       command: installedPython,
-      args: ['-I', '-X', 'utf8', '-m', 'cso_python', 'authoring', '--out-dir', '.', '--check', '--json'],
+      args: [
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'authoring',
+        '--out-dir',
+        '.',
+        '--check',
+        '--json',
+      ],
     }),
   ) as { ok: boolean };
-  assert.equal(checkJson.ok, true, 'Exported guidance must pass --check right after setup');
+  assert.equal(
+    checkJson.ok,
+    true,
+    'Exported guidance must pass --check right after setup',
+  );
   for (const name of [
     'README.md',
     'AGENTS.md',

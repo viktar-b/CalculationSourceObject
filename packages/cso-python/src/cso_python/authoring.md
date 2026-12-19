@@ -4,10 +4,10 @@ Language contract for `.cso.py` calculations shipped by `cs-object`.
 Read or export the guide matching your installed package with:
 
 ```sh
-cso authoring --out authoring-contract.md
 cso authoring --out-dir .
 cso authoring --out-dir . --check
 cso authoring --list
+cso authoring <topic>
 ```
 
 Python-only equivalent: `python -m cso_python authoring`. Generated projects export `authoring-contract.md`, `authoring/`, and `.agents/skills/` during `npm run setup`. Write files as UTF-8 with LF line endings.
@@ -18,10 +18,10 @@ Python 3.11+ executes trusted local calculations; the matching CSO CLI and core 
 
 Every `.cso.py` calculation and review follows these four rules:
 
-1. **General functions, not single-case defaults.** Design every entry function to evaluate accurately across its entire declared domain (`bounds`, `Literal`, and leading `assert`) so it serves downstream compositions, case sweeps, and future prints across every branch. Any finite default literal inside the declared bounds or choices is valid; focus authoring and review on domain constraints and branch accuracy across representative and boundary inputs rather than tuning defaults, flagging valid in-range defaults as defects, or adding "illustrative default" caveats.
+1. **General functions over the declared domain.** Design every entry function to evaluate accurately across all inputs permitted by its `bounds`, `Literal` choices, and leading `assert` checks. Treat each calculation as a reusable function serving downstream compositions, case sweeps, and printed reports across every branch. Keep defaults valid and unremarkable within the declared domain, and judge accuracy across representative and boundary cases rather than tuning defaults, flagging valid in-range defaults as defects, or writing "illustrative default" caveats.
 2. **Scoped and self-explanatory without `text()`.** Implement only what the brief requests. Put each fact once in the narrowest typed field (`bounds`, `Literal` + `labels`, leading `assert`, `symbol(description=...)`, `metadata`, `conditional="table"`). Add `text()` only when an assumption made outside this calculation changes how its result is used or trusted.
-3. **Qualified variable glyphs everywhere.** Bare one-letter variable glyphs are banned in new calculations (exception: published external reference glyphs recorded via `@calculation(metadata={"reference": ...})`). Use compact qualified glyphs (for example `w_{rect}`, `t_{el}`, `\rho_{mat}`) and apply the exact same glyphs to diagram labels.
-4. **Three separate judgments.** Report source-to-document consistency (`cso verify` / `--check-layout`), independent numerical agreement (never copied from the execution under test), and human engineering approval (always pending) separately.
+3. **Qualified variable glyphs everywhere.** Use compact qualified glyphs (for example `w_{rect}`, `t_{el}`, `r"\rho_{mat}"`) for every variable symbol and match them exactly in diagram labels. Bare one-letter variable glyphs are disallowed in new calculations; preserve bare published glyphs only when reproducing an identified external calculation recorded via `@calculation(metadata={"reference": ...})`.
+4. **Three separate judgments.** Report source-to-document consistency (`cso verify` and `--check-layout`), independent numerical agreement (established independently of the execution under test), and human engineering approval (always pending until a qualified engineer signs off) separately.
 
 ## Self-explanatory by default
 
@@ -116,11 +116,14 @@ Runnable exemplars (verified and lint-clean):
 
 A calculation is complete when:
 1. Only the inputs, constraints, formulas, figures, and outputs requested by the brief are present, and no `text()` repeats information already captured by `bounds`, `labels`, `assert`, `description`, or formulas.
-2. `cso bindings <dir> --check` (if composed), `cso lint <file>`, and `cso verify <file> --function <name>` pass for representative and boundary inputs.
-3. `cso html <file> --function <name> --out output/<name>.html --check-layout` passes for content or layout changes; `cso pdf` passes when delivering a PDF, and every delivered page is visually inspected at normal size.
-4. Expected reference numbers are established independently of the execution under test (never copied from it).
-
-Report source-to-document consistency, independent numerical agreement, and human engineering approval separately. Note any unchecked or failed step.
+2. `cso bindings <dir> --check` (if composed), `cso lint <file>`, and `cso verify <file> --function <name>` pass for representative and boundary inputs across branches.
+3. `cso html <file> --function <name> --out output/<name>.html --check-layout` passes for content or layout changes; `cso pdf` passes when delivering a PDF, and every delivered page is inspected visually at normal size before reading source code during audits:
+   - Every input shows clear description, qualified glyph, value, unit, and any bound gauge or choice list.
+   - Formulas, substitutions, tables, and units have no overflow, clipping, double highlights, or awkward page splits.
+   - Diagrams are crisp, unobstructed, match declared glyphs, and reflect sign conventions.
+   - Any `text()` states only external assumptions or exclusions, and every critical external assumption affecting the result appears on the sheet.
+   - Key outputs match the stated scope with correct units and pass/fail status where applicable.
+4. Expected reference numbers are established independently of the execution under test and reported using the three separate judgments in [Core invariants](#core-invariants). Note any unchecked or failed step.
 
 ## Author a composed report
 

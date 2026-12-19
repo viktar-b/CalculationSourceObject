@@ -1,23 +1,54 @@
-"""Read and export authoring guidance from the installed distribution."""
+"""Read, export, and verify version-matched authoring guidance."""
 
 from __future__ import annotations
 
 import argparse
 from importlib.metadata import PackageNotFoundError, version
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import tempfile
+from typing import Literal, TypedDict
 
-_FRONTMATTER_RE = re.compile(r"\A(---\n[\s\S]*?\n---\n)")
-_GENERATED_PREFIX_PY = "# Generated from cs-object "
-_GENERATED_PREFIX_MD = "<!-- Generated from cs-object "
+GENERATED_PREFIX_PY = "# Generated from cs-object "
+GENERATED_PREFIX_MD = "<!-- Generated from cs-object "
+
+_FRONTMATTER_RE = re.compile(r"\A(---[ \t]*\n(?:[^\n]+\n)+?---[ \t]*(?:\n|\Z))")
+_LEGACY_STARTER_SKILL_SIGNATURES: dict[str, str] = {
+    ".agents/skills/author-calc/SKILL.md": "Invoke `$author-calc` when creating or updating a calculation in this project.",
+    ".agents/skills/review-calc/SKILL.md": "Invoke `$review-calc <calculations/file.cso.py>` to audit a calculation before delivery.",
+}
 _MANAGED_SUBDIRS: tuple[tuple[str, ...], ...] = (
     ("authoring", "references"),
     ("authoring", "examples"),
     (".agents", "skills"),
 )
+
+TopicKind = Literal["contract", "reference", "example", "skill", "skill-asset"]
+
+
+class TopicEntry(TypedDict):
+    topic: str
+    kind: TopicKind
+    source: str
+    export: str
+    summary: str
+
+
+class ExportCheckResult(TypedDict):
+    ok: bool
+    missing: list[str]
+    stale: list[str]
+    extra: list[str]
+
+
+class SyncExportResult(TypedDict):
+    written: list[str]
+    removed: list[str]
 
 
 def _package_version() -> str:
@@ -27,53 +58,93 @@ def _package_version() -> str:
         return "bundled"
 
 
+def _normalize_text(raw: str) -> str:
+    text = raw.removeprefix("\ufeff")
+    return text.replace("\r\n", "\n")
+
+
+def _split_frontmatter(raw: str) -> tuple[str, str]:
+    normalized = _normalize_text(raw)
+    match = _FRONTMATTER_RE.match(normalized)
+    if not match:
+        return "", normalized
+    frontmatter = match.group(1)
+    if not frontmatter.endswith("\n"):
+        frontmatter += "\n"
+    return frontmatter, normalized[match.end() :]
+
+
 def _header_line(relative: str) -> str:
     ver = _package_version()
     if relative.endswith(".py"):
-        return f"{_GENERATED_PREFIX_PY}{ver}; do not edit this copy."
-    return f"{_GENERATED_PREFIX_MD}{ver}; do not edit this copy. -->"
+        return f"{GENERATED_PREFIX_PY}{ver}; do not edit this copy."
+    if relative.endswith(".md"):
+        return f"{GENERATED_PREFIX_MD}{ver}; do not edit this copy. -->"
+    raise ValueError(f"Unsupported generated guidance file extension: {relative}")
 
 
 def _stamp_content(raw: str, relative: str) -> str:
-    normalized = raw.replace("\r\n", "\n")
+    normalized = _normalize_text(raw)
     marker = _header_line(relative)
-    if not relative.endswith(".py"):
-        match = _FRONTMATTER_RE.match(normalized)
-        if match:
-            frontmatter = match.group(1)
-            body = normalized[match.end() :].lstrip("\n")
-            return f"{frontmatter}\n{marker}\n\n{body}"
+    if relative.endswith(".md"):
+        frontmatter, body = _split_frontmatter(normalized)
+        if frontmatter:
+            trimmed = body.lstrip("\n")
+            return f"{frontmatter}\n{marker}\n\n{trimmed}"
     return f"{marker}\n\n{normalized}"
 
 
 def _is_generated_copy(content: str, relative: str) -> bool:
-    normalized = content.replace("\r\n", "\n")
+    normalized = _normalize_text(content)
     if relative.endswith(".py"):
-        return normalized.startswith(_GENERATED_PREFIX_PY)
-    if normalized.startswith(_GENERATED_PREFIX_MD):
-        return True
-    match = _FRONTMATTER_RE.match(normalized)
-    if match:
-        rest = normalized[match.end() :].lstrip("\n")
-        return rest.startswith(_GENERATED_PREFIX_MD)
+        return normalized.startswith(GENERATED_PREFIX_PY)
+    if relative.endswith(".md"):
+        if normalized.startswith(GENERATED_PREFIX_MD):
+            return True
+        frontmatter, body = _split_frontmatter(normalized)
+        if frontmatter:
+            return body.lstrip("\n").startswith(GENERATED_PREFIX_MD)
     return False
 
 
+def _is_legacy_starter_skill(content: str, relative: str) -> bool:
+    signature = _LEGACY_STARTER_SKILL_SIGNATURES.get(relative)
+    if signature is None:
+        return False
+    return signature in _normalize_text(content)
+
+
+def _frontmatter_description(frontmatter: str) -> str:
+    lines = frontmatter.splitlines()
+    for index, line in enumerate(lines):
+        if not line.startswith("description:"):
+            continue
+        value = line.split(":", 1)[1].strip()
+        if value in {">", "|", ">-", "|-"}:
+            collected: list[str] = []
+            for follow in lines[index + 1 :]:
+                if follow.startswith((" ", "\t")):
+                    collected.append(follow.strip())
+                elif not follow.strip():
+                    continue
+                else:
+                    break
+            return " ".join(part for part in collected if part)
+        return value.strip("\"'")
+    return ""
+
+
 def _first_summary(text: str, *, is_markdown: bool) -> str:
-    normalized = text.replace("\r\n", "\n")
     if is_markdown:
-        match = _FRONTMATTER_RE.match(normalized)
-        body = normalized[match.end() :] if match else normalized
+        frontmatter, body = _split_frontmatter(text)
         for line in body.splitlines():
             stripped = line.strip()
             if stripped.startswith("#"):
                 return stripped.lstrip("#").strip()
-        if match:
-            for line in match.group(1).splitlines():
-                if line.startswith("description:"):
-                    return line.split(":", 1)[1].strip()
+        if frontmatter:
+            return _frontmatter_description(frontmatter)
         return ""
-    for line in normalized.splitlines():
+    for line in _normalize_text(text).splitlines():
         stripped = line.strip()
         if not stripped:
             continue
@@ -82,9 +153,22 @@ def _first_summary(text: str, *, is_markdown: bool) -> str:
     return ""
 
 
-def list_topics() -> list[dict[str, str]]:
+def _walk_traversable(root: Traversable, prefix: tuple[str, ...] = ()) -> list[tuple[tuple[str, ...], Traversable]]:
+    results: list[tuple[tuple[str, ...], Traversable]] = []
+    for entry in sorted(root.iterdir(), key=lambda item: item.name):
+        if entry.name == "__pycache__" or entry.name.endswith(".pyc"):
+            continue
+        parts = (*prefix, entry.name)
+        if entry.is_dir():
+            results.extend(_walk_traversable(entry, parts))
+        elif entry.is_file():
+            results.append((parts, entry))
+    return results
+
+
+def list_topics() -> list[TopicEntry]:
     root = files("cso_python")
-    topics: list[dict[str, str]] = [
+    topics: list[TopicEntry] = [
         {
             "topic": "core",
             "kind": "contract",
@@ -130,19 +214,27 @@ def list_topics() -> list[dict[str, str]]:
                 )
     skills = root.joinpath("authoring", "skills")
     if skills.is_dir():
-        for entry in sorted(skills.iterdir(), key=lambda item: item.name):
-            if not entry.is_dir():
+        for skill_dir in sorted(skills.iterdir(), key=lambda item: item.name):
+            if not skill_dir.is_dir() or skill_dir.name == "__pycache__":
                 continue
-            skill_file = entry.joinpath("SKILL.md")
-            if skill_file.is_file():
+            for rel_parts, entry in _walk_traversable(skill_dir):
+                rel_posix = "/".join(rel_parts)
+                is_primary = rel_parts == ("SKILL.md",)
+                is_md = entry.name.endswith(".md")
+                topic_name = (
+                    f"skills/{skill_dir.name}"
+                    if is_primary
+                    else f"skills/{skill_dir.name}/{rel_posix}"
+                )
+                kind: TopicKind = "skill" if is_primary else "skill-asset"
                 topics.append(
                     {
-                        "topic": f"skills/{entry.name}",
-                        "kind": "skill",
-                        "source": f"authoring/skills/{entry.name}/SKILL.md",
-                        "export": f".agents/skills/{entry.name}/SKILL.md",
+                        "topic": topic_name,
+                        "kind": kind,
+                        "source": f"authoring/skills/{skill_dir.name}/{rel_posix}",
+                        "export": f".agents/skills/{skill_dir.name}/{rel_posix}",
                         "summary": _first_summary(
-                            skill_file.read_text(encoding="utf-8"), is_markdown=True
+                            entry.read_text(encoding="utf-8"), is_markdown=is_md
                         ),
                     }
                 )
@@ -163,22 +255,35 @@ def read_topic(topic: str) -> str:
     return _stamp_content(raw, selected["export"])
 
 
+def _has_symlink_component(directory: Path, rel: str) -> Path | None:
+    if directory.is_symlink():
+        return directory
+    current = directory
+    for part in rel.split("/"):
+        current = current / part
+        if current.is_symlink():
+            return current
+    return None
+
+
 def _managed_stale_files(directory: Path, expected: set[str]) -> list[str]:
+    if directory.is_symlink():
+        return []
     stale: list[str] = []
     for parts in _MANAGED_SUBDIRS:
-        base = directory.joinpath(*parts)
-        if not base.exists() or base.is_symlink() or not base.is_dir():
+        if _has_symlink_component(directory, "/".join(parts)) is not None:
             continue
-        stack: list[Path] = [base]
-        while stack:
-            current = stack.pop()
-            for child in sorted(current.iterdir(), key=lambda item: item.name):
-                if child.is_symlink():
-                    continue
-                if child.is_dir():
-                    stack.append(child)
-                    continue
-                if not child.is_file():
+        base = directory.joinpath(*parts)
+        if not base.exists() or not base.is_dir():
+            continue
+        for current, dirs, filenames in os.walk(base, followlinks=False):
+            current_path = Path(current)
+            dirs[:] = sorted(
+                name for name in dirs if not (current_path / name).is_symlink()
+            )
+            for filename in sorted(filenames):
+                child = current_path / filename
+                if child.is_symlink() or not child.is_file():
                     continue
                 rel = child.relative_to(directory).as_posix()
                 if rel in expected:
@@ -192,43 +297,91 @@ def _managed_stale_files(directory: Path, expected: set[str]) -> list[str]:
     return sorted(stale)
 
 
-def _prune_empty_skill_dirs(directory: Path, removed_rel: str) -> None:
-    if not removed_rel.startswith(".agents/skills/"):
-        return
-    skills_root = directory / ".agents" / "skills"
-    parent = directory.joinpath(*removed_rel.split("/")).parent
-    while parent != skills_root and parent.is_dir() and not parent.is_symlink():
-        try:
-            parent.rmdir()
-        except OSError:
-            break
-        parent = parent.parent
+def _prune_empty_managed_dirs(directory: Path, removed_rel: str) -> None:
+    for parts in _MANAGED_SUBDIRS:
+        prefix = "/".join(parts) + "/"
+        if not removed_rel.startswith(prefix):
+            continue
+        root = directory.joinpath(*parts)
+        parent = directory.joinpath(*removed_rel.split("/")).parent
+        while parent != root and parent.is_dir() and not parent.is_symlink():
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
+        break
 
 
-def _has_symlink_component(directory: Path, rel: str) -> Path | None:
-    current = directory
-    for part in rel.split("/"):
-        current = current / part
-        if current.is_symlink():
-            return current
-    return None
+def _atomic_write_text(target: Path, content: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    data = content.encode("utf-8")
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=target.parent,
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(data)
+            handle.flush()
+        os.replace(tmp_path, target)
+    except BaseException:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+        raise
 
 
-def _sync_export(directory: Path) -> tuple[list[str], list[str]]:
+def sync_export(directory: Path, *, force: bool = False) -> SyncExportResult:
+    if directory.is_symlink():
+        raise OSError(f"Refusing to traverse symlink directory {directory}")
+    if directory.exists() and not directory.is_dir():
+        raise OSError(f"{directory} is not a directory")
+
     root = files("cso_python")
     topics = list_topics()
-    written: list[str] = []
+    planned: list[tuple[str, Path, str]] = []
+
+    # Preflight all targets and managed roots before writing or deleting anything.
+    for parts in _MANAGED_SUBDIRS:
+        symlink = _has_symlink_component(directory, "/".join(parts))
+        if symlink is not None:
+            raise OSError(f"Refusing to traverse symlink {symlink}")
+
     for item in topics:
         rel = item["export"]
         symlink = _has_symlink_component(directory, rel)
         if symlink is not None:
             raise OSError(f"Refusing to traverse or overwrite symlink {symlink}")
-        raw = root.joinpath(*item["source"].split("/")).read_text(encoding="utf-8")
         target = directory.joinpath(*rel.split("/"))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(
-            _stamp_content(raw, rel), encoding="utf-8", newline="\n"
-        )
+        if target.exists():
+            if not target.is_file():
+                raise OSError(f"Refusing to overwrite non-file {target}")
+            if not force:
+                try:
+                    existing = target.read_text(encoding="utf-8")
+                except UnicodeDecodeError as error:
+                    raise OSError(
+                        f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
+                    ) from error
+                if not (
+                    _is_generated_copy(existing, rel)
+                    or _is_legacy_starter_skill(existing, rel)
+                ):
+                    raise OSError(
+                        f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
+                    )
+        raw = root.joinpath(*item["source"].split("/")).read_text(encoding="utf-8")
+        planned.append((rel, target, _stamp_content(raw, rel)))
+
+    written: list[str] = []
+    for rel, target, stamped in planned:
+        _atomic_write_text(target, stamped)
         written.append(rel)
 
     expected = {item["export"] for item in topics}
@@ -236,17 +389,17 @@ def _sync_export(directory: Path) -> tuple[list[str], list[str]]:
     for rel in _managed_stale_files(directory, expected):
         target = directory.joinpath(*rel.split("/"))
         target.unlink()
-        _prune_empty_skill_dirs(directory, rel)
+        _prune_empty_managed_dirs(directory, rel)
         removed.append(rel)
-    return written, removed
+    return {"written": written, "removed": removed}
 
 
-def export_all(directory: Path) -> list[str]:
-    written, _ = _sync_export(directory)
-    return written
+def check_export(directory: Path) -> ExportCheckResult:
+    if directory.is_symlink():
+        raise OSError(f"Refusing to traverse symlink directory {directory}")
+    if directory.exists() and not directory.is_dir():
+        raise OSError(f"{directory} is not a directory")
 
-
-def check_export(directory: Path) -> dict[str, object]:
     root = files("cso_python")
     topics = list_topics()
     missing: list[str] = []
@@ -265,7 +418,10 @@ def check_export(directory: Path) -> dict[str, object]:
             continue
         raw = root.joinpath(*item["source"].split("/")).read_text(encoding="utf-8")
         expected_bytes = _stamp_content(raw, rel).encode("utf-8")
-        if target.read_bytes() != expected_bytes:
+        actual_bytes = target.read_bytes()
+        if rel.endswith(".md"):
+            actual_bytes = actual_bytes.replace(b"\r\n", b"\n")
+        if actual_bytes != expected_bytes:
             stale.append(rel)
     expected = {item["export"] for item in topics}
     extra = _managed_stale_files(directory, expected)
@@ -277,10 +433,29 @@ def check_export(directory: Path) -> dict[str, object]:
     }
 
 
+def _emit_error(
+    message: str, *, code: str, exit_code: int, as_json: bool
+) -> int:
+    if as_json:
+        sys.stdout.write(
+            json.dumps(
+                {
+                    "ok": False,
+                    "version": _package_version(),
+                    "diagnostics": [{"code": code, "message": message}],
+                }
+            )
+            + "\n"
+        )
+    else:
+        sys.stderr.write(f"error: {message}\n")
+    return exit_code
+
+
 def authoring_from_argv(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m cso_python authoring",
-        description="Read or export the authoring contract matching this cs-object version.",
+        description="Read, export, or verify version-matched authoring guidance and agent skills.",
     )
     parser.add_argument(
         "topic",
@@ -301,7 +476,12 @@ def authoring_from_argv(argv: list[str]) -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Check that --out-dir matches the installed cs-object guidance without writing.",
+        help="Verify that --out-dir matches the installed cs-object guidance without writing.",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Allow --out-dir to overwrite existing non-generated files.",
     )
     target = parser.add_mutually_exclusive_group()
     target.add_argument(
@@ -310,7 +490,7 @@ def authoring_from_argv(argv: list[str]) -> int:
     target.add_argument(
         "--out-dir",
         type=Path,
-        help="Write authoring-contract.md, authoring/, and .agents/skills/ into a directory.",
+        help="Export authoring-contract.md, authoring/, and .agents/skills/ into a directory.",
     )
     args = parser.parse_args(argv)
 
@@ -320,10 +500,13 @@ def authoring_from_argv(argv: list[str]) -> int:
             or args.out is not None
             or args.out_dir is not None
             or args.check
+            or args.force
         ):
-            parser.exit(
-                2,
-                "error: --list cannot be combined with a topic, --out, --out-dir, or --check\n",
+            return _emit_error(
+                "--list cannot be combined with a topic, --out, --out-dir, --check, or --force",
+                code="INVALID_ARGUMENTS",
+                exit_code=2,
+                as_json=args.json,
             )
         topics = list_topics()
         if args.json:
@@ -333,22 +516,43 @@ def authoring_from_argv(argv: list[str]) -> int:
             )
         else:
             for item in topics:
-                sys.stdout.write(f"{item['topic']:28s} {item['kind']:10s} {item['summary']}\n")
+                sys.stdout.write(f"{item['topic']:28s} {item['kind']:11s} {item['summary']}\n")
         return 0
 
     if args.check and args.out_dir is None:
-        parser.exit(2, "error: --check requires --out-dir\n")
+        return _emit_error(
+            "--check requires --out-dir",
+            code="INVALID_ARGUMENTS",
+            exit_code=2,
+            as_json=args.json,
+        )
+
+    if args.force and (args.out_dir is None or args.check):
+        return _emit_error(
+            "--force requires --out-dir without --check",
+            code="INVALID_ARGUMENTS",
+            exit_code=2,
+            as_json=args.json,
+        )
 
     if args.out_dir is not None:
         if args.topic is not None:
-            parser.exit(2, "error: --out-dir cannot be combined with a topic\n")
+            return _emit_error(
+                "--out-dir cannot be combined with a topic",
+                code="INVALID_ARGUMENTS",
+                exit_code=2,
+                as_json=args.json,
+            )
         if args.check:
-            if args.out_dir.exists() and not args.out_dir.is_dir():
-                parser.exit(1, f"error: {args.out_dir} is not a directory\n")
             try:
                 status = check_export(args.out_dir)
             except OSError as error:
-                parser.exit(1, f"error: {error}\n")
+                return _emit_error(
+                    str(error),
+                    code="EXPORT_CHECK_FAILED",
+                    exit_code=1,
+                    as_json=args.json,
+                )
             if args.json:
                 sys.stdout.write(
                     json.dumps(
@@ -364,18 +568,25 @@ def authoring_from_argv(argv: list[str]) -> int:
                     + "\n"
                 )
             elif not status["ok"]:
-                for label in ("missing", "stale", "extra"):
-                    items = status[label]
-                    if isinstance(items, list) and items:
-                        sys.stderr.write(f"{label}: {', '.join(items)}\n")
+                if status["missing"]:
+                    sys.stderr.write(f"missing: {', '.join(status['missing'])}\n")
+                if status["stale"]:
+                    sys.stderr.write(f"stale: {', '.join(status['stale'])}\n")
+                if status["extra"]:
+                    sys.stderr.write(f"extra: {', '.join(status['extra'])}\n")
                 sys.stderr.write(
                     f"Run 'cso authoring --out-dir {args.out_dir}' to sync.\n"
                 )
             return 0 if status["ok"] else 1
         try:
-            written, removed = _sync_export(args.out_dir)
+            synced = sync_export(args.out_dir, force=args.force)
         except OSError as error:
-            parser.exit(1, f"error: {error}\n")
+            return _emit_error(
+                str(error),
+                code="EXPORT_FAILED",
+                exit_code=1,
+                as_json=args.json,
+            )
         if args.json:
             sys.stdout.write(
                 json.dumps(
@@ -383,24 +594,46 @@ def authoring_from_argv(argv: list[str]) -> int:
                         "ok": True,
                         "version": _package_version(),
                         "directory": str(args.out_dir),
-                        "files": written,
-                        "removed": removed,
+                        "files": synced["written"],
+                        "removed": synced["removed"],
                     }
                 )
                 + "\n"
             )
         return 0
 
+    if args.json:
+        return _emit_error(
+            "--json is supported only with --list or --out-dir",
+            code="INVALID_ARGUMENTS",
+            exit_code=2,
+            as_json=True,
+        )
+
     try:
         content = read_topic(args.topic or "core")
     except KeyError as error:
-        parser.exit(2, f"error: {error.args[0]}\n")
+        return _emit_error(
+            str(error.args[0]),
+            code="UNKNOWN_TOPIC",
+            exit_code=2,
+            as_json=False,
+        )
 
     if args.out is None:
         sys.stdout.write(content)
     else:
         try:
-            args.out.write_text(content, encoding="utf-8", newline="\n")
+            if args.out.is_symlink():
+                raise OSError(f"Refusing to overwrite symlink {args.out}")
+            if args.out.exists() and not args.out.is_file():
+                raise OSError(f"{args.out} is not a file")
+            _atomic_write_text(args.out, content)
         except OSError as error:
-            parser.exit(1, f"error: {error}\n")
+            return _emit_error(
+                str(error),
+                code="EXPORT_FAILED",
+                exit_code=1,
+                as_json=False,
+            )
     return 0
