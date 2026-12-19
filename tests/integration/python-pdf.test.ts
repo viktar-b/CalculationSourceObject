@@ -88,7 +88,7 @@ describe('annotated Python PDF renderer', () => {
       .flatMap((section) => section.items)
       .find((entry) => entry.kind === 'symbol');
     if (!item) throw new Error('Expected a symbol row');
-    item.symbol.glyph = 'A_{rectangle,second,panel}';
+    item.symbol.glyph = 'A_{rectangle,second,panel,overflowing,width,check}';
     item.symbol.glyphPlaintext = item.symbol.glyph;
 
     await expect(renderPreparedPdf(document)).rejects.toThrow(

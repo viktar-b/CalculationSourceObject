@@ -9,10 +9,8 @@ import { GlyphMathBlock } from '../mathml/GlyphMathBlock.tsx';
 import { UnitMathBlock } from '../mathml/UnitMathBlock.tsx';
 import { FormulaSheetCommentCell } from './cells/FormulaSheetCommentCell.tsx';
 import { FormulaSheetDescriptionCell } from './cells/FormulaSheetDescriptionCell.tsx';
-import { FormulaSheetSpacerCell } from './cells/FormulaSheetSpacerCell.tsx';
-import { FormulaSheetSymbolCell } from './cells/FormulaSheetSymbolCell.tsx';
+import { FormulaSheetSymbolValueCell } from './cells/FormulaSheetSymbolValueCell.tsx';
 import { FormulaSheetUnitCell } from './cells/FormulaSheetUnitCell.tsx';
-import { FormulaSheetValueCell } from './cells/FormulaSheetValueCell.tsx';
 import { FormulaSheetItemIndex } from './FormulaSheetItemIndex.tsx';
 import type { FormulaSheetRowProps } from './FormulaSheetRowProps.ts';
 import { FormulaSheetValueTree } from './FormulaSheetValueTree.tsx';
@@ -161,23 +159,20 @@ export const FormulaSheetSymbolRow = ({
       : role === 'output'
         ? ' cso-symbol-row--output'
         : '';
-  const valueCellClass = 'cso-quantity-value';
   const choicesBlock =
     !origin &&
     resolvedDomain?.kind === 'choices' &&
     resolvedDomain.choices.length > 0 ? (
       <div className="cso-domain-sub">
-        <FormulaSheetSpacerCell className="cso-quantity-spacer" />
         <div className="cso-domain-sub-body">
           <SymbolDomainView domain={resolvedDomain} />
         </div>
       </div>
     ) : null;
   const derivationBlock = hasDerivation ? (
-    <div className="flex min-w-0" data-derivation="true">
-      <div className="w-full min-w-0 overflow-visible border-t border-dashed border-slate-200 text-[14px]">
-        <div className="my-2 flex min-w-0">
-          <FormulaSheetSpacerCell />
+    <div className="cso-derivation flex min-w-0" data-derivation="true">
+      <div className="w-full min-w-0 overflow-visible border-t border-[#e8ecf2] text-[14px]">
+        <div className="my-2 flex min-w-0 pl-[6px]">
           <div className="min-w-0 max-w-full flex-1 overflow-visible">
             <FormulaSheetValueTree
               sheet={sheet}
@@ -194,9 +189,8 @@ export const FormulaSheetSymbolRow = ({
     <div className={`cso-symbol-row flex min-w-0 flex-col${roleClass}`}>
       <div className="min-w-0">
         <div
-          className={`cso-quantity-cells flex min-w-0 ${FORMULA_SHEET_ROW_BORDER_CLASS}${hasDerivation ? ' cso-quantity-cells--derived' : ''}`}
+          className={`cso-quantity-cells flex min-w-0 ${FORMULA_SHEET_ROW_BORDER_CLASS}`}
         >
-          <FormulaSheetSpacerCell className="cso-quantity-spacer" />
           <FormulaSheetDescriptionCell className="cso-quantity-description">
             <span>
               <FormulaSheetItemIndex index={sheetItemIndex} />{' '}
@@ -204,32 +198,38 @@ export const FormulaSheetSymbolRow = ({
             </span>
           </FormulaSheetDescriptionCell>
 
-          <FormulaSheetSymbolCell>
-            <GlyphMathBlock
-              glyph={symbolGlyph}
-              mathProps={{ className: 'shrink-0' }}
-            />
-          </FormulaSheetSymbolCell>
-
-          <FormulaSheetValueCell className={valueCellClass}>
-            {symbolicOnly ? (
-              <span
-                className="cso-symbolic-value"
-                role="img"
-                aria-label="Value not yet defined"
-              >
-                {'\u2014'}
+          <FormulaSheetSymbolValueCell className="cso-quantity-symbol-value">
+            <span className="cso-quantity-sv">
+              <span className="cso-quantity-symbol">
+                <GlyphMathBlock
+                  glyph={symbolGlyph}
+                  mathProps={{ className: 'shrink-0' }}
+                />
               </span>
-            ) : isSheetLiteralEmpty(result) ? (
-              <span className="rounded-sm bg-orange-500 px-1.5 py-0 text-black opacity-70">
-                NaN
+              <span className="cso-quantity-eq" aria-hidden="true">
+                =
               </span>
-            ) : (
-              formattedValue
-            )}
-          </FormulaSheetValueCell>
+              <span className="cso-quantity-value">
+                {symbolicOnly ? (
+                  <span
+                    className="cso-symbolic-value"
+                    role="img"
+                    aria-label="Value not yet defined"
+                  >
+                    {'\u2014'}
+                  </span>
+                ) : isSheetLiteralEmpty(result) ? (
+                  <span className="rounded-sm bg-orange-500 px-1.5 py-0 text-black opacity-70">
+                    NaN
+                  </span>
+                ) : (
+                  formattedValue
+                )}
+              </span>
+            </span>
+          </FormulaSheetSymbolValueCell>
 
-          <FormulaSheetUnitCell>
+          <FormulaSheetUnitCell className="cso-quantity-unit">
             <UnitMathBlock unit={symbolUnit} optional={true} />
           </FormulaSheetUnitCell>
           <FormulaSheetCommentCell className="cso-quantity-comment">

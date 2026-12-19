@@ -1127,7 +1127,16 @@ describe('visual polish contracts', () => {
       createElement(PreparedFormulaSheet, { document: buildDoc() }),
     );
     expect(fallbackHtml).toContain('6 of 14 outputs');
-    expect(fallbackHtml).not.toContain('cso-key-results-grid--compact');
+    expect(fallbackHtml).toContain(
+      'cso-key-results-ledger cso-key-results-ledger--with-units',
+    );
+    expect(fallbackHtml).toContain('href="#cso-step-11">Step 11</a>');
+    expect(fallbackHtml).toContain('id="cso-step-11"');
+    expect(fallbackHtml).not.toContain('cso-key-results-grid');
+    expect(fallbackHtml).not.toContain('cso-quantity-cells--derived');
+    expect(fallbackHtml).not.toContain('cso-quantity-group--no-notes');
+    expect(fallbackHtml.match(/class="cso-quantity-header\b/g)).toHaveLength(1);
+    expect(fallbackHtml).toContain('Symbol = Value');
     expect(fallbackHtml.match(/class="cso-figure-hero"/g)).toHaveLength(1);
     expect(fallbackHtml.match(/data-source-placement="p-fig-1"/g)).toHaveLength(
       1,
@@ -1148,7 +1157,8 @@ describe('visual polish contracts', () => {
       }),
     );
     expect(declaredHtml).toContain('7 of 14 outputs');
-    expect(declaredHtml).toContain('cso-key-results-grid--compact');
+    expect(declaredHtml.match(/class="cso-key-result-row"/g)).toHaveLength(7);
+    expect(declaredHtml).toContain('href="#cso-step-3">Step 3</a>');
   });
 
   test('#189 wraps each split long-addition term in a single mrow with untrimmed + spacing', () => {
@@ -1209,5 +1219,123 @@ describe('visual polish contracts', () => {
     }
     expect(html.match(/<mo form="infix" lspace="0" rspace="0\.25em">=<\/mo>/g)).toHaveLength(2);
     expect(html.match(/<mo form="infix" lspace="0\.22em" rspace="0\.22em">\+<\/mo>/g)).toHaveLength(8);
+  });
+
+  test('renders united right-aligned Symbol = Value with left-aligned Unit, single header across prose, and dimensionless Key Results ledger', () => {
+    const hash = '0'.repeat(64);
+    const moduleId = 'plate.cso.py';
+    const loc = (line: number) => ({
+      moduleId,
+      start: { line, column: 0 },
+      end: { line, column: 20 },
+    });
+    const ratioId = '["symbol","root","ratio"]';
+    const rhoId = '["symbol","root","rho"]';
+    const rootSecId = '["section","root","main"]';
+    const doc = PreparedDocumentSchema.parse({
+      documentVersion: '2',
+      title: 'Plate reduction',
+      context: [],
+      source: {
+        kind: 'execution',
+        entryModuleId: moduleId,
+        entrySourceHash: hash,
+        sourceClosureHash: hash,
+        function: 'calculate',
+        resolvedInputs: { ratio: 45 },
+      },
+      rootSectionIds: [rootSecId],
+      sections: [
+        {
+          id: rootSecId,
+          title: 'Reduction',
+          sourcePlacementId: 'sec-root',
+          invocationId: 'root',
+          localId: 'main',
+          location: loc(1),
+          context: [],
+          items: [
+            {
+              kind: 'symbol',
+              sourcePlacementId: 'p-ratio',
+              invocationId: 'root',
+              localId: 'ratio',
+              location: loc(2),
+              context: [],
+              operands: [],
+              symbol: {
+                id: ratioId,
+                glyph: 'lambda_{ct}',
+                description: 'Flat width-to-thickness ratio',
+                valueTree: {
+                  rootKey: 'v',
+                  result: { kind: 'number', value: 45 },
+                  nodes: [
+                    {
+                      mode: 'LITERAL',
+                      key: 'v',
+                      literal: { kind: 'number', value: 45 },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              kind: 'text',
+              id: '["text","root","note-1"]',
+              sourcePlacementId: 'p-note',
+              invocationId: 'root',
+              localId: 'note-1',
+              location: loc(3),
+              context: [],
+              text: { content: 'Compression is positive.' },
+            },
+            {
+              kind: 'symbol',
+              sourcePlacementId: 'p-rho',
+              invocationId: 'root',
+              localId: 'rho',
+              location: loc(4),
+              context: [],
+              operands: [],
+              symbol: {
+                id: rhoId,
+                glyph: 'rho',
+                description: 'Plate buckling reduction factor',
+                valueTree: {
+                  rootKey: 'v',
+                  result: { kind: 'number', value: 0.79494 },
+                  nodes: [
+                    {
+                      mode: 'LITERAL',
+                      key: 'v',
+                      literal: { kind: 'number', value: 0.79494 },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+      detachedSymbols: [],
+      outputSymbolIds: [rhoId],
+      assets: [],
+      historicalReviews: [],
+    });
+
+    const html = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document: doc }),
+    );
+    expect(html).toContain('class="cso-key-results-ledger"');
+    expect(html).not.toContain('cso-key-results-ledger--with-units');
+    expect(html).not.toContain('cso-key-result-unit');
+    expect(html).toContain('href="#cso-step-2">Step 2</a>');
+    expect(html).toContain('id="cso-step-2"');
+    expect(html.match(/class="cso-quantity-header\b/g)).toHaveLength(1);
+    expect(html).toContain('justify-end overflow-visible border-r border-slate-200');
+    expect(html).toContain('justify-start overflow-hidden border-r border-slate-200');
+    expect(html).toContain('class="cso-quantity-eq" aria-hidden="true">=</span>');
+    expect(html).not.toContain('cso-quantity-group--no-notes');
   });
 });

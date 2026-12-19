@@ -421,13 +421,18 @@ function inspectLayoutInPage(media: 'screen' | 'print'): Diagnostic[] {
     const rowBounds = cell.getBoundingClientRect();
     let containerLeft = Math.max(sheetBounds.left, rowBounds.left);
     let containerRight = Math.min(sheetBounds.right, rowBounds.right);
-    const parent = math.closest('td, th') ?? math.parentElement;
+    const parent =
+      math.closest(
+        'td, th, .cso-quantity-symbol-value, .cso-quantity-unit, .cso-key-result-sv, .cso-key-result-unit',
+      ) ?? math.parentElement;
+    const mathBounds = math.getBoundingClientRect();
+    const parentBounds = parent?.getBoundingClientRect();
     const parentOverflow =
-      parent &&
-      math.getBoundingClientRect().width >
-        parent.getBoundingClientRect().width + 2;
-    if (parentOverflow && parent) {
-      const parentBounds = parent.getBoundingClientRect();
+      parentBounds !== undefined &&
+      (mathBounds.width > parentBounds.width + 2 ||
+        mathBounds.left < parentBounds.left - 2 ||
+        mathBounds.right > parentBounds.right + 2);
+    if (parentOverflow && parentBounds) {
       containerLeft = Math.max(containerLeft, parentBounds.left);
       containerRight = Math.min(containerRight, parentBounds.right);
     }

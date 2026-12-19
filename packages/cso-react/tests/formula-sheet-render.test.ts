@@ -1012,8 +1012,8 @@ test('keeps integer numericKind exact without scientific rounding while strippin
   expect(html).not.toContain('1.235');
   expect(html).toContain('<mn>355</mn>');
   expect(html).toContain('<mn>1</mn>');
-  expect(text).toContain('Unit factor k 1');
-  expect(text).toContain('Fractional factor c 1.25');
+  expect(text).toContain('Unit factor k = 1');
+  expect(text).toContain('Fractional factor c = 1.25');
 });
 
 test('formats scientific notation in substitutions without double parentheses and fences power bases', () => {
