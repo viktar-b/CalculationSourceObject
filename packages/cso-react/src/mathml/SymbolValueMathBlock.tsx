@@ -45,9 +45,11 @@ export const SymbolValueMathBlock = ({
     : undefined;
   const hasRhs = Boolean(showSymbolic || showNumeric);
 
-  // Safari and Firefox don't support CSS flexbox on MathML elements (mrow).
-  // Use HTML wrappers inside a two-column equation grid so wrapped
-  // substitutions align under the leading equals sign.
+  // Safari and Firefox don't support CSS flexbox on MathML elements (mrow),
+  // and WebKit overestimates the intrinsic width of stretchy fences inside
+  // flex/inline-block containers. Flow inline parts with <wbr /> inside a
+  // two-column equation grid so wrapped substitutions align under the leading
+  // equals sign without inflating stretchy operators.
   return (
     <div className="cso-eq-grid">
       {showGlyph && (
@@ -78,6 +80,8 @@ export const SymbolValueMathBlock = ({
               </math>
             </span>
           )}
+
+          {showSymbolic && showNumeric && <wbr />}
 
           {showNumeric && (
             <span className="cso-eq-part">

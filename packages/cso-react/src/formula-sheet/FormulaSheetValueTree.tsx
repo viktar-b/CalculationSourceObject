@@ -7,7 +7,7 @@ import {
   getSymbolById,
   getValueNodeByKeyOrUndefined,
 } from '@cs-object/core';
-import type { ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 import { AsciiMathView } from '../ascii-math/AsciiMathView.tsx';
 import { GlyphMathBlock } from '../mathml/GlyphMathBlock.tsx';
 import { defaultMathBlockProps } from '../mathml/props.ts';
@@ -314,41 +314,41 @@ export const FormulaSheetValueTree = ({
                       argumentIndex: index === 0 ? 0 : 1,
                     }));
                 return (
-                  <span
-                    className="cso-formula-term"
-                    key={`${index}-${rootKey}`}
-                  >
-                    <math {...defaultMathBlockProps} display="inline">
-                      <mrow>
-                        {index === 0 ? (
-                          <mo form="infix" lspace="0" rspace="0.25em">
-                            =
-                          </mo>
-                        ) : (
-                          <mo form="infix" lspace="0.22em" rspace="0.22em">
-                            +
-                          </mo>
-                        )}
-                        {grouped && <mo>(</mo>}
-                        <SymbolValueMathmlView
-                          sheet={sheet}
-                          valueTree={{ ...symbol.valueTree, rootKey }}
-                          noRootContainer={true}
-                          groupLeadingNegative={
-                            index > 0 &&
-                            effectiveNode?.kind === 'function' &&
-                            effectiveNode.functionId === 'fg.multiply'
-                          }
-                          viewOptions={{
-                            numerical,
-                            literalsAsDrafts: true,
-                            branchMap,
-                          }}
-                        />
-                        {grouped && <mo>)</mo>}
-                      </mrow>
-                    </math>
-                  </span>
+                  <Fragment key={`${index}-${rootKey}`}>
+                    {index > 0 && <wbr />}
+                    <span className="cso-formula-term">
+                      <math {...defaultMathBlockProps} display="inline">
+                        <mrow>
+                          {index === 0 ? (
+                            <mo form="infix" lspace="0" rspace="0.25em">
+                              =
+                            </mo>
+                          ) : (
+                            <mo form="infix" lspace="0.22em" rspace="0.22em">
+                              +
+                            </mo>
+                          )}
+                          {grouped && <mo>(</mo>}
+                          <SymbolValueMathmlView
+                            sheet={sheet}
+                            valueTree={{ ...symbol.valueTree, rootKey }}
+                            noRootContainer={true}
+                            groupLeadingNegative={
+                              index > 0 &&
+                              effectiveNode?.kind === 'function' &&
+                              effectiveNode.functionId === 'fg.multiply'
+                            }
+                            viewOptions={{
+                              numerical,
+                              literalsAsDrafts: true,
+                              branchMap,
+                            }}
+                          />
+                          {grouped && <mo>)</mo>}
+                        </mrow>
+                      </math>
+                    </span>
+                  </Fragment>
                 );
               })}
             </div>
