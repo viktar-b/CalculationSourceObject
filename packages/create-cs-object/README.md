@@ -62,8 +62,9 @@ The project uses its own `.venv`; activation and execution-policy changes are
 unnecessary. See the generated project's `README.md` for browser and API usage.
 
 The initializer creates an owned project template, installs its exact CLI
-dependency, prepares `.venv`, exports its installed Python authoring contract to
-`authoring-contract.md`, and installs Chromium. It preserves generated
+dependency, prepares `.venv`, exports its installed Python authoring contract,
+references, examples, and `.agents/skills/` from `cs-object`, and installs
+Chromium. It preserves generated
 files after setup failure; run `npm run setup` in the project to retry.
 Existing destinations are never overwritten.
 
@@ -87,10 +88,13 @@ An initializer archive alone still installs the dependency versions named by
 its template; it does not select sibling archives automatically.
 
 
-Shared language rules belong to the Python package. The template's `authoring.md`
-owns the brief, local commands, report registration and review workflow. Setup
-exports the exact installed wheel's contract, so no shared rule copy is released
-with the initializer. `--skip-install` leaves that export pending until setup.
+Shared language rules and downstream agent skills belong to the Python package.
+The template's `AGENTS.md` and `authoring.md` own only the brief, local commands,
+report registration, and UI pointers. Setup exports the installed wheel's
+authoring contract, references, examples, and `.agents/skills/`. Re-exporting
+prunes stale wheel-generated files and leaves custom project skills untouched,
+so no shared rule or skill copy ships with the initializer. `--skip-install`
+leaves that export pending until setup.
 Before releasing either package, follow the Python package's
 [release checks](../cso-python/README.md#release-checks), including the external
 installed-consumer recipe and local link checks. Keep the exact Python pin in

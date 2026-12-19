@@ -63,6 +63,55 @@ export async function exerciseGuidance(options: {
     'Setup must export the exact installed contract',
   );
   assert(contract.includes(`cs-object ${version}`));
+  for (const skillName of ['author-calc', 'review-calc']) {
+    const exportedSkill = await run({
+      cwd: project,
+      command: installedPython,
+      args: [
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'authoring',
+        `skills/${skillName}`,
+      ],
+    });
+    const skillPath = join(project, '.agents/skills', skillName, 'SKILL.md');
+    const skillContent = readFileSync(skillPath, 'utf8');
+    assert.equal(
+      skillContent,
+      exportedSkill,
+      `Setup must export exact installed skill ${skillName}`,
+    );
+    assert(
+      skillContent.startsWith('---\n'),
+      `Frontmatter must be at byte 0 for ${skillName}`,
+    );
+  }
+  const checkJson = JSON.parse(
+    await run({
+      cwd: project,
+      command: installedPython,
+      args: [
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'authoring',
+        '--out-dir',
+        '.',
+        '--check',
+        '--json',
+      ],
+    }),
+  ) as { ok: boolean };
+  assert.equal(
+    checkJson.ok,
+    true,
+    'Exported guidance must pass --check right after setup',
+  );
   for (const name of [
     'README.md',
     'AGENTS.md',
@@ -70,6 +119,8 @@ export async function exerciseGuidance(options: {
     'authoring.md',
     'authoring-contract.md',
     'references/README.md',
+    '.agents/skills/author-calc/SKILL.md',
+    '.agents/skills/review-calc/SKILL.md',
   ])
     checkLinks(join(project, name));
 

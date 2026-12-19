@@ -30,4 +30,5 @@ cso_python = [
   "authoring.md",
   "authoring/references/*.md",
   "authoring/examples/*.cso.py",
+  "authoring/skills/**/*",
 ]

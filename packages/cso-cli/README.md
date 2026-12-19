@@ -3,7 +3,8 @@
 `cso verify` captures one Python execution and independently checks its formulas.
 `cso html` and `cso pdf` verify that same execution before preparing a document.
 `cso bindings` generates typed calculation handles. `cso authoring`, `cso calc`,
-`cso lint`, and `cso render-pages` export the authoring guide, discover/scaffold/check
+`cso lint`, and `cso render-pages` export or verify the authoring contract and
+downstream `.agents/skills/` (`--out-dir . --check`), discover/scaffold/check
 calculations, run static quality checks, and rasterize PDF pages to PNG.
 `dev-export` and `dev-render` retain the unverified development paths.
 
