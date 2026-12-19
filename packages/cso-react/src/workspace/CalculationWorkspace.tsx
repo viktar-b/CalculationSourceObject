@@ -110,16 +110,18 @@ export function CalculationWorkspace({
         <p
           id="problem"
           role="alert"
-          className="mx-auto mt-4 max-w-3xl whitespace-pre-line rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          className="mx-auto mt-4 shrink-0 max-w-3xl whitespace-pre-line rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
         >
           {problem}
         </p>
       )}
-      {checks}
+      {checks && <div className="shrink-0">{checks}</div>}
       <section
         className={cn(
           'cso-workspace-preview flex min-w-0 justify-center overflow-x-auto bg-muted/40 p-4 sm:p-8',
-          sidebar ? 'flex-1' : 'min-h-[calc(100dvh-4rem)]',
+          sidebar
+            ? 'min-h-0 flex-1 overflow-y-auto'
+            : 'min-h-[calc(100dvh-4rem)]',
         )}
         aria-label="Formula sheet preview"
       >
@@ -129,10 +131,17 @@ export function CalculationWorkspace({
   );
 
   return (
-    <main className={cn('cso-workspace min-h-screen bg-background', className)}>
+    <main
+      className={cn(
+        'cso-workspace bg-background',
+        sidebar ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-screen',
+        className,
+      )}
+    >
       <header
         className={cn(
-          'cso-workspace-toolbar sticky top-0 z-60 flex min-h-16 min-w-0 items-center gap-x-3 gap-y-1 border-b bg-background px-4 font-mono sm:px-6',
+          'cso-workspace-toolbar z-60 flex min-h-16 min-w-0 shrink-0 items-center gap-x-3 gap-y-1 border-b bg-background px-4 font-mono sm:px-6',
+          sidebar ? 'relative' : 'sticky top-0',
           onlyInputs ? '' : 'flex-wrap py-2 sm:flex-nowrap sm:py-0',
         )}
       >
@@ -183,9 +192,11 @@ export function CalculationWorkspace({
         </div>
       </header>
       {sidebar ? (
-        <div className="flex min-h-[calc(100dvh-4rem)] min-w-0">
+        <div className="flex min-h-0 flex-1 min-w-0 overflow-hidden">
           {sidebar}
-          <div className="flex min-w-0 flex-1 flex-col">{content}</div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {content}
+          </div>
         </div>
       ) : (
         content

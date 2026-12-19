@@ -16,7 +16,7 @@ export interface ReportPreviewProps {
 
 const previewStyles = `
   @media screen {
-    html, body { min-height: 100%; background: #fff; }
+    html, body { height: auto; min-height: 0; overflow: hidden; background: #fff; }
     body.cso-standalone-report {
       width: auto;
       min-width: 0;
@@ -66,6 +66,45 @@ const previewStyles = `
   }
 `;
 
+function measureFrameContentHeight(doc: Document): number | undefined {
+  const root = doc.querySelector('[data-formula-sheet-print-root]') ?? doc.body;
+  if (!root) return undefined;
+  const rectHeight = root.getBoundingClientRect().height;
+  const scrollHeight = root.scrollHeight;
+  const measured = Math.ceil(Math.max(rectHeight, scrollHeight));
+  return measured > 0 ? measured : undefined;
+}
+
+function scrollMatchIntoPreview(
+  iframe: HTMLIFrameElement,
+  target: Element,
+): void {
+  const matchRect = target.getBoundingClientRect();
+  const iframeRect = iframe.getBoundingClientRect();
+  const preview = iframe.closest('.cso-workspace-preview');
+  if (
+    preview instanceof HTMLElement &&
+    preview.scrollHeight > preview.clientHeight + 1
+  ) {
+    const previewRect = preview.getBoundingClientRect();
+    const targetTop =
+      preview.scrollTop +
+      (iframeRect.top - previewRect.top) +
+      matchRect.top -
+      preview.clientHeight / 2 +
+      matchRect.height / 2;
+    preview.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    return;
+  }
+  const pageTop =
+    window.scrollY +
+    iframeRect.top +
+    matchRect.top -
+    window.innerHeight / 2 +
+    matchRect.height / 2;
+  window.scrollTo({ top: Math.max(0, pageTop), behavior: 'smooth' });
+}
+
 export function ReportPreview({
   htmlUrl,
   searchQuery = '',
@@ -75,6 +114,7 @@ export function ReportPreview({
   const [html, setHtml] = useState<string>();
   const [error, setError] = useState<string>();
   const [frameReady, setFrameReady] = useState(false);
+  const [frameHeight, setFrameHeight] = useState<number>();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const matchesRef = useRef<Element[]>([]);
   const activeIndexRef = useRef(activeMatchIndex);
@@ -82,11 +122,23 @@ export function ReportPreview({
   const onCountRef = useRef(onSearchMatchCountChange);
   onCountRef.current = onSearchMatchCountChange;
 
+  const syncFrameHeight = useCallback(() => {
+    const doc = iframeRef.current?.contentDocument;
+    if (!doc) return;
+    const measured = measureFrameContentHeight(doc);
+    if (measured !== undefined) {
+      setFrameHeight((previous) =>
+        previous === measured ? previous : measured,
+      );
+    }
+  }, []);
+
   useEffect(() => {
     if (!htmlUrl) {
       setHtml(undefined);
       setError(undefined);
       setFrameReady(false);
+      setFrameHeight(undefined);
       matchesRef.current = [];
       onCountRef.current?.(0);
       return;
@@ -95,6 +147,7 @@ export function ReportPreview({
     setHtml(undefined);
     setError(undefined);
     setFrameReady(false);
+    setFrameHeight(undefined);
     matchesRef.current = [];
     onCountRef.current?.(0);
     void (async () => {
@@ -122,20 +175,66 @@ export function ReportPreview({
     return () => controller.abort();
   }, [htmlUrl]);
 
-  const runSearch = useCallback((query: string) => {
-    const doc = iframeRef.current?.contentDocument;
-    if (!doc) {
-      matchesRef.current = [];
-      onCountRef.current?.(0);
-      return;
+  useEffect(() => {
+    if (!frameReady) return;
+    const iframe = iframeRef.current;
+    const doc = iframe?.contentDocument;
+    if (!iframe || !doc) return;
+
+    syncFrameHeight();
+    const root =
+      doc.querySelector('[data-formula-sheet-print-root]') ?? doc.body;
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => syncFrameHeight())
+        : undefined;
+    if (observer && root) observer.observe(root);
+    if (observer) observer.observe(iframe);
+
+    let active = true;
+    const fonts = doc.fonts;
+    if (fonts?.ready) {
+      void fonts.ready.then(() => {
+        if (active) syncFrameHeight();
+      });
     }
-    const hits = applyPageSearchHighlights(doc, query);
-    matchesRef.current = hits;
-    onCountRef.current?.(hits.length);
-    if (hits.length > 0) {
-      setActivePageSearchMatch(hits, activeIndexRef.current, { scroll: true });
+    return () => {
+      active = false;
+      observer?.disconnect();
+    };
+  }, [frameReady, syncFrameHeight]);
+
+  const highlightActive = useCallback((index: number) => {
+    const iframe = iframeRef.current;
+    const matches = matchesRef.current;
+    setActivePageSearchMatch(matches, index, { scroll: false });
+    if (!iframe || matches.length === 0) return;
+    const clamped =
+      ((index % matches.length) + matches.length) % matches.length;
+    const target = matches[clamped];
+    if (target) {
+      scrollMatchIntoPreview(iframe, target);
     }
   }, []);
+
+  const runSearch = useCallback(
+    (query: string) => {
+      const doc = iframeRef.current?.contentDocument;
+      if (!doc) {
+        matchesRef.current = [];
+        onCountRef.current?.(0);
+        return;
+      }
+      const hits = applyPageSearchHighlights(doc, query);
+      matchesRef.current = hits;
+      onCountRef.current?.(hits.length);
+      syncFrameHeight();
+      if (hits.length > 0) {
+        highlightActive(activeIndexRef.current);
+      }
+    },
+    [highlightActive, syncFrameHeight],
+  );
 
   useEffect(() => {
     if (!frameReady) return;
@@ -144,10 +243,8 @@ export function ReportPreview({
 
   useEffect(() => {
     if (!frameReady || matchesRef.current.length === 0) return;
-    setActivePageSearchMatch(matchesRef.current, activeMatchIndex, {
-      scroll: true,
-    });
-  }, [frameReady, activeMatchIndex]);
+    highlightActive(activeMatchIndex);
+  }, [frameReady, activeMatchIndex, highlightActive]);
 
   return html ? (
     <iframe
@@ -155,9 +252,18 @@ export function ReportPreview({
       id="report"
       title="Formula sheet"
       sandbox="allow-same-origin"
+      scrolling="no"
       src={htmlUrl}
       srcDoc={html}
-      onLoad={() => setFrameReady(true)}
+      onLoad={() => {
+        syncFrameHeight();
+        setFrameReady(true);
+      }}
+      style={
+        frameHeight !== undefined
+          ? { height: `${frameHeight}px`, aspectRatio: 'auto' }
+          : undefined
+      }
       className="cso-workspace-paper"
     />
   ) : (

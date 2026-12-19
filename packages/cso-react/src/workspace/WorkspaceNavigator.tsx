@@ -371,7 +371,7 @@ export function WorkspaceSidebar<
         <aside
           aria-label="Calculation catalog"
           className={cn(
-            'cso-workspace-sidebar sticky top-16 hidden h-[calc(100dvh-4rem)] w-72 shrink-0 flex-col border-r border-sidebar-border bg-sidebar font-mono text-sidebar-foreground lg:flex xl:w-80',
+            'cso-workspace-sidebar hidden h-full w-72 shrink-0 flex-col border-r border-sidebar-border bg-sidebar font-mono text-sidebar-foreground lg:flex xl:w-80',
             className,
           )}
         >

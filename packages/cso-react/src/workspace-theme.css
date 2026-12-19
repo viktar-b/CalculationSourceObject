@@ -164,6 +164,11 @@
 }
 
 @media print {
+  .cso-workspace {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
   .cso-workspace-toolbar,
   .cso-workspace-drawer,
   .cso-workspace-sidebar {
