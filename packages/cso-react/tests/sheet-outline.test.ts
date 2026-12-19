@@ -230,6 +230,21 @@ describe('sheet outline extraction and scrollspy', () => {
     expect(railHtml).toContain('aria-current="location"');
     expect(railHtml).toContain('>1.1<');
     expect(railHtml).toContain('Material properties');
+    expect(railHtml).toContain('sticky');
+
+    const dockedObscuredHtml = renderToStaticMarkup(
+      createElement(SheetOutlineRail, {
+        entries,
+        activeId: 'cso-section-3',
+        layout: 'docked',
+        obscured: true,
+        onSelect: () => {},
+      }),
+    );
+    expect(dockedObscuredHtml).not.toContain('sticky');
+    expect(dockedObscuredHtml).toContain('aria-hidden="true"');
+    expect(dockedObscuredHtml).toContain('tabindex="-1"');
+    expect(dockedObscuredHtml).toContain('invisible');
 
     const menuHtml = renderToStaticMarkup(
       createElement(SheetOutlineMenu, {

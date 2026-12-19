@@ -120,22 +120,35 @@ export function CalculationWorkspace({
         </p>
       )}
       {checks && <div className="shrink-0">{checks}</div>}
-      <section
-        ref={previewRef}
-        className={cn(
-          'cso-workspace-preview flex min-w-0 items-start justify-center bg-muted/40 p-4 sm:px-6 sm:py-8',
-          outline && 'gap-6',
-          sidebar
-            ? 'min-h-0 flex-1 overflow-x-auto overflow-y-auto'
-            : outline
+      {sidebar ? (
+        <section
+          ref={previewRef}
+          className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted/40"
+        >
+          <section
+            className="cso-workspace-preview min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto p-4 sm:px-6 sm:py-8 [&>.cso-workspace-paper]:mx-auto"
+            aria-label="Formula sheet preview"
+          >
+            {children}
+          </section>
+          {outline}
+        </section>
+      ) : (
+        <section
+          ref={previewRef}
+          className={cn(
+            'cso-workspace-preview flex min-w-0 items-start justify-center bg-muted/40 p-4 sm:px-6 sm:py-8',
+            outline && 'gap-6',
+            outline
               ? 'min-h-[calc(100dvh-4rem)] overflow-x-clip'
               : 'min-h-[calc(100dvh-4rem)] overflow-x-auto',
-        )}
-        aria-label="Formula sheet preview"
-      >
-        {children}
-        {outline}
-      </section>
+          )}
+          aria-label="Formula sheet preview"
+        >
+          {children}
+          {outline}
+        </section>
+      )}
     </>
   );
 
@@ -432,7 +445,7 @@ export function WorkspaceInputs({
 
 export function WorkspaceEmpty({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="flex min-h-[600px] items-center text-sm text-muted-foreground">
+    <div className="flex min-h-[600px] items-center justify-center text-sm text-muted-foreground">
       {children}
     </div>
   );

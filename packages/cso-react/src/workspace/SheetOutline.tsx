@@ -20,8 +20,17 @@ export interface SheetOutlineProps {
 }
 
 export interface SheetOutlineRailProps extends SheetOutlineProps {
-  /** Sticky offset adjusts when the window scrolls (dropdown mode) vs preview container (sidebar mode). */
+  /**
+   * - `'docked'`: full-height sibling pane beside `.cso-workspace-preview`
+   *   (avoids `position: sticky` inside an `overflow-y: auto` scroller alongside
+   *   a tall iframe, which triggers WebKit/Safari tile tearing).
+   * - `'sticky'`: sticky right column for window-scrolling dropdown workspaces.
+   */
+  readonly layout?: 'docked' | 'sticky';
+  /** Sticky offset when `layout="sticky"` (dropdown mode). */
   readonly stickyOffsetClassName?: string;
+  /** Keep layout width reserved while hidden behind an open right-side drawer. */
+  readonly obscured?: boolean;
 }
 
 const RAIL_INDENT_CLASS: readonly string[] = [
@@ -50,7 +59,9 @@ export function SheetOutlineRail({
   entries,
   activeId,
   onSelect,
+  layout = 'sticky',
   stickyOffsetClassName = 'top-0',
+  obscured = false,
   className,
 }: SheetOutlineRailProps) {
   const railRef = useRef<HTMLElement>(null);
@@ -59,7 +70,7 @@ export function SheetOutlineRail({
   useEffect(() => {
     const rail = railRef.current;
     const button = activeItemRef.current;
-    if (!rail || !button) return;
+    if (!rail || !button || obscured) return;
     // Scroll only the rail itself; calling scrollIntoView() would walk up to
     // `.cso-workspace-preview` and cancel smooth jumps to sheet sections.
     const railRect = rail.getBoundingClientRect();
@@ -69,7 +80,7 @@ export function SheetOutlineRail({
     } else if (buttonRect.bottom > railRect.bottom - 8) {
       rail.scrollTop += buttonRect.bottom - (railRect.bottom - 8);
     }
-  }, [activeId]);
+  }, [activeId, obscured]);
 
   if (entries.length === 0) return null;
 
@@ -78,9 +89,16 @@ export function SheetOutlineRail({
       ref={railRef}
       id="sheet-outline-rail"
       aria-label="On this sheet"
+      aria-hidden={obscured || undefined}
       className={cn(
-        'cso-workspace-outline sticky max-h-[calc(100dvh-9.5rem)] w-56 shrink-0 self-start overflow-y-auto py-1 font-sans text-xs',
-        stickyOffsetClassName,
+        'cso-workspace-outline shrink-0 overflow-y-auto font-sans text-xs',
+        layout === 'docked'
+          ? 'h-full w-60 border-l border-sidebar-border bg-sidebar/50 px-3 py-6'
+          : cn(
+              'sticky max-h-[calc(100dvh-9.5rem)] w-56 self-start py-1',
+              stickyOffsetClassName,
+            ),
+        obscured && 'invisible pointer-events-none',
         className,
       )}
     >
@@ -95,6 +113,7 @@ export function SheetOutlineRail({
               <button
                 ref={isActive ? activeItemRef : undefined}
                 type="button"
+                tabIndex={obscured ? -1 : undefined}
                 aria-current={isActive ? 'location' : undefined}
                 title={
                   entry.number ? `${entry.number} ${entry.title}` : entry.title

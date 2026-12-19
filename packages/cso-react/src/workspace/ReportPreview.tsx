@@ -232,10 +232,17 @@ export function ReportPreview({
           await response.text(),
           'text/html',
         );
+        // Extract the outline before mounting the iframe so the workspace rail
+        // is laid out on frame 1 with zero post-load horizontal shift (which
+        // triggers stale 512px compositor tiles in Safari/WebKit).
+        const extracted = extractSheetOutline(doc);
         const style = doc.createElement('style');
         style.textContent = previewStyles;
         doc.head.append(style);
         if (!controller.signal.aborted) {
+          outlineRef.current = extracted;
+          onOutlineRef.current?.(extracted);
+          publishActiveOutline(extracted[0]?.id);
           setHtml(`<!doctype html>${doc.documentElement.outerHTML}`);
         }
       } catch (cause) {
@@ -252,10 +259,6 @@ export function ReportPreview({
     const iframe = iframeRef.current;
     const doc = iframe?.contentDocument;
     if (!iframe || !doc) return;
-
-    const extracted = extractSheetOutline(doc);
-    outlineRef.current = extracted;
-    onOutlineRef.current?.(extracted);
 
     syncFrameHeight();
     syncScrollSpy();

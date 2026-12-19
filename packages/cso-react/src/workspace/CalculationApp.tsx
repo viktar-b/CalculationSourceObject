@@ -833,9 +833,10 @@ export function CalculationApp({
     pageSearchMatchCount > 0
       ? (pageSearchActiveIndex % pageSearchMatchCount) + 1
       : 0;
-  const showRightRail =
-    outlineEntries.length > 0 && previewFitsRail && activeSheet === null;
-  const showSubbarOutline = outlineEntries.length > 0 && !showRightRail;
+  const hasOutline = outlineEntries.length > 0;
+  const mountRightRail = hasOutline && previewFitsRail;
+  const railObscured = activeSheet !== null;
+  const showSubbarOutline = hasOutline && (!mountRightRail || railObscured);
 
   return (
     <CalculationWorkspace
@@ -844,12 +845,14 @@ export function CalculationApp({
       sidebar={sidebar}
       previewRef={previewRef}
       outline={
-        showRightRail ? (
+        mountRightRail ? (
           <SheetOutlineRail
             entries={outlineEntries}
             activeId={activeOutlineId}
             onSelect={jumpToOutlineSection}
-            stickyOffsetClassName={isSidebarMode ? 'top-0' : 'top-20'}
+            layout={isSidebarMode ? 'docked' : 'sticky'}
+            stickyOffsetClassName="top-20"
+            obscured={railObscured}
           />
         ) : undefined
       }
