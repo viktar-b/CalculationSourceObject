@@ -48,10 +48,10 @@ a **thin editable project shell backed by versioned package core**:
 
 - **`@cs-object/react/workspace` and `@cs-object/react/workspace-theme.css`**:
   The React package exports the adaptive `CalculationApp` workspace (grouped
-  searchable sidebar and `Cmd+K` command palette for multi-report projects,
-  compact report dropdown for small starters, URL hash routing, SSE live
-  reload, and Inputs/API/PDF/evidence flows) alongside layered Tailwind v4
-  theme tokens (`:where(:root)` and `:where(.dark)`).
+  searchable sidebar for multi-report projects, compact report dropdown for
+  small starters, in-page keyword and MathML glyph search on the verification
+  bar, URL hash routing, SSE live reload, and Inputs/API/PDF/evidence flows)
+  alongside layered Tailwind v4 theme tokens (`:where(:root)` and `:where(.dark)`).
 - **Single multiplexed CLI server**: `@cs-object/cli` owns
   `cso dev --manifest <reports.json>` (see [ADR-0006](0006-local-calculation-projects.md)).
   The project launcher starts Vite alongside that single CLI process,
