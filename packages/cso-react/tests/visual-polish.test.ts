@@ -1219,6 +1219,64 @@ describe('visual polish contracts', () => {
     }
     expect(html.match(/<mo form="infix" lspace="0" rspace="0\.25em">=<\/mo>/g)).toHaveLength(2);
     expect(html.match(/<mo form="infix" lspace="0\.22em" rspace="0\.22em">\+<\/mo>/g)).toHaveLength(8);
+    expect(html.match(/<\/span><wbr\/><span class="cso-formula-term">/g)).toHaveLength(8);
+  });
+
+  test('SymbolValueMathBlock separates symbolic and numeric equation parts with wbr', () => {
+    const sheet = makeSheet([
+      {
+        id: 'h',
+        glyph: 'h_t',
+        description: 'Height',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: 300 },
+          nodes: [
+            { kind: 'literal', key: 'v', value: { kind: 'number', value: 300 } },
+          ],
+        },
+      },
+      {
+        id: 'half',
+        glyph: 'C_z',
+        description: 'Half height',
+        valueTree: {
+          rootKey: 'div',
+          result: { kind: 'number', value: 150 },
+          nodes: [
+            { kind: 'symbol', key: 'h', symbolId: 'h' },
+            { kind: 'literal', key: 'two', value: { kind: 'number', value: 2 } },
+            {
+              kind: 'function',
+              key: 'div',
+              functionId: 'fg.divide',
+              argKeys: ['h', 'two'],
+            },
+          ],
+        },
+      },
+    ]);
+    const both = renderToStaticMarkup(
+      createElement(SymbolValueMathBlock, {
+        sheet,
+        symbol: sheet.symbols[1],
+        showGlyph: true,
+        showSymbolic: true,
+        showNumeric: true,
+      }),
+    );
+    expect(both).toContain('</span><wbr/><span class="cso-eq-part">');
+
+    const symbolicOnly = renderToStaticMarkup(
+      createElement(SymbolValueMathBlock, {
+        sheet,
+        symbol: sheet.symbols[1],
+        showGlyph: true,
+        showSymbolic: true,
+        showNumeric: false,
+      }),
+    );
+    expect(symbolicOnly).not.toContain('<wbr/>');
   });
 
   test('renders united right-aligned Symbol = Value with left-aligned Unit, single header across prose, and dimensionless Key Results ledger', () => {

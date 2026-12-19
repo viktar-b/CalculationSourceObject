@@ -916,14 +916,16 @@ export const PreparedFormulaSheet = ({
             {explanation}
             {calculations.length ? (
               <div className="cso-formula-terms">
-                {calculations.map((input) => (
-                  <span
-                    key={input.name}
-                    data-formula={input.formulaText}
-                    className="cso-formula-term"
-                  >
-                    {notation.formula(input.symbolId)}
-                  </span>
+                {calculations.map((input, index) => (
+                  <Fragment key={input.name}>
+                    {index > 0 && <wbr />}
+                    <span
+                      data-formula={input.formulaText}
+                      className="cso-formula-term"
+                    >
+                      {notation.formula(input.symbolId)}
+                    </span>
+                  </Fragment>
                 ))}
               </div>
             ) : null}

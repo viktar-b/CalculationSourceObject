@@ -85,15 +85,14 @@ math {
 
 .cso-math {
   font-size: var(--cso-font-size-math);
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
   border-width: 0;
   math-style: normal;
 }
 
-.cso-math[display="inline"] {
-  display: inline;
+.cso-math:not([display="inline"]) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 .cso-math--unit {
@@ -136,24 +135,28 @@ mover:has(> .cso-overbar-rule) {
 }
 
 .cso-eq-rhs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 0.35em;
+  display: block;
   min-width: 0;
 }
 
 .cso-long-formula > .cso-eq-rhs {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
 }
 
 .cso-eq-part {
-  display: inline-flex;
-  align-items: baseline;
-  flex-shrink: 0;
-  min-width: 0;
+  display: inline;
+  white-space: nowrap;
+}
+
+.cso-eq-part:not(:last-of-type) {
+  margin-inline-end: 0.35em;
+}
+
+.cso-eq-part > .cso-math {
+  margin-block: 2px;
 }
 
 .cso-cnd-table {
@@ -492,9 +495,9 @@ mover:has(> .cso-overbar-rule) {
   .cso-document { margin: 0; }
   .cso-section, .cso-symbol-placement { display: block; }
 }
-.cso-formula-terms { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 0; padding: 0; }
-.cso-formula-term { display: inline-block; white-space: nowrap; }
-.cso-formula-term math { font-size: var(--cso-font-size-math); }
+.cso-formula-terms { display: block; padding: 0; }
+.cso-formula-term { display: inline; white-space: nowrap; }
+.cso-formula-term math { font-size: var(--cso-font-size-math); margin-block: 1px; }
 .cso-engineering-context { margin: 2mm 0 3mm; overflow-wrap: anywhere; }
 .cso-engineering-context > div { margin: 1mm 0; }
 .cso-engineering-context dt { font-weight: 600; break-after: avoid; }

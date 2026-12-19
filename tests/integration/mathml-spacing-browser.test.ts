@@ -306,6 +306,30 @@ test('split long additions stay inline and draft-literal operators keep horizont
     for (const media of ['screen', 'print'] as const) {
       await page.emulateMedia({ media });
       await page.evaluate(() => document.fonts.ready);
+      const termsLayout = await page
+        .locator('[data-probe="long-add"] .cso-formula-terms')
+        .evaluateAll((containers) =>
+          containers.map((container) => ({
+            termsDisplay: getComputedStyle(container).display,
+            termDisplays: [...container.querySelectorAll('.cso-formula-term')].map(
+              (term) => getComputedStyle(term).display,
+            ),
+            mathDisplays: [...container.querySelectorAll('.cso-formula-term > math')].map(
+              (math) => getComputedStyle(math).display,
+            ),
+          })),
+        );
+      expect(termsLayout).toHaveLength(2);
+      for (const group of termsLayout) {
+        expect(group.termsDisplay, `${media} formula-terms display`).toBe('block');
+        for (const display of group.termDisplays) {
+          expect(display, `${media} formula-term display`).toBe('inline');
+        }
+        for (const display of group.mathDisplays) {
+          expect(display, `${media} inline term math display`).toBe('math');
+        }
+      }
+
       const terms = await page
         .locator('[data-probe="long-add"] .cso-formula-term')
         .evaluateAll((els) =>
@@ -469,6 +493,181 @@ test('overbar symbols hug their base width and keep tight subscript kerning in s
         }
       }
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('equation parts and long-sum terms use inline flow so stretchy fences keep compact spacing and aligned wrapping', async () => {
+  const fencedSheet: SheetDocument = {
+    id: 'fenced-eq',
+    title: 'Fenced equation spacing probe',
+    rootSectionId: 'root',
+    sections: [
+      {
+        id: 'root',
+        title: 'Section properties',
+        items: [
+          { kind: 'symbol', id: 'plain' },
+          { kind: 'symbol', id: 'fenced' },
+        ],
+      },
+    ],
+    symbols: [
+      {
+        id: 'h',
+        glyph: 'h_t',
+        description: 'Major outer diameter',
+        valueTree: valueTree(300),
+      },
+      {
+        id: 'b',
+        glyph: 'b_t',
+        description: 'Minor outer diameter',
+        valueTree: valueTree(150),
+      },
+      {
+        id: 't',
+        glyph: 't_t',
+        description: 'Wall thickness',
+        valueTree: valueTree(8),
+      },
+      {
+        id: 'plain',
+        glyph: 'C_z',
+        description: 'Plain fraction',
+        valueTree: valueTree(operation('divide', 'h', 2)),
+      },
+      {
+        id: 'fenced',
+        glyph: 'Z_{yy}',
+        description: 'Nested stretchy fences',
+        valueTree: valueTree(
+          operation(
+            'multiply',
+            operation('divide', 4, 3),
+            operation(
+              'subtract',
+              operation(
+                'multiply',
+                operation('pow', operation('divide', 'h', 2), 2),
+                operation('divide', 'b', 2),
+              ),
+              operation(
+                'multiply',
+                operation(
+                  'pow',
+                  operation('subtract', operation('divide', 'h', 2), 't'),
+                  2,
+                ),
+                operation('subtract', operation('divide', 'b', 2), 't'),
+              ),
+            ),
+          ),
+        ),
+      },
+    ],
+  };
+
+  const sheetMarkup = renderToStaticMarkup(
+    createElement(FormulaSheet, { sheet: fencedSheet }),
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1000, height: 800 },
+    });
+    await page.setContent(
+      `<style>${css} #narrow [data-formula-sheet]{width:380px;min-width:0;}</style><div id="wide">${sheetMarkup}</div><div id="narrow">${sheetMarkup}</div>`,
+    );
+    await page.evaluate(() => document.fonts.ready);
+
+    for (const media of ['screen', 'print'] as const) {
+      await page.emulateMedia({ media });
+      const wide = await page.locator('#wide .cso-eq-grid').evaluateAll((grids) =>
+        grids.map((grid) => {
+          const rhs = grid.querySelector('.cso-eq-rhs');
+          if (!rhs) throw new Error('Missing .cso-eq-rhs');
+          const parts = [...rhs.querySelectorAll('.cso-eq-part')].map((part) => {
+            const math = part.querySelector('math');
+            const mrow = math?.firstElementChild;
+            const eq = [...part.querySelectorAll('mo')].find(
+              (mo) => mo.textContent?.trim() === '=',
+            );
+            if (!math || !mrow || !eq) {
+              throw new Error('Missing equation part MathML nodes');
+            }
+            const partRect = part.getBoundingClientRect();
+            const mathRect = math.getBoundingClientRect();
+            const mrowRect = mrow.getBoundingClientRect();
+            const eqRect = eq.getBoundingClientRect();
+            return {
+              partDisplay: getComputedStyle(part).display,
+              mathDisplay: getComputedStyle(math).display,
+              mathOver: mathRect.width - mrowRect.width,
+              left: mathRect.left,
+              right: mathRect.right,
+              top: mathRect.top,
+              bottom: mathRect.bottom,
+              partTop: partRect.top,
+              eqLeft: eqRect.left,
+            };
+          });
+          return {
+            rhsDisplay: getComputedStyle(rhs).display,
+            parts,
+          };
+        }),
+      );
+
+      expect(wide).toHaveLength(2);
+      for (const row of wide) {
+        // Inline flow avoids WebKit's flex/inline-block preferred-width
+        // overestimation of stretchy <mo> delimiters.
+        expect(row.rhsDisplay, `${media} rhs display`).toBe('block');
+        expect(row.parts).toHaveLength(2);
+        const [sym, num] = row.parts;
+        expect(sym.partDisplay, `${media} part display`).toBe('inline');
+        expect(num.partDisplay, `${media} part display`).toBe('inline');
+        expect(sym.mathDisplay, `${media} inline math display`).toBe('math');
+        expect(num.mathDisplay, `${media} inline math display`).toBe('math');
+        expect(Math.abs(sym.mathOver), `${media} sym math overhang`).toBeLessThan(1);
+        expect(Math.abs(num.mathOver), `${media} num math overhang`).toBeLessThan(1);
+        expect(Math.abs(sym.top - num.top), `${media} same-line parts`).toBeLessThan(10);
+      }
+
+      const plainGap = wide[0].parts[1].eqLeft - wide[0].parts[0].right;
+      const fencedGap = wide[1].parts[1].eqLeft - wide[1].parts[0].right;
+      expect(
+        Math.abs(fencedGap - plainGap),
+        `${media} fenced vs plain equals gap parity`,
+      ).toBeLessThan(1.5);
+    }
+
+    await page.emulateMedia({ media: 'screen' });
+    const wrapped = await page
+      .locator('#narrow .cso-eq-grid')
+      .last()
+      .evaluate((grid) => {
+        const parts = [...grid.querySelectorAll('.cso-eq-part')].map((part) => {
+          const math = part.querySelector('math');
+          const eq = [...part.querySelectorAll('mo')].find(
+            (mo) => mo.textContent?.trim() === '=',
+          );
+          if (!math || !eq) throw new Error('Missing wrapped equation nodes');
+          const mathRect = math.getBoundingClientRect();
+          const eqRect = eq.getBoundingClientRect();
+          return {
+            top: mathRect.top,
+            bottom: mathRect.bottom,
+            eqLeft: eqRect.left,
+          };
+        });
+        return parts;
+      });
+    expect(wrapped).toHaveLength(2);
+    expect(wrapped[1].top - wrapped[0].bottom).toBeGreaterThanOrEqual(3);
+    expect(Math.abs(wrapped[1].eqLeft - wrapped[0].eqLeft)).toBeLessThan(0.5);
   } finally {
     await browser.close();
   }
