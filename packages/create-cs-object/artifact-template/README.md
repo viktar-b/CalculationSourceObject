@@ -7,12 +7,11 @@ Run `npm run build` from this directory after editing. Building requires Node.js
 
 ## Write the calculation
 
-Use one function decorated with `@calculation(id=..., title=...)` (no `metadata`)
-and one `@section(title=..., root=True)`. Use descriptive Python names and
-qualified variable glyphs (bare one-letter variable glyphs are banned). Annotate
-every input and formula with its numeric type, glyph, description, and unit.
-Give each glyph a distinct meaning. Return named outputs that point to inputs or
-earlier named quantities. For example:
+Read the bundled single-source rules before writing or editing formulas:
+- Core invariants and notation rules: `.cso/python/cso_python/authoring.md`
+- Exact browser Artifact subset and rejected features: `.cso/python/cso_python/authoring/references/browser-artifacts.md`
+
+Starter example (`calculations/curtain.cso.py`):
 
 ```python
 from typing import Annotated
@@ -30,22 +29,10 @@ def calculate(
     return {"area": fabric_area}
 ```
 
-The browser subset accepts `int` and `float` inputs, `bounds(...)`,
-`typing.Literal[...]` choices with optional `symbol(labels={...})` dropdowns,
-numeric literals, earlier quantity names, parentheses, `+`, `-`, `*`, `/`, `**`,
-and unary minus. An input without a default starts blank.
-
-Add `text(id=..., content=...)` only for external assumptions not already shown
-by descriptions, bounds, or labels (for example, hem allowances). Omit `text()`
-when none apply. Units label quantities; write conversions explicitly in the
-formula.
-
-The exporter rejects `@calculation(metadata=...)`, `symbol(...)` keywords
-`conditional`, `id`, and `notation_scope`, `assert` preconditions, `if`/`else`
-conditionals, math functions, helper calls, external functions, `figure`,
-`document_section`, and `table`. If a requested condition is essential, explain
-the limitation to the user or switch to a full `create-cs-object` project.
-Removing the condition would change their calculation.
+If a requested condition or math call is outside the Artifact subset listed in
+`.cso/python/cso_python/authoring/references/browser-artifacts.md`, explain the
+limitation to the user or switch to a full `create-cs-object` project rather
+than removing the requirement.
 
 ## Build and try it
 

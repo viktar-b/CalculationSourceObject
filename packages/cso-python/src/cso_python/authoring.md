@@ -6,16 +6,26 @@ Read or export the guide matching your installed package with:
 ```sh
 cso authoring --out authoring-contract.md
 cso authoring --out-dir .
+cso authoring --out-dir . --check
 cso authoring --list
 ```
 
-Python-only equivalent: `python -m cso_python authoring`. Generated projects export `authoring-contract.md` and `authoring/` during `npm run setup`. Write files as UTF-8 with LF line endings.
+Python-only equivalent: `python -m cso_python authoring`. Generated projects export `authoring-contract.md`, `authoring/`, and `.agents/skills/` during `npm run setup`. Write files as UTF-8 with LF line endings.
 
 Python 3.11+ executes trusted local calculations; the matching CSO CLI and core independently verify formulas and render reports. Python execution alone does not establish numerical consistency or human engineering approval.
 
+## Core invariants
+
+Every `.cso.py` calculation and review follows these four rules:
+
+1. **General functions, not single-case defaults.** Design every entry function to evaluate accurately across its entire declared domain (`bounds`, `Literal`, and leading `assert`) so it serves downstream compositions, case sweeps, and future prints across every branch. Any finite default literal inside the declared bounds or choices is valid; focus authoring and review on domain constraints and branch accuracy across representative and boundary inputs rather than tuning defaults, flagging valid in-range defaults as defects, or adding "illustrative default" caveats.
+2. **Scoped and self-explanatory without `text()`.** Implement only what the brief requests. Put each fact once in the narrowest typed field (`bounds`, `Literal` + `labels`, leading `assert`, `symbol(description=...)`, `metadata`, `conditional="table"`). Add `text()` only when an assumption made outside this calculation changes how its result is used or trusted.
+3. **Qualified variable glyphs everywhere.** Bare one-letter variable glyphs are banned in new calculations (exception: published external reference glyphs recorded via `@calculation(metadata={"reference": ...})`). Use compact qualified glyphs (for example `w_{rect}`, `t_{el}`, `\rho_{mat}`) and apply the exact same glyphs to diagram labels.
+4. **Three separate judgments.** Report source-to-document consistency (`cso verify` / `--check-layout`), independent numerical agreement (never copied from the execution under test), and human engineering approval (always pending) separately.
+
 ## Self-explanatory by default
 
-Every fact lives once, in the narrowest typed field that captures it. Let types, bounds, labels, assertions, and formulas carry the calculation instead of repeating them in prose.
+Place each fact in the narrowest typed field below instead of repeating it in prose:
 
 | Fact | Put it here |
 | --- | --- |
@@ -29,20 +39,16 @@ Every fact lives once, in the narrowest typed field that captures it. Let types,
 | External assumption affecting this calculation | `text(id=..., content=...)` |
 | Reusable comparison, pass/fail, applicability | `method`, `table`, `check`, `applicable`, `boolean` |
 
-Omit `text()` by default. Add `text()` only for an assumption made outside this calculation that changes how its result is used or trusted (upstream idealization, sign convention, exclusion, or code caveat). State each assumption once in one short sentence or bullet.
-
-Check existing calculations with `cso calc list --json` before creating a new one, and build only what the brief requests.
+When an external assumption applies (upstream idealization, sign convention, exclusion, or code caveat), state it once in `text()` as one short sentence or bullet. Check existing calculations with `cso calc list --json` before creating a new one.
 
 ## Names, notation, and prose
 
-Use descriptive Python identifiers for parameters, intermediates, outputs, and calls (such as `first_panel`, `total_area`). Avoid one-letter Python identifiers and arbitrary abbreviations.
+Use descriptive Python identifiers for parameters, intermediates, outputs, and calls (such as `first_panel`, `total_area`); avoid one-letter Python identifiers and arbitrary abbreviations.
 
-Declare displayed notation with `symbol(glyph=...)` and use the same glyphs inside diagram labels:
-- **Bare one-letter variable glyphs are banned in new calculations.** Use compact qualified glyphs such as `r"A_{rect}"`, `r"w_{pan}"`, and `r"\rho_{mat}"`.
-- Exception: when reproducing an identified external calculation, preserve its published reference glyphs and record the source URL in `@calculation(metadata={"reference": ...})`.
+Declare displayed notation with `symbol(glyph=...)` and match it in diagram labels:
 - Keep standard units unchanged (`m`, `mm`, `N/mm^2`, `kg`). Use `""` for dimensionless quantities.
-- Wrap multi-character subscripts and superscripts in braces, and use raw strings for Greek names. The notation parser is not LaTeX; `\mathrm` and `\frac` are unsupported.
-- Only define a qualifier in `text()` when a reader cannot infer it from `symbol(description=...)` and the figure.
+- Wrap multi-character subscripts and superscripts in braces, and use raw strings for Greek names (`r"\rho_{mat}"`). The notation parser is not LaTeX; `\mathrm` and `\frac` are unsupported.
+- Define a qualifier in `text()` only when a reader cannot infer it from `symbol(description=...)` and the figure.
 
 Inside `text(id=..., content=...)`, blank lines separate paragraphs, `- ` or `• ` start bullet items, `<=`/`>=`/`!=` render as `≤`/`≥`/`≠`, and inline `A_x`, `A_{x}`, and `x^2` format subscripts and superscripts. Place `text(...)` and `figure(...)` calls in reading order.
 
@@ -52,7 +58,6 @@ Each entry function carries `@calculation(id=..., title=..., metadata=...)`, `@s
 
 Share reusable `Annotated` / `TypeAlias` definitions in a local metadata module containing only literal declarations (no runtime side effects):
 
-- **Author general functions, not single-case defaults.** Design every `.cso.py` entry function to evaluate accurately across its entire declared domain (`bounds`, `Literal`, and leading `assert`) so it serves downstream compositions, case sweeps, and future prints across every branch. Any default literal inside the allowable range is valid; focus authoring and review on domain constraints and branch behavior across representative and boundary inputs rather than tuning defaults or adding "illustrative default" caveats.
 - **Numeric types are runtime promises.** `int` accepts Python `int` only (rejects `1.0` and booleans) within `±(2**53 - 1)`. `float` accepts finite `int` and `float` without coercion (use `float` whenever division can produce a fraction). Defaults must be finite numeric literals.
 - **Discrete choices (`Literal` + `labels`).** Restrict an input to a finite ordered set with `typing.Literal[...]` (all `int` or all `float`, no booleans or duplicates). Add optional `labels={...}` on `symbol(...)` mapping **every** declared choice to a display string. Choices render as a dropdown in interactive UIs and as a vertical domain sub-row in reports. Defaults must belong to the set (`INVALID_DEFAULT_CHOICE`); invalid inputs fail with `INPUT_CHOICE_INVALID`.
 - **Numeric intervals (`bounds`).** Import `bounds` from `cso_python` and place `bounds(gt=..., ge=..., lt=..., le=..., reason=...)` beside `symbol(...)` in `Annotated[...]` (or in a `TypeAlias`). Specify at least one endpoint; combine neither `gt` with `ge`, `lt` with `le`, duplicate `bounds`, nor `bounds` with `Literal`. Endpoints must be finite literals (integers for `int` parameters; `-0.0` normalizes to `0.0`); `lower < upper` and non-empty discrete `int` intervals are required. Optional `reason` is a nonempty string literal. Bounds enforce at planning, runtime (including direct Python calls and `python -O`), and in browser UIs, and render as an inline gauge or ray. Bounds are valid only on input parameters and `TypeAlias` declarations.

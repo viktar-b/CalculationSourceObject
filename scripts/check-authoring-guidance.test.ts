@@ -88,10 +88,10 @@ test('all relative markdown links and anchors resolve across guidance and skill 
   }
 });
 
-test('every skill file declares valid frontmatter matching its directory name', () => {
+test('every repo and package-owned skill declares valid frontmatter matching its directory name', () => {
   const bases = [
     join(root, '.agents/skills'),
-    join(root, 'packages/create-cs-object/template/.agents/skills'),
+    join(root, 'packages/cso-python/src/cso_python/authoring/skills'),
   ];
   for (const base of bases) {
     const dirs = listSkillDirs(base);
@@ -118,15 +118,63 @@ test('every skill file declares valid frontmatter matching its directory name', 
   }
 });
 
-test('create-cs-object template includes cso launcher, starter skills, and zero filler text()', () => {
+test('shared authoring rules stay single-sourced in cso-python without template skill copies', () => {
+  const contract = readFileSync(
+    join(root, 'packages/cso-python/src/cso_python/authoring.md'),
+    'utf8',
+  );
+  assert.match(contract, /^## Core invariants$/m);
+  assert.match(contract, /Bare one-letter variable glyphs are banned/i);
+  assert.match(contract, /illustrative default/i);
+
+  assert.equal(
+    existsSync(join(root, 'packages/create-cs-object/template/.agents')),
+    false,
+    'create-cs-object/template must not carry static .agents skill copies; setup exports them from cs-object',
+  );
+
+  const routingAndSkillFiles = [
+    'AGENTS.md',
+    '.agents/skills/author-calc/SKILL.md',
+    '.agents/skills/audit-calc/SKILL.md',
+    'packages/cso-python/src/cso_python/authoring/skills/author-calc/SKILL.md',
+    'packages/cso-python/src/cso_python/authoring/skills/review-calc/SKILL.md',
+    'packages/create-cs-object/template/AGENTS.md',
+    'packages/create-cs-object/template/authoring.md',
+    'packages/create-cs-object/artifact-template/AGENTS.md',
+    'packages/create-cs-object/artifact-template/README.md',
+  ];
+  const forbiddenDuplicates: RegExp[] = [
+    /bare one-letter/i,
+    /illustrative default/i,
+    /UNSUPPORTED_ARTIFACT_FEATURE/,
+    /\bnotation_scope\b/,
+  ];
+  for (const rel of routingAndSkillFiles) {
+    const content = stripFences(readFileSync(join(root, rel), 'utf8'));
+    for (const pattern of forbiddenDuplicates) {
+      assert.equal(
+        pattern.test(content),
+        false,
+        `${rel} duplicates rule prose (${pattern}) that belongs solely in packages/cso-python/src/cso_python/authoring.md (or browser-artifacts.md)`,
+      );
+    }
+  }
+});
+
+test('create-cs-object templates include launchers, entrypoints, and zero filler text()', () => {
   const tpl = join(root, 'packages/create-cs-object/template');
   for (const rel of [
+    'AGENTS.md',
+    'authoring.md',
     'scripts/cso.ts',
-    '.agents/skills/author-calc/SKILL.md',
-    '.agents/skills/review-calc/SKILL.md',
     'calculations/report.cso.py',
   ]) {
     assert.ok(existsSync(join(tpl, rel)), `Missing template/${rel}`);
+  }
+  const artifactTpl = join(root, 'packages/create-cs-object/artifact-template');
+  for (const rel of ['AGENTS.md', 'README.md']) {
+    assert.ok(existsSync(join(artifactTpl, rel)), `Missing artifact-template/${rel}`);
   }
   const report = readFileSync(join(tpl, 'calculations/report.cso.py'), 'utf8');
   assert.equal(/\btext\s*\(/.test(report), false, 'report.cso.py must not call text()');

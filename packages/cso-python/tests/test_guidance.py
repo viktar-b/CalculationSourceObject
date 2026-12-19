@@ -13,6 +13,7 @@ import unittest
 FENCE_RE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
+FRONTMATTER_RE = re.compile(r"\A---\n([\s\S]*?)\n---\n")
 
 
 def _strip_fences(markdown: str) -> str:
@@ -66,13 +67,14 @@ class InstalledGuidanceTest(unittest.TestCase):
             self.assertEqual(self.run_guide("--out", str(destination)).returncode, 0)
             self.assertEqual(destination.read_bytes(), result.stdout.encode("utf-8"))
 
-    def test_list_and_read_topics(self) -> None:
+    def test_list_and_read_topics_including_skills(self) -> None:
+        pkg_version = version("cs-object")
         listed = self.run_guide("--list", "--json")
         self.assertEqual(listed.returncode, 0, listed.stderr)
         payload = json.loads(listed.stdout)
         self.assertTrue(payload["ok"])
-        self.assertEqual(payload["version"], version("cs-object"))
-        names = {item["topic"] for item in payload["topics"]}
+        self.assertEqual(payload["version"], pkg_version)
+        topics_by_name = {item["topic"]: item for item in payload["topics"]}
         for expected in (
             "core",
             "tables-and-checks",
@@ -82,27 +84,49 @@ class InstalledGuidanceTest(unittest.TestCase):
             "examples/minimal",
             "examples/choices_and_table",
             "examples/external_assumption",
+            "skills/author-calc",
+            "skills/review-calc",
         ):
-            self.assertIn(expected, names)
+            self.assertIn(expected, topics_by_name)
+
+        self.assertEqual(topics_by_name["skills/author-calc"]["kind"], "skill")
+        self.assertEqual(
+            topics_by_name["skills/author-calc"]["export"],
+            ".agents/skills/author-calc/SKILL.md",
+        )
 
         plain = self.run_guide("--list")
         self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assertIn("tables-and-checks", plain.stdout)
+        self.assertIn("skills/author-calc", plain.stdout)
 
         topic = self.run_guide("tables-and-checks")
         self.assertEqual(topic.returncode, 0, topic.stderr)
-        self.assertIn(f"cs-object {version('cs-object')}", topic.stdout)
+        self.assertIn(f"cs-object {pkg_version}", topic.stdout)
         self.assertIn("#", topic.stdout)
 
         example = self.run_guide("examples/minimal")
         self.assertEqual(example.returncode, 0, example.stderr)
         self.assertTrue(example.stdout.startswith("# Generated from cs-object "))
 
+        for skill_name in ("author-calc", "review-calc"):
+            skill = self.run_guide(f"skills/{skill_name}")
+            self.assertEqual(skill.returncode, 0, skill.stderr)
+            fm = FRONTMATTER_RE.match(skill.stdout)
+            self.assertIsNotNone(fm, f"Frontmatter must remain at byte 0 for {skill_name}")
+            assert fm is not None
+            self.assertIn(f"name: {skill_name}", fm.group(1))
+            rest = skill.stdout[fm.end() :].lstrip("\n")
+            self.assertTrue(
+                rest.startswith(f"<!-- Generated from cs-object {pkg_version};"),
+                skill_name,
+            )
+
         unknown = self.run_guide("no-such-topic")
         self.assertEqual(unknown.returncode, 2)
         self.assertIn("Unknown authoring topic", unknown.stderr)
 
-    def test_out_dir_exports_tree_and_all_links_resolve(self) -> None:
+    def test_out_dir_exports_tree_skills_and_resolves_all_links(self) -> None:
         pkg_version = version("cs-object")
         with tempfile.TemporaryDirectory() as directory:
             out_dir = Path(directory) / "project"
@@ -110,9 +134,12 @@ class InstalledGuidanceTest(unittest.TestCase):
             self.assertEqual(exported.returncode, 0, exported.stderr)
             payload = json.loads(exported.stdout)
             self.assertTrue(payload["ok"])
+            self.assertEqual(payload["removed"], [])
             self.assertIn("authoring-contract.md", payload["files"])
             self.assertIn("authoring/references/tables-and-checks.md", payload["files"])
             self.assertIn("authoring/examples/minimal.cso.py", payload["files"])
+            self.assertIn(".agents/skills/author-calc/SKILL.md", payload["files"])
+            self.assertIn(".agents/skills/review-calc/SKILL.md", payload["files"])
 
             for rel in payload["files"]:
                 path = out_dir.joinpath(*rel.split("/"))
@@ -124,6 +151,15 @@ class InstalledGuidanceTest(unittest.TestCase):
                         text.startswith(f"# Generated from cs-object {pkg_version};"),
                         rel,
                     )
+                elif rel.startswith(".agents/skills/"):
+                    fm = FRONTMATTER_RE.match(text)
+                    self.assertIsNotNone(fm, rel)
+                    assert fm is not None
+                    rest = text[fm.end() :].lstrip("\n")
+                    self.assertTrue(
+                        rest.startswith(f"<!-- Generated from cs-object {pkg_version};"),
+                        rel,
+                    )
                 else:
                     self.assertTrue(
                         text.startswith(f"<!-- Generated from cs-object {pkg_version};"),
@@ -133,6 +169,7 @@ class InstalledGuidanceTest(unittest.TestCase):
             md_files = [
                 out_dir / "authoring-contract.md",
                 *sorted((out_dir / "authoring" / "references").glob("*.md")),
+                *sorted((out_dir / ".agents" / "skills").glob("*/SKILL.md")),
             ]
             for md_file in md_files:
                 text = md_file.read_text(encoding="utf-8")
@@ -153,11 +190,104 @@ class InstalledGuidanceTest(unittest.TestCase):
                             f"Missing anchor #{anchor} in {dest.name} (from {md_file.name})",
                         )
 
+            checked = self.run_guide("--out-dir", str(out_dir), "--check", "--json")
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+            self.assertEqual(
+                json.loads(checked.stdout),
+                {
+                    "ok": True,
+                    "version": pkg_version,
+                    "directory": str(out_dir),
+                    "missing": [],
+                    "stale": [],
+                    "extra": [],
+                },
+            )
+
+    def test_out_dir_check_and_upgrade_prune_stale_while_preserving_custom_skills(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            out_dir = Path(directory) / "project"
+            self.assertEqual(self.run_guide("--out-dir", str(out_dir)).returncode, 0)
+
+            # Custom user-owned skill (no generated marker) must survive untouched.
+            custom_skill = out_dir / ".agents" / "skills" / "team-check" / "SKILL.md"
+            custom_skill.parent.mkdir(parents=True, exist_ok=True)
+            custom_bytes = b"---\nname: team-check\ndescription: Project custom skill.\n---\n\n# Team check\n"
+            custom_skill.write_bytes(custom_bytes)
+
+            # Stale generated skill from an older cs-object release must be flagged & pruned.
+            obsolete_skill = out_dir / ".agents" / "skills" / "obsolete-skill" / "SKILL.md"
+            obsolete_skill.parent.mkdir(parents=True, exist_ok=True)
+            obsolete_skill.write_text(
+                "---\nname: obsolete-skill\ndescription: Old skill.\n---\n\n"
+                "<!-- Generated from cs-object 0.9.0; do not edit this copy. -->\n\n# Old\n",
+                encoding="utf-8",
+            )
+
+            # Simulate a legacy static skill without header & a deleted reference file.
+            author_skill = out_dir / ".agents" / "skills" / "author-calc" / "SKILL.md"
+            author_skill.write_text("---\nname: author-calc\n---\nlegacy\n", encoding="utf-8")
+            missing_ref = out_dir / "authoring" / "references" / "browser-artifacts.md"
+            missing_ref.unlink()
+
+            drift = self.run_guide("--out-dir", str(out_dir), "--check", "--json")
+            self.assertEqual(drift.returncode, 1)
+            drift_payload = json.loads(drift.stdout)
+            self.assertFalse(drift_payload["ok"])
+            self.assertEqual(drift_payload["missing"], ["authoring/references/browser-artifacts.md"])
+            self.assertEqual(drift_payload["stale"], [".agents/skills/author-calc/SKILL.md"])
+            self.assertEqual(drift_payload["extra"], [".agents/skills/obsolete-skill/SKILL.md"])
+
+            plain_drift = self.run_guide("--out-dir", str(out_dir), "--check")
+            self.assertEqual(plain_drift.returncode, 1)
+            self.assertIn("missing:", plain_drift.stderr)
+            self.assertIn("stale:", plain_drift.stderr)
+            self.assertIn("extra:", plain_drift.stderr)
+
+            synced = self.run_guide("--out-dir", str(out_dir), "--json")
+            self.assertEqual(synced.returncode, 0, synced.stderr)
+            sync_payload = json.loads(synced.stdout)
+            self.assertEqual(sync_payload["removed"], [".agents/skills/obsolete-skill/SKILL.md"])
+            self.assertFalse(obsolete_skill.exists())
+            self.assertFalse(obsolete_skill.parent.exists())
+            self.assertEqual(custom_skill.read_bytes(), custom_bytes)
+            self.assertTrue(missing_ref.is_file())
+
+            recheck = self.run_guide("--out-dir", str(out_dir), "--check", "--json")
+            self.assertEqual(recheck.returncode, 0, recheck.stderr)
+            self.assertTrue(json.loads(recheck.stdout)["ok"])
+
+    def test_symlink_targets_are_rejected_without_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            out_dir = Path(directory) / "project"
+            outside = Path(directory) / "outside.md"
+            outside.write_text("keep outside untouched\n", encoding="utf-8")
+            skills_dir = out_dir / ".agents" / "skills" / "author-calc"
+            skills_dir.mkdir(parents=True, exist_ok=True)
+            link = skills_dir / "SKILL.md"
+            try:
+                link.symlink_to(outside)
+            except OSError:
+                self.skipTest("Symlinks are not permitted in this environment")
+
+            exported = self.run_guide("--out-dir", str(out_dir))
+            self.assertEqual(exported.returncode, 1)
+            self.assertIn("symlink", exported.stderr)
+            self.assertEqual(outside.read_text(encoding="utf-8"), "keep outside untouched\n")
+
+            checked = self.run_guide("--out-dir", str(out_dir), "--check", "--json")
+            self.assertEqual(checked.returncode, 1)
+            self.assertIn(".agents/skills/author-calc/SKILL.md", json.loads(checked.stdout)["stale"])
+
     def test_invalid_flag_combinations_exit_two(self) -> None:
         for argv in (
             ("--list", "core"),
             ("--list", "--out", "x.md"),
             ("--list", "--out-dir", "out"),
+            ("--list", "--check"),
+            ("--check",),
+            ("core", "--check"),
+            ("--out", "x.md", "--check"),
             ("--out", "x.md", "--out-dir", "out"),
             ("core", "--out-dir", "out"),
         ):
@@ -176,3 +306,7 @@ class InstalledGuidanceTest(unittest.TestCase):
             bad_dir = self.run_guide("--out-dir", str(blocker))
             self.assertEqual(bad_dir.returncode, 1)
             self.assertIn("error:", bad_dir.stderr)
+
+            bad_check = self.run_guide("--out-dir", str(blocker), "--check")
+            self.assertEqual(bad_check.returncode, 1)
+            self.assertIn("error:", bad_check.stderr)

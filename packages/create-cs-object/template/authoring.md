@@ -22,37 +22,36 @@ engineering correctness.
 
 ## Installed language contract
 
-Setup exports [authoring-contract.md](authoring-contract.md) plus disclosed
-references and runnable exemplars under `authoring/` from the project's Python
-wheel. Read the core contract before editing `.cso.py` sources, and open the
-matching topic when your calculation uses that branch:
+Setup exports [authoring-contract.md](authoring-contract.md), disclosed
+references and runnable exemplars under `authoring/`, and project agent skills
+under `.agents/skills/` from the project's installed `cs-object` wheel. Read the
+core contract before editing `.cso.py` sources, and open the matching topic when
+your calculation uses that branch:
 
-- Core contract (`bounds`, `Literal` + `labels`, `conditional="table"`, notation, prose restraint, formulas, bindings, `--project-root`): [authoring-contract.md](authoring-contract.md)
+- Core invariants and contract: [authoring-contract.md](authoring-contract.md)
 - `method`, `table`, `check`, `applicable`, `boolean`: `authoring/references/tables-and-checks.md`
 - `external_function` adapters: `authoring/references/external-functions.md`
 - Browser Artifact subset: `authoring/references/browser-artifacts.md`
 - `metadata` (`standard`, `reference`, `keyOutputs`), layout, `cso lint`: `authoring/references/metadata-and-layout.md`
 - Runnable exemplars: `authoring/examples/`
+- Exported agent skills: `.agents/skills/author-calc/SKILL.md` and `.agents/skills/review-calc/SKILL.md`
 
-If you used `--skip-install`, run `npm run setup` first. To refresh the exported
-files after upgrading `cs-object`, run `npm run setup` again or export directly:
+If you used `--skip-install`, run `npm run setup` first. To refresh or verify
+exported files after upgrading `cs-object`, run `npm run setup` again or run:
 
 ```sh
-./.venv/bin/python -m cso_python authoring --out-dir .
+npm run cso -- authoring --out-dir .
+npm run cso -- authoring --out-dir . --check
 ```
 
 In PowerShell use `& .\.venv\Scripts\python.exe -I -X utf8 -m cso_python authoring --out-dir .`.
-Those exported files are generated from the installed package. Record
-project-specific instructions here rather than editing the exported contract.
+Those exported files are generated from the installed package (re-exporting also
+prunes stale wheel-generated files while leaving custom project skills untouched).
+Record project-specific instructions here rather than editing the exported contract.
 
 Save authored Python as UTF-8 with LF line endings. The project's `.gitattributes`
 keeps source and stub files at LF. Source hashes cover exact bytes, so encoding
 or newline changes can invalidate reference bindings.
-
-Enforce single-input ranges with `bounds(...)`, fixed discrete sets with
-`typing.Literal[...]` plus `symbol(labels=...)`, and multi-parameter rules with
-leading `assert` statements. Add `text(...)` only for assumptions made outside
-the calculation that cannot be encoded in those fields.
 
 ## Generate calculation bindings
 

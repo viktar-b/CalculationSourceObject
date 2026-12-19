@@ -20,13 +20,13 @@ Use this checklist whenever you add, rename, or change a primitive in `packages/
    - Update rendering or preparation in `packages/cso-react/src/` and `packages/cso-react/src/styles.css` if display changes.
    - Update `packages/cso-cli/src/` if CLI arguments, scaffolding (`calc new`), or reports change.
 4. **Single-source guidance and lint**
-   - Update the owning file under `packages/cso-python/src/cso_python/authoring.md` or `packages/cso-python/src/cso_python/authoring/references/`.
+   - Update the owning file under `packages/cso-python/src/cso_python/authoring.md`, `authoring/references/`, or `authoring/skills/` (never duplicate language rules into `AGENTS.md`, repo skills, or initializer templates).
    - Keep the 4 fenced blocks under `## Author a composed report` in `authoring.md` runnable and aligned with `tests/integration/installed/_initializer-guidance.ts`.
    - Update or add a minimal exemplar under `packages/cso-python/src/cso_python/authoring/examples/`.
    - Update static checks in `packages/cso-python/src/cso_python/linting.py` and `packages/cso-python/src/cso_python/catalog.py` when new metadata or lintable misuse exists.
    - Update wire-protocol internals in `docs/contracts.md` (and keep `docs/authoring.md` as a redirect stub with intact bookmark anchors).
 5. **Starter templates**
-   - Check `packages/create-cs-object/template/` (`calculations/report.cso.py`, `authoring.md`, `AGENTS.md`, `brief.md`, `.agents/skills/`) and `packages/create-cs-object/artifact-template/README.md`.
+   - Check `packages/create-cs-object/template/` (`calculations/report.cso.py`, `authoring.md`, `AGENTS.md`, `brief.md`) and `packages/create-cs-object/artifact-template/` (`AGENTS.md`, `README.md`) for workflow or starter-code impacts only—shared rules and downstream `.agents/skills/` stay in `packages/cso-python/`.
    - Preserve the `<!-- docs:project-bindings:start/end -->` and `<!-- docs:project-report:start/end -->` blocks in `template/authoring.md` and the first Python/JSON block structure expected by `tests/integration/installed/artifact-installer.mjs`.
 6. **Verify**
    - Follow [verify-repo](../verify-repo/SKILL.md), rebuilding the Python wheel with `npm run repo -- rebuild-wheel` before running `test:python`, `test:projects`, `test:ci`, `test:integration`, `test:isolation`, `test:packages`, `artifact-installer.mjs`, and `test:initializer` when templates changed.

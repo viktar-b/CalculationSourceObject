@@ -8,10 +8,12 @@ from your installed wheel before writing calculations:
 python -m cso_python authoring
 python -m cso_python authoring --list
 python -m cso_python authoring --out-dir .
+python -m cso_python authoring --out-dir . --check
 python -m cso_python authoring --out authoring-contract.md
 ```
 
-The export includes the installed `cs-object` version and has no checkout-relative
+The export includes the installed `cs-object` version, disclosed reference topics,
+runnable exemplars, and downstream `.agents/skills/` with no checkout-relative
 links. It includes a complete composed-report recipe with a figure. The owning
 source is [authoring.md](src/cso_python/authoring.md).
 
@@ -128,9 +130,11 @@ owns actual example, installed cross-package and PDF acceptance.
 
 ## Release checks
 
-Ship `src/cso_python/authoring.md` in every wheel and sdist. Update that one source
-when the authoring contract changes. `python -m cso_python authoring` reads it
-from the installed package; no initializer-time copy is maintained.
+Ship `src/cso_python/authoring.md` along with `src/cso_python/authoring/`
+(references, examples, and downstream skills) in every wheel and sdist. Update
+those package-owned files when the authoring contract or downstream skills change.
+`python -m cso_python authoring` reads and exports them from the installed package;
+no initializer-time copy is maintained.
 
 Before releasing, run the Python package tests and the repository's
 `npm run test:initializer` against actual archives and a wheel. The installed

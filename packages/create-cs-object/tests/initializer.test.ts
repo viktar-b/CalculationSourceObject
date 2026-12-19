@@ -99,10 +99,12 @@ test('the installed archive creates a complete project without installing', () =
     'src/components/ui/dropdown-menu.tsx',
     'reports.json',
     'scripts/cso.ts',
-    '.agents/skills/author-calc/SKILL.md',
-    '.agents/skills/review-calc/SKILL.md',
+    'AGENTS.md',
+    'authoring.md',
   ])
     assert.ok(readFileSync(join(project, file)).length > 0, file);
+  assert.equal(existsSync(join(project, 'authoring-contract.md')), false);
+  assert.equal(existsSync(join(project, '.agents')), false);
   assert.deepEqual(
     JSON.parse(readFileSync(join(project, 'reports.json'), 'utf8')),
     [
@@ -150,6 +152,18 @@ test('the installed archive creates an offline Artifact project with a working s
   assert.ok(
     readFileSync(join(project, 'README.md'), 'utf8').includes('npm run build'),
   );
+  for (const file of [
+    'AGENTS.md',
+    '.cso/python/cso_python/authoring.md',
+    '.cso/python/cso_python/authoring/references/browser-artifacts.md',
+  ]) {
+    assert.ok(readFileSync(join(project, file), 'utf8').length > 0, file);
+  }
+  const agentsDoc = readFileSync(join(project, 'AGENTS.md'), 'utf8');
+  for (const match of agentsDoc.matchAll(/\]\(([^)]+)\)/g)) {
+    const target = match[1]?.split('#')[0];
+    if (target) assert.ok(existsSync(join(project, target)), `Broken artifact AGENTS link: ${target}`);
+  }
 });
 
 test('Artifact builds can be deferred and retried with their original project files', () => {

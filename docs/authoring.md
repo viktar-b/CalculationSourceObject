@@ -1,7 +1,7 @@
 # Calculation authoring
 
-The Python package owns the single-source [authoring contract](../packages/cso-python/src/cso_python/authoring.md), its disclosed [references](../packages/cso-python/src/cso_python/authoring/references/), and its runnable [examples](../packages/cso-python/src/cso_python/authoring/examples/).
-Installed users can read or export the matching guide with `cso authoring --out-dir .` or `python -m cso_python authoring --out authoring-contract.md`. Edit the package-owned files when changing shared rules.
+The Python package owns the single-source [authoring contract](../packages/cso-python/src/cso_python/authoring.md), its disclosed [references](../packages/cso-python/src/cso_python/authoring/references/), its runnable [examples](../packages/cso-python/src/cso_python/authoring/examples/), and exported downstream agent [skills](../packages/cso-python/src/cso_python/authoring/skills/).
+Installed users can read, export, or verify the matching bundle with `cso authoring --out-dir . [--check]` or `python -m cso_python authoring --out authoring-contract.md`. Edit the package-owned files when changing shared rules or downstream skills.
 
 For contributor setup see [development](development.md). For wire-protocol versions and capture internals see [contracts](contracts.md). For library conventions and placement rules see [library/README.md](../library/README.md). For repository layout checks and PDF delivery see [rendering](rendering.md#choose-verification-by-change) and [inspection](rendering.md#printing-and-inspection).
 

@@ -54,6 +54,8 @@ describe('authoring CLI integration with installed cs-object', () => {
     };
     expect(listPayload.ok).toBe(true);
     expect(listPayload.topics.some((t) => t.topic === 'core')).toBe(true);
+    expect(listPayload.topics.some((t) => t.topic === 'skills/author-calc')).toBe(true);
+    expect(listPayload.topics.some((t) => t.topic === 'skills/review-calc')).toBe(true);
 
     const outDir = join(dir, 'docs');
     const exported = runCso(['authoring', '--out-dir', outDir, '--json']);
@@ -65,6 +67,39 @@ describe('authoring CLI integration with installed cs-object', () => {
     expect(existsSync(join(outDir, 'authoring/examples/minimal.cso.py'))).toBe(
       true,
     );
+    expect(
+      existsSync(join(outDir, '.agents/skills/author-calc/SKILL.md')),
+    ).toBe(true);
+    expect(
+      existsSync(join(outDir, '.agents/skills/review-calc/SKILL.md')),
+    ).toBe(true);
+
+    const checked = runCso([
+      'authoring',
+      '--out-dir',
+      outDir,
+      '--check',
+      '--json',
+    ]);
+    expect(checked.status, checked.stderr).toBe(0);
+    expect(JSON.parse(checked.stdout).ok).toBe(true);
+
+    writeFileSync(
+      join(outDir, '.agents/skills/author-calc/SKILL.md'),
+      'modified\n',
+      'utf8',
+    );
+    const drifted = runCso([
+      'authoring',
+      '--out-dir',
+      outDir,
+      '--check',
+      '--json',
+    ]);
+    expect(drifted.status).toBe(1);
+    expect(JSON.parse(drifted.stdout).stale).toEqual([
+      '.agents/skills/author-calc/SKILL.md',
+    ]);
   });
 
   test('calc new -> list -> callers -> check --bindings --lint --strict passes and catches broken files', () => {
