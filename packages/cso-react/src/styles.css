@@ -100,6 +100,23 @@ math {
   font-size: var(--cso-font-size-unit);
 }
 
+mover:has(> .cso-overbar-rule) {
+  border-top: 0.065em solid currentColor;
+  padding-top: 0.03em;
+}
+
+.cso-overbar-rule {
+  font-size: 0;
+  line-height: 0;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  visibility: hidden;
+}
+
 .cso-eq-grid {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

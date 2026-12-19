@@ -126,12 +126,18 @@ describe('ASCII notation regressions', () => {
     expect(html).toContain('<mi mathvariant="normal">N</mi>');
   });
 
-  test('renders overbar notation with MathML mover', () => {
+  test('renders overbar notation with tight MathML mover and overbar rule', () => {
     expect(renderNotation('bar(lambda)')).toContain(
-      '<mover accent="true"><mi>λ</mi><mo stretchy="true">¯</mo></mover>',
+      '<mover accent="true"><mi>λ</mi><mo class="cso-overbar-rule" form="postfix" lspace="0" rspace="0" stretchy="false">‾</mo></mover>',
     );
     expect(renderNotation('bar(lambda)_{p}')).toContain(
-      '<msub><mover accent="true"><mi>λ</mi><mo stretchy="true">¯</mo></mover><mi>p</mi></msub>',
+      '<msub><mover accent="true"><mi>λ</mi><mo class="cso-overbar-rule" form="postfix" lspace="0" rspace="0" stretchy="false">‾</mo></mover><mi>p</mi></msub>',
+    );
+    expect(renderNotation('bar(a+b)')).toContain(
+      '<mover accent="true"><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mo class="cso-overbar-rule" form="postfix" lspace="0" rspace="0" stretchy="true">‾</mo></mover>',
+    );
+    expect(renderNotation('bar(lambda_{p})')).toContain(
+      '<mover accent="true"><msub><mi>λ</mi><mi>p</mi></msub><mo class="cso-overbar-rule" form="postfix" lspace="0" rspace="0" stretchy="true">‾</mo></mover>',
     );
   });
 });
