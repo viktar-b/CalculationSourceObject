@@ -440,12 +440,21 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
     const project = createSyntheticProject({ includeBroken: true });
     const staticDir = join(project.dir, 'public');
     const outsideDir = makeTempDir('cso-static-outside-');
-    mkdirSync(staticDir, { recursive: true });
+    mkdirSync(join(staticDir, 'assets'), { recursive: true });
+    mkdirSync(join(staticDir, 'nested'), { recursive: true });
     writeFileSync(
       join(staticDir, 'index.html'),
       '<!doctype html><title>Workspace</title>',
     );
     writeFileSync(join(staticDir, 'app.js'), 'export const ok = true;\n');
+    writeFileSync(
+      join(staticDir, 'assets', 'chunk.js'),
+      'export const chunk = 1;\n',
+    );
+    writeFileSync(
+      join(staticDir, 'nested', 'index.html'),
+      '<!doctype html><title>Nested</title>',
+    );
     writeFileSync(join(outsideDir, 'secret.txt'), 'top-secret');
     symlinkSync(join(outsideDir, 'secret.txt'), join(staticDir, 'escape.txt'));
 
@@ -530,6 +539,20 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
       'text/javascript; charset=utf-8',
     );
     expect(await assetRes.text()).toContain('export const ok = true;');
+
+    const nestedAssetRes = await fetch(`${server.origin}/assets/chunk.js`);
+    expect(nestedAssetRes.status).toBe(200);
+    expect(await nestedAssetRes.text()).toContain('export const chunk = 1;');
+
+    const nestedDirRes = await fetch(`${server.origin}/nested`);
+    expect(nestedDirRes.status).toBe(200);
+    expect(await nestedDirRes.text()).toContain('<title>Nested</title>');
+
+    const fileSegmentFallback = await fetch(`${server.origin}/app.js/extra`);
+    expect(fileSegmentFallback.status).toBe(200);
+    expect(await fileSegmentFallback.text()).toContain(
+      '<title>Workspace</title>',
+    );
 
     const spaRes = await fetch(`${server.origin}/reports/prism-volume`);
     expect(spaRes.status).toBe(200);

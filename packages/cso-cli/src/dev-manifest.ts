@@ -1,5 +1,4 @@
 import {
-  existsSync,
   type FSWatcher,
   readdirSync,
   readFileSync,
@@ -202,45 +201,65 @@ function serveStaticFile(
   if (decoded.includes('\0') || decoded.includes('\\')) {
     throw new HttpError(403, 'Forbidden');
   }
-  if (decoded.split('/').includes('..')) {
+  const rawSegments = decoded.split('/');
+  if (rawSegments.includes('..')) {
     throw new HttpError(403, 'Forbidden');
   }
-  const relativePath = decoded.replace(/^\/+/, '');
-  const candidate = resolve(staticRoot, relativePath || 'index.html');
-  try {
-    assertContainedPath(staticRoot, candidate, 'Static file');
-  } catch {
-    throw new HttpError(403, 'Forbidden');
-  }
+  const segments = rawSegments.filter(
+    (segment) => segment.length > 0 && segment !== '.',
+  );
+  const rootPrefix = staticRoot.endsWith(sep)
+    ? staticRoot
+    : `${staticRoot}${sep}`;
 
-  const resolveContainedStaticFile = (target: string): string | undefined => {
-    if (!existsSync(target)) return undefined;
-    const realTarget = realpathSync(target);
+  const ensureContained = (realTarget: string): string => {
+    if (realTarget !== staticRoot && !realTarget.startsWith(rootPrefix)) {
+      throw new HttpError(403, 'Forbidden');
+    }
     try {
       assertContainedPath(staticRoot, realTarget, 'Static file');
     } catch {
       throw new HttpError(403, 'Forbidden');
     }
-    const stats = statSync(realTarget);
-    if (stats.isFile()) return realTarget;
+    return realTarget;
+  };
+
+  const stepInto = (dir: string, segment: string): string | undefined => {
+    const entries = readdirSync(dir);
+    const matched = entries.find((entry) => entry === segment);
+    if (matched === undefined) return undefined;
+    let realTarget: string;
+    try {
+      realTarget = realpathSync(join(dir, matched));
+    } catch {
+      return undefined;
+    }
+    return ensureContained(realTarget);
+  };
+
+  const resolveContainedStaticFile = (
+    pathSegments: readonly string[],
+  ): string | undefined => {
+    let current = staticRoot;
+    for (const segment of pathSegments) {
+      if (!statSync(current).isDirectory()) return undefined;
+      const next = stepInto(current, segment);
+      if (next === undefined) return undefined;
+      current = next;
+    }
+    const stats = statSync(current);
+    if (stats.isFile()) return current;
     if (stats.isDirectory()) {
-      const nestedIndex = join(realTarget, 'index.html');
-      if (!existsSync(nestedIndex)) return undefined;
-      const realIndex = realpathSync(nestedIndex);
-      try {
-        assertContainedPath(staticRoot, realIndex, 'Static file');
-      } catch {
-        throw new HttpError(403, 'Forbidden');
-      }
-      return statSync(realIndex).isFile() ? realIndex : undefined;
+      const nestedIndex = stepInto(current, 'index.html');
+      if (nestedIndex === undefined) return undefined;
+      return statSync(nestedIndex).isFile() ? nestedIndex : undefined;
     }
     return undefined;
   };
 
-  let resolvedFile = resolveContainedStaticFile(candidate);
+  let resolvedFile = resolveContainedStaticFile(segments);
   if (!resolvedFile) {
-    const fallbackIndex = join(staticRoot, 'index.html');
-    resolvedFile = resolveContainedStaticFile(fallbackIndex);
+    resolvedFile = resolveContainedStaticFile(['index.html']);
   }
   if (!resolvedFile) {
     throw new HttpError(404, 'Not found');
