@@ -175,7 +175,7 @@ Development export/render establishes no numerical verification or independent
 reference agreement. Inspect every PDF page before delivery.
 
 Commands:
-  authoring              Read or export version-matched authoring guidance and exemplars.
+  authoring              Read, export, or verify version-matched authoring guidance and agent skills.
   calc                   Discover, scaffold, find callers, and check .cso.py calculations.
   lint                   Run static authoring quality checks on .cso.py files and SVGs.
   render-pages           Rasterize a PDF to PNG pages via pdftoppm for visual inspection.

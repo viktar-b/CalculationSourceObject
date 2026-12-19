@@ -29,8 +29,17 @@ export default defineConfig({
       join(artifact, 'python/cso_python'),
       {
         recursive: true,
-        filter: (file) =>
-          !file.endsWith('__pycache__') && !file.endsWith('.pyc'),
+        filter: (file) => {
+          const normalized = file.replaceAll('\\', '/');
+          return (
+            !normalized.endsWith('__pycache__') &&
+            !normalized.endsWith('.pyc') &&
+            !normalized.endsWith('/authoring/skills') &&
+            !normalized.includes('/authoring/skills/') &&
+            !normalized.endsWith('/authoring/examples') &&
+            !normalized.includes('/authoring/examples/')
+          );
+        },
       },
     );
     for (const file of ['LICENSE', 'NOTICE']) {

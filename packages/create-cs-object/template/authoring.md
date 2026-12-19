@@ -20,39 +20,33 @@ change the result. Establish expected numerical values independently of the
 calculation being checked; formula agreement alone does not establish
 engineering correctness.
 
-## Installed language contract
+## Installed authoring guidance
 
-Setup exports [authoring-contract.md](authoring-contract.md) plus disclosed
-references and runnable exemplars under `authoring/` from the project's Python
-wheel. Read the core contract before editing `.cso.py` sources, and open the
-matching topic when your calculation uses that branch:
+Setup exports [authoring-contract.md](authoring-contract.md), disclosed
+references and runnable exemplars under `authoring/`, and project agent skills
+under `.agents/skills/` from the project's installed `cs-object` wheel. Read the
+[authoring contract](authoring-contract.md#core-invariants) before editing
+`.cso.py` sources, and list or open disclosed topics with
+`npm run cso -- authoring --list` or
+[optional reference topics](authoring-contract.md#optional-reference-topics).
 
-- Core contract (`bounds`, `Literal` + `labels`, `conditional="table"`, notation, prose restraint, formulas, bindings, `--project-root`): [authoring-contract.md](authoring-contract.md)
-- `method`, `table`, `check`, `applicable`, `boolean`: `authoring/references/tables-and-checks.md`
-- `external_function` adapters: `authoring/references/external-functions.md`
-- Browser Artifact subset: `authoring/references/browser-artifacts.md`
-- `metadata` (`standard`, `reference`, `keyOutputs`), layout, `cso lint`: `authoring/references/metadata-and-layout.md`
-- Runnable exemplars: `authoring/examples/`
-
-If you used `--skip-install`, run `npm run setup` first. To refresh the exported
-files after upgrading `cs-object`, run `npm run setup` again or export directly:
+If you used `--skip-install`, run `npm run setup` first. To refresh or verify
+exported authoring guidance after upgrading `cs-object`, run `npm run setup`
+again or run:
 
 ```sh
-./.venv/bin/python -m cso_python authoring --out-dir .
+npm run cso -- authoring --out-dir .
+npm run cso -- authoring --out-dir . --check
 ```
 
 In PowerShell use `& .\.venv\Scripts\python.exe -I -X utf8 -m cso_python authoring --out-dir .`.
-Those exported files are generated from the installed package. Record
-project-specific instructions here rather than editing the exported contract.
+Re-exporting updates wheel-owned files and prunes stale generated files while
+leaving custom project skills untouched. Record project-specific instructions
+here rather than editing the exported contract.
 
 Save authored Python as UTF-8 with LF line endings. The project's `.gitattributes`
-keeps source and stub files at LF. Source hashes cover exact bytes, so encoding
-or newline changes can invalidate reference bindings.
-
-Enforce single-input ranges with `bounds(...)`, fixed discrete sets with
-`typing.Literal[...]` plus `symbol(labels=...)`, and multi-parameter rules with
-leading `assert` statements. Add `text(...)` only for assumptions made outside
-the calculation that cannot be encoded in those fields.
+keeps source, stub, and Markdown files at LF. Source hashes cover exact bytes,
+so encoding or newline changes can invalidate reference bindings.
 
 ## Generate calculation bindings
 
@@ -122,26 +116,12 @@ path contains spaces. Setup installs the matching Chromium used by both report
 commands. The [reference recipe](references/README.md#bind-an-independent-case)
 shows how to save structured JSON as UTF-8 without a BOM in either PowerShell.
 
-Repeat verification with `--input name=value` for representative and boundary
-cases. Check each command's exit status and report diagnostics. Open the HTML
-and inspect its content; automated layout checks leave visual inspection pending.
+Repeat verification with `--input name=value` across representative and boundary
+cases, inspect rendered pages with
+`npm run cso -- render-pages output/<name>.pdf --out-dir output/pages`, and
+apply [Core invariants](authoring-contract.md#core-invariants) and
+[Verification and completion](authoring-contract.md#verification-and-completion).
 Use `npm run dev` to test browser input edits and `npm run build` to check the
-frontend. A frontend build alone does not verify the calculation.
-
-Keep three judgments separate: source-to-document consistency, agreement
-with independently established numerical cases, and human engineering
-approval. A pending reference check is not a passing reference check.
-For a bound reference file and browser registration, follow the
+frontend. For a bound reference file and browser registration, follow the
 [worked reference recipe](references/README.md#bind-an-independent-case).
-Formula or text edits change captured source identity and can invalidate
-reference bindings; review and explicitly rebind them while preserving
-independently established expected values. Never obtain expected values by
-copying the execution being tested.
-
-When delivering a PDF, rasterize with `npm run cso -- render-pages output/<name>.pdf --out-dir output/pages`
-and inspect every page at normal size for missing steps, unreadable notation,
-clipped content, and pagination. The browser and PDF need the same run and inputs.
-HTML-only work can finish with checked HTML and visual inspection. Report what
-passed, failed, or was not checked; successful generation does not establish
-human engineering approval.
 See [README.md](README.md) for local setup, report registration, and UI customization.

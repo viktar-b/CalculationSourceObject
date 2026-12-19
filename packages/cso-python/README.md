@@ -8,10 +8,12 @@ from your installed wheel before writing calculations:
 python -m cso_python authoring
 python -m cso_python authoring --list
 python -m cso_python authoring --out-dir .
+python -m cso_python authoring --out-dir . --check
 python -m cso_python authoring --out authoring-contract.md
 ```
 
-The export includes the installed `cs-object` version and has no checkout-relative
+The export includes the installed `cs-object` version, disclosed reference topics,
+runnable exemplars, and downstream `.agents/skills/` with no checkout-relative
 links. It includes a complete composed-report recipe with a figure. The owning
 source is [authoring.md](src/cso_python/authoring.md).
 
@@ -114,8 +116,9 @@ Use full captured execution or prepared HTML/PDF instead.
 
 [Public helpers](src/cso_python/__init__.py), [capture](src/cso_python/source.py),
 [definitions](src/cso_python/definitions.py), [planner](src/cso_python/planner.py),
-[execution](src/cso_python/execution.py) and [bindings](src/cso_python/bindings.py)
-implement the pipeline described in [the code map](../../docs/code-map.md).
+[execution](src/cso_python/execution.py), [bindings](src/cso_python/bindings.py),
+and [guidance](src/cso_python/guidance.py) implement the pipeline described in
+[the code map](../../docs/code-map.md).
 
 With the wheel installed, run `python -m pip install -r tests/requirements.txt`
 and `python -I tests/run.py` from this package directory. The test-only mypy pin
@@ -128,9 +131,11 @@ owns actual example, installed cross-package and PDF acceptance.
 
 ## Release checks
 
-Ship `src/cso_python/authoring.md` in every wheel and sdist. Update that one source
-when the authoring contract changes. `python -m cso_python authoring` reads it
-from the installed package; no initializer-time copy is maintained.
+Ship `src/cso_python/authoring.md` along with `src/cso_python/authoring/`
+(references, examples, and downstream skills) in every wheel and sdist. Update
+those package-owned files when the authoring contract or downstream skills change.
+`python -m cso_python authoring` reads and exports them from the installed package;
+no initializer-time copy is maintained.
 
 Before releasing, run the Python package tests and the repository's
 `npm run test:initializer` against actual archives and a wheel. The installed

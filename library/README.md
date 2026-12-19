@@ -45,22 +45,19 @@ library/
    2D section geometry under `shared/geometry/sections/`, `yield_strength` under
    `shared/en1993/material/`). Put code-and-profile-specific sheets under a theme
    folder (`steel/blue_book/`).
-2. **Python-identifier paths:** Every folder and `.cso.py` filename under
-   `library/calculations/` must be a valid Python identifier (`blue_book`, not
-   `blue-book`) so `cso bindings library/calculations` generates clean imports.
+2. **Python-identifier paths:** Keep every folder and `.cso.py` filename under
+   `library/calculations/` a valid Python identifier (`blue_book`, not
+   `blue-book`) per the [binding path rule](../packages/cso-python/src/cso_python/authoring.md#bindings-composition-and-repeated-symbols).
 3. **Composed entrypoints use `--project-root calculations`:** Pass
    `--project-root library/calculations` (or set `"projectRoot": "calculations"`
    in `reports.json`) whenever a nested calculation imports `_cso_bindings.*`
    siblings across `shared/` and `steel/` or shares assets within
    `library/calculations/`. Leaf modules (no `_cso_bindings` imports) continue to
    run standalone without `--project-root`.
-4. **Co-located, from-scratch passive SVGs:** Store each diagram as `diagram.svg`
-   next to its `calculate.cso.py` so both standalone and composed runs satisfy
-   asset containment. Draw fresh, passive SVG 1.1 markup (no `<!DOCTYPE>`,
-   `<!ENTITY>`, `<script>`, `<foreignObject>`, inline event handlers, or external
-   URLs) using the exact glyphs declared in Python (`<tspan baseline-shift="sub">`)
-   on a white background (`#dbeaf4` fill, `#1e3a5f` stroke, `#667085` dimension
-   lines, `#101828` labels).
+4. **Co-located passive SVGs:** Store each diagram as `diagram.svg` next to its
+   `calculate.cso.py` so both standalone and composed runs satisfy asset
+   containment, following the passive SVG and palette rules in
+   [metadata-and-layout.md](../packages/cso-python/src/cso_python/authoring/references/metadata-and-layout.md#diagrams-passive-svg).
 5. **Blue Book boolean flags:** The 24 EC3 templates contain 108 boolean results
    (`isClassOne..Four`). Until CSO adds standalone `bool` symbol annotations,
    encode classification as `int` (`0`/`1` flags or `section_class` in `1..4`)

@@ -1,12 +1,13 @@
 import { runPythonProcess } from './python-process.ts';
 
-export const authoringHelp = `Usage: cso authoring [topic] [--list] [--json] [--out <file> | --out-dir <dir>]
+export const authoringHelp = `Usage: cso authoring [topic] [--list] [--json] [--out <file> | --out-dir <dir> [--check | --force]]
 
-Read or export the version-matched calculation authoring contract, disclosed
-reference topics, and runnable exemplars from the installed cs-object package.
+Read, export, or verify the version-matched calculation authoring contract,
+disclosed reference topics, runnable exemplars, and agent skills from the
+installed cs-object package.
 Python-only equivalent: python -m cso_python authoring [arguments]
 Set PYTHON to the interpreter with cs-object installed.
-Exit codes: 0 success, 1 write/process failure, 2 invalid usage.
+Exit codes: 0 success, 1 write/check/process failure, 2 invalid usage.
 `;
 
 export function authoringCommand(args: string[]): number {

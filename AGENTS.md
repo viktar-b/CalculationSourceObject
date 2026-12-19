@@ -13,12 +13,10 @@ Generate documented formulas and numerical results from the same constrained Pyt
 | Cross-package verification or release | `npm run repo -- check [--quick]` | [verify-repo](.agents/skills/verify-repo/SKILL.md), [development](docs/development.md) | Sequential Phase A, B, and C (no concurrent `dist/` builds) |
 | Review feedback or PR updates | `gh pr view` / `pull_request_*` tools | [review-feedback](.agents/workflows/review-feedback.md), [CONTRIBUTING.md](CONTRIBUTING.md) | Targeted tests for each finding plus `test:pr-title` |
 
-## Authoring invariants
+## Single source of authoring rules
 
-- Treat each `.cso.py` file as a general parameterized function serving all branches and allowable cases for future calculations and prints. Any default literal inside the declared bounds or choices is fine—focus on domain constraints and branch accuracy across inputs instead of tuning defaults or adding "illustrative default" caveats.
-- Calculations stay self-explanatory without `text()`. Encode limits with `bounds(...)`, discrete options with `Literal[...]` plus `labels=...`, standards in `metadata`, and definitions in `symbol(description=...)`. Add `text()` only when an assumption made outside the calculation affects the result.
-- Bare one-letter variable glyphs are banned. Use compact qualified glyphs (for example `w_{rect}`, `t_{el}`) and apply the same notation to diagram labels.
-- Keep `packages/cso-python/src/cso_python/authoring.md` (plus `authoring/references/` and `authoring/examples/`) as the single source of authoring rules. [docs/authoring.md](docs/authoring.md) holds bookmark redirects only.
+- Read [packages/cso-python/src/cso_python/authoring.md](packages/cso-python/src/cso_python/authoring.md#core-invariants) before authoring, editing, or auditing any `.cso.py` file. The Python package owns all calculation invariants, language rules, disclosed references (`authoring/references/`), examples (`authoring/examples/`), and exported downstream agent skills (`authoring/skills/`).
+- Keep [docs/authoring.md](docs/authoring.md) as bookmark redirects only. Keep repo and template `AGENTS.md` and `SKILL.md` files focused on local commands, boundaries, and pointers, and keep language and authoring rules exclusively in `authoring.md`.
 
 ## Read when relevant
 
@@ -44,12 +42,12 @@ Keep rules in one owning guide and point to code and tests for implementation fa
 
 ### Issue tracker
 
-Track local tickets and specs under `.scratch/`. See `docs/agents/issue-tracker.md`.
+Track local tickets and specs under `.scratch/`. See [issue-tracker.md](docs/agents/issue-tracker.md).
 
 ### Triage labels
 
-Use the five default triage labels. See `docs/agents/triage-labels.md`.
+Use the five default triage labels. See [triage-labels.md](docs/agents/triage-labels.md).
 
 ### Domain docs
 
-Use single-context documentation (`CONTEXT.md` and `docs/adr/`). See `docs/agents/domain.md`.
+Use single-context documentation ([CONTEXT.md](CONTEXT.md) and [docs/adr/](docs/adr/)). See [domain.md](docs/agents/domain.md).
