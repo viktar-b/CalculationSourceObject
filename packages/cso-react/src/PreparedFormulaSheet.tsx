@@ -467,11 +467,13 @@ const StatusBadge = ({
 
 const Procedure = ({
   title,
+  badge,
   children,
   heading: Heading,
   functionIdentity,
 }: {
   title: string;
+  badge?: string;
   functionIdentity: PreparedFunctionIdentity;
   children: readonly ReactNode[];
   heading: SubHeadingTag;
@@ -480,7 +482,12 @@ const Procedure = ({
     <thead>
       <tr>
         <th>
-          <Heading>{title}</Heading>
+          <div className="cso-procedure-head">
+            <Heading>{title}</Heading>
+            {badge ? (
+              <span className="cso-procedure-badge">{badge}</span>
+            ) : null}
+          </div>
           <FunctionIdentity identity={functionIdentity} />
           <SymbolicValueNote />
         </th>
@@ -612,6 +619,7 @@ export const PreparedFormulaSheet = ({
     !inputSet.has(symbol.id) &&
     isTrivialAlias(sheet, symbol);
   let symbolIndex = 1;
+  const symbolStepIndex = new Map<string, number>();
   const renderMethodContent = (
     content: readonly PreparedMethodContent[],
     helpers: readonly PreparedMethodHelper[],
@@ -688,9 +696,14 @@ export const PreparedFormulaSheet = ({
                 <thead>
                   <tr>
                     <th colSpan={2}>
-                      <ExternalHeading>
-                        {readableName(item.binding)}
-                      </ExternalHeading>
+                      <div className="cso-procedure-head">
+                        <ExternalHeading>
+                          {readableName(item.binding)}
+                        </ExternalHeading>
+                        <span className="cso-procedure-badge">
+                          External solver · formulas not checked by CSO
+                        </span>
+                      </div>
                       <SymbolicValueNote />
                       <p>
                         External source: {item.adapter.moduleId},{' '}
@@ -854,6 +867,7 @@ export const PreparedFormulaSheet = ({
             <div className="cso-method-helper" data-helper={helper.function}>
               <Procedure
                 title={readableName(helper.function)}
+                badge="Helper procedure"
                 heading={subHeadingTag(currentLevel + 1)}
                 functionIdentity={helper.functionIdentity}
               >
@@ -981,9 +995,15 @@ export const PreparedFormulaSheet = ({
               const qualification = item.qualifications?.find(
                 (note) => note.symbolId === quantity.symbolId,
               );
+              const stepIndex = symbolIndex++;
+              const isFirstOccurrence = !symbolStepIndex.has(quantity.symbolId);
+              if (isFirstOccurrence) {
+                symbolStepIndex.set(quantity.symbolId, stepIndex);
+              }
               return (
                 <tr
                   key={`${role}-${quantity.name}`}
+                  id={isFirstOccurrence ? `cso-step-${stepIndex}` : undefined}
                   data-external-quantity={quantity.name}
                   data-external-role={role}
                   data-external-index={index}
@@ -1001,7 +1021,7 @@ export const PreparedFormulaSheet = ({
                     <FormulaSheetSymbolRow
                       sheet={sheet}
                       item={symbol}
-                      sheetItemIndex={symbolIndex++}
+                      sheetItemIndex={stepIndex}
                       showFormula={false}
                       numericKind={quantity.numericKind}
                     />
@@ -1020,9 +1040,14 @@ export const PreparedFormulaSheet = ({
                   <thead>
                     <tr>
                       <th colSpan={2}>
-                        <ExternalHeading>
-                          {readableName(item.title)}
-                        </ExternalHeading>
+                        <div className="cso-procedure-head">
+                          <ExternalHeading>
+                            {readableName(item.title)}
+                          </ExternalHeading>
+                          <span className="cso-procedure-badge">
+                            External solver · formulas not checked by CSO
+                          </span>
+                        </div>
                         <p>
                           External source: {item.call.adapter.moduleId},{' '}
                           {item.call.adapter.function}
@@ -1161,6 +1186,7 @@ export const PreparedFormulaSheet = ({
               >
                 <Procedure
                   title={`Procedure ${requiredItem(procedures, item.id)}: ${item.title}`}
+                  badge="Reusable procedure · applied per table case"
                   heading={subHeadingTag(methodHeadingLevel)}
                   functionIdentity={item.functionIdentity}
                 >
@@ -1791,6 +1817,10 @@ export const PreparedFormulaSheet = ({
             const symbolId = item.kind === 'symbol' ? item.symbol.id : item.id;
             const symbol = requiredItem(symbols, symbolId);
             const index = symbolIndex++;
+            const isFirstOccurrence = !symbolStepIndex.has(symbolId);
+            if (isFirstOccurrence) {
+              symbolStepIndex.set(symbolId, index);
+            }
             const rowRole: 'input' | 'output' | undefined = outputSet.has(
               symbolId,
             )
@@ -1801,6 +1831,7 @@ export const PreparedFormulaSheet = ({
             return (
               <ReportQuantity
                 key={item.sourcePlacementId}
+                anchorId={isFirstOccurrence ? `cso-step-${index}` : undefined}
                 placement={item.sourcePlacementId}
                 sheet={sheet}
                 item={symbol}
@@ -1947,6 +1978,7 @@ export const PreparedFormulaSheet = ({
         preconditions: [],
       });
     }
+    let headerShownInSection = false;
     const renderedItems = blocks.map((block, blockIndex) => {
       const trailingFooter =
         attachFooter && !footerAttached && blockIndex === blocks.length - 1
@@ -1961,27 +1993,16 @@ export const PreparedFormulaSheet = ({
         return trailingFooter ? wrapWithFooter(strip, trailingFooter) : strip;
       }
       if (block.kind === 'quantities') {
-        const hasNotes = block.run.some((entry) => {
-          const id = entry.kind === 'symbol' ? entry.symbol.id : entry.id;
-          const sym = requiredItem(symbols, id);
-          return (
-            shouldCompactSymbol(entry, sym) ||
-            sym.bounds !== undefined ||
-            Boolean(sym.comment && sym.comment.trim().length > 0)
-          );
-        });
+        const showHeader = !headerShownInSection;
+        headerShownInSection = true;
         const firstEntry = block.run[0];
         const lastEntry = block.run[block.run.length - 1];
         return (
           <div
             key={`quantity-group-${firstEntry.sourcePlacementId}`}
-            className={
-              hasNotes
-                ? 'cso-quantity-group'
-                : 'cso-quantity-group cso-quantity-group--no-notes'
-            }
+            className="cso-quantity-group"
           >
-            <ReportQuantityHeader noNotes={!hasNotes} />
+            {showHeader ? <ReportQuantityHeader /> : null}
             {trailingFooter ? (
               <>
                 {block.run
@@ -2096,57 +2117,74 @@ export const PreparedFormulaSheet = ({
       }
     >
       <EngineeringMetadata entries={document.context} variant="header" />
-      {keyResultSymbols.length >= 1 ? (
-        <aside className="cso-key-results" aria-label="Key results">
-          <div className="cso-summary-head">
-            <span>Key results</span>
-            {keyResultSymbols.length < outputSymbols.length ? (
-              <span className="cso-summary-note">
-                {keyResultSymbols.length} of {outputSymbols.length} outputs
-              </span>
-            ) : null}
-          </div>
-          <div
-            className={
-              keyResultSymbols.length >= 7
-                ? 'cso-key-results-grid cso-key-results-grid--compact'
-                : 'cso-key-results-grid'
-            }
-          >
-            {keyResultSymbols.map((symbol) => {
-              const result = symbol.valueTree.result;
-              if (result.kind !== 'number') return null;
-              const unit = symbol.unit?.trim() ?? '';
-              return (
-                <div key={symbol.id} className="cso-key-result-item">
-                  <div className="cso-key-result-label">
-                    {symbol.description}
-                  </div>
-                  <div className="cso-key-result-value">
-                    <span className="cso-key-result-glyph">
-                      <GlyphMathBlock glyph={symbol.glyph} />
+      {keyResultSymbols.length >= 1
+        ? (() => {
+            const keyResultsHaveUnits = keyResultSymbols.some((symbol) =>
+              Boolean(symbol.unit?.trim()),
+            );
+            return (
+              <aside className="cso-key-results" aria-label="Key results">
+                <div className="cso-summary-head">
+                  <span>Key results</span>
+                  {keyResultSymbols.length < outputSymbols.length ? (
+                    <span className="cso-summary-note">
+                      {keyResultSymbols.length} of {outputSymbols.length}{' '}
+                      outputs
                     </span>
-                    <span className="cso-key-result-eq" aria-hidden="true">
-                      =
-                    </span>
-                    <span className="cso-font-value cso-key-result-num">
-                      <NumericalValue
-                        value={result.value}
-                        numericKind={result.numericKind}
-                      />
-                    </span>
-                    {unit ? (
-                      <span className="cso-key-result-unit">
-                        <UnitMathBlock unit={unit} />
-                      </span>
-                    ) : null}
-                  </div>
+                  ) : null}
                 </div>
-              );
-            })}
-          </div>
-        </aside>
-      ) : null}
+                <div
+                  className={
+                    keyResultsHaveUnits
+                      ? 'cso-key-results-ledger cso-key-results-ledger--with-units'
+                      : 'cso-key-results-ledger'
+                  }
+                >
+                  {keyResultSymbols.map((symbol) => {
+                    const result = symbol.valueTree.result;
+                    if (result.kind !== 'number') return null;
+                    const unit = symbol.unit?.trim() ?? '';
+                    const stepNum = symbolStepIndex.get(symbol.id);
+                    return (
+                      <div key={symbol.id} className="cso-key-result-row">
+                        <div className="cso-key-result-label">
+                          {symbol.description}
+                        </div>
+                        <div className="cso-key-result-sv">
+                          <span className="cso-key-result-glyph">
+                            <GlyphMathBlock glyph={symbol.glyph} />
+                          </span>
+                          <span
+                            className="cso-key-result-eq"
+                            aria-hidden="true"
+                          >
+                            =
+                          </span>
+                          <span className="cso-font-value cso-key-result-num">
+                            <NumericalValue
+                              value={result.value}
+                              numericKind={result.numericKind}
+                            />
+                          </span>
+                        </div>
+                        {keyResultsHaveUnits ? (
+                          <div className="cso-key-result-unit">
+                            {unit ? <UnitMathBlock unit={unit} /> : null}
+                          </div>
+                        ) : null}
+                        <div className="cso-key-result-step">
+                          {stepNum !== undefined ? (
+                            <a href={`#cso-step-${stepNum}`}>Step {stepNum}</a>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </aside>
+            );
+          })()
+        : null}
       {tocEntries.length >= 5 ? (
         <nav className="cso-toc" aria-label="Contents">
           <div className="cso-summary-head">Contents</div>

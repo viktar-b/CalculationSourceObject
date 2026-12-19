@@ -209,6 +209,7 @@ function ArtifactReport({
     ),
   ];
   const renderedItems: ReactElement[] = [];
+  let headerShown = false;
   for (let index = 0; index < sequence.length; ) {
     const entry = sequence[index];
     if (entry.kind === 'text') {
@@ -226,25 +227,14 @@ function ArtifactReport({
       );
       next += 1;
     }
-    const hasNotes = run.some((item) => {
-      const row = rows.get(item.name);
-      if (!row) return false;
-      return (
-        isCompactQuantity(item.name, row.symbol) ||
-        row.symbol.bounds !== undefined ||
-        Boolean(row.symbol.comment && row.symbol.comment.trim().length > 0)
-      );
-    });
+    const showHeader = !headerShown;
+    headerShown = true;
     renderedItems.push(
       <div
         key={`quantity-group-${entry.name}`}
-        className={
-          hasNotes
-            ? 'cso-quantity-group'
-            : 'cso-quantity-group cso-quantity-group--no-notes'
-        }
+        className="cso-quantity-group"
       >
-        <ReportQuantityHeader noNotes={!hasNotes} />
+        {showHeader ? <ReportQuantityHeader /> : null}
         {run.map((item) => quantityRow(item.name, item.formula))}
       </div>,
     );

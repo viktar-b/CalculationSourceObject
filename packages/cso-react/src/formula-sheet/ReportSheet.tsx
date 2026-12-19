@@ -1,10 +1,8 @@
 import type { ReactElement, ReactNode } from 'react';
 import { FormulaSheetCommentCell } from './cells/FormulaSheetCommentCell.tsx';
 import { FormulaSheetDescriptionCell } from './cells/FormulaSheetDescriptionCell.tsx';
-import { FormulaSheetSpacerCell } from './cells/FormulaSheetSpacerCell.tsx';
-import { FormulaSheetSymbolCell } from './cells/FormulaSheetSymbolCell.tsx';
+import { FormulaSheetSymbolValueCell } from './cells/FormulaSheetSymbolValueCell.tsx';
 import { FormulaSheetUnitCell } from './cells/FormulaSheetUnitCell.tsx';
-import { FormulaSheetValueCell } from './cells/FormulaSheetValueCell.tsx';
 import { FormattedProse } from './FormattedProse.tsx';
 import {
   FormulaSheetSymbolRow,
@@ -131,30 +129,33 @@ export function ReportFigure({
   );
 }
 
-export function ReportQuantityHeader({
-  noNotes = false,
-}: {
-  readonly noNotes?: boolean;
-}): ReactElement {
+export function ReportQuantityHeader(): ReactElement {
   return (
-    <div className="cso-quantity-header flex min-w-0" aria-hidden="true">
-      <FormulaSheetSpacerCell className="cso-quantity-spacer" />
+    <div
+      className="cso-quantity-header flex min-w-0 border-t border-slate-300"
+      aria-hidden="true"
+    >
       <FormulaSheetDescriptionCell className="cso-quantity-description">
         Quantity
       </FormulaSheetDescriptionCell>
-      <FormulaSheetSymbolCell initColumn={true}>Symbol</FormulaSheetSymbolCell>
-      <FormulaSheetValueCell initColumn={true}>Value</FormulaSheetValueCell>
-      <FormulaSheetUnitCell initColumn={true}>Unit</FormulaSheetUnitCell>
-      {noNotes ? null : (
-        <FormulaSheetCommentCell className="cso-quantity-comment">
-          Notes
-        </FormulaSheetCommentCell>
-      )}
+      <FormulaSheetSymbolValueCell
+        initColumn={true}
+        className="cso-quantity-symbol-value"
+      >
+        Symbol = Value
+      </FormulaSheetSymbolValueCell>
+      <FormulaSheetUnitCell initColumn={true} className="cso-quantity-unit">
+        Unit
+      </FormulaSheetUnitCell>
+      <FormulaSheetCommentCell className="cso-quantity-comment">
+        Notes
+      </FormulaSheetCommentCell>
     </div>
   );
 }
 
 export function ReportQuantity({
+  anchorId,
   placement,
   formula,
   children,
@@ -163,12 +164,14 @@ export function ReportQuantity({
   FormulaSheetSymbolRowProps,
   'sheet' | 'item' | 'sheetItemIndex' | 'compactBinding' | 'role'
 > & {
+  anchorId?: string;
   placement?: string;
   formula?: string;
   children?: ReactNode;
 }) {
   return (
     <div
+      id={anchorId}
       data-source-placement={placement}
       data-symbol-id={rowProps.item.id}
       data-formula={formula}
