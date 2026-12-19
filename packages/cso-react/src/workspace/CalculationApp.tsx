@@ -61,9 +61,7 @@ interface RunCheck {
 
 interface RunChecks {
   readonly sourceToDocumentConsistency: RunCheck;
-  readonly independentReferenceAgreement: RunCheck;
   readonly rendering: RunCheck;
-  readonly visualInspection: RunCheck;
 }
 
 interface Run {
@@ -96,12 +94,7 @@ function parseRunChecks(value: unknown): RunChecks {
       value.sourceToDocumentConsistency,
       'sourceToDocumentConsistency',
     ),
-    independentReferenceAgreement: parseCheck(
-      value.independentReferenceAgreement,
-      'independentReferenceAgreement',
-    ),
     rendering: parseCheck(value.rendering, 'rendering'),
-    visualInspection: parseCheck(value.visualInspection, 'visualInspection'),
   };
 }
 
@@ -371,16 +364,12 @@ function curlPreview(
 
 const visibleChecks = [
   ['sourceToDocumentConsistency', 'Source-to-document'],
-  ['independentReferenceAgreement', 'Independent reference'],
-  ['rendering', 'PDF layout'],
-  ['visualInspection', 'Human inspection'],
 ] as const satisfies ReadonlyArray<readonly [keyof RunChecks, string]>;
 
 function checkText(status: string | undefined): string {
   if (status === undefined) return 'Not run';
   if (status === 'passed') return 'Passed';
   if (status === 'failed') return 'Failed';
-  if (status === 'pending' || status === 'not_applicable') return 'WIP';
   return status;
 }
 
@@ -724,7 +713,7 @@ export function CalculationApp({
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       await refreshChecks();
       if (started !== revision.current) return;
-      setStatus('PDF ready. Human review remains pending.');
+      setStatus('PDF ready.');
     } catch (error) {
       if (started === revision.current) {
         try {
@@ -841,9 +830,7 @@ export function CalculationApp({
           disabled={!run || busy}
           onClick={() => void downloadPdf()}
         >
-          {run?.checks.visualInspection.status === 'pending'
-            ? 'PDF · review pending'
-            : 'PDF'}
+          PDF
         </Button>
       }
       status={status}

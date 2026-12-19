@@ -350,13 +350,16 @@ test('keeps calculations available during PDF work and reports retention and ren
       .toContain('local session limit');
     await expect
       .poll(() => page.locator('#checks').textContent())
-      .toContain('PDF layout: pending');
+      .toContain('Source-to-document consistency: passed');
+    expect(await page.locator('#checks').textContent()).not.toMatch(
+      /PDF layout|Human visual inspection|Independent reference/i,
+    );
     expect(await page.locator('#evidence').isHidden()).toBe(true);
     render.mockRejectedValue(new Error('Synthetic browser failure'));
     await page.locator('#pdf').click();
     await expect
-      .poll(() => page.locator('#checks').textContent())
-      .toContain('PDF layout: failed');
+      .poll(() => page.locator('#status').textContent())
+      .toContain('Synthetic browser failure');
     expect(await page.locator('#evidence').isHidden()).toBe(true);
     render.mockResolvedValue({
       pdf: Buffer.from('%PDF-test'),

@@ -270,8 +270,10 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(appHtml).toContain('id="pdf"');
     expect(appHtml).toContain('id="checks"');
     expect(appHtml).toContain('Source-to-document');
-    expect(appHtml).toContain('Independent reference');
-    expect(appHtml).toContain('PDF layout');
-    expect(appHtml).toContain('Human inspection');
+    expect(appHtml).not.toContain('Independent reference');
+    expect(appHtml).not.toContain('PDF layout');
+    expect(appHtml).not.toContain('Human inspection');
+    expect(appHtml).not.toContain('WIP');
+    expect(appHtml).not.toContain('review pending');
   });
 });
