@@ -13,6 +13,9 @@ from cso_python import (
     symbol,
     text,
 )
+from _cso_bindings.steel.blue_book.sections.torsional_stability import (
+    tee_torsional_index,
+)
 
 
 @calculation(
@@ -120,8 +123,8 @@ def calculate(
             "H-section per SCI P363 and BS EN 1993-1-1.\n\n"
             "- Maps K to i, S to W_el, and Z to W_pl (opposite BS 5950).\n"
             "- Takes +z toward the flange for z_0, x, and ψ_a (positive compresses flange).\n"
-            "- Uses exact I_r,0 and limits α_1 to t_w ≤ t_f. Z_yy keeps fillets "
-            "on one side of the PNA.\n"
+            "- Uses exact I_r,0, calibrates α_1 for t_w ≤ t_f (requires I_T > 0), "
+            "and keeps fillets on one side of the PNA in Z_yy.\n"
             "- Clamps U_t to 0 when I_zz ≥ I_yy (X_t invalid for LTB).\n"
             "- Excludes welded tees, classification, and buckling."
         ),
@@ -645,7 +648,7 @@ def calculate(
                 glyph="alpha_{1}",
                 description="Torsional junction coefficient",
                 unit="",
-                comment="El Darwish–Johnston / SCI P363 regression for rolled sections with t_w ≤ t_f.",
+                comment="El Darwish–Johnston / SCI P363 regression calibrated for t_w ≤ t_f (I_T > 0 enforced below).",
             ),
         ] = (
             0.2204 * web_thickness / flange_thickness
@@ -685,20 +688,11 @@ def calculate(
             - 0.105 * web_thickness**4
         )
 
-        torsional_index: Annotated[
-            float,
-            symbol(
-                id="X_t",
-                glyph="X_{t}",
-                description="Torsional index",
-                unit="",
-                comment="Not used for LTB about y-y when I_zz ≥ I_yy (e.g. shallow tees split from H-sections).",
-            ),
-        ] = (
-            0.566
-            * shear_centre_to_toe_depth
-            * (cross_section_area / torsional_constant) ** 0.5
-        )
+    stability = tee_torsional_index(
+        cross_section_area=cross_section_area,
+        shear_centre_to_toe_depth=shear_centre_to_toe_depth,
+        torsional_constant=torsional_constant,
+    )
 
     return {
         "shear_modulus": shear_modulus,
@@ -743,5 +737,5 @@ def calculate(
         "torsion_junction_coefficient": torsion_junction_coefficient,
         "torsion_inscribed_circle_diameter": torsion_inscribed_circle_diameter,
         "torsional_constant": torsional_constant,
-        "torsional_index": torsional_index,
+        "torsional_index": stability["torsional_index"],
     }

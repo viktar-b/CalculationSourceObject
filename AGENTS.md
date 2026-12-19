@@ -15,6 +15,7 @@ Generate documented formulas and numerical results from the same constrained Pyt
 
 ## Authoring invariants
 
+- Treat each `.cso.py` file as a general parameterized function serving all branches and allowable cases for future calculations and prints. Any default literal inside the declared bounds or choices is fine—focus on domain constraints and branch accuracy across inputs instead of tuning defaults or adding "illustrative default" caveats.
 - Calculations stay self-explanatory without `text()`. Encode limits with `bounds(...)`, discrete options with `Literal[...]` plus `labels=...`, standards in `metadata`, and definitions in `symbol(description=...)`. Add `text()` only when an assumption made outside the calculation affects the result.
 - Bare one-letter variable glyphs are banned. Use compact qualified glyphs (for example `w_{rect}`, `t_{el}`) and apply the same notation to diagram labels.
 - Keep `packages/cso-python/src/cso_python/authoring.md` (plus `authoring/references/` and `authoring/examples/`) as the single source of authoring rules. [docs/authoring.md](docs/authoring.md) holds bookmark redirects only.

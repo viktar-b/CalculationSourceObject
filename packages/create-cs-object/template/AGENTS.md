@@ -15,6 +15,7 @@ Read [brief.md](brief.md) and relevant files in [references](references/README.m
 
 ## Authoring rules
 
+- Treat each `.cso.py` file as a general parameterized function serving all branches and allowable cases for future calculations and prints. Any default literal inside the declared bounds or choices is fine—focus on domain constraints and branch accuracy across inputs instead of tuning defaults or adding "illustrative default" caveats.
 - Keep calculations self-explanatory and strictly scoped to [brief.md](brief.md). Express ranges with `bounds(...)`, discrete options with `Literal[...]` and `symbol(labels=...)`, and multi-parameter rules with leading `assert`. Omit `text()` unless an assumption made outside this calculation affects the result.
 - Bare one-letter variable glyphs are banned in new calculations; use qualified glyphs such as `w_{rect}` and `t_{el}`.
 - Read [authoring-contract.md](authoring-contract.md) before editing `.cso.py` sources (exported by `npm run setup`, along with `authoring/references/` for tables, external functions, browser artifacts, and metadata).

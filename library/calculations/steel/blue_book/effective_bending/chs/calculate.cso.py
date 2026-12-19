@@ -96,7 +96,7 @@ def calculate(
             unit="mm",
         ),
         bounds(gt=0),
-    ] = 90.0,
+    ] = 3000.0,
     tolerance_quality_parameter: Annotated[
         Literal[40, 25, 16],
         symbol(
@@ -110,7 +110,7 @@ def calculate(
                 16: "Class C - normal (Q = 16)",
             },
         ),
-    ] = 40,
+    ] = 16,
     boundary_condition_factor: Annotated[
         Literal[6, 3, 1],
         symbol(

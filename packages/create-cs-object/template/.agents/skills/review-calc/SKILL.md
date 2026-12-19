@@ -27,7 +27,7 @@ Open every PNG in `output/review/pages/` before reading the Python source. Check
 
 ## 3. Cross-check numbers independently
 
-Compute expected values for at least one representative case and one boundary case independently of the execution output. Compare against the displayed report values and note any discrepancy.
+Compute expected values for at least one representative case and one boundary case independently of the execution output. Compare against the displayed report values and note any discrepancy. Judge accuracy across allowable inputs and branches rather than flagging valid in-range defaults as calculation defects.
 
 ## 4. Report
 

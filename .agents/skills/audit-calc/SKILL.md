@@ -22,7 +22,7 @@ Inspect the rendered document from a reviewer's perspective first, then read sou
 3. Run static lint:
    - Library: `npm run lib -- lint <id-or-path>`.
    - Standalone file: `npm run cso -- lint <file.cso.py>`.
-4. Perform an independent numerical spot-check of the rendered formulas and key outputs using the inputs printed on the page (not by reading Python cached values).
+4. Perform an independent numerical spot-check of the rendered formulas and key outputs using the inputs printed on the page (not by reading Python cached values). Judge formula accuracy across allowable inputs and branches rather than flagging valid in-range defaults as calculation defects.
 5. Only after completing steps 2 to 4, open the `.cso.py` source if needed to pinpoint the exact line behind any defect.
 
 ## Report format

@@ -29,6 +29,7 @@ Add `--with-svg` only when the brief requires a diagram.
 
 ## 3. Write minimal, self-explanatory Python
 
+- Author each `.cso.py` file as a general function covering all branches and allowable cases for future compositions and prints; any default literal inside the declared bounds or choices is valid without "illustrative default" caveats.
 - Use descriptive Python identifiers and qualified variable glyphs (bare one-letter variable glyphs are banned; see `authoring-contract.md`).
 - Put every fact in the narrowest typed field: `bounds(...)` for single-input intervals, `Literal[...]` + `symbol(labels=...)` for fixed sets, leading `assert` for multi-parameter rules, `symbol(description=...)` for meaning, `@calculation(metadata={"standard": ..., "reference": ..., "keyOutputs": [...]})` for citations and summary selection, and `conditional="table"` for horizontal `if`/`else` tables.
 - Omit `text()` by default. Add `text()` only for an assumption made outside this calculation that affects how its result is used or trusted. State each once as one short sentence or bullet.

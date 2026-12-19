@@ -760,12 +760,21 @@ def calculate(
                 glyph="cls_{w,fl}",
                 description="Stem class with stem tip in tension (1 to 4)",
                 unit="",
+                comment="Wholly tensile clear stem (b_c,rt <= 0) reports 1; Class 3 or 4 flange enforces elastic stem classification.",
             ),
         ] = (
             1
+            if stem_root_compressed_width <= 0.0
+            else 4
             if (
-                gross_section["centroid_distance_from_flange"] <= root_end_depth
-                or plastic_neutral_axis_depth <= root_end_depth
+                flange_class_flange_compression >= 3
+                and stem_clear_slenderness_ratio > stem_root_class3_limit
+            )
+            else 3
+            if flange_class_flange_compression >= 3
+            else 1
+            if (
+                plastic_neutral_axis_depth <= root_end_depth
                 or stem_clear_slenderness_ratio <= stem_root_class1_limit
             )
             else 2
@@ -783,19 +792,7 @@ def calculate(
                 description="Section class with flange in compression (1 to 4)",
                 unit="",
             ),
-        ] = (
-            4
-            if (
-                flange_class_flange_compression == 4
-                or stem_class_flange_compression == 4
-                or (
-                    flange_class_flange_compression == 3
-                    and gross_section["centroid_distance_from_flange"] > root_end_depth
-                    and stem_clear_slenderness_ratio > stem_root_class3_limit
-                )
-            )
-            else max(flange_class_flange_compression, stem_class_flange_compression)
-        )
+        ] = max(flange_class_flange_compression, stem_class_flange_compression)
 
         stem_root_reduction_factor: Annotated[
             float,

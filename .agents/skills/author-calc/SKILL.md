@@ -11,6 +11,7 @@ Read the single-source [authoring contract](../../../packages/cso-python/src/cso
 ## Core rules
 
 - Stop at the brief. Do not add extra outputs, checks, or clauses outside the requested scope.
+- Design each `.cso.py` file as a general function covering all branches and allowable cases for future compositions and prints. Any default literal within declared `bounds(...)` or `Literal[...]` choices is valid; keep defaults unannotated and verify representative and boundary cases across branches.
 - Keep calculations self-explanatory without `text()`. Encode limits with `bounds(...)`, discrete options with `Literal[...]` plus `labels=...`, standard identifiers with `metadata={"standard": ..., "reference": ..., "keyOutputs": [...]}`, and definitions with `symbol(description=...)`. Add `text()` only when an assumption made outside this calculation affects the result.
 - Never use bare one-letter variable glyphs. Every variable symbol needs a qualified glyph (for example `w_{rect}`, `t_{el}`). Define a qualifier in `text()` only when a reader cannot infer it from `symbol(description=...)` and the figure.
 - Put one-line facts in the single owning place instead of duplicating choices, bounds, or callee assumptions in prose or comments.

@@ -13,6 +13,9 @@ from cso_python import (
     symbol,
     text,
 )
+from _cso_bindings.steel.blue_book.sections.torsional_stability import (
+    open_section_stability,
+)
 
 
 @calculation(
@@ -107,8 +110,8 @@ def calculate(
             "BS EN 1993-1-1.\n\n"
             "- Measures C_y from the outer web back and C_z from an outer flange face.\n"
             "- Maps K to i, S to W_el, and Z to W_pl (opposite BS 5950).\n"
-            "- Omits fillet self-inertia, limits α_1 to t_w ≤ t_f, and checks "
-            "web or flange PNA only for Z_zz.\n"
+            "- Omits fillet self-inertia, calibrates α_1 for t_w ≤ t_f (requires "
+            "I_T > 0 and I_w > 0), and checks web or flange PNA only for Z_zz.\n"
             "- Clamps g and U to 0 when I_zz ≥ I_yy (X invalid for LTB).\n"
             "- Excludes shear-centre offset, classification, and buckling."
         ),
@@ -494,7 +497,7 @@ def calculate(
                 glyph="alpha_{1}",
                 description="Torsion junction coefficient",
                 unit="",
-                comment="El Darwish–Johnston / SCI P363 regression for rolled channels with t_w ≤ t_f.",
+                comment="El Darwish–Johnston / SCI P363 regression calibrated for t_w ≤ t_f (I_T > 0 and I_w > 0 enforced below).",
             ),
         ] = (
             0.2621 * web_thickness / flange_thickness
@@ -538,28 +541,6 @@ def calculate(
             - 0.42 * flange_thickness**4
         )
 
-        torsional_index: Annotated[
-            float,
-            symbol(
-                id="X",
-                glyph="X",
-                description="Torsional index",
-                unit="",
-                comment="Not used for LTB about y-y when I_zz ≥ I_yy.",
-            ),
-        ] = math.sqrt(
-            math.pi**2
-            * young_modulus
-            * cross_section_area
-            * warping_constant
-            / (
-                20
-                * shear_modulus
-                * torsional_constant
-                * second_moment_of_area_about_minor_axis
-            )
-        )
-
         buckling_geometric_coefficient: Annotated[
             float,
             symbol(
@@ -578,22 +559,16 @@ def calculate(
             )
         )
 
-        buckling_parameter: Annotated[
-            float,
-            symbol(
-                id="U",
-                glyph="U",
-                description="Buckling parameter",
-                unit="",
-                comment="Equals 0 when I_zz ≥ I_yy (LTB about y-y is inapplicable).",
-            ),
-        ] = (
-            plastic_section_modulus_about_major_axis
-            * buckling_geometric_coefficient
-            / cross_section_area
-        ) ** 0.5 * (
-            second_moment_of_area_about_minor_axis / warping_constant
-        ) ** 0.25
+    stability = open_section_stability(
+        young_modulus=young_modulus,
+        shear_modulus=shear_modulus,
+        cross_section_area=cross_section_area,
+        warping_constant=warping_constant,
+        torsional_constant=torsional_constant,
+        second_moment_of_area_about_minor_axis=second_moment_of_area_about_minor_axis,
+        plastic_section_modulus_about_major_axis=plastic_section_modulus_about_major_axis,
+        buckling_geometric_coefficient=buckling_geometric_coefficient,
+    )
 
     return {
         "shear_modulus": shear_modulus,
@@ -630,7 +605,7 @@ def calculate(
         "torsion_geometric_coefficient": torsion_geometric_coefficient,
         "torsion_geometric_dimension": torsion_geometric_dimension,
         "torsional_constant": torsional_constant,
-        "torsional_index": torsional_index,
+        "torsional_index": stability["torsional_index"],
         "buckling_geometric_coefficient": buckling_geometric_coefficient,
-        "buckling_parameter": buckling_parameter,
+        "buckling_parameter": stability["buckling_parameter"],
     }

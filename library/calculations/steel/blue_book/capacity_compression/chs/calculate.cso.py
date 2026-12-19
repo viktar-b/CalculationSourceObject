@@ -35,6 +35,7 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
             "flexural_buckling_resistance",
             "torsional_buckling_resistance",
             "buckling_resistance",
+            "governing_compression_resistance",
         ],
     },
 )
@@ -170,7 +171,7 @@ def calculate(
             "- Curve a0 (α = 0.13) governs S460, and curve a (α = 0.21) governs S235 to S420. Torsion uses the same curve.\n"
             "- Warping I_w = 0 leaves L_cr,t unused. Enter the larger length as L_cr,y when restraints differ.\n"
             "- Class 4 checks follow BS EN 1993-1-6:2007 Cl. 8.5.2 and Annex D.1.2 with L_sh = L_cr,y.\n"
-            "- N_c,Rd uses γ_M1,sh for Class 4 and γ_M0 for Class 1 to 3. Member checks use γ_M1.\n"
+            "- N_c,Rd uses γ_M1,sh for Class 4 and γ_M0 for Class 1 to 3; N_b,Rd uses γ_M1. Both checks must pass, so N_Rd = min(N_c,Rd, N_b,Rd) governs.\n"
             "- Excludes cold-formed BS EN 10219-2, bending, shear, torsion, and combined actions."
         ),
     )
@@ -402,7 +403,7 @@ def calculate(
 
     with document_section(
         id="governing-resistance",
-        title="Governing buckling resistance",
+        title="Governing compression resistance",
     ):
         buckling_resistance: Annotated[
             float,
@@ -411,9 +412,20 @@ def calculate(
                 glyph='N_{"b,Rd"}',
                 description="Governing design buckling resistance of the compression member",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.3.1.1 and Cl. 6.3.1.4",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1 and Cl. 6.3.1.4; check alongside N_c,Rd",
             ),
         ] = min(flexural_buckling_resistance, torsional_buckling_resistance)
+
+        governing_compression_resistance: Annotated[
+            float,
+            symbol(
+                id="N_Rd",
+                glyph='N_{"Rd"}',
+                description="Governing design compression resistance (minimum of cross-section and member buckling checks)",
+                unit="kN",
+                comment="BS EN 1993-1-1 Cl. 6.2.4 and Cl. 6.3.1.1; ensures N_c,Rd is not exceeded when γ_M1,sh or γ_M0 > γ_M1",
+            ),
+        ] = min(compression_resistance, buckling_resistance)
 
     return {
         "cross_section_partial_factor": cross_section_partial_factor,
@@ -430,6 +442,7 @@ def calculate(
         "torsional_reduction_factor": torsional_reduction_factor,
         "torsional_buckling_resistance": torsional_buckling_resistance,
         "buckling_resistance": buckling_resistance,
+        "governing_compression_resistance": governing_compression_resistance,
         "governing_yield_strength": effective["governing_yield_strength"],
         "epsilon": effective["epsilon"],
         "section_class": effective["section_class"],
