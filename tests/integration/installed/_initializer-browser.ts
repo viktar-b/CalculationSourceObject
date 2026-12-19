@@ -116,10 +116,7 @@ export async function exerciseBrowser(options: {
     assert.equal(await page.locator('[data-slot=sheet-overlay]').count(), 0);
     await page.locator('iframe#report').waitFor({ state: 'visible' });
     assert(await page.locator('iframe#report').getAttribute('src'));
-    assert.match(
-      await page.locator('button#pdf').innerText(),
-      /review pending/i,
-    );
+    assert.equal(await page.locator('button#pdf').innerText(), 'PDF');
     assert.equal(await page.locator('#checks').isVisible(), true);
     const initialReportText = await page
       .frameLocator('iframe#report')
@@ -157,16 +154,11 @@ export async function exerciseBrowser(options: {
     const runBase = `/api/reports/${options.reportId}/runs/${reportMatch[1]}`;
     assert.equal(evidencePath, `${runBase}/evidence.json`);
     const checksText = await page.locator('#checks').innerText();
-    assert.match(checksText, /Human inspection\s+WIP/i);
-    if (options.referenceStatus)
-      assert.match(
-        checksText,
-        options.referenceStatus === 'passed'
-          ? /Independent reference\s+Passed/i
-          : /Independent reference\s+WIP/i,
-      );
-    if (options.reportId === 'rectangle-area')
-      assert.match(checksText, /Independent reference\s+WIP/i);
+    assert.match(checksText, /Source-to-document\s+Passed/i);
+    assert.doesNotMatch(
+      checksText,
+      /WIP|Independent reference|PDF layout|Human inspection/i,
+    );
     await page.setViewportSize({ width: 950, height: 900 });
     assert.equal(
       await page.evaluate(
@@ -312,10 +304,6 @@ export async function exerciseFailureFeedback(origin: string) {
       .locator('#problem')
       .filter({ hasText: /Executable doesn't exist/ })
       .waitFor();
-    assert.match(
-      await page.locator('#checks').innerText(),
-      /PDF layout\s+Failed/i,
-    );
     const evidencePath = await page.locator('a#evidence').getAttribute('href');
     assert(evidencePath);
     const evidenceResponse = await fetch(new URL(evidencePath, origin));

@@ -1,36 +1,108 @@
-import {
-  createServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from 'node:http';
+import { createServer } from 'node:http';
 import { resolve } from 'node:path';
-import {
-  PythonIdentifierSchema,
-  formatInputBounds,
-  formatInputChoices,
-  matchesInputBounds,
-  matchesInputChoice,
-  type CalculationDefinition,
-} from '@cs-object/core';
-import { UsageError, executionTimeout } from './arguments.ts';
+import { PythonIdentifierSchema } from '@cs-object/core';
+import { executionTimeout, UsageError } from './arguments.ts';
 import { HttpError } from './dev-errors.ts';
+import {
+  assertJsonContentType,
+  assertSameOriginRequest,
+  parseDevInputRequest,
+  readBody,
+  send,
+  sendHttpError,
+} from './dev-http.ts';
+import {
+  type ManifestDevOptions,
+  startManifestDevServer,
+} from './dev-manifest.ts';
 import {
   createDevRuntime,
   type DevLimits,
   type DevTarget,
 } from './dev-runtime.ts';
-import { jsonBytes } from './evidence.ts';
-import { floatTokenPattern } from './json.ts';
-import { parseStrictJson } from './strict-json.ts';
 import { devPage } from './dev-ui.ts';
+import { jsonBytes } from './evidence.ts';
 
-type DevOptions = DevTarget & { port: number };
-export const devHelp = `Usage: cso dev <file.cso.py> --function <name> [--project-root <dir>] [--port <0-65535>] [--reference <file.json>] [--timeout <seconds>]
+export {
+  type ParsedDevInputs,
+  parseDevInputRequest,
+  parseDevInputs,
+} from './dev-http.ts';
 
-Serve a verified calculation on 127.0.0.1. Port 0 chooses an available port.
-PYTHON selects the installed cs-object interpreter. Source path and function are fixed at startup.
+export type SingleDevOptions = DevTarget & {
+  port: number;
+  readonly manifestPath?: undefined;
+};
+export type ManifestDevArgs = ManifestDevOptions & {
+  readonly sourcePath?: undefined;
+  readonly functionName?: undefined;
+  readonly projectRoot?: undefined;
+  readonly referencePath?: undefined;
+};
+export type ParsedDevArgs = SingleDevOptions | ManifestDevArgs;
+
+export const devHelp = `Usage:
+  cso dev <file.cso.py> --function <name> [--project-root <dir>] [--port <0-65535>] [--reference <file.json>] [--timeout <seconds>]
+  cso dev --manifest <reports.json> [--port <0-65535>] [--timeout <seconds>] [--no-watch] [--static <dir>]
+
+Serve a verified calculation or multi-report manifest on 127.0.0.1. Port 0 chooses an available port.
+PYTHON selects the installed cs-object interpreter.
+In single-file mode, source path and function are fixed at startup.
+In manifest mode, sources and reports.json are watched for live reload unless --no-watch is set.
 `;
-export function parseDevArgs(args: string[]): DevOptions {
+
+function parsePort(spelling = '3000'): number {
+  const port = Number(spelling);
+  if (!/^\d+$/.test(spelling) || !Number.isInteger(port) || port > 65535) {
+    throw new UsageError('--port must be an integer between 0 and 65535');
+  }
+  return port;
+}
+
+function parseManifestDevArgs(args: string[]): ManifestDevOptions {
+  const values = new Map<string, string>();
+  let watch = true;
+  let sawNoWatch = false;
+  for (let index = 0; index < args.length; ) {
+    const key = args[index];
+    if (key === '--no-watch') {
+      if (sawNoWatch) throw new UsageError(devHelp);
+      sawNoWatch = true;
+      watch = false;
+      index += 1;
+      continue;
+    }
+    const value = args[index + 1];
+    if (
+      !['--manifest', '--port', '--timeout', '--static'].includes(key) ||
+      values.has(key) ||
+      !value ||
+      value.startsWith('--')
+    ) {
+      throw new UsageError(devHelp);
+    }
+    values.set(key, value);
+    index += 2;
+  }
+  const manifestPath = values.get('--manifest');
+  if (!manifestPath) throw new UsageError(devHelp);
+  const port = parsePort(values.get('--port'));
+  const staticDir = values.get('--static');
+  return {
+    manifestPath: resolve(manifestPath),
+    port,
+    watch,
+    ...(staticDir ? { staticDir: resolve(staticDir) } : {}),
+    ...(values.has('--timeout')
+      ? { executionTimeoutMs: executionTimeout(values.get('--timeout') ?? '') }
+      : {}),
+  };
+}
+
+export function parseDevArgs(args: string[]): ParsedDevArgs {
+  if (args.includes('--manifest')) {
+    return parseManifestDevArgs(args);
+  }
   const [source, ...rest] = args;
   if (!source || source.startsWith('-')) throw new UsageError(devHelp);
   const values = new Map<string, string>();
@@ -60,10 +132,7 @@ export function parseDevArgs(args: string[]): DevOptions {
     throw new UsageError(
       '--function does not normalize to a valid Python identifier',
     );
-  const spelling = values.get('--port') ?? '3000';
-  const port = Number(spelling);
-  if (!/^\d+$/.test(spelling) || !Number.isInteger(port) || port > 65535)
-    throw new UsageError('--port must be an integer between 0 and 65535');
+  const port = parsePort(values.get('--port'));
   const projectRoot = values.get('--project-root');
   const reference = values.get('--reference');
   return {
@@ -77,113 +146,7 @@ export function parseDevArgs(args: string[]): DevOptions {
       : {}),
   };
 }
-export interface ParsedDevInputs {
-  readonly inputs: Record<string, number>;
-  readonly inputTokens: Record<string, string>;
-}
 
-export function parseDevInputRequest(
-  text: string,
-  definition: Pick<CalculationDefinition, 'inputs'>,
-): ParsedDevInputs {
-  let body: unknown;
-  try {
-    body = parseStrictJson(text);
-  } catch (error) {
-    throw new HttpError(
-      400,
-      error instanceof Error ? error.message : 'Invalid JSON',
-    );
-  }
-  if (
-    !body ||
-    typeof body !== 'object' ||
-    Array.isArray(body) ||
-    Object.keys(body).length !== 1 ||
-    !('inputs' in body)
-  )
-    throw new HttpError(400, 'Request must contain only an inputs object');
-  const values = body.inputs;
-  if (!values || typeof values !== 'object' || Array.isArray(values))
-    throw new HttpError(400, 'inputs must be an object');
-  const parameters = new Map(
-    definition.inputs.map((input) => [input.name, input]),
-  );
-  const entries: [string, number][] = [];
-  for (const [name, value] of Object.entries(values)) {
-    const input = parameters.get(name);
-    if (!input) throw new HttpError(400, `Unknown input ${name}`);
-    if (
-      typeof value !== 'number' ||
-      !Number.isFinite(value) ||
-      (input.numericType === 'int' && !Number.isSafeInteger(value))
-    )
-      throw new HttpError(
-        400,
-        `${name} requires a finite ${input.numericType === 'int' ? 'safe integer' : 'number'}`,
-      );
-    const normalized =
-      input.numericType === 'int' && Object.is(value, -0) ? 0 : value;
-    if (input.choices && !matchesInputChoice(normalized, input.choices))
-      throw new HttpError(
-        400,
-        `${name} must be one of: ${formatInputChoices(input.choices)}`,
-      );
-    if (input.bounds && !matchesInputBounds(normalized, input.bounds))
-      throw new HttpError(
-        400,
-        `${name} must satisfy ${formatInputBounds(input.bounds, { unit: input.unit })}${input.bounds.reason ? ` (${input.bounds.reason})` : ''}`,
-      );
-    entries.push([name, normalized]);
-  }
-  // JSON.parse rounds large integer tokens and strips float spellings before we inspect them.
-  const tokenEntries: [string, string][] = [];
-  for (const match of text.matchAll(
-    /("(?:[^"\\]|\\.)*")\s*:\s*(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-  )) {
-    const name: unknown = JSON.parse(match[1]);
-    const token = match[2];
-    const input = typeof name === 'string' ? parameters.get(name) : undefined;
-    if (input?.numericType === 'int' && floatTokenPattern.test(token))
-      throw new HttpError(
-        400,
-        `${name} requires an integer token without a decimal or exponent`,
-      );
-    const parsed = Number(token);
-    if (!floatTokenPattern.test(token) && !Number.isSafeInteger(parsed))
-      throw new HttpError(
-        400,
-        'Integer tokens must be within the safe integer range; use a decimal or exponent for floats',
-      );
-    if (typeof name === 'string' && input) {
-      tokenEntries.push([
-        name,
-        Object.is(parsed, -0)
-          ? input.numericType === 'int'
-            ? '0'
-            : '-0.0'
-          : token,
-      ]);
-    }
-  }
-  if (tokenEntries.length !== entries.length)
-    throw new HttpError(400, 'inputs must be an object of JSON numbers');
-  for (const input of definition.inputs) {
-    if (!Object.hasOwn(values, input.name) && input.default === undefined)
-      throw new HttpError(400, `Missing input ${input.name}`);
-  }
-  return {
-    inputs: Object.fromEntries(entries),
-    inputTokens: Object.fromEntries(tokenEntries),
-  };
-}
-
-export function parseDevInputs(
-  text: string,
-  definition: Pick<CalculationDefinition, 'inputs'>,
-): Record<string, number> {
-  return parseDevInputRequest(text, definition).inputs;
-}
 function withLinks(
   summary: ReturnType<ReturnType<typeof createDevRuntime>['summary']>,
 ) {
@@ -195,60 +158,17 @@ function withLinks(
     evidence: `${base}/evidence.json`,
   };
 }
-function send(
-  response: ServerResponse,
-  status: number,
-  data: Buffer,
-  type: string,
-) {
-  response.writeHead(status, {
-    'Content-Type': type,
-    'Content-Length': data.length,
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  response.end(data);
-}
-async function readBody(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  let length = 0;
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    length += bytes.length;
-    if (length > 64 * 1024) {
-      request.resume();
-      throw new HttpError(413, 'Request body exceeds 64 KiB');
-    }
-    chunks.push(bytes);
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(
-      Buffer.concat(chunks),
-    );
-  } catch {
-    throw new HttpError(400, 'Request must be UTF-8 JSON');
-  }
-}
 
-export async function startDevServer(options: DevOptions, limits?: DevLimits) {
+export async function startDevServer(
+  options: SingleDevOptions,
+  limits?: DevLimits,
+) {
   const runtime = createDevRuntime(options, limits);
   let origin = '';
   let stopping = false;
   const server = createServer(async (request, response) => {
     try {
-      if (stopping) throw new HttpError(503, 'Server is shutting down');
-      if (
-        request.headers.host !== new URL(origin).host ||
-        (request.headers.origin !== undefined &&
-          request.headers.origin !== origin)
-      )
-        throw new HttpError(
-          403,
-          'Only same-origin localhost requests are accepted',
-        );
-      const url = new URL(request.url ?? '/', origin);
-      if (url.origin !== origin)
-        throw new HttpError(403, 'Invalid request origin');
+      const url = assertSameOriginRequest(request, origin, stopping);
       if (request.method === 'GET' && url.pathname === '/') {
         response.setHeader(
           'Content-Security-Policy',
@@ -279,12 +199,7 @@ export async function startDevServer(options: DevOptions, limits?: DevLimits) {
         request.method === 'POST' &&
         ['/api/calculate', '/api/runs'].includes(url.pathname)
       ) {
-        if (
-          !/^application\/json(?:\s*;.*)?$/i.test(
-            request.headers['content-type'] ?? '',
-          )
-        )
-          throw new HttpError(415, 'Content-Type must be application/json');
+        assertJsonContentType(request);
         const body = await readBody(request);
         const definition = runtime.definition();
         const invocation = {
@@ -343,21 +258,7 @@ export async function startDevServer(options: DevOptions, limits?: DevLimits) {
       }
       throw new HttpError(404, 'Not found');
     } catch (error) {
-      if (response.destroyed || response.headersSent) return;
-      const failure =
-        error instanceof HttpError
-          ? error
-          : new HttpError(
-              500,
-              error instanceof Error ? error.message : 'Request failed',
-            );
-      if (failure.status === 413) response.setHeader('Connection', 'close');
-      send(
-        response,
-        failure.status,
-        jsonBytes({ error: failure.message, diagnostics: failure.diagnostics }),
-        'application/json',
-      );
+      sendHttpError(response, error);
     }
   });
   server.requestTimeout = 15_000;
@@ -390,8 +291,13 @@ export async function startDevServer(options: DevOptions, limits?: DevLimits) {
     },
   };
 }
+
 export async function devCommand(args: string[]) {
-  const server = await startDevServer(parseDevArgs(args));
+  const parsed = parseDevArgs(args);
+  const server =
+    parsed.manifestPath !== undefined
+      ? await startManifestDevServer(parsed)
+      : await startDevServer(parsed);
   process.stdout.write(`CSO dev ${server.origin}\n`);
   const stop = () => {
     process.off('SIGINT', stop);

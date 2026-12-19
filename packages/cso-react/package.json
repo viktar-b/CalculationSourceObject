@@ -28,9 +28,19 @@
         "default": "./dist/artifact.cjs"
       }
     },
+    "./workspace": {
+      "import": {
+        "types": "./dist/workspace.d.ts",
+        "default": "./dist/workspace.js"
+      },
+      "require": {
+        "types": "./dist/workspace.d.cts",
+        "default": "./dist/workspace.cjs"
+      }
+    },
+    "./workspace-theme.css": "./dist/workspace-theme.css",
     "./package.json": "./package.json",
     "./style.css": "./dist/style.css",
-    "./workspace/source": "./dist/workspace/CalculationWorkspace.tsx",
     "./workspace.css": "./dist/workspace.css"
   },
   "files": [
@@ -42,14 +52,15 @@
   ],
   "sideEffects": [
     "./dist/style.css",
-    "./dist/workspace.css"
+    "./dist/workspace.css",
+    "./dist/workspace-theme.css"
   ],
   "scripts": {
-    "build": "tsup && npm run build:css",
+    "build": "node -e \"import('node:fs').then((f) => f.rmSync('dist', { recursive: true, force: true }))\" && tsup && npm run build:css",
     "typecheck": "tsc --noEmit --pretty false",
     "test": "vitest run --config vitest.config.ts",
     "prepack": "npm run build",
-    "build:css": "tailwindcss -i src/styles.css -o dist/style.css --minify && tailwindcss -i src/workspace-styles.css -o dist/workspace.css --minify",
+    "build:css": "tailwindcss -i src/styles.css -o dist/style.css --minify && tailwindcss -i src/workspace-styles.css -o dist/workspace.css --minify && node -e \"import('node:fs').then((f) => f.copyFileSync('src/workspace-theme.css', 'dist/workspace-theme.css'))\"",
     "lint": "biome lint src tests",
     "pretest": "npm run build"
   },
@@ -81,6 +92,7 @@
     "use-sync-external-store": "^1.7.0"
   },
   "peerDependencies": {
+    "@base-ui/react": ">=1.8.0 <2",
     "react": ">=18.3.0",
     "react-dom": ">=18.3.0"
   },
@@ -98,6 +110,9 @@
     "registry": "https://registry.npmjs.org/"
   },
   "peerDependenciesMeta": {
+    "@base-ui/react": {
+      "optional": true
+    },
     "react-dom": {
       "optional": true
     }

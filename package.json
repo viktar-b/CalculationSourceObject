@@ -9,10 +9,12 @@
     "packages/cso-react",
     "apps/demo",
     "packages/cso-cli",
-    "packages/create-cs-object"
+    "packages/create-cs-object",
+    "library"
   ],
   "scripts": {
     "dev": "npm run build:lib && tsx scripts/demo.ts dev",
+    "dev:library": "npm run build:cli && npm run dev --workspace @cs-object/library",
     "cso": "tsx scripts/repo-cli.ts cso",
     "lib": "tsx scripts/repo-cli.ts lib",
     "repo": "tsx scripts/repo-cli.ts repo",

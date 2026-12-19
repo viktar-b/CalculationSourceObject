@@ -61,24 +61,29 @@ The JSON capture preserves Unicode executable paths under legacy console encodin
 The project uses its own `.venv`; activation and execution-policy changes are
 unnecessary. See the generated project's `README.md` for browser and API usage.
 
-The initializer creates an owned project template, installs its exact CLI
-dependency, prepares `.venv`, exports its installed Python authoring contract,
-references, examples, and `.agents/skills/` from `cs-object`, and installs
-Chromium. It preserves generated
-files after setup failure; run `npm run setup` in the project to retry.
-Existing destinations are never overwritten.
+The initializer creates a thin, upgradeable project template, installs its exact
+`@cs-object/cli`, `@cs-object/core`, and `@cs-object/react` dependencies,
+prepares `.venv`, exports its installed Python authoring contract, references,
+examples, and `.agents/skills/` from `cs-object`, and installs Chromium. It
+preserves generated files after setup failure; run `npm run setup` in the
+project to retry. Existing destinations are never overwritten.
 
 Use `--skip-install` to create files without installing dependencies.
 The generated project contains a synthetic rectangle calculation, an editable
-brief, reference storage, and agent-neutral authoring guidance. Its editable
-React and TypeScript page uses Vite, Tailwind and the selected shadcn preset.
-`npm run dev` starts that page and the CLI calculation and report API on localhost.
+brief, reference storage, and agent-neutral authoring guidance. Its thin,
+editable React and TypeScript shell (`src/App.tsx`, `src/index.css`) renders
+`CalculationApp` from `@cs-object/react/workspace` with default theme tokens
+from `@cs-object/react/workspace-theme.css`, using Vite, Tailwind, and the
+selected shadcn preset. `npm run dev` starts Vite and a single multiplexed
+`cso dev --manifest reports.json` calculation and report API server on
+localhost, proxying `/api` (including `/api/reports`, `/api/events`, and
+`/api/reports/<id>/*`) to it. Convenience scripts (`npm run calc`,
+`npm run verify`, `npm run lint:calcs`, and `npm run cso`) invoke the installed
+CLI with the project's `.venv` Python.
 The initializer contains no calculation server implementation.
 The template owns its shadcn Tailwind utilities in `src/shadcn.css`, with the
 upstream MIT attribution. Adding components still uses `npx shadcn@latest`; the
 shadcn CLI is not installed as a project dependency.
-The page's navbar report menu reads `reports.json`; each configured report runs
-through its own local CLI process.
 
 Package tests execute a real npm archive in a temporary consumer. Full runtime
 acceptance belongs to the repository's installed integration checks.

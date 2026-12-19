@@ -100,6 +100,18 @@ The reviewable engineering narrative for one source revision, selected function 
 set, including assumptions, references, formulas, units and results. HTML and
 PDF can present the same report; the verification report is a separate record.
 
+**Calculation project**:
+A self-contained workspace organizing one or more annotated calculations, their
+shared building blocks, references, and report manifest under a common local
+workflow.
+
+**Report manifest**:
+The declared registry of runnable calculation reports in a calculation project,
+naming each report's identity, source entrypoint, function, optional project
+root, reference case, and catalog metadata (group, description, standards, tags,
+kind). _Avoid_: duplicating separate runtime and display catalogs for the same
+reports.
+
 **Source-to-document consistency**:
 Agreement between the authored calculation's runtime results and the values
 obtained by evaluating documented formulas or matching captured external results.

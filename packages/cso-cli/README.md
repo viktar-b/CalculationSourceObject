@@ -278,10 +278,10 @@ binds the retained execution and document to the HTML/PDF hashes and automated
 presentation findings. Browser evidence is an ephemeral download, separate from
 the filesystem evidence bundles published by `cso html` and `cso pdf`.
 
-Missing independent references appear as pending in the UI and report. Matching
-reference failures block success. Human visual inspection remains pending, and
-none of these checks establishes engineering approval. A PDF download succeeds only
-after the maintained automatic presentation checks pass.
+Matching independent reference failures block success, and independent reference
+and inspection states remain recorded in the downloaded verification evidence
+report. A PDF download succeeds only after the maintained automatic presentation
+checks pass.
 
 The server binds only to IPv4 loopback and rejects foreign Host/Origin headers.
 It executes trusted local calculation sources. Python requests have a 30-second

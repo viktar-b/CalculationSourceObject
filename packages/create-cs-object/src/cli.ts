@@ -29,27 +29,25 @@ function copyTemplate(source: string, target: string) {
 
 function createLocalProject(target: string) {
   copyTemplate(template, target);
-  cpSync(
-    fileURLToPath(new URL('./workspace', import.meta.url)),
-    join(target, 'src/components'),
-    { recursive: true },
-  );
   return {
     scripts: {
       setup: 'npm install && node scripts/setup.ts',
       dev: 'node scripts/dev.ts',
       cso: 'node scripts/cso.ts',
+      calc: 'node scripts/cso.ts calc',
+      verify:
+        'node scripts/cso.ts calc check --manifest reports.json --bindings',
+      'lint:calcs': 'node scripts/cso.ts lint --all',
       build: 'tsc -b && vite build',
       typecheck: 'tsc -b --pretty false',
     },
     dependencies: {
       '@cs-object/cli': '1.2.0',
       '@cs-object/core': '1.2.0',
-      '@base-ui/react': '^1.8.0',
+      '@cs-object/react': '1.2.0',
+      '@base-ui/react': '^1.9.0',
       '@fontsource-variable/geist-mono': '^5.3.0',
       '@fontsource-variable/raleway': '^5.3.0',
-      '@hugeicons/core-free-icons': '^4.3.5',
-      '@hugeicons/react': '^1.1.10',
       '@tailwindcss/vite': '^4',
       'class-variance-authority': '^0.7.1',
       cn: '^0.4.0',

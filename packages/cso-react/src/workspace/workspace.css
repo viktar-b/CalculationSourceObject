@@ -8,12 +8,38 @@
   width: 100%;
   max-width: var(--cso-page-width, 210mm);
   height: auto;
-  border: var(--cso-page-border-width, 1px) solid var(--cso-page-border-color, #d0d5dd);
+  border: var(--cso-page-border-width, 1px) solid
+    var(--cso-page-border-color, #d0d5dd);
   background: white;
-  box-shadow: var(--cso-page-shadow, 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%));
+  box-shadow: var(
+    --cso-page-shadow,
+    0 10px 15px -3px rgb(0 0 0 / 10%),
+    0 4px 6px -4px rgb(0 0 0 / 10%)
+  );
 }
 @media print {
-  .cso-workspace-toolbar, .cso-workspace-drawer { display: none; }
-  .cso-workspace-preview { display: block; min-height: 0; overflow: visible; background: white; padding: 0; }
-  .cso-workspace-paper { width: 100%; max-width: none; aspect-ratio: auto; border: 0; box-shadow: none; }
+  .cso-workspace {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .cso-workspace-toolbar,
+  .cso-workspace-drawer,
+  .cso-workspace-sidebar {
+    display: none;
+  }
+  .cso-workspace-preview {
+    display: block;
+    min-height: 0;
+    overflow: visible;
+    background: white;
+    padding: 0;
+  }
+  .cso-workspace-paper {
+    width: 100%;
+    max-width: none;
+    aspect-ratio: auto;
+    border: 0;
+    box-shadow: none;
+  }
 }

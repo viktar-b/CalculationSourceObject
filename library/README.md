@@ -1,8 +1,10 @@
 # Calculation Library
 
-Maintained, inspectable `.cso.py` calculations and frozen regression baselines
-living alongside (and outside) the installable `packages/` workspace. Nothing in
-`packages/` or `apps/demo` may import directly from `library/`.
+Maintained, inspectable `.cso.py` calculations, frozen regression baselines,
+and an in-repo `create-cs-object` workspace (`@cs-object/library`) living
+alongside (and outside) `packages/`. Nothing in `packages/` or `apps/demo` may
+import directly from `library/` (see
+[ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md)).
 
 ## Organization: shared vs. themed components
 
@@ -14,7 +16,7 @@ Eurocode 3 templates to a full replacement for the **Steel for Life Blue Book
 library/
 ├── README.md                  # This guide
 ├── catalog.json               # Full 52-template catalog + shared component index
-├── reports.json               # create-cs-object compatible runnable report registry
+├── reports.json               # Enriched ReportManifestSchema manifest (runtime + catalog metadata)
 ├── fixtures/og-cso/           # 52 frozen, 100% schema-valid OG CSO JSON baselines
 ├── scripts/
 │   ├── freeze-og-cso.mjs      # Reproducible processor: raw OG assets -> fixtures/og-cso/
@@ -96,16 +98,41 @@ inner-loop edits. The verifier checks:
 2. `CalculationSourceObjectSchema`, `createSheetFromCalculationSourceObject`
    (0 unresolved refs, 0 unsupported functions), `parseNotation`, and
    `1e-12` AST replay on all 2,616 reachable symbols.
-3. `reports.json` against `ArtifactManifestSchema` and `catalog.json` linkage.
+3. `reports.json` against `ReportManifestSchema` and `catalog.json` linkage.
 4. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
    `--skip-layout`) `cso html --check-layout` on every report in `reports.json`.
 
-## Hosting with `create-cs-object`
+## Interactive workspace (`create-cs-object`)
 
-`reports.json` matches the `create-cs-object` schema, so this library can be
-mounted directly into a generated project once two current template limits are
-addressed: (1) `create-cs-object`'s dev launcher spawns one `cso dev` process per
-entry on `127.0.0.1` (replace with a single multiplexed server for production),
-and (2) browser `artifact-plan` currently restricts formulas to six arithmetic
-operators (expand to `evaluateOperation`'s 22 functions + `fg.cnd` + `and`/`or`
-+ split per-template plans to host all 52 statically).
+`library/` dogfoods the `create-cs-object` thin editable browser shell directly
+in-repo as the `@cs-object/library` npm workspace while staying isolated from
+`packages/` and `apps/demo` per
+[ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md) (nothing in
+`packages/` or `apps/demo` may import from `library/`).
+
+Start the local multi-report workbench from the repository root:
+
+```sh
+npm run dev:library
+# or directly via the workspace:
+npm run dev --workspace @cs-object/library
+```
+
+- **Enriched `reports.json`**: Validated against `ReportManifestSchema`, each
+  entry combines its runnable entrypoint (`id`, `title`, `source`, `function`,
+  optional `projectRoot` and `reference`) with catalog metadata (`group`,
+  `description`, `standards`, `tags`, `kind`) used directly by the browser
+  sidebar filter (with in-page keyword and glyph search on the verification bar).
+- **Single multiplexed server & live reload**: Vite proxies `/api` to one
+  `cso dev --manifest reports.json` loopback process
+  ([ADR-0006](../docs/adr/0006-local-calculation-projects.md)) that initializes
+  per-report runtimes lazily, refreshes generated bindings on source edits, and
+  pushes SSE reload events to `@cs-object/react/workspace`
+  ([ADR-0007](../docs/adr/0007-editable-generated-browser-ui.md)).
+- **`cso calc` workflows**: Discovery, scaffolding, linting, and verification
+  use the same `cso calc list|callers|new|check` workflows as downstream
+  `create-cs-object` projects, alongside the root `npm run lib -- ...` wrappers.
+- **Separate `--artifact` path**: Interactive `library/` runs execute full
+  Python-backed CSO verification through `cso dev --manifest`. Static browser
+  `--artifact` builds remain a separate path limited to the six-operator
+  arithmetic `artifact-plan` subset.

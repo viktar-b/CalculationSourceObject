@@ -13,6 +13,11 @@ import {
   NumericKindSchema,
   numericValueIssue,
 } from './numbers.ts';
+import {
+  ReportIdSchema,
+  ReportManifestSchema,
+  uniqueReportIds,
+} from './project-manifest.ts';
 
 const quantity = {
   name: PythonIdentifierSchema,
@@ -220,57 +225,13 @@ export const ArtifactPlanSchema = z
   });
 export type ArtifactPlan = z.infer<typeof ArtifactPlanSchema>;
 
-const reportIdentity = {
-  id: z.string().regex(/^[a-z][a-z0-9-]*$/, 'Invalid report ID'),
-  title: NonemptyStringSchema,
-};
-
-function uniqueReportIds(reports: { id: string }[], ctx: z.RefinementCtx) {
-  const seen = new Set<string>();
-  for (const [index, report] of reports.entries()) {
-    if (seen.has(report.id)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: [index, 'id'],
-        message: `Duplicate report ID ${report.id}`,
-      });
-    }
-    seen.add(report.id);
-  }
-}
-
 // The manifest names source files at build time. Only plans and display names
 // are embedded in the HTML file.
-const manifestEntry = z.strictObject({
-  ...reportIdentity,
-  source: z
-    .string()
-    .refine(
-      (path) =>
-        path.endsWith('.cso.py') &&
-        !/^[a-z]:|^\/|\\/i.test(path) &&
-        !path.split('/').includes('..'),
-      'Use a project-relative .cso.py source path with forward slashes',
-    ),
-  function: PythonIdentifierSchema,
-  projectRoot: z
-    .string()
-    .min(1)
-    .refine(
-      (path) =>
-        !/^[a-z]:|^\/|\\/i.test(path) &&
-        path.split('/').every((part) => part !== '' && part !== '..'),
-      'Use a project-relative directory path with forward slashes',
-    )
-    .optional(),
-  reference: z.string().optional(),
-});
-export const ArtifactManifestSchema = z
-  .tuple([manifestEntry], manifestEntry)
-  .superRefine(uniqueReportIds);
+export const ArtifactManifestSchema = ReportManifestSchema;
 
 export const ArtifactReportSchema = z.strictObject({
-  ...reportIdentity,
+  id: ReportIdSchema,
+  title: NonemptyStringSchema,
   plan: ArtifactPlanSchema,
 });
 export type ArtifactReport = z.infer<typeof ArtifactReportSchema>;

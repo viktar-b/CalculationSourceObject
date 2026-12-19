@@ -12,6 +12,7 @@ import { PythonIdentifierSchema } from '@cs-object/core';
 import { UsageError } from './arguments.ts';
 import { writeAtomically } from './atomic-file.ts';
 import { type LintReport, runLint } from './lint.ts';
+import { loadReportManifest } from './manifest.ts';
 import { runPythonProcess } from './python-process.ts';
 import { verifyCommand } from './verification.ts';
 
@@ -24,9 +25,9 @@ Manage, discover, and verify .cso.py calculations in a project.
       Scaffold a minimal self-explanatory calculation (zero filler text()).
   callers <file.cso.py> [--project-root <dir>] [--json]
       Find every downstream .cso.py importing a calculation's binding handle.
-  check [<file.cso.py> | --all | --affected <ref>] [--project-root <dir>]
-        [--function <name>] [--bindings] [--layout] [--pdf-dir <dir>]
-        [--lint] [--strict] [--json]
+  check [<file.cso.py> | --all | --affected <ref> | --manifest <reports.json>]
+        [--project-root <dir>] [--function <name>] [--bindings] [--layout]
+        [--pdf-dir <dir>] [--lint] [--strict] [--json]
       Run bindings, verify, optional HTML layout check, PDF render, and lint.
 Exit codes: 0 success, 1 failure, 2 invalid usage.
 `;
@@ -57,7 +58,11 @@ interface CatalogCallersResponse {
   readonly callers: { readonly path: string; readonly imports: string[] }[];
 }
 
-function runCatalog<T>(args: string[]): { status: number; data?: T; raw: string } {
+function runCatalog<T>(args: string[]): {
+  status: number;
+  data?: T;
+  raw: string;
+} {
   const result = runPythonProcess({
     command: 'catalog',
     args,
@@ -193,9 +198,7 @@ function callersCommand(args: string[]): number {
     return 0;
   }
   for (const caller of res.data.callers) {
-    process.stdout.write(
-      `${caller.path}  (${caller.imports.join(', ')})\n`,
-    );
+    process.stdout.write(`${caller.path}  (${caller.imports.join(', ')})\n`);
   }
   return 0;
 }
@@ -400,10 +403,45 @@ function collectAffectedFiles(
   return relChanged;
 }
 
+interface CheckTarget {
+  readonly id?: string;
+  readonly path: string;
+  readonly sourcePath: string;
+  readonly functionName: string;
+  readonly projectRoot?: string;
+  readonly referencePath?: string;
+}
+
+function runBindingsStep(projectRoot: string, asJson: boolean): number | null {
+  const bind = runPythonProcess({
+    command: 'bindings',
+    args: [projectRoot],
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (!bind.error && !bind.signal && bind.status === 0) return null;
+  const detail =
+    bind.error?.message ??
+    (bind.stderr.toString('utf8') || bind.stdout.toString('utf8')).trim();
+  if (asJson) {
+    process.stdout.write(
+      `${JSON.stringify({
+        ok: false,
+        stage: 'bindings',
+        root: projectRoot,
+        detail,
+      })}\n`,
+    );
+  } else {
+    process.stderr.write(`bindings failed: ${detail}\n`);
+  }
+  return bind.status === 2 ? 2 : 1;
+}
+
 async function checkCommand(args: string[]): Promise<number> {
   let targetArg: string | undefined;
   let all = false;
   let affectedRef: string | undefined;
+  let manifestArg: string | undefined;
   let projectRootArg: string | undefined;
   let functionFilter: string | undefined;
   let runBindings = false;
@@ -427,6 +465,13 @@ async function checkCommand(args: string[]): Promise<number> {
       if (!value || value.startsWith('--'))
         throw new UsageError('--affected requires a git ref');
       affectedRef = value;
+    } else if (arg === '--manifest') {
+      const value = args[++i];
+      if (!value || value.startsWith('--'))
+        throw new UsageError('--manifest requires a reports.json path');
+      if (manifestArg)
+        throw new UsageError('--manifest was provided more than once');
+      manifestArg = value;
     } else if (arg === '--project-root') {
       const value = args[++i];
       if (!value || value.startsWith('--'))
@@ -450,94 +495,138 @@ async function checkCommand(args: string[]): Promise<number> {
       throw new UsageError(`Unexpected argument ${arg}`);
     }
   }
-  const modeCount = Number(Boolean(targetArg)) + Number(all) + Number(Boolean(affectedRef));
+  const modeCount =
+    Number(Boolean(targetArg)) +
+    Number(all) +
+    Number(Boolean(affectedRef)) +
+    Number(Boolean(manifestArg));
   if (modeCount !== 1) {
     throw new UsageError(
-      'Specify exactly one of <file.cso.py>, --all, or --affected <ref>',
+      'Specify exactly one of <file.cso.py>, --all, --affected <ref>, or --manifest <reports.json>',
     );
   }
-  const projectRoot = resolve(
-    projectRootArg ?? (targetArg ? dirname(resolve(targetArg)) : '.'),
-  );
-  if (runBindings) {
-    const bind = runPythonProcess({
-      command: 'bindings',
-      args: [projectRoot],
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (bind.error || bind.signal || bind.status !== 0) {
-      const detail =
-        bind.error?.message ??
-        (bind.stderr.toString('utf8') || bind.stdout.toString('utf8')).trim();
+  if (manifestArg && projectRootArg) {
+    throw new UsageError('--project-root cannot be combined with --manifest');
+  }
+
+  let reportRoot: string;
+  let manifestPathOut: string | undefined;
+  let targets: CheckTarget[] = [];
+  let brokenEntries: CatalogEntry[] = [];
+
+  if (manifestArg) {
+    let loaded: ReturnType<typeof loadReportManifest>;
+    try {
+      loaded = loadReportManifest(manifestArg);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
       if (asJson) {
         process.stdout.write(
           `${JSON.stringify({
             ok: false,
-            stage: 'bindings',
-            root: projectRoot,
+            stage: 'manifest',
+            manifest: resolve(manifestArg),
             detail,
           })}\n`,
         );
       } else {
-        process.stderr.write(`bindings failed: ${detail}\n`);
+        process.stderr.write(`manifest failed: ${detail}\n`);
       }
-      return bind.status === 2 ? 2 : 1;
+      return 1;
     }
-  }
-  const listTarget = targetArg ? resolve(targetArg) : projectRoot;
-  const listed = runCatalog<CatalogListResponse>([
-    'list',
-    listTarget,
-    '--project-root',
-    projectRoot,
-  ]);
-  if (!listed.data?.ok) {
-    process.stderr.write(`${listed.raw}\n`);
-    return listed.status || 1;
-  }
-  let entries = listed.data.calculations.filter((item) => item.function);
-  let brokenEntries = listed.data.calculations.filter(
-    (item) => !item.function && item.error,
-  );
-  if (functionFilter) {
-    entries = entries.filter((item) => item.function === functionFilter);
-  }
-  if (affectedRef) {
-    const seeds = collectAffectedFiles(
-      affectedRef,
-      projectRoot,
-      entries.map((item) => item.path),
+    reportRoot = loaded.manifestRoot;
+    manifestPathOut = loaded.manifestPath;
+    if (runBindings) {
+      for (const root of loaded.projectRoots) {
+        const failureCode = runBindingsStep(root, asJson);
+        if (failureCode !== null) return failureCode;
+      }
+    }
+    targets = loaded.entries
+      .filter((item) => !functionFilter || item.functionName === functionFilter)
+      .map((item) => ({
+        id: item.entry.id,
+        path: item.entry.source,
+        sourcePath: item.sourcePath,
+        functionName: item.functionName,
+        ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
+        ...(item.referencePath ? { referencePath: item.referencePath } : {}),
+      }));
+  } else {
+    const projectRoot = resolve(
+      projectRootArg ?? (targetArg ? dirname(resolve(targetArg)) : '.'),
     );
-    if (!seeds) {
-      throw new UsageError(
-        `Could not inspect git diff against ${affectedRef} from ${projectRoot}`,
-      );
+    reportRoot = projectRoot;
+    if (runBindings) {
+      const failureCode = runBindingsStep(projectRoot, asJson);
+      if (failureCode !== null) return failureCode;
     }
-    const queue = [...seeds];
-    const affected = new Set(seeds);
-    while (queue.length > 0) {
-      const current = queue.pop();
-      if (!current) continue;
-      const callers = runCatalog<CatalogCallersResponse>([
-        'callers',
-        resolve(projectRoot, current),
-        '--project-root',
+    const listTarget = targetArg ? resolve(targetArg) : projectRoot;
+    const listed = runCatalog<CatalogListResponse>([
+      'list',
+      listTarget,
+      '--project-root',
+      projectRoot,
+    ]);
+    if (!listed.data?.ok) {
+      process.stderr.write(`${listed.raw}\n`);
+      return listed.status || 1;
+    }
+    let entries = listed.data.calculations.filter((item) => item.function);
+    brokenEntries = listed.data.calculations.filter(
+      (item) => !item.function && item.error,
+    );
+    if (functionFilter) {
+      entries = entries.filter((item) => item.function === functionFilter);
+    }
+    if (affectedRef) {
+      const seeds = collectAffectedFiles(
+        affectedRef,
         projectRoot,
-      ]);
-      for (const caller of callers.data?.callers ?? []) {
-        if (!affected.has(caller.path)) {
-          affected.add(caller.path);
-          queue.push(caller.path);
+        entries.map((item) => item.path),
+      );
+      if (!seeds) {
+        throw new UsageError(
+          `Could not inspect git diff against ${affectedRef} from ${projectRoot}`,
+        );
+      }
+      const queue = [...seeds];
+      const affected = new Set(seeds);
+      while (queue.length > 0) {
+        const current = queue.pop();
+        if (!current) continue;
+        const callers = runCatalog<CatalogCallersResponse>([
+          'callers',
+          resolve(projectRoot, current),
+          '--project-root',
+          projectRoot,
+        ]);
+        for (const caller of callers.data?.callers ?? []) {
+          if (!affected.has(caller.path)) {
+            affected.add(caller.path);
+            queue.push(caller.path);
+          }
         }
       }
+      entries = entries.filter((item) => affected.has(item.path));
+      brokenEntries = brokenEntries.filter((item) => affected.has(item.path));
     }
-    entries = entries.filter((item) => affected.has(item.path));
-    brokenEntries = brokenEntries.filter((item) => affected.has(item.path));
+    targets = entries.map((entry) => ({
+      ...(entry.id ? { id: entry.id } : {}),
+      path: entry.path,
+      sourcePath: resolve(projectRoot, entry.path),
+      functionName: entry.function ?? 'calculate',
+      projectRoot,
+    }));
   }
-  const tempDir = layout ? mkdtempSync(join(tmpdir(), 'cso-calc-check-')) : undefined;
+
+  const tempDir = layout
+    ? mkdtempSync(join(tmpdir(), 'cso-calc-check-'))
+    : undefined;
   const pdfDir = pdfDirArg ? resolve(pdfDirArg) : undefined;
   if (pdfDir) mkdirSync(pdfDir, { recursive: true });
   const results: {
+    id?: string;
     path: string;
     function: string;
     ok: boolean;
@@ -563,17 +652,16 @@ async function checkCommand(args: string[]): Promise<number> {
   try {
     const htmlMod = layout ? await import('./html.ts') : undefined;
     const pdfMod = pdfDir ? await import('./pdf.ts') : undefined;
-    for (const [index, entry] of entries.entries()) {
-      const fnName = entry.function ?? 'calculate';
-      const sourcePath = resolve(projectRoot, entry.path);
+    for (const [index, item] of targets.entries()) {
       let ok = true;
       const diagnostics: unknown[] = [];
       if (htmlMod && tempDir) {
         const out = await htmlMod.htmlCommand({
           command: 'html',
-          sourcePath,
-          functionName: fnName,
-          projectRoot,
+          sourcePath: item.sourcePath,
+          functionName: item.functionName,
+          ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
+          ...(item.referencePath ? { referencePath: item.referencePath } : {}),
           inputs: {},
           outPath: join(tempDir, `${index}.html`),
           retainEvidence: false,
@@ -586,9 +674,10 @@ async function checkCommand(args: string[]): Promise<number> {
       } else {
         const out = verifyCommand({
           command: 'verify',
-          sourcePath,
-          functionName: fnName,
-          projectRoot,
+          sourcePath: item.sourcePath,
+          functionName: item.functionName,
+          ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
+          ...(item.referencePath ? { referencePath: item.referencePath } : {}),
           inputs: {},
         });
         if (out.exitCode !== 0 || !out.report.ok) {
@@ -598,13 +687,14 @@ async function checkCommand(args: string[]): Promise<number> {
       }
       let pdfOut: string | undefined;
       if (ok && pdfMod && pdfDir) {
-        const slug = slugToId(entry.id || entry.path);
+        const slug = slugToId(item.id || item.path);
         pdfOut = join(pdfDir, `${slug}.pdf`);
         const out = await pdfMod.pdfCommand({
           command: 'pdf',
-          sourcePath,
-          functionName: fnName,
-          projectRoot,
+          sourcePath: item.sourcePath,
+          functionName: item.functionName,
+          ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
+          ...(item.referencePath ? { referencePath: item.referencePath } : {}),
           inputs: {},
           outPath: pdfOut,
           retainEvidence: false,
@@ -616,14 +706,19 @@ async function checkCommand(args: string[]): Promise<number> {
       }
       let lintReport: LintReport | undefined;
       if (withLint) {
-        const lintRes = runLint({ target: sourcePath, projectRoot, strict });
+        const lintRes = runLint({
+          target: item.sourcePath,
+          projectRoot: item.projectRoot ?? dirname(item.sourcePath),
+          strict,
+        });
         lintReport = lintRes.report;
         if (lintRes.exitCode !== 0) ok = false;
       }
       if (!ok) failed = true;
       results.push({
-        path: entry.path,
-        function: fnName,
+        ...(item.id ? { id: item.id } : {}),
+        path: item.path,
+        function: item.functionName,
         ok,
         ...(pdfOut ? { pdf: pdfOut } : {}),
         diagnostics,
@@ -635,7 +730,13 @@ async function checkCommand(args: string[]): Promise<number> {
   }
   if (asJson) {
     process.stdout.write(
-      `${JSON.stringify({ ok: !failed, root: projectRoot, checked: results.length, results })}\n`,
+      `${JSON.stringify({
+        ok: !failed,
+        root: reportRoot,
+        ...(manifestPathOut ? { manifest: manifestPathOut } : {}),
+        checked: results.length,
+        results,
+      })}\n`,
     );
   } else {
     for (const item of results) {

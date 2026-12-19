@@ -3,16 +3,18 @@
 @import "./shadcn.css";
 @import "@fontsource-variable/geist-mono";
 @import "@fontsource-variable/raleway";
-@import "./components/calculation-workspace/theme.css";
+@import "@cs-object/react/workspace-theme.css";
+
+/* Override any :root / .dark theme tokens here to customize your project. */
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+  }
   body {
     @apply bg-background text-foreground;
-    }
+  }
   html {
     @apply font-mono;
-    }
+  }
 }

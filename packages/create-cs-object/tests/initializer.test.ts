@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createServer as createHttpServer, request as httpRequest } from 'node:http';
+import {
+  createServer as createHttpServer,
+  request as httpRequest,
+} from 'node:http';
 import { createRequire } from 'node:module';
 import {
   existsSync,
@@ -17,6 +20,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { z } from 'zod';
+import { loadReports } from '../template/scripts/reports.ts';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const temporary = mkdtempSync(join(tmpdir(), 'create-cs-object-'));
@@ -76,34 +80,84 @@ test('the installed archive creates a complete project without installing', () =
     })
     .parse(JSON.parse(readFileSync(join(project, 'package.json'), 'utf8')));
   assert.equal(manifest.name, 'area-report');
+  assert.equal(manifest.scripts.setup, 'npm install && node scripts/setup.ts');
   assert.equal(manifest.scripts.dev, 'node scripts/dev.ts');
   assert.equal(manifest.scripts.cso, 'node scripts/cso.ts');
+  assert.equal(manifest.scripts.calc, 'node scripts/cso.ts calc');
+  assert.equal(
+    manifest.scripts.verify,
+    'node scripts/cso.ts calc check --manifest reports.json --bindings',
+  );
+  assert.equal(
+    manifest.scripts['lint:calcs'],
+    'node scripts/cso.ts lint --all',
+  );
+  assert.equal(manifest.scripts.build, 'tsc -b && vite build');
+  assert.equal(manifest.scripts.typecheck, 'tsc -b --pretty false');
   assert.equal(manifest.dependencies['@cs-object/cli'], '1.2.0');
   assert.equal(manifest.dependencies['@cs-object/core'], '1.2.0');
-  assert.equal(manifest.dependencies['@base-ui/react'], '^1.8.0');
+  assert.equal(manifest.dependencies['@cs-object/react'], '1.2.0');
+  assert.equal(manifest.dependencies['@base-ui/react'], '^1.9.0');
   assert.equal(manifest.dependencies.vite, '^8');
-  assert.equal(manifest.scripts.build, 'tsc -b && vite build');
+  assert.equal(manifest.dependencies['@hugeicons/react'], undefined);
+  assert.equal(manifest.dependencies['@hugeicons/core-free-icons'], undefined);
   for (const file of [
     'components.json',
     'index.html',
     'vite.config.ts',
     'src/App.tsx',
-    'src/components/CalculationWorkspace.tsx',
-    'src/components/calculation-workspace/workspace.css',
-    'src/components/calculation-workspace/theme.css',
-    'src/components/ui/sheet.tsx',
-    'src/components/ui/input.tsx',
-    'src/components/ui/label.tsx',
     'src/index.css',
-    'src/components/ui/button.tsx',
-    'src/components/ui/dropdown-menu.tsx',
+    'src/shadcn.css',
+    'src/components/theme-provider.tsx',
+    'src/components/ui/badge.tsx',
+    'src/components/ui/card.tsx',
+    'src/components/ui/separator.tsx',
+    'src/lib/utils.ts',
     'reports.json',
     'scripts/cso.ts',
+    'scripts/dev.ts',
+    'scripts/reports.ts',
+    'scripts/setup.ts',
     'AGENTS.md',
     'CLAUDE.md',
     'authoring.md',
   ])
     assert.ok(readFileSync(join(project, file)).length > 0, file);
+  for (const removed of [
+    'src/components/CalculationWorkspace.tsx',
+    'src/components/calculation-workspace',
+    'src/components/ui/sheet.tsx',
+    'src/components/ui/dropdown-menu.tsx',
+  ])
+    assert.equal(existsSync(join(project, removed)), false, removed);
+  assert.match(
+    readFileSync(join(project, 'src/App.tsx'), 'utf8'),
+    /@cs-object\/react\/workspace/,
+  );
+  assert.match(
+    readFileSync(join(project, 'src/App.tsx'), 'utf8'),
+    /CalculationApp/,
+  );
+  assert.match(
+    readFileSync(join(project, 'src/index.css'), 'utf8'),
+    /@cs-object\/react\/workspace-theme\.css/,
+  );
+  assert.match(
+    readFileSync(join(project, 'vite.config.ts'), 'utf8'),
+    /CSO_API_ORIGIN/,
+  );
+  assert.match(
+    readFileSync(join(project, 'scripts/dev.ts'), 'utf8'),
+    /--manifest/,
+  );
+  assert.match(
+    readFileSync(join(project, 'scripts/dev.ts'), 'utf8'),
+    /CSO_API_ORIGIN/,
+  );
+  assert.match(
+    readFileSync(join(project, 'scripts/reports.ts'), 'utf8'),
+    /ReportManifestSchema/,
+  );
   assert.equal(existsSync(join(project, 'authoring-contract.md')), false);
   assert.equal(existsSync(join(project, '.agents')), false);
   assert.deepEqual(
@@ -120,6 +174,7 @@ test('the installed archive creates a complete project without installing', () =
   const dev = spawnSync(process.execPath, ['scripts/dev.ts'], {
     cwd: project,
     encoding: 'utf8',
+    env: { ...process.env, PYTHON: '' },
   });
   assert.equal(dev.status, 1);
   assert.match(dev.stderr, /npm run setup/);
@@ -320,131 +375,82 @@ test('automatic installation failure preserves the project and gives a recovery 
   );
 });
 
-test('template App numeric helpers preserve float spelling and serialize -0 cleanly for int', async () => {
-  const sourcePath = join(packageRoot, 'template/src/App.tsx');
-  const source = ts.createSourceFile(
-    sourcePath,
-    readFileSync(sourcePath, 'utf8'),
-    ts.ScriptTarget.ES2023,
-    true,
-    ts.ScriptKind.TSX,
-  );
-  const wanted = new Set([
-    'decimalInput',
-    'jsonNumber',
-    'numericJson',
-    'inputJsonToken',
-    'requestBody',
-  ]);
-  const snippets: string[] = [];
-  for (const statement of source.statements) {
-    if (
-      ts.isFunctionDeclaration(statement) &&
-      statement.name &&
-      wanted.has(statement.name.text)
-    ) {
-      snippets.push(statement.getText(source));
-    } else if (
-      ts.isVariableStatement(statement) &&
-      statement.declarationList.declarations.some(
-        (decl) => ts.isIdentifier(decl.name) && wanted.has(decl.name.text),
-      )
-    ) {
-      snippets.push(statement.getText(source));
-    }
-  }
-  assert.equal(snippets.length, wanted.size);
-  const compiled = ts.transpileModule(
-    `${snippets.join('\n')}\nexport { numericJson, requestBody };\n`,
+test('template reports loader validates reports.json through ReportManifestSchema', () => {
+  const dir = join(temporary, 'reports-check');
+  mkdirSync(dir);
+  const valid = [
     {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2023,
-        module: ts.ModuleKind.ESNext,
-      },
+      id: 'rectangle-area',
+      title: 'Rectangle area',
+      source: 'calculations/report.cso.py',
+      function: 'calculate',
+      group: 'Geometry',
+      description: 'Area of a rectangle',
+      standards: ['ISO 80000'],
+      tags: ['starter'],
+      kind: 'report',
     },
-  ).outputText;
-  const modulePath = join(temporary, 'app-numeric-helpers.mjs');
-  writeFileSync(modulePath, compiled, 'utf8');
-  const helpers = (await import(pathToFileURL(modulePath).href)) as {
-    numericJson: (value: number, kind?: 'int' | 'float') => string;
-    requestBody: (
-      definition: { inputs: { name: string; numericType: 'int' | 'float' }[] },
-      values: Record<string, string>,
-    ) => string;
-  };
-  assert.equal(helpers.numericJson(200e9, 'float'), '200000000000.0');
-  assert.equal(helpers.numericJson(1e20, 'float'), '1e+20');
-  assert.equal(helpers.numericJson(2, 'int'), '2');
-  assert.equal(helpers.numericJson(-0, 'int'), '0');
-  assert.equal(helpers.numericJson(-0, 'float'), '-0.0');
-  const definition = {
-    inputs: [
-      { name: 'modulus', numericType: 'float' as const },
-      { name: 'ratio', numericType: 'float' as const },
-      { name: 'count', numericType: 'int' as const },
+  ];
+  writeFileSync(join(dir, 'reports.json'), JSON.stringify(valid), 'utf8');
+  assert.deepEqual(loadReports(dir), valid);
+
+  for (const invalid of [
+    [],
+    [
+      {
+        id: 'dup',
+        title: 'One',
+        source: 'calculations/a.cso.py',
+        function: 'calc',
+      },
+      {
+        id: 'dup',
+        title: 'Two',
+        source: 'calculations/b.cso.py',
+        function: 'calc',
+      },
     ],
-  };
-  assert.equal(
-    helpers.requestBody(definition, {
-      modulus: '200e9',
-      ratio: '-0',
-      count: '-0',
-    }),
-    '{"inputs":{"modulus":200e9,"ratio":-0.0,"count":0}}',
-  );
-  assert.equal(
-    helpers.requestBody(definition, {
-      modulus: '9007199254740992.0',
-      ratio: '1',
-      count: '3',
-    }),
-    '{"inputs":{"modulus":9007199254740992.0,"ratio":1,"count":3}}',
-  );
-  assert.equal(
-    helpers.requestBody(definition, {
-      modulus: '.5',
-      ratio: '1.',
-      count: '00',
-    }),
-    '{"inputs":{"modulus":0.5,"ratio":1.0,"count":0}}',
-  );
-  for (const invalidInt of ['1.0', '1e2', '-0.0']) {
-    assert.throws(
-      () =>
-        helpers.requestBody(definition, {
-          modulus: '1.0',
-          ratio: '1.0',
-          count: invalidInt,
-        }),
-      /integer token/,
-    );
-  }
-  for (const invalidFloat of ['9007199254740992', '1e400', '0x10']) {
-    assert.throws(() =>
-      helpers.requestBody(definition, {
-        modulus: invalidFloat,
-        ratio: '1.0',
-        count: '1',
-      }),
-    );
+    [
+      {
+        id: 'escape',
+        title: 'Escape',
+        source: '../outside.cso.py',
+        function: 'calc',
+      },
+    ],
+  ]) {
+    writeFileSync(join(dir, 'reports.json'), JSON.stringify(invalid), 'utf8');
+    assert.throws(() => loadReports(dir));
   }
 });
 
-test('template Vite config disables CORS, checks Host and Origin, and omits upstream Origin', async () => {
-  const seenOrigins: (string | undefined)[] = [];
+test('template Vite config disables CORS, checks Host and Origin, proxies /api to CSO_API_ORIGIN, and omits upstream Origin', async () => {
+  const seenRequests: {
+    url: string | undefined;
+    origin: string | undefined;
+  }[] = [];
   const backend = createHttpServer((req, res) => {
-    seenOrigins.push(req.headers.origin);
+    seenRequests.push({ url: req.url, origin: req.headers.origin });
     if (req.headers.origin !== undefined) {
       res.writeHead(403).end('unexpected origin');
       return;
     }
+    if (req.method === 'GET' && req.url === '/api/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.end('event: ready\ndata: {}\n\n');
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    if (req.method === 'POST' && req.url === '/api/runs') {
+    if (req.method === 'GET' && req.url === '/api/reports') {
+      res.end(JSON.stringify([{ id: 'calc', title: 'Calc' }]));
+      return;
+    }
+    if (req.method === 'POST' && req.url === '/api/reports/calc/runs') {
       res.end(
         JSON.stringify({
-          html: '/api/runs/1/html',
-          pdf: '/api/runs/1/pdf',
-          evidence: '/api/runs/1/evidence',
+          html: '/api/reports/calc/runs/1/html',
+          pdf: '/api/reports/calc/runs/1/pdf',
+          evidence: '/api/reports/calc/runs/1/evidence',
         }),
       );
       return;
@@ -457,7 +463,6 @@ test('template Vite config disables CORS, checks Host and Origin, and omits upst
   const backendOrigin = `http://127.0.0.1:${backendAddress.port}`;
   const require = createRequire(import.meta.url);
   const viteUrl = pathToFileURL(require.resolve('vite')).href;
-  const zodUrl = pathToFileURL(require.resolve('zod')).href;
   const rawConfig = readFileSync(
     join(packageRoot, 'template/vite.config.ts'),
     'utf8',
@@ -470,8 +475,7 @@ test('template Vite config disables CORS, checks Host and Origin, and omits upst
       "import react from '@vitejs/plugin-react';",
       'const react = () => [];',
     )
-    .replace("from 'vite';", `from ${JSON.stringify(viteUrl)};`)
-    .replace("from 'zod';", `from ${JSON.stringify(zodUrl)};`);
+    .replace("from 'vite';", `from ${JSON.stringify(viteUrl)};`);
   const compiled = ts.transpileModule(rawConfig, {
     compilerOptions: {
       target: ts.ScriptTarget.ES2023,
@@ -480,55 +484,73 @@ test('template Vite config disables CORS, checks Host and Origin, and omits upst
   }).outputText;
   const configPath = join(temporary, 'template-vite-config.mjs');
   writeFileSync(configPath, compiled, 'utf8');
-  const previousBackends = process.env.CSO_REPORT_BACKENDS;
-  process.env.CSO_REPORT_BACKENDS = JSON.stringify([
-    { id: 'calc', title: 'Calc', origin: backendOrigin },
-  ]);
+  const previousOrigin = process.env.CSO_API_ORIGIN;
   const vite = (await import(viteUrl)) as typeof import('vite');
-  const loaded = (await import(
-    `${pathToFileURL(configPath).href}?t=${Date.now()}`
-  )) as { default: import('vite').UserConfig };
-  const server = await vite.createServer({
-    ...loaded.default,
-    configFile: false,
-    root: temporary,
-    logLevel: 'silent',
-    server: { ...loaded.default.server, port: 0, strictPort: false },
-  });
-  const send = (
-    path: string,
-    method: string,
-    headers: Record<string, string>,
-    body?: string,
-  ) =>
-    new Promise<{ status: number; acao: string | undefined }>(
-      (resolve, reject) => {
-        const address = server.httpServer?.address();
-        assert.ok(address && typeof address === 'object');
-        const req = httpRequest(
-          { hostname: '127.0.0.1', port: address.port, path, method, headers },
-          (res) => {
-            res.resume();
-            res.on('end', () =>
-              resolve({
-                status: res.statusCode ?? 0,
-                acao: res.headers['access-control-allow-origin'],
-              }),
-            );
-          },
-        );
-        req.on('error', reject);
-        if (body) req.write(body);
-        req.end();
-      },
-    );
+  let server: import('vite').ViteDevServer | undefined;
   try {
-    await server.listen();
-    const address = server.httpServer?.address();
+    delete process.env.CSO_API_ORIGIN;
+    const withoutOrigin = (await import(
+      `${pathToFileURL(configPath).href}?t=${Date.now()}-unset`
+    )) as { default: import('vite').UserConfig };
+    assert.equal(withoutOrigin.default.server?.proxy, undefined);
+
+    process.env.CSO_API_ORIGIN = 'file:///tmp';
+    await assert.rejects(
+      import(`${pathToFileURL(configPath).href}?t=${Date.now()}-invalid`),
+      /Invalid CSO_API_ORIGIN protocol/,
+    );
+
+    process.env.CSO_API_ORIGIN = backendOrigin;
+    const loaded = (await import(
+      `${pathToFileURL(configPath).href}?t=${Date.now()}-valid`
+    )) as { default: import('vite').UserConfig };
+    server = await vite.createServer({
+      ...loaded.default,
+      configFile: false,
+      root: temporary,
+      logLevel: 'silent',
+      server: { ...loaded.default.server, port: 0, strictPort: false },
+    });
+    const activeServer = server;
+    const send = (
+      path: string,
+      method: string,
+      headers: Record<string, string>,
+      body?: string,
+    ) =>
+      new Promise<{ status: number; acao: string | undefined }>(
+        (resolve, reject) => {
+          const address = activeServer.httpServer?.address();
+          assert.ok(address && typeof address === 'object');
+          const req = httpRequest(
+            {
+              hostname: '127.0.0.1',
+              port: address.port,
+              path,
+              method,
+              headers,
+            },
+            (res) => {
+              res.resume();
+              res.on('end', () =>
+                resolve({
+                  status: res.statusCode ?? 0,
+                  acao: res.headers['access-control-allow-origin'],
+                }),
+              );
+            },
+          );
+          req.on('error', reject);
+          if (body) req.write(body);
+          req.end();
+        },
+      );
+    await activeServer.listen();
+    const address = activeServer.httpServer?.address();
     assert.ok(address && typeof address === 'object');
     const port = address.port;
     const sameOrigin = `http://127.0.0.1:${port}`;
-    assert.deepEqual(await send('/api/reports/', 'GET', {}), {
+    assert.deepEqual(await send('/api/reports', 'GET', {}), {
       status: 200,
       acao: undefined,
     });
@@ -542,31 +564,47 @@ test('template Vite config disables CORS, checks Host and Origin, and omits upst
       { status: 200, acao: undefined },
     );
     assert.deepEqual(
-      await send('/api/reports/calc/describe', 'GET', { Origin: sameOrigin }),
+      await send('/api/reports/calc/definition', 'GET', { Origin: sameOrigin }),
       { status: 200, acao: undefined },
     );
-    assert.deepEqual(seenOrigins, [undefined, undefined]);
+    assert.deepEqual(await send('/api/events', 'GET', { Origin: sameOrigin }), {
+      status: 200,
+      acao: undefined,
+    });
+    assert.deepEqual(seenRequests, [
+      { url: '/api/reports', origin: undefined },
+      { url: '/api/reports/calc/runs', origin: undefined },
+      { url: '/api/reports/calc/definition', origin: undefined },
+      { url: '/api/events', origin: undefined },
+    ]);
     const rejected: Record<string, string>[] = [
       { Origin: `http://127.0.0.1:${port + 1}` },
       { Origin: `http://localhost:${port}` },
       { Origin: 'null' },
       { Host: `localhost:${port}` },
     ];
-    for (const headers of rejected) {
-      assert.deepEqual(await send('/api/reports/', 'GET', headers), {
-        status: 403,
-        acao: undefined,
-      });
+    for (const path of [
+      '/api/reports',
+      '/api/events',
+      '/api/reports/calc/definition',
+    ]) {
+      for (const headers of rejected) {
+        assert.deepEqual(await send(path, 'GET', headers), {
+          status: 403,
+          acao: undefined,
+        });
+      }
     }
+    assert.equal(seenRequests.length, 4);
     const missing = await send('/missing', 'GET', {
       Origin: `http://localhost:${port}`,
     });
     assert.equal(missing.status, 404);
     assert.equal(missing.acao, undefined);
   } finally {
-    await server.close();
+    if (server) await server.close();
     await new Promise<void>((resolve) => backend.close(() => resolve()));
-    if (previousBackends === undefined) delete process.env.CSO_REPORT_BACKENDS;
-    else process.env.CSO_REPORT_BACKENDS = previousBackends;
+    if (previousOrigin === undefined) delete process.env.CSO_API_ORIGIN;
+    else process.env.CSO_API_ORIGIN = previousOrigin;
   }
 });

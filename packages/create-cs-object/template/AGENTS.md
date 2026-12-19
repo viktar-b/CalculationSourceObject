@@ -4,18 +4,19 @@ Read [brief.md](brief.md), relevant files in [references](references/README.md),
 
 ## Routes
 
-`npm run cso -- ...` runs the installed CLI with the project's `.venv` Python automatically. Wheel-exported agent skills live under `.agents/skills/` and stay synced with `cs-object`.
+`npm run cso -- ...` (along with the shorthand scripts `npm run calc -- ...`, `npm run verify`, and `npm run lint:calcs`) runs the installed CLI with the project's `.venv` Python automatically. Wheel-exported agent skills live under `.agents/skills/` and stay synced with `cs-object`.
 
 | Route | Command | Guide |
 | :--- | :--- | :--- |
-| **Author a calculation** | `npm run cso -- calc list calculations --json`, `npm run cso -- calc new calculations/<name>.cso.py` | [author-calc](.agents/skills/author-calc/SKILL.md) · [authoring-contract.md](authoring-contract.md) |
-| **Check and lint** | `npm run cso -- calc check calculations/<name>.cso.py --bindings --layout --lint` | [authoring.md](authoring.md#check-the-result) |
+| **Author a calculation** | `npm run calc -- list calculations --json`, `npm run calc -- new calculations/<name>.cso.py` | [author-calc](.agents/skills/author-calc/SKILL.md) · [authoring-contract.md](authoring-contract.md) |
+| **Verify manifest and bindings** | `npm run verify` (or `npm run calc -- check calculations/<name>.cso.py --bindings --layout --lint`) | [authoring.md](authoring.md#check-the-result) |
+| **Lint all calculations** | `npm run lint:calcs` | [authoring.md](authoring.md#check-the-result) |
 | **Review rendered output** | `npm run cso -- render-pages output/<name>.pdf --out-dir output/pages` | [review-calc](.agents/skills/review-calc/SKILL.md) |
 | **Verify exported authoring guidance** | `npm run cso -- authoring --out-dir . --check` | [authoring-contract.md](authoring-contract.md#optional-reference-topics) |
 
 ## Project boundaries
 
 - All `.cso.py` language, notation, constraint, and verification rules live in [authoring-contract.md](authoring-contract.md) and its [optional reference topics](authoring-contract.md#optional-reference-topics). Refresh the exported authoring guidance and `.agents/skills/` with `npm run setup` or `npm run cso -- authoring --out-dir .` after upgrading `cs-object`.
-- Register each runnable report in [reports.json](reports.json) with a unique ID, title, source path, and entry function, then restart `npm run dev`.
-- Edit page layout in `src/App.tsx`, theme tokens in `src/index.css`, and shared UI components in `src/components/ui/`. Keep numeric input names and validation derived from the Python definition.
+- Register each runnable report in [reports.json](reports.json) with a unique ID, title, source path, and entry function; `npm run dev` serves all registered reports through a single multiplexed `cso dev --manifest reports.json` server.
+- Customize the thin workspace shell (`CalculationApp` from `@cs-object/react/workspace`) in `src/App.tsx`, override `:root` / `.dark` theme tokens from `@cs-object/react/workspace-theme.css` in `src/index.css`, and keep project-owned UI components in `src/components/ui/`. Keep numeric input names and validation derived from the Python definition.
 - This project runs on localhost; deployment is outside its calculation workflow.

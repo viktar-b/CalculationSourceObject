@@ -8,12 +8,14 @@ const sourceExtensionPattern = /\.tsx?$/;
 const coreExternalPattern = /^(?:zod(?:\/|$)|@noble\/hashes\/sha2\.js$)/;
 const reactExternalPattern = /^(?:react(?:\/.*)?|@cs-object\/core)$/;
 const workspaceControlImports = new Set([
+  '@base-ui/react/accordion',
+  '@base-ui/react/autocomplete',
   '@base-ui/react/button',
   '@base-ui/react/dialog',
+  '@base-ui/react/drawer',
   '@base-ui/react/input',
   '@base-ui/react/menu',
-  '@hugeicons/core-free-icons',
-  '@hugeicons/react',
+  '@base-ui/react/scroll-area',
   'class-variance-authority',
   'cn',
 ]);

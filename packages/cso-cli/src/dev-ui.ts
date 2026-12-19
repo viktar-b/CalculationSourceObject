@@ -73,18 +73,9 @@ function invalidate() {
 }
 function showChecks(values) {
   checks.replaceChildren();
-  const labels = [
-    ['sourceToDocumentConsistency', 'Source-to-document consistency'],
-    ['independentReferenceAgreement', 'Independent reference agreement'],
-    ['rendering', 'PDF layout'],
-    ['visualInspection', 'Human visual inspection'],
-  ];
-  for (const [key, label] of labels) {
-    const item = document.createElement('li');
-    const state = values[key].status;
-    item.textContent = label + ': ' + (state === 'not_applicable' ? key === 'independentReferenceAgreement' ? 'pending, no matching reference' : 'pending' : state);
-    checks.append(item);
-  }
+  const item = document.createElement('li');
+  item.textContent = 'Source-to-document consistency: ' + values.sourceToDocumentConsistency.status;
+  checks.append(item);
 }
 async function readJson(response) {
   const body = await response.json();
@@ -133,7 +124,7 @@ pdf.addEventListener('click', async event => {
     const download = document.createElement('a'); download.href = url; download.download = 'calculation.pdf'; download.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     const latest = await readJson(await fetch('/api/runs/' + run.id));
-    if (started === revision) { showChecks(latest.checks); evidence.href = run.evidence; evidence.hidden = false; status.textContent = 'PDF ready. Human review remains pending.'; }
+    if (started === revision) { showChecks(latest.checks); evidence.href = run.evidence; evidence.hidden = false; status.textContent = 'PDF ready.'; }
   } catch (error) {
     if (started === revision) {
       try {
