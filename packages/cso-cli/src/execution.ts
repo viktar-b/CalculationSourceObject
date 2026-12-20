@@ -1,6 +1,6 @@
 import { stringifyInputJson } from './json.ts';
 import {
-  ExecutionResponseSchema,
+  parseExecutionResponse,
   contractIssuesToDiagnostics,
   type ExecutionResponse,
   type Diagnostic,
@@ -76,7 +76,7 @@ export function runPythonExecution(
       ],
     };
   }
-  const parsed = ExecutionResponseSchema.safeParse(raw);
+  const parsed = parseExecutionResponse(raw);
   if (!parsed.success) {
     return {
       kind: 'failed',
