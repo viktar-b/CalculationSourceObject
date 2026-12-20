@@ -3,14 +3,7 @@ import { resolve } from 'node:path';
 import { PythonIdentifierSchema } from '@cs-object/core';
 import { executionTimeout, UsageError } from './arguments.ts';
 import { HttpError } from './dev-errors.ts';
-import {
-  assertJsonContentType,
-  assertSameOriginRequest,
-  parseDevInputRequest,
-  readBody,
-  send,
-  sendHttpError,
-} from './dev-http.ts';
+import { assertSameOriginRequest, send, sendHttpError } from './dev-http.ts';
 import {
   type ManifestDevOptions,
   startManifestDevServer,
@@ -20,6 +13,10 @@ import {
   type DevLimits,
   type DevTarget,
 } from './dev-runtime.ts';
+import {
+  buildApiDirectory,
+  handleDevTargetRoute,
+} from './dev-target-routes.ts';
 import { devPage } from './dev-ui.ts';
 import { jsonBytes } from './evidence.ts';
 
@@ -147,23 +144,16 @@ export function parseDevArgs(args: string[]): ParsedDevArgs {
   };
 }
 
-function withLinks(
-  summary: ReturnType<ReturnType<typeof createDevRuntime>['summary']>,
-) {
-  const base = `/api/runs/${summary.id}`;
-  return {
-    ...summary,
-    html: `${base}/report.html`,
-    pdf: `${base}/report.pdf`,
-    evidence: `${base}/evidence.json`,
-  };
-}
-
 export async function startDevServer(
   options: SingleDevOptions,
   limits?: DevLimits,
 ) {
   const runtime = createDevRuntime(options, limits);
+  const targetRouteContext = {
+    basePath: '/api',
+    getRuntime: () => runtime,
+    lookupRuntime: () => runtime,
+  };
   let origin = '';
   let stopping = false;
   const server = createServer(async (request, response) => {
@@ -188,73 +178,23 @@ export async function startDevServer(
           Buffer.from(devPage.script),
           'text/javascript; charset=utf-8',
         );
-      if (request.method === 'GET' && url.pathname === '/api/definition')
+      if (request.method === 'GET' && url.pathname === '/api')
         return send(
           response,
           200,
-          jsonBytes(runtime.definition()),
+          jsonBytes(buildApiDirectory('single')),
           'application/json',
         );
       if (
-        request.method === 'POST' &&
-        ['/api/calculate', '/api/runs'].includes(url.pathname)
+        url.pathname.startsWith('/api/') &&
+        (await handleDevTargetRoute(
+          request,
+          response,
+          url.pathname.slice('/api/'.length),
+          targetRouteContext,
+        ))
       ) {
-        assertJsonContentType(request);
-        const body = await readBody(request);
-        const definition = runtime.definition();
-        const invocation = {
-          definition,
-          ...parseDevInputRequest(body, definition),
-        };
-        if (url.pathname === '/api/calculate')
-          return send(
-            response,
-            200,
-            jsonBytes(runtime.calculate(invocation)),
-            'application/json',
-          );
-        return send(
-          response,
-          201,
-          jsonBytes(withLinks(runtime.createRun(invocation))),
-          'application/json',
-        );
-      }
-      const match =
-        /^\/api\/runs\/([\da-f-]{36})(?:\/(report\.html|report\.pdf|evidence\.json))?$/.exec(
-          url.pathname,
-        );
-      if (request.method === 'GET' && match) {
-        const id = match[1];
-        if (match[2] === 'report.html')
-          return send(
-            response,
-            200,
-            runtime.html(id),
-            'text/html; charset=utf-8',
-          );
-        if (match[2] === 'report.pdf') {
-          const artifact = await runtime.pdf(id);
-          response.setHeader(
-            'Content-Disposition',
-            'attachment; filename="calculation.pdf"',
-          );
-          response.setHeader('X-CSO-PDF-SHA256', artifact.sha256);
-          return send(response, 200, artifact.bytes, 'application/pdf');
-        }
-        if (match[2] === 'evidence.json') {
-          response.setHeader(
-            'Content-Disposition',
-            'attachment; filename="calculation-evidence.json"',
-          );
-          return send(response, 200, runtime.evidence(id), 'application/json');
-        }
-        return send(
-          response,
-          200,
-          jsonBytes(withLinks(runtime.summary(id))),
-          'application/json',
-        );
+        return;
       }
       throw new HttpError(404, 'Not found');
     } catch (error) {

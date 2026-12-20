@@ -214,6 +214,13 @@ process.stdout.write('{}');
   },
 );
 
+test('devPage HTML includes a concise /api discovery hint without duplicating tabbed snippet UI', () => {
+  expect(devPage.html).toContain('GET /api');
+  expect(devPage.html).toContain('GET /api/definition');
+  expect(devPage.html).toContain('/api/runs');
+  expect(devPage.html).not.toContain('role="tablist"');
+});
+
 test('dev UI preserves float defaults/tokens and serializes -0 by declared numeric type', async () => {
   type FakeElement = {
     tag: string;
