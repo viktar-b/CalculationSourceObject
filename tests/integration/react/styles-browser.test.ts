@@ -58,13 +58,23 @@ test('packaged styles retain sheet utilities, responsive spacing and print dimen
     expect(dimensions.width).toBeCloseTo((210 * 96) / 25.4, 1);
     expect(dimensions.padding).toBeCloseTo((5 * 96) / 25.4, 1);
     expect(dimensions.border).toBe('1px');
-    const section = page.locator('[class~="min-md:px-0"]').first();
+    const section = page.locator('[class~="md:px-0"]').first();
     expect(
       await section.evaluate((node) => getComputedStyle(node).borderTopWidth),
     ).toBe('1px');
     expect(
       await section.evaluate((node) => getComputedStyle(node).paddingLeft),
     ).toBe('0px');
+    await page.setViewportSize({ width: 768, height: 1000 });
+    expect(
+      await section.evaluate((node) => getComputedStyle(node).paddingLeft),
+    ).toBe('0px');
+    await page.setViewportSize({ width: 767, height: 1000 });
+    expect(
+      await section.evaluate((node) =>
+        Number.parseFloat(getComputedStyle(node).paddingLeft),
+      ),
+    ).toBeCloseTo((3 * 96) / 25.4, 1);
     await page.setViewportSize({ width: 390, height: 1000 });
     expect(
       await section.evaluate((node) =>
@@ -217,6 +227,34 @@ test('standalone and direct prepared reports render an A4 frame on screen while 
     expect(direct.border).toBe('1px');
     expect(direct.shadow).not.toBe('none');
     expect(direct.innerWidth).toBeCloseTo(mm(190), 1);
+
+    // Host apps importing @cs-object/react/style.css keep their own :root and body styles.
+    await page.setContent(
+      `<!doctype html><html lang="en"><head><style>:root { color-scheme: dark; background: rgb(17, 24, 39); } body { background: rgb(17, 24, 39); color: rgb(249, 250, 251); font-family: Georgia, serif; }</style><style>${css}</style></head><body>${markup}</body></html>`,
+    );
+    const hostStyles = await page.evaluate(() => {
+      const rootStyle = getComputedStyle(globalThis.document.documentElement);
+      const bodyStyle = getComputedStyle(globalThis.document.body);
+      const sheet = globalThis.document.querySelector('[data-formula-sheet]');
+      if (!sheet) throw new Error('Missing hosted sheet');
+      const sheetStyle = getComputedStyle(sheet);
+      return {
+        rootColorScheme: rootStyle.colorScheme,
+        rootBg: rootStyle.backgroundColor,
+        bodyBg: bodyStyle.backgroundColor,
+        bodyColor: bodyStyle.color,
+        bodyFont: bodyStyle.fontFamily,
+        sheetBg: sheetStyle.backgroundColor,
+        sheetColor: sheetStyle.color,
+      };
+    });
+    expect(hostStyles.rootColorScheme).toBe('dark');
+    expect(hostStyles.rootBg).toBe('rgb(17, 24, 39)');
+    expect(hostStyles.bodyBg).toBe('rgb(17, 24, 39)');
+    expect(hostStyles.bodyColor).toBe('rgb(249, 250, 251)');
+    expect(hostStyles.bodyFont).toContain('Georgia');
+    expect(hostStyles.sheetBg).toBe('rgb(255, 255, 255)');
+    expect(hostStyles.sheetColor).toBe('rgb(16, 24, 40)');
   } finally {
     await browser.close();
   }

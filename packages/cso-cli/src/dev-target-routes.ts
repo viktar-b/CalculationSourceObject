@@ -160,7 +160,12 @@ export async function handleDevTargetRoute(
     subpath === TARGET_ROUTE_SEGMENTS.definition
   ) {
     const runtime = target.getRuntime();
-    send(response, 200, jsonBytes(runtime.definition()), 'application/json');
+    send(
+      response,
+      200,
+      jsonBytes(await runtime.definition()),
+      'application/json',
+    );
     return true;
   }
 
@@ -172,7 +177,7 @@ export async function handleDevTargetRoute(
     assertJsonContentType(request);
     const body = await readBody(request);
     const runtime = target.getRuntime();
-    const definition = runtime.definition();
+    const definition = await runtime.definition();
     const invocation = {
       definition,
       ...parseDevInputRequest(body, definition),
@@ -181,12 +186,12 @@ export async function handleDevTargetRoute(
       send(
         response,
         200,
-        jsonBytes(runtime.calculate(invocation)),
+        jsonBytes(await runtime.calculate(invocation)),
         'application/json',
       );
       return true;
     }
-    const summary = runtime.createRun(invocation);
+    const summary = await runtime.createRun(invocation);
     target.afterMutate?.();
     send(
       response,

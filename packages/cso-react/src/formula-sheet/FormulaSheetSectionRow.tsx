@@ -11,7 +11,7 @@ export const FormulaSheetSectionRow = ({
 }: FormulaSheetSectionRowProps): ReactElement => {
   return (
     <div className="flex flex-col">
-      <div className="block flex-1 border-t border-gray-300 px-[3mm] py-[5px] font-['Plus_Jakarta_Sans'] text-[13px] font-semibold text-black/80 min-md:px-0">
+      <div className="block flex-1 border-t border-gray-300 px-[3mm] py-[5px] font-['Plus_Jakarta_Sans'] text-[13px] font-semibold text-black/80 md:px-0">
         <span>
           <FormulaSheetItemIndex index={sheetItemIndex} />{' '}
           {section.title || 'Untitled Section'}

@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
   ResolvedAssetSchema,
@@ -7,6 +7,7 @@ import {
   type ResolvedAsset,
 } from '@cs-object/core';
 import { DocumentPreparationError } from '@cs-object/react';
+import { assertContainedPath } from './path-containment.ts';
 
 export const sha256 = (bytes: Uint8Array): string =>
   createHash('sha256').update(bytes).digest('hex');
@@ -20,9 +21,7 @@ export function resolveProjectRoot(
   const root = realpathSync(projectRoot);
   if (!statSync(root).isDirectory())
     throw new Error('Project root must be a directory');
-  const within = relative(root, entryPath);
-  if (within === '..' || within.startsWith(`..${sep}`) || isAbsolute(within))
-    throw new Error('Entry source resolves outside the project root');
+  assertContainedPath(root, entryPath, 'Entry source', 'the project root');
   return root;
 }
 
@@ -38,17 +37,14 @@ export function captureAssets(
       const path = realpathSync(
         resolve(root, dirname(asset.moduleId), asset.path),
       );
-      const within = relative(root, path);
-      if (
-        within === '..' ||
-        within.startsWith(`..${sep}`) ||
-        isAbsolute(within)
-      )
-        throw new Error(
-          projectRoot === undefined
-            ? 'Asset resolves outside the entry source directory'
-            : 'Asset resolves outside the project root',
-        );
+      assertContainedPath(
+        root,
+        path,
+        'Asset',
+        projectRoot === undefined
+          ? 'the entry source directory'
+          : 'the project root',
+      );
       if (!statSync(path).isFile())
         throw new Error('Asset is not a regular file');
       let bytes = captures.get(path);

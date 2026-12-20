@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.metadata
 import json
 import math
 import shutil
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from cso_python.execution import Execution, execute
+from cso_python.execution import Execution, execute, versions
 from cso_python.source import compact, identity
 
 IMPORTS = "from typing import Annotated\nfrom cso_python import calculation, section, symbol, given, calculation_call, text, figure, document_section, documented_result\n"
@@ -1002,6 +1003,67 @@ class ExecutionTest(unittest.TestCase):
                     ],
                     [(key, 99.0)],
                 )
+
+    def test_versions_and_execute_fall_back_to_bundled_without_package_metadata(self):
+        with patch(
+            "importlib.metadata.version",
+            side_effect=importlib.metadata.PackageNotFoundError("cs-object"),
+        ):
+            self.assertEqual(versions()["pythonPackage"], "bundled")
+            ok_result = self.run_case()
+            self.assertTrue(ok_result["ok"], ok_result)
+            self.assertEqual(
+                ok_result["execution"]["versions"]["pythonPackage"],
+                "bundled",
+            )
+            missing = execute(self.directory / "missing.cso.py", "calculate", {})
+            self.assertFalse(missing["ok"])
+            self.assertEqual(
+                missing["provenance"]["versions"]["pythonPackage"], "bundled"
+            )
+
+        import cso_python
+
+        pkg_src = Path(cso_python.__file__).resolve().parent
+        bundled_root = self.directory / "bundled_site"
+        shutil.copytree(
+            pkg_src,
+            bundled_root / "cso_python",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        script = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv.pop(1))\n"
+            "from cso_python.__main__ import main\n"
+            "sys.exit(main())\n"
+        )
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-S",
+                "-X",
+                "utf8",
+                "-c",
+                script,
+                str(bundled_root),
+                "execute",
+                str(self.entry),
+                "--function",
+                "calculate",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+        payload = json.loads(proc.stdout)
+        self.assertTrue(payload["ok"], payload)
+        self.assertEqual(
+            payload["execution"]["versions"]["pythonPackage"],
+            "bundled",
+        )
 
 
 if __name__ == "__main__":

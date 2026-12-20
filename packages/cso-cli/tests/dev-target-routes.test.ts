@@ -80,10 +80,10 @@ function createStubRuntime() {
     },
   };
   const runtime = {
-    definition: vi.fn(() => definition),
+    definition: vi.fn(async () => definition),
     invalidateDefinition: vi.fn(),
-    calculate: vi.fn(() => ({ area: 12 })),
-    createRun: vi.fn(() => summaryPayload),
+    calculate: vi.fn(async () => ({ area: 12 })),
+    createRun: vi.fn(async () => summaryPayload),
     summary: vi.fn(() => summaryPayload),
     html: vi.fn(() => Buffer.from('<!doctype html><p>Area</p>')),
     pdf: vi.fn(async () => ({
@@ -98,6 +98,8 @@ function createStubRuntime() {
     ),
     retainedBytes: vi.fn(() => 0),
     isRenderingPdf: vi.fn(() => false),
+    isBusy: vi.fn(() => false),
+    retire: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
   } satisfies Record<keyof DevRuntime, unknown>;
   return { runtime: runtime as unknown as DevRuntime, runId, definition };
@@ -427,8 +429,8 @@ def calculate(
         functionName: 'calculate',
       });
       try {
-        const def = runtime.definition();
-        const created = runtime.createRun({
+        const def = await runtime.definition();
+        const created = await runtime.createRun({
           definition: def,
           inputs: { width: 5, height: 4 },
         });
