@@ -53,19 +53,24 @@ _PLAIN_VALUE_TYPES: dict[str, ValueType] = {
 def _value_type(expected: str | ValueType) -> ValueType:
     if isinstance(expected, ValueType):
         return expected
-    cached = _PLAIN_VALUE_TYPES.get(expected)
-    if cached is None:
-        cached = ValueType(expected)
-        _PLAIN_VALUE_TYPES[expected] = cached
-    return cached
+    return _PLAIN_VALUE_TYPES.get(expected) or ValueType(expected)
+
+
+@dataclass(frozen=True, slots=True)
+class _ParameterSpec:
+    name: str
+    value_type: ValueType
+    location: Json
+    label: str
+    unit: str
 
 
 @dataclass(frozen=True, slots=True)
 class _InvocationRuntime:
     parsed_defaults: tuple[tuple[str, int | float], ...]
-    parameter_specs: tuple[tuple[str, ValueType, Json, str, str], ...]
+    parameter_specs: tuple[_ParameterSpec, ...]
     entry_supplied_bindings: tuple[tuple[str, Json], ...]
-    literal_parameter_nodes: tuple[tuple[str, Json], ...]
+    literal_parameter_nodes: tuple[tuple[str, Json, int | float | None, str | None], ...]
     signature_input_names: tuple[str, ...]
     expected_output_keys: list[str]
     symbol_ids: tuple[str, ...]
@@ -198,12 +203,12 @@ class Execution:
                 param_def = definition.parameters[name]
                 label, unit = param_def.label_and_unit(name)
                 parameter_specs.append(
-                    (
-                        name,
-                        param_def.declared.value_type,
-                        span(invocation.module.id, param),
-                        label,
-                        unit,
+                    _ParameterSpec(
+                        name=name,
+                        value_type=param_def.declared.value_type,
+                        location=span(invocation.module.id, param),
+                        label=label,
+                        unit=unit,
                     )
                 )
             parsed_defaults = []
@@ -212,8 +217,12 @@ class Execution:
             for binding in invocation.record["inputBindings"]:
                 name = binding["parameterName"]
                 kind = binding["kind"]
+                default_val: int | float | None = None
+                default_kind: str | None = None
                 if kind == "parsedDefault":
-                    parsed_defaults.append((name, binding["value"]))
+                    default_val = binding["value"]
+                    default_kind = numeric_kind(default_val)
+                    parsed_defaults.append((name, default_val))
                 elif kind == "entrySupplied":
                     entry_supplied_bindings.append((name, binding))
                 symbol = invocation.parameter_symbols[name]
@@ -222,7 +231,12 @@ class Execution:
                     and symbol.cso["valueTree"]["nodes"][0]["mode"] == "LITERAL"
                 ):
                     literal_parameter_nodes.append(
-                        (name, symbol.cso["valueTree"]["nodes"][0])
+                        (
+                            name,
+                            symbol.cso["valueTree"]["nodes"][0],
+                            default_val,
+                            default_kind,
+                        )
                     )
             self._runtime[invocation.id] = _InvocationRuntime(
                 parsed_defaults=tuple(parsed_defaults),
@@ -241,7 +255,9 @@ class Execution:
                 output_specs=tuple(
                     (
                         output,
-                        definition.outputs[output["name"]].annotation.value_type,
+                        _value_type(
+                            definition.outputs[output["name"]].annotation.numeric_type
+                        ),
                     )
                     for output in invocation.output_records
                 ),
@@ -275,7 +291,7 @@ class Execution:
     def unchanged(self) -> bool:
         return self.planner.unchanged()
 
-    def run_root(self, inputs: Json) -> Json:
+    def _reset_run_state(self) -> None:
         self.observations.clear()
         self._observed_ids.clear()
         self.adapter_modules.clear()
@@ -283,6 +299,18 @@ class Execution:
         for invocation in self.planner.invocations:
             invocation.record["resolvedInputs"] = {}
             invocation.record["resolvedInputKinds"] = {}
+            runtime = self._runtime[invocation.id]
+            for _, binding in runtime.entry_supplied_bindings:
+                binding.pop("value", None)
+                binding.pop("numericKind", None)
+            for _, node, default_val, default_kind in runtime.literal_parameter_nodes:
+                literal_obj = node["literal"]
+                if default_val is not None and default_kind is not None:
+                    literal_obj["value"] = default_val
+                    literal_obj["numericKind"] = default_kind
+                else:
+                    literal_obj["value"] = 0
+                    literal_obj["numericKind"] = "int"
             for symbol in invocation.symbols.values():
                 symbol.cso["valueTree"].pop("result", None)
             for output in invocation.output_records:
@@ -298,10 +326,17 @@ class Execution:
                 "value": 0,
                 "numericKind": "int",
             }
-        supplied = {
-            name: number(value, stage="usage") for name, value in inputs.items()
-        }
-        return self.run(self.root, supplied)
+
+    def run_root(self, inputs: Json) -> Json:
+        self._reset_run_state()
+        try:
+            supplied = {
+                name: number(value, stage="usage") for name, value in inputs.items()
+            }
+            return self.run(self.root, supplied)
+        except BaseException:
+            self._reset_run_state()
+            raise
 
     def instrument(self, module):
         selected = {
@@ -455,6 +490,7 @@ class Execution:
             if outermost:
                 for namespace in self.adapter_modules.values():
                     sys.modules.pop(namespace["__name__"], None)
+                self.adapter_modules.clear()
 
     def _run(self, invocation: Invocation, inputs: Json) -> Json:
         runtime = self._runtime[invocation.id]
@@ -465,26 +501,26 @@ class Execution:
         parameter_stage = "usage" if invocation is self.root else "execution"
         resolved_inputs: Json = {}
         resolved_kinds: Json = {}
-        for name, value_type, location, label, unit in runtime.parameter_specs:
+        for spec in runtime.parameter_specs:
             validated = _declared_number(
-                resolved[name],
-                value_type,
-                location=location,
+                resolved[spec.name],
+                spec.value_type,
+                location=spec.location,
                 code="INPUT_TYPE_MISMATCH",
-                subject=f"Parameter {name!r}",
+                subject=f"Parameter {spec.name!r}",
                 choice_stage=parameter_stage,
                 bounds_stage=parameter_stage,
-                bounds_label=label,
-                bounds_unit=unit,
+                bounds_label=spec.label,
+                bounds_unit=spec.unit,
             )
-            resolved_inputs[name] = validated
-            resolved_kinds[name] = numeric_kind(validated)
+            resolved_inputs[spec.name] = validated
+            resolved_kinds[spec.name] = numeric_kind(validated)
         invocation.record["resolvedInputs"] = resolved_inputs
         invocation.record["resolvedInputKinds"] = resolved_kinds
         for name, binding in runtime.entry_supplied_bindings:
             binding["value"] = resolved_inputs[name]
             binding["numericKind"] = resolved_kinds[name]
-        for name, node in runtime.literal_parameter_nodes:
+        for name, node, _, _ in runtime.literal_parameter_nodes:
             literal_obj = node["literal"]
             literal_obj["value"] = resolved_inputs[name]
             literal_obj["numericKind"] = resolved_kinds[name]
@@ -565,7 +601,7 @@ class Execution:
                         stage="execution",
                     )
                 raw = target(**invocation.record["resolvedInputs"])
-                record["warnings"] = [
+                warnings_list = [
                     f"{item.category.__name__}: {item.message}"
                     for item in captured_warnings
                 ]
@@ -577,7 +613,20 @@ class Execution:
                     "Adapter must return a native scalar for one output or a dictionary with exactly the declared output names",
                     stage="execution",
                 )
-            result = {}
+            validated_outputs: list[tuple[str, Any, Any, int | float, str]] = []
+            for name, declared in external.outputs.items():
+                symbol = invocation.outputs[name]
+                value = _declared_number(
+                    raw[name],
+                    declared.value_type,
+                    location=record["callSite"],
+                    code="EXTERNAL_OUTPUT_TYPE_MISMATCH",
+                    subject=f"External output {name!r}",
+                )
+                validated_outputs.append(
+                    (name, declared, symbol, value, numeric_kind(value))
+                )
+            record["warnings"] = warnings_list
             record["inputs"] = [
                 {
                     "name": name,
@@ -588,17 +637,9 @@ class Execution:
                 }
                 for name, declared in external.inputs.items()
             ]
+            result = {}
             record["outputs"] = []
-            for name, declared in external.outputs.items():
-                symbol = invocation.outputs[name]
-                value = _declared_number(
-                    raw[name],
-                    declared.value_type,
-                    location=record["callSite"],
-                    code="EXTERNAL_OUTPUT_TYPE_MISMATCH",
-                    subject=f"External output {name!r}",
-                )
-                kind = numeric_kind(value)
+            for name, declared, symbol, value, kind in validated_outputs:
                 result[name] = value
                 self.observe(symbol.name, value)
                 symbol.cso["valueTree"]["nodes"][0]["literal"] = {

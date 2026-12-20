@@ -305,6 +305,29 @@ export async function startManifestDevServer(
   let stopping = false;
   let pdfBusy = false;
   let lastAccessClock = 0;
+  let watchersHealthy = false;
+  let watchedRecursiveRoots: string[] = [];
+
+  function canCacheReportDefinition(report: ResolvedManifestReport): boolean {
+    if (!watchersHealthy) return false;
+    const sourceDir = dirname(report.sourcePath);
+    const sourceCovered = watchedRecursiveRoots.some((root) =>
+      isWithinDirectory(root, sourceDir),
+    );
+    if (!sourceCovered) return false;
+    if (report.projectRoot !== undefined) {
+      return watchedRecursiveRoots.some((root) =>
+        isWithinDirectory(root, report.projectRoot as string),
+      );
+    }
+    return true;
+  }
+
+  function invalidateCachedDefinitions(): void {
+    for (const cached of runtimes.values()) {
+      cached.runtime.invalidateDefinition();
+    }
+  }
 
   const pdfLock: PdfRenderLock = {
     tryAcquire() {
@@ -380,7 +403,7 @@ export async function startManifestDevServer(
     };
     const runtime = createDevRuntime(target, perReportLimits, {
       skipInitialDescribe: true,
-      cacheDefinition: options.watch !== false,
+      cacheDefinition: () => canCacheReportDefinition(report),
       pdfLock,
     });
     runtimes.set(id, { runtime, lastAccess: nextAccess(), target });
@@ -431,8 +454,14 @@ export async function startManifestDevServer(
 
   function attachWatchers(): void {
     closeWatchers();
-    if (options.watch === false || stopping) return;
+    watchedRecursiveRoots = [];
+    if (options.watch === false || stopping) {
+      watchersHealthy = false;
+      invalidateCachedDefinitions();
+      return;
+    }
 
+    let healthy = true;
     const recursiveRoots: string[] = [];
     const nonRecursiveDirs = new Set<string>();
 
@@ -469,6 +498,8 @@ export async function startManifestDevServer(
       try {
         const watcher = watch(directory, { recursive }, handleEvent);
         watcher.on('error', (error) => {
+          watchersHealthy = false;
+          invalidateCachedDefinitions();
           process.stderr.write(
             `Warning: file watcher error on ${directory}: ${error.message}\n`,
           );
@@ -476,6 +507,7 @@ export async function startManifestDevServer(
         watchers.push(watcher);
         if (recursive) recursiveRoots.push(directory);
       } catch (error) {
+        healthy = false;
         if (recursive) {
           for (const subDir of collectWatchableSubdirectories(directory)) {
             watchDirectory(subDir, false);
@@ -516,6 +548,11 @@ export async function startManifestDevServer(
     }
     for (const directory of nonRecursiveDirs) {
       if (!isCovered(directory)) watchDirectory(directory, false);
+    }
+    watchedRecursiveRoots = recursiveRoots;
+    watchersHealthy = healthy;
+    if (!watchersHealthy) {
+      invalidateCachedDefinitions();
     }
   }
 

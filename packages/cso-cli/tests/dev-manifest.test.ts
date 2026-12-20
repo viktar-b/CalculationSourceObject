@@ -1083,9 +1083,80 @@ describe.skipIf(!hasCsoPython)(
             inputs: {},
           }),
         ).toEqual({ area: 18 });
+
+        // Source edit changing input schema fails execution (exit 2) and must also clear cachedDefinition.
+        writeFileSync(
+          project.areaPath,
+          leafCalculation.replaceAll('width', 'span'),
+        );
+        expect(() =>
+          runtime.calculate({
+            definition: def2,
+            inputs: { width: 2, height: 3 },
+          }),
+        ).toThrow('Invalid calculation inputs');
+        spy.mockClear();
+
+        const def3 = runtime.definition();
+        expect(def3.inputs.map((item) => item.name)).toEqual([
+          'span',
+          'height',
+        ]);
+        expect(spy.mock.calls.map(([req]) => req.command)).toEqual([
+          'describe',
+        ]);
       } finally {
         await runtime.close();
       }
+    });
+
+    test('disables definition caching when a manifest report sits directly in non-recursively watched manifestRoot', async () => {
+      const root = makeTempDir();
+      const sourcePath = join(root, 'root_area.cso.py');
+      const manifestPath = join(root, 'reports.json');
+      writeFileSync(sourcePath, leafCalculation);
+      writeFileSync(
+        manifestPath,
+        JSON.stringify(
+          [
+            {
+              id: 'root-area',
+              title: 'Root Area',
+              source: 'root_area.cso.py',
+              function: 'calculate',
+            },
+          ],
+          null,
+          2,
+        ),
+      );
+      const spy = vi.spyOn(pythonProcess, 'runPythonProcess');
+      const server = trackServer(
+        await startManifestDevServer({
+          manifestPath,
+          port: 0,
+        }),
+      );
+      const firstDef = await fetch(
+        `${server.origin}/api/reports/root-area/definition`,
+      );
+      expect(firstDef.status).toBe(200);
+      spy.mockClear();
+
+      const calcRes = await fetch(
+        `${server.origin}/api/reports/root-area/calculate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"inputs":{"width":3,"height":4}}',
+        },
+      );
+      expect(calcRes.status).toBe(200);
+      expect(await calcRes.json()).toEqual({ area: 12 });
+      expect(spy.mock.calls.map(([req]) => req.command)).toEqual([
+        'describe',
+        'execute',
+      ]);
     });
   },
 );

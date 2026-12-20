@@ -736,7 +736,9 @@ from _cso_bindings._external.methods import square
 def calculate(length: Length = 3.0):
     assert length > 0.0, "Length must be positive."
     first = square(length=length)
-    doubled: Annotated[float, symbol(glyph="D", description="Double area", unit="m^2")] = first["area"] * 2.0
+    doubled: Annotated[float, symbol(glyph="D", description="Double area", unit="m^2")] = (
+        first["area"] * 2.0 / (0.0 if length == 77.0 else 1.0)
+    )
     return {"doubled": doubled}
 """)
         self.adapter.write_text("""import warnings
@@ -747,12 +749,15 @@ def square(*, length):
     if length == 99.0:
         raise RuntimeError("solver diverged")
     warnings.warn("near boundary", RuntimeWarning)
+    if length == 88.0:
+        return {"area": length * length, "count": 1.5}
     return {"area": length * length, "count": calls}
 """)
         generate(self.root)
         engine = Execution(self.source, "calculate", {"length": 3.0})
         first_run = engine.run_root({"length": 3.0})
         self.assertEqual(first_run, {"doubled": 18.0})
+        self.assertEqual(engine.adapter_modules, {})
         call = engine.planner.external_calls[0]
         self.assertEqual(len(call["inputs"]), 1)
         self.assertEqual([o["value"] for o in call["outputs"]], [9.0, 1])
@@ -774,6 +779,7 @@ def square(*, length):
         self.assertEqual(call["inputs"], [])
         self.assertEqual(call["outputs"], [])
         self.assertEqual(call["warnings"], [])
+        self.assertEqual(engine.observations, [])
         for symbol in external_inv.symbols.values():
             self.assertEqual(
                 symbol.cso["valueTree"]["nodes"][0]["literal"],
@@ -781,7 +787,7 @@ def square(*, length):
             )
             self.assertNotIn("result", symbol.cso["valueTree"])
 
-        # Succeed again, then fail inside the adapter itself.
+        # Case 2: fail inside the adapter itself.
         self.assertEqual(engine.run_root({"length": 4.0}), {"doubled": 32.0})
         self.assertEqual([o["value"] for o in call["outputs"]], [16.0, 1])
 
@@ -793,6 +799,33 @@ def square(*, length):
         self.assertEqual(call["inputs"], [])
         self.assertEqual(call["outputs"], [])
         self.assertEqual(call["warnings"], [])
+        self.assertEqual(engine.observations, [])
+
+        # Case 3: second external output fails type validation after warning & valid first output.
+        with self.assertRaises(SourceError) as caught:
+            engine.run_root({"length": 88.0})
+        self.assertEqual(
+            caught.exception.diagnostic["code"], "EXTERNAL_OUTPUT_TYPE_MISMATCH"
+        )
+        self.assertEqual(call["inputs"], [])
+        self.assertEqual(call["outputs"], [])
+        self.assertEqual(call["warnings"], [])
+        self.assertEqual(engine.observations, [])
+        for symbol in external_inv.symbols.values():
+            self.assertEqual(
+                symbol.cso["valueTree"]["nodes"][0]["literal"],
+                {"kind": "number", "value": 0, "numericKind": "int"},
+            )
+            self.assertNotIn("result", symbol.cso["valueTree"])
+
+        # Case 4: external call succeeds, then a downstream formula raises ZeroDivisionError.
+        with self.assertRaises(SourceError) as caught:
+            engine.run_root({"length": 77.0})
+        self.assertEqual(caught.exception.diagnostic["code"], "EXECUTION_FAILED")
+        self.assertEqual(call["inputs"], [])
+        self.assertEqual(call["outputs"], [])
+        self.assertEqual(call["warnings"], [])
+        self.assertEqual(engine.observations, [])
         for symbol in external_inv.symbols.values():
             self.assertEqual(
                 symbol.cso["valueTree"]["nodes"][0]["literal"],
@@ -802,6 +835,7 @@ def square(*, length):
 
         # Subsequent row runs with fresh adapter state (ADR-0012: count resets to 1).
         self.assertEqual(engine.run_root({"length": 5.0}), {"doubled": 50.0})
+        self.assertEqual(engine.adapter_modules, {})
         self.assertEqual([o["value"] for o in call["outputs"]], [25.0, 1])
         self.assertEqual(
             external_inv.outputs["area"].cso["valueTree"]["nodes"][0]["literal"],

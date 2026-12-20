@@ -43,7 +43,7 @@ export interface PdfRenderLock {
 }
 export interface DevRuntimeHooks {
   readonly skipInitialDescribe?: boolean;
-  readonly cacheDefinition?: boolean;
+  readonly cacheDefinition?: boolean | (() => boolean);
   readonly pdfLock?: PdfRenderLock;
 }
 export type DevRuntime = ReturnType<typeof createDevRuntime>;
@@ -107,11 +107,15 @@ export function createDevRuntime(
   limits: DevLimits = defaults,
   hooks?: DevRuntimeHooks,
 ) {
+  const shouldCacheDefinition = () =>
+    typeof hooks?.cacheDefinition === 'function'
+      ? hooks.cacheDefinition()
+      : Boolean(hooks?.cacheDefinition);
   const initialDefinition = hooks?.skipInitialDescribe
     ? undefined
     : describe(options);
   let cachedDefinition: CalculationDefinition | undefined =
-    hooks?.cacheDefinition ? initialDefinition : undefined;
+    shouldCacheDefinition() ? initialDefinition : undefined;
   const runs = new Map<string, Run>();
   let activePdf:
     | { run: Run; abort: AbortController; promise: Promise<Buffer> }
@@ -228,14 +232,28 @@ export function createDevRuntime(
       },
       options.executionTimeoutMs ?? 30_000,
     );
-    if (verified.kind === 'failed')
+    if (verified.kind === 'failed') {
+      const { provenance, diagnostics } = verified.outcome.report;
+      const provenanceDrifted =
+        (provenance.entrySourceHash !== undefined &&
+          provenance.entrySourceHash !== definition.entrySourceHash) ||
+        (provenance.sourceClosureHash !== undefined &&
+          provenance.sourceClosureHash !== definition.sourceClosureHash);
+      if (
+        provenanceDrifted ||
+        verified.outcome.exitCode === 2 ||
+        diagnostics.some((diagnostic) => diagnostic.stage === 'source')
+      ) {
+        cachedDefinition = undefined;
+      }
       throw new HttpError(
         verified.outcome.exitCode === 2 ? 400 : 422,
         verified.outcome.exitCode === 2
           ? 'Invalid calculation inputs'
           : 'Calculation failed verification',
-        verified.outcome.report.diagnostics,
+        diagnostics,
       );
+    }
     const { execution } = verified.capture;
     if (
       execution.entry.moduleId !== definition.entryModuleId ||
@@ -331,13 +349,17 @@ export function createDevRuntime(
   return {
     definition() {
       assertOpen();
-      if (hooks?.cacheDefinition) {
+      if (shouldCacheDefinition()) {
         if (cachedDefinition === undefined) {
           cachedDefinition = describe(options);
         }
         return structuredClone(cachedDefinition);
       }
+      cachedDefinition = undefined;
       return describe(options);
+    },
+    invalidateDefinition() {
+      cachedDefinition = undefined;
     },
     calculate(invocation: Invocation) {
       return execute(invocation).outputs;

@@ -2118,12 +2118,32 @@ const verifyOutputs = (
   };
 };
 
-const parsedExecutions = new WeakSet<ExecutionPayload>();
+const validatedFrozenExecutions = new WeakSet<ExecutionPayload>();
+
+const deepFreeze = <T>(root: T): T => {
+  if (typeof root !== 'object' || root === null) {
+    return root;
+  }
+  const stack: object[] = [root];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || Object.isFrozen(current)) continue;
+    Object.freeze(current);
+    const values = Array.isArray(current) ? current : Object.values(current);
+    for (const value of values) {
+      if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+        stack.push(value);
+      }
+    }
+  }
+  return root;
+};
 
 export const parseExecutionResponse = (raw: unknown) => {
   const parsed = ExecutionResponseSchema.safeParse(raw);
   if (parsed.success && parsed.data.ok) {
-    parsedExecutions.add(parsed.data.execution);
+    deepFreeze(parsed.data.execution);
+    validatedFrozenExecutions.add(parsed.data.execution);
   }
   return parsed;
 };
@@ -2200,45 +2220,11 @@ export const verifyExecution: VerifyExecution = (input): VerificationReport => {
       }),
     );
   }
-  const parsedExecution = ExecutionPayloadSchema.safeParse(
-    boundary.data.execution,
-  );
-  if (!parsedExecution.success) {
-    return reportForInvalidExecution(
-      issuesToDiagnostics({
-        check: 'executionValidity',
-        input: boundary.data.execution,
-        issues: parsedExecution.error.issues,
-        stage: 'contract',
-      }),
-    );
-  }
-
-  return verifyExecutionCore(
-    parsedExecution.data,
-    boundary.data.referenceCases,
-  );
-};
-
-export const verifyParsedExecution: VerifyExecution = (
-  input,
-): VerificationReport => {
-  const boundary = VerificationBoundarySchema.safeParse(input);
-  if (!boundary.success) {
-    return reportForInvalidExecution(
-      issuesToDiagnostics({
-        check: 'executionValidity',
-        input,
-        issues: boundary.error.issues,
-        stage: 'contract',
-      }),
-    );
-  }
   const candidate = boundary.data.execution;
   if (
     typeof candidate === 'object' &&
     candidate !== null &&
-    parsedExecutions.delete(candidate as ExecutionPayload)
+    validatedFrozenExecutions.has(candidate as ExecutionPayload)
   ) {
     return verifyExecutionCore(
       candidate as ExecutionPayload,

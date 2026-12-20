@@ -293,7 +293,6 @@ export {
 export {
   parseExecutionResponse,
   verifyExecution,
-  verifyParsedExecution,
 } from './verification/verify.ts';
 export {
   collectSheetSymbolDependencies,

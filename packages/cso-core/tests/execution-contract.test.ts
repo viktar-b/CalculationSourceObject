@@ -10,7 +10,6 @@ import { scopedGlyph } from '../src/contracts/glyphs.ts';
 import {
   parseExecutionResponse,
   verifyExecution,
-  verifyParsedExecution,
 } from '../src/verification/verify.ts';
 
 const span = (moduleId: string, line: number) => ({
@@ -1464,55 +1463,58 @@ describe('execution evidence contract', () => {
       }
       spy.mockClear();
 
-      // Pre-validated one-shot path skips redundant ExecutionPayloadSchema.safeParse.
-      const fastReport = verifyParsedExecution({
-        execution: parsed.data.execution,
+      // Pre-validated frozen payload skips redundant ExecutionPayloadSchema.safeParse.
+      const frozenExecution = parsed.data.execution;
+      expect(Object.isFrozen(frozenExecution)).toBe(true);
+      expect(Object.isFrozen(frozenExecution.observations)).toBe(true);
+      expect(Object.isFrozen(frozenExecution.observations[0])).toBe(true);
+      expect(() => {
+        (
+          frozenExecution.observations[0] as unknown as {
+            value: unknown;
+          }
+        ).value = Number.NaN;
+      }).toThrow(TypeError);
+
+      const firstReport = verifyExecution({
+        execution: frozenExecution,
       });
       expect(spy).toHaveBeenCalledTimes(0);
-      expect(fastReport.ok).toBe(true);
+      expect(firstReport.ok).toBe(true);
 
-      // Public verifyExecution always re-validates the payload boundary.
-      const publicReport = verifyExecution({
-        execution: parsed.data.execution,
+      // Frozen payload remains immutable, so repeated verification stays on the fast path.
+      const secondReport = verifyExecution({
+        execution: frozenExecution,
       });
-      expect(spy).toHaveBeenCalledTimes(1);
-      expect(fastReport).toEqual(publicReport);
+      expect(spy).toHaveBeenCalledTimes(0);
+      expect(secondReport).toEqual(firstReport);
 
-      // Re-using the same payload in verifyParsedExecution after in-place mutation
-      // falls back to ExecutionPayloadSchema.safeParse and rejects the invalid edit.
+      // Mutated clones are new object identities and must run full schema validation.
       spy.mockClear();
-      const mutated = parsed.data.execution;
-      (mutated.observations[0] as unknown as { value: unknown }).value =
+      const cloned = structuredClone(frozenExecution);
+      (cloned.observations[0] as unknown as { value: unknown }).value =
         Number.NaN;
-      const recheckReport = verifyParsedExecution({ execution: mutated });
+      const recheckReport = verifyExecution({ execution: cloned });
       expect(spy).toHaveBeenCalledTimes(1);
       expect(recheckReport.ok).toBe(false);
       expect(recheckReport.checks.executionValidity.status).toBe('failed');
 
-      // Forged/unparsed payloads passed to verifyParsedExecution also validate and fail closed.
+      // Unparsed plain executions also validate normally and produce identical reports.
       spy.mockClear();
-      const forgedReport = verifyParsedExecution({
+      const plainReport = verifyExecution({
+        execution: structuredClone(frozenExecution),
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(plainReport).toEqual(firstReport);
+
+      // Forged/unparsed payloads passed to verifyExecution validate and fail closed.
+      spy.mockClear();
+      const forgedReport = verifyExecution({
         execution: { broken: true } as unknown as ExecutionPayload,
       });
       expect(spy).toHaveBeenCalledTimes(1);
       expect(forgedReport.ok).toBe(false);
       expect(forgedReport.checks.executionValidity.status).toBe('failed');
-
-      // Public verifyExecution rejects in-place mutation even on an unconsumed parsed payload.
-      const parsed2 = parseExecutionResponse(rawResponse);
-      if (!parsed2.success || !parsed2.data.ok) {
-        throw new Error('Expected valid execution response');
-      }
-      (
-        parsed2.data.execution.observations[0] as unknown as { value: unknown }
-      ).value = Number.NaN;
-      spy.mockClear();
-      const publicMutated = verifyExecution({
-        execution: parsed2.data.execution,
-      });
-      expect(spy).toHaveBeenCalledTimes(1);
-      expect(publicMutated.ok).toBe(false);
-      expect(publicMutated.checks.executionValidity.status).toBe('failed');
     } finally {
       spy.mockRestore();
     }

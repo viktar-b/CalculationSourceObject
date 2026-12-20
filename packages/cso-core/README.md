@@ -9,8 +9,10 @@ for choosing between CSO, compact value-tree JSON, a mathematical sheet and a
 prepared engineering document. Parse unknown data at these boundaries.
 
 `verifyExecution` evaluates documented formulas from a captured execution and
-compares them with observations, caches and public outputs. Independent references
-are optional and checked separately. See [verification](src/verification/verify.ts),
+compares them with observations, caches and public outputs. `parseExecutionResponse`
+validates a raw Python execution response and deeply freezes its `execution` payload
+so `verifyExecution` can verify it without re-running schema validation. Independent
+references are optional and checked separately. See [verification](src/verification/verify.ts),
 [numeric policy](src/verification/numeric.ts) and [CLI semantics](../../packages/cso-cli/README.md).
 
 The [contracts](src/contracts/) define execution, references, prepared documents
