@@ -101,7 +101,7 @@ export function lintCommand(args: string[]): number {
   if (all && sawTarget) {
     throw new UsageError('--all cannot be combined with a path argument');
   }
-  const resolvedTarget = sawTarget ? target : (projectRoot ?? '.');
+  const resolvedTarget = all ? (projectRoot ?? '.') : target;
   const outcome = runLint({ target: resolvedTarget, projectRoot, strict });
   if (asJson) {
     process.stdout.write(`${outcome.raw}\n`);

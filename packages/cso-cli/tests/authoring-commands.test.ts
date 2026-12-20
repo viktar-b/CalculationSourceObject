@@ -191,6 +191,24 @@ process.stdout.write(JSON.stringify({
       ]);
 
       const projectDir = join(dir, 'subproject');
+      const scopedWithRoot = runCli(
+        ['lint', '--project-root', projectDir, '--json'],
+        env,
+        tmpdir(),
+      );
+      expect(scopedWithRoot.status, scopedWithRoot.stderr).toBe(0);
+      expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual([
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'lint',
+        '.',
+        '--project-root',
+        projectDir,
+      ]);
+
       const allWithRoot = runCli(
         ['lint', '--all', '--project-root', projectDir, '--strict', '--json'],
         env,
