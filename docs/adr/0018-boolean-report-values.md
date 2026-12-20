@@ -1,8 +1,9 @@
-# ADR-0014: Keep Boolean report values separate from numerical quantities
+# ADR-0018: Keep Boolean report values separate from numerical quantities
 
 **Status**: Accepted
 **Date**: 2026-11-04
 **Authors**: viktar-b, Codex
+**Note**: Renumbered from duplicate `ADR-0014` (held by [ADR-0014: Preserve external-call evidence across supported consumers](0014-external-evidence-compatibility.md)).
 
 ## Context
 
