@@ -563,6 +563,16 @@ const sameSpan = (left: Span, right: Span): boolean =>
   left.start.column === right.start.column &&
   left.end.line === right.end.line &&
   left.end.column === right.end.column;
+const sameStringSet = (
+  left: ReadonlySet<string>,
+  right: ReadonlySet<string>,
+): boolean => {
+  if (left.size !== right.size) return false;
+  for (const item of left) {
+    if (!right.has(item)) return false;
+  }
+  return true;
+};
 const precedes = (left: Span, right: Span): boolean =>
   left.moduleId === right.moduleId &&
   (left.end.line < right.start.line ||
@@ -1602,6 +1612,9 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
             'A formula operand has one parameter binding',
           );
         uses.add(identity);
+        const nodeLocation = SourceSpanSchema.safeParse(
+          node?.metadata?.location,
+        );
         if (
           !owner ||
           !parameter ||
@@ -1610,8 +1623,8 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
           node.mode !== 'SYMBOL' ||
           node.symbol?.id !== parameter.symbolId ||
           node.metadata?.parameterName !== use.parameterName ||
-          JSON.stringify(node.metadata?.location) !==
-            JSON.stringify(use.location)
+          !nodeLocation.success ||
+          !sameSpan(nodeLocation.data, use.location)
         )
           issue(
             'INVALID_PARAMETER_USE',
@@ -1840,9 +1853,8 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       }
     }
     if (
-      placedMethods.symmetricDifference(new Set(methodRecords.keys())).size >
-        0 ||
-      placedTables.symmetricDifference(new Set(tableRecords.keys())).size > 0
+      !sameStringSet(placedMethods, new Set(methodRecords.keys())) ||
+      !sameStringSet(placedTables, new Set(tableRecords.keys()))
     ) {
       issue(
         'INCOMPATIBLE_CONTRACT',

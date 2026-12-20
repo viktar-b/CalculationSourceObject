@@ -1,10 +1,13 @@
 import {
   createSheetFromCalculationSourceJson,
   createSheetFromValueTreeJson,
+  getFunctionBinaryOperatorById,
   getRootSectionItems,
   safeParseValueTreeJson,
   type SheetDocument,
   SheetDocumentSchema,
+  SheetOperatorPriority,
+  SheetSymbolSchema,
   SheetValueTreeSchema,
 } from '@cs-object/core';
 import { describe, expect, test } from 'vitest';
@@ -484,5 +487,47 @@ describe('synthetic root section ID disambiguation', () => {
     const started = performance.now();
     expect(() => getRootSectionItems(dag)).toThrow(/referenced more than once/);
     expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  test('orders Compare operators tighter than Equality and validates symbol units and constraints', () => {
+    expect(SheetOperatorPriority.LogicalOr).toBeLessThan(
+      SheetOperatorPriority.LogicalAnd,
+    );
+    expect(SheetOperatorPriority.LogicalAnd).toBeLessThan(
+      SheetOperatorPriority.Equality,
+    );
+    expect(SheetOperatorPriority.Equality).toBeLessThan(
+      SheetOperatorPriority.Compare,
+    );
+    expect(SheetOperatorPriority.Compare).toBeLessThan(
+      SheetOperatorPriority.AddSubtract,
+    );
+    expect(SheetOperatorPriority.AddSubtract).toBeLessThan(
+      SheetOperatorPriority.MultiplyDivide,
+    );
+    expect(SheetOperatorPriority.MultiplyDivide).toBeLessThan(
+      SheetOperatorPriority.Exponentiation,
+    );
+    for (const compareId of ['fg.lt', 'fg.le', 'fg.gt', 'fg.ge']) {
+      for (const eqId of ['fg.eq', 'fg.ne']) {
+        expect(
+          getFunctionBinaryOperatorById(compareId)?.priority,
+        ).toBeGreaterThan(
+          getFunctionBinaryOperatorById(eqId)?.priority ?? Number.POSITIVE_INFINITY,
+        );
+      }
+    }
+
+    const baseSymbol = minimalSheet.symbols[0];
+    expect(
+      SheetSymbolSchema.safeParse({ ...baseSymbol, unit: 'm^(' }).success,
+    ).toBe(false);
+    expect(
+      SheetSymbolSchema.safeParse({
+        ...baseSymbol,
+        choices: [{ value: 1 }, { value: 2 }],
+        bounds: { gt: 0 },
+      }).success,
+    ).toBe(false);
   });
 });

@@ -770,7 +770,7 @@ describe('verifyExecution', () => {
     });
   });
 
-  test('fails unused input bindings without inventing documented-symbol counts', () => {
+  test('fails unused input bindings while preserving documented-symbol and cache counts', () => {
     for (const keepDocumentedInput of [true, false]) {
       const execution = structuredClone(fixtureExecution());
       const root = invocationFor(execution);
@@ -804,7 +804,18 @@ describe('verifyExecution', () => {
       const report = verifyExecution({
         execution: ExecutionPayloadSchema.parse(execution),
       });
-      expect(report.checks.inputConsistency).toEqual({ status: 'failed' });
+      expect(report.checks.inputConsistency).toEqual(
+        keepDocumentedInput
+          ? {
+              status: 'failed',
+              counts: { checked: 2, passed: 1, failed: 1 },
+              cacheCounts: { checked: 2, passed: 2, failed: 0 },
+            }
+          : {
+              status: 'failed',
+              counts: { checked: 1, passed: 0, failed: 1 },
+            },
+      );
       expect(diagnosticCodes(report)).toContain('INPUT_MISMATCH');
       expect(
         report.diagnostics.find(

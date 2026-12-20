@@ -1301,6 +1301,80 @@ describe('execution evidence contract', () => {
         required(required(e.tables?.[0]).cells[0]).heading = 'WRONG';
       }),
     ).toContain('CELL_BINDING_MISMATCH');
+
+    // Fix 1: parameter use location comparison must be key-order-independent.
+    const reorderedSpan = structuredClone(base);
+    const ySymbolItem = required(reorderedSpan.cso.sections[1]).items[1];
+    if (ySymbolItem?.kind !== 'symbol') throw new Error('Expected y symbol');
+    const y1Node = required(
+      ySymbolItem.symbol.valueTree.nodes.find((n) => n.key === 'y1'),
+    );
+    y1Node.metadata = {
+      parameterName: 'x',
+      location: {
+        end: { column: 10, line: 3 },
+        start: { column: 0, line: 3 },
+        moduleId: mod,
+      },
+    };
+    expect(ExecutionPayloadSchema.safeParse(reorderedSpan).success).toBe(true);
+
+    expect(
+      mutate((e) => {
+        const sym = required(e.cso.sections[1]).items[1];
+        if (sym?.kind !== 'symbol') throw new Error('Expected y symbol');
+        const node = required(
+          sym.symbol.valueTree.nodes.find((n) => n.key === 'y1'),
+        );
+        node.metadata = {
+          parameterName: 'x',
+          location: { ...loc(3), extra: true },
+        };
+      }),
+    ).toContain('INVALID_PARAMETER_USE');
+
+    expect(
+      mutate((e) => {
+        const sym = required(e.cso.sections[1]).items[1];
+        if (sym?.kind !== 'symbol') throw new Error('Expected y symbol');
+        const node = required(
+          sym.symbol.valueTree.nodes.find((n) => n.key === 'y1'),
+        );
+        node.metadata = { parameterName: 'x', location: loc(4) };
+      }),
+    ).toContain('INVALID_PARAMETER_USE');
+
+    // Fix 8: method/table placement matching must not rely on ES2025 Set.prototype.symmetricDifference.
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      Set.prototype,
+      'symmetricDifference',
+    );
+    try {
+      Reflect.deleteProperty(Set.prototype, 'symmetricDifference');
+      expect(ExecutionPayloadSchema.safeParse(base).success).toBe(true);
+      expect(
+        mutate((e) => {
+          required(e.cso.sections[0]).items = required(
+            e.cso.sections[0],
+          ).items.filter((item) => item.kind !== 'table');
+        }),
+      ).toContain('INCOMPATIBLE_CONTRACT');
+      expect(
+        mutate((e) => {
+          required(e.cso.sections[0]).items = required(
+            e.cso.sections[0],
+          ).items.filter((item) => item.kind !== 'method');
+        }),
+      ).toContain('INCOMPATIBLE_CONTRACT');
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(
+          Set.prototype,
+          'symmetricDifference',
+          originalDescriptor,
+        );
+      }
+    }
   });
 
   test('validates literal.draft against stored numeric values across CSO and symbolic nodes', () => {

@@ -673,6 +673,12 @@ export const ExecutionBindingSchema = ResolvedInputEvidenceSchema.safeExtend({
   },
 );
 export type ExecutionBinding = z.infer<typeof ExecutionBindingSchema>;
+/**
+ * Numerical execution-binding identity key (kind-independent per ADR-0005 so
+ * legacy and typed reference cases match equal numbers while keeping -0 and 0
+ * distinct). Use `sameExecutionBinding` when captured `resolvedInputKinds`
+ * must also agree (e.g., document and verification bindings).
+ */
 export const executionBindingKey = (binding: ExecutionBinding): string =>
   JSON.stringify([
     binding.entryModuleId,
@@ -688,6 +694,29 @@ export const executionBindingKey = (binding: ExecutionBinding): string =>
       ? []
       : [binding.captureHash, binding.runId]),
   ]);
+
+const sameResolvedInputKinds = (
+  left: ExecutionBinding['resolvedInputKinds'],
+  right: ExecutionBinding['resolvedInputKinds'],
+): boolean => {
+  const leftEntries = Object.entries(left ?? {});
+  const rightRecord = right ?? {};
+  return (
+    leftEntries.length === Object.keys(rightRecord).length &&
+    leftEntries.every(
+      ([name, kind]) =>
+        Object.hasOwn(rightRecord, name) && rightRecord[name] === kind,
+    )
+  );
+};
+
+/** Exact binding equality including key-order-independent `resolvedInputKinds`. */
+export const sameExecutionBinding = (
+  left: ExecutionBinding,
+  right: ExecutionBinding,
+): boolean =>
+  executionBindingKey(left) === executionBindingKey(right) &&
+  sameResolvedInputKinds(left.resolvedInputKinds, right.resolvedInputKinds);
 
 /** Canonical, kind-sensitive capture digest, including signed zero. */
 export const exactCaptureHash = (value: unknown): string => {
