@@ -1589,6 +1589,74 @@ describe('execution evidence contract', () => {
       expect(spy).toHaveBeenCalledTimes(1);
       expect(forgedReport.ok).toBe(false);
       expect(forgedReport.checks.executionValidity.status).toBe('failed');
+
+      // Shallowly frozen nested metadata objects still have all children traversed and frozen.
+      const withShallowFrozen = makeExecution(3);
+      const shallowNested = { line: 1, column: 0 };
+      const shallowMeta = Object.freeze({ nested: shallowNested });
+      const firstSectionItem = withShallowFrozen.cso.sections[0]?.items[0];
+      if (firstSectionItem?.kind === 'symbol') {
+        firstSectionItem.symbol.metadata = {
+          ...(firstSectionItem.symbol.metadata ?? {}),
+          extra: shallowMeta,
+        };
+      }
+      const parsedShallow = parseExecutionResponse({
+        protocolVersion: '1',
+        ok: true,
+        diagnostics: [],
+        execution: withShallowFrozen,
+      });
+      expect(parsedShallow.success).toBe(true);
+      if (!parsedShallow.success || !parsedShallow.data.ok) {
+        throw new Error('Expected valid execution response');
+      }
+      expect(Object.isFrozen(shallowNested)).toBe(true);
+      expect(() => {
+        shallowNested.line = 999;
+      }).toThrow(TypeError);
+      spy.mockClear();
+      expect(
+        verifyExecution({ execution: parsedShallow.data.execution }).ok,
+      ).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(0);
+
+      // Exotic/non-plain values (TypedArray, Map, getter) inside z.unknown() metadata never throw
+      // during parseExecutionResponse and stay off the fast path so verifyExecution re-validates.
+      for (const exotic of [
+        new Uint8Array([1, 2]),
+        new Map([['a', 1]]),
+        Object.defineProperty({}, 'dynamic', {
+          enumerable: true,
+          get() {
+            return 1;
+          },
+        }),
+      ]) {
+        const withExotic = makeExecution(3);
+        const item = withExotic.cso.sections[0]?.items[0];
+        if (item?.kind === 'symbol') {
+          item.symbol.metadata = {
+            ...(item.symbol.metadata ?? {}),
+            exotic,
+          };
+        }
+        const parsedExotic = parseExecutionResponse({
+          protocolVersion: '1',
+          ok: true,
+          diagnostics: [],
+          execution: withExotic,
+        });
+        expect(parsedExotic.success).toBe(true);
+        if (!parsedExotic.success || !parsedExotic.data.ok) {
+          throw new Error('Expected valid execution response');
+        }
+        spy.mockClear();
+        expect(
+          verifyExecution({ execution: parsedExotic.data.execution }).ok,
+        ).toBe(true);
+        expect(spy).toHaveBeenCalledTimes(1);
+      }
     } finally {
       spy.mockRestore();
     }

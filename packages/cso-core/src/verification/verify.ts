@@ -2111,29 +2111,53 @@ const verifyOutputs = (
 
 const validatedFrozenExecutions = new WeakSet<ExecutionPayload>();
 
-const deepFreeze = <T>(root: T): T => {
-  if (typeof root !== 'object' || root === null) {
-    return root;
+const isPlainObjectOrArray = (value: object): boolean => {
+  if (Array.isArray(value)) {
+    return Object.getPrototypeOf(value) === Array.prototype;
   }
+  if (ArrayBuffer.isView(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+const deepFreezePlainJson = (root: unknown): boolean => {
+  if (typeof root !== 'object' || root === null) {
+    return true;
+  }
+  const visited = new WeakSet<object>();
   const stack: object[] = [root];
   while (stack.length > 0) {
     const current = stack.pop();
-    if (!current || Object.isFrozen(current)) continue;
-    Object.freeze(current);
-    const values = Array.isArray(current) ? current : Object.values(current);
-    for (const value of values) {
-      if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-        stack.push(value);
+    if (!current || visited.has(current)) continue;
+    visited.add(current);
+    if (!isPlainObjectOrArray(current)) {
+      return false;
+    }
+    for (const key of Reflect.ownKeys(current)) {
+      const descriptor = Object.getOwnPropertyDescriptor(current, key);
+      if (!descriptor) continue;
+      if ('get' in descriptor || 'set' in descriptor) {
+        return false;
+      }
+      const child: unknown = descriptor.value;
+      if (typeof child === 'object' && child !== null && !visited.has(child)) {
+        stack.push(child);
       }
     }
+    Object.freeze(current);
   }
-  return root;
+  return true;
 };
 
 export const parseExecutionResponse = (raw: unknown) => {
   const parsed = ExecutionResponseSchema.safeParse(raw);
-  if (parsed.success && parsed.data.ok) {
-    deepFreeze(parsed.data.execution);
+  if (
+    parsed.success &&
+    parsed.data.ok &&
+    deepFreezePlainJson(parsed.data.execution)
+  ) {
     validatedFrozenExecutions.add(parsed.data.execution);
   }
   return parsed;
