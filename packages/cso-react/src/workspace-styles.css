@@ -1,6 +1,5 @@
 @import "tailwindcss" source(none);
-@import "./workspace/theme.css";
-@import "./workspace/workspace.css";
+@import "./workspace-theme.css";
 @source "./workspace";
 
 @layer base {

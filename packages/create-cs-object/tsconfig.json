@@ -3,7 +3,7 @@
     "src/**/*.ts",
     "tests/**/*.ts",
     "template/scripts/**/*.ts",
-    "tsup.config.ts"
+    "tsup*.config.ts"
   ],
   "compilerOptions": {
     "allowImportingTsExtensions": true,

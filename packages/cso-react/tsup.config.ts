@@ -1,5 +1,14 @@
-import { copyFile } from 'node:fs/promises';
 import { defineConfig } from 'tsup';
+
+const sharedExternal = [
+  'react',
+  'react-dom',
+  'react/jsx-runtime',
+  'react/jsx-dev-runtime',
+  '@cs-object/core',
+  '@base-ui/react',
+  /^@base-ui\/react\/.*/,
+];
 
 export default defineConfig([
   {
@@ -7,8 +16,7 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     clean: false,
-    external: ['react', 'react-dom', '@cs-object/core'],
-    noExternal: ['@base-ui/react', /^@base-ui\/react\/.*/],
+    external: sharedExternal,
   },
   {
     entry: { workspace: 'src/workspace/index.ts' },
@@ -16,16 +24,6 @@ export default defineConfig([
     dts: true,
     clean: false,
     splitting: false,
-    external: [
-      'react',
-      'react-dom',
-      'react/jsx-runtime',
-      'react/jsx-dev-runtime',
-      '@cs-object/core',
-      '@base-ui/react',
-      /^@base-ui\/react\/.*/,
-    ],
-    onSuccess: () =>
-      copyFile('src/workspace-theme.css', 'dist/workspace-theme.css'),
+    external: sharedExternal,
   },
 ]);

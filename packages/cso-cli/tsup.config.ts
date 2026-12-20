@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/cli.ts', 'src/development.ts'],
+  entry: ['src/cli.ts', 'src/development.ts', 'src/artifact.ts'],
   format: ['esm'],
   platform: 'node',
   target: 'node20',

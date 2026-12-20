@@ -1,4 +1,4 @@
-import { buildArtifactProject } from './artifact.ts';
+import { buildArtifactProject } from '@cs-object/cli/artifact';
 
 try {
   buildArtifactProject();

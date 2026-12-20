@@ -648,10 +648,12 @@ class Execution:
 
 
 def versions() -> Json:
-    from importlib.metadata import version
-
+    try:
+        package_version = importlib.metadata.version("cs-object")
+    except importlib.metadata.PackageNotFoundError:
+        package_version = "bundled"
     return {
-        "pythonPackage": version("cs-object"),
+        "pythonPackage": package_version,
         "pythonInterpreter": sys.executable,
         "pythonVersion": platform.python_version(),
     }
