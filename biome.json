@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.14/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "css": {
     "parser": { "tailwindDirectives": true }
@@ -25,7 +25,10 @@
         "noShadowRestrictedNames": "warn",
         "noExplicitAny": "off",
         "noImplicitAnyLet": "off",
-        "noConsole": { "level": "error", "options": { "allow": ["log"] } }
+        "noConsole": {
+          "level": "error",
+          "options": { "allow": ["warn", "error"] }
+        }
       },
       "style": {
         "useNamingConvention": "off",
@@ -75,5 +78,20 @@
   },
   "files": {
     "includes": ["**", "!**/node_modules", "!**/.next", "!**/dist"]
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["tests/**", "scripts/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": {
+              "level": "error",
+              "options": { "allow": ["log", "warn", "error"] }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

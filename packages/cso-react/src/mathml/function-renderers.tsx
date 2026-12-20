@@ -27,12 +27,6 @@ interface PiecewiseFunctionMathmlProps {
   readonly branches: readonly PiecewiseBranch[];
 }
 
-interface ConditionalFunctionMathmlProps {
-  readonly argCnd: ReactNode;
-  readonly argTrue: ReactNode;
-  readonly argFalse: ReactNode;
-}
-
 const baseStyle = { textAlign: 'left' as const };
 const valueCellStyle = {
   ...baseStyle,
@@ -101,19 +95,6 @@ export const PiecewiseFunctionMathml = ({
     </mrow>
   );
 };
-
-const ConditionalFunctionMathml = ({
-  argCnd,
-  argTrue,
-  argFalse,
-}: ConditionalFunctionMathmlProps): ReactElement => (
-  <PiecewiseFunctionMathml
-    branches={[
-      { key: 'then', value: argTrue, condition: argCnd, state: 'neutral' },
-      { key: 'else', value: argFalse, state: 'neutral' },
-    ]}
-  />
-);
 
 const FractionFunctionMathml = ({
   numerator,
@@ -237,16 +218,6 @@ export const renderSpecialValueFunction = ({
 
   if (functionId === 'fg.uminus' && argReactNodes.length === 1) {
     return <UnaryMinusFunctionMathml value={argReactNodes[0]} />;
-  }
-
-  if (functionId === 'fg.cnd' && argReactNodes.length === 3) {
-    return (
-      <ConditionalFunctionMathml
-        argCnd={argReactNodes[0]}
-        argTrue={argReactNodes[1]}
-        argFalse={argReactNodes[2]}
-      />
-    );
   }
 
   if (functionId === 'fg.divide' && argReactNodes.length === 2) {

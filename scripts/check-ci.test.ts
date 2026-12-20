@@ -62,6 +62,26 @@ test('every PR runs all verification jobs without routing or path filters', () =
   }
 });
 
+test('quality builds the library workspace and verifies library calculations after building the CLI', () => {
+  const runSteps = workflow.jobs.quality.steps.map((s) => s.run ?? '');
+  const cliBuildIndex = runSteps.findIndex((cmd) =>
+    cmd.includes('npm run build --workspace @cs-object/cli'),
+  );
+  const libraryBuildIndex = runSteps.indexOf(
+    'npm run build --workspace @cs-object/library',
+  );
+  const libraryVerifyIndex = runSteps.indexOf('npm run lib -- verify --all');
+  assert.ok(cliBuildIndex >= 0, 'quality must build @cs-object/cli');
+  assert.ok(
+    libraryBuildIndex > cliBuildIndex,
+    'quality must build @cs-object/library after @cs-object/cli',
+  );
+  assert.ok(
+    libraryVerifyIndex > cliBuildIndex,
+    'quality must run npm run lib -- verify --all after building @cs-object/cli',
+  );
+});
+
 test('Windows installed-user cases use explicit native PowerShell hosts', () => {
   assert.equal(
     workflow.jobs['windows-installed'].name,

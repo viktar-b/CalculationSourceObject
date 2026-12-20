@@ -6,6 +6,7 @@ import {
   ResolvedInputEvidenceSchema,
   ResolvedInputsSchema,
   executionBindingKey,
+  sameExecutionBinding,
 } from '../src/contracts/common.ts';
 import { PreparedDocumentItemSchema } from '../src/contracts/document.ts';
 import {
@@ -131,6 +132,54 @@ describe('numeric evidence at public contract seams', () => {
     expect(executionBindingKey(negative)).not.toBe(
       executionBindingKey({ ...negative, resolvedInputs: { quantity: 0 } }),
     );
+  });
+
+  it('compares captured resolvedInputKinds in sameExecutionBinding independent of key order', () => {
+    const legacy = ExecutionBindingSchema.parse(binding);
+    const asFloat = ExecutionBindingSchema.parse({
+      ...binding,
+      resolvedInputKinds: { quantity: 'float' },
+    });
+    const asInt = ExecutionBindingSchema.parse({
+      ...binding,
+      resolvedInputKinds: { quantity: 'int' },
+    });
+    expect(sameExecutionBinding(legacy, legacy)).toBe(true);
+    expect(sameExecutionBinding(asFloat, asFloat)).toBe(true);
+    expect(sameExecutionBinding(asFloat, asInt)).toBe(false);
+    expect(sameExecutionBinding(asFloat, legacy)).toBe(false);
+    expect(sameExecutionBinding(legacy, asInt)).toBe(false);
+
+    const multiA = ExecutionBindingSchema.parse(
+      JSON.parse(
+        JSON.stringify({
+          ...binding,
+          resolvedInputs: { __proto__: 1e20, constructor: 2 },
+          resolvedInputKinds: { __proto__: 'float', constructor: 'int' },
+        }),
+      ),
+    );
+    const multiB = ExecutionBindingSchema.parse(
+      JSON.parse(
+        JSON.stringify({
+          ...binding,
+          resolvedInputs: { constructor: 2, __proto__: 1e20 },
+          resolvedInputKinds: { constructor: 'int', __proto__: 'float' },
+        }),
+      ),
+    );
+    expect(sameExecutionBinding(multiA, multiB)).toBe(true);
+
+    const emptyUndefined = ExecutionBindingSchema.parse({
+      ...binding,
+      resolvedInputs: {},
+    });
+    const emptyMap = ExecutionBindingSchema.parse({
+      ...binding,
+      resolvedInputs: {},
+      resolvedInputKinds: {},
+    });
+    expect(sameExecutionBinding(emptyUndefined, emptyMap)).toBe(true);
   });
 
   it('preserves prototype-looking parameter names in both maps', () => {

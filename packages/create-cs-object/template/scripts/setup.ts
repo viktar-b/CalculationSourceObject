@@ -34,9 +34,8 @@ try {
   if (Number(process.versions.node.split('.')[0]) < 24)
     throw new Error('Node.js 24 or newer is required.');
   if (!existsSync(python)) {
-    const candidates = process.env.PYTHON
-      ? [process.env.PYTHON]
-      : ['python3', 'python'];
+    const configured = process.env.PYTHON?.trim();
+    const candidates = configured ? [configured] : ['python3', 'python'];
     const base = candidates.find(supportedPython);
     if (!base)
       throw new Error(

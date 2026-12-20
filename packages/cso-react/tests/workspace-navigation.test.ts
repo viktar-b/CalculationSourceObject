@@ -16,7 +16,6 @@ import {
   readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
-  WorkspaceCommandPalette,
   WorkspaceSidebar,
   type WorkspaceReportItem,
 } from '@cs-object/react/workspace';
@@ -64,7 +63,7 @@ describe('@cs-object/react/workspace exports', () => {
     expect(typeof workspace.CalculationWorkspace).toBe('function');
     expect(typeof workspace.WorkspaceReportMenu).toBe('function');
     expect(typeof workspace.WorkspaceSidebar).toBe('function');
-    expect(typeof workspace.WorkspaceCommandPalette).toBe('function');
+    expect('WorkspaceCommandPalette' in workspace).toBe(false);
     expect(typeof workspace.WorkspaceInputs).toBe('function');
     expect(typeof workspace.WorkspaceEmpty).toBe('function');
     expect(typeof workspace.ReportPreview).toBe('function');
@@ -245,18 +244,7 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(html).toContain('Calculate to preview the report.');
   });
 
-  test('renders WorkspaceCommandPalette closed and CalculationApp safely during SSR', () => {
-    const paletteHtml = renderToStaticMarkup(
-      createElement(WorkspaceCommandPalette, {
-        reports: sampleCatalog,
-        selected: sampleCatalog[0],
-        onSelect: () => {},
-        open: false,
-        onOpenChange: () => {},
-      }),
-    );
-    expect(paletteHtml).toBe('');
-
+  test('renders CalculationApp safely during SSR', () => {
     const appHtml = renderToStaticMarkup(
       createElement(CalculationApp, {
         brand: 'Blue Book',

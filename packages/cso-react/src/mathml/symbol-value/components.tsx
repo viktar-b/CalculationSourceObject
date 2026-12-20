@@ -11,7 +11,6 @@ import { assertNever } from '@cs-object/core';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { AsciiMathView } from '../../ascii-math/AsciiMathView.tsx';
 import { renderNumericalMathmlContent } from '../../formula-sheet/NumericalValue.tsx';
-import type { MathMLGlobalAttributes } from '../attributes.ts';
 import {
   parseScientific,
   renderScientificMathml,
@@ -26,7 +25,6 @@ interface SymbolValueBinaryOperatorMathmlViewProps {
 
 interface SymbolValueDraftMathmlViewProps {
   readonly draft: string;
-  readonly position?: number;
 }
 
 interface SymbolValueGlyphMathmlViewProps {
@@ -36,7 +34,6 @@ interface SymbolValueGlyphMathmlViewProps {
 interface SymbolValueGroupMathmlViewProps {
   readonly prefix?: ReactNode;
   readonly children: readonly ReactNode[];
-  readonly cursor?: unknown;
   readonly empty?: 'omit' | 'fence';
   readonly stretchy?: boolean;
 }
@@ -48,16 +45,6 @@ interface SymbolValueLiteralMathmlViewProps {
 interface SymbolValueRootMathmlViewProps {
   readonly children?: ReactElement;
 }
-
-const isDraftPositionValid = ({
-  draft,
-  position,
-}: {
-  readonly draft: string;
-  readonly position: number;
-}): boolean => {
-  return !Number.isNaN(position) && position >= 0 && position <= draft.length;
-};
 
 const stableReactNodeKey = (node: unknown): string => {
   if (node === null) {
@@ -107,16 +94,7 @@ const formatNumericDraft = (trimmed: string): string => {
 
 export const SymbolValueDraftMathmlView = ({
   draft,
-  position,
 }: SymbolValueDraftMathmlViewProps): ReactElement => {
-  if (position !== undefined && isDraftPositionValid({ draft, position })) {
-    return (
-      <mrow>
-        {position > 0 && <mtext>{draft.substring(0, position)}</mtext>}
-        {position < draft.length && <mtext>{draft.substring(position)}</mtext>}
-      </mrow>
-    );
-  }
   const trimmed = draft.trim();
   if (parseScientific(trimmed)) {
     return renderScientificMathml(trimmed);
@@ -156,23 +134,18 @@ export const SymbolValueLiteralMathmlView = ({
 export const SymbolValueGlyphMathmlView = ({
   glyph,
 }: SymbolValueGlyphMathmlViewProps): ReactElement => {
-  const mathProps: MathMLGlobalAttributes = {};
-  return <AsciiMathView expression={glyph} {...mathProps} />;
+  return <AsciiMathView expression={glyph} />;
 };
 
 export const SymbolValueGroupMathmlView = ({
   prefix,
   children,
-  cursor,
   empty = 'omit',
   stretchy,
 }: SymbolValueGroupMathmlViewProps): ReactElement => {
-  const mathProps: MathMLGlobalAttributes = {
-    mathbackground: cursor ? 'lightgray' : undefined,
-  };
   const stretchyAttr = stretchy ? 'true' : undefined;
   return (
-    <mrow {...mathProps}>
+    <mrow>
       {prefix}
       {(children.length > 0 || empty === 'fence') && (
         <>

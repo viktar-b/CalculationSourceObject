@@ -9,10 +9,10 @@ Contributor reference for execution protocols, serialized schema versions, and i
 | Legacy capture without public-output evidence | `1` | `1.0.0` | `2` |
 | Standard annotated calculation (including additive `bounds`, `choices`, `conditional`) | `2` | `1.0.0` | `2` |
 | `method` and `table` (with `check` and `applicable`) | `3` | `1.1.0` | `6` (with mandatory captured function identity) |
-| External function captures | `4` | `1.2.0` | `6` |
+| External function captures | `4` | `1.2.0` | `4` (`6` when combined with `method` or `table`) |
 | Boolean table declarations (`boolean(...)`) | `5` | `1.3.0` | `6` |
 
-- `ExecutionPayloadSchema` accepts `protocolVersion` `1` through `5` ([execution.ts](../packages/cso-core/src/contracts/execution.ts)).
+- `ExecutionResponseSchema` accepts `protocolVersion` `1` through `5` (wrapping `ExecutionPayloadSchema`, [execution.ts](../packages/cso-core/src/contracts/execution.ts)).
 - `PreparedDocumentSchema` accepts `documentVersion` `2`, `4`, or `6` ([document.ts](../packages/cso-core/src/contracts/document.ts)).
 - Older captures retain their existing versions and meaning. Consumers supporting only an earlier protocol reject newer captures before numerical execution. Update Python, core, React, and CLI together before adopting a higher protocol.
 - `conditional` is omitted on the wire when absent or `"brace"` and excluded from the interface fingerprint. `bounds` (including `reason`) and `choices` (including `labels`) are emitted only when declared and participate in the fingerprint.

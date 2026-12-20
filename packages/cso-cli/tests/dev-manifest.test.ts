@@ -471,6 +471,7 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
 
     const catalogRes = await fetch(`${server.origin}/api/reports`);
     expect(catalogRes.status).toBe(200);
+    expect(catalogRes.headers.get('link')).toBeNull();
     const catalog = CatalogReportListSchema.parse(await catalogRes.json());
     expect(catalog).toEqual([
       {
@@ -501,6 +502,100 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
         kind: 'report',
       },
     ]);
+
+    // API discovery root returns manifest mode, version, and routes without Link headers
+    const apiRes = await fetch(`${server.origin}/api`);
+    expect(apiRes.status).toBe(200);
+    expect(apiRes.headers.get('link')).toBeNull();
+    expect(await apiRes.json()).toEqual({
+      mode: 'manifest',
+      apiVersion: 1,
+      routes: {
+        api: '/api',
+        reports: '/api/reports',
+        report: '/api/reports/:id',
+        events: '/api/events',
+        definition: '/api/reports/:id/definition',
+        calculate: '/api/reports/:id/calculate',
+        runs: '/api/reports/:id/runs',
+        run: '/api/reports/:id/runs/:runId',
+        reportHtml: '/api/reports/:id/runs/:runId/report.html',
+        reportPdf: '/api/reports/:id/runs/:runId/report.pdf',
+        evidence: '/api/reports/:id/runs/:runId/evidence.json',
+      },
+    });
+
+    // OpenAPI endpoint is deliberately omitted
+    const openApiRes = await fetch(`${server.origin}/api/openapi.json`);
+    expect(openApiRes.status).toBe(404);
+
+    // Individual report detail returns summary + links without eagerly executing Python
+    const reportDetailRes = await fetch(
+      `${server.origin}/api/reports/rect-area`,
+    );
+    expect(reportDetailRes.status).toBe(200);
+    expect(reportDetailRes.headers.get('link')).toBeNull();
+    expect(await reportDetailRes.json()).toEqual({
+      id: 'rect-area',
+      title: 'Rectangle area',
+      source: 'calculations/area.cso.py',
+      group: 'Geometry · Basic',
+      description: 'Computes the area of a rectangle from width and height.',
+      standards: ['ISO 80000-3'],
+      tags: ['geometry', 'area'],
+      kind: 'shared',
+      links: {
+        definition: '/api/reports/rect-area/definition',
+        calculate: '/api/reports/rect-area/calculate',
+        runs: '/api/reports/rect-area/runs',
+      },
+    });
+
+    // Broken report detail succeeds lazily because it does not invoke Python
+    const brokenDetailRes = await fetch(
+      `${server.origin}/api/reports/broken-report`,
+    );
+    expect(brokenDetailRes.status).toBe(200);
+    expect(await brokenDetailRes.json()).toEqual({
+      id: 'broken-report',
+      title: 'Broken calculation',
+      source: 'broken/syntax_error.cso.py',
+      group: 'Diagnostics',
+      kind: 'report',
+      links: {
+        definition: '/api/reports/broken-report/definition',
+        calculate: '/api/reports/broken-report/calculate',
+        runs: '/api/reports/broken-report/runs',
+      },
+    });
+
+    // Unknown report detail returns 404
+    const missingDetailRes = await fetch(
+      `${server.origin}/api/reports/does-not-exist`,
+    );
+    expect(missingDetailRes.status).toBe(404);
+    expect(await missingDetailRes.json()).toMatchObject({
+      error: 'Unknown report does-not-exist',
+    });
+
+    // Non-GET on report detail, trailing slash, invalid encoding, and foreign Origin on /api
+    const postDetailRes = await fetch(
+      `${server.origin}/api/reports/rect-area`,
+      { method: 'POST' },
+    );
+    expect(postDetailRes.status).toBe(404);
+    const trailingSlashRes = await fetch(
+      `${server.origin}/api/reports/rect-area/`,
+    );
+    expect(trailingSlashRes.status).toBe(404);
+    const badEncodingRes = await fetch(
+      `${server.origin}/api/reports/%E0%A4%A`,
+    );
+    expect(badEncodingRes.status).toBe(400);
+    const foreignApiOrigin = await fetch(`${server.origin}/api`, {
+      headers: { Origin: 'https://evil.example' },
+    });
+    expect(foreignApiOrigin.status).toBe(403);
 
     // Unknown report returns 404 with expected error message
     const missingRes = await fetch(
@@ -668,9 +763,24 @@ describe.skipIf(!hasCsoPython)(
       );
       expect(brokenDef.status).toBe(422);
 
+      // Discover leaf report links from /api/reports/:id and follow every link
+      const areaDetailRes = await fetch(
+        `${server.origin}/api/reports/rect-area`,
+      );
+      expect(areaDetailRes.status).toBe(200);
+      const areaDetail = (await areaDetailRes.json()) as {
+        id: string;
+        links: { definition: string; calculate: string; runs: string };
+      };
+      expect(areaDetail.links).toEqual({
+        definition: '/api/reports/rect-area/definition',
+        calculate: '/api/reports/rect-area/calculate',
+        runs: '/api/reports/rect-area/runs',
+      });
+
       // Leaf report definition, calculate, run creation, HTML, evidence, and summary
       const areaDefRes = await fetch(
-        `${server.origin}/api/reports/rect-area/definition`,
+        `${server.origin}${areaDetail.links.definition}`,
       );
       expect(areaDefRes.status).toBe(200);
       const areaDef = CalculationDefinitionSchema.parse(
@@ -679,7 +789,7 @@ describe.skipIf(!hasCsoPython)(
       expect(areaDef.inputs.map((i) => i.name)).toEqual(['width', 'height']);
 
       const calcRes = await fetch(
-        `${server.origin}/api/reports/rect-area/calculate`,
+        `${server.origin}${areaDetail.links.calculate}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -690,7 +800,7 @@ describe.skipIf(!hasCsoPython)(
       expect(await calcRes.json()).toEqual({ area: 20 });
 
       const runRes = await fetch(
-        `${server.origin}/api/reports/rect-area/runs`,
+        `${server.origin}${areaDetail.links.runs}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

@@ -322,3 +322,151 @@ test('returns evaluated numericKinds for inputs and computed formulas', () => {
   if (!floatResult.ok) return;
   expect(floatResult.numericKinds.get('length')).toBe('float');
 });
+
+test('guards unvalidated formula graphs and invalid literal nodes inside evaluateArtifactPlan', () => {
+  const validPlan = ArtifactPlanSchema.parse(example);
+  const malformedPlans = [
+    {
+      label: 'cycle',
+      nodes: [
+        {
+          key: 'ratio',
+          mode: 'FUNCTION' as const,
+          functionId: 'fg.add' as const,
+          args: ['a', 'ratio'],
+        },
+        { key: 'a', mode: 'SYMBOL' as const, name: 'length' },
+      ],
+    },
+    {
+      label: 'unknown node',
+      nodes: [
+        {
+          key: 'ratio',
+          mode: 'FUNCTION' as const,
+          functionId: 'fg.add' as const,
+          args: ['a', 'missing'],
+        },
+        { key: 'a', mode: 'SYMBOL' as const, name: 'length' },
+      ],
+    },
+    {
+      label: 'duplicate key',
+      nodes: [
+        ...calculation.nodes,
+        { key: 'a', mode: 'SYMBOL' as const, name: 'length' },
+      ],
+    },
+    {
+      label: 'unreachable node',
+      nodes: [
+        ...calculation.nodes,
+        { key: 'extra', mode: 'LITERAL' as const, value: 1, numericKind: 'int' as const },
+      ],
+    },
+    {
+      label: 'NaN literal root',
+      nodes: [
+        {
+          key: 'ratio',
+          mode: 'LITERAL' as const,
+          value: Number.NaN,
+          numericKind: 'float' as const,
+        },
+      ],
+    },
+    {
+      label: 'negative zero int literal root',
+      nodes: [
+        {
+          key: 'ratio',
+          mode: 'LITERAL' as const,
+          value: -0,
+          numericKind: 'int' as const,
+        },
+      ],
+    },
+    {
+      label: 'fractional int literal root',
+      nodes: [
+        {
+          key: 'ratio',
+          mode: 'LITERAL' as const,
+          value: 1.5,
+          numericKind: 'int' as const,
+        },
+      ],
+    },
+  ];
+
+  for (const { label, nodes } of malformedPlans) {
+    const unvalidated = {
+      ...validPlan,
+      items: [{ ...calculation, nodes }],
+    };
+    const result = evaluateArtifactPlan(unvalidated);
+    expect(result.ok, label).toBe(false);
+    if (!result.ok) expect(result.message.length, label).toBeGreaterThan(0);
+  }
+});
+
+test('rejects negative-zero integer literals and defaults while keeping negative-zero floats valid', () => {
+  const negZeroIntLiteral = ArtifactPlanSchema.safeParse({
+    ...example,
+    items: [
+      {
+        ...calculation,
+        rootKey: 'k',
+        nodes: [{ key: 'k', mode: 'LITERAL', value: -0, numericKind: 'int' }],
+      },
+    ],
+  });
+  expect(negZeroIntLiteral.success).toBe(false);
+  if (!negZeroIntLiteral.success) {
+    expect(negZeroIntLiteral.error.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'custom',
+        params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
+      }),
+    );
+  }
+
+  expect(
+    ArtifactPlanSchema.safeParse({
+      ...example,
+      items: [
+        {
+          ...calculation,
+          rootKey: 'k',
+          nodes: [{ key: 'k', mode: 'LITERAL', value: -0, numericKind: 'float' }],
+        },
+      ],
+    }).success,
+  ).toBe(true);
+
+  for (const badInput of [
+    { ...example.inputs[1], default: -0 },
+    { ...example.inputs[0], default: -0, defaultNumericKind: 'int' as const },
+  ]) {
+    const parsed = ArtifactPlanSchema.safeParse({
+      ...example,
+      inputs: [badInput, example.inputs[badInput.name === 'parts' ? 0 : 1]],
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues).toContainEqual(
+        expect.objectContaining({
+          code: 'custom',
+          params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
+        }),
+      );
+    }
+  }
+
+  expect(
+    ArtifactPlanSchema.safeParse({
+      ...example,
+      inputs: [{ ...example.inputs[0], default: -0 }, example.inputs[1]],
+    }).success,
+  ).toBe(true);
+});

@@ -6,8 +6,7 @@ import {
 } from '../contracts/glyphs.ts';
 import {
   InputBoundsSchema,
-  addInputBoundsIssues,
-  addInputParameterIssues,
+  addInputConstraintIssues,
   inputParameterShape,
 } from '../contracts/input-parameter.ts';
 import { NumericValueSchema } from '../contracts/numbers.ts';
@@ -238,15 +237,13 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
 })
   .strict()
   .superRefine((symbol, ctx) => {
-    for (const field of ['unit'] as const) {
-      const value = symbol[field];
-      if (field === 'unit' && (value === undefined || value === '')) continue;
-      const parsed = parseNotation(value ?? '');
+    if (symbol.unit !== undefined && symbol.unit !== '') {
+      const parsed = parseNotation(symbol.unit);
       if (!parsed.ok) {
         ctx.addIssue({
           code: 'custom',
-          path: [field],
-          message: `Invalid ${field} notation at offset ${parsed.diagnostic.offset}: ${parsed.diagnostic.message}`,
+          path: ['unit'],
+          message: `Invalid unit notation at offset ${parsed.diagnostic.offset}: ${parsed.diagnostic.message}`,
           params: {
             diagnosticCode: 'INVALID_NOTATION',
             symbolId: symbol.id,
@@ -254,18 +251,7 @@ export const CalculationSourceSymbolSchema = SymbolDisplaySchema.safeExtend({
         });
       }
     }
-    if (symbol.choices !== undefined) {
-      addInputParameterIssues(
-        {
-          numericType: 'float',
-          choices: symbol.choices,
-          ...(symbol.bounds !== undefined ? { bounds: symbol.bounds } : {}),
-        },
-        ctx,
-      );
-    } else if (symbol.bounds !== undefined) {
-      addInputBoundsIssues(symbol.bounds, undefined, ctx);
-    }
+    addInputConstraintIssues(symbol, ctx);
     if (symbol.conditional === 'table') {
       const root = symbol.valueTree.nodes.find(
         (node) => node.key === symbol.valueTree.rootKey,

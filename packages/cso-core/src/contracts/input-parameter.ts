@@ -8,7 +8,6 @@ import {
   type NumericKind,
   NumericKindSchema,
   contractNumericValueIssue,
-  numericValueIssue,
 } from './numbers.ts';
 
 export const InputChoiceSchema = z.strictObject({
@@ -239,23 +238,21 @@ export const inputParameterShape = {
   bounds: InputBoundsSchema.optional(),
 };
 
-export function addInputParameterIssues(
-  parameter: {
-    readonly numericType: NumericKind;
-    readonly unit?: string;
-    readonly default?: number;
-    readonly defaultNumericKind?: NumericKind;
+export function addInputConstraintIssues(
+  constraints: {
+    readonly numericType?: NumericKind;
     readonly choices?: readonly InputChoice[];
     readonly bounds?: InputBounds;
   },
   ctx: z.RefinementCtx,
-): void {
-  if (parameter.choices !== undefined) {
+): boolean {
+  const effectiveKind: NumericKind = constraints.numericType ?? 'float';
+  if (constraints.choices !== undefined) {
     const seen = new Set<string>();
-    for (const [index, choice] of parameter.choices.entries()) {
+    for (const [index, choice] of constraints.choices.entries()) {
       const issue = contractNumericValueIssue({
         value: choice.value,
-        numericKind: parameter.numericType,
+        numericKind: effectiveKind,
       });
       if (issue) {
         ctx.addIssue({
@@ -266,7 +263,7 @@ export function addInputParameterIssues(
         });
         continue;
       }
-      const key = choiceKey(choice.value, parameter.numericType);
+      const key = choiceKey(choice.value, effectiveKind);
       if (seen.has(key)) {
         ctx.addIssue({
           code: 'custom',
@@ -280,8 +277,8 @@ export function addInputParameterIssues(
     }
   }
   let boundsValid = true;
-  if (parameter.bounds !== undefined) {
-    if (parameter.choices !== undefined) {
+  if (constraints.bounds !== undefined) {
+    if (constraints.choices !== undefined) {
       boundsValid = false;
       ctx.addIssue({
         code: 'custom',
@@ -290,10 +287,25 @@ export function addInputParameterIssues(
         params: { diagnosticCode: 'INVALID_BOUNDS' },
       });
     }
-    if (!addInputBoundsIssues(parameter.bounds, parameter.numericType, ctx)) {
+    if (!addInputBoundsIssues(constraints.bounds, constraints.numericType, ctx)) {
       boundsValid = false;
     }
   }
+  return boundsValid;
+}
+
+export function addInputParameterIssues(
+  parameter: {
+    readonly numericType: NumericKind;
+    readonly unit?: string;
+    readonly default?: number;
+    readonly defaultNumericKind?: NumericKind;
+    readonly choices?: readonly InputChoice[];
+    readonly bounds?: InputBounds;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const boundsValid = addInputConstraintIssues(parameter, ctx);
   if (parameter.default === undefined) {
     if (parameter.defaultNumericKind !== undefined)
       ctx.addIssue({
@@ -305,7 +317,7 @@ export function addInputParameterIssues(
     return;
   }
   const kind = parameter.defaultNumericKind ?? parameter.numericType;
-  const issue = numericValueIssue({
+  const issue = contractNumericValueIssue({
     value: parameter.default,
     numericKind: kind,
   });

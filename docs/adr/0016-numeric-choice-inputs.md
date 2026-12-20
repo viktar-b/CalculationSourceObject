@@ -14,7 +14,7 @@ rendering those inputs as a dropdown rather than an unconstrained numeric field.
 Existing execution contracts, `Numeric evidence`, `Value tree` evaluators, and
 `FormulaSheet` rendering are numeric-only (`int` and `float`) and enforce exact
 Python runtime types without coercion ([ADR-0003](0003-runtime-numeric-declarations.md),
-[ADR-0005](0005-python-numeric-kind-evidence.md)). [ADR-0014](0014-boolean-report-values.md)
+[ADR-0005](0005-python-numeric-kind-evidence.md)). [ADR-0018](0018-boolean-report-values.md)
 establishes that introducing a new non-numeric value domain requires coordinated
 protocol, schema, and prepared-document version bumps.
 
@@ -130,5 +130,5 @@ Requires adding a new UI primitive and handling style scoping outside
 - [ADR-0003: Enforce numeric declarations during Python execution](0003-runtime-numeric-declarations.md)
 - [ADR-0005: Preserve Python numeric kind evidence](0005-python-numeric-kind-evidence.md)
 - [ADR-0007: Give generated projects an editable browser UI](0007-editable-generated-browser-ui.md)
-- [ADR-0014: Keep Boolean report values separate from numerical quantities](0014-boolean-report-values.md)
+- [ADR-0018: Keep Boolean report values separate from numerical quantities](0018-boolean-report-values.md)
 - [CONTEXT.md](../../CONTEXT.md)

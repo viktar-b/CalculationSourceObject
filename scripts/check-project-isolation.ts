@@ -60,6 +60,7 @@ const omit = new Set([
   '.ruff_cache',
   'build',
   'coverage',
+  '_cso_bindings',
 ]);
 function copyProject(relative: string, name: string) {
   const destination = join(output, name, 'project');
@@ -96,6 +97,7 @@ for (const [name, relative] of [
   ['react', 'packages/cso-react'],
   ['cli', 'packages/cso-cli'],
   ['demo', 'apps/demo'],
+  ['library', 'library'],
   ['initializer', 'packages/create-cs-object'],
 ]) {
   const directory = copyProject(relative, name);
@@ -120,7 +122,7 @@ for (const [name, relative] of [
   run(name, directory, 'npm', ['run', 'build']);
   run(name, directory, 'npm', ['run', 'typecheck']);
   run(name, directory, 'npm', ['--ignore-scripts', 'test']);
-  if (name !== 'demo') {
+  if (name !== 'demo' && name !== 'library') {
     const packed = run(name, directory, 'npm', [
       'pack',
       '--ignore-scripts',
@@ -205,5 +207,5 @@ writeFileSync(
   ),
 );
 process.stdout.write(
-  `All six isolated projects passed: ${join(output, 'qualification.json')}\n`,
+  `All seven isolated projects passed: ${join(output, 'qualification.json')}\n`,
 );

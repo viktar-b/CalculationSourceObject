@@ -15,12 +15,16 @@ so `verifyExecution` can verify it without re-running schema validation. Indepen
 references are optional and checked separately. See [verification](src/verification/verify.ts),
 [numeric policy](src/verification/numeric.ts) and [CLI semantics](../../packages/cso-cli/README.md).
 
-The [contracts](src/contracts/) define execution, references, prepared documents
-and reports. Pure Python captures use protocols 2/3; Core also reads version 1 without
-inventing output observations. CSO presentation data retains its separate schema.
+The [contracts](src/contracts/) define execution, references, prepared documents,
+reports, project manifests, and `ArtifactPlan` schemas for offline browser
+artifacts. Pure Python captures use protocols 2/3 (CSO `1.0.0`/`1.1.0`), and
+Boolean table declarations use protocol 5 (CSO `1.3.0`); Core also reads version
+1 without inventing output observations. CSO presentation data retains its
+separate schema, and math-only conversions reject CSO `1.2.0` and `1.3.0` to
+avoid dropping external-call or Boolean report evidence.
 
-External captures use protocol 4 and retain explicit call/result evidence. Core
-checks that boundary and uses its numeric authorities for downstream formulas;
+External captures use protocol 4 (CSO `1.2.0`) and retain explicit call/result
+evidence. Core checks that boundary and uses its numeric authorities for downstream formulas;
 it does not evaluate the external algorithm. `externalReferenceBindingFrom`
 creates a source/input/environment identity for scoped `externalOutputs`
 reference cases, separate from the exact-capture binding used by documents and

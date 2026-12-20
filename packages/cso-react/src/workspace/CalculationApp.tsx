@@ -10,6 +10,16 @@ import {
 } from '@cs-object/core';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  API_SNIPPET_OPTIONS,
+  type ApiSnippetMode,
+  buildApiSnippet,
+  buildCalculationRequestBody,
+  inputJsonToken,
+  numericJson,
+  reportApiPath,
+  type ShellFragment,
+} from './api-snippets.ts';
+import {
   CalculationWorkspace,
   WorkspaceInputs,
   WorkspaceReportMenu,
@@ -28,6 +38,7 @@ import {
 import type { SheetOutlineEntry } from './sheet-outline.ts';
 import { SheetOutlineMenu, SheetOutlineRail } from './SheetOutline.tsx';
 import { Button } from './ui/button.tsx';
+import { cn } from './ui/cn.ts';
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -47,9 +58,9 @@ export interface CalculationAppProps {
   /**
    * Navigation layout strategy:
    * - `'auto'` (default): compact header dropdown for up to 5 ungrouped reports;
-   *   collapsible grouped sidebar + mobile drawer + Cmd+K command palette for > 5 or grouped reports.
+   *   collapsible grouped sidebar + mobile drawer (Cmd/Ctrl+K focuses the sidebar filter or opens the mobile drawer) for > 5 or grouped reports.
    * - `'dropdown'`: always render the compact header dropdown menu.
-   * - `'sidebar'`: always render the grouped sidebar, mobile drawer, and Cmd+K command palette.
+   * - `'sidebar'`: always render the grouped sidebar and mobile drawer (Cmd/Ctrl+K focuses the sidebar filter or opens the mobile drawer).
    */
   readonly navigation?: WorkspaceNavigationMode;
   /** Optional base URL prefix for `/api/*` requests. Defaults to `""` (same origin). */
@@ -143,13 +154,6 @@ function parseRunSummaryChecks(value: unknown): RunChecks {
   return parseRunChecks(value.checks);
 }
 
-function reportApiPath(base: string, report: Report, route: string): string {
-  if (!route.startsWith('/api/')) {
-    throw new Error('Unexpected calculation API path');
-  }
-  return `${base}/api/reports/${encodeURIComponent(report.id)}${route.slice(4)}`;
-}
-
 function resolveApiAsset(base: string, path: string): string {
   if (base && path.startsWith('/')) return `${base}${path}`;
   return path;
@@ -172,48 +176,6 @@ async function readJson(response: Response): Promise<unknown> {
     throw new Error(`Request failed (${response.status})`);
   }
   return body;
-}
-
-const decimalInput = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
-const jsonNumber = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
-
-function numericJson(value: number, kind?: 'int' | 'float'): string {
-  if (Object.is(value, -0)) return kind === 'int' ? '0' : '-0.0';
-  if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
-    return value.toExponential();
-  }
-  const text = String(value);
-  return kind === 'float' && !/[.eE]/.test(text) ? `${text}.0` : text;
-}
-
-function inputJsonToken(
-  raw: string,
-  name: string,
-  numericType: 'int' | 'float',
-): string {
-  const text = raw.trim();
-  const value = Number(text);
-  if (!text || !decimalInput.test(text) || !Number.isFinite(value)) {
-    throw new Error(`Enter a finite value for ${name}`);
-  }
-  const hasFloatSyntax = /[.eE]/.test(text);
-  if (numericType === 'int' && hasFloatSyntax) {
-    throw new Error(
-      `${name} requires an integer token without a decimal or exponent`,
-    );
-  }
-  if (numericType === 'int' && !Number.isSafeInteger(value)) {
-    throw new Error(`${name} requires a safe integer`);
-  }
-  if (!hasFloatSyntax && !Number.isSafeInteger(value)) {
-    throw new Error(
-      `${name} requires a safe integer; use a decimal or exponent for floats`,
-    );
-  }
-  if (Object.is(value, -0)) return numericType === 'int' ? '0' : '-0.0';
-  return jsonNumber.test(text)
-    ? text
-    : numericJson(value, hasFloatSyntax ? 'float' : 'int');
 }
 
 function defaultInputValue(
@@ -287,22 +249,6 @@ function canCalculateValues(
   });
 }
 
-function requestBody(
-  definition: CalculationDefinition,
-  values: Readonly<Record<string, string>>,
-): string {
-  const entries = definition.inputs.map((input) => {
-    const raw = Object.hasOwn(values, input.name) ? values[input.name] : '';
-    return `${JSON.stringify(input.name)}:${inputJsonToken(raw, input.name, input.numericType)}`;
-  });
-  return `{"inputs":{${entries.join(',')}}}`;
-}
-
-type ShellFragment = {
-  readonly text: string;
-  readonly kind: 'command' | 'option' | 'url' | 'string' | 'plain';
-};
-
 const syntaxColor = {
   command: 'font-semibold text-primary',
   option: 'text-sky-700 dark:text-sky-300',
@@ -310,62 +256,6 @@ const syntaxColor = {
   string: 'text-amber-700 dark:text-amber-300',
   plain: 'text-foreground',
 } satisfies Record<ShellFragment['kind'], string>;
-
-function curlPreview(
-  base: string,
-  report: Report | undefined,
-  definition: CalculationDefinition | undefined,
-  values: Readonly<Record<string, string>>,
-):
-  | {
-      readonly kind: 'ready';
-      readonly command: string;
-      readonly fragments: readonly ShellFragment[];
-    }
-  | { readonly kind: 'unavailable'; readonly message: string } {
-  if (!report || !definition) {
-    return {
-      kind: 'unavailable',
-      message: 'Load a report to show the command.',
-    };
-  }
-  try {
-    const body = requestBody(definition, values).replaceAll("'", "'\\''");
-    const origin = base
-      ? ''
-      : typeof location !== 'undefined'
-        ? location.origin
-        : '';
-    const fragments: ShellFragment[] = [
-      { kind: 'command', text: 'curl' },
-      { kind: 'plain', text: ' ' },
-      { kind: 'option', text: '-sS --fail-with-body' },
-      { kind: 'plain', text: ' \\\n  ' },
-      {
-        kind: 'url',
-        text: `${origin}${reportApiPath(base, report, '/api/calculate')}`,
-      },
-      { kind: 'plain', text: ' \\\n  ' },
-      { kind: 'option', text: '-H' },
-      { kind: 'plain', text: ' ' },
-      { kind: 'string', text: "'Content-Type: application/json'" },
-      { kind: 'plain', text: ' \\\n  ' },
-      { kind: 'option', text: '-d' },
-      { kind: 'plain', text: ' ' },
-      { kind: 'string', text: `'${body}'` },
-    ];
-    return {
-      kind: 'ready',
-      command: fragments.map(({ text }) => text).join(''),
-      fragments,
-    };
-  } catch {
-    return {
-      kind: 'unavailable',
-      message: 'Enter valid input values to show the command.',
-    };
-  }
-}
 
 const visibleChecks = [
   ['sourceToDocumentConsistency', 'Source-to-document'],
@@ -395,6 +285,7 @@ export function CalculationApp({
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [activeSheet, setActiveSheet] = useState<'inputs' | 'api' | null>(null);
+  const [apiMode, setApiMode] = useState<ApiSnippetMode>('calculate');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pageSearchQuery, setPageSearchQuery] = useState('');
@@ -426,7 +317,14 @@ export function CalculationApp({
   const selected = reports.find((report) => report.id === selectedId);
   const resolvedNav = resolveNavigationMode(reports, navigation);
   const isSidebarMode = resolvedNav === 'sidebar';
-  const curl = curlPreview(base, selected, definition, values);
+  const curl = buildApiSnippet({
+    mode: apiMode,
+    baseUrl: base,
+    origin: typeof location !== 'undefined' ? location.origin : '',
+    reportId: selected?.id,
+    definition,
+    values,
+  });
 
   useEffect(() => {
     if (!isSidebarMode || typeof window === 'undefined') return;
@@ -511,10 +409,10 @@ export function CalculationApp({
     try {
       const next = parseRun(
         await readJson(
-          await fetch(reportApiPath(base, report, '/api/runs'), {
+          await fetch(reportApiPath(base, report.id, '/api/runs'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: requestBody(activeDefinition, activeValues),
+            body: buildCalculationRequestBody(activeDefinition, activeValues),
           }),
         ),
       );
@@ -606,7 +504,9 @@ export function CalculationApp({
       try {
         const parsed = CalculationDefinitionSchema.parse(
           await readJson(
-            await fetch(reportApiPath(base, currentReport, '/api/definition')),
+            await fetch(
+              reportApiPath(base, currentReport.id, '/api/definition'),
+            ),
           ),
         );
         if (!active) return;
@@ -660,7 +560,7 @@ export function CalculationApp({
       }
       const parsed = CalculationDefinitionSchema.parse(
         await readJson(
-          await fetch(reportApiPath(base, retained, '/api/definition')),
+          await fetch(reportApiPath(base, retained.id, '/api/definition')),
         ),
       );
       if (selectedIdRef.current !== retained.id) return;
@@ -723,7 +623,7 @@ export function CalculationApp({
     const started = revision.current;
     const refreshChecks = async () => {
       const latest = await readJson(
-        await fetch(reportApiPath(base, report, `/api/runs/${current.id}`)),
+        await fetch(reportApiPath(base, report.id, `/api/runs/${current.id}`)),
       );
       const checks = parseRunSummaryChecks(latest);
       if (started === revision.current) setRun({ ...current, checks });
@@ -1007,14 +907,35 @@ export function CalculationApp({
                 title: 'API details',
                 content: (
                   <section aria-label="Terminal command" className="space-y-3">
+                    <fieldset className="grid grid-cols-2 border border-border bg-background/60 p-0.5 text-[11px]">
+                      <legend className="sr-only">API endpoint mode</legend>
+                      {API_SNIPPET_OPTIONS.map((option) => {
+                        const active = apiMode === option.mode;
+                        return (
+                          <button
+                            key={option.mode}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setApiMode(option.mode)}
+                            className={cn(
+                              'cursor-pointer px-2 py-1 text-center transition-colors outline-none focus-visible:ring-1 focus-visible:ring-ring/60',
+                              active
+                                ? 'bg-muted font-medium text-foreground'
+                                : 'text-muted-foreground hover:text-foreground',
+                            )}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </fieldset>
                     <p className="text-xs text-muted-foreground">
-                      Run this command in your terminal. The response contains
-                      only the calculation outputs.
+                      {curl.description}
                     </p>
                     <div className="overflow-hidden rounded-md border bg-muted/30">
                       <div className="flex items-center justify-between border-b px-3 py-2">
                         <span className="font-mono text-xs text-muted-foreground">
-                          bash
+                          bash · {curl.endpoint}
                         </span>
                         <Button
                           id="copy-curl"
@@ -1056,6 +977,22 @@ export function CalculationApp({
                           Copy failed. Select the command to copy it manually.
                         </p>
                       )}
+                    <div className="space-y-1 text-[11px] leading-relaxed text-muted-foreground">
+                      {curl.definitionUrl && (
+                        <p>
+                          Input schema:{' '}
+                          <code className="break-all text-foreground">
+                            GET {curl.definitionUrl}
+                          </code>
+                        </p>
+                      )}
+                      <p>
+                        All routes:{' '}
+                        <code className="break-all text-foreground">
+                          GET {curl.discoveryUrl}
+                        </code>
+                      </p>
+                    </div>
                   </section>
                 ),
               }

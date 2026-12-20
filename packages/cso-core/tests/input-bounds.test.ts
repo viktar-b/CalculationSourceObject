@@ -1021,6 +1021,8 @@ describe('verification and evaluateArtifactPlan bounds enforcement', () => {
     expect(unusedInherited.ok).toBe(false);
     expect(unusedInherited.checks.inputConsistency).toEqual({
       status: 'failed',
+      counts: { checked: 2, passed: 1, failed: 1 },
+      cacheCounts: { checked: 1, passed: 1, failed: 0 },
     });
     expect(
       unusedInherited.diagnostics.some(
