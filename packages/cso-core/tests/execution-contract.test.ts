@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { namespacedId, sourceClosureHash } from '../src/contracts/common.ts';
 import {
   type ExecutionPayload,
@@ -7,7 +7,10 @@ import {
   InvocationSchema,
 } from '../src/contracts/execution.ts';
 import { scopedGlyph } from '../src/contracts/glyphs.ts';
-import { verifyExecution } from '../src/verification/verify.ts';
+import {
+  parseExecutionResponse,
+  verifyExecution,
+} from '../src/verification/verify.ts';
 
 const span = (moduleId: string, line: number) => ({
   moduleId,
@@ -1301,6 +1304,80 @@ describe('execution evidence contract', () => {
         required(required(e.tables?.[0]).cells[0]).heading = 'WRONG';
       }),
     ).toContain('CELL_BINDING_MISMATCH');
+
+    // Fix 1: parameter use location comparison must be key-order-independent.
+    const reorderedSpan = structuredClone(base);
+    const ySymbolItem = required(reorderedSpan.cso.sections[1]).items[1];
+    if (ySymbolItem?.kind !== 'symbol') throw new Error('Expected y symbol');
+    const y1Node = required(
+      ySymbolItem.symbol.valueTree.nodes.find((n) => n.key === 'y1'),
+    );
+    y1Node.metadata = {
+      parameterName: 'x',
+      location: {
+        end: { column: 10, line: 3 },
+        start: { column: 0, line: 3 },
+        moduleId: mod,
+      },
+    };
+    expect(ExecutionPayloadSchema.safeParse(reorderedSpan).success).toBe(true);
+
+    expect(
+      mutate((e) => {
+        const sym = required(e.cso.sections[1]).items[1];
+        if (sym?.kind !== 'symbol') throw new Error('Expected y symbol');
+        const node = required(
+          sym.symbol.valueTree.nodes.find((n) => n.key === 'y1'),
+        );
+        node.metadata = {
+          parameterName: 'x',
+          location: { ...loc(3), extra: true },
+        };
+      }),
+    ).toContain('INVALID_PARAMETER_USE');
+
+    expect(
+      mutate((e) => {
+        const sym = required(e.cso.sections[1]).items[1];
+        if (sym?.kind !== 'symbol') throw new Error('Expected y symbol');
+        const node = required(
+          sym.symbol.valueTree.nodes.find((n) => n.key === 'y1'),
+        );
+        node.metadata = { parameterName: 'x', location: loc(4) };
+      }),
+    ).toContain('INVALID_PARAMETER_USE');
+
+    // Fix 8: method/table placement matching must not rely on ES2025 Set.prototype.symmetricDifference.
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      Set.prototype,
+      'symmetricDifference',
+    );
+    try {
+      Reflect.deleteProperty(Set.prototype, 'symmetricDifference');
+      expect(ExecutionPayloadSchema.safeParse(base).success).toBe(true);
+      expect(
+        mutate((e) => {
+          required(e.cso.sections[0]).items = required(
+            e.cso.sections[0],
+          ).items.filter((item) => item.kind !== 'table');
+        }),
+      ).toContain('INCOMPATIBLE_CONTRACT');
+      expect(
+        mutate((e) => {
+          required(e.cso.sections[0]).items = required(
+            e.cso.sections[0],
+          ).items.filter((item) => item.kind !== 'method');
+        }),
+      ).toContain('INCOMPATIBLE_CONTRACT');
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(
+          Set.prototype,
+          'symmetricDifference',
+          originalDescriptor,
+        );
+      }
+    }
   });
 
   test('validates literal.draft against stored numeric values across CSO and symbolic nodes', () => {
@@ -1441,6 +1518,147 @@ describe('execution evidence contract', () => {
       { literal: { kind: 'number', numericKind: 'int', value: 2 } },
     ]) {
       expect(symbolicDraftCodes(override)).toEqual([]);
+    }
+  });
+
+  test('parseExecutionResponse and verifyParsedExecution parse once while keeping verifyExecution fail-closed', () => {
+    const rawResponse = {
+      protocolVersion: '1',
+      ok: true,
+      diagnostics: [],
+      execution: makeExecution(3),
+    };
+    const spy = vi.spyOn(ExecutionPayloadSchema, 'safeParse');
+    try {
+      const parsed = parseExecutionResponse(rawResponse);
+      expect(parsed.success).toBe(true);
+      if (!parsed.success || !parsed.data.ok) {
+        throw new Error('Expected valid execution response');
+      }
+      spy.mockClear();
+
+      // Pre-validated frozen payload skips redundant ExecutionPayloadSchema.safeParse.
+      const frozenExecution = parsed.data.execution;
+      expect(Object.isFrozen(frozenExecution)).toBe(true);
+      expect(Object.isFrozen(frozenExecution.observations)).toBe(true);
+      expect(Object.isFrozen(frozenExecution.observations[0])).toBe(true);
+      expect(() => {
+        (
+          frozenExecution.observations[0] as unknown as {
+            value: unknown;
+          }
+        ).value = Number.NaN;
+      }).toThrow(TypeError);
+
+      const firstReport = verifyExecution({
+        execution: frozenExecution,
+      });
+      expect(spy).toHaveBeenCalledTimes(0);
+      expect(firstReport.ok).toBe(true);
+
+      // Frozen payload remains immutable, so repeated verification stays on the fast path.
+      const secondReport = verifyExecution({
+        execution: frozenExecution,
+      });
+      expect(spy).toHaveBeenCalledTimes(0);
+      expect(secondReport).toEqual(firstReport);
+
+      // Mutated clones are new object identities and must run full schema validation.
+      spy.mockClear();
+      const cloned = structuredClone(frozenExecution);
+      (cloned.observations[0] as unknown as { value: unknown }).value =
+        Number.NaN;
+      const recheckReport = verifyExecution({ execution: cloned });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(recheckReport.ok).toBe(false);
+      expect(recheckReport.checks.executionValidity.status).toBe('failed');
+
+      // Unparsed plain executions also validate normally and produce identical reports.
+      spy.mockClear();
+      const plainReport = verifyExecution({
+        execution: structuredClone(frozenExecution),
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(plainReport).toEqual(firstReport);
+
+      // Forged/unparsed payloads passed to verifyExecution validate and fail closed.
+      spy.mockClear();
+      const forgedReport = verifyExecution({
+        execution: { broken: true } as unknown as ExecutionPayload,
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(forgedReport.ok).toBe(false);
+      expect(forgedReport.checks.executionValidity.status).toBe('failed');
+
+      // Shallowly frozen nested metadata objects still have all children traversed and frozen.
+      const withShallowFrozen = makeExecution(3);
+      const shallowNested = { line: 1, column: 0 };
+      const shallowMeta = Object.freeze({ nested: shallowNested });
+      const firstSectionItem = withShallowFrozen.cso.sections[0]?.items[0];
+      if (firstSectionItem?.kind === 'symbol') {
+        firstSectionItem.symbol.metadata = {
+          ...(firstSectionItem.symbol.metadata ?? {}),
+          extra: shallowMeta,
+        };
+      }
+      const parsedShallow = parseExecutionResponse({
+        protocolVersion: '1',
+        ok: true,
+        diagnostics: [],
+        execution: withShallowFrozen,
+      });
+      expect(parsedShallow.success).toBe(true);
+      if (!parsedShallow.success || !parsedShallow.data.ok) {
+        throw new Error('Expected valid execution response');
+      }
+      expect(Object.isFrozen(shallowNested)).toBe(true);
+      expect(() => {
+        shallowNested.line = 999;
+      }).toThrow(TypeError);
+      spy.mockClear();
+      expect(
+        verifyExecution({ execution: parsedShallow.data.execution }).ok,
+      ).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(0);
+
+      // Exotic/non-plain values (TypedArray, Map, getter) inside z.unknown() metadata never throw
+      // during parseExecutionResponse and stay off the fast path so verifyExecution re-validates.
+      for (const exotic of [
+        new Uint8Array([1, 2]),
+        new Map([['a', 1]]),
+        Object.defineProperty({}, 'dynamic', {
+          enumerable: true,
+          get() {
+            return 1;
+          },
+        }),
+      ]) {
+        const withExotic = makeExecution(3);
+        const item = withExotic.cso.sections[0]?.items[0];
+        if (item?.kind === 'symbol') {
+          item.symbol.metadata = {
+            ...(item.symbol.metadata ?? {}),
+            exotic,
+          };
+        }
+        const parsedExotic = parseExecutionResponse({
+          protocolVersion: '1',
+          ok: true,
+          diagnostics: [],
+          execution: withExotic,
+        });
+        expect(parsedExotic.success).toBe(true);
+        if (!parsedExotic.success || !parsedExotic.data.ok) {
+          throw new Error('Expected valid execution response');
+        }
+        spy.mockClear();
+        expect(
+          verifyExecution({ execution: parsedExotic.data.execution }).ok,
+        ).toBe(true);
+        expect(spy).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      spy.mockRestore();
     }
   });
 });

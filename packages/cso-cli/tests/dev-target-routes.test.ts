@@ -81,6 +81,7 @@ function createStubRuntime() {
   };
   const runtime = {
     definition: vi.fn(() => definition),
+    invalidateDefinition: vi.fn(),
     calculate: vi.fn(() => ({ area: 12 })),
     createRun: vi.fn(() => summaryPayload),
     summary: vi.fn(() => summaryPayload),

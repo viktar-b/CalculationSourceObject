@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 
-export type CodeLanguage = 'html' | 'json' | 'python' | 'tsx';
+export type CodeLanguage = 'json' | 'python';
 
 type CodeTokenKind =
-  | 'attribute'
   | 'comment'
   | 'decorator'
   | 'function'
@@ -13,8 +12,7 @@ type CodeTokenKind =
   | 'operator'
   | 'property'
   | 'punctuation'
-  | 'string'
-  | 'tag';
+  | 'string';
 
 type CodeToken = {
   readonly kind?: CodeTokenKind;
@@ -33,7 +31,6 @@ type CodeTokenRule = {
 };
 
 const tokenClassNames: Record<CodeTokenKind, string> = {
-  attribute: 'text-[#b45309]',
   comment: 'text-gray-400 italic',
   decorator: 'font-semibold text-[#be123c]',
   function: 'text-[#0369a1]',
@@ -44,7 +41,6 @@ const tokenClassNames: Record<CodeTokenKind, string> = {
   property: 'text-[#1d4ed8]',
   punctuation: 'text-gray-500',
   string: 'text-[#047857]',
-  tag: 'text-[#9333ea]',
 };
 
 const pythonKeywords = new Set([
@@ -81,30 +77,11 @@ const pythonKeywords = new Set([
   'yield',
 ]);
 
-const tsxKeywords = new Set([
-  'as',
-  'const',
-  'export',
-  'from',
-  'function',
-  'import',
-  'interface',
-  'let',
-  'readonly',
-  'return',
-  'satisfies',
-  'type',
-  'var',
-]);
-
 const pythonLiterals = new Set(['False', 'None', 'True']);
-const tsxLiterals = new Set(['false', 'null', 'true', 'undefined']);
 
-const attributePattern = /^[A-Za-z_$][\w$-]*(?==)/;
 const decoratorPattern = /^@[A-Za-z_][\w.]*/;
 const identifierPattern = /^[A-Za-z_$][\w$]*/;
 const jsonLiteralPattern = /^(?:false|null|true)\b/;
-const markupTagPattern = /^<\/?[A-Za-z][\w.:-]*/;
 const numberPattern = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/;
 const operatorPattern = /^[+\-*/%=<>!&|]+/;
 const punctuationPattern = /^[()[\]{}.,:;]/;
@@ -113,8 +90,6 @@ const quotedStringPattern =
 const pythonStringPattern =
   /^[rRuUbBfF]{0,2}(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*')/;
 const singleLineCommentPattern = /^#[^\n]*/;
-const tagClosePattern = /^\/?>/;
-const tsxCommentPattern = /^\/\/[^\n]*/;
 const whitespacePattern = /^\s+/;
 
 const nextNonWhitespace = (source: string, index: number) => {
@@ -138,49 +113,10 @@ const resolvePythonIdentifier = (
   return nextNonWhitespace(source, endIndex) === '(' ? 'function' : undefined;
 };
 
-const resolveTsxIdentifier = (
-  text: string,
-  source: string,
-  endIndex: number,
-) => {
-  if (tsxKeywords.has(text)) {
-    return 'keyword';
-  }
-
-  if (tsxLiterals.has(text)) {
-    return 'literal';
-  }
-
-  if (nextNonWhitespace(source, endIndex) === '(') {
-    return 'function';
-  }
-
-  return nextNonWhitespace(source, endIndex) === ':' ? 'property' : undefined;
-};
-
 const resolveJsonString = (_text: string, source: string, endIndex: number) =>
   nextNonWhitespace(source, endIndex) === ':' ? 'property' : 'string';
 
-const commonCodeRules = [
-  { pattern: whitespacePattern },
-  { kind: 'string', pattern: quotedStringPattern },
-  { kind: 'number', pattern: numberPattern },
-  { kind: 'punctuation', pattern: punctuationPattern },
-  { kind: 'operator', pattern: operatorPattern },
-] satisfies readonly CodeTokenRule[];
-
-const markupRules = [
-  { pattern: whitespacePattern },
-  { kind: 'tag', pattern: markupTagPattern },
-  { kind: 'attribute', pattern: attributePattern },
-  { kind: 'string', pattern: quotedStringPattern },
-  { kind: 'punctuation', pattern: tagClosePattern },
-  { kind: 'operator', pattern: operatorPattern },
-  { kind: 'punctuation', pattern: punctuationPattern },
-] satisfies readonly CodeTokenRule[];
-
 const languageRules = {
-  html: markupRules,
   json: [
     { pattern: whitespacePattern },
     { kind: resolveJsonString, pattern: quotedStringPattern },
@@ -197,12 +133,6 @@ const languageRules = {
     { kind: resolvePythonIdentifier, pattern: identifierPattern },
     { kind: 'punctuation', pattern: punctuationPattern },
     { kind: 'operator', pattern: operatorPattern },
-  ],
-  tsx: [
-    { kind: 'comment', pattern: tsxCommentPattern },
-    ...markupRules,
-    { kind: resolveTsxIdentifier, pattern: identifierPattern },
-    ...commonCodeRules,
   ],
 } satisfies Record<CodeLanguage, readonly CodeTokenRule[]>;
 
@@ -297,7 +227,7 @@ export function CodePanel({
   return (
     <div className="min-w-0 border border-gray-300 bg-white">
       <div className="flex items-center justify-between gap-3 border-b border-gray-300 px-4 py-3">
-        <h3 className="font-['Plus_Jakarta_Sans'] text-[13px] font-semibold text-gray-950">
+        <h3 className="font-sans text-[13px] font-semibold text-gray-950">
           {title}
         </h3>
         <span className="font-mono text-[11px] uppercase text-gray-500">

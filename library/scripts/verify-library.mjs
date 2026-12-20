@@ -9,39 +9,81 @@ import {
   readFileSync,
   rmSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ArtifactManifestSchema,
   CalculationSourceObjectSchema,
   CommandReportSchema,
+  compareNumbers,
   createPythonFromSheetDocument,
   createSheetFromCalculationSourceObject,
   parseNotation,
-} from '../../packages/cso-core/dist/index.js';
+  ReportManifestSchema,
+} from '@cs-object/core';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
-const libraryDir = join(root, 'library');
+const libraryDir = fileURLToPath(new URL('..', import.meta.url));
 const ogDir = join(libraryDir, 'fixtures/og-cso');
-const cli = join(root, 'packages/cso-cli/dist/cli.js');
-const python =
-  process.env.PYTHON ??
-  resolve(
-    root,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
-const skipLayout = process.argv.includes('--skip-layout');
+const require = createRequire(import.meta.url);
+const venvPythonRel =
+  process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python';
+
+const args = process.argv.slice(2);
+const asJson = args.includes('--json');
+let skipLayout = false;
+for (const arg of args) {
+  if (arg === '--skip-layout') skipLayout = true;
+  else if (arg === '--json') continue;
+  else {
+    const message = `Unknown option ${arg}. Usage: node library/scripts/verify-library.mjs [--skip-layout] [--json]`;
+    if (asJson) {
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, error: message })}\n`,
+      );
+    } else {
+      process.stderr.write(`${message}\n`);
+    }
+    process.exit(2);
+  }
+}
+
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-function run(command, args, cwd, label) {
-  const result = spawnSync(command, args, {
+function resolvePython() {
+  const configured = process.env.PYTHON?.trim();
+  if (configured) {
+    if (
+      (configured.includes('/') || configured.includes('\\')) &&
+      !existsSync(configured)
+    ) {
+      throw new Error(`Python interpreter not found: ${configured}`);
+    }
+    return configured;
+  }
+  const candidates = [
+    join(libraryDir, '.venv', venvPythonRel),
+    join(libraryDir, '..', '.venv', venvPythonRel),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(
+    `Python interpreter not found (checked ${candidates.join(' and ')}). Set PYTHON or run workspace setup.`,
+  );
+}
+
+function runCommand(command, commandArgs, cwd, python) {
+  return spawnSync(command, commandArgs, {
     cwd,
     env: { ...process.env, PYTHON: python },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
+}
+
+function runOrThrow(command, commandArgs, cwd, python, label) {
+  const result = runCommand(command, commandArgs, cwd, python);
   if (result.error || result.status !== 0) {
     throw new Error(
       `${label} failed (exit ${result.status}):\n${result.error ?? ''}\n${result.stdout}\n${result.stderr}`,
@@ -50,6 +92,30 @@ function run(command, args, cwd, label) {
   return result.stdout;
 }
 
+/** Exact 1-arg round-half-to-even matching Python's built-in round(x). */
+function roundHalfToEven(value) {
+  const lower = Math.floor(value);
+  const fraction = value - lower;
+  const rounded =
+    fraction < 0.5
+      ? lower
+      : fraction > 0.5
+        ? lower + 1
+        : lower % 2 === 0
+          ? lower
+          : lower + 1;
+  return rounded === 0 ? 0 : rounded;
+}
+
+/**
+ * Replay frozen OG CSO 1.0.0 baseline ASTs against their stored results.
+ *
+ * These 52 historical snapshots predate ExecutionPayload capture and retain
+ * legacy `fg.noop` wrappers and standalone boolean symbols that `@cs-object/core`'s
+ * `verifyExecution` intentionally rejects. Numeric checks still delegate to
+ * `@cs-object/core`'s `compareNumbers` policy, and live `.cso.py` calculations
+ * in step 3 are verified end-to-end through `cso verify` (`verifyExecution`).
+ */
 function replayFixture(doc) {
   const byId = new Map(doc.sections.map((section) => [section.id, section]));
   const symbols = new Map();
@@ -88,44 +154,47 @@ function replayFixture(doc) {
         return evalNode(keys[0]) ? evalNode(keys[1]) : evalNode(keys[2]);
       if (fid === 'fg.and') return keys.every((k) => Boolean(evalNode(k)));
       if (fid === 'fg.or') return keys.some((k) => Boolean(evalNode(k)));
-      const args = keys.map(evalNode);
+      const opArgs = keys.map(evalNode);
       switch (fid) {
         case 'fg.add':
-          return args.reduce((a, b) => a + b, 0);
+          return opArgs.reduce((a, b) => a + b, 0);
         case 'fg.subtract':
-          return args[0] - args[1];
+          return opArgs[0] - opArgs[1];
         case 'fg.multiply':
-          return args.reduce((a, b) => a * b, 1);
+          return opArgs.reduce((a, b) => a * b, 1);
         case 'fg.divide':
-          return args[0] / args[1];
+          return opArgs[0] / opArgs[1];
         case 'fg.pow':
-          return args[0] ** args[1];
+          return opArgs[0] ** opArgs[1];
         case 'fg.uminus':
-          return -args[0];
+          return -opArgs[0];
         case 'fg.sqrt':
-          return Math.sqrt(args[0]);
+          return Math.sqrt(opArgs[0]);
         case 'fg.min':
-          return Math.min(...args);
+          return Math.min(...opArgs);
         case 'fg.max':
-          return Math.max(...args);
+          return Math.max(...opArgs);
         case 'fg.ceil':
-          return Math.ceil(args[0]);
-        case 'fg.round': {
-          const factor = args.length > 1 ? 10 ** args[1] : 1;
-          return Math.round(args[0] * factor) / factor;
-        }
+          return Math.ceil(opArgs[0]);
+        case 'fg.round':
+          if (opArgs.length !== 1) {
+            throw new Error(
+              `Unsupported multi-arg fg.round (${opArgs.length} args) in frozen baseline replay`,
+            );
+          }
+          return roundHalfToEven(opArgs[0]);
         case 'fg.deg':
-          return (args[0] * 180) / Math.PI;
+          return (opArgs[0] * 180) / Math.PI;
         case 'fg.eq':
-          return args[0] === args[1];
+          return opArgs[0] === opArgs[1];
         case 'fg.lt':
-          return args[0] < args[1];
+          return opArgs[0] < opArgs[1];
         case 'fg.le':
-          return args[0] <= args[1];
+          return opArgs[0] <= opArgs[1];
         case 'fg.gt':
-          return args[0] > args[1];
+          return opArgs[0] > opArgs[1];
         case 'fg.ge':
-          return args[0] >= args[1];
+          return opArgs[0] >= opArgs[1];
         default:
           throw new Error(`Unsupported opcode in replay: ${fid}`);
       }
@@ -145,9 +214,9 @@ function replayFixture(doc) {
     if (expected.kind === 'boolean') {
       assert.equal(actual, expected.value, `${symbol.id} (${symbol.glyph})`);
     } else {
-      const scale = Math.max(Math.abs(actual), Math.abs(expected.value), 1e-12);
+      const comparison = compareNumbers(actual, expected.value);
       assert(
-        Math.abs(actual - expected.value) <= 1e-12 * scale,
+        comparison.matches,
         `${symbol.id} (${symbol.glyph}): got ${actual}, expected ${expected.value}`,
       );
     }
@@ -156,213 +225,343 @@ function replayFixture(doc) {
   return checked;
 }
 
-// 1. Verify 52 frozen OG CSO fixtures
-const hashes = JSON.parse(
-  readFileSync(join(ogDir, 'frozen-hashes.json'), 'utf8'),
-);
-const diskFiles = readdirSync(ogDir)
-  .filter((name) => /^\d{2}-.*\.json$/.test(name))
-  .sort();
-assert.equal(hashes.count, diskFiles.length, 'frozen-hashes count mismatch');
-assert.deepEqual(
-  hashes.files.map((entry) => entry.file).sort(),
-  diskFiles,
-  'frozen-hashes file list mismatch',
-);
+function parseCommandReport(stdout, fallbackCode, fallbackMessage) {
+  try {
+    return {
+      parsed: CommandReportSchema.parse(JSON.parse(stdout)),
+    };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      diagnostics: [
+        {
+          code: fallbackCode,
+          message: fallbackMessage || `Invalid CLI JSON output: ${detail}`,
+        },
+      ],
+    };
+  }
+}
 
-let totalSymbols = 0;
-for (const entry of hashes.files) {
-  const bytes = readFileSync(join(ogDir, entry.file));
-  assert.equal(
-    bytes.length,
-    entry.sizeBytes,
-    `${entry.file}: byte length drift`,
+let fixturesSummary = { ok: false, count: 0, symbols: 0 };
+let manifestSummary = { ok: false, reports: 0, linkedFixtures: 0 };
+const results = [];
+
+try {
+  // 1. Verify 52 frozen OG CSO fixtures
+  const hashes = JSON.parse(
+    readFileSync(join(ogDir, 'frozen-hashes.json'), 'utf8'),
   );
-  assert.equal(
-    sha256(bytes),
-    entry.frozenSha256,
-    `${entry.file}: frozen SHA-256 drift`,
+  const diskFiles = readdirSync(ogDir)
+    .filter((name) => /^\d{2}-.*\.json$/.test(name))
+    .sort();
+  assert.equal(hashes.count, diskFiles.length, 'frozen-hashes count mismatch');
+  assert.deepEqual(
+    hashes.files.map((entry) => entry.file).sort(),
+    diskFiles,
+    'frozen-hashes file list mismatch',
   );
-  const parsed = CalculationSourceObjectSchema.parse(
-    JSON.parse(bytes.toString('utf8')),
-  );
-  assert.equal(
-    (parsed.detachedItems ?? []).length,
-    0,
-    `${entry.file}: unexpected detachedItems`,
-  );
-  const calc = createSheetFromCalculationSourceObject(parsed, {
-    id: entry.file,
-    label: parsed.title,
-  });
-  assert.equal(
-    calc.diagnostics.unresolvedReferences,
-    0,
-    `${entry.file}: unresolved refs`,
-  );
-  assert.equal(
-    calc.diagnostics.unsupportedFunctions,
-    0,
-    `${entry.file}: unsupported fns`,
-  );
-  for (const section of parsed.sections) {
-    for (const item of section.items) {
-      if (item.kind !== 'symbol') continue;
-      assert(
-        parseNotation(item.symbol.glyph).ok,
-        `${entry.file}: bad glyph ${item.symbol.glyph}`,
-      );
-      if (item.symbol.unit) {
+
+  let totalSymbols = 0;
+  for (const entry of hashes.files) {
+    const bytes = readFileSync(join(ogDir, entry.file));
+    assert.equal(
+      bytes.length,
+      entry.sizeBytes,
+      `${entry.file}: byte length drift`,
+    );
+    assert.equal(
+      sha256(bytes),
+      entry.frozenSha256,
+      `${entry.file}: frozen SHA-256 drift`,
+    );
+    const parsed = CalculationSourceObjectSchema.parse(
+      JSON.parse(bytes.toString('utf8')),
+    );
+    assert.equal(
+      (parsed.detachedItems ?? []).length,
+      0,
+      `${entry.file}: unexpected detachedItems`,
+    );
+    const calc = createSheetFromCalculationSourceObject(parsed, {
+      id: entry.file,
+      label: parsed.title,
+    });
+    assert.equal(
+      calc.diagnostics.unresolvedReferences,
+      0,
+      `${entry.file}: unresolved refs`,
+    );
+    assert.equal(
+      calc.diagnostics.unsupportedFunctions,
+      0,
+      `${entry.file}: unsupported fns`,
+    );
+    for (const section of parsed.sections) {
+      for (const item of section.items) {
+        if (item.kind !== 'symbol') continue;
         assert(
-          parseNotation(item.symbol.unit).ok,
-          `${entry.file}: bad unit ${item.symbol.unit}`,
+          parseNotation(item.symbol.glyph).ok,
+          `${entry.file}: bad glyph ${item.symbol.glyph}`,
         );
+        if (item.symbol.unit) {
+          assert(
+            parseNotation(item.symbol.unit).ok,
+            `${entry.file}: bad unit ${item.symbol.unit}`,
+          );
+        }
       }
     }
+    createPythonFromSheetDocument(calc.sheet);
+    const replayed = replayFixture(parsed);
+    assert.equal(
+      replayed,
+      entry.counts.reachableSymbols,
+      `${entry.file}: symbol count mismatch`,
+    );
+    totalSymbols += replayed;
   }
-  createPythonFromSheetDocument(calc.sheet);
-  const replayed = replayFixture(parsed);
-  assert.equal(
-    replayed,
-    entry.counts.reachableSymbols,
-    `${entry.file}: symbol count mismatch`,
-  );
-  totalSymbols += replayed;
-}
-process.stdout.write(
-  `[ok] ${hashes.count} frozen OG CSO JSONs verified (hashes, schema, sheet, notation, Python export, ${totalSymbols} symbols replayed <= 1e-12).\n`,
-);
-
-// 2. Verify reports.json & catalog.json linkage
-const reports = ArtifactManifestSchema.parse(
-  JSON.parse(readFileSync(join(libraryDir, 'reports.json'), 'utf8')),
-);
-const catalog = JSON.parse(
-  readFileSync(join(libraryDir, 'catalog.json'), 'utf8'),
-);
-assert.equal(
-  catalog.templates.length,
-  hashes.count,
-  'catalog template count mismatch',
-);
-const reportById = new Map(reports.map((report) => [report.id, report]));
-for (const entry of [
-  ...catalog.templates.filter((item) => item.status === 'implemented'),
-  ...(catalog.sharedComponents ?? []).filter(
-    (item) => item.status === 'implemented',
-  ),
-  ...(catalog.composedReports ?? []).filter(
-    (item) => item.status === 'implemented',
-  ),
-]) {
-  assert(
-    existsSync(join(libraryDir, entry.source)),
-    `Missing source: ${entry.source}`,
-  );
-  if (entry.figure) {
-    assert(
-      existsSync(join(libraryDir, entry.figure)),
-      `Missing figure: ${entry.figure}`,
+  fixturesSummary = { ok: true, count: hashes.count, symbols: totalSymbols };
+  if (!asJson) {
+    process.stdout.write(
+      `[ok] ${hashes.count} frozen OG CSO JSONs verified (hashes, schema, sheet, notation, Python export, ${totalSymbols} symbols replayed via compareNumbers).\n`,
     );
   }
-  const linked = reportById.get(entry.reportId ?? entry.id);
-  assert(
-    linked,
-    `Implemented catalog entry missing from reports.json: ${entry.id}`,
-  );
-  assert.equal(linked.source, entry.source);
-  assert.equal(linked.function, entry.function);
-}
-for (const entry of catalog.templates) {
-  assert(
-    existsSync(join(libraryDir, entry.ogFixture)),
-    `Missing ogFixture: ${entry.ogFixture}`,
-  );
-}
-process.stdout.write(
-  `[ok] catalog.json (${catalog.templates.length} templates) and reports.json (${reports.length} runnable reports) valid.\n`,
-);
 
-// 3. Verify live bindings, cso verify, and optional cso html --check-layout in a temporary copy
-assert(existsSync(python), `Python interpreter not found: ${python}`);
-assert(
-  existsSync(cli),
-  `Built CLI not found: ${cli} (run npm run build:cli first)`,
-);
-const temp = mkdtempSync(join(tmpdir(), 'cso-library-verify-'));
-try {
-  const work = join(temp, 'library');
-  cpSync(join(libraryDir, 'calculations'), join(work, 'calculations'), {
-    recursive: true,
-    filter: (path) =>
-      !path.includes('__pycache__') && !path.includes('_cso_bindings'),
-  });
-  run(
-    process.execPath,
-    [cli, 'bindings', join(work, 'calculations')],
-    work,
-    'cso bindings',
+  // 2. Verify reports.json (ReportManifestSchema) and frozen-hashes.json linkage
+  const reports = ReportManifestSchema.parse(
+    JSON.parse(readFileSync(join(libraryDir, 'reports.json'), 'utf8')),
   );
-  run(
-    process.execPath,
-    [cli, 'bindings', join(work, 'calculations'), '--check'],
-    work,
-    'cso bindings --check',
-  );
-
+  const reportById = new Map(reports.map((report) => [report.id, report]));
   for (const report of reports) {
-    const sourcePath = join(work, report.source);
-    const projectRootArgs = report.projectRoot
-      ? ['--project-root', join(work, report.projectRoot)]
-      : [];
-    const verifyOut = run(
-      process.execPath,
-      [
-        cli,
-        'verify',
-        sourcePath,
-        '--function',
-        report.function,
-        ...projectRootArgs,
-        '--format',
-        'json',
-      ],
-      work,
-      `verify ${report.id}`,
+    assert(
+      existsSync(join(libraryDir, report.source)),
+      `Missing report source: ${report.source}`,
     );
-    const verifyReport = CommandReportSchema.parse(JSON.parse(verifyOut));
-    assert.equal(verifyReport.ok, true, `verify failed for ${report.id}`);
-    assert.equal(verifyReport.checks.formulaConsistency.status, 'passed');
+    if (report.projectRoot) {
+      assert(
+        existsSync(join(libraryDir, report.projectRoot)),
+        `Missing report projectRoot: ${report.projectRoot}`,
+      );
+    }
+    if (report.reference) {
+      assert(
+        existsSync(join(libraryDir, report.reference)),
+        `Missing report reference: ${report.reference}`,
+      );
+    }
+  }
+  const linkedReportIds = new Set();
+  for (const entry of hashes.files) {
+    assert(
+      typeof entry.reportId === 'string' && entry.reportId.length > 0,
+      `Missing reportId in frozen-hashes.json for ${entry.file}`,
+    );
+    assert(
+      !linkedReportIds.has(entry.reportId),
+      `Duplicate reportId in frozen-hashes.json: ${entry.reportId}`,
+    );
+    linkedReportIds.add(entry.reportId);
+    assert(
+      reportById.has(entry.reportId),
+      `Frozen fixture ${entry.file} references missing reportId in reports.json: ${entry.reportId}`,
+    );
+  }
+  manifestSummary = {
+    ok: true,
+    reports: reports.length,
+    linkedFixtures: linkedReportIds.size,
+  };
+  if (!asJson) {
+    process.stdout.write(
+      `[ok] reports.json (${reports.length} runnable reports, ${linkedReportIds.size}/${hashes.count} frozen baselines linked) valid.\n`,
+    );
+  }
 
-    if (!skipLayout) {
-      const htmlPath = join(temp, `${report.id}.html`);
-      const htmlOut = run(
+  // 3. Verify live bindings, cso verify, and optional cso html --check-layout in a temporary copy
+  const python = resolvePython();
+  const cli = join(
+    dirname(require.resolve('@cs-object/cli/package.json')),
+    'dist/cli.js',
+  );
+  assert(
+    existsSync(cli),
+    `Built CLI not found: ${cli} (run npm run build:cli first)`,
+  );
+  const temp = mkdtempSync(join(tmpdir(), 'cso-library-verify-'));
+  let failed = false;
+  try {
+    const work = join(temp, 'library');
+    cpSync(join(libraryDir, 'calculations'), join(work, 'calculations'), {
+      recursive: true,
+      filter: (path) =>
+        !path.includes('__pycache__') && !path.includes('_cso_bindings'),
+    });
+    runOrThrow(
+      process.execPath,
+      [cli, 'bindings', join(work, 'calculations')],
+      work,
+      python,
+      'cso bindings',
+    );
+    runOrThrow(
+      process.execPath,
+      [cli, 'bindings', join(work, 'calculations'), '--check'],
+      work,
+      python,
+      'cso bindings --check',
+    );
+
+    for (const report of reports) {
+      const sourcePath = join(work, report.source);
+      const projectRootArgs = report.projectRoot
+        ? ['--project-root', join(work, report.projectRoot)]
+        : [];
+      const diagnostics = [];
+      let reportOk = true;
+
+      const verifyRes = runCommand(
         process.execPath,
         [
           cli,
-          'html',
+          'verify',
           sourcePath,
           '--function',
           report.function,
           ...projectRootArgs,
-          '--out',
-          htmlPath,
-          '--check-layout',
-          '--no-evidence',
           '--format',
           'json',
         ],
         work,
-        `html --check-layout ${report.id}`,
+        python,
       );
-      const htmlReport = CommandReportSchema.parse(JSON.parse(htmlOut));
-      assert.equal(htmlReport.ok, true, `html layout failed for ${report.id}`);
-      assert.equal(htmlReport.checks.rendering.status, 'passed');
+      const verifyOutcome = parseCommandReport(
+        verifyRes.stdout,
+        'VERIFY_FAILED',
+        verifyRes.error?.message ??
+          (verifyRes.stderr || verifyRes.stdout).trim(),
+      );
+      if (
+        verifyRes.error ||
+        verifyRes.status !== 0 ||
+        !verifyOutcome.parsed?.ok ||
+        verifyOutcome.parsed.checks.formulaConsistency.status !== 'passed'
+      ) {
+        reportOk = false;
+        const parsedDiagnostics = verifyOutcome.parsed?.diagnostics;
+        diagnostics.push(
+          ...(parsedDiagnostics && parsedDiagnostics.length > 0
+            ? parsedDiagnostics
+            : (verifyOutcome.diagnostics ?? [
+                {
+                  code: 'VERIFY_FAILED',
+                  message: `verify failed for ${report.id}`,
+                },
+              ])),
+        );
+      }
+
+      if (reportOk && !skipLayout) {
+        const htmlPath = join(temp, `${report.id}.html`);
+        const htmlRes = runCommand(
+          process.execPath,
+          [
+            cli,
+            'html',
+            sourcePath,
+            '--function',
+            report.function,
+            ...projectRootArgs,
+            '--out',
+            htmlPath,
+            '--check-layout',
+            '--no-evidence',
+            '--format',
+            'json',
+          ],
+          work,
+          python,
+        );
+        const htmlOutcome = parseCommandReport(
+          htmlRes.stdout,
+          'LAYOUT_FAILED',
+          htmlRes.error?.message ?? (htmlRes.stderr || htmlRes.stdout).trim(),
+        );
+        if (
+          htmlRes.error ||
+          htmlRes.status !== 0 ||
+          !htmlOutcome.parsed?.ok ||
+          htmlOutcome.parsed.checks.rendering.status !== 'passed'
+        ) {
+          reportOk = false;
+          const parsedDiagnostics = htmlOutcome.parsed?.diagnostics;
+          diagnostics.push(
+            ...(parsedDiagnostics && parsedDiagnostics.length > 0
+              ? parsedDiagnostics
+              : (htmlOutcome.diagnostics ?? [
+                  {
+                    code: 'LAYOUT_FAILED',
+                    message: `html layout failed for ${report.id}`,
+                  },
+                ])),
+          );
+        }
+      }
+
+      if (!reportOk) failed = true;
+      results.push({
+        id: report.id,
+        path: report.source,
+        function: report.function,
+        ok: reportOk,
+        layout: !skipLayout,
+        diagnostics,
+      });
+      if (!asJson) {
+        if (reportOk) {
+          process.stdout.write(
+            `[ok] ${report.id}: verify${skipLayout ? '' : ' + html --check-layout'} passed.\n`,
+          );
+        } else {
+          throw new Error(
+            `${report.id} failed:\n${JSON.stringify(diagnostics, null, 2)}`,
+          );
+        }
+      }
     }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+
+  if (asJson) {
     process.stdout.write(
-      `[ok] ${report.id}: verify${skipLayout ? '' : ' + html --check-layout'} passed.\n`,
+      `${JSON.stringify({
+        ok: !failed,
+        layout: !skipLayout,
+        fixtures: fixturesSummary,
+        manifest: manifestSummary,
+        checked: results.length,
+        results,
+      })}\n`,
     );
   }
-} finally {
-  rmSync(temp, { recursive: true, force: true });
+  if (failed) process.exitCode = 1;
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (asJson) {
+    process.stdout.write(
+      `${JSON.stringify({
+        ok: false,
+        layout: !skipLayout,
+        fixtures: fixturesSummary,
+        manifest: manifestSummary,
+        checked: results.length,
+        results,
+        error: message,
+      })}\n`,
+    );
+  } else {
+    process.stderr.write(`${message}\n`);
+  }
+  process.exitCode = 1;
 }

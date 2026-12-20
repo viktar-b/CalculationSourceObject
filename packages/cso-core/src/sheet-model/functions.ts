@@ -9,8 +9,8 @@ export type SheetOperatorAssociativity =
 export const SheetOperatorPriority = {
   LogicalOr: 1,
   LogicalAnd: 2,
-  Compare: 3,
-  Equality: 4,
+  Equality: 3,
+  Compare: 4,
   AddSubtract: 5,
   MultiplyDivide: 6,
   Exponentiation: 7,

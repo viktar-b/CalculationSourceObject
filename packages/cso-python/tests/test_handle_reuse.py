@@ -403,6 +403,36 @@ def calculate(amount: Annotated[float, symbol(glyph="Q_{in}", description="Input
             ],
         )
 
+    def test_warm_run_root_avoids_path_resolve_syscalls_and_rejects_mismatched_call_paths(
+        self,
+    ):
+        from cso_python.execution import ACTIVE, invoke
+
+        engine = Execution(
+            self.root / "forwarded_output.cso.py", "forward", {"amount": 2}
+        )
+        # First call loads captured modules once; subsequent run_root calls
+        # should validate child invocations using plan-time resolved paths.
+        self.assertEqual(engine.run_root({"amount": 2}), {"total": 10})
+        with patch.object(
+            Path, "resolve", side_effect=AssertionError("unexpected Path.resolve")
+        ):
+            self.assertEqual(engine.run_root({"amount": 5}), {"total": 16})
+
+        # Mismatched runtime call path must still be rejected with INVALID_CALL.
+        token = ACTIVE.set((engine, engine.root, iter(engine.root.calls.values())))
+        try:
+            with self.assertRaises(SourceError) as caught:
+                invoke(
+                    "other_missing.cso.py",
+                    function="adjust",
+                    inputs={"amount": 2},
+                    frame=None,
+                )
+            self.assertEqual(caught.exception.diagnostic["code"], "INVALID_CALL")
+        finally:
+            ACTIVE.reset(token)
+
 
 if __name__ == "__main__":
     unittest.main()

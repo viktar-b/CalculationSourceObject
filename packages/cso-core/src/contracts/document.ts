@@ -6,15 +6,16 @@ import {
   collectCsoSymbols,
   ExecutionBindingSchema,
   exactCaptureHash,
-  executionBindingKey,
   HashSchema,
   ModuleIdSchema,
   NonemptyStringSchema,
   PythonIdentifierSchema,
+  sameExecutionBinding,
   SourceSpanSchema,
   sha256Bytes,
 } from './common.ts';
 import {
+  type ExecutionPayload,
   ExecutionPayloadSchema,
   executionBindingFrom,
   type MethodContentItem,
@@ -841,8 +842,10 @@ export const PreparedDocumentSchema = z
       document.verification &&
       (document.source.kind !== 'execution' ||
         !document.verification.executionBinding ||
-        executionBindingKey(document.source) !==
-          executionBindingKey(document.verification.executionBinding))
+        !sameExecutionBinding(
+          document.source,
+          document.verification.executionBinding,
+        ))
     )
       addIssue(
         ctx,
@@ -869,6 +872,170 @@ export const PreparedDocumentSchema = z
     validateContext(document, ctx);
   });
 
+const expectedTableBranchEntries = (
+  execution: ExecutionPayload,
+  table: NonNullable<ExecutionPayload['tables']>[number],
+  method: NonNullable<ExecutionPayload['methods']>[number],
+  includeUniform: boolean,
+): string[] => {
+  const outcomes = execution.branchOutcomes ?? [];
+  const bound = table.cases.flatMap((caseItem) =>
+    methodInvocationBindings(execution, method, caseItem.invocationId).flatMap(
+      ({ plan, invocation, callPath }) =>
+        outcomes
+          .filter((branch) => branch.invocationId === invocation.id)
+          .map((branch) => {
+            const variableName =
+              invocation.symbols.find(
+                (symbol) => symbol.symbolId === branch.symbolId,
+              )?.variableName ?? '';
+            return {
+              caseItem,
+              plan,
+              invocation,
+              callPath,
+              branch,
+              variableName,
+            };
+          }),
+    ),
+  );
+  let selected = bound;
+  if (!includeUniform) {
+    const groupKey = (item: (typeof bound)[number]) =>
+      JSON.stringify([
+        item.plan.id,
+        item.callPath,
+        item.variableName,
+        item.branch.nodeKey,
+      ]);
+    const labels = new Map<string, Set<string>>();
+    for (const item of bound) {
+      const key = groupKey(item);
+      const values = labels.get(key) ?? new Set<string>();
+      values.add(item.branch.label);
+      labels.set(key, values);
+    }
+    selected = bound.filter(
+      (item) => (labels.get(groupKey(item))?.size ?? 0) > 1,
+    );
+  }
+  return selected
+    .map(({ caseItem, invocation, callPath, branch }) =>
+      JSON.stringify([
+        caseItem.heading,
+        invocation.id,
+        callPath.join(' / '),
+        branch.symbolId,
+        branch.nodeKey,
+        branch.value,
+        branch.label,
+      ]),
+    )
+    .sort();
+};
+
+const expectedTableEngineeringChecks = (
+  execution: ExecutionPayload,
+  table: NonNullable<ExecutionPayload['tables']>[number],
+  method: NonNullable<ExecutionPayload['methods']>[number],
+  applicability: ReturnType<typeof deriveApplicability>,
+) => {
+  const bindings = table.cases.flatMap((caseItem) =>
+    methodInvocationBindings(execution, method, caseItem.invocationId).map(
+      (binding) => ({ ...binding, heading: caseItem.heading }),
+    ),
+  );
+  const checkPlans = new Map(bindings.map(({ plan }) => [plan.id, plan]));
+  return [...checkPlans.values()].flatMap((plan) =>
+    (plan.checks ?? []).flatMap((check) => {
+      const results = bindings
+        .filter((binding) => binding.plan.id === plan.id)
+        .flatMap(({ invocation, callPath, heading }) => {
+          const outcome = (execution.checkOutcomes ?? []).find(
+            (item) =>
+              item.methodId === plan.id &&
+              item.invocationId === invocation.id &&
+              item.checkId === check.id,
+          );
+          if (!outcome) return [];
+          const reasons = applicability.reasonsByCheck.get(
+            `${invocation.id}|${check.id}`,
+          );
+          return [
+            {
+              heading,
+              invocationId: invocation.id,
+              value: outcome.value,
+              ...(callPath.length > 0
+                ? { callPath: callPath.join(' / ') }
+                : {}),
+              ...(reasons ? { reasons: [...reasons] } : {}),
+            },
+          ];
+        });
+      return results.length > 0
+        ? [
+            {
+              id:
+                plan.id === method.id
+                  ? check.id
+                  : JSON.stringify([plan.id, check.id]),
+              explanation: check.explanation,
+              predicateText: check.predicateText,
+              results,
+            },
+          ]
+        : [];
+    }),
+  );
+};
+
+const expectedTableApplicabilityNotes = (
+  execution: ExecutionPayload,
+  table: NonNullable<ExecutionPayload['tables']>[number],
+  method: NonNullable<ExecutionPayload['methods']>[number],
+) => {
+  const applicabilityPlans = [
+    method,
+    ...method.helpers.flatMap(function walk(
+      helper: (typeof method.helpers)[number],
+    ): (typeof method.helpers)[number][] {
+      return [helper, ...helper.helpers.flatMap(walk)];
+    }),
+  ];
+  return applicabilityPlans.flatMap((plan) =>
+    (plan.applicability ?? []).flatMap((condition) => {
+      const results = table.cases.flatMap((caseItem) =>
+        (execution.applicabilityOutcomes ?? [])
+          .filter(
+            (item) =>
+              item.methodId === plan.id &&
+              item.applicabilityId === condition.id &&
+              (item.invocationId === caseItem.invocationId ||
+                item.invocationId.startsWith(`${caseItem.invocationId}/`)),
+          )
+          .map((outcome) => ({
+            heading: caseItem.heading,
+            invocationId: outcome.invocationId,
+            value: outcome.value,
+            ...(outcome.value ? {} : { reasons: [condition.explanation] }),
+          })),
+      );
+      return results.length > 0
+        ? [
+            {
+              id: condition.id,
+              explanation: condition.explanation,
+              predicateText: condition.predicateText,
+              results,
+            },
+          ]
+        : [];
+    }),
+  );
+};
+
 export const BoundPreparedDocumentSchema = z
   .strictObject({
     execution: ExecutionPayloadSchema,
@@ -889,12 +1056,26 @@ export const BoundPreparedDocumentSchema = z
     );
     const { kind: _, ...binding } = document.source;
     const actual = ExecutionBindingSchema.safeParse(binding);
+    if (!expected.success) {
+      addIssue(
+        ctx,
+        'DOCUMENT_EXECUTION_BINDING_MISMATCH',
+        'Execution cannot produce a valid execution binding',
+        ['execution'],
+      );
+    }
+    if (!actual.success) {
+      addIssue(
+        ctx,
+        'DOCUMENT_EXECUTION_BINDING_MISMATCH',
+        'Prepared document source is not a valid execution binding',
+        ['document', 'source'],
+      );
+    }
     if (!(expected.success && actual.success)) {
       return;
     }
-    if (
-      executionBindingKey(expected.data) !== executionBindingKey(actual.data)
-    ) {
+    if (!sameExecutionBinding(expected.data, actual.data)) {
       addIssue(
         ctx,
         'DOCUMENT_EXECUTION_BINDING_MISMATCH',
@@ -974,8 +1155,10 @@ export const BoundPreparedDocumentSchema = z
     if (
       document.verification &&
       (!document.verification.executionBinding ||
-        executionBindingKey(document.verification.executionBinding) !==
-          executionBindingKey(expected.data))
+        !sameExecutionBinding(
+          document.verification.executionBinding,
+          expected.data,
+        ))
     ) {
       addIssue(
         ctx,
@@ -986,108 +1169,24 @@ export const BoundPreparedDocumentSchema = z
     }
     for (const [sectionIndex, section] of document.sections.entries()) {
       for (const [itemIndex, item] of section.items.entries()) {
-        if (item.kind === 'table' && item.outcomeRows) {
+        if (item.kind === 'table') {
           const table = execution.tables?.find((table) => table.id === item.id);
-          const expectedRows = table ? tableOutcomeRows(execution, table) : [];
-          if (
-            exactCaptureHash(
-              item.outcomeRows.filter((row) => row.kind !== 'branch'),
-            ) !== exactCaptureHash(expectedRows)
-          ) {
-            addIssue(
-              ctx,
-              'DOCUMENT_OUTCOME_MISMATCH',
-              'Table outcomes must preserve every selected Boolean and required engineering outcome',
-              [
-                'document',
-                'sections',
-                sectionIndex,
-                'items',
-                itemIndex,
-                'outcomeRows',
-              ],
-            );
-          }
           const method = execution.methods?.find(
             (method) => method.id === table?.methodId,
           );
-          const expectedBranches =
-            table && method
-              ? table.cases
-                  .flatMap((caseItem) =>
-                    methodInvocationBindings(
-                      execution,
-                      method,
-                      caseItem.invocationId,
-                    ).flatMap(({ invocation, callPath }) =>
-                      (execution.branchOutcomes ?? [])
-                        .filter(
-                          (branch) => branch.invocationId === invocation.id,
-                        )
-                        .map((branch) =>
-                          JSON.stringify([
-                            caseItem.heading,
-                            invocation.id,
-                            callPath.join(' / '),
-                            branch.symbolId,
-                            branch.nodeKey,
-                            branch.value,
-                            branch.label,
-                          ]),
-                        ),
-                    ),
-                  )
-                  .sort()
+          if (item.outcomeRows) {
+            const expectedRows = table
+              ? tableOutcomeRows(execution, table)
               : [];
-          const actualBranches = item.outcomeRows
-            .flatMap((row) =>
-              row.kind === 'branch'
-                ? row.cells.flatMap((cell) =>
-                    cell.results.map((result) =>
-                      JSON.stringify([
-                        cell.heading,
-                        result.invocationId,
-                        result.callPath ?? '',
-                        result.symbolId,
-                        result.nodeKey,
-                        result.conditionHolds,
-                        result.value,
-                      ]),
-                    ),
-                  )
-                : [],
-            )
-            .sort();
-          if (
-            exactCaptureHash(actualBranches) !==
-            exactCaptureHash(expectedBranches)
-          ) {
-            addIssue(
-              ctx,
-              'DOCUMENT_OUTCOME_MISMATCH',
-              'Selected-rule cells must preserve complete case and call evidence',
-              [
-                'document',
-                'sections',
-                sectionIndex,
-                'items',
-                itemIndex,
-                'outcomeRows',
-              ],
-            );
-          }
-          for (const row of item.outcomeRows) {
             if (
-              !table ||
-              row.cells.length !== table.cases.length ||
-              row.cells.some(
-                (cell, index) => cell.heading !== table.cases[index]?.heading,
-              )
+              exactCaptureHash(
+                item.outcomeRows.filter((row) => row.kind !== 'branch'),
+              ) !== exactCaptureHash(expectedRows)
             ) {
               addIssue(
                 ctx,
                 'DOCUMENT_OUTCOME_MISMATCH',
-                'Outcome cells must align with the captured case order',
+                'Table outcomes must preserve every selected Boolean and required engineering outcome',
                 [
                   'document',
                   'sections',
@@ -1098,24 +1197,172 @@ export const BoundPreparedDocumentSchema = z
                 ],
               );
             }
+            const expectedBranches =
+              table && method
+                ? expectedTableBranchEntries(execution, table, method, true)
+                : [];
+            const actualBranches = item.outcomeRows
+              .flatMap((row) =>
+                row.kind === 'branch'
+                  ? row.cells.flatMap((cell) =>
+                      cell.results.map((result) =>
+                        JSON.stringify([
+                          cell.heading,
+                          result.invocationId,
+                          result.callPath ?? '',
+                          result.symbolId,
+                          result.nodeKey,
+                          result.conditionHolds,
+                          result.value,
+                        ]),
+                      ),
+                    )
+                  : [],
+              )
+              .sort();
+            if (
+              exactCaptureHash(actualBranches) !==
+              exactCaptureHash(expectedBranches)
+            ) {
+              addIssue(
+                ctx,
+                'DOCUMENT_OUTCOME_MISMATCH',
+                'Selected-rule cells must preserve complete case and call evidence',
+                [
+                  'document',
+                  'sections',
+                  sectionIndex,
+                  'items',
+                  itemIndex,
+                  'outcomeRows',
+                ],
+              );
+            }
+            for (const row of item.outcomeRows) {
+              if (
+                !table ||
+                row.cells.length !== table.cases.length ||
+                row.cells.some(
+                  (cell, index) => cell.heading !== table.cases[index]?.heading,
+                )
+              ) {
+                addIssue(
+                  ctx,
+                  'DOCUMENT_OUTCOME_MISMATCH',
+                  'Outcome cells must align with the captured case order',
+                  [
+                    'document',
+                    'sections',
+                    sectionIndex,
+                    'items',
+                    itemIndex,
+                    'outcomeRows',
+                  ],
+                );
+              }
+            }
+          } else if (
+            execution.cso.schemaVersion === '1.3.0' &&
+            table &&
+            tableOutcomeRows(execution, table).length > 0
+          ) {
+            addIssue(
+              ctx,
+              'DOCUMENT_OUTCOME_MISMATCH',
+              'Selected Boolean rows cannot be omitted',
+              ['document', 'sections', sectionIndex, 'items', itemIndex],
+            );
           }
-        }
-        if (
-          item.kind === 'table' &&
-          execution.cso.schemaVersion === '1.3.0' &&
-          !item.outcomeRows &&
-          execution.tables?.some(
-            (table) =>
-              table.id === item.id &&
-              tableOutcomeRows(execution, table).length > 0,
-          )
-        ) {
-          addIssue(
-            ctx,
-            'DOCUMENT_OUTCOME_MISMATCH',
-            'Selected Boolean rows cannot be omitted',
-            ['document', 'sections', sectionIndex, 'items', itemIndex],
-          );
+          if (!item.outcomeRows || item.branchNotes !== undefined) {
+            const expectedVaryingBranches =
+              table && method
+                ? expectedTableBranchEntries(execution, table, method, false)
+                : [];
+            const actualBranchNotes = (item.branchNotes ?? [])
+              .map((note) =>
+                JSON.stringify([
+                  note.heading,
+                  note.invocationId,
+                  note.callPath ?? '',
+                  note.symbolId,
+                  note.nodeKey,
+                  note.conditionHolds,
+                  note.label,
+                ]),
+              )
+              .sort();
+            if (
+              exactCaptureHash(actualBranchNotes) !==
+              exactCaptureHash(expectedVaryingBranches)
+            ) {
+              addIssue(
+                ctx,
+                'DOCUMENT_OUTCOME_MISMATCH',
+                'Table branch notes must match the captured varying branch outcomes',
+                [
+                  'document',
+                  'sections',
+                  sectionIndex,
+                  'items',
+                  itemIndex,
+                  'branchNotes',
+                ],
+              );
+            }
+          }
+          if (!item.outcomeRows || item.engineeringChecks !== undefined) {
+            const expectedChecks =
+              table && method
+                ? expectedTableEngineeringChecks(
+                    execution,
+                    table,
+                    method,
+                    applicability,
+                  )
+                : [];
+            if (
+              exactCaptureHash(item.engineeringChecks ?? []) !==
+              exactCaptureHash(expectedChecks)
+            ) {
+              addIssue(
+                ctx,
+                'DOCUMENT_OUTCOME_MISMATCH',
+                'Table engineering checks must match the captured check outcomes',
+                [
+                  'document',
+                  'sections',
+                  sectionIndex,
+                  'items',
+                  itemIndex,
+                  'engineeringChecks',
+                ],
+              );
+            }
+          }
+          if (!item.outcomeRows || item.applicabilityNotes !== undefined) {
+            const expectedApplicability =
+              table && method
+                ? expectedTableApplicabilityNotes(execution, table, method)
+                : [];
+            if (
+              exactCaptureHash(item.applicabilityNotes ?? []) !==
+              exactCaptureHash(expectedApplicability)
+            ) {
+              addIssue(
+                ctx,
+                'DOCUMENT_OUTCOME_MISMATCH',
+                'Table applicability notes must match the captured applicability outcomes',
+                [
+                  'document',
+                  'sections',
+                  sectionIndex,
+                  'items',
+                  itemIndex,
+                  'applicabilityNotes',
+                ],
+              );
+            }
+          }
         }
         if (item.kind === 'method' || item.kind === 'table') {
           const capturedTable =

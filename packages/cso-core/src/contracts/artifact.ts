@@ -9,9 +9,9 @@ import {
   addInputParameterIssues,
 } from './input-parameter.ts';
 import {
+  contractNumericValueIssue,
   isMatchingNumericDraft,
   NumericKindSchema,
-  numericValueIssue,
 } from './numbers.ts';
 import {
   ReportIdSchema,
@@ -54,12 +54,13 @@ const node = z.discriminatedUnion('mode', [
       draft: z.string().optional(),
     })
     .superRefine((literal, ctx) => {
-      const issue = numericValueIssue(literal);
+      const issue = contractNumericValueIssue(literal);
       if (issue)
         ctx.addIssue({
           code: 'custom',
           path: ['value'],
           message: issue.message,
+          params: { diagnosticCode: issue.code },
         });
       if (
         literal.draft !== undefined &&

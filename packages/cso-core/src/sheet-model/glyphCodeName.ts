@@ -51,7 +51,7 @@ const removeNonAscii = (value: string): string =>
   [...value].filter((char) => char.charCodeAt(0) <= 127).join('');
 
 const toAsciiCodeName = (value: string): string =>
-  replaceGroupedScripts(removeNonAscii(value).trim().normalize('NFKD'))
+  replaceGroupedScripts(removeNonAscii(value.normalize('NFKD')).trim())
     .replace(bareScriptPattern, '_$1')
     .replace(/[{}()[\]]+/g, '_')
     .replace(/[^A-Za-z0-9_]+/g, '_')

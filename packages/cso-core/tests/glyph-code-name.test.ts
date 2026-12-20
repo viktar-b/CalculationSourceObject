@@ -12,6 +12,12 @@ test.each([
   ['A_((x))B', 'A_x_B'],
   ['A_(x', 'A_x'],
   ['A_()_(x)', 'A_x'],
+  ['é', 'e'],
+  ['café', 'cafe'],
+  ['M_{rés}', 'M_res'],
+  ['σ_{é}', 'e'],
+  ['x²', 'x2'],
+  ['∅', 'fallback_id'],
 ])('derives the code name for %s', (glyph, expected) => {
   expect(deriveGlyphCodeName({ glyph, id: 'fallback-id' })).toBe(expected);
 });
