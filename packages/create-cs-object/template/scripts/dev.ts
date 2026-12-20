@@ -5,13 +5,32 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
-const python =
-  process.env.PYTHON?.trim() ||
-  join(
-    project,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+const venvPython = join(
+  project,
+  '.venv',
+  process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+);
+
+function resolvePython(): string {
+  const configured = process.env.PYTHON?.trim();
+  if (configured) {
+    if (
+      (configured.includes('/') || configured.includes('\\')) &&
+      !existsSync(configured)
+    ) {
+      throw new Error(
+        `Configured PYTHON interpreter not found at ${configured}.`,
+      );
+    }
+    return configured;
+  }
+  if (!existsSync(venvPython)) {
+    throw new Error(
+      'Run npm run setup to prepare the project Python environment.',
+    );
+  }
+  return venvPython;
+}
 
 function awaitOrigin(child: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -47,10 +66,7 @@ function awaitOrigin(child: ChildProcess): Promise<string> {
 }
 
 async function main() {
-  if (!existsSync(python))
-    throw new Error(
-      'Run npm run setup to prepare the project Python environment.',
-    );
+  const python = resolvePython();
   const args = process.argv.slice(2);
   if (args.length !== 0 && (args.length !== 2 || args[0] !== '--port'))
     throw new Error('Usage: npm run dev -- [--port 0-65535]');

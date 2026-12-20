@@ -1,11 +1,22 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+const pythonExecutable = process.env.PYTHON?.trim() || 'python3';
+const hasCsoPython =
+  spawnSync(pythonExecutable, ['-I', '-m', 'cso_python', '--help'], {
+    stdio: 'ignore',
+  }).status === 0;
 const dirs: string[] = [];
 
 function makeTempDir(): string {
@@ -14,8 +25,13 @@ function makeTempDir(): string {
   return dir;
 }
 
-function runCli(args: string[], env: NodeJS.ProcessEnv = process.env) {
+function runCli(
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  cwd?: string,
+) {
   return spawnSync(process.execPath, [cli, ...args], {
+    cwd,
     encoding: 'utf8',
     env,
   });
@@ -42,6 +58,9 @@ describe('authoring, calc, lint, and render-pages CLI commands', () => {
       const res = runCli(args, env);
       expect(res.status, args.join(' ')).toBe(0);
       expect(res.stdout.length, args.join(' ')).toBeGreaterThan(20);
+      if (args[0] === 'lint') {
+        expect(res.stdout).toContain('--all');
+      }
     }
   });
 
@@ -110,6 +129,9 @@ describe('authoring, calc, lint, and render-pages CLI commands', () => {
       ['calc', 'check'],
       ['calc', 'check', '--all', '--affected', 'HEAD'],
       ['lint', '--unknown'],
+      ['lint', '--all', join(dir, 'a.cso.py')],
+      ['lint', join(dir, 'a.cso.py'), '--all'],
+      ['lint', '--all', '--project-root'],
       ['render-pages'],
       ['render-pages', join(dir, 'a.pdf')],
       ['render-pages', join(dir, 'a.pdf'), '--out-dir', dir, '--dpi', '10'],
@@ -132,4 +154,151 @@ describe('authoring, calc, lint, and render-pages CLI commands', () => {
     expect(res.status).toBe(1);
     expect(JSON.parse(res.stdout).diagnostics[0].code).toBe('MISSING_PDF');
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'lint --all forwards target directory and --project-root to cso_python lint',
+    () => {
+      const dir = makeTempDir();
+      const record = join(dir, 'argv.json');
+      const stubPython = join(dir, 'stub-python');
+      writeFileSync(
+        stubPython,
+        `#!/usr/bin/env node
+import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(record)}, JSON.stringify(process.argv.slice(2)));
+process.stdout.write(JSON.stringify({
+  ok: true,
+  root: process.cwd(),
+  checkedFiles: 1,
+  counts: { error: 0, warning: 0, info: 0 },
+  findings: [],
+}));
+`,
+        { mode: 0o755 },
+      );
+      const env = { ...process.env, PYTHON: stubPython };
+
+      const allDefault = runCli(['lint', '--all', '--json'], env, dir);
+      expect(allDefault.status, allDefault.stderr).toBe(0);
+      expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual([
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'lint',
+        '.',
+      ]);
+
+      const projectDir = join(dir, 'subproject');
+      const allWithRoot = runCli(
+        ['lint', '--all', '--project-root', projectDir, '--strict', '--json'],
+        env,
+        tmpdir(),
+      );
+      expect(allWithRoot.status, allWithRoot.stderr).toBe(0);
+      expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual([
+        '-I',
+        '-X',
+        'utf8',
+        '-m',
+        'cso_python',
+        'lint',
+        projectDir,
+        '--project-root',
+        projectDir,
+        '--strict',
+      ]);
+    },
+  );
+
+  test.skipIf(!hasCsoPython)(
+    'lint --all checks all calculations in cwd or --project-root and reports findings',
+    () => {
+      const dir = makeTempDir();
+      const env = { ...process.env, PYTHON: pythonExecutable };
+      const first = join(dir, 'calculations', 'one.cso.py');
+      const second = join(dir, 'calculations', 'nested', 'two.cso.py');
+      expect(runCli(['calc', 'new', first, '--json'], env).status).toBe(0);
+      expect(runCli(['calc', 'new', second, '--json'], env).status).toBe(0);
+
+      const cleanText = runCli(['lint', '--all'], env, dir);
+      expect(cleanText.status, cleanText.stderr).toBe(0);
+      expect(cleanText.stdout).toContain(
+        'Checked 2 file(s): 0 error(s), 0 warning(s), 0 info.',
+      );
+
+      const cleanJson = runCli(['lint', '--all', '--json'], env, dir);
+      expect(cleanJson.status, cleanJson.stderr).toBe(0);
+      expect(JSON.parse(cleanJson.stdout)).toMatchObject({
+        ok: true,
+        checkedFiles: 2,
+        counts: { error: 0, warning: 0, info: 0 },
+      });
+
+      const fromElsewhere = runCli(
+        ['lint', '--all', '--project-root', dir, '--json'],
+        env,
+        tmpdir(),
+      );
+      expect(fromElsewhere.status, fromElsewhere.stderr).toBe(0);
+      expect(JSON.parse(fromElsewhere.stdout)).toMatchObject({
+        ok: true,
+        checkedFiles: 2,
+        counts: { error: 0, warning: 0, info: 0 },
+      });
+
+      const warningCalc = join(dir, 'calculations', 'warn_case.cso.py');
+      writeFileSync(
+        warningCalc,
+        [
+          'from typing import Annotated',
+          'from cso_python import CalculationResults, calculation, section, symbol',
+          '',
+          '@calculation(id="warn-case", title="Warn case")',
+          '@section(title="Warn", root=True)',
+          'def calculate(',
+          '    x: Annotated[float, symbol(glyph="x_{w}", description="Input", unit="m")] = 2.0,',
+          ') -> CalculationResults:',
+          '    assert x > 0',
+          '    y: Annotated[float, symbol(glyph="y_{w}", description="Output", unit="m")] = x * 2',
+          '    return {"y": y}',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const nonStrict = runCli(['lint', '--all', '--json'], env, dir);
+      expect(nonStrict.status, nonStrict.stderr).toBe(0);
+      expect(JSON.parse(nonStrict.stdout)).toMatchObject({
+        ok: true,
+        checkedFiles: 3,
+        counts: { error: 0, warning: 1, info: 0 },
+      });
+
+      const strictRun = runCli(
+        ['lint', '--all', '--strict', '--json'],
+        env,
+        dir,
+      );
+      expect(strictRun.status).toBe(1);
+      expect(JSON.parse(strictRun.stdout)).toMatchObject({
+        ok: false,
+        checkedFiles: 3,
+        counts: { error: 0, warning: 1, info: 0 },
+      });
+
+      writeFileSync(warningCalc, 'def broken(:\n', 'utf8');
+      const errored = runCli(['lint', '--all', '--json'], env, dir);
+      expect(errored.status).toBe(1);
+      const errorPayload = JSON.parse(errored.stdout) as {
+        ok: boolean;
+        counts: { error: number };
+        findings: { code: string }[];
+      };
+      expect(errorPayload.ok).toBe(false);
+      expect(errorPayload.counts.error).toBe(1);
+      expect(errorPayload.findings[0]?.code).toBe('SOURCE_PARSE_ERROR');
+    },
+  );
 });
