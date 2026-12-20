@@ -19,7 +19,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsup --config tsup.artifact.config.ts",
     "prepack": "npm run build",
     "pretest": "npm run build",
     "test": "node --test tests/*.test.ts",
@@ -27,12 +27,19 @@
     "lint": "biome lint src tests template/scripts"
   },
   "devDependencies": {
+    "@base-ui/react": "^1.9.0",
     "@biomejs/biome": "2.6.10",
     "@cs-object/cli": "1.2.0",
     "@cs-object/core": "1.2.0",
     "@cs-object/python-source": "file:../cso-python",
     "@cs-object/react": "1.2.0",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/raleway": "^5.3.1",
     "@types/node": "^26",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsup": "^9.0.0",
     "typescript": "^5",
     "vite": "^8.4.2",
