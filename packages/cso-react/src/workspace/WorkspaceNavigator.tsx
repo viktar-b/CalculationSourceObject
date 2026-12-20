@@ -6,15 +6,12 @@ import {
   useEffect,
   useId,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import {
   DEFAULT_GROUP_ID,
   filterAndGroupReports,
   hasMixedReportKinds,
-  matchesReportQuery,
-  type ReportGroup,
   type ReportKindFilter,
   reportHashHref,
   type WorkspaceReportItem,
@@ -29,30 +26,12 @@ import {
 import { Button } from './ui/button.tsx';
 import { cn } from './ui/cn.ts';
 import {
-  CommandAutocomplete,
-  CommandCollection,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandGroupLabel,
-  CommandInput,
-  CommandInputGroup,
-  CommandItem,
-  CommandList,
-  useCommandFilter,
-} from './ui/command-dialog.tsx';
-import {
   Drawer,
   DrawerContent,
   DrawerPopup,
   DrawerTitle,
 } from './ui/drawer.tsx';
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  CloseIcon,
-  SearchIcon,
-} from './ui/icons.tsx';
+import { ChevronRightIcon, CloseIcon, SearchIcon } from './ui/icons.tsx';
 import { Input } from './ui/input.tsx';
 import {
   ScrollArea,
@@ -77,18 +56,6 @@ export interface WorkspaceSidebarProps<
   /** Optional ref attached to the desktop sidebar filter input for keyboard focus. */
   readonly searchInputRef?: RefObject<HTMLInputElement | null>;
   readonly className?: string;
-}
-
-export interface WorkspaceCommandPaletteProps<
-  Report extends WorkspaceReportItem = WorkspaceReportItem,
-> {
-  readonly reports: readonly Report[];
-  readonly selected?: Report;
-  readonly onSelect: (report: Report) => void;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  /** Whether to attach the global Cmd+K / Ctrl+K shortcut. Defaults to true. */
-  readonly enableShortcut?: boolean;
 }
 
 function reportGroupKey(report?: WorkspaceReportItem): string | undefined {
@@ -405,168 +372,5 @@ export function WorkspaceSidebar<
         </DrawerPopup>
       </Drawer>
     </>
-  );
-}
-
-export function WorkspaceCommandPalette<
-  Report extends WorkspaceReportItem = WorkspaceReportItem,
->({
-  reports,
-  selected,
-  onSelect,
-  open,
-  onOpenChange,
-  enableShortcut = true,
-}: WorkspaceCommandPaletteProps<Report>) {
-  const [query, setQuery] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-  const shortcutsDescriptionId = useId();
-  const { contains } = useCommandFilter();
-
-  const groups = useMemo(() => filterAndGroupReports(reports), [reports]);
-
-  useEffect(() => {
-    if (!open) setQuery('');
-  }, [open]);
-
-  useEffect(() => {
-    if (!enableShortcut) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        event.key.toLowerCase() === 'k'
-      ) {
-        event.preventDefault();
-        onOpenChange(!open);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enableShortcut, open, onOpenChange]);
-
-  return (
-    <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Search calculations"
-      initialFocus={inputRef}
-    >
-      <CommandAutocomplete
-        inline
-        open
-        items={groups}
-        value={query}
-        onValueChange={setQuery}
-        autoHighlight="always"
-        keepHighlight
-        itemToStringValue={(item: Report) => item.title}
-        filter={(item: Report, value: string) =>
-          matchesReportQuery(item, value, contains)
-        }
-      >
-        <CommandInputGroup>
-          <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
-          <CommandInput
-            ref={inputRef}
-            aria-label="Search calculations"
-            aria-describedby={shortcutsDescriptionId}
-            placeholder="Search by title, group, standard, or tag…"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setQuery('')}
-              className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <CloseIcon className="size-3.5" />
-            </button>
-          )}
-        </CommandInputGroup>
-
-        <ScrollArea className="max-h-[min(55dvh,22rem)] min-h-0 flex-[0_1_auto]">
-          <ScrollAreaViewport className="[scroll-padding-block:0.25rem]">
-            <ScrollAreaContent>
-              <CommandEmpty>No matching calculations found.</CommandEmpty>
-              <CommandList>
-                {(group: ReportGroup<Report>) => (
-                  <CommandGroup key={group.value} items={group.items}>
-                    <CommandGroupLabel>{group.label}</CommandGroupLabel>
-                    <CommandCollection>
-                      {(item: Report) => {
-                        const isSelected = item.id === selected?.id;
-                        const standards = standardsSummary(item.standards);
-                        return (
-                          <CommandItem
-                            key={item.id}
-                            value={item}
-                            onClick={() => {
-                              onSelect(item);
-                              onOpenChange(false);
-                            }}
-                          >
-                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span className="flex items-center gap-1.5">
-                                <span className="truncate font-medium">
-                                  {item.title}
-                                </span>
-                                {item.kind === 'shared' && (
-                                  <span className="shrink-0 border border-border bg-muted px-1 py-px text-[9px] tracking-wider text-muted-foreground uppercase">
-                                    shared
-                                  </span>
-                                )}
-                              </span>
-                              {standards && (
-                                <span className="truncate text-[10px] text-muted-foreground">
-                                  {standards}
-                                </span>
-                              )}
-                            </div>
-                            {isSelected && (
-                              <CheckIcon className="size-3.5 shrink-0 text-primary" />
-                            )}
-                          </CommandItem>
-                        );
-                      }}
-                    </CommandCollection>
-                  </CommandGroup>
-                )}
-              </CommandList>
-            </ScrollAreaContent>
-          </ScrollAreaViewport>
-          <ScrollAreaScrollbar orientation="vertical">
-            <ScrollAreaThumb />
-          </ScrollAreaScrollbar>
-        </ScrollArea>
-
-        <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-          <span id={shortcutsDescriptionId} className="sr-only">
-            Use arrow keys to navigate and Enter to open the highlighted
-            calculation.
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <kbd className="border border-border bg-background px-1 py-px text-[10px]">
-                ↑↓
-              </kbd>
-              <span>navigate</span>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <kbd className="border border-border bg-background px-1 py-px text-[10px]">
-                ↵
-              </kbd>
-              <span>open</span>
-            </span>
-          </div>
-          <span className="inline-flex items-center gap-1">
-            <kbd className="border border-border bg-background px-1 py-px text-[10px]">
-              Esc
-            </kbd>
-            <span>close</span>
-          </span>
-        </div>
-      </CommandAutocomplete>
-    </CommandDialog>
   );
 }

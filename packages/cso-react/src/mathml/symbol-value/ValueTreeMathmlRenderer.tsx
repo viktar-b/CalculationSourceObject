@@ -58,7 +58,6 @@ interface ValueTreeMathmlRendererProps {
   readonly noRootContainer?: boolean;
   readonly groupLeadingNegative?: boolean;
   readonly branchMap?: ReadonlyMap<string, boolean>;
-  readonly logicalLeadLabel?: string;
 }
 
 interface ValueTreeNodeMathmlViewProps {
@@ -419,7 +418,7 @@ const ValueTreeFunctionMathmlView = ({
       />
     );
     return argGrouped[index] ? (
-      <SymbolValueGroupMathmlView key={argNode.key} cursor={undefined}>
+      <SymbolValueGroupMathmlView key={argNode.key}>
         {[rendered]}
       </SymbolValueGroupMathmlView>
     ) : (
@@ -497,10 +496,7 @@ const ValueTreeFunctionMathmlView = ({
                     </mo>
                   )}
                   {grouped ? (
-                    <SymbolValueGroupMathmlView
-                      cursor={undefined}
-                      stretchy={true}
-                    >
+                    <SymbolValueGroupMathmlView stretchy={true}>
                       {[argument]}
                     </SymbolValueGroupMathmlView>
                   ) : (
@@ -528,14 +524,14 @@ const ValueTreeFunctionMathmlView = ({
       argOperatorRight && argOperatorRight.priority <= operator.priority;
 
     const argLeft = implicitParenthesisLeft ? (
-      <SymbolValueGroupMathmlView cursor={undefined}>
+      <SymbolValueGroupMathmlView>
         {[argReactNodes[0]]}
       </SymbolValueGroupMathmlView>
     ) : (
       argReactNodes[0]
     );
     const argRight = implicitParenthesisRight ? (
-      <SymbolValueGroupMathmlView cursor={undefined}>
+      <SymbolValueGroupMathmlView>
         {[argReactNodes[1]]}
       </SymbolValueGroupMathmlView>
     ) : (
@@ -565,7 +561,6 @@ const ValueTreeFunctionMathmlView = ({
   return (
     <SymbolValueGroupMathmlView
       prefix={groupPrefix}
-      cursor={undefined}
       empty={
         node.functionId === 'fg.pi' ||
         node.functionId === 'fg.noop' ||

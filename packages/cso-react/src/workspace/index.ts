@@ -63,8 +63,6 @@ export {
   type SheetOutlineRailProps,
 } from './SheetOutline.tsx';
 export {
-  WorkspaceCommandPalette,
-  type WorkspaceCommandPaletteProps,
   WorkspaceSidebar,
   type WorkspaceSidebarProps,
 } from './WorkspaceNavigator.tsx';

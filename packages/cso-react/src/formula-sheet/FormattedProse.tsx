@@ -106,13 +106,6 @@ export function formatInlineMath(text: string): ReactNode[] {
   return nodes;
 }
 
-export function formatUnitText(unit: string): ReactNode {
-  if (!unit) return unit;
-  const normalized = unit.replace(/\s*\*\s*/gu, '\u00b7');
-  const nodes = formatInlineMath(normalized);
-  return nodes.length === 1 ? nodes[0] : nodes;
-}
-
 export function FormattedProse({
   text,
   preserveRawText = false,

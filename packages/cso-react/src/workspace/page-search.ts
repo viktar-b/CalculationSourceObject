@@ -310,6 +310,7 @@ function collectMathMatches(
   query: NormalizedSearchQuery,
   out: Element[],
 ): boolean {
+  if (isSrOnlyElement(node)) return false;
   const tag = elementTag(node);
 
   if (
@@ -460,12 +461,21 @@ export function clearPageSearchHighlights(doc: Document): void {
   }
 }
 
+function isSrOnlyElement(el: Element): boolean {
+  if (el.classList) return el.classList.contains('sr-only');
+  const className = el.getAttribute?.('class');
+  return (
+    typeof className === 'string' &&
+    className.trim().split(/\s+/).includes('sr-only')
+  );
+}
+
 function isInsideSkippedElement(node: Node): boolean {
   let current: Node | null = node.parentNode;
   while (current && current.nodeType === 1) {
     const el = current as Element;
     const tag = el.tagName.toUpperCase();
-    if (SKIP_TEXT_PARENTS.has(tag)) return true;
+    if (SKIP_TEXT_PARENTS.has(tag) || isSrOnlyElement(el)) return true;
     current = current.parentNode;
   }
   return false;
@@ -523,6 +533,7 @@ export function applyPageSearchHighlights(
   }
 
   for (const mathEl of doc.body.querySelectorAll('math')) {
+    if (isSrOnlyElement(mathEl) || isInsideSkippedElement(mathEl)) continue;
     const mathHits: Element[] = [];
     collectMathMatches(mathEl, query, mathHits);
     for (const hit of mathHits) {
