@@ -170,7 +170,6 @@ mover:has(> .cso-overbar-rule) {
 
 .cso-cnd-row--active {
   color: #0f172a;
-  font-weight: 500;
 }
 
 .cso-cnd-row--inactive {
@@ -355,7 +354,7 @@ mover:has(> .cso-overbar-rule) {
 .cso-domain-choices-list--codes-only .cso-domain-choice-code { text-align: left; }
 .cso-domain-choice-text { color: #475467; min-width: 0; overflow-wrap: anywhere; }
 .cso-domain-choice--dim .cso-domain-choice-code, .cso-domain-choice--dim .cso-domain-choice-text { opacity: 0.48; }
-.cso-domain-choice--active .cso-domain-choice-code, .cso-domain-choice--active .cso-domain-choice-text { color: #0f172a; font-weight: 600; }
+.cso-domain-choice--active .cso-domain-choice-code, .cso-domain-choice--active .cso-domain-choice-text { color: #0f172a; }
 .cso-domain-choice--active .cso-domain-choice-code { color: #1e3a5f; }
 .cso-input-constraints { margin: 2.5mm 0 3mm; padding: 6px 2px; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; border-left: 0; background: #ffffff; display: flex; flex-direction: column; gap: 4px; max-width: 100%; break-inside: avoid; page-break-inside: avoid; }
 .cso-input-constraints-head { font-size: 9.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: #475467; break-after: avoid; page-break-after: avoid; }
@@ -425,17 +424,17 @@ mover:has(> .cso-overbar-rule) {
 .cso-lookup-wrap { max-width: 100%; margin: 1mm 0; }
 .cso-lookup-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 10px; line-height: 1.25; }
 .cso-lookup-table th, .cso-lookup-table td { border: 1px solid #e2e8f0; padding: 3px 4px; text-align: center; vertical-align: middle; overflow-wrap: normal; }
-.cso-lookup-table thead th { background: #ffffff; border-bottom-color: #cbd5e1; font-weight: 500; color: #344054; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cso-lookup-table thead th { background: #ffffff; border-bottom-color: #cbd5e1; font-weight: 400; color: #344054; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .cso-lookup-table tbody td { background: #ffffff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .cso-lookup-table .cso-lookup-corner { background: #ffffff; border-right-color: #cbd5e1; font-family: var(--cso-font-sans); font-size: 9px; font-weight: 600; color: #475467; text-align: left; white-space: nowrap; padding-inline: 5px; width: 1%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.cso-lookup-table .cso-lookup-col--active { background: #eff6ff; color: #0f172a; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cso-lookup-table .cso-lookup-col--active { background: #eff6ff; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .cso-lookup-table thead .cso-lookup-col--active { color: #1e3a5f; border-bottom-color: #bfdbfe; box-shadow: inset 0 2px 0 #1e3a5f, inset 1px 0 0 #bfdbfe, inset -1px 0 0 #bfdbfe; }
 .cso-lookup-table tbody .cso-lookup-col--active { box-shadow: inset 1px 0 0 #bfdbfe, inset -1px 0 0 #bfdbfe, inset 0 -1px 0 #bfdbfe; }
 .cso-lookup-table .cso-math--lookup { display: inline-flex; justify-content: center; margin-inline: auto; font-size: 10px; row-gap: 2px; }
 .cso-lookup-table .cso-lookup-corner .cso-math--lookup { justify-content: flex-start; margin-inline: 0; }
 .cso-lookup-table mtable[data-logical-lines="true"] mtd { padding-block: 0.1em; font-size: 9.5px; }
 .cso-lookup-table .cso-lookup-num { font-size: 9.5px; color: #475467; font-weight: 400; margin-top: 1px; }
-.cso-lookup-table .cso-lookup-col--active .cso-lookup-num { color: #0f172a; font-weight: 600; }
+.cso-lookup-table .cso-lookup-col--active .cso-lookup-num { color: #0f172a; }
 .cso-lookup-sub { margin-top: 3px; font-size: var(--cso-font-size-math); }
 .cso-status-badge { display: inline-flex; align-items: center; gap: 3px; font-family: var(--cso-font-sans); font-size: 10px; font-weight: 600; line-height: 1.3; padding: 1px 6px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .cso-status-badge--pass { background: #ecfdf3; border-color: #abefc6; color: #067647; }
