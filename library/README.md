@@ -15,9 +15,8 @@ Eurocode 3 templates to a full replacement for the **Steel for Life Blue Book
 ```text
 library/
 ├── README.md                  # This guide
-├── catalog.json               # Full 52-template catalog + shared component index
-├── reports.json               # Enriched ReportManifestSchema manifest (runtime + catalog metadata)
-├── fixtures/og-cso/           # 52 frozen, 100% schema-valid OG CSO JSON baselines
+├── reports.json               # Single-source ReportManifestSchema manifest (runtime + catalog metadata)
+├── fixtures/og-cso/           # 52 frozen, 100% schema-valid OG CSO JSON baselines + frozen-hashes.json
 ├── scripts/
 │   ├── freeze-og-cso.mjs      # Reproducible processor: raw OG assets -> fixtures/og-cso/
 │   └── verify-library.mjs     # Local verifier (hashes, schema, replay, bindings, cso verify/html)
@@ -67,8 +66,8 @@ library/
 
 ## Steel for Life Blue Book (SCI P363) roadmap
 
-- **Wave 0 (scaffold — done):** 52 frozen OG CSO fixtures, `catalog.json`,
-  `reports.json`, `square`, `circle`, shared `en1993/material/yield_strength`,
+- **Wave 0 (scaffold — done):** 52 frozen OG CSO fixtures, `reports.json`,
+  `square`, `circle`, shared `en1993/material/yield_strength`,
   `hot_formed_i_section`, and composed `steel/blue_book/summaries/hot_formed_i_summary.cso.py`.
 - **Wave 1 (25 `basic-section-properties` — done):** 18 standalone shapes
   under `shared/geometry/sections/` + 7 remaining gross profiles under
@@ -79,7 +78,7 @@ library/
   `curves.py`).
 - **Wave 3 (24 EC3 templates — done):** 8 compression-effective (`#29–#36`),
   8 compression-capacity (`#37–#44`), and 8 bending-effective (`#45–#52`)
-  reports composed against Wave 1 + Wave 2 (all 52/52 catalog templates
+  reports composed against Wave 1 + Wave 2 (all 52/52 frozen baseline templates
   implemented; 57 runnable reports total in `reports.json`).
 - **Wave 4 (beyond the initial 52):** Shear, bending (`M_c,Rd`), LTB (`M_b,Rd`),
   tension, combined `N + M_y + M_z`, web bearing/buckling, and UK steel section
@@ -92,13 +91,14 @@ PYTHON="$PWD/.venv/bin/python" node library/scripts/verify-library.mjs
 ```
 
 Add `--skip-layout` to skip Chromium `cso html --check-layout` checks during fast
-inner-loop edits. The verifier checks:
+inner-loop edits, or `--json` for structured machine-readable output. The verifier checks:
 
 1. All 52 frozen JSON hashes in `fixtures/og-cso/frozen-hashes.json`.
 2. `CalculationSourceObjectSchema`, `createSheetFromCalculationSourceObject`
-   (0 unresolved refs, 0 unsupported functions), `parseNotation`, and
-   `1e-12` AST replay on all 2,616 reachable symbols.
-3. `reports.json` against `ReportManifestSchema` and `catalog.json` linkage.
+   (0 unresolved refs, 0 unsupported functions), `parseNotation`, and AST replay
+   on all 2,616 reachable symbols via `@cs-object/core`'s `compareNumbers`.
+3. `reports.json` against `ReportManifestSchema`, report source/root path
+   existence, and 52/52 `frozen-hashes.json` `reportId` linkage.
 4. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
    `--skip-layout`) `cso html --check-layout` on every report in `reports.json`.
 

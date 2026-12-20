@@ -18,7 +18,6 @@ const cliEntry = join(root, 'packages/cso-cli/dist/cli.js');
 const libraryDir = join(root, 'library');
 const libraryCalcsDir = join(libraryDir, 'calculations');
 const libraryReportsPath = join(libraryDir, 'reports.json');
-const libraryCatalogPath = join(libraryDir, 'catalog.json');
 const pythonPkgDir = join(root, 'packages/cso-python');
 const isWin = process.platform === 'win32';
 const npmCmd = isWin ? 'npm.cmd' : 'npm';
@@ -81,12 +80,9 @@ function slugify(value: string): string {
 }
 
 function venvPython(): string {
-  if (process.env.PYTHON) return process.env.PYTHON;
+  const configured = process.env.PYTHON?.trim();
+  if (configured) return configured;
   return join(root, '.venv', isWin ? 'Scripts/python.exe' : 'bin/python');
-}
-
-function venvPip(): string {
-  return join(dirname(venvPython()), isWin ? 'pip.exe' : 'pip');
 }
 
 function csoEnv(): NodeJS.ProcessEnv {
@@ -103,7 +99,7 @@ function ensureCliBuilt(): void {
 
 function ensurePython(): string {
   const py = venvPython();
-  if (!existsSync(py)) {
+  if ((py.includes('/') || py.includes('\\')) && !existsSync(py)) {
     throw new Error(
       `Python interpreter not found at ${py}. Set PYTHON or run workspace setup.`,
     );
@@ -348,7 +344,7 @@ function libList(args: readonly string[]): number {
     if (res.stdout) process.stdout.write(res.stdout);
     return res.status ?? 1;
   }
-  const parsed = JSON.parse(res.stdout) as {
+  let parsed: {
     ok: boolean;
     root: string;
     calculations: {
@@ -360,6 +356,13 @@ function libList(args: readonly string[]): number {
       error?: string;
     }[];
   };
+  try {
+    parsed = JSON.parse(res.stdout) as typeof parsed;
+  } catch {
+    throw new Error(
+      `cso calc list returned non-JSON output: ${(res.stderr || res.stdout).trim()}`,
+    );
+  }
   const filtered = scope
     ? parsed.calculations.filter(
         (item) => item.path === scope || item.path.startsWith(`${scope}/`),
@@ -462,54 +465,47 @@ function libNew(args: readonly string[]): number {
     else process.stderr.write(res.stderr || res.stdout || `${res.error?.message ?? 'failed'}\n`);
     return res.status ?? 1;
   }
-  const created = JSON.parse(res.stdout) as {
+  let created: {
     ok: boolean;
     id: string;
     title: string;
     created: string[];
     registered: boolean;
   };
-  let catalogUpdated = false;
-  if (created.registered && relFromCalcs.startsWith('shared/') && existsSync(libraryCatalogPath)) {
-    const catalog = JSON.parse(readFileSync(libraryCatalogPath, 'utf8')) as {
-      sharedComponents?: Record<string, unknown>[];
-      [key: string]: unknown;
-    };
-    const list = catalog.sharedComponents ?? [];
-    if (!list.some((item) => item.id === created.id)) {
-      const theme = toPosix(dirname(relFromCalcs));
-      list.push({
-        id: created.id,
-        title: created.title,
-        theme,
-        standards: [],
-        status: 'implemented',
-        source: `calculations/${relFromCalcs}`,
-        function: 'calculate',
-        description: created.title,
-      });
-      catalog.sharedComponents = list;
-      writeFileSync(libraryCatalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');
-      catalogUpdated = true;
+  try {
+    created = JSON.parse(res.stdout) as typeof created;
+  } catch {
+    throw new Error(
+      `cso calc new returned non-JSON output: ${(res.stderr || res.stdout).trim()}`,
+    );
+  }
+  if (created.registered && existsSync(libraryReportsPath)) {
+    const reports = JSON.parse(
+      readFileSync(libraryReportsPath, 'utf8'),
+    ) as Record<string, unknown>[];
+    const entry = reports.find((item) => item.id === created.id);
+    if (entry && entry.kind === undefined) {
+      entry.kind = relFromCalcs.startsWith('shared/') ? 'shared' : 'report';
+      writeFileSync(
+        libraryReportsPath,
+        `${JSON.stringify(reports, null, 2)}\n`,
+        'utf8',
+      );
     }
   }
   const payload = {
     ...created,
     source: `calculations/${relFromCalcs}`,
-    catalogUpdated,
-    ...(catalogUpdated
-      ? {}
-      : {
-          note: 'Add a catalog entry in library/catalog.json if this calculation belongs in composedReports or templates.',
-        }),
   };
   if (asJson) {
     process.stdout.write(`${JSON.stringify(payload)}\n`);
   } else {
     for (const file of created.created) process.stdout.write(`created ${file}\n`);
-    if (created.registered) process.stdout.write(`registered ${created.id} in library/reports.json\n`);
-    if (catalogUpdated) process.stdout.write(`added ${created.id} to library/catalog.json sharedComponents\n`);
-    else if (payload.note) process.stdout.write(`note: ${payload.note}\n`);
+    if (created.registered) {
+      process.stdout.write(
+        `registered ${created.id} in library/reports.json\n`,
+      );
+    }
   }
   return 0;
 }
@@ -543,6 +539,7 @@ function libVerify(args: readonly string[]): number {
   if (all) {
     const scriptArgs = [join(libraryDir, 'scripts/verify-library.mjs')];
     if (!layout) scriptArgs.push('--skip-layout');
+    if (asJson) scriptArgs.push('--json');
     return runInherited(process.execPath, scriptArgs);
   }
   const reports = loadReports();
@@ -721,15 +718,47 @@ function libLint(args: readonly string[]): number {
     ];
     if (strict) cliArgs.push('--strict');
     const res = runCaptured(process.execPath, cliArgs);
-    if (res.status !== 0) failed = true;
-    const parsed = JSON.parse(res.stdout) as {
-      counts: { error: number; warning: number; info: number };
-      findings: typeof allFindings;
-    };
-    counts.error += parsed.counts.error;
-    counts.warning += parsed.counts.warning;
-    counts.info += parsed.counts.info;
-    allFindings.push(...parsed.findings);
+    if (res.error || res.status !== 0) failed = true;
+    let parsed:
+      | {
+          counts?: { error: number; warning: number; info: number };
+          findings?: typeof allFindings;
+          diagnostics?: { code?: string; message?: string }[];
+        }
+      | undefined;
+    try {
+      parsed = JSON.parse(res.stdout) as typeof parsed;
+    } catch {
+      // Handled below as a lint execution failure.
+    }
+    if (parsed?.counts && Array.isArray(parsed.findings)) {
+      counts.error += parsed.counts.error;
+      counts.warning += parsed.counts.warning;
+      counts.info += parsed.counts.info;
+      allFindings.push(...parsed.findings);
+    } else {
+      failed = true;
+      const diagnosticMessage =
+        parsed?.diagnostics
+          ?.map((item) => item.message)
+          .filter(Boolean)
+          .join('; ') ||
+        res.error?.message ||
+        (
+          res.stderr ||
+          res.stdout ||
+          'lint command failed without JSON output'
+        ).trim();
+      counts.error += 1;
+      allFindings.push({
+        path: rel,
+        line: 0,
+        severity: 'error',
+        code: parsed?.diagnostics?.[0]?.code ?? 'LINT_FAILED',
+        message: diagnosticMessage,
+        fix: 'Inspect the CLI/Python error output and verify the PYTHON environment.',
+      });
+    }
   }
   if (asJson) {
     process.stdout.write(
@@ -799,32 +828,8 @@ function libRender(args: readonly string[]): number {
       const fnName = item.functionName ?? 'calculate';
       const htmlPath = join(destDir, 'report.html');
       const pdfPath = join(destDir, 'report.pdf');
-      const htmlRes = runCaptured(process.execPath, [
-        cliEntry,
-        'html',
-        sourcePath,
-        '--function',
-        fnName,
-        '--project-root',
-        workCalcs,
-        '--out',
-        htmlPath,
-        '--check-layout',
-        '--no-evidence',
-        '--format',
-        'json',
-      ]);
-      if (htmlRes.error || htmlRes.status !== 0) {
-        failed = true;
-        rendered.push({
-          id: item.id,
-          path: item.relToCalcs,
-          ok: false,
-          pages: [],
-          error: (htmlRes.stderr || htmlRes.stdout || htmlRes.error?.message || 'html failed').trim(),
-        });
-        continue;
-      }
+      // cso pdf already verifies execution and inspects screen/print layout in Chromium
+      // before printing; emit standalone HTML afterward without a second Chromium pass.
       const pdfRes = runCaptured(process.execPath, [
         cliEntry,
         'pdf',
@@ -845,9 +850,44 @@ function libRender(args: readonly string[]): number {
           id: item.id,
           path: item.relToCalcs,
           ok: false,
-          html: htmlPath,
           pages: [],
-          error: (pdfRes.stderr || pdfRes.stdout || pdfRes.error?.message || 'pdf failed').trim(),
+          error: (
+            pdfRes.stderr ||
+            pdfRes.stdout ||
+            pdfRes.error?.message ||
+            'pdf failed'
+          ).trim(),
+        });
+        continue;
+      }
+      const htmlRes = runCaptured(process.execPath, [
+        cliEntry,
+        'html',
+        sourcePath,
+        '--function',
+        fnName,
+        '--project-root',
+        workCalcs,
+        '--out',
+        htmlPath,
+        '--no-evidence',
+        '--format',
+        'json',
+      ]);
+      if (htmlRes.error || htmlRes.status !== 0) {
+        failed = true;
+        rendered.push({
+          id: item.id,
+          path: item.relToCalcs,
+          ok: false,
+          pdf: pdfPath,
+          pages: [],
+          error: (
+            htmlRes.stderr ||
+            htmlRes.stdout ||
+            htmlRes.error?.message ||
+            'html failed'
+          ).trim(),
         });
         continue;
       }
@@ -870,11 +910,34 @@ function libRender(args: readonly string[]): number {
           html: htmlPath,
           pdf: pdfPath,
           pages: [],
-          error: (pagesRes.stderr || pagesRes.stdout || pagesRes.error?.message || 'render-pages failed').trim(),
+          error: (
+            pagesRes.stderr ||
+            pagesRes.stdout ||
+            pagesRes.error?.message ||
+            'render-pages failed'
+          ).trim(),
         });
         continue;
       }
-      const pagesParsed = JSON.parse(pagesRes.stdout) as { pages: string[] };
+      let pagesParsed: { pages?: string[] } | undefined;
+      try {
+        pagesParsed = JSON.parse(pagesRes.stdout) as { pages?: string[] };
+      } catch {
+        // Handled below.
+      }
+      if (!Array.isArray(pagesParsed?.pages)) {
+        failed = true;
+        rendered.push({
+          id: item.id,
+          path: item.relToCalcs,
+          ok: false,
+          html: htmlPath,
+          pdf: pdfPath,
+          pages: [],
+          error: `render-pages returned invalid JSON: ${(pagesRes.stderr || pagesRes.stdout).trim()}`,
+        });
+        continue;
+      }
       rendered.push({
         id: item.id,
         path: item.relToCalcs,
@@ -908,6 +971,9 @@ function libCommand(args: readonly string[]): number {
     process.stdout.write(libHelp);
     return 0;
   }
+  if (sub === 'verify' && rest.includes('--all')) {
+    return libVerify(rest);
+  }
   ensureCliBuilt();
   ensurePython();
   if (sub === 'list') return libList(rest);
@@ -921,13 +987,11 @@ function libCommand(args: readonly string[]): number {
 
 function repoRebuildWheel(): number {
   const py = ensurePython();
-  const pip = venvPip();
-  if (!existsSync(pip)) {
-    throw new Error(`pip not found next to ${py}`);
-  }
   const wheelDir = mkdtempSync(join(tmpdir(), 'cso-wheel-'));
   try {
-    const buildStatus = runInherited(pip, [
+    const buildStatus = runInherited(py, [
+      '-m',
+      'pip',
       'wheel',
       '--no-deps',
       '-w',
@@ -941,7 +1005,9 @@ function repoRebuildWheel(): number {
     if (!wheel) {
       throw new Error(`No cs_object-*.whl produced in ${wheelDir}`);
     }
-    const installStatus = runInherited(pip, [
+    const installStatus = runInherited(py, [
+      '-m',
+      'pip',
       'install',
       '--force-reinstall',
       '--no-deps',
@@ -966,18 +1032,37 @@ function repoCheck(args: readonly string[]): number {
   }
   const wheelStatus = repoRebuildWheel();
   if (wheelStatus !== 0) return wheelStatus;
+  // Build each workspace once (typecheck builds core + react; CLI and initializer build
+  // next) and skip pretest rebuilds inside test:projects to match CI sequencing.
   const steps: { label: string; cmd: string; args: string[] }[] = [
     { label: 'test:python', cmd: npmCmd, args: ['run', 'test:python'] },
     { label: 'typecheck', cmd: npmCmd, args: ['run', 'typecheck'] },
     { label: 'lint', cmd: npmCmd, args: ['run', 'lint'] },
-    { label: 'test:projects', cmd: npmCmd, args: ['run', 'test:projects'] },
-    { label: 'build:cli', cmd: npmCmd, args: ['run', 'build:cli'] },
+    {
+      label: 'build @cs-object/cli',
+      cmd: npmCmd,
+      args: ['run', 'build', '--workspace', '@cs-object/cli'],
+    },
     {
       label: 'build create-cs-object',
       cmd: npmCmd,
       args: ['run', 'build', '--workspace', 'create-cs-object'],
     },
-    { label: 'build:demo', cmd: npmCmd, args: ['run', 'build:demo'] },
+    {
+      label: 'test:projects',
+      cmd: npmCmd,
+      args: ['--ignore-scripts', 'run', 'test:projects'],
+    },
+    {
+      label: 'build demo',
+      cmd: npmCmd,
+      args: ['exec', '--no', '--', 'tsx', 'scripts/demo.ts', 'build'],
+    },
+    {
+      label: 'build @cs-object/library',
+      cmd: npmCmd,
+      args: ['run', 'build', '--workspace', '@cs-object/library'],
+    },
     { label: 'test:ci', cmd: npmCmd, args: ['run', 'test:ci'] },
     { label: 'test:pr-title', cmd: npmCmd, args: ['run', 'test:pr-title'] },
     { label: 'test:integration', cmd: npmCmd, args: ['run', 'test:integration'] },
@@ -1035,12 +1120,24 @@ function main(): number {
 try {
   process.exitCode = main();
 } catch (error) {
+  const cliArgs = process.argv.slice(2);
+  const wantsJson = cliArgs[0] === 'lib' && cliArgs.includes('--json');
   if (error instanceof UsageError) {
-    process.stderr.write(`usage error: ${error.message}\n`);
+    if (wantsJson) {
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, error: error.message })}\n`,
+      );
+    } else {
+      process.stderr.write(`usage error: ${error.message}\n`);
+    }
     process.exitCode = 2;
   } else {
     const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`error: ${message}\n`);
+    if (wantsJson) {
+      process.stdout.write(`${JSON.stringify({ ok: false, error: message })}\n`);
+    } else {
+      process.stderr.write(`error: ${message}\n`);
+    }
     process.exitCode = 1;
   }
 }

@@ -12,10 +12,10 @@ import {
   CalculationSourceObjectSchema,
   createPythonFromSheetDocument,
   createSheetFromCalculationSourceObject,
-} from '../../packages/cso-core/dist/index.js';
+} from '@cs-object/core';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
-const outDir = join(root, 'library/fixtures/og-cso');
+const libraryDir = fileURLToPath(new URL('..', import.meta.url));
+const outDir = join(libraryDir, 'fixtures/og-cso');
 const sourceAssetsArg = process.argv[2];
 
 if (!sourceAssetsArg) {
@@ -154,6 +154,17 @@ const rawManifest = existsSync(rawManifestPath)
   ? JSON.parse(readFileSync(rawManifestPath, 'utf8'))
   : [];
 const manifestByFile = new Map(rawManifest.map((entry) => [entry.file, entry]));
+
+const frozenHashesPath = join(outDir, 'frozen-hashes.json');
+const existingReportIds = new Map();
+if (existsSync(frozenHashesPath)) {
+  const previous = JSON.parse(readFileSync(frozenHashesPath, 'utf8'));
+  for (const entry of previous.files ?? []) {
+    if (entry.file && entry.reportId) {
+      existingReportIds.set(entry.file, entry.reportId);
+    }
+  }
+}
 
 const hashEntries = [];
 const frozenManifest = [];
@@ -305,8 +316,10 @@ for (const file of files) {
   writeFileSync(target, outBytes);
   totalFrozenBytes += outBytes.length;
 
+  const reportId = existingReportIds.get(file);
   hashEntries.push({
     file,
+    ...(reportId ? { reportId } : {}),
     originalSha256,
     ...(workspaceSha256 ? { workspaceSha256 } : {}),
     frozenSha256,
@@ -349,7 +362,7 @@ writeFileSync(
   'utf8',
 );
 writeFileSync(
-  join(outDir, 'frozen-hashes.json'),
+  frozenHashesPath,
   `${JSON.stringify(
     {
       version: 1,
