@@ -327,7 +327,7 @@ export async function startManifestDevServer(
     if (runtimes.size <= maxCount && totalRetainedBytes() <= maxBytes) return;
     const candidates = [...runtimes.entries()]
       .filter(
-        ([id, cached]) => id !== keepId && !cached.runtime.isRenderingPdf(),
+        ([id, cached]) => id !== keepId && !cached.runtime.isBusy(),
       )
       .sort((a, b) => a[1].lastAccess - b[1].lastAccess);
     for (const [id, cached] of candidates) {
@@ -338,6 +338,9 @@ export async function startManifestDevServer(
   }
 
   function getOrCreateRuntime(report: ResolvedManifestReport): DevRuntime {
+    if (stopping) {
+      throw new HttpError(503, 'Server is shutting down');
+    }
     const id = report.entry.id;
     const existing = runtimes.get(id);
     if (existing) {
@@ -396,7 +399,10 @@ export async function startManifestDevServer(
     watchTimer = setTimeout(() => {
       watchTimer = undefined;
       if (!flushingWatch && !stopping) {
-        activeWatchFlush = flushWatchEvents();
+        const flush = flushWatchEvents();
+        if (flushingWatch) {
+          activeWatchFlush = flush;
+        }
       }
     }, WATCH_DEBOUNCE_MS);
     watchTimer.unref();
@@ -691,6 +697,9 @@ export async function startManifestDevServer(
             basePath,
             getRuntime: () => getOrCreateRuntime(report),
             lookupRuntime: () => {
+              if (stopping) {
+                throw new HttpError(503, 'Server is shutting down');
+              }
               const cached = runtimes.get(report.entry.id);
               if (!cached) return undefined;
               cached.lastAccess = nextAccess();

@@ -92,6 +92,7 @@ function createStubRuntime() {
     evidence: vi.fn(() => Buffer.from(`{"runId":"${runId}"}`)),
     retainedBytes: vi.fn(() => 0),
     isRenderingPdf: vi.fn(() => false),
+    isBusy: vi.fn(() => false),
     close: vi.fn(async () => {}),
   } satisfies Record<keyof DevRuntime, unknown>;
   return { runtime: runtime as unknown as DevRuntime, runId, definition };

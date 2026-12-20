@@ -397,6 +397,9 @@ export function createDevRuntime(
     isRenderingPdf() {
       return activePdf !== undefined;
     },
+    isBusy() {
+      return activePdf !== undefined || activeProcesses.size > 0;
+    },
     async close() {
       closed = true;
       clearInterval(expiry);

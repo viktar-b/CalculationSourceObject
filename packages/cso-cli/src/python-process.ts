@@ -230,7 +230,7 @@ export function runPythonProcessAsync({
     if (signal) {
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    if (timeout !== undefined && timeout > 0) {
+    if (timeout !== undefined && Number.isFinite(timeout) && timeout > 0) {
       cancelDeadline = scheduleDeadline(timeout, () => {
         terminate(
           makeProcessError(`spawn ${executable} ETIMEDOUT`, 'ETIMEDOUT'),

@@ -1090,6 +1090,139 @@ describe.skipIf(!hasCsoPython)(
       expect(evictedRunRes.status).toBe(404);
     });
 
+    test.skipIf(process.platform === 'win32')(
+      'does not evict a runtime while an async Python request is in flight',
+      async () => {
+        const project = createSyntheticProject();
+        const wrapperDir = makeTempDir('cso-dev-busy-evict-');
+        const startedMarker = join(wrapperDir, 'rect-started');
+        const releaseMarker = join(wrapperDir, 'rect-release');
+        const wrapperPython = join(wrapperDir, 'gated-python');
+        writeFileSync(
+          wrapperPython,
+          `#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+
+const args = process.argv.slice(2);
+const isRectExecute =
+  args.includes('execute') && args.some((arg) => arg.endsWith('area.cso.py'));
+if (isRectExecute) {
+  writeFileSync(${JSON.stringify(startedMarker)}, 'started');
+  const deadline = Date.now() + 10_000;
+  while (!existsSync(${JSON.stringify(releaseMarker)}) && Date.now() < deadline) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+}
+const result = spawnSync(${JSON.stringify(pythonExecutable)}, args, {
+  stdio: 'inherit',
+});
+process.exit(result.status ?? 1);
+`,
+          { mode: 0o755 },
+        );
+
+        const previousPython = process.env.PYTHON;
+        process.env.PYTHON = wrapperPython;
+        try {
+          const server = trackServer(
+            await startManifestDevServer(
+              {
+                manifestPath: project.manifestPath,
+                port: 0,
+                watch: false,
+              },
+              { maximumRuntimes: 1 },
+            ),
+          );
+
+          const rectRunPromise = fetch(
+            `${server.origin}/api/reports/rect-area/runs`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{"inputs":{"width":2,"height":3}}',
+            },
+          );
+
+          const waitDeadline = Date.now() + 10_000;
+          while (!existsSync(startedMarker) && Date.now() < waitDeadline) {
+            await new Promise((done) => setTimeout(done, 20));
+          }
+          expect(existsSync(startedMarker)).toBe(true);
+
+          // Opening prism-volume with maximumRuntimes: 1 triggers evictRuntimes(0, ...).
+          // Because rect-area has an in-flight Python execution, it must not be evicted/killed.
+          const prismDef = await fetch(
+            `${server.origin}/api/reports/prism-volume/definition`,
+          );
+          expect(prismDef.status).toBe(200);
+
+          writeFileSync(releaseMarker, 'go');
+          const rectRun = await rectRunPromise;
+          expect(rectRun.status).toBe(201);
+          const payload = (await rectRun.json()) as {
+            outputs: { area: number };
+          };
+          expect(payload.outputs.area).toBe(6);
+        } finally {
+          writeFileSync(releaseMarker, 'go');
+          if (previousPython === undefined) delete process.env.PYTHON;
+          else process.env.PYTHON = previousPython;
+        }
+      },
+    );
+
+    test('rejects late runtime creation with 503 when server closes during request body read', async () => {
+      const project = createSyntheticProject();
+      const server = trackServer(
+        await startManifestDevServer({
+          manifestPath: project.manifestPath,
+          port: 0,
+          watch: false,
+        }),
+      );
+
+      const url = new URL(`${server.origin}/api/reports/rect-area/calculate`);
+      const responseOutcome = await new Promise<
+        { kind: 'status'; status: number } | { kind: 'error'; code?: string }
+      >((resolveOutcome) => {
+        const req = request(
+          {
+            hostname: url.hostname,
+            port: url.port,
+            path: url.pathname,
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: server.origin,
+            },
+          },
+          (res) => {
+            res.resume();
+            res.once('end', () =>
+              resolveOutcome({ kind: 'status', status: res.statusCode ?? 0 }),
+            );
+          },
+        );
+        req.once('error', (err: NodeJS.ErrnoException) =>
+          resolveOutcome({ kind: 'error', code: err.code }),
+        );
+        req.write('{"inputs":');
+        setTimeout(() => {
+          const closing = server.close();
+          req.end('{"width":2,"height":3}}');
+          void closing;
+        }, 40);
+      });
+
+      if (responseOutcome.kind === 'status') {
+        expect(responseOutcome.status).toBe(503);
+      } else {
+        expect(responseOutcome.code).toBeTruthy();
+      }
+    });
+
     test('cso calc check --manifest verifies all entries with bindings and reference support', async () => {
       const project = createSyntheticProject({ includeReference: true });
       let stdout = '';
