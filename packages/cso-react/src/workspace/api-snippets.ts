@@ -128,7 +128,8 @@ export function reportApiPath(
   if (!route.startsWith('/api/')) {
     throw new Error('Unexpected calculation API path');
   }
-  return `${base}/api/reports/${encodeURIComponent(reportId)}${route.slice(4)}`;
+  const normalizedBase = base.replace(/\/+$/, '');
+  return `${normalizedBase}/api/reports/${encodeURIComponent(reportId)}${route.slice(4)}`;
 }
 
 function getSnippetOption(mode: ApiSnippetMode): ApiSnippetOption {
@@ -136,6 +137,11 @@ function getSnippetOption(mode: ApiSnippetMode): ApiSnippetOption {
     API_SNIPPET_OPTIONS.find((option) => option.mode === mode) ??
     API_SNIPPET_OPTIONS[0]
   );
+}
+
+function shellUrlToken(url: string): string {
+  if (/^[A-Za-z0-9._~:/@+-]+$/.test(url)) return url;
+  return `'${url.replaceAll("'", "'\\''")}'`;
 }
 
 export function buildApiSnippet({
@@ -148,7 +154,9 @@ export function buildApiSnippet({
 }: BuildApiSnippetOptions): ApiSnippetPreview {
   const option = getSnippetOption(mode);
   const base = baseUrl.replace(/\/+$/, '');
-  const effectiveOrigin = base ? '' : origin;
+  const normalizedOrigin = origin.replace(/\/+$/, '');
+  const hasAuthority = /^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(base);
+  const effectiveOrigin = hasAuthority ? '' : normalizedOrigin;
   const discoveryUrl = `${effectiveOrigin}${base}/api`;
   const definitionUrl = reportId
     ? `${effectiveOrigin}${reportApiPath(base, reportId, '/api/definition')}`
@@ -178,7 +186,7 @@ export function buildApiSnippet({
       { kind: 'plain', text: ' ' },
       { kind: 'option', text: '-sS --fail-with-body' },
       { kind: 'plain', text: ' \\\n  ' },
-      { kind: 'url', text: url },
+      { kind: 'url', text: shellUrlToken(url) },
       { kind: 'plain', text: ' \\\n  ' },
       { kind: 'option', text: '-H' },
       { kind: 'plain', text: ' ' },

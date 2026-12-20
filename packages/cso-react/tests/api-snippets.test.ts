@@ -191,9 +191,36 @@ describe('api-snippets', () => {
     });
   });
 
-  test('reportApiPath validates /api/ prefix and buildCalculationRequestBody formats scientific and wide floats', () => {
+  test('preserves origin for root-relative baseUrl and normalizes trailing slashes', () => {
+    const preview = buildApiSnippet({
+      mode: 'runs',
+      baseUrl: '/proxy///',
+      origin: 'http://127.0.0.1:4173/',
+      reportId: 'rect area',
+      definition: sampleDefinition,
+      values: { width: '4.5', count: '2' },
+    });
+
+    expect(preview.kind).toBe('ready');
+    if (preview.kind !== 'ready') throw new Error('Expected ready preview');
+    expect(preview.url).toBe(
+      'http://127.0.0.1:4173/proxy/api/reports/rect%20area/runs',
+    );
+    expect(preview.definitionUrl).toBe(
+      'http://127.0.0.1:4173/proxy/api/reports/rect%20area/definition',
+    );
+    expect(preview.discoveryUrl).toBe('http://127.0.0.1:4173/proxy/api');
+    expect(preview.fragments.find((f) => f.kind === 'url')?.text).toBe(
+      "'http://127.0.0.1:4173/proxy/api/reports/rect%20area/runs'",
+    );
+  });
+
+  test('reportApiPath validates /api/ prefix, strips trailing base slashes, and buildCalculationRequestBody formats scientific and wide floats', () => {
     expect(reportApiPath('', 'rect-area', '/api/runs')).toBe(
       '/api/reports/rect-area/runs',
+    );
+    expect(reportApiPath('https://calc.local/proxy/', 'rect-area', '/api/runs')).toBe(
+      'https://calc.local/proxy/api/reports/rect-area/runs',
     );
     expect(() => reportApiPath('', 'rect-area', '/other')).toThrow(
       'Unexpected calculation API path',

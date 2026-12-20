@@ -173,6 +173,7 @@ describe('dev-target-routes discovery and dispatch', () => {
     const { runtime, runId } = createStubRuntime();
     const afterMutate = vi.fn();
     let cachedRuntime: DevRuntime | undefined = runtime;
+    const getRuntime = vi.fn(() => runtime);
     const basePath = '/api/reports/rect-area';
 
     const harness = await startHarness(async (request, response) => {
@@ -184,7 +185,7 @@ describe('dev-target-routes discovery and dispatch', () => {
           url.pathname.slice(basePath.length + 1),
           {
             basePath,
-            getRuntime: () => runtime,
+            getRuntime,
             lookupRuntime: () => cachedRuntime,
             afterMutate,
           },
@@ -265,11 +266,13 @@ describe('dev-target-routes discovery and dispatch', () => {
     expect(unknownRes.status).toBe(404);
 
     // lookupRuntime returning undefined produces 404 without calling getRuntime
+    const callsBeforeEviction = getRuntime.mock.calls.length;
     cachedRuntime = undefined;
     const evictedRes = await fetch(
       `${harness.origin}${basePath}/runs/${runId}`,
     );
     expect(evictedRes.status).toBe(404);
+    expect(getRuntime).toHaveBeenCalledTimes(callsBeforeEviction);
     expect(await evictedRes.json()).toMatchObject({
       error: 'Run expired or does not exist; calculate again',
     });

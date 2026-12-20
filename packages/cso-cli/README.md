@@ -257,9 +257,9 @@ Reload the page after changing input declarations, names, defaults or metadata.
 ### API discovery
 
 `GET /api` returns the server `mode` (`"single"` or `"manifest"`), `apiVersion`,
-and the active route URLs or templates (`definition`, `calculate`, `runs`,
-`run`, `reportHtml`, `reportPdf`, and `evidence`, plus `reports`, `report`, and
-`events` in manifest mode).
+and a `routes` object containing the active route URLs or templates (`api`,
+`definition`, `calculate`, `runs`, `run`, `reportHtml`, `reportPdf`, and
+`evidence`, plus `reports`, `report`, and `events` in manifest mode).
 
 In manifest mode, `GET /api/reports` returns catalog summaries conforming
 strictly to `CatalogReportListSchema` (without per-item `links`). Request
