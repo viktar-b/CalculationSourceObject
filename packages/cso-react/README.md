@@ -8,9 +8,12 @@ For several reports, pass a validated `ArtifactCollection` as the `collection`
 prop. The toolbar lists the reports in collection order. Each report keeps its
 inputs while the reader switches between them.
 Import both `@cs-object/react/style.css` and `@cs-object/react/workspace.css`
-for the report page and its controls. The calculator displays valid defaults
-on load. Open **Inputs**, edit the values and choose **Calculate** to update
-the report in the browser. The standalone CLI export embeds both stylesheets.
+for the report page and its controls. Both `@cs-object/react/artifact` and
+`@cs-object/react/workspace` require installing the optional peer dependency
+`@base-ui/react` (`>=1.8.0 <2`); the root `@cs-object/react` entry does not.
+The calculator displays valid defaults on load. Open **Inputs**, edit the values
+and choose **Calculate** to update the report in the browser. The standalone CLI
+export embeds both stylesheets.
 
 Import the stylesheet once. For a validated mathematical sheet:
 

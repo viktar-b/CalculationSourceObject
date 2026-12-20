@@ -13,6 +13,7 @@ Coordinated minor release for all five public packages (`@cs-object/core`, `@cs-
 - Change `REFERENCE_FORMULA_MISMATCH` so `comparison.actual` reports the evaluated formula value alongside `formulaValue`, optional `observedValue`, and `referenceRevision` instead of reporting the runtime observation as `actual`.
 - Reject conflicting captured `numericKind` values with `NUMERIC_KIND_MISMATCH` (`INPUT_NUMERIC_KIND_MISMATCH` on input bindings) and require exact equality when either side is `int` and the other omits `numericKind`.
 - Reject unimported `check`, `applicable`, and `boolean` calls (`UNSUPPORTED_SYNTAX`), and require declared `method(...)` coverage for `check()` and `applicable()` (`CHECK_REQUIRES_METHOD`, `APPLICABLE_REQUIRES_METHOD`) while keeping `boolean()` scoped to `table(...)` (`BOOLEAN_REQUIRES_TABLE`).
+- Externalize `@base-ui/react` (`>=1.8.0 <2`, optional peer dependency) in `@cs-object/react/artifact` to match `@cs-object/react/workspace` and remove the phantom `use-sync-external-store` dependency. Direct consumers importing `@cs-object/react/artifact` must install `@base-ui/react`; root `@cs-object/react` consumers remain unaffected.
 
 ### Upgrade note
 
