@@ -4,24 +4,31 @@ from __future__ import annotations
 
 import ast
 import builtins
+from collections.abc import Mapping
+from dataclasses import dataclass
+import hashlib
 import math
 
-from .function_calls import FUNCTION_CALLS
-import hashlib
-from pathlib import Path
-
 from .annotations import symbol_annotation
+from .function_calls import FUNCTION_CALLS
 from .source import (
     Json,
     SourceError,
     authoring_name,
     compact,
+    find_decorator,
     identity,
+    is_document_section_with,
     kwargs,
     number as _checked_number,
     span,
 )
-from .source_plan import _describe_call, lower_expression
+from .source_plan import (
+    PlannedCall,
+    input_precondition_text,
+    lower_expression,
+    parameter_symbol_labels,
+)
 
 _NUMERIC_CALLS = {
     call.function_id: getattr(math if call.module == "math" else builtins, call.name)
@@ -248,15 +255,12 @@ def _method_revision(revision: str, content: list[Json], helpers: list[Json]) ->
 
 
 def _section_metadata(module, function: ast.FunctionDef) -> Json:
-    for decorator in function.decorator_list:
-        if (
-            isinstance(decorator, ast.Call)
-            and authoring_name(decorator.func) == "section"
-        ):
-            config = kwargs(
-                decorator, module.id, {"id", "title", "root", "metadata"}, {"title"}
-            )
-            return config.get("metadata", {})
+    decorator = find_decorator(function, "section")
+    if decorator is not None:
+        config = kwargs(
+            decorator, module.id, {"id", "title", "root", "metadata"}, {"title"}
+        )
+        return config.get("metadata", {})
     return {}
 
 
@@ -265,23 +269,13 @@ def _reject_deferred_content(
 ) -> None:
     function = module.functions[function_name]
     for node in ast.walk(ast.Module(body=function.body, type_ignores=[])):
-        if isinstance(node, ast.With) and not _is_document_section(node):
+        if isinstance(node, ast.With) and not is_document_section_with(node):
             planner.error(
                 inv,
                 at,
                 "UNSUPPORTED_METHOD_CONTENT",
                 "Only document sections can group method content",
             )
-
-
-def _is_document_section(node: ast.AST) -> bool:
-    return (
-        isinstance(node, ast.With)
-        and len(node.items) == 1
-        and node.items[0].optional_vars is None
-        and isinstance(node.items[0].context_expr, ast.Call)
-        and authoring_name(node.items[0].context_expr.func) == "document_section"
-    )
 
 
 def _quantities(planner, inv, module, definition, plan, at: ast.AST) -> list[Json]:
@@ -360,16 +354,7 @@ def _quantities(planner, inv, module, definition, plan, at: ast.AST) -> list[Jso
         while variable in occupied:
             variable += "_"
         occupied.add(variable)
-        nodes = [
-            {key: value for key, value in node.items() if key != "_ast"}
-            for node in lower_expression(
-                module,
-                definition.function,
-                set(definition.parameters),
-                output.selection,
-                given=False,
-            )
-        ]
+        nodes = plan.output_expressions[name]
         metadata = output.annotation.metadata
         if metadata is None:
             planner.error(
@@ -546,8 +531,6 @@ def _walk_steps(
     for step in steps:
         node = step.node
         if isinstance(node, ast.Assert):
-            from .source_plan import input_precondition_text, parameter_symbol_labels
-
             content.append(
                 {
                     "kind": "text",
@@ -565,7 +548,7 @@ def _walk_steps(
             continue
         if isinstance(node, ast.With):
             if (
-                not _is_document_section(node)
+                not is_document_section_with(node)
                 or "document_section" not in module.imported
             ):
                 planner.error(
@@ -609,13 +592,13 @@ def _walk_steps(
                 }
             )
             continue
-        described = _describe_call(node)
-        if described is not None:
-            if described.get("kind") == "external":
+        planned_call = step.call
+        if planned_call is not None:
+            if planned_call.kind == "external":
                 declaration_module = planner.capture.load(
-                    module.path.parent / described["path"], span(module.id, node)
+                    planned_call.target_path, span(module.id, node)
                 )
-                declaration = declaration_module.externals.get(described["function"])
+                declaration = declaration_module.externals.get(planned_call.function)
                 if declaration is None:
                     planner.error(
                         inv,
@@ -627,7 +610,7 @@ def _walk_steps(
                 content.append(
                     {
                         "kind": "external",
-                        "binding": described["binding"],
+                        "binding": planned_call.binding,
                         "callSite": span(module.id, node),
                         "declaration": {
                             "moduleId": declaration_module.id,
@@ -644,22 +627,26 @@ def _walk_steps(
                             "sha256": hashlib.sha256(adapter.data).hexdigest(),
                             "function": declaration.function,
                         },
-                        "inputs": _call_formulas(module, definition, node, glyphs),
+                        "inputs": _call_formulas(
+                            module, definition, planned_call.arguments, glyphs
+                        ),
                         "outputs": list(declaration.outputs),
                     }
                 )
                 continue
             helper = _helper(
-                planner, inv, module, described, owner_id, stack, cache, node
+                planner, inv, module, planned_call, owner_id, stack, cache, node
             )
             if not any(item["id"] == helper["id"] for item in helpers):
                 helpers.append(helper)
             content.append(
                 {
                     "kind": "call",
-                    "binding": described["binding"],
+                    "binding": planned_call.binding,
                     "helperId": helper["id"],
-                    "inputs": _call_formulas(module, definition, node, glyphs),
+                    "inputs": _call_formulas(
+                        module, definition, planned_call.arguments, glyphs
+                    ),
                     "outputs": list(helper["outputNames"]),
                 }
             )
@@ -719,8 +706,8 @@ def _walk_steps(
                     {
                         "kind": "figure",
                         "localId": data["id"],
-                        "assetId": _remember_figure(
-                            planner, module, data, owner_id, node
+                        "assetId": planner.register_figure_asset(
+                            module, data, owner_id, node
                         ),
                         "caption": data["caption"],
                         "alt": data["alt"],
@@ -736,33 +723,21 @@ def _walk_steps(
 
 
 def _call_formulas(
-    module, definition, node: ast.Assign, glyphs: dict[str, str]
+    module, definition, arguments: Mapping[str, ast.expr], glyphs: dict[str, str]
 ) -> list[Json]:
-    keywords = {keyword.arg: keyword.value for keyword in node.value.keywords}
-    mapping = keywords.get("inputs")
-    if not isinstance(mapping, ast.Dict):
-        return []
     formulas = []
-    for key, value in zip(mapping.keys, mapping.values):
-        if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
-            continue
-        nodes = [
-            {
-                item_key: item_value
-                for item_key, item_value in item.items()
-                if item_key != "_ast"
-            }
-            for item in lower_expression(
-                module,
-                definition.function,
-                set(definition.parameters),
-                value,
-                given=False,
-            )
-        ]
+    parameter_names = set(definition.parameters)
+    for key, value in arguments.items():
+        nodes = lower_expression(
+            module,
+            definition.function,
+            parameter_names,
+            value,
+            given=False,
+        )
         formulas.append(
             {
-                "name": key.value,
+                "name": key,
                 "formulaText": _formula_text(nodes, glyphs),
                 "nodes": nodes,
             }
@@ -771,12 +746,10 @@ def _call_formulas(
 
 
 def _helper(
-    planner, inv, module, described: Json, owner_id: str, stack, cache, at: ast.AST
+    planner, inv, module, planned_call: PlannedCall, owner_id: str, stack, cache, at: ast.AST
 ) -> Json:
-    loaded = planner.capture.load(
-        module.path.parent / described["path"], span(module.id, at)
-    )
-    function_name = described["function"]
+    loaded = planner.capture.load(planned_call.target_path, span(module.id, at))
+    function_name = planned_call.function
     key = (loaded.id, function_name)
     cached = cache.get(key)
     if cached is not None:
@@ -841,43 +814,6 @@ def _content_variables(content: list[Json]) -> set[str]:
         elif item["kind"] == "section":
             found.update(_content_variables(item["content"]))
     return found
-
-
-def _remember_figure(planner, module, data: Json, owner_id: str, node: ast.AST) -> str:
-    path = data["path"]
-    if Path(path).is_absolute() or "\\" in path or ":" in path or "\0" in path:
-        raise SourceError(
-            "INVALID_ASSET_PATH",
-            "Figure needs a module-relative local path",
-            location=span(module.id, node),
-        )
-    try:
-        requested = module.path.parent / path
-        asset_path = requested.resolve(strict=True)
-        asset_path.relative_to(planner.capture.root)
-        asset_bytes = asset_path.read_bytes()
-    except (OSError, ValueError, RuntimeError) as error:
-        raise SourceError(
-            "INVALID_ASSET_PATH",
-            f"Missing or escaping asset: {path}: {error}",
-            location=span(module.id, node),
-        ) from error
-    if data["media_type"] not in {"image/png", "image/jpeg", "image/svg+xml"}:
-        raise SourceError(
-            "UNSUPPORTED_ASSET",
-            "Unsupported figure media type",
-            location=span(module.id, node),
-        )
-    asset_id = identity("figure", owner_id, data["id"])
-    planner.asset_files[requested.absolute()] = (asset_path, asset_bytes)
-    planner.assets[asset_id] = {
-        "id": asset_id,
-        "moduleId": module.id,
-        "path": path,
-        "mediaType": data["media_type"],
-        "sha256": hashlib.sha256(asset_bytes).hexdigest(),
-    }
-    return asset_id
 
 
 def _declared_assignment(steps, variable: str) -> ast.AnnAssign | None:
@@ -1221,13 +1157,14 @@ def _boolean_declaration(
         expression = {"kind": "literal", "value": predicate.value}
         predicate_text = str(predicate.value)
     else:
-        nodes = [
-            {key: value for key, value in node.items() if key != "_ast"}
-            for node in lower_expression(
-                module, definition.function, set(definition.parameters), predicate,
-                given=False, condition=True,
-            )
-        ]
+        nodes = lower_expression(
+            module,
+            definition.function,
+            set(definition.parameters),
+            predicate,
+            given=False,
+            condition=True,
+        )
         expression = {"kind": "predicate", "nodes": nodes}
         predicate_text = _formula_text(nodes, glyphs)
     return {
@@ -1275,17 +1212,14 @@ def _check_declaration(
             "Check targets must name known quantities",
         )
     explanation = _text(planner, inv, found["explanation"])
-    nodes = [
-        {key: value for key, value in node.items() if key != "_ast"}
-        for node in lower_expression(
-            module,
-            definition.function,
-            set(definition.parameters),
-            found["predicate"].value,
-            given=False,
-            condition=True,
-        )
-    ]
+    nodes = lower_expression(
+        module,
+        definition.function,
+        set(definition.parameters),
+        found["predicate"].value,
+        given=False,
+        condition=True,
+    )
     return {
         "id": local_id,
         "targets": targets,
@@ -1396,116 +1330,185 @@ def _compare(function_id: str, left: int | float, right: int | float) -> bool:
     return left != right
 
 
-def _numeric_function(
-    function_id: str,
-    arguments: list[str],
-    evaluate_number,
-    evaluate_predicate,
-    *,
-    code: str,
-    message: str,
-    location: Json | None,
-) -> int | float:
-    if function_id == "fg.cnd" and len(arguments) == 3:
-        return evaluate_number(
-            arguments[1] if evaluate_predicate(arguments[0]) else arguments[2]
+@dataclass(frozen=True, slots=True)
+class _EvalPolicy:
+    error_code: str
+    invalid_predicate_message: str
+    missing_operand_message: str
+    unsupported_operand_message: str
+    bound_nodes: bool
+
+    def location_of(self, node: Json) -> Json | None:
+        if self.bound_nodes:
+            return node.get("metadata", {}).get("location")
+        return node.get("location")
+
+    def symbol_key(self, node: Json) -> str | None:
+        if self.bound_nodes:
+            symbol = node.get("symbol")
+            return symbol.get("id") if isinstance(symbol, dict) else None
+        ref = node.get("ref") or {}
+        if ref.get("kind") == "output":
+            return compact([ref.get("call"), ref.get("output")])
+        return ref.get("name")
+
+
+_CHECK_EVAL_POLICY = _EvalPolicy(
+    error_code="INVALID_CHECK",
+    invalid_predicate_message="Check evidence requires numeric comparisons",
+    missing_operand_message="Check evidence is missing a captured operand",
+    unsupported_operand_message="Check evidence uses an unsupported operand",
+    bound_nodes=False,
+)
+
+_BRANCH_EVAL_POLICY = _EvalPolicy(
+    error_code="INVALID_CONDITIONAL",
+    invalid_predicate_message="A conditional test requires numeric comparisons",
+    missing_operand_message="Conditional evidence is missing a captured operand",
+    unsupported_operand_message="Conditional evidence uses an unsupported operand",
+    bound_nodes=True,
+)
+
+
+class _ValueTreeEvaluator:
+    """Single ValueTree predicate/numeric interpreter shared by checks and branch evidence."""
+
+    def __init__(
+        self,
+        nodes: Mapping[str, Json],
+        values: Mapping[str, int | float],
+        policy: _EvalPolicy,
+        used: set[str] | None = None,
+    ) -> None:
+        self.nodes = nodes
+        self.values = values
+        self.policy = policy
+        self.used: set[str] = set() if used is None else used
+
+    def evaluate_predicate(self, key: str) -> bool:
+        node = self.nodes[key]
+        self.used.add(key)
+        location = self.policy.location_of(node)
+        if node.get("mode") != "FUNCTION":
+            raise SourceError(
+                self.policy.error_code,
+                self.policy.invalid_predicate_message,
+                location=location,
+            )
+        function_id = node["funcSpec"]["id"]
+        arguments = [argument["key"] for argument in node["funcArgs"]]
+        if function_id == "fg.and":
+            for argument in arguments:
+                if not self.evaluate_predicate(argument):
+                    return False
+            return True
+        if function_id == "fg.or":
+            for argument in arguments:
+                if self.evaluate_predicate(argument):
+                    return True
+            return False
+        if function_id == "fg.not":
+            if len(arguments) != 1:
+                raise SourceError(
+                    self.policy.error_code,
+                    self.policy.invalid_predicate_message,
+                    location=location,
+                )
+            return not self.evaluate_predicate(arguments[0])
+        if function_id == "fg.xor":
+            if len(arguments) != 2:
+                raise SourceError(
+                    self.policy.error_code,
+                    self.policy.invalid_predicate_message,
+                    location=location,
+                )
+            left = self.evaluate_predicate(arguments[0])
+            right = self.evaluate_predicate(arguments[1])
+            return left != right
+        if function_id not in _COMPARISONS or len(arguments) != 2:
+            raise SourceError(
+                self.policy.error_code,
+                self.policy.invalid_predicate_message,
+                location=location,
+            )
+        return _compare(
+            function_id,
+            self.evaluate_number(arguments[0]),
+            self.evaluate_number(arguments[1]),
         )
-    if function_id == "fg.pi" and not arguments:
-        return math.pi
-    if function_id == "fg.uminus" and len(arguments) == 1:
-        result: object = -evaluate_number(arguments[0])
-    elif function_id in _NUMERIC_CALLS:
-        result = _NUMERIC_CALLS[function_id](
-            *(evaluate_number(argument) for argument in arguments)
+
+    def evaluate_number(self, key: str) -> int | float:
+        node = self.nodes[key]
+        self.used.add(key)
+        location = self.policy.location_of(node)
+        mode = node["mode"]
+        if mode == "LITERAL":
+            return _checked_number(node["literal"]["value"], location, "execution")
+        if mode == "SYMBOL":
+            symbol_key = self.policy.symbol_key(node)
+            if symbol_key is None or symbol_key not in self.values:
+                raise SourceError(
+                    self.policy.error_code,
+                    self.policy.missing_operand_message,
+                    location=location,
+                )
+            return _checked_number(self.values[symbol_key], location, "execution")
+        if mode != "FUNCTION":
+            raise SourceError(
+                self.policy.error_code,
+                self.policy.unsupported_operand_message,
+                location=location,
+            )
+        return self._evaluate_function(
+            node["funcSpec"]["id"],
+            [argument["key"] for argument in node["funcArgs"]],
+            location,
         )
-    elif function_id in _OPERATORS and len(arguments) == 2:
-        left = evaluate_number(arguments[0])
-        right = evaluate_number(arguments[1])
-        if function_id == "fg.add":
-            result = left + right
-        elif function_id == "fg.subtract":
-            result = left - right
-        elif function_id == "fg.multiply":
-            result = left * right
-        elif function_id == "fg.divide":
-            result = left / right
+
+    def _evaluate_function(
+        self, function_id: str, arguments: list[str], location: Json | None
+    ) -> int | float:
+        if function_id == "fg.cnd" and len(arguments) == 3:
+            return self.evaluate_number(
+                arguments[1] if self.evaluate_predicate(arguments[0]) else arguments[2]
+            )
+        if function_id == "fg.pi" and not arguments:
+            return math.pi
+        if function_id == "fg.uminus" and len(arguments) == 1:
+            result: object = -self.evaluate_number(arguments[0])
+        elif function_id in _NUMERIC_CALLS:
+            result = _NUMERIC_CALLS[function_id](
+                *(self.evaluate_number(argument) for argument in arguments)
+            )
+        elif function_id in _OPERATORS and len(arguments) == 2:
+            left = self.evaluate_number(arguments[0])
+            right = self.evaluate_number(arguments[1])
+            if function_id == "fg.add":
+                result = left + right
+            elif function_id == "fg.subtract":
+                result = left - right
+            elif function_id == "fg.multiply":
+                result = left * right
+            elif function_id == "fg.divide":
+                result = left / right
+            else:
+                result = left**right
         else:
-            result = left**right
-    else:
-        raise SourceError(code, message, location=location)
-    return _checked_number(result, location, "execution")
+            raise SourceError(
+                self.policy.error_code,
+                self.policy.unsupported_operand_message,
+                location=location,
+            )
+        return _checked_number(result, location, "execution")
 
 
 def _check_value(
     nodes: list[Json], values: dict[str, int | float]
 ) -> tuple[bool, set[str]]:
-    by_key = {node["key"]: node for node in nodes}
-    used: set[str] = set()
-
-    def predicate(key: str) -> bool:
-        node = by_key[key]
-        used.add(key)
-        function_id = node["funcSpec"]["id"]
-        arguments = [argument["key"] for argument in node["funcArgs"]]
-        if function_id == "fg.and":
-            for argument in arguments:
-                if not predicate(argument):
-                    return False
-            return True
-        if function_id == "fg.or":
-            for argument in arguments:
-                if predicate(argument):
-                    return True
-            return False
-        if function_id == "fg.not":
-            return not predicate(arguments[0])
-        if function_id == "fg.xor":
-            left = predicate(arguments[0])
-            right = predicate(arguments[1])
-            return left != right
-        if function_id not in _COMPARISONS or len(arguments) != 2:
-            raise SourceError(
-                "INVALID_CHECK",
-                "Check evidence requires numeric comparisons",
-                location=node.get("location"),
-            )
-        return _compare(
-            function_id,
-            evaluate_number(arguments[0]),
-            evaluate_number(arguments[1]),
-        )
-
-    def evaluate_number(key: str) -> int | float:
-        node = by_key[key]
-        used.add(key)
-        location = node.get("location")
-        if node["mode"] == "LITERAL":
-            return _checked_number(node["literal"]["value"], location, "execution")
-        if node["mode"] == "SYMBOL":
-            ref = node.get("ref") or {}
-            name = (
-                compact([ref.get("call"), ref.get("output")])
-                if ref.get("kind") == "output"
-                else ref.get("name")
-            )
-            if name not in values:
-                raise SourceError(
-                    "INVALID_CHECK",
-                    "Check evidence is missing a captured operand",
-                    location=location,
-                )
-            return _checked_number(values[name], location, "execution")
-        return _numeric_function(
-            node["funcSpec"]["id"],
-            [argument["key"] for argument in node["funcArgs"]],
-            evaluate_number,
-            predicate,
-            code="INVALID_CHECK",
-            message="Check evidence uses an unsupported operand",
-            location=location,
-        )
-
-    return predicate(nodes[0]["key"]), used
+    evaluator = _ValueTreeEvaluator(
+        {node["key"]: node for node in nodes}, values, _CHECK_EVAL_POLICY
+    )
+    return evaluator.evaluate_predicate(nodes[0]["key"]), evaluator.used
 
 
 def collect_branch_outcomes(planner) -> list[Json]:
@@ -1596,8 +1599,9 @@ def _record_conditional(
 ) -> set[str]:
     node = nodes[key]
     arguments = [argument["key"] for argument in node["funcArgs"]]
-    used: set[str] = set()
-    selected = _predicate_value(nodes, values, arguments[0], used)
+    evaluator = _ValueTreeEvaluator(nodes, values, _BRANCH_EVAL_POLICY)
+    selected = evaluator.evaluate_predicate(arguments[0])
+    used = evaluator.used
     chosen = arguments[1] if selected else arguments[2]
     used.update(
         _evaluated_keys(invocation, quantity, glyphs, nodes, values, chosen, outcomes)
@@ -1635,64 +1639,3 @@ def _evaluated_keys(
             )
         )
     return used
-
-
-def _predicate_value(nodes, values, key: str, used: set[str]) -> bool:
-    node = nodes[key]
-    used.add(key)
-    function_id = node["funcSpec"]["id"]
-    arguments = [argument["key"] for argument in node["funcArgs"]]
-    if function_id == "fg.and":
-        for argument in arguments:
-            if not _predicate_value(nodes, values, argument, used):
-                return False
-        return True
-    if function_id == "fg.or":
-        for argument in arguments:
-            if _predicate_value(nodes, values, argument, used):
-                return True
-        return False
-    if function_id == "fg.not":
-        return not _predicate_value(nodes, values, arguments[0], used)
-    if function_id == "fg.xor":
-        left = _predicate_value(nodes, values, arguments[0], used)
-        right = _predicate_value(nodes, values, arguments[1], used)
-        return left != right
-    if function_id not in _COMPARISONS or len(arguments) != 2:
-        raise SourceError(
-            "INVALID_CONDITIONAL",
-            "A conditional test requires numeric comparisons",
-            location=node.get("metadata", {}).get("location"),
-        )
-    return _compare(
-        function_id,
-        _number_value(nodes, values, arguments[0], used),
-        _number_value(nodes, values, arguments[1], used),
-    )
-
-
-def _number_value(nodes, values, key: str, used: set[str]) -> int | float:
-    node = nodes[key]
-    used.add(key)
-    location = node.get("metadata", {}).get("location")
-    mode = node["mode"]
-    if mode == "LITERAL":
-        return _checked_number(node["literal"]["value"], location, "execution")
-    if mode == "SYMBOL":
-        symbol_id = node["symbol"]["id"]
-        if symbol_id not in values:
-            raise SourceError(
-                "INVALID_CONDITIONAL",
-                "Conditional evidence is missing a captured operand",
-                location=location,
-            )
-        return _checked_number(values[symbol_id], location, "execution")
-    return _numeric_function(
-        node["funcSpec"]["id"],
-        [argument["key"] for argument in node["funcArgs"]],
-        lambda child: _number_value(nodes, values, child, used),
-        lambda child: _predicate_value(nodes, values, child, used),
-        code="INVALID_CONDITIONAL",
-        message="Conditional evidence uses an unsupported operand",
-        location=location,
-    )

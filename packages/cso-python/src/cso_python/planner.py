@@ -6,25 +6,30 @@ import ast
 import hashlib
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from .annotations import Annotation, symbol_annotation
 from .definitions import Definitions
-from .exporter import derived_section_id
 from .notation import parse_notation
+from .runtime_support import derived_section_id
 from .source_plan import (
+    PlanStep,
     compile_source_plan,
     input_precondition_text,
     parameter_symbol_labels,
 )
 from .source import (
     Capture,
+    CapturedModule,
     Invocation,
     Json,
     SourceError,
     Symbol,
     authoring_name,
+    extract_string_subscript,
     identity,
+    is_document_section_with,
+    is_safe_relative_path,
     kwargs,
     literal,
     number,
@@ -62,21 +67,29 @@ class Planner:
         except (OSError, RuntimeError):
             return False
 
-    def error(
-        self, inv: Invocation, node: ast.AST, code: str, message: str, **details: Any
-    ) -> None:
+    def _call_chain(self, inv: Invocation) -> list[Json]:
         chain = []
         current = inv
         while current.parent is not None:
             chain.insert(0, span(current.parent.module.id, current.call_node))
             current = current.parent
+        return chain
+
+    def error_at(
+        self, inv: Invocation, location: Json, code: str, message: str, **details: Any
+    ) -> NoReturn:
         raise SourceError(
             code,
             message,
-            location=span(inv.module.id, node),
-            callChain=chain,
+            location=location,
+            callChain=self._call_chain(inv),
             **details,
         )
+
+    def error(
+        self, inv: Invocation, node: ast.AST, code: str, message: str, **details: Any
+    ) -> NoReturn:
+        self.error_at(inv, span(inv.module.id, node), code, message, **details)
 
     def metadata(
         self, inv: Invocation, local: str, node: ast.AST, extra: Json | None = None
@@ -115,6 +128,7 @@ class Planner:
         *,
         parent: Invocation | None = None,
         call_node: ast.Assign | None = None,
+        call_path: str | None = None,
         binding: str | None = None,
         arguments: dict[str, ast.expr] | None = None,
         supplied: Json | None = None,
@@ -126,17 +140,14 @@ class Planner:
                 invocation_id,
                 parent=parent,
                 call_node=call_node,
+                call_path=call_path,
                 binding=binding,
                 arguments=arguments,
                 supplied=supplied,
             )
         except SourceError as error:
             if parent is not None:
-                chain = [span(parent.module.id, call_node)]
-                current = parent
-                while current.parent is not None:
-                    chain.insert(0, span(current.parent.module.id, current.call_node))
-                    current = current.parent
+                chain = [*self._call_chain(parent), span(parent.module.id, call_node)]
                 if len(error.diagnostic.get("callChain", [])) < len(chain):
                     error.diagnostic["callChain"] = chain
                 if error.diagnostic["code"] in {
@@ -159,6 +170,7 @@ class Planner:
         *,
         parent: Invocation | None = None,
         call_node: ast.Assign | None = None,
+        call_path: str | None = None,
         binding: str | None = None,
         arguments: dict[str, ast.expr] | None = None,
         supplied: Json | None = None,
@@ -280,6 +292,7 @@ class Planner:
             record,
             section_obj,
             call_node=call_node,
+            call_path=call_path,
             parent=parent,
             external=external,
         )
@@ -633,27 +646,45 @@ class Planner:
             }
         return {"kind": "symbol", "symbolId": self.reference(inv, expr).cso["id"]}
 
+    def resolve_ref(self, inv: Invocation, ref: Json, location: Json) -> Symbol:
+        if ref["kind"] == "name":
+            name = ref["name"]
+            if name in inv.symbols:
+                return inv.symbols[name]
+            if name in inv.parameter_symbols:
+                return inv.parameter_symbols[name]
+        elif ref["kind"] == "output":
+            call_name = ref["call"]
+            output_name = ref["output"]
+            if call_name in inv.calls:
+                child = inv.calls[call_name]
+                if output_name in child.outputs:
+                    return child.outputs[output_name]
+                self.error_at(
+                    inv,
+                    location,
+                    "MISSING_OUTPUT",
+                    f"{call_name} has no output {output_name!r}",
+                    related=[span(child.module.id, child.function)],
+                )
+        self.error_at(
+            inv,
+            location,
+            "MISSING_REFERENCE",
+            "Expected an earlier symbol or literal-key child result",
+        )
+
     def reference(self, inv: Invocation, expr: ast.expr) -> Symbol:
-        if isinstance(expr, ast.Name) and expr.id in inv.symbols:
-            return inv.symbols[expr.id]
-        if isinstance(expr, ast.Name) and expr.id in inv.parameter_symbols:
-            return inv.parameter_symbols[expr.id]
-        if (
-            isinstance(expr, ast.Subscript)
-            and isinstance(expr.value, ast.Name)
-            and expr.value.id in inv.calls
-            and isinstance(expr.slice, ast.Constant)
-            and isinstance(expr.slice.value, str)
-        ):
-            child = inv.calls[expr.value.id]
-            if expr.slice.value in child.outputs:
-                return child.outputs[expr.slice.value]
-            self.error(
+        if isinstance(expr, ast.Name):
+            return self.resolve_ref(
+                inv, {"kind": "name", "name": expr.id}, span(inv.module.id, expr)
+            )
+        subscript = extract_string_subscript(expr)
+        if subscript is not None:
+            return self.resolve_ref(
                 inv,
-                expr,
-                "MISSING_OUTPUT",
-                f"{expr.value.id} has no output {expr.slice.value!r}",
-                related=[span(child.module.id, child.function)],
+                {"kind": "output", "call": subscript[0], "output": subscript[1]},
+                span(inv.module.id, expr),
             )
         self.error(
             inv,
@@ -671,26 +702,11 @@ class Planner:
                 plan = compile_source_plan(self.definitions, module, function)
             except SourceError as error:
                 if "callChain" not in error.diagnostic:
-                    chain = []
-                    current = inv
-                    while current.parent is not None:
-                        chain.insert(
-                            0, span(current.parent.module.id, current.call_node)
-                        )
-                        current = current.parent
-                    error.diagnostic["callChain"] = chain
+                    error.diagnostic["callChain"] = self._call_chain(inv)
                 raise
             self.source_plans[key] = plan
             self.compiled_plan_keys.append(key)
         return plan
-
-    def expression(
-        self, inv: Invocation, expr: ast.expr, *, given: bool = False
-    ) -> list[Json]:
-        del given
-        plan = inv.source_plan
-        symbolic = plan.expressions[id(expr)]
-        return self.bind_expression(inv, symbolic)
 
     def bind_expression(self, inv: Invocation, symbolic: list[Json]) -> list[Json]:
         bound: list[Json] = []
@@ -725,9 +741,9 @@ class Planner:
                         },
                     )
             elif mode == "SYMBOL":
-                symbol = self.reference(inv, source["_ast"])
-                item.update(mode="SYMBOL", symbol={"id": symbol.cso["id"]})
                 ref = source["ref"]
+                symbol = self.resolve_ref(inv, ref, source["location"])
+                item.update(mode="SYMBOL", symbol={"id": symbol.cso["id"]})
                 if ref["kind"] == "output":
                     item["metadata"].update(
                         outputInvocationId=inv.calls[ref["call"]].id,
@@ -758,19 +774,124 @@ class Planner:
             bound.append(item)
         return bound
 
+    def _check_call_site(self, inv: Invocation, node: ast.Assign, binding: str) -> None:
+        overlapping = [
+            child.call_node
+            for child in inv.calls.values()
+            if child.call_node.lineno <= node.end_lineno
+            and node.lineno <= child.call_node.end_lineno
+        ]
+        if overlapping:
+            self.error(
+                inv,
+                node,
+                "AMBIGUOUS_CALL_SITE",
+                "Dependency call statements must occupy separate source lines",
+                related=[span(inv.module.id, previous) for previous in overlapping],
+            )
+        if (
+            binding in inv.symbols
+            or binding in inv.calls
+            or binding in inv.parameters
+            or binding in inv.module.imported
+        ):
+            self.error(
+                inv,
+                node,
+                "DUPLICATE_IDENTITY",
+                f"Duplicate call binding {binding}",
+            )
+
+    def _diagnose_invalid_assign(self, inv: Invocation, node: ast.Assign) -> NoReturn:
+        if not (
+            len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Call)
+            and authoring_name(node.value.func) == "calculation_call"
+            and "calculation_call" in inv.module.imported
+        ):
+            self.error(
+                inv,
+                node,
+                "UNSUPPORTED_SYNTAX",
+                "Only calculation_call permits unannotated assignment",
+            )
+        self._check_call_site(inv, node, node.targets[0].id)
+        call = node.value
+        if (
+            len(call.args) != 1
+            or len(call.keywords) != 2
+            or {kw.arg for kw in call.keywords} != {"function", "inputs"}
+        ):
+            self.error(
+                inv,
+                call,
+                "INVALID_CALL",
+                "calculation_call requires path, function and inputs",
+            )
+        path = literal(call.args[0], inv.module.id)
+        kw = {k.arg: k.value for k in call.keywords}
+        function = literal(kw["function"], inv.module.id)
+        if (
+            not is_safe_relative_path(path)
+            or not isinstance(function, str)
+            or not function.isidentifier()
+        ):
+            self.error(
+                inv,
+                call,
+                "INVALID_CALL",
+                "Use a static relative path and function name",
+            )
+        mapping = kw["inputs"]
+        if not isinstance(mapping, ast.Dict):
+            self.error(
+                inv,
+                mapping,
+                "INVALID_CALL_INPUTS",
+                "Call inputs must be a literal-key mapping",
+            )
+        seen: set[str] = set()
+        for key in mapping.keys:
+            if (
+                not isinstance(key, ast.Constant)
+                or not isinstance(key.value, str)
+                or key.value in seen
+            ):
+                # Parse callee before rejecting, retaining both locations.
+                child = self.capture.load(
+                    inv.module.path.parent / path, span(inv.module.id, call)
+                )
+                callee = child.functions.get(function)
+                self.error(
+                    inv,
+                    mapping,
+                    "INVALID_CALL_INPUTS",
+                    "Duplicate call input or nonliteral key",
+                    related=[span(child.id, callee)] if callee else [],
+                )
+            seen.add(key.value)
+        self.error(
+            inv,
+            node,
+            "UNSUPPORTED_SYNTAX",
+            "Only calculation_call permits unannotated assignment",
+        )
+
     def body(
         self,
         inv: Invocation,
         section: Json,
         ids: set[str],
         grouped: bool,
-        steps: list,
+        steps: list[PlanStep],
         labels: Mapping[str, str] | None = None,
     ) -> None:
         for step in steps:
             node = step.node
             if isinstance(node, ast.Assert):
-                self.expression(inv, node.test)
+                assert step.nodes is not None
+                self.bind_expression(inv, step.nodes)
                 local_id = f"input-precondition-{node.lineno}"
                 item_id = identity("text", inv.id, local_id)
                 ids.add(item_id)
@@ -819,7 +940,8 @@ class Planner:
                         inv, node, "DUPLICATE_IDENTITY", f"Duplicate symbol ID {local}"
                     )
                 ids.add(sid)
-                nodes = self.expression(inv, node.value, given=True)
+                assert step.nodes is not None
+                nodes = self.bind_expression(inv, step.nodes)
                 if spec.get("conditional") == "table" and (
                     not nodes
                     or nodes[0].get("mode") != "FUNCTION"
@@ -936,119 +1058,21 @@ class Planner:
                 inv.record["symbols"].append(definition)
                 section["items"].append({"kind": "symbol", "symbol": symbol})
             elif isinstance(node, ast.Assign) and not grouped:
-                if not (
-                    len(node.targets) == 1
-                    and isinstance(node.targets[0], ast.Name)
-                    and isinstance(node.value, ast.Call)
-                    and authoring_name(node.value.func)
-                    in {"calculation_call", "external_call"}
-                    and (
-                        "calculation_call" in inv.module.imported or inv.module.handles
-                    )
-                ):
-                    self.error(
-                        inv,
-                        node,
-                        "UNSUPPORTED_SYNTAX",
-                        "Only calculation_call permits unannotated assignment",
-                    )
-                overlapping = [
-                    child.call_node
-                    for child in inv.calls.values()
-                    if child.call_node.lineno <= node.end_lineno
-                    and node.lineno <= child.call_node.end_lineno
-                ]
-                if overlapping:
-                    self.error(
-                        inv,
-                        node,
-                        "AMBIGUOUS_CALL_SITE",
-                        "Dependency call statements must occupy separate source lines",
-                        related=[
-                            span(inv.module.id, previous) for previous in overlapping
-                        ],
-                    )
-                binding = node.targets[0].id
-                if (
-                    binding in inv.symbols
-                    or binding in inv.calls
-                    or binding in inv.parameters
-                    or binding in inv.module.imported
-                ):
-                    self.error(
-                        inv,
-                        node,
-                        "DUPLICATE_IDENTITY",
-                        f"Duplicate call binding {binding}",
-                    )
-                call = node.value
-                if (
-                    len(call.args) != 1
-                    or len(call.keywords) != 2
-                    or {kw.arg for kw in call.keywords} != {"function", "inputs"}
-                ):
-                    self.error(
-                        inv,
-                        call,
-                        "INVALID_CALL",
-                        "calculation_call requires path, function and inputs",
-                    )
-                path = literal(call.args[0], inv.module.id)
-                kw = {k.arg: k.value for k in call.keywords}
-                function = literal(kw["function"], inv.module.id)
-                if (
-                    not isinstance(path, str)
-                    or not path
-                    or Path(path).is_absolute()
-                    or "\\" in path
-                    or ":" in path
-                    or not isinstance(function, str)
-                    or not function.isidentifier()
-                ):
-                    self.error(
-                        inv,
-                        call,
-                        "INVALID_CALL",
-                        "Use a static relative path and function name",
-                    )
-                mapping = kw["inputs"]
-                if not isinstance(mapping, ast.Dict):
-                    self.error(
-                        inv,
-                        mapping,
-                        "INVALID_CALL_INPUTS",
-                        "Call inputs must be a literal-key mapping",
-                    )
-                arguments = {}
-                for key, value in zip(mapping.keys, mapping.values):
-                    if (
-                        not isinstance(key, ast.Constant)
-                        or not isinstance(key.value, str)
-                        or key.value in arguments
-                    ):
-                        # Parse callee before rejecting, retaining both locations.
-                        child = self.capture.load(
-                            inv.module.path.parent / path, span(inv.module.id, call)
-                        )
-                        callee = child.functions.get(function)
-                        self.error(
-                            inv,
-                            mapping,
-                            "INVALID_CALL_INPUTS",
-                            "Duplicate call input or nonliteral key",
-                            related=[span(child.id, callee)] if callee else [],
-                        )
-                    arguments[key.value] = value
+                planned_call = step.call
+                if planned_call is None:
+                    self._diagnose_invalid_assign(inv, node)
+                self._check_call_site(inv, node, planned_call.binding)
                 child = self.plan(
-                    inv.module.path.parent / path,
-                    function,
-                    inv.id + "/" + binding,
+                    planned_call.target_path,
+                    planned_call.function,
+                    inv.id + "/" + planned_call.binding,
                     parent=inv,
                     call_node=node,
-                    binding=binding,
-                    arguments=arguments,
+                    call_path=planned_call.path,
+                    binding=planned_call.binding,
+                    arguments=planned_call.arguments,
                 )
-                inv.calls[binding] = child
+                inv.calls[planned_call.binding] = child
                 section["items"].append(
                     {
                         "kind": "section",
@@ -1061,11 +1085,7 @@ class Planner:
                 )
             elif isinstance(node, ast.With) and not grouped:
                 if (
-                    len(node.items) != 1
-                    or node.items[0].optional_vars is not None
-                    or not isinstance(node.items[0].context_expr, ast.Call)
-                    or authoring_name(node.items[0].context_expr.func)
-                    != "document_section"
+                    not is_document_section_with(node)
                     or "document_section" not in inv.module.imported
                 ):
                     self.error(
@@ -1133,7 +1153,7 @@ class Planner:
                 definition = self.definitions.get(inv.module.path, inv.function.name)
                 for key, output in definition.outputs.items():
                     value = output.selection
-                    self.expression(inv, value)
+                    self.bind_expression(inv, inv.source_plan.output_expressions[key])
                     symbol = (
                         inv.symbols[key]
                         if definition.legacy_return
@@ -1162,11 +1182,46 @@ class Planner:
                     f"Unsupported statement {type(node).__name__}",
                 )
 
+    def register_figure_asset(
+        self,
+        module: CapturedModule,
+        data: Json,
+        owner_id: str,
+        node: ast.AST,
+        *,
+        inv: Invocation | None = None,
+    ) -> str:
+        def fail(code: str, message: str) -> NoReturn:
+            if inv is not None and module is inv.module:
+                self.error(inv, node, code, message)
+            raise SourceError(code, message, location=span(module.id, node))
+
+        path = data["path"]
+        if not is_safe_relative_path(path):
+            fail("INVALID_ASSET_PATH", "Figure needs a module-relative local path")
+        try:
+            requested_asset = module.path.parent / path
+            asset_path = requested_asset.resolve(strict=True)
+            asset_path.relative_to(self.capture.root)
+            asset_bytes = asset_path.read_bytes()
+        except (OSError, ValueError, RuntimeError) as error:
+            fail("INVALID_ASSET_PATH", f"Missing or escaping asset: {path}: {error}")
+        if data["media_type"] not in {"image/png", "image/jpeg", "image/svg+xml"}:
+            fail("UNSUPPORTED_ASSET", "Unsupported figure media type")
+        asset_id = identity("figure", owner_id, data["id"])
+        self.asset_files[requested_asset.absolute()] = (asset_path, asset_bytes)
+        self.assets[asset_id] = {
+            "id": asset_id,
+            "moduleId": module.id,
+            "path": path,
+            "mediaType": data["media_type"],
+            "sha256": hashlib.sha256(asset_bytes).hexdigest(),
+        }
+        return asset_id
+
     def content(
         self, inv: Invocation, node: ast.Expr, section: Json, ids: set[str]
     ) -> None:
-        import hashlib
-
         kind = authoring_name(node.value.func)
         if kind not in inv.module.imported:
             self.error(inv, node, "UNSUPPORTED_SYNTAX", f"Unimported helper {kind}")
@@ -1188,39 +1243,9 @@ class Planner:
         if kind == "text":
             item["text"] = {"content": data["content"]}
         else:
-            path = data["path"]
-            if Path(path).is_absolute() or "\\" in path or ":" in path or "\0" in path:
-                self.error(
-                    inv,
-                    node,
-                    "INVALID_ASSET_PATH",
-                    "Figure needs a module-relative local path",
-                )
-            try:
-                requested_asset = inv.module.path.parent / path
-                asset_path = requested_asset.resolve(strict=True)
-                asset_path.relative_to(self.capture.root)
-                asset_bytes = asset_path.read_bytes()
-            except (OSError, ValueError, RuntimeError) as error:
-                self.error(
-                    inv,
-                    node,
-                    "INVALID_ASSET_PATH",
-                    f"Missing or escaping asset: {path}: {error}",
-                )
-            self.asset_files[requested_asset.absolute()] = (asset_path, asset_bytes)
-            if data["media_type"] not in {"image/png", "image/jpeg", "image/svg+xml"}:
-                self.error(
-                    inv, node, "UNSUPPORTED_ASSET", "Unsupported figure media type"
-                )
-            asset_id = identity("figure", inv.id, data["id"])
-            self.assets[asset_id] = {
-                "id": asset_id,
-                "moduleId": inv.module.id,
-                "path": path,
-                "mediaType": data["media_type"],
-                "sha256": hashlib.sha256(asset_bytes).hexdigest(),
-            }
+            asset_id = self.register_figure_asset(
+                inv.module, data, inv.id, node, inv=inv
+            )
             item["figure"] = {
                 "assetId": asset_id,
                 "caption": data["caption"],

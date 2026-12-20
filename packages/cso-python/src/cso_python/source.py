@@ -198,6 +198,97 @@ def numeric_literal(node: ast.AST) -> bool:
     )
 
 
+def numeric_literal_value(node: ast.AST) -> int | float | None:
+    """Return finite numeric literal value, or None if node is not a finite numeric literal."""
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        if isinstance(node.value, float) and not math.isfinite(node.value):
+            return None
+        return node.value
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, ast.USub)
+        and isinstance(node.operand, ast.Constant)
+        and type(node.operand.value) in (int, float)
+    ):
+        value = -node.operand.value
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        return value
+    return None
+
+
+def find_decorator(fn: ast.FunctionDef, name: str) -> ast.Call | None:
+    for decorator in fn.decorator_list:
+        if isinstance(decorator, ast.Call) and authoring_name(decorator.func) == name:
+            return decorator
+    return None
+
+
+def is_docstring_stmt(node: ast.stmt) -> bool:
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+    )
+
+
+def is_document_section_with(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.With)
+        and len(node.items) == 1
+        and node.items[0].optional_vars is None
+        and isinstance(node.items[0].context_expr, ast.Call)
+        and authoring_name(node.items[0].context_expr.func) == "document_section"
+    )
+
+
+def extract_string_subscript(node: ast.AST) -> tuple[str, str] | None:
+    if (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Name)
+        and isinstance(node.slice, ast.Constant)
+        and isinstance(node.slice.value, str)
+    ):
+        return node.value.id, node.slice.value
+    return None
+
+
+def is_safe_relative_path(path: Any) -> bool:
+    return (
+        isinstance(path, str)
+        and bool(path)
+        and not Path(path).is_absolute()
+        and "\\" not in path
+        and ":" not in path
+        and "\0" not in path
+    )
+
+
+def all_parameter_nodes(fn: ast.FunctionDef) -> list[ast.arg]:
+    return [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]
+
+
+def parameter_defaults(fn: ast.FunctionDef) -> dict[str, ast.expr]:
+    defaults: dict[str, ast.expr] = (
+        dict(
+            zip(
+                [a.arg for a in fn.args.args][-len(fn.args.defaults) :],
+                fn.args.defaults,
+            )
+        )
+        if fn.args.defaults
+        else {}
+    )
+    defaults.update(
+        {
+            a.arg: d
+            for a, d in zip(fn.args.kwonlyargs, fn.args.kw_defaults)
+            if d is not None
+        }
+    )
+    return defaults
+
+
 def kwargs(call: ast.Call, module: str, allowed: set[str], required: set[str]) -> Json:
     if call.args:
         raise SourceError(
@@ -280,6 +371,7 @@ class Invocation:
     symbols: dict[str, Symbol] = field(default_factory=dict)
     calls: dict[str, Invocation] = field(default_factory=dict)
     call_node: ast.Assign | None = None
+    call_path: str | None = None
     parent: Invocation | None = None
     parameters_v2: list[Json] = field(default_factory=list)
     uses: list[Json] = field(default_factory=list)
@@ -288,9 +380,38 @@ class Invocation:
     signature_inputs: set[str] = field(default_factory=set)
     parameter_symbols: dict[str, Symbol] = field(default_factory=dict)
     external: Any = None
+    source_plan: Any = None
 
 
 class Capture:
+    @classmethod
+    def for_root(cls, root: Path, *, for_bindings: bool = False) -> Capture:
+        """Create a root-scoped Capture for loading multiple sources under one directory."""
+        instance = cls.__new__(cls)
+        requested_root = root.absolute()
+        try:
+            resolved_root = root.resolve(strict=True)
+        except (OSError, RuntimeError) as error:
+            raise SourceError(
+                "INVALID_PROJECT_ROOT",
+                f"Project root is missing or unreadable: {root}",
+                stage="usage",
+            ) from error
+        if not resolved_root.is_dir():
+            raise SourceError(
+                "INVALID_PROJECT_ROOT",
+                f"Project root must be a directory: {root}",
+                stage="usage",
+            )
+        instance.entry = resolved_root
+        instance.root = resolved_root
+        instance._explicit_root = True
+        instance.resolutions = {requested_root: resolved_root}
+        instance.modules = {}
+        instance.loading = set()
+        instance.for_bindings = for_bindings
+        return instance
+
     def __init__(self, entry: Path, root: Path | None = None):
         requested_entry = entry.absolute()
         self.entry = entry.resolve(strict=True)
@@ -379,6 +500,14 @@ class Capture:
                 "DEPENDENCY_CYCLE", "Local import cycle", location=location
             )
         self.loading.add(path)
+        try:
+            captured = self._load_uncached(path, location)
+        finally:
+            self.loading.discard(path)
+        self.modules[path] = captured
+        return captured
+
+    def _load_uncached(self, path: Path, location: Json | None) -> CapturedModule:
         module = path.relative_to(self.root).as_posix()
         data = path.read_bytes()
         try:
@@ -520,11 +649,7 @@ class Capture:
                     self.unsupported(module, node, "Bind one named calculation handle")
                 target = literal(node.value.args[0], module)
                 is_external = authoring_name(node.value.func) == "load_external"
-                allowed_keys = (
-                    {"function", "fingerprint"}
-                    if is_external
-                    else {"function", "fingerprint", "project_root"}
-                )
+                allowed_keys = {"function", "fingerprint", "project_root"}
                 settings = kwargs(
                     ast.copy_location(
                         ast.Call(
@@ -567,26 +692,20 @@ class Capture:
                 if (
                     not isinstance(target, str)
                     or Path(target).is_absolute()
-                    or not target.endswith(
-                        ".py"
-                        if authoring_name(node.value.func) == "load_external"
-                        else ".cso.py"
-                    )
+                    or not target.endswith(".py" if is_external else ".cso.py")
                 ):
                     self.unsupported(
                         module,
                         node,
-                        "Calculation handles require a relative .cso.py path",
+                        "External handles require a relative .py path"
+                        if is_external
+                        else "Calculation handles require a relative .cso.py path",
                     )
                 handles[node.targets[0].id] = {
                     "path": self.resolve(path.parent / target, span(module, node)),
                     "function": settings["function"],
                     "fingerprint": settings.get("fingerprint"),
-                    **(
-                        {"kind": "external"}
-                        if authoring_name(node.value.func) == "load_external"
-                        else {}
-                    ),
+                    **({"kind": "external"} if is_external else {}),
                 }
                 names = [node.targets[0].id]
             elif (
@@ -613,11 +732,7 @@ class Capture:
             ):
                 names = ["math"]
                 imported.add("math")
-            elif (
-                isinstance(node, ast.Expr)
-                and isinstance(node.value, ast.Constant)
-                and isinstance(node.value.value, str)
-            ):
+            elif is_docstring_stmt(node):
                 pass
             elif (
                 isinstance(node, ast.Assign)
@@ -674,7 +789,7 @@ class Capture:
                 "UNSUPPORTED_SYNTAX",
                 "Local metadata and binding modules cannot contain executable functions",
             )
-        captured = CapturedModule(
+        return CapturedModule(
             path,
             module,
             data,
@@ -686,9 +801,6 @@ class Capture:
             local_imports,
             externals,
         )
-        self.loading.remove(path)
-        self.modules[path] = captured
-        return captured
 
     def capture_adapter(self, path: Path, location: Json) -> CapturedModule:
         path = self.resolve(path, location)

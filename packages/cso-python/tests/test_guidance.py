@@ -424,3 +424,98 @@ class InstalledGuidanceTest(unittest.TestCase):
             bad_check_json = self.run_guide("--out-dir", str(blocker), "--check", "--json")
             self.assertEqual(bad_check_json.returncode, 1)
             self.assertFalse(json.loads(bad_check_json.stdout)["ok"])
+
+    def test_non_py_md_skill_assets_list_read_sync_and_check_without_crashing(self) -> None:
+        from unittest.mock import patch
+
+        self.assertIsNone(guidance._header_line(".agents/skills/demo/assets/config.json"))
+        self.assertEqual(
+            guidance._stamp_content('{"ok": true}\r\n', ".agents/skills/demo/assets/config.json"),
+            '{"ok": true}\n',
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pkg = root / "fake_pkg"
+            skill_assets = pkg / "authoring" / "skills" / "demo-skill" / "assets"
+            skill_assets.mkdir(parents=True)
+            (pkg / "authoring.md").write_text("# Contract\n", encoding="utf-8")
+            (pkg / "authoring" / "skills" / "demo-skill" / "SKILL.md").write_text(
+                "---\nname: demo-skill\ndescription: Demo skill.\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            (skill_assets / "config.json").write_text('{"mode": "strict"}\n', encoding="utf-8")
+            (skill_assets / "notes.txt").write_text("line1\r\nline2\r\n", encoding="utf-8")
+            (skill_assets / "schema.yaml").write_text("version: 1\n", encoding="utf-8")
+            (skill_assets / "diagram.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n', encoding="utf-8"
+            )
+            png_bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            (skill_assets / "icon.png").write_bytes(png_bytes)
+
+            out_dir = root / "exported"
+            with patch.object(guidance, "files", return_value=pkg):
+                topics = {item["topic"]: item for item in guidance.list_topics()}
+                for rel_asset in (
+                    "assets/config.json",
+                    "assets/notes.txt",
+                    "assets/schema.yaml",
+                    "assets/diagram.svg",
+                    "assets/icon.png",
+                ):
+                    topic_key = f"skills/demo-skill/{rel_asset}"
+                    self.assertIn(topic_key, topics)
+                    self.assertEqual(topics[topic_key]["kind"], "skill-asset")
+
+                # Reading text skill assets succeeds without injecting invalid comment headers.
+                config_text = guidance.read_topic("skills/demo-skill/assets/config.json")
+                self.assertEqual(json.loads(config_text), {"mode": "strict"})
+                self.assertEqual(
+                    guidance.read_topic("skills/demo-skill/assets/notes.txt"),
+                    "line1\nline2\n",
+                )
+
+                # Initial export, check, and idempotent re-sync all succeed.
+                synced = guidance.sync_export(out_dir)
+                self.assertIn(".agents/skills/demo-skill/assets/config.json", synced["written"])
+                self.assertIn(".agents/skills/demo-skill/assets/icon.png", synced["written"])
+                self.assertEqual(
+                    (out_dir / ".agents/skills/demo-skill/assets/icon.png").read_bytes(),
+                    png_bytes,
+                )
+                self.assertEqual(
+                    (out_dir / ".agents/skills/demo-skill/assets/notes.txt").read_bytes(),
+                    b"line1\nline2\n",
+                )
+
+                checked = guidance.check_export(out_dir)
+                self.assertTrue(checked["ok"], checked)
+                self.assertEqual(checked["missing"], [])
+                self.assertEqual(checked["stale"], [])
+                self.assertEqual(checked["extra"], [])
+
+                # Idempotent re-sync without --force succeeds when assets match packaged bytes.
+                resynced = guidance.sync_export(out_dir, force=False)
+                self.assertIn(".agents/skills/demo-skill/assets/config.json", resynced["written"])
+
+                # User edit is detected as stale and protected unless --force is passed.
+                config_path = out_dir / ".agents/skills/demo-skill/assets/config.json"
+                config_path.write_text('{"mode": "custom"}\n', encoding="utf-8")
+                drift = guidance.check_export(out_dir)
+                self.assertFalse(drift["ok"])
+                self.assertEqual(
+                    drift["stale"], [".agents/skills/demo-skill/assets/config.json"]
+                )
+                with self.assertRaises(OSError) as refused:
+                    guidance.sync_export(out_dir, force=False)
+                self.assertIn("--force", str(refused.exception))
+
+                # --force restores exact bytes and missing asset is reported in check.
+                guidance.sync_export(out_dir, force=True)
+                self.assertTrue(guidance.check_export(out_dir)["ok"])
+                config_path.unlink()
+                missing = guidance.check_export(out_dir)
+                self.assertFalse(missing["ok"])
+                self.assertEqual(
+                    missing["missing"], [".agents/skills/demo-skill/assets/config.json"]
+                )

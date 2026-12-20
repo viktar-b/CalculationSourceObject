@@ -6,14 +6,14 @@ import hashlib
 import importlib.util
 import json
 import math
-import os
 import sys
-from contextlib import contextmanager, redirect_stdout
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Iterator
+from typing import Any
+
+from .runtime_support import authored_output_to_stderr, derived_section_id
 
 
 JsonObject = dict[str, Any]
@@ -318,13 +318,6 @@ def parse_calculation_decorator(function: ast.FunctionDef) -> JsonObject:
             }
 
     raise ExportError(f"Function '{function.name}' is missing @calculation(...)")
-
-
-def derived_section_id(source_id: str, function_name: str, title: str) -> str:
-    digest = hashlib.sha1(
-        f"{source_id}:{function_name}:{title}".encode("utf-8")
-    ).hexdigest()
-    return f"wss{digest[:10]}"
 
 
 def derived_symbol_id(
@@ -920,25 +913,6 @@ def calculation_inputs(args: argparse.Namespace) -> dict[str, object]:
         inputs[name] = value
 
     return inputs
-
-
-@contextmanager
-def authored_output_to_stderr() -> Iterator[None]:
-    original_stdout = sys.stdout
-    original_stdout.flush()
-    saved_stdout = os.dup(1)
-    try:
-        os.dup2(2, 1)
-        with redirect_stdout(sys.stderr):
-            try:
-                yield
-            finally:
-                original_stdout.flush()
-    finally:
-        try:
-            os.dup2(saved_stdout, 1)
-        finally:
-            os.close(saved_stdout)
 
 
 def export_from_args(args: argparse.Namespace) -> int:

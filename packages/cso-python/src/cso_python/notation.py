@@ -311,6 +311,9 @@ class _NotationParser:
         self.index = 0
         self.node_count = 0
         self.characters = source
+        # Match @cs-object/core/src/notation/parse.ts diagnostic precedence:
+        # core rejects > SOURCE_LIMIT * 2 UTF-16 code units before scanning,
+        # then reports isolated surrogates / NUL ahead of > SOURCE_LIMIT scalars.
         if len(source) > SOURCE_LIMIT * 2:
             self.fail(
                 "NOTATION_SOURCE_LIMIT",

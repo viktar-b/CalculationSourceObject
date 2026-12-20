@@ -842,6 +842,99 @@ def square(*, length):
             {"kind": "number", "value": 25.0, "numericKind": "float"},
         )
 
+    def test_external_handle_signature_project_root_and_staleness_checks(self):
+        import inspect
+        from cso_python.execution import ACTIVE
+        from cso_python.external import ExternalHandle, load_external
+
+        # 1. Root-level external handle exposes typed signature and checks staleness.
+        generate(self.root)
+        ext_handle = runpy.run_path(
+            str(self.root / "_cso_bindings/_external/methods.py")
+        )["square"]
+        sig = inspect.signature(ext_handle)
+        self.assertEqual(list(sig.parameters), ["length"])
+        self.assertIs(sig.parameters["length"].annotation, float)
+
+        # Warm parent CalculationHandle detects declaration edits and raises STALE_BINDINGS.
+        calc_handle = runpy.run_path(str(self.root / "_cso_bindings/root.py"))[
+            "calculate"
+        ]
+        self.assertEqual(calc_handle()["doubled"], 18.0)
+
+        declaration = self.root / "methods.py"
+        original_decl = declaration.read_text()
+        declaration.write_text(
+            original_decl.replace("Square the supplied length.", "Changed description.")
+        )
+        with self.assertRaises(SourceError) as sig_err:
+            inspect.signature(ext_handle)
+        self.assertEqual(sig_err.exception.diagnostic["code"], "STALE_BINDINGS")
+
+        with self.assertRaises(SourceError) as warm_err:
+            calc_handle()
+        self.assertEqual(warm_err.exception.diagnostic["code"], "STALE_BINDINGS")
+
+        # 2. Stale ExternalHandle invoked inside active execution raises STALE_BINDINGS.
+        declaration.write_text(original_decl)
+        generate(self.root)
+        engine = Execution(self.source, "calculate", {})
+        stale_handle = ExternalHandle(
+            declaration.resolve(), "square", fingerprint="stale-fingerprint"
+        )
+        token = ACTIVE.set((engine, engine.root, iter(engine.root.calls.values())))
+        try:
+            with self.assertRaises(SourceError) as runtime_err:
+                stale_handle(length=3.0)
+            self.assertEqual(runtime_err.exception.diagnostic["code"], "STALE_BINDINGS")
+        finally:
+            ACTIVE.reset(token)
+
+        # 3. Nested external declaration generates project_root so signature & staleness work.
+        package = self.root / "pkg"
+        package.mkdir()
+        nested_decl = package / "nested_methods.py"
+        nested_decl.write_text(
+            original_decl.replace('path="adapter.py"', 'path="../adapter.py"')
+        )
+        self.source.write_text(
+            self.source.read_text().replace(
+                "from _cso_bindings._external.methods import square",
+                "from _cso_bindings._external.pkg.nested_methods import square",
+            )
+        )
+        generate(self.root)
+        nested_binding = self.root / "_cso_bindings/_external/pkg/nested_methods.py"
+        self.assertIn("project_root=", nested_binding.read_text())
+        nested_handle = runpy.run_path(str(nested_binding))["square"]
+        nested_sig = inspect.signature(nested_handle)
+        self.assertEqual(list(nested_sig.parameters), ["length"])
+
+        nested_decl.write_text(
+            nested_decl.read_text().replace(
+                "Square the supplied length.", "Changed nested description."
+            )
+        )
+        with self.assertRaises(SourceError) as nested_stale:
+            inspect.signature(nested_handle)
+        self.assertEqual(nested_stale.exception.diagnostic["code"], "STALE_BINDINGS")
+
+        # 4. load_external validates path, function, and project_root consistently.
+        for bad_kwargs in (
+            {"path": "/abs/methods.py", "function": "square"},
+            {"path": "methods.txt", "function": "square"},
+            {"path": "methods.py", "function": "not-an-id"},
+            {"path": "methods.py", "function": "square", "project_root": "/abs"},
+        ):
+            with self.subTest(bad_kwargs=bad_kwargs):
+                with self.assertRaises(SourceError) as invalid_err:
+                    load_external(
+                        bad_kwargs["path"],
+                        function=bad_kwargs["function"],
+                        project_root=bad_kwargs.get("project_root"),
+                    )
+                self.assertEqual(invalid_err.exception.diagnostic["code"], "INVALID_CALL")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,10 +9,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cso_python.bindings import generate
+from cso_python.definitions import Definitions
 from cso_python.describe import describe
 from cso_python.execution import Execution, execute
-from cso_python.source import SourceError
+from cso_python.source import Capture, SourceError
 from cso_python.source_plan import (
+    PlannedCall,
+    compile_source_plan,
     input_precondition_text,
     plain_notation,
     symbolic_plan,
@@ -343,3 +346,80 @@ class SourcePlanTest(unittest.TestCase):
             if item["kind"] == "text"
         ]
         self.assertIn(expected, text_items)
+
+    def test_plan_keeps_original_handle_ast_and_typed_planned_call_without_id_side_tables(
+        self,
+    ):
+        self.write(
+            "child.cso.py",
+            source(
+                f"b: {RESULT} = x * 3\n" + 'return {"b": b}',
+                parameters=f"x: {SYMBOL} = 2",
+                name="child",
+            ),
+        )
+        parent = self.write(
+            "parent.cso.py",
+            (
+                "from typing import Annotated\n"
+                "from cso_python import calculation, section, symbol\n"
+                "from _cso_bindings.child import child\n"
+                '@calculation(id="parent", title="Parent")\n'
+                '@section(id="main", title="Main", root=True)\n'
+                f"def calculate(x: {SYMBOL} = 2):\n"
+                "    sub = child(x=x)\n"
+                f'    out: {RESULT} = sub["b"] + 1\n'
+                '    return {"out": out}\n'
+            ),
+        )
+        generate(self.directory)
+        capture = Capture(parent, root=self.directory)
+        module = capture.load(parent)
+        plan = compile_source_plan(Definitions(capture), module, "calculate")
+
+        # No id(expr) side-table on SourcePlan; expressions live directly on steps/outputs.
+        self.assertFalse(hasattr(plan, "expressions"))
+        self.assertIn("out", plan.output_expressions)
+
+        fn_body = module.functions["calculate"].body
+        call_step = plan.steps[0]
+        # Original AST statement is preserved unmodified (no backward calculation_call rewrite).
+        self.assertIs(call_step.node, fn_body[0])
+        self.assertIsInstance(call_step.node.value, ast.Call)
+        self.assertIsInstance(call_step.node.value.func, ast.Name)
+        self.assertEqual(call_step.node.value.func.id, "child")
+        self.assertIsInstance(call_step.call, PlannedCall)
+        assert call_step.call is not None
+        self.assertEqual(call_step.call.kind, "calculation")
+        self.assertTrue(call_step.call.is_handle)
+        self.assertEqual(call_step.call.binding, "sub")
+        self.assertEqual(call_step.call.function, "child")
+        self.assertEqual(list(call_step.call.arguments), ["x"])
+
+        # Lowered nodes contain pure JSON data (no smuggled _ast keys).
+        assign_step = plan.steps[1]
+        self.assertIsNotNone(assign_step.nodes)
+        assert assign_step.nodes is not None
+        for node in assign_step.nodes:
+            self.assertNotIn("_ast", node)
+        for nodes in plan.output_expressions.values():
+            for node in nodes:
+                self.assertNotIn("_ast", node)
+
+        # Forged synthetic external_call(...) is rejected even when handles are imported.
+        forged = self.write(
+            "forged.cso.py",
+            (
+                "from typing import Annotated\n"
+                "from cso_python import calculation, section, symbol\n"
+                "from _cso_bindings.child import child\n"
+                '@calculation(id="forged", title="Forged")\n'
+                '@section(id="main", title="Main", root=True)\n'
+                f"def calculate(x: {SYMBOL} = 2):\n"
+                '    sub = external_call("child.cso.py", function="child", inputs={"x": x})\n'
+                '    return {"out": x}\n'
+            ),
+        )
+        rejected = execute(forged, "calculate", {})
+        self.assertFalse(rejected["ok"], rejected)
+        self.assertEqual(rejected["diagnostics"][0]["code"], "UNSUPPORTED_SYNTAX")
