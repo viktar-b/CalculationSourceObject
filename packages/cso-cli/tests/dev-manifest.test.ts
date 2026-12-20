@@ -1701,5 +1701,102 @@ process.exit(res.status ?? 1);
         'execute',
       ]);
     });
+
+    test('retire drains in-flight async requests without 503 while close aborts retired runtimes', async () => {
+      const project = createSyntheticProject();
+      const realRun = pythonProcess.runPythonProcessAsync;
+
+      let gateResolve!: () => void;
+      let gateStarted!: () => void;
+      const gatePromise = new Promise<void>((resolve) => {
+        gateResolve = resolve;
+      });
+      const startedPromise = new Promise<void>((resolve) => {
+        gateStarted = resolve;
+      });
+      let gatedOnce = false;
+
+      const spy = vi
+        .spyOn(pythonProcess, 'runPythonProcessAsync')
+        .mockImplementation(async (request) => {
+          if (request.command === 'describe' && !gatedOnce) {
+            gatedOnce = true;
+            gateStarted();
+            await gatePromise;
+          }
+          return realRun(request);
+        });
+
+      const runtime = createDevRuntime(
+        {
+          sourcePath: project.areaPath,
+          functionName: 'calculate',
+        },
+        undefined,
+        { skipInitialDescribe: true, cacheDefinition: true },
+      );
+
+      const defPromise = runtime.definition();
+      await startedPromise;
+
+      // Retiring while describe is in flight must not kill the request with 503.
+      const retireDone = runtime.retire();
+      gateResolve();
+      const def = await defPromise;
+      expect(
+        await runtime.calculate({
+          definition: def,
+          inputs: { width: 3, height: 5 },
+        }),
+      ).toEqual({ area: 15 });
+      await retireDone;
+
+      // Once drained, the retired runtime is closed to any further calls.
+      await expect(runtime.definition()).rejects.toThrow(
+        'Server is shutting down',
+      );
+      spy.mockRestore();
+
+      // Verify close() still immediately aborts an in-flight retiring runtime.
+      let abortStarted!: () => void;
+      const abortStartedPromise = new Promise<void>((resolve) => {
+        abortStarted = resolve;
+      });
+      const abortSpy = vi
+        .spyOn(pythonProcess, 'runPythonProcessAsync')
+        .mockImplementation(
+          (request) =>
+            new Promise((resolve) => {
+              abortStarted();
+              request.signal?.addEventListener(
+                'abort',
+                () =>
+                  resolve({
+                    pid: 0,
+                    stdout: Buffer.alloc(0),
+                    stderr: Buffer.alloc(0),
+                    status: null,
+                    signal: 'SIGKILL',
+                  }),
+                { once: true },
+              );
+            }),
+        );
+      const runtime2 = createDevRuntime(
+        {
+          sourcePath: project.areaPath,
+          functionName: 'calculate',
+        },
+        undefined,
+        { skipInitialDescribe: true },
+      );
+      const inFlight = runtime2.definition();
+      await abortStartedPromise;
+      const retiring = runtime2.retire();
+      await runtime2.close();
+      await expect(inFlight).rejects.toThrow('Server is shutting down');
+      await retiring;
+      abortSpy.mockRestore();
+    });
   },
 );
