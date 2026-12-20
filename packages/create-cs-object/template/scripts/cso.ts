@@ -5,16 +5,39 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
-const python =
-  process.env.PYTHON?.trim() ||
-  join(
-    project,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
-if (!existsSync(python)) {
+const venvPython = join(
+  project,
+  '.venv',
+  process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+);
+
+function resolvePython(): string {
+  const configured = process.env.PYTHON?.trim();
+  if (configured) {
+    if (
+      (configured.includes('/') || configured.includes('\\')) &&
+      !existsSync(configured)
+    ) {
+      throw new Error(
+        `Configured PYTHON interpreter not found at ${configured}.`,
+      );
+    }
+    return configured;
+  }
+  if (!existsSync(venvPython)) {
+    throw new Error(
+      `Python interpreter not found at ${venvPython}. Run npm run setup first.`,
+    );
+  }
+  return venvPython;
+}
+
+let python: string;
+try {
+  python = resolvePython();
+} catch (error) {
   process.stderr.write(
-    `Python interpreter not found at ${python}. Run npm run setup first.\n`,
+    `${error instanceof Error ? error.message : String(error)}\n`,
   );
   process.exit(1);
 }

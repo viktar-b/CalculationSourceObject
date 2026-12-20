@@ -1,10 +1,11 @@
 import { runPythonProcess } from './python-process.ts';
 import { UsageError } from './arguments.ts';
 
-export const lintHelp = `Usage: cso lint [path] [--project-root <dir>] [--strict] [--json]
+export const lintHelp = `Usage: cso lint [path | --all] [--project-root <dir>] [--strict] [--json]
 
 Run static authoring quality checks on .cso.py files and co-located SVG figures
 without executing authored code.
+  --all                 Lint all .cso.py calculations under --project-root or the current directory.
   --project-root <dir>  Resolve _cso_bindings callees relative to this directory.
   --strict              Exit 1 when warnings are present as well as errors.
   --json                Emit structured JSON output.
@@ -73,12 +74,14 @@ export function runLint(options: {
 export function lintCommand(args: string[]): number {
   let target = '.';
   let sawTarget = false;
+  let all = false;
   let projectRoot: string | undefined;
   let strict = false;
   let asJson = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === '--strict') strict = true;
+    if (arg === '--all') all = true;
+    else if (arg === '--strict') strict = true;
     else if (arg === '--json') asJson = true;
     else if (arg === '--project-root') {
       const value = args[i + 1];
@@ -95,7 +98,11 @@ export function lintCommand(args: string[]): number {
       sawTarget = true;
     }
   }
-  const outcome = runLint({ target, projectRoot, strict });
+  if (all && sawTarget) {
+    throw new UsageError('--all cannot be combined with a path argument');
+  }
+  const resolvedTarget = all ? (projectRoot ?? '.') : target;
+  const outcome = runLint({ target: resolvedTarget, projectRoot, strict });
   if (asJson) {
     process.stdout.write(`${outcome.raw}\n`);
     return outcome.exitCode;

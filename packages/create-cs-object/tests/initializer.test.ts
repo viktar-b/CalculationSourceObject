@@ -12,10 +12,11 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
@@ -23,6 +24,11 @@ import { z } from 'zod';
 import { loadReports } from '../template/scripts/reports.ts';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+const pythonExecutable = process.env.PYTHON?.trim() || 'python3';
+const hasCsoPython =
+  spawnSync(pythonExecutable, ['-I', '-m', 'cso_python', '--help'], {
+    stdio: 'ignore',
+  }).status === 0;
 const temporary = mkdtempSync(join(tmpdir(), 'create-cs-object-'));
 const consumer = join(temporary, 'consumer');
 const cli = join(consumer, 'node_modules/create-cs-object/dist/cli.js');
@@ -101,6 +107,14 @@ test('the installed archive creates a complete project without installing', () =
   assert.equal(manifest.dependencies.vite, '^8');
   assert.equal(manifest.dependencies['@hugeicons/react'], undefined);
   assert.equal(manifest.dependencies['@hugeicons/core-free-icons'], undefined);
+  const componentsConfig = z
+    .object({
+      style: z.string(),
+      iconLibrary: z.string().optional(),
+    })
+    .parse(JSON.parse(readFileSync(join(project, 'components.json'), 'utf8')));
+  assert.equal(componentsConfig.style, 'base-lyra');
+  assert.equal(componentsConfig.iconLibrary, undefined);
   for (const file of [
     'components.json',
     'index.html',
@@ -191,6 +205,161 @@ test('the installed archive creates a complete project without installing', () =
     'cs-object==1.2.0\n',
   );
 });
+
+function linkCliIntoProject(project: string) {
+  const require = createRequire(import.meta.url);
+  const cliRoot = dirname(require.resolve('@cs-object/cli/package.json'));
+  const scopeDir = join(project, 'node_modules', '@cs-object');
+  mkdirSync(scopeDir, { recursive: true });
+  symlinkSync(cliRoot, join(scopeDir, 'cli'), 'junction');
+}
+
+test('template scripts accept bare PYTHON commands and reject missing explicit paths', () => {
+  const result = invoke(['python-env-report', '--skip-install']);
+  assert.equal(result.status, 0, result.stderr);
+  const project = join(temporary, 'python-env-report');
+  linkCliIntoProject(project);
+
+  const missingVenv = spawnSync(
+    process.execPath,
+    ['scripts/cso.ts', 'lint', '--help'],
+    {
+      cwd: project,
+      encoding: 'utf8',
+      env: { ...process.env, PYTHON: '' },
+    },
+  );
+  assert.equal(missingVenv.status, 1);
+  assert.match(missingVenv.stderr, /Run npm run setup first/);
+
+  const missingExplicit = spawnSync(
+    process.execPath,
+    ['scripts/cso.ts', 'lint', '--help'],
+    {
+      cwd: project,
+      encoding: 'utf8',
+      env: { ...process.env, PYTHON: join(temporary, 'missing-python') },
+    },
+  );
+  assert.equal(missingExplicit.status, 1);
+  assert.match(
+    missingExplicit.stderr,
+    /Configured PYTHON interpreter not found/,
+  );
+
+  const bareCso = spawnSync(
+    process.execPath,
+    ['scripts/cso.ts', 'lint', '--help'],
+    {
+      cwd: project,
+      encoding: 'utf8',
+      env: { ...process.env, PYTHON: 'python3' },
+    },
+  );
+  assert.equal(bareCso.status, 0, bareCso.stderr);
+  assert.match(bareCso.stdout, /--all/);
+
+  const missingDevExplicit = spawnSync(process.execPath, ['scripts/dev.ts'], {
+    cwd: project,
+    encoding: 'utf8',
+    env: { ...process.env, PYTHON: join(temporary, 'missing-python') },
+  });
+  assert.equal(missingDevExplicit.status, 1);
+  assert.match(
+    missingDevExplicit.stderr,
+    /Configured PYTHON interpreter not found/,
+  );
+
+  const bareDev = spawnSync(
+    process.execPath,
+    ['scripts/dev.ts', '--port', 'invalid'],
+    {
+      cwd: project,
+      encoding: 'utf8',
+      env: { ...process.env, PYTHON: 'python3' },
+    },
+  );
+  assert.equal(bareDev.status, 1);
+  assert.match(bareDev.stderr, /--port must be an integer/);
+});
+
+test(
+  'generated project lint:calcs executes cso lint --all cleanly and catches broken calculations',
+  { skip: !hasCsoPython },
+  () => {
+    const result = invoke(['lint-calcs-report', '--skip-install']);
+    assert.equal(result.status, 0, result.stderr);
+    const project = join(temporary, 'lint-calcs-report');
+    linkCliIntoProject(project);
+
+    const manifest = z
+      .object({
+        scripts: z.record(z.string(), z.string()),
+      })
+      .parse(JSON.parse(readFileSync(join(project, 'package.json'), 'utf8')));
+    const lintScript = manifest.scripts['lint:calcs'];
+    assert.equal(lintScript, 'node scripts/cso.ts lint --all');
+    const [, ...lintArgs] = lintScript.split(' ');
+    const env = { ...process.env, PYTHON: pythonExecutable };
+
+    const clean = spawnSync(process.execPath, lintArgs, {
+      cwd: project,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(clean.status, 0, clean.stderr || clean.stdout);
+    assert.match(
+      clean.stdout,
+      /Checked 1 file\(s\): 0 error\(s\), 0 warning\(s\), 0 info\./,
+    );
+
+    const cleanJson = spawnSync(process.execPath, [...lintArgs, '--json'], {
+      cwd: project,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(cleanJson.status, 0, cleanJson.stderr);
+    const parsedClean = z
+      .object({
+        ok: z.boolean(),
+        checkedFiles: z.number(),
+        counts: z.object({
+          error: z.number(),
+          warning: z.number(),
+          info: z.number(),
+        }),
+      })
+      .parse(JSON.parse(cleanJson.stdout));
+    assert.deepEqual(parsedClean, {
+      ok: true,
+      checkedFiles: 1,
+      counts: { error: 0, warning: 0, info: 0 },
+    });
+
+    const brokenPath = join(project, 'calculations', 'broken.cso.py');
+    writeFileSync(brokenPath, 'def broken(:\n', 'utf8');
+    try {
+      const broken = spawnSync(process.execPath, [...lintArgs, '--json'], {
+        cwd: project,
+        encoding: 'utf8',
+        env,
+      });
+      assert.equal(broken.status, 1, broken.stdout);
+      const parsedBroken = z
+        .object({
+          ok: z.boolean(),
+          counts: z.object({ error: z.number() }),
+          findings: z.array(z.object({ code: z.string() })),
+        })
+        .parse(JSON.parse(broken.stdout));
+      assert.equal(parsedBroken.ok, false);
+      assert.equal(parsedBroken.counts.error, 1);
+      assert.equal(parsedBroken.findings[0]?.code, 'SOURCE_PARSE_ERROR');
+    } finally {
+      rmSync(brokenPath, { force: true });
+    }
+  },
+);
 
 test('the installed archive creates an offline Artifact project with a working starter', () => {
   const result = invoke(['artifact-report', '--artifact'], {

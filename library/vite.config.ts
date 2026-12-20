@@ -3,10 +3,16 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-const apiOrigin = process.env.CSO_API_ORIGIN?.trim();
-if (apiOrigin) {
-  new URL(apiOrigin);
+function resolveApiOrigin(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  const parsed = new URL(trimmed);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw new Error(`Invalid CSO_API_ORIGIN protocol: ${parsed.protocol}`);
+  return parsed.origin;
 }
+
+const apiOrigin = resolveApiOrigin(process.env.CSO_API_ORIGIN);
 
 export default defineConfig({
   plugins: [
@@ -15,7 +21,8 @@ export default defineConfig({
     {
       name: 'cso-api-origin-guard',
       configureServer(server) {
-        server.middlewares.use('/api', (request, response, next) => {
+        server.middlewares.use((request, response, next) => {
+          if (!request.url?.startsWith('/api')) return next();
           const address = server.httpServer?.address();
           const expected =
             address && typeof address === 'object'

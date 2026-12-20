@@ -4,8 +4,9 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 function resolveApiOrigin(raw: string | undefined): string | undefined {
-  if (!raw) return undefined;
-  const parsed = new URL(raw);
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  const parsed = new URL(trimmed);
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
     throw new Error(`Invalid CSO_API_ORIGIN protocol: ${parsed.protocol}`);
   return parsed.origin;
