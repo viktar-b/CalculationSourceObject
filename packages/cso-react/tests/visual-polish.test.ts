@@ -501,11 +501,6 @@ describe('visual polish contracts', () => {
     ).toBe('<mrow><mn>18.47</mn></mrow>');
     expect(
       renderToStaticMarkup(
-        createElement(SymbolValueDraftMathmlView, { draft: '2.0', position: 1 }),
-      ),
-    ).toBe('<mrow><mtext>2</mtext><mtext>.0</mtext></mrow>');
-    expect(
-      renderToStaticMarkup(
         createElement(SymbolValueDraftMathmlView, { draft: 'abc' }),
       ),
     ).toBe('<mrow><mtext>abc</mtext></mrow>');

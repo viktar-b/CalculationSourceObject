@@ -47,9 +47,9 @@ export interface CalculationAppProps {
   /**
    * Navigation layout strategy:
    * - `'auto'` (default): compact header dropdown for up to 5 ungrouped reports;
-   *   collapsible grouped sidebar + mobile drawer + Cmd+K command palette for > 5 or grouped reports.
+   *   collapsible grouped sidebar + mobile drawer (Cmd/Ctrl+K focuses the sidebar filter or opens the mobile drawer) for > 5 or grouped reports.
    * - `'dropdown'`: always render the compact header dropdown menu.
-   * - `'sidebar'`: always render the grouped sidebar, mobile drawer, and Cmd+K command palette.
+   * - `'sidebar'`: always render the grouped sidebar and mobile drawer (Cmd/Ctrl+K focuses the sidebar filter or opens the mobile drawer).
    */
   readonly navigation?: WorkspaceNavigationMode;
   /** Optional base URL prefix for `/api/*` requests. Defaults to `""` (same origin). */

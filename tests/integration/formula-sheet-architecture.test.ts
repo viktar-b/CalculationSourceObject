@@ -9,7 +9,6 @@ const coreExternalPattern = /^(?:zod(?:\/|$)|@noble\/hashes\/sha2\.js$)/;
 const reactExternalPattern = /^(?:react(?:\/.*)?|@cs-object\/core)$/;
 const workspaceControlImports = new Set([
   '@base-ui/react/accordion',
-  '@base-ui/react/autocomplete',
   '@base-ui/react/button',
   '@base-ui/react/dialog',
   '@base-ui/react/drawer',

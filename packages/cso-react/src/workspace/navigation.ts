@@ -16,7 +16,7 @@ export type ReportKindFilter = 'all' | 'report' | 'shared';
 export interface ReportGroup<
   Report extends WorkspaceReportItem = WorkspaceReportItem,
 > {
-  /** Stable key used for accordion state and Autocomplete grouping. */
+  /** Stable key used for accordion state grouping. */
   readonly value: string;
   /** Human-readable group heading. */
   readonly label: string;

@@ -3,11 +3,6 @@ import type { Config } from 'tailwindcss';
 const config: Config = {
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
-    extend: {
-      animation: {
-        'bounce-x': 'bounce-x 1.5s ease-in-out infinite',
-      },
-    },
     screens: {
       'max-2xl': { max: '1399px' },
       'min-2xl': { min: '1400px' },
