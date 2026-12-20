@@ -304,29 +304,6 @@ const ValueTreeFunctionMathmlView = ({
   if (node.functionId === 'fg.cnd' && node.argKeys.length === 3) {
     const flattened = flattenConditionalChain(valueTree, node, ancestors);
     const activeIndex = resolveActiveBranchIndex(flattened.clauses, branchMap);
-    if (numerical && activeIndex !== undefined) {
-      const selected =
-        activeIndex < flattened.clauses.length
-          ? {
-              node: flattened.clauses[activeIndex].valueNode,
-              ancestors: flattened.clauses[activeIndex].ancestors,
-            }
-          : {
-              node: flattened.otherwiseNode,
-              ancestors: flattened.otherwiseAncestors,
-            };
-      return (
-        <ValueTreeNodeMathmlView
-          sheet={sheet}
-          valueTree={valueTree}
-          node={selected.node}
-          viewOptions={viewOptions}
-          ancestors={selected.ancestors}
-          groupLeadingNegative={groupLeadingNegative}
-          branchMap={branchMap}
-        />
-      );
-    }
 
     const branches: PiecewiseBranch[] = [
       ...flattened.clauses.map((clause, index) => {
@@ -396,16 +373,12 @@ const ValueTreeFunctionMathmlView = ({
   const argNodes = node.argKeys.map((argKey) =>
     getValueNodeByKey(valueTree, argKey),
   );
-  const effectiveArgNodes = argNodes.map((argNode) =>
-    resolveEffectiveValueNode(valueTree, argNode, numerical, branchMap),
-  );
   const literalsAsDrafts = Boolean(viewOptions.literalsAsDrafts);
-  const argGrouped = argNodes.map((_, index) => {
-    const effectiveNode = effectiveArgNodes[index];
+  const argGrouped = argNodes.map((argNode, index) => {
     return (
       requiresExplicitOperandGroup({
         sheet,
-        node: effectiveNode,
+        node: argNode,
         numerical,
         literalsAsDrafts,
         parentFunctionId: node.functionId,
@@ -416,24 +389,23 @@ const ValueTreeFunctionMathmlView = ({
         node.functionId === 'fg.multiply' &&
         isNegativeOperand({
           sheet,
-          node: effectiveNode,
+          node: argNode,
           numerical,
           literalsAsDrafts,
         }))
     );
   });
   const argReactNodes = argNodes.map((argNode, index) => {
-    const effectiveNode = effectiveArgNodes[index];
     const childGroupLeadingNegative =
       ((node.functionId === 'fg.add' || node.functionId === 'fg.subtract') &&
         index >= 1 &&
-        effectiveNode.kind === 'function' &&
-        effectiveNode.functionId === 'fg.multiply') ||
+        argNode.kind === 'function' &&
+        argNode.functionId === 'fg.multiply') ||
       (groupLeadingNegative &&
         index === 0 &&
         node.functionId === 'fg.multiply' &&
-        effectiveNode.kind === 'function' &&
-        effectiveNode.functionId === 'fg.multiply');
+        argNode.kind === 'function' &&
+        argNode.functionId === 'fg.multiply');
     const rendered = (
       <ValueTreeNodeMathmlView
         key={argNode.key}
@@ -498,8 +470,7 @@ const ValueTreeFunctionMathmlView = ({
         style={{ textAlign: 'start', verticalAlign: 'top' }}
       >
         {argReactNodes.map((argument, index) => {
-          const originalChild = argNodes[index];
-          const child = effectiveArgNodes[index];
+          const child = argNodes[index];
           const childOperator =
             child.kind === 'function'
               ? getFunctionBinaryOperatorById(child.functionId)
@@ -511,7 +482,7 @@ const ValueTreeFunctionMathmlView = ({
                 childOperator.id !== node.functionId) ||
               (index > 0 && childOperator.priority === operator.priority));
           return (
-            <mtr key={originalChild.key}>
+            <mtr key={child.key}>
               <mtd className="cso-logical-cell" style={{ textAlign: 'start' }}>
                 <mrow>
                   {index === 0 && logicalLeadLabel && (
@@ -544,7 +515,7 @@ const ValueTreeFunctionMathmlView = ({
     );
   }
   if (operator && argNodes.length === 2) {
-    const [argOperatorLeft, argOperatorRight] = effectiveArgNodes.map(
+    const [argOperatorLeft, argOperatorRight] = argNodes.map(
       (argNode) =>
         argNode.kind === 'function'
           ? getFunctionBinaryOperatorById(argNode.functionId)

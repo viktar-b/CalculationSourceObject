@@ -1162,7 +1162,7 @@ test('publishes verified conditional notes without rerunning dormant branches', 
   expect(htmlText).toContain('data-formula="w"');
   expect(htmlText).toContain('data-branch-note="Wide"');
   expect(htmlText).toContain('data-formula="h"');
-  expect(htmlText.match(/<mtext>otherwise<\/mtext>/g)).toHaveLength(4);
+  expect(htmlText.match(/<mtext>otherwise<\/mtext>/g)).toHaveLength(6);
   expect(htmlText).not.toContain('otherwise.');
   expect(htmlText).toContain(
     'scope="row" data-comparison-label="" data-case-heading="Narrow"',

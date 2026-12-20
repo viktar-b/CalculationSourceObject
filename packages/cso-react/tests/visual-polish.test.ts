@@ -186,7 +186,7 @@ describe('visual polish contracts', () => {
     );
   });
 
-  test('#183 flattens right-nested fg.cnd, highlights active branch, and substitutes only the taken branch', () => {
+  test('#183 flattens right-nested fg.cnd into a neutral symbolic brace followed by a full substituted brace highlighting the active branch', () => {
     const sheet = makeSheet([
       {
         id: 'x',
@@ -274,7 +274,6 @@ describe('visual polish contracts', () => {
         sheet,
         valueTree: symbol.valueTree,
         viewOptions: { numerical: false },
-        branchMap,
         noRootContainer: true,
       }),
     );
@@ -282,16 +281,10 @@ describe('visual polish contracts', () => {
     expect(symbolicHtml.match(/<mtr\b/g)).toHaveLength(3);
     expect(symbolicHtml).toContain('<mtext>otherwise</mtext>');
     expect(symbolicHtml).not.toContain('otherwise.');
-    expect(symbolicHtml.match(/class="cso-cnd-row--active"/g)).toHaveLength(1);
-    expect(symbolicHtml.match(/class="cso-cnd-row--inactive"/g)).toHaveLength(
-      2,
-    );
-    expect(symbolicHtml).toContain('<mo class="cso-cnd-marker">◂</mo>');
-    const activeRow =
-      /<mtr class="cso-cnd-row--active">[\s\S]*?<\/mtr>/.exec(
-        symbolicHtml,
-      )?.[0] ?? '';
-    expect(htmlText(activeRow)).toContain('x + 5');
+    expect(symbolicHtml).not.toContain('cso-cnd-row--active');
+    expect(symbolicHtml).not.toContain('cso-cnd-row--inactive');
+    expect(symbolicHtml).not.toContain('cso-cnd-marker');
+    expect(htmlText(symbolicHtml)).toContain('x + 5');
 
     const numericHtml = renderToStaticMarkup(
       createElement(ValueTreeMathmlRenderer, {
@@ -302,8 +295,19 @@ describe('visual polish contracts', () => {
         noRootContainer: true,
       }),
     );
-    expect(numericHtml).not.toContain('<mtable');
-    expect(htmlText(numericHtml)).toBe('15 + 5');
+    expect(numericHtml.match(/<mtable\b/g)).toHaveLength(1);
+    expect(numericHtml.match(/<mtr\b/g)).toHaveLength(3);
+    expect(numericHtml.match(/class="cso-cnd-row--active"/g)).toHaveLength(1);
+    expect(numericHtml.match(/class="cso-cnd-row--inactive"/g)).toHaveLength(2);
+    expect(numericHtml).toContain('<mo class="cso-cnd-marker">◂</mo>');
+    const activeRow =
+      /<mtr class="cso-cnd-row--active">[\s\S]*?<\/mtr>/.exec(
+        numericHtml,
+      )?.[0] ?? '';
+    expect(htmlText(activeRow)).toContain('15 + 5');
+    expect(htmlText(activeRow)).toContain('15 &lt; 20');
+    expect(htmlText(numericHtml)).toContain('15 &lt; 10');
+    expect(htmlText(numericHtml)).toContain('300 otherwise');
 
     const blockHtml = renderToStaticMarkup(
       createElement(SymbolValueMathBlock, {
@@ -314,9 +318,168 @@ describe('visual polish contracts', () => {
         showNumeric: true,
       }),
     );
-    expect(blockHtml.match(/<mtable\b/g)).toHaveLength(1);
-    expect(blockHtml).toContain('class="cso-cnd-row--active"');
-    expect(htmlText(blockHtml)).toContain('= 15 + 5');
+    expect(blockHtml.match(/<mtable\b/g)).toHaveLength(2);
+    const parts = blockHtml.match(/<span class="cso-eq-part">[\s\S]*?<\/span>/g) ?? [];
+    expect(parts).toHaveLength(2);
+    const [symbolicPart = '', numericPart = ''] = parts;
+    // Pass 1: purely formal symbolic brace, no branch highlighting.
+    expect(symbolicPart).not.toContain('cso-cnd-row--active');
+    expect(symbolicPart).not.toContain('cso-cnd-row--inactive');
+    expect(symbolicPart).not.toContain('cso-cnd-marker');
+    expect(htmlText(symbolicPart)).toContain('x + 5');
+    // Pass 2: substituted brace with active branch highlighted.
+    expect(numericPart).toContain('class="cso-cnd-row--active"');
+    expect(numericPart).toContain('class="cso-cnd-row--inactive"');
+    expect(numericPart).toContain('cso-cnd-marker');
+    expect(htmlText(numericPart)).toContain('15 + 5');
+    expect(htmlText(numericPart)).toContain('15 &lt; 20');
+  });
+
+  test('renders constant-branch and embedded conditionals as two full braces without spurious grouping', () => {
+    const sheet = makeSheet([
+      {
+        id: 'psi',
+        glyph: 'ψ_{w}',
+        description: 'Stress ratio',
+        valueTree: {
+          rootKey: 'v',
+          result: { kind: 'number', value: -1 },
+          nodes: [
+            { kind: 'literal', key: 'v', value: { kind: 'number', value: -1 } },
+          ],
+        },
+      },
+      {
+        id: 'ks1',
+        glyph: 'k_{σ,1}',
+        description: 'Constant otherwise branch',
+        valueTree: {
+          rootKey: 'c1',
+          result: { kind: 'number', value: 7.81 },
+          nodes: [
+            { kind: 'function', key: 'c1', functionId: 'fg.cnd', argKeys: ['eq1', 'n4', 'c2'] },
+            { kind: 'function', key: 'c2', functionId: 'fg.cnd', argKeys: ['gt0', 'frac', 'n781'] },
+            { kind: 'function', key: 'eq1', functionId: 'fg.eq', argKeys: ['p', 'n1'] },
+            { kind: 'function', key: 'gt0', functionId: 'fg.gt', argKeys: ['p', 'n0'] },
+            { kind: 'function', key: 'frac', functionId: 'fg.divide', argKeys: ['n82', 'den'] },
+            { kind: 'function', key: 'den', functionId: 'fg.add', argKeys: ['n105', 'p'] },
+            { kind: 'symbol', key: 'p', symbolId: 'psi' },
+            { kind: 'literal', key: 'n4', value: { kind: 'number', value: 4 } },
+            { kind: 'literal', key: 'n1', value: { kind: 'number', value: 1 } },
+            { kind: 'literal', key: 'n0', value: { kind: 'number', value: 0 } },
+            { kind: 'literal', key: 'n82', value: { kind: 'number', value: 8.2 } },
+            { kind: 'literal', key: 'n105', value: { kind: 'number', value: 1.05 } },
+            { kind: 'literal', key: 'n781', value: { kind: 'number', value: 7.81 } },
+          ],
+        },
+      },
+      {
+        id: 'embedded',
+        glyph: 'z',
+        description: 'Embedded conditional with negative active branch',
+        valueTree: {
+          rootKey: 'add',
+          result: { kind: 'number', value: 5 },
+          nodes: [
+            { kind: 'function', key: 'add', functionId: 'fg.add', argKeys: ['n10', 'cnd'] },
+            { kind: 'function', key: 'cnd', functionId: 'fg.cnd', argKeys: ['gt0', 'p', 'neg5'] },
+            { kind: 'function', key: 'gt0', functionId: 'fg.gt', argKeys: ['p', 'n0'] },
+            { kind: 'symbol', key: 'p', symbolId: 'psi' },
+            { kind: 'literal', key: 'n10', value: { kind: 'number', value: 10 } },
+            { kind: 'literal', key: 'n0', value: { kind: 'number', value: 0 } },
+            { kind: 'literal', key: 'neg5', value: { kind: 'number', value: -5 } },
+          ],
+        },
+      },
+      {
+        id: 'long-sum',
+        glyph: 'S',
+        description: 'Long addition chain containing a conditional term',
+        valueTree: {
+          rootKey: 'a4',
+          result: { kind: 'number', value: 0 },
+          nodes: [
+            { kind: 'function', key: 'a1', functionId: 'fg.add', argKeys: ['t1', 't2'] },
+            { kind: 'function', key: 'a2', functionId: 'fg.add', argKeys: ['a1', 't3'] },
+            { kind: 'function', key: 'a3', functionId: 'fg.add', argKeys: ['a2', 't4'] },
+            { kind: 'function', key: 'a4', functionId: 'fg.add', argKeys: ['a3', 'cnd'] },
+            { kind: 'function', key: 'cnd', functionId: 'fg.cnd', argKeys: ['gt0', 'p', 'neg5'] },
+            { kind: 'function', key: 'gt0', functionId: 'fg.gt', argKeys: ['p', 'n0'] },
+            { kind: 'symbol', key: 'p', symbolId: 'psi' },
+            { kind: 'literal', key: 't1', value: { kind: 'number', value: 1 } },
+            { kind: 'literal', key: 't2', value: { kind: 'number', value: 2 } },
+            { kind: 'literal', key: 't3', value: { kind: 'number', value: 1 } },
+            { kind: 'literal', key: 't4', value: { kind: 'number', value: 1 } },
+            { kind: 'literal', key: 'n0', value: { kind: 'number', value: 0 } },
+            { kind: 'literal', key: 'neg5', value: { kind: 'number', value: -5 } },
+          ],
+        },
+      },
+    ]);
+
+    const [, ks1Symbol, embeddedSymbol, longSumSymbol] = sheet.symbols;
+    if (!ks1Symbol || !embeddedSymbol || !longSumSymbol) {
+      throw new Error('Expected test symbols');
+    }
+
+    const ks1Html = renderToStaticMarkup(
+      createElement(SymbolValueMathBlock, {
+        sheet,
+        symbol: ks1Symbol,
+        showGlyph: true,
+        showSymbolic: true,
+        showNumeric: true,
+      }),
+    );
+    const ks1Parts = ks1Html.match(/<span class="cso-eq-part">[\s\S]*?<\/span>/g) ?? [];
+    expect(ks1Parts).toHaveLength(2);
+    const [ks1Symbolic = '', ks1Numeric = ''] = ks1Parts;
+    expect(ks1Symbolic).toContain('<mtable');
+    expect(ks1Symbolic).not.toContain('cso-cnd-row--active');
+    expect(ks1Numeric).toContain('<mtable');
+    expect(htmlText(ks1Numeric)).toContain('if −1 = 1');
+    expect(htmlText(ks1Numeric)).toContain('if −1 &gt; 0');
+    expect(ks1Numeric).toMatch(
+      /<mtr class="cso-cnd-row--active">[\s\S]*7\.81[\s\S]*otherwise[\s\S]*◂[\s\S]*<\/mtr>/,
+    );
+
+    const embeddedHtml = renderToStaticMarkup(
+      createElement(SymbolValueMathBlock, {
+        sheet,
+        symbol: embeddedSymbol,
+        showGlyph: true,
+        showSymbolic: true,
+        showNumeric: true,
+      }),
+    );
+    const embeddedParts =
+      embeddedHtml.match(/<span class="cso-eq-part">[\s\S]*?<\/span>/g) ?? [];
+    expect(embeddedParts).toHaveLength(2);
+    const [embeddedSymbolic = '', embeddedNumeric = ''] = embeddedParts;
+    expect(embeddedSymbolic).not.toContain('<mo fence="true">(</mo>');
+    expect(embeddedNumeric).not.toContain('<mo fence="true">(</mo>');
+    expect(embeddedNumeric).toContain('cso-cnd-row--active');
+
+    const longSumHtml = renderToStaticMarkup(
+      createElement(FormulaSheetValueTree, {
+        sheet,
+        symbol: longSumSymbol,
+      }),
+    );
+    const formulaGroup =
+      /<div class="cso-formula-terms" role="group" aria-label="Formula">[\s\S]*?<\/div>/.exec(
+        longSumHtml,
+      )?.[0] ?? '';
+    const subGroup =
+      /<div class="cso-formula-terms" role="group" aria-label="Substitution">[\s\S]*?<\/div>/.exec(
+        longSumHtml,
+      )?.[0] ?? '';
+    expect(formulaGroup).toContain('<mtable');
+    expect(formulaGroup).not.toContain('cso-cnd-row--active');
+    expect(formulaGroup).not.toContain('<mo>(</mo>');
+    expect(subGroup).toContain('<mtable');
+    expect(subGroup).toContain('cso-cnd-row--active');
+    expect(subGroup).not.toContain('<mo>(</mo>');
   });
 
   test('#190 renders scientific drafts as mantissa × 10^n', () => {
