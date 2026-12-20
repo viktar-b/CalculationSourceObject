@@ -429,4 +429,18 @@ describe('calculation source schema hardening', () => {
     expect(chainedComparison.success).toBe(true);
   });
 
+  test('validates symbol unit notation and input constraints without hardcoded numericType assumptions', () => {
+    const invalidUnit = minimalSource();
+    (firstSymbol(invalidUnit) as Record<string, unknown>).unit = 'm^(';
+    expect(invalidSourceMessage(invalidUnit)).toContain('Invalid unit notation');
+
+    const conflictingConstraints = minimalSource();
+    Object.assign(firstSymbol(conflictingConstraints), {
+      choices: [{ value: 1 }, { value: 2 }],
+      bounds: { gt: 0 },
+    });
+    expect(invalidSourceMessage(conflictingConstraints)).toContain(
+      'cannot declare both choices and bounds',
+    );
+  });
 });

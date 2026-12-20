@@ -167,6 +167,33 @@ describe('calculation definition contract', () => {
         code: 'UNSUPPORTED_NUMERIC_RANGE',
       },
       {
+        value: {
+          ...definition,
+          inputs: [
+            {
+              ...definition.inputs[0],
+              numericType: 'int',
+              default: -0,
+            },
+          ],
+        },
+        code: 'NUMERIC_KIND_MISMATCH',
+      },
+      {
+        value: {
+          ...definition,
+          inputs: [
+            {
+              ...definition.inputs[0],
+              numericType: 'float',
+              default: -0,
+              defaultNumericKind: 'int',
+            },
+          ],
+        },
+        code: 'NUMERIC_KIND_MISMATCH',
+      },
+      {
         value: { ...definition, sourceClosureHash: 'c'.repeat(64) },
         code: 'SOURCE_CLOSURE_MISMATCH',
       },

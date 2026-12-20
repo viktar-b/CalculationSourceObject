@@ -5,7 +5,10 @@ import {
   matchesInputBounds,
   matchesInputChoice,
 } from '../contracts/input-parameter.ts';
-import type { NumericKind } from '../contracts/numbers.ts';
+import {
+  type NumericKind,
+  contractNumericValueIssue,
+} from '../contracts/numbers.ts';
 import { evaluateOperation, validateNumber } from './numeric.ts';
 
 type Quantity = { value: number; numericKind: NumericKind };
@@ -90,11 +93,31 @@ export function evaluateArtifactPlan(
   for (const item of plan.items) {
     if (item.kind !== 'formula') continue;
     const computed = new Map<string, Quantity>();
-    for (const node of artifactNodeOrder(item)) {
+    let ordered: ReturnType<typeof artifactNodeOrder>;
+    try {
+      ordered = artifactNodeOrder(item);
+    } catch (error) {
+      return {
+        ok: false,
+        message:
+          error instanceof Error ? error.message : 'Invalid formula graph',
+      };
+    }
+    for (const node of ordered) {
       switch (node.mode) {
-        case 'LITERAL':
-          computed.set(node.key, node);
+        case 'LITERAL': {
+          const issue = contractNumericValueIssue(node);
+          if (issue)
+            return {
+              ok: false,
+              message: `${item.description}: ${issue.message}`,
+            };
+          computed.set(node.key, {
+            value: node.value,
+            numericKind: node.numericKind,
+          });
           break;
+        }
         case 'SYMBOL': {
           const symbol = values.get(node.name);
           if (!symbol)

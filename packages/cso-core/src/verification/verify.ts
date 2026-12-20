@@ -76,7 +76,6 @@ interface CategoryState {
   readonly counts: Counts;
   readonly cacheCounts: Counts;
   readonly diagnostics: Diagnostic[];
-  uncountedFailure: boolean;
 }
 
 interface BindingCheck {
@@ -113,7 +112,6 @@ const createCategoryState = (): CategoryState => ({
   counts: emptyCounts(),
   cacheCounts: emptyCounts(),
   diagnostics: [],
-  uncountedFailure: false,
 });
 
 const record = (counts: Counts, passed: boolean): void => {
@@ -126,10 +124,7 @@ const record = (counts: Counts, passed: boolean): void => {
 };
 
 const categoryCheck = (state: CategoryState): Check => {
-  const failed =
-    state.uncountedFailure ||
-    state.counts.failed > 0 ||
-    state.cacheCounts.failed > 0;
+  const failed = state.counts.failed > 0 || state.cacheCounts.failed > 0;
   if (state.counts.checked === 0 && !failed) {
     return {
       status: 'not_applicable',
@@ -138,10 +133,6 @@ const categoryCheck = (state: CategoryState): Check => {
         ? { cacheCounts: state.cacheCounts }
         : {}),
     };
-  }
-
-  if (failed && state.counts.failed === 0 && state.cacheCounts.failed === 0) {
-    return { status: 'failed' };
   }
 
   return {
@@ -1551,7 +1542,7 @@ const verifyDefinitions = ({
     if (usedBindings.has(key) || binding.passed) {
       continue;
     }
-    categories.inputConsistency.uncountedFailure = true;
+    record(categories.inputConsistency.counts, false);
     categories.inputConsistency.diagnostics.push(...binding.diagnostics);
   }
 
