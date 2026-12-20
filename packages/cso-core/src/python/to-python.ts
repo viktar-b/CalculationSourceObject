@@ -466,7 +466,9 @@ const renderFunctionExpression = (
   functionId: string,
   args: readonly PythonExpression[],
 ): PythonExpression => {
-  const renderer = functionExpressionRenderers[functionId];
+  const renderer = Object.hasOwn(functionExpressionRenderers, functionId)
+    ? functionExpressionRenderers[functionId]
+    : undefined;
   if (renderer) {
     return renderer(args);
   }

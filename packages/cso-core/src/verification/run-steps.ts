@@ -107,6 +107,7 @@ const validateRunStepsBindings = (
   document: PreparedDocument,
   execution: ExecutionPayload,
   verification: VerificationReport | undefined,
+  requireVerificationBinding: boolean,
 ): void => {
   if (document.source.kind !== 'execution') {
     throw new Error(
@@ -131,7 +132,12 @@ const validateRunStepsBindings = (
       'Prepared document binding does not match the supplied execution',
     );
   }
-  if (verification?.executionBinding !== undefined) {
+  if (
+    verification !== undefined &&
+    (verification.executionBinding !== undefined ||
+      execution.externalCalls !== undefined ||
+      requireVerificationBinding)
+  ) {
     const verificationBinding = ExecutionBindingSchema.safeParse(
       verification.executionBinding,
     );
@@ -791,7 +797,12 @@ export function projectRunSteps(
   options?: ProjectRunStepsOptions,
 ): RunSteps {
   const verification = options?.verification ?? document.verification;
-  validateRunStepsBindings(document, execution, verification);
+  validateRunStepsBindings(
+    document,
+    execution,
+    verification,
+    options?.verification === undefined && document.verification !== undefined,
+  );
   const checks = options?.checks ?? verification?.checks;
   const runId = options?.runId ?? execution.runId;
 

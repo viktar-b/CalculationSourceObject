@@ -2456,6 +2456,67 @@ describe('projectRunSteps', () => {
         verification: mismatchedVerification,
       }),
     ).toThrow(/verification report binding does not match/i);
+
+    // Reject an unbound VerificationReport (missing executionBinding) on document.verification
+    expect(() =>
+      projectRunSteps(
+        {
+          ...document,
+          verification,
+        },
+        execution,
+      ),
+    ).toThrow(/verification report binding does not match/i);
+
+    // Reject an unbound VerificationReport passed via options.verification on a protocol-4 external execution
+    const extExecution = ExecutionPayloadSchema.parse(externalFixture);
+    const extCall = extExecution.externalCalls?.[0];
+    if (!extCall) throw new Error('Missing external call');
+    const extVerification = verifyExecution({ execution: extExecution });
+    const extBinding = extVerification.executionBinding;
+    if (!extBinding) throw new Error('Missing external execution binding');
+    const extSec = extExecution.cso.sections[0];
+    if (!extSec) throw new Error('Missing external section');
+    const extDoc = PreparedDocumentSchema.parse({
+      documentVersion: '4',
+      context: [],
+      source: {
+        kind: 'execution',
+        ...extBinding,
+      },
+      title: 'External unbound verification check',
+      rootSectionIds: [extSec.id],
+      sections: [
+        {
+          id: extSec.id,
+          title: 'External',
+          sourcePlacementId: JSON.stringify([extSec.id, 'heading']),
+          context: [],
+          localId: 'wsseb67afb90b',
+          invocationId: 'root',
+          location: extCall.callSite,
+          items: [
+            {
+              kind: 'externalCall',
+              id: JSON.stringify(['externalCall', 'root', 'first']),
+              title: 'External call',
+              call: extCall,
+              context: [],
+              sourcePlacementId: JSON.stringify([extSec.id, 0]),
+              localId: 'first',
+              invocationId: 'root',
+              location: extCall.callSite,
+            },
+          ],
+        },
+      ],
+      detachedSymbols: [],
+      assets: [],
+      historicalReviews: [],
+    });
+    expect(() =>
+      projectRunSteps(extDoc, extExecution, { verification }),
+    ).toThrow(/verification report binding does not match/i);
   });
 
   test('enforces numeric policy, CheckSchema counts, and input-constraint invariants in RunStepsSchema', () => {
