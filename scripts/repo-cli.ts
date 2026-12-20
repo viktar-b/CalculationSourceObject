@@ -971,6 +971,9 @@ function libCommand(args: readonly string[]): number {
     process.stdout.write(libHelp);
     return 0;
   }
+  if (sub === 'verify' && rest.includes('--all')) {
+    return libVerify(rest);
+  }
   ensureCliBuilt();
   ensurePython();
   if (sub === 'list') return libList(rest);
@@ -1117,12 +1120,24 @@ function main(): number {
 try {
   process.exitCode = main();
 } catch (error) {
+  const cliArgs = process.argv.slice(2);
+  const wantsJson = cliArgs[0] === 'lib' && cliArgs.includes('--json');
   if (error instanceof UsageError) {
-    process.stderr.write(`usage error: ${error.message}\n`);
+    if (wantsJson) {
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, error: error.message })}\n`,
+      );
+    } else {
+      process.stderr.write(`usage error: ${error.message}\n`);
+    }
     process.exitCode = 2;
   } else {
     const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`error: ${message}\n`);
+    if (wantsJson) {
+      process.stdout.write(`${JSON.stringify({ ok: false, error: message })}\n`);
+    } else {
+      process.stderr.write(`error: ${message}\n`);
+    }
     process.exitCode = 1;
   }
 }

@@ -26,25 +26,21 @@ import {
 const libraryDir = fileURLToPath(new URL('..', import.meta.url));
 const ogDir = join(libraryDir, 'fixtures/og-cso');
 const require = createRequire(import.meta.url);
-const cli = join(
-  dirname(require.resolve('@cs-object/cli/package.json')),
-  'dist/cli.js',
-);
 const venvPythonRel =
   process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python';
 
 const args = process.argv.slice(2);
+const asJson = args.includes('--json');
 let skipLayout = false;
-let asJson = false;
 for (const arg of args) {
   if (arg === '--skip-layout') skipLayout = true;
-  else if (arg === '--json') asJson = true;
+  else if (arg === '--json') continue;
   else {
     const message = `Unknown option ${arg}. Usage: node library/scripts/verify-library.mjs [--skip-layout] [--json]`;
     if (asJson) {
       process.stdout.write(
-      `${JSON.stringify({ ok: false, error: message })}\n`,
-    );
+        `${JSON.stringify({ ok: false, error: message })}\n`,
+      );
     } else {
       process.stderr.write(`${message}\n`);
     }
@@ -96,12 +92,10 @@ function runOrThrow(command, commandArgs, cwd, python, label) {
   return result.stdout;
 }
 
-/** Round-half-to-even matching Python's built-in round() and @cs-object/core. */
-function roundHalfToEven(value, digits = 0) {
-  const factor = digits === 0 ? 1 : 10 ** digits;
-  const scaled = digits === 0 ? value : value * factor;
-  const lower = Math.floor(scaled);
-  const fraction = scaled - lower;
+/** Exact 1-arg round-half-to-even matching Python's built-in round(x). */
+function roundHalfToEven(value) {
+  const lower = Math.floor(value);
+  const fraction = value - lower;
   const rounded =
     fraction < 0.5
       ? lower
@@ -110,8 +104,7 @@ function roundHalfToEven(value, digits = 0) {
         : lower % 2 === 0
           ? lower
           : lower + 1;
-  const out = digits === 0 ? rounded : rounded / factor;
-  return out === 0 ? 0 : out;
+  return rounded === 0 ? 0 : rounded;
 }
 
 /**
@@ -184,7 +177,12 @@ function replayFixture(doc) {
         case 'fg.ceil':
           return Math.ceil(opArgs[0]);
         case 'fg.round':
-          return roundHalfToEven(opArgs[0], opArgs[1] ?? 0);
+          if (opArgs.length !== 1) {
+            throw new Error(
+              `Unsupported multi-arg fg.round (${opArgs.length} args) in frozen baseline replay`,
+            );
+          }
+          return roundHalfToEven(opArgs[0]);
         case 'fg.deg':
           return (opArgs[0] * 180) / Math.PI;
         case 'fg.eq':
@@ -382,6 +380,10 @@ try {
 
   // 3. Verify live bindings, cso verify, and optional cso html --check-layout in a temporary copy
   const python = resolvePython();
+  const cli = join(
+    dirname(require.resolve('@cs-object/cli/package.json')),
+    'dist/cli.js',
+  );
   assert(
     existsSync(cli),
     `Built CLI not found: ${cli} (run npm run build:cli first)`,
@@ -446,14 +448,16 @@ try {
         verifyOutcome.parsed.checks.formulaConsistency.status !== 'passed'
       ) {
         reportOk = false;
+        const parsedDiagnostics = verifyOutcome.parsed?.diagnostics;
         diagnostics.push(
-          ...(verifyOutcome.parsed?.diagnostics ??
-            verifyOutcome.diagnostics ?? [
-              {
-                code: 'VERIFY_FAILED',
-                message: `verify failed for ${report.id}`,
-              },
-            ]),
+          ...(parsedDiagnostics && parsedDiagnostics.length > 0
+            ? parsedDiagnostics
+            : (verifyOutcome.diagnostics ?? [
+                {
+                  code: 'VERIFY_FAILED',
+                  message: `verify failed for ${report.id}`,
+                },
+              ])),
         );
       }
 
@@ -490,14 +494,16 @@ try {
           htmlOutcome.parsed.checks.rendering.status !== 'passed'
         ) {
           reportOk = false;
+          const parsedDiagnostics = htmlOutcome.parsed?.diagnostics;
           diagnostics.push(
-            ...(htmlOutcome.parsed?.diagnostics ??
-              htmlOutcome.diagnostics ?? [
-                {
-                  code: 'LAYOUT_FAILED',
-                  message: `html layout failed for ${report.id}`,
-                },
-              ]),
+            ...(parsedDiagnostics && parsedDiagnostics.length > 0
+              ? parsedDiagnostics
+              : (htmlOutcome.diagnostics ?? [
+                  {
+                    code: 'LAYOUT_FAILED',
+                    message: `html layout failed for ${report.id}`,
+                  },
+                ])),
           );
         }
       }
