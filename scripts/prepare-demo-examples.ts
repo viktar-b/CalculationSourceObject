@@ -1,16 +1,27 @@
-import { executionBindingFrom } from '@cs-object/core';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { prepareExecutionDocument } from '@cs-object/react';
-import { captureAssets } from '../packages/cso-cli/src/assets.ts';
-import { bindingsCommand } from '../packages/cso-cli/src/bindings.ts';
-import { stringifyJson } from '../packages/cso-cli/src/json.ts';
-import { executeAndVerify } from '../packages/cso-cli/src/verification.ts';
-import type { VerifiedOptions } from '../packages/cso-cli/src/verified-arguments.ts';
-import { PythonSourceBundleSchema } from '../apps/demo/src/examples/python-source.ts';
+import {
+  BoundPreparedDocumentSchema,
+  CommandReportSchema,
+  ExecutionResponseSchema,
+  executionBindingFrom,
+  PreparedDocumentSchema,
+  sourceClosureHash,
+} from '@cs-object/core';
+import { z } from 'zod';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const cliEntry = join(root, 'packages/cso-cli/dist/cli.js');
 const excludedDirectories = new Set([
   '_cso_bindings',
   '__pycache__',
@@ -18,9 +29,18 @@ const excludedDirectories = new Set([
   'pdfs',
 ]);
 
-const writeJson = (path: string, value: unknown): void => {
-  writeFileSync(path, `${stringifyJson(value)}\n`);
-};
+const EvidenceLocatorSchema = z.object({
+  path: z.string().min(1),
+  sha256: z.string().min(1),
+});
+
+function ensureCliBuilt(): void {
+  if (!existsSync(cliEntry)) {
+    throw new Error(
+      `Built CLI not found at ${cliEntry}. Run "npm run build:cli" first.`,
+    );
+  }
+}
 
 export function prepareDemoExamples({
   directory,
@@ -29,6 +49,8 @@ export function prepareDemoExamples({
   readonly directory: string;
   readonly sourceDirectory?: string;
 }): string {
+  ensureCliBuilt();
+
   const source = join(directory, 'source');
   const prepared = join(directory, 'prepared');
   const receipts = join(directory, 'receipts');
@@ -39,54 +61,124 @@ export function prepareDemoExamples({
   mkdirSync(prepared);
   mkdirSync(receipts);
 
-  if (bindingsCommand([source]) !== 0) {
+  const bindings = spawnSync(process.execPath, [cliEntry, 'bindings', source], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (bindings.error || bindings.status !== 0) {
     throw new Error('Canonical example bindings could not be generated');
   }
 
   const id = 'two-panel-width-2';
   const sourcePath = join(source, 'estimate.cso.py');
-  const result = executeAndVerify({
-    command: 'verify',
-    sourcePath,
-    functionName: 'estimate',
-    inputs: { width: 2 },
-    referencePath: join(source, 'reference.json'),
-  } satisfies VerifiedOptions);
-  if (result.kind === 'failed') {
-    throw new Error(
-      `${id}: canonical verification failed: ${stringifyJson(result.outcome.report)}`,
-    );
-  }
+  const renderDirectory = join(directory, 'render');
+  mkdirSync(renderDirectory);
 
-  const verification = result.report;
-  if (
-    !verification.ok ||
-    verification.checks.independentReferenceAgreement.status !== 'passed'
-  ) {
-    throw new Error(
-      `${id}: the canonical reference did not pass. Review source changes and reference bindings before regenerating.`,
+  try {
+    const htmlOut = join(renderDirectory, `${id}.html`);
+    const htmlResult = spawnSync(
+      process.execPath,
+      [
+        cliEntry,
+        'html',
+        sourcePath,
+        '--function',
+        'estimate',
+        '--input',
+        'width=2',
+        '--reference',
+        join(source, 'reference.json'),
+        '--out',
+        htmlOut,
+        '--format',
+        'json',
+      ],
+      {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+      },
     );
-  }
+    if (htmlResult.error) {
+      throw htmlResult.error;
+    }
+    if (htmlResult.status !== 0) {
+      throw new Error(
+        `${id}: canonical verification failed: ${htmlResult.stdout.trim() || htmlResult.stderr.trim() || `exit code ${htmlResult.status}`}`,
+      );
+    }
 
-  const document = prepareExecutionDocument({
-    execution: result.capture.execution,
-    assets: captureAssets(sourcePath, result.capture.execution),
-  });
-  const { sourceManifest } = result.capture.execution;
-  const pythonSource = PythonSourceBundleSchema.parse({
-    version: '1',
-    binding: executionBindingFrom(result.capture.execution),
-    files: sourceManifest.map((file) => ({
-      ...file,
-      code: readFileSync(join(source, file.moduleId), 'utf8'),
-    })),
-  });
-  writeJson(join(prepared, `${id}.source.json`), pythonSource);
-  writeJson(join(prepared, `${id}.prepared.json`), document);
-  writeFileSync(
-    join(receipts, `${id}.execution.json`),
-    result.capture.executionBytes,
-  );
-  writeJson(join(receipts, `${id}.verification.json`), verification);
-  return prepared;
+    const verification = CommandReportSchema.parse(
+      JSON.parse(htmlResult.stdout),
+    );
+    if (
+      !verification.ok ||
+      verification.checks.independentReferenceAgreement.status !== 'passed'
+    ) {
+      throw new Error(
+        `${id}: the canonical reference did not pass. Review source changes and reference bindings before regenerating.`,
+      );
+    }
+
+    const locatorLine = htmlResult.stderr
+      .split(/\r?\n/)
+      .find((line) => line.startsWith('CSO evidence '));
+    if (!locatorLine) {
+      throw new Error(`${id}: missing CLI evidence locator`);
+    }
+    const locator = EvidenceLocatorSchema.parse(
+      JSON.parse(locatorLine.slice('CSO evidence '.length)),
+    );
+    const evidenceDirectory = dirname(locator.path);
+    const executionBytes = readFileSync(
+      join(evidenceDirectory, 'execution.json'),
+    );
+    const preparedBytes = readFileSync(
+      join(evidenceDirectory, 'prepared.json'),
+    );
+    const executionResponse = ExecutionResponseSchema.parse(
+      JSON.parse(executionBytes.toString('utf8')),
+    );
+    if (!executionResponse.ok) {
+      throw new Error(`${id}: retained execution evidence is not ok`);
+    }
+    const document = PreparedDocumentSchema.parse(
+      JSON.parse(preparedBytes.toString('utf8')),
+    );
+    BoundPreparedDocumentSchema.parse({
+      execution: executionResponse.execution,
+      document,
+    });
+
+    const { sourceManifest } = executionResponse.execution;
+    const binding = executionBindingFrom(executionResponse.execution);
+    if (sourceClosureHash(sourceManifest) !== binding.sourceClosureHash) {
+      throw new Error(`${id}: source closure hash mismatch`);
+    }
+    const files = sourceManifest.map((file) => {
+      const code = readFileSync(join(source, file.moduleId), 'utf8');
+      if (
+        createHash('sha256').update(code, 'utf8').digest('hex') !== file.sha256
+      ) {
+        throw new Error(
+          `${id}: Python source bytes changed after verification: ${file.moduleId}`,
+        );
+      }
+      return { ...file, code };
+    });
+    const pythonSource = { version: '1', binding, files };
+
+    writeFileSync(
+      join(prepared, `${id}.source.json`),
+      `${JSON.stringify(pythonSource)}\n`,
+    );
+    writeFileSync(join(prepared, `${id}.prepared.json`), preparedBytes);
+    writeFileSync(join(receipts, `${id}.execution.json`), executionBytes);
+    writeFileSync(
+      join(receipts, `${id}.verification.json`),
+      Buffer.from(htmlResult.stdout, 'utf8'),
+    );
+    return prepared;
+  } finally {
+    rmSync(renderDirectory, { recursive: true, force: true });
+  }
 }

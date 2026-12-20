@@ -81,10 +81,10 @@ export default function DocsPage() {
       <SiteNav active="docs" />
       <div className="mx-auto max-w-[1320px] px-4 py-6 min-md:px-8 min-md:py-10">
         <header className="max-w-[880px]">
-          <p className="font-['Plus_Jakarta_Sans'] text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
             How to use CalculationSourceObject
           </p>
-          <h1 className="mt-3 font-['Plus_Jakarta_Sans'] text-[34px] font-semibold leading-tight min-md:text-[44px]">
+          <h1 className="mt-3 font-sans text-[34px] font-semibold leading-tight min-md:text-[44px]">
             An agent writes the calculation. You review the work.
           </h1>
           <p className="mt-4 max-w-[760px] text-[16px] leading-7 text-gray-600">
@@ -120,7 +120,7 @@ export default function DocsPage() {
                       </span>
                     )}
                   </div>
-                  <p className="mt-3 font-['Plus_Jakarta_Sans'] text-[16px] font-semibold">
+                  <p className="mt-3 font-sans text-[16px] font-semibold">
                     {step.title}
                   </p>
                   <p className="mt-2 text-[13px] leading-5 text-gray-600">
@@ -147,13 +147,13 @@ export default function DocsPage() {
                 </p>
                 <h2
                   id={`${step.id}-heading`}
-                  className="mt-2 font-['Plus_Jakarta_Sans'] text-[23px] font-semibold leading-tight"
+                  className="mt-2 font-sans text-[23px] font-semibold leading-tight"
                 >
                   {step.title}
                 </h2>
               </div>
               <div className="max-w-[740px]">
-                <h3 className="font-['Plus_Jakarta_Sans'] text-[18px] font-semibold leading-6">
+                <h3 className="font-sans text-[18px] font-semibold leading-6">
                   {step.detailTitle}
                 </h3>
                 {step.paragraphs.map((paragraph) => (

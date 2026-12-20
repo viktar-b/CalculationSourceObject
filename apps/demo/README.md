@@ -42,10 +42,11 @@ From the repository root, `npm run dev` and `npm run build:demo` use the
 [launcher](../../scripts/demo.ts). Examples defaults to the maintained
 [two-panel calculation](../../examples/two-panel/README.md) at a shared width of
 2 m. Root [preparation](../../scripts/prepare-demo-examples.ts) copies the source
-to a temporary directory and generates its bindings. It reuses CLI execution,
-reference verification and asset capture, then prepares the document from that
-same execution. Source consistency and matching independent reference agreement
-must pass. Stale references stop generation and are never silently rebound.
+to a temporary directory and invokes the public `@cs-object/cli` `bindings` and
+`html` commands to verify the execution, check the independent reference, capture
+assets, and retain the prepared document and execution receipts. Source
+consistency and matching independent reference agreement must pass. Stale
+references stop generation and are never silently rebound.
 
 This path needs the installed Python wheel selected by `PYTHON`. Follow
 [development setup](../../docs/development.md#setup). It does not produce a PDF
@@ -86,5 +87,6 @@ For verified PDF publication and evidence, use [cso pdf](../cso-cli/README.md).
 It verifies one captured execution and prepares the document from that same
 execution. Independent references are optional; inspecting every PDF page is a
 separate check. Core Python sheet-to-code generation is also available, but
-does not execute or verify the generated source. C# / TypeScript export and
-package-manager hosting remain planned.
+does not execute or verify the generated source. `cs-object` (PyPI) and
+`@cs-object/core`, `@cs-object/react`, `@cs-object/cli`, and `create-cs-object`
+(npm) are published; C# / TypeScript export and NuGet packaging remain planned.
