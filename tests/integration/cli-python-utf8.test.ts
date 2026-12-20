@@ -80,14 +80,16 @@ test('verified execution retains Unicode author fields and original UTF-8 bytes'
 test('the dev definition preserves Unicode descriptions and public output names', async () => {
   const runtime = createDevRuntime(fixture());
   try {
-    const definition = runtime.definition();
+    const definition = await runtime.definition();
     expect(definition.inputs).toMatchObject([
       { name: 'width', description: 'Largeur café 梁', default: 2 },
     ]);
     expect(definition.outputs).toMatchObject([
       { name: 'doublée 梁', description: 'Épaisseur doublée 梁' },
     ]);
-    expect(runtime.calculate({ definition, inputs: { width: 3 } })).toEqual({
+    expect(
+      await runtime.calculate({ definition, inputs: { width: 3 } }),
+    ).toEqual({
       'doublée 梁': 6,
     });
   } finally {

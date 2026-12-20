@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -12,6 +14,7 @@ import { join, resolve } from 'node:path';
 import {
   CalculationDefinitionSchema,
   CatalogReportListSchema,
+  sourceClosureHash,
 } from '@cs-object/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { calcCommand } from '../src/calc.ts';
@@ -737,6 +740,140 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
       '--manifest requires a reports.json path',
     );
   });
+
+  test.skipIf(process.platform === 'win32')(
+    'keeps concurrent HTTP requests and SSE streams responsive during slow Python describe and watcher bindings sync',
+    async () => {
+      const project = createSyntheticProject();
+      const gateDir = makeTempDir('cso-manifest-async-');
+      const describeStarted = join(gateDir, 'describe-started');
+      const describeRelease = join(gateDir, 'describe-release');
+      const bindingsGateArm = join(gateDir, 'bindings-gate-arm');
+      const bindingsStarted = join(gateDir, 'bindings-started');
+      const bindingsRelease = join(gateDir, 'bindings-release');
+      const stubPython = join(gateDir, 'gated-manifest-python');
+
+      const sourceManifest = [
+        { moduleId: 'calculations/area.cso.py', sha256: 'a'.repeat(64) },
+      ];
+      const definitionResponse = {
+        ok: true,
+        definition: {
+          version: '1',
+          function: 'calculate',
+          fingerprint: 'c'.repeat(64),
+          entryModuleId: 'calculations/area.cso.py',
+          entrySourceHash: 'a'.repeat(64),
+          sourceManifest,
+          sourceClosureHash: sourceClosureHash(sourceManifest),
+          inputs: [],
+          outputs: [],
+        },
+        diagnostics: [],
+      };
+      writeFileSync(
+        stubPython,
+        `#!/usr/bin/env node
+import { existsSync, writeFileSync } from 'node:fs';
+const cmdIndex = process.argv.indexOf('cso_python') + 1;
+const command = process.argv[cmdIndex];
+function waitForGate(started, release, onDone) {
+  writeFileSync(started, 'started');
+  const timer = setInterval(() => {
+    if (existsSync(release)) {
+      clearInterval(timer);
+      onDone();
+    }
+  }, 10);
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+if (command === 'describe') {
+  waitForGate(${JSON.stringify(describeStarted)}, ${JSON.stringify(describeRelease)}, () => {
+    process.stdout.write(${JSON.stringify(JSON.stringify(definitionResponse))});
+    process.exit(0);
+  });
+} else if (command === 'bindings') {
+  if (existsSync(${JSON.stringify(bindingsGateArm)})) {
+    waitForGate(${JSON.stringify(bindingsStarted)}, ${JSON.stringify(bindingsRelease)}, () => {
+      process.stdout.write(JSON.stringify({ ok: true }));
+      process.exit(0);
+    });
+  } else {
+    process.stdout.write(JSON.stringify({ ok: true }));
+    process.exit(0);
+  }
+} else {
+  process.stdout.write(JSON.stringify({ ok: true }));
+  process.exit(0);
+}
+`,
+        { mode: 0o755 },
+      );
+
+      const previousPython = process.env.PYTHON;
+      process.env.PYTHON = stubPython;
+      let sse1: Awaited<ReturnType<typeof openSseStream>> | undefined;
+      let sse2: Awaited<ReturnType<typeof openSseStream>> | undefined;
+      try {
+        const server = trackServer(
+          await startManifestDevServer({
+            manifestPath: project.manifestPath,
+            port: 0,
+            watch: true,
+          }),
+        );
+
+        sse1 = await openSseStream(server.origin);
+        await sse1.waitForChunk((text) => text.includes(': connected\n\n'));
+
+        // Start a slow Python describe request and verify concurrent HTTP + new SSE stay responsive.
+        const slowDefPromise = fetch(
+          `${server.origin}/api/reports/rect-area/definition`,
+        );
+        await expect.poll(() => existsSync(describeStarted)).toBe(true);
+
+        const catalogDuringDescribe = await fetch(
+          `${server.origin}/api/reports`,
+        );
+        expect(catalogDuringDescribe.status).toBe(200);
+        sse2 = await openSseStream(server.origin);
+        await sse2.waitForChunk((text) => text.includes(': connected\n\n'));
+        expect(existsSync(describeRelease)).toBe(false);
+
+        writeFileSync(describeRelease, 'go');
+        const slowDefRes = await slowDefPromise;
+        expect(slowDefRes.status).toBe(200);
+
+        // Arm slow watcher bindings sync and verify HTTP remains responsive while watcher flushes.
+        writeFileSync(bindingsGateArm, 'arm');
+        writeFileSync(
+          project.areaPath,
+          leafCalculation.replace('width * height', 'width * height * 1.0'),
+        );
+        await expect.poll(() => existsSync(bindingsStarted)).toBe(true);
+
+        const catalogDuringBindings = await fetch(
+          `${server.origin}/api/reports`,
+        );
+        expect(catalogDuringBindings.status).toBe(200);
+        expect(existsSync(bindingsRelease)).toBe(false);
+
+        writeFileSync(bindingsRelease, 'go');
+        await sse1.waitForChunk(
+          (text) =>
+            text.includes('event: reload\n') &&
+            text.includes('"reason":"source-changed"'),
+        );
+      } finally {
+        writeFileSync(describeRelease, 'go');
+        writeFileSync(bindingsRelease, 'go');
+        sse1?.close();
+        sse2?.close();
+        if (previousPython === undefined) delete process.env.PYTHON;
+        else process.env.PYTHON = previousPython;
+      }
+    },
+  );
 });
 
 describe.skipIf(!hasCsoPython)(
@@ -980,5 +1117,168 @@ describe.skipIf(!hasCsoPython)(
         ['prism-volume', true],
       ]);
     });
+
+    test.skipIf(process.platform === 'win32')(
+      'cso calc check with --pdf-dir (with or without --layout) executes Python and Chromium only once per target',
+      async () => {
+        const project = createSyntheticProject();
+        const wrapperDir = makeTempDir('cso-calc-single-exec-');
+        const logPath = join(wrapperDir, 'invocations.jsonl');
+        const wrapperPython = join(wrapperDir, 'counting-python');
+        writeFileSync(
+          wrapperPython,
+          `#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const modIdx = args.indexOf('cso_python');
+const command = modIdx >= 0 ? args[modIdx + 1] : null;
+appendFileSync(${JSON.stringify(logPath)}, JSON.stringify({ command, args }) + '\\n');
+const res = spawnSync(${JSON.stringify(pythonExecutable)}, args, { stdio: 'inherit' });
+process.exit(res.status ?? 1);
+`,
+          { mode: 0o755 },
+        );
+
+        const renderPdfSpy = vi
+          .spyOn(pdfRenderer, 'renderPreparedPdf')
+          .mockResolvedValue({
+            pdf: Buffer.from('%PDF-1.4\n'),
+            presentation: [],
+          });
+        const inspectHtmlSpy = vi.spyOn(pdfRenderer, 'inspectPreparedHtml');
+
+        const readCommands = () =>
+          existsSync(logPath)
+            ? readFileSync(logPath, 'utf8')
+                .trim()
+                .split('\n')
+                .filter(Boolean)
+                .map(
+                  (line) => (JSON.parse(line) as { command: string }).command,
+                )
+            : [];
+
+        const previousPython = process.env.PYTHON;
+        process.env.PYTHON = wrapperPython;
+        try {
+          // 1. Single file with --layout --pdf-dir
+          let stdout = '';
+          const writeSpy = vi
+            .spyOn(process.stdout, 'write')
+            .mockImplementation((chunk) => {
+              stdout += String(chunk);
+              return true;
+            });
+
+          const pdfDir1 = join(wrapperDir, 'pdfs-layout');
+          const code1 = await calcCommand([
+            'check',
+            project.areaPath,
+            '--project-root',
+            project.calcsDir,
+            '--layout',
+            '--pdf-dir',
+            pdfDir1,
+            '--json',
+          ]);
+          expect(code1).toBe(0);
+          const payload1 = JSON.parse(stdout) as {
+            ok: boolean;
+            checked: number;
+            results: { ok: boolean; pdf?: string }[];
+          };
+          expect(payload1.ok).toBe(true);
+          expect(payload1.checked).toBe(1);
+          expect(payload1.results[0]?.ok).toBe(true);
+          expect(payload1.results[0]?.pdf).toBe(join(pdfDir1, 'area.pdf'));
+          expect(existsSync(join(pdfDir1, 'area.pdf'))).toBe(true);
+          expect(
+            readCommands().filter((command) => command === 'execute'),
+          ).toHaveLength(1);
+          expect(renderPdfSpy).toHaveBeenCalledTimes(1);
+          expect(inspectHtmlSpy).not.toHaveBeenCalled();
+
+          // 2. Manifest (2 targets) with --bindings --pdf-dir (without --layout)
+          writeFileSync(logPath, '');
+          renderPdfSpy.mockClear();
+          inspectHtmlSpy.mockClear();
+          stdout = '';
+
+          const pdfDir2 = join(wrapperDir, 'pdfs-manifest');
+          const code2 = await calcCommand([
+            'check',
+            '--manifest',
+            project.manifestPath,
+            '--bindings',
+            '--pdf-dir',
+            pdfDir2,
+            '--json',
+          ]);
+          expect(code2).toBe(0);
+          const payload2 = JSON.parse(stdout) as {
+            ok: boolean;
+            checked: number;
+            results: { id: string; ok: boolean; pdf?: string }[];
+          };
+          expect(payload2.ok).toBe(true);
+          expect(payload2.checked).toBe(2);
+          expect(payload2.results.map((r) => r.ok)).toEqual([true, true]);
+          expect(existsSync(join(pdfDir2, 'rect-area.pdf'))).toBe(true);
+          expect(existsSync(join(pdfDir2, 'prism-volume.pdf'))).toBe(true);
+          expect(
+            readCommands().filter((command) => command === 'execute'),
+          ).toHaveLength(2);
+          expect(renderPdfSpy).toHaveBeenCalledTimes(2);
+          expect(inspectHtmlSpy).not.toHaveBeenCalled();
+
+          // 3. Failing target with --layout --pdf-dir executes Python once, skips Chromium, and omits pdf path
+          const brokenProject = createSyntheticProject({ includeBroken: true });
+          writeFileSync(logPath, '');
+          renderPdfSpy.mockClear();
+          inspectHtmlSpy.mockClear();
+          stdout = '';
+
+          const pdfDir3 = join(wrapperDir, 'pdfs-broken');
+          const code3 = await calcCommand([
+            'check',
+            '--manifest',
+            brokenProject.manifestPath,
+            '--bindings',
+            '--layout',
+            '--pdf-dir',
+            pdfDir3,
+            '--json',
+          ]);
+          expect(code3).toBe(1);
+          const payload3 = JSON.parse(stdout) as {
+            ok: boolean;
+            results: {
+              id: string;
+              ok: boolean;
+              pdf?: string;
+              diagnostics: unknown[];
+            }[];
+          };
+          expect(payload3.ok).toBe(false);
+          const brokenResult = payload3.results.find(
+            (r) => r.id === 'broken-report',
+          );
+          expect(brokenResult?.ok).toBe(false);
+          expect(brokenResult?.pdf).toBeUndefined();
+          expect(brokenResult?.diagnostics.length).toBeGreaterThan(0);
+          expect(
+            readCommands().filter((command) => command === 'execute'),
+          ).toHaveLength(3);
+          expect(renderPdfSpy).toHaveBeenCalledTimes(2);
+          expect(inspectHtmlSpy).not.toHaveBeenCalled();
+
+          writeSpy.mockRestore();
+        } finally {
+          if (previousPython === undefined) delete process.env.PYTHON;
+          else process.env.PYTHON = previousPython;
+        }
+      },
+    );
   },
 );

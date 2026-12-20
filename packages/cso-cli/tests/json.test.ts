@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest';
 import { stringifyInputJson, stringifyJson } from '../src/json.ts';
+import {
+  NumericTokenError,
+  parseNumericToken,
+  readFlatJsonNumberTokens,
+} from '../src/numeric-tokens.ts';
 
 test('preserves nested negative zero without changing keys or string content', () => {
   const data = Object.fromEntries([
@@ -74,4 +79,66 @@ test('stringifyInputJson preserves validated numeric tokens and handles __proto_
   expect(() => stringifyInputJson({ x: 1 }, { x: '1e400' })).toThrow(
     'finite JSON number token',
   );
+});
+
+test('shared numeric token parser preserves -0, int/float distinctions, and escaped JSON keys', () => {
+  expect(parseNumericToken('-0')).toEqual({ value: -0, token: '-0.0' });
+  expect(Object.is(parseNumericToken('-0').value, -0)).toBe(true);
+  expect(parseNumericToken('-0', { numericType: 'int', name: 'n' })).toEqual({
+    value: 0,
+    token: '0',
+  });
+  expect(
+    Object.is(
+      parseNumericToken('-0', { numericType: 'int', name: 'n' }).value,
+      0,
+    ),
+  ).toBe(true);
+  expect(
+    parseNumericToken('-1e-400', { numericType: 'float', name: 'x' }),
+  ).toEqual({
+    value: -0,
+    token: '-0.0',
+  });
+  expect(
+    parseNumericToken('1e-400', { numericType: 'float', name: 'x' }),
+  ).toEqual({
+    value: 0,
+    token: '1e-400',
+  });
+  expect(
+    parseNumericToken('9007199254740991', { numericType: 'int', name: 'n' }),
+  ).toEqual({
+    value: 9007199254740991,
+    token: '9007199254740991',
+  });
+  expect(() =>
+    parseNumericToken('9007199254740992', { numericType: 'float', name: 'x' }),
+  ).toThrow(NumericTokenError);
+  expect(() =>
+    parseNumericToken('1.0', { numericType: 'int', name: 'n' }),
+  ).toThrow('integer token without a decimal or exponent');
+  expect(() =>
+    parseNumericToken('9007199254740992.0', { numericType: 'int', name: 'n' }),
+  ).toThrow('n requires a finite safe integer');
+
+  expect(
+    readFlatJsonNumberTokens('{\n  "a\\"b" : 1.0 ,\t"\\u0078" : -0\n}'),
+  ).toEqual([
+    ['a"b', '1.0'],
+    ['x', '-0'],
+  ]);
+  expect(
+    readFlatJsonNumberTokens('{"inputs": {"k": 200e9, "m": 1}}', {
+      wrapperKey: 'inputs',
+    }),
+  ).toEqual([
+    ['k', '200e9'],
+    ['m', '1'],
+  ]);
+  expect(readFlatJsonNumberTokens('{}')).toEqual([]);
+  expect(() => readFlatJsonNumberTokens('{"x": true}')).toThrow(
+    NumericTokenError,
+  );
+  expect(() => readFlatJsonNumberTokens('[]')).toThrow(NumericTokenError);
 });

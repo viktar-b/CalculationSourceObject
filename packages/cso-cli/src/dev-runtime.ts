@@ -14,9 +14,9 @@ import { HttpError } from './dev-errors.ts';
 import { jsonBytes, type PresentationMapping } from './evidence.ts';
 import { renderPreparedPdf, LayoutInspectionError } from './pdf-rendering.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
+import { runPythonProcessAsync } from './python-process.ts';
 import { parseStrictJson } from './strict-json.ts';
-import { runPythonProcess } from './python-process.ts';
-import { executeAndVerify, type VerifiedCapture } from './verification.ts';
+import { executeAndVerifyAsync, type VerifiedCapture } from './verification.ts';
 import type { VerifiedOptions } from './verified-arguments.ts';
 
 export type DevTarget = Pick<
@@ -42,7 +42,6 @@ export interface PdfRenderLock {
   release(): void;
 }
 export interface DevRuntimeHooks {
-  readonly skipInitialDescribe?: boolean;
   readonly pdfLock?: PdfRenderLock;
 }
 export type DevRuntime = ReturnType<typeof createDevRuntime>;
@@ -67,8 +66,12 @@ const defaults: DevLimits = {
   maximumBytes: 128 * 1024 * 1024,
   maximumAgeMs: 30 * 60_000,
 };
-function describe(options: DevTarget): CalculationDefinition {
-  const result = runPythonProcess({
+
+async function describe(
+  options: DevTarget,
+  signal?: AbortSignal,
+): Promise<CalculationDefinition> {
+  const result = await runPythonProcessAsync({
     command: 'describe',
     args: [
       options.sourcePath,
@@ -79,7 +82,11 @@ function describe(options: DevTarget): CalculationDefinition {
     timeout: 30_000,
     killSignal: 'SIGKILL',
     maxBuffer: 4 * 1024 * 1024,
+    signal,
   });
+  if (signal?.aborted) {
+    throw new HttpError(503, 'Server is shutting down');
+  }
   if (result.error || result.signal)
     throw new HttpError(
       422,
@@ -106,12 +113,27 @@ export function createDevRuntime(
   limits: DevLimits = defaults,
   hooks?: DevRuntimeHooks,
 ) {
-  if (!hooks?.skipInitialDescribe) describe(options);
   const runs = new Map<string, Run>();
+  const shutdown = new AbortController();
+  const activeProcesses = new Set<Promise<unknown>>();
   let activePdf:
     | { run: Run; abort: AbortController; promise: Promise<Buffer> }
     | undefined;
   let closed = false;
+
+  function trackProcess<T>(promise: Promise<T>): Promise<T> {
+    const settled = promise.then(
+      () => {
+        activeProcesses.delete(settled);
+      },
+      () => {
+        activeProcesses.delete(settled);
+      },
+    );
+    activeProcesses.add(settled);
+    return promise;
+  }
+
   const retainedBytes = () =>
     [...runs.values()].reduce((sum, run) => sum + run.bytes, 0);
   function prune(extraBytes = 0, extraRuns = 0, keep?: Run) {
@@ -212,17 +234,21 @@ export function createDevRuntime(
   function assertOpen() {
     if (closed) throw new HttpError(503, 'Server is shutting down');
   }
-  function execute({ definition, inputs, inputTokens }: Invocation) {
+  async function execute({ definition, inputs, inputTokens }: Invocation) {
     assertOpen();
-    const verified = executeAndVerify(
-      {
-        ...options,
-        command: 'verify',
-        inputs,
-        ...(inputTokens === undefined ? {} : { inputTokens }),
-      },
-      options.executionTimeoutMs ?? 30_000,
+    const verified = await trackProcess(
+      executeAndVerifyAsync(
+        {
+          ...options,
+          command: 'verify',
+          inputs,
+          ...(inputTokens === undefined ? {} : { inputTokens }),
+        },
+        options.executionTimeoutMs ?? 30_000,
+        shutdown.signal,
+      ),
     );
+    assertOpen();
     if (verified.kind === 'failed')
       throw new HttpError(
         verified.outcome.exitCode === 2 ? 400 : 422,
@@ -271,8 +297,9 @@ export function createDevRuntime(
       checks: run.checks,
     });
   }
-  function createRun(invocation: Invocation) {
-    const { verified, execution, outputs } = execute(invocation);
+  async function createRun(invocation: Invocation) {
+    const { verified, execution, outputs } = await execute(invocation);
+    assertOpen();
     try {
       const document = prepareExecutionDocument({
         ...(execution.externalCalls
@@ -322,12 +349,14 @@ export function createDevRuntime(
   );
   expiry.unref();
   return {
-    definition() {
+    async definition() {
       assertOpen();
-      return describe(options);
+      const definition = await trackProcess(describe(options, shutdown.signal));
+      assertOpen();
+      return definition;
     },
-    calculate(invocation: Invocation) {
-      return execute(invocation).outputs;
+    async calculate(invocation: Invocation) {
+      return (await execute(invocation)).outputs;
     },
     createRun,
     summary(id: string) {
@@ -371,9 +400,13 @@ export function createDevRuntime(
     async close() {
       closed = true;
       clearInterval(expiry);
+      shutdown.abort(new Error('Server is shutting down'));
       const rendering = activePdf;
       rendering?.abort.abort(new Error('Server is shutting down'));
-      if (rendering) await Promise.allSettled([rendering.promise]);
+      await Promise.allSettled([
+        ...(rendering ? [rendering.promise] : []),
+        ...activeProcesses,
+      ]);
       runs.clear();
     },
   };

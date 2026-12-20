@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { parseCliArgs } from '../src/arguments.ts';
 import { parseVerifiedArgs } from '../src/verified-arguments.ts';
 import { parseDevArgs } from '../src/dev-server.ts';
-import { usageReport } from '../src/reports.ts';
+import { initialReport, usageReport } from '../src/reports.ts';
 import { CommandReportSchema } from '@cs-object/core';
 
 const base = [
@@ -129,14 +129,21 @@ describe('development command boundaries', () => {
     expect(parsed.functionName).toBe('π');
     expect(parsed.inputs).toEqual({ π: 2, 長さ: 3 });
   });
-  test('distinguishes a command typo from an unavailable command without invented provenance', () => {
+  test('reports an unknown command without invented provenance', () => {
     const report = CommandReportSchema.parse(
       usageReport({ kind: 'unknown', command: 'verfiy' }),
     );
     expect(report.command).toBeUndefined();
+    expect(report.ok).toBe(false);
+    expect(report.output).toBeUndefined();
     expect(report.diagnostics[0]?.code).toBe('UNKNOWN_COMMAND');
     expect(report.diagnostics[0]?.message).toContain('verfiy');
     expect(report.provenance).toEqual({});
+    expect(
+      Object.values(report.checks).every(
+        (check) => check.status === 'not_applicable',
+      ),
+    ).toBe(true);
   });
   test('normalizes Python compatibility identifiers before forwarding', () => {
     const parsed = parseCliArgs([
@@ -252,12 +259,17 @@ describe('development command boundaries', () => {
       ]),
     ).toThrow();
   });
-  test.each(['verify', 'pdf'] as const)(
-    'unavailable %s never fabricates verification',
+  test.each(['verify', 'html', 'pdf'] as const)(
+    'initialReport for %s never fabricates verification',
     (command) => {
-      const report = CommandReportSchema.parse(
-        usageReport({ kind: 'unavailable', command }),
-      );
+      const draft = initialReport(command);
+      draft.diagnostics.push({
+        code: 'INVALID_USAGE',
+        stage: 'usage',
+        message: 'A source file is required',
+      });
+      const report = CommandReportSchema.parse(draft);
+      expect(report.command).toBe(command);
       expect(report.ok).toBe(false);
       expect(report.provenance).toEqual({});
       expect(report.output).toBeUndefined();

@@ -80,9 +80,9 @@ function createStubRuntime() {
     },
   };
   const runtime = {
-    definition: vi.fn(() => definition),
-    calculate: vi.fn(() => ({ area: 12 })),
-    createRun: vi.fn(() => summaryPayload),
+    definition: vi.fn(async () => definition),
+    calculate: vi.fn(async () => ({ area: 12 })),
+    createRun: vi.fn(async () => summaryPayload),
     summary: vi.fn(() => summaryPayload),
     html: vi.fn(() => Buffer.from('<!doctype html><p>Area</p>')),
     pdf: vi.fn(async () => ({
@@ -238,7 +238,9 @@ describe('dev-target-routes discovery and dispatch', () => {
       `${harness.origin}${basePath}/runs/${runId}/report.html`,
     );
     expect(htmlRes.status).toBe(200);
-    expect(htmlRes.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(htmlRes.headers.get('content-type')).toBe(
+      'text/html; charset=utf-8',
+    );
     expect(await htmlRes.text()).toContain('Area');
 
     const pdfRes = await fetch(
