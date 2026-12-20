@@ -20,6 +20,7 @@ export const TARGET_ROUTE_SEGMENTS = {
   reportHtml: 'report.html',
   reportPdf: 'report.pdf',
   evidence: 'evidence.json',
+  steps: 'steps.json',
 } as const;
 
 export interface TargetLinks {
@@ -33,6 +34,7 @@ export interface TargetRouteTemplates extends TargetLinks {
   readonly reportHtml: string;
   readonly reportPdf: string;
   readonly evidence: string;
+  readonly steps: string;
 }
 
 export interface SingleApiDirectory {
@@ -71,6 +73,7 @@ const runArtifactPattern = [
   TARGET_ROUTE_SEGMENTS.reportHtml,
   TARGET_ROUTE_SEGMENTS.reportPdf,
   TARGET_ROUTE_SEGMENTS.evidence,
+  TARGET_ROUTE_SEGMENTS.steps,
 ]
   .map(escapeRegExp)
   .join('|');
@@ -101,6 +104,7 @@ export function buildTargetRouteTemplates(
     reportHtml: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportHtml}`,
     reportPdf: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportPdf}`,
     evidence: `${runBase}/${TARGET_ROUTE_SEGMENTS.evidence}`,
+    steps: `${runBase}/${TARGET_ROUTE_SEGMENTS.steps}`,
   };
 }
 
@@ -141,6 +145,7 @@ export function withRunLinks(
     html: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportHtml}`,
     pdf: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportPdf}`,
     evidence: `${runBase}/${TARGET_ROUTE_SEGMENTS.evidence}`,
+    steps: `${runBase}/${TARGET_ROUTE_SEGMENTS.steps}`,
   };
 }
 
@@ -224,6 +229,10 @@ export async function handleDevTargetRoute(
         'attachment; filename="calculation-evidence.json"',
       );
       send(response, 200, runtime.evidence(runId), 'application/json');
+      return true;
+    }
+    if (artifact === TARGET_ROUTE_SEGMENTS.steps) {
+      send(response, 200, runtime.steps(runId), 'application/json');
       return true;
     }
     send(

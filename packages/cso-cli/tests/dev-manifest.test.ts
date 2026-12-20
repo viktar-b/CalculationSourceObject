@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import {
   CalculationDefinitionSchema,
   CatalogReportListSchema,
+  RunStepsSchema,
 } from '@cs-object/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { calcCommand } from '../src/calc.ts';
@@ -520,6 +521,7 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
         reportHtml: '/api/reports/:id/runs/:runId/report.html',
         reportPdf: '/api/reports/:id/runs/:runId/report.pdf',
         evidence: '/api/reports/:id/runs/:runId/evidence.json',
+        steps: '/api/reports/:id/runs/:runId/steps.json',
       },
     });
 
@@ -586,9 +588,7 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
       `${server.origin}/api/reports/rect-area/`,
     );
     expect(trailingSlashRes.status).toBe(404);
-    const badEncodingRes = await fetch(
-      `${server.origin}/api/reports/%E0%A4%A`,
-    );
+    const badEncodingRes = await fetch(`${server.origin}/api/reports/%E0%A4%A`);
     expect(badEncodingRes.status).toBe(400);
     const foreignApiOrigin = await fetch(`${server.origin}/api`, {
       headers: { Origin: 'https://evil.example' },
@@ -797,14 +797,11 @@ describe.skipIf(!hasCsoPython)(
       expect(calcRes.status).toBe(200);
       expect(await calcRes.json()).toEqual({ area: 20 });
 
-      const runRes = await fetch(
-        `${server.origin}${areaDetail.links.runs}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{"inputs":{"width":5,"height":4}}',
-        },
-      );
+      const runRes = await fetch(`${server.origin}${areaDetail.links.runs}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"inputs":{"width":5,"height":4}}',
+      });
       expect(runRes.status).toBe(201);
       const runSummary = (await runRes.json()) as {
         id: string;
@@ -812,6 +809,7 @@ describe.skipIf(!hasCsoPython)(
         html: string;
         pdf: string;
         evidence: string;
+        steps: string;
       };
       expect(runSummary.outputs).toEqual({ area: 20 });
       expect(runSummary.html).toBe(
@@ -823,6 +821,9 @@ describe.skipIf(!hasCsoPython)(
       expect(runSummary.evidence).toBe(
         `/api/reports/rect-area/runs/${runSummary.id}/evidence.json`,
       );
+      expect(runSummary.steps).toBe(
+        `/api/reports/rect-area/runs/${runSummary.id}/steps.json`,
+      );
 
       const summaryRes = await fetch(
         `${server.origin}/api/reports/rect-area/runs/${runSummary.id}`,
@@ -833,6 +834,7 @@ describe.skipIf(!hasCsoPython)(
         html: runSummary.html,
         pdf: runSummary.pdf,
         evidence: runSummary.evidence,
+        steps: runSummary.steps,
       });
 
       const htmlRes = await fetch(`${server.origin}${runSummary.html}`);
@@ -881,7 +883,21 @@ describe.skipIf(!hasCsoPython)(
       const volRun = (await volRunRes.json()) as {
         id: string;
         pdf: string;
+        steps: string;
+        evidence: string;
       };
+      expect(volRun.steps).toBe(
+        `/api/reports/prism-volume/runs/${volRun.id}/steps.json`,
+      );
+      const volStepsRes = await fetch(`${server.origin}${volRun.steps}`);
+      expect(volStepsRes.status).toBe(200);
+      const volSteps = RunStepsSchema.parse(await volStepsRes.json());
+      expect(volSteps.runId).toBe(volRun.id);
+      expect(volSteps.outputs).toMatchObject([{ name: 'volume', value: 30 }]);
+      expect(volSteps.sections).toHaveLength(2);
+      expect(
+        volSteps.sections[0]?.items.some((item) => item.kind === 'section'),
+      ).toBe(true);
 
       // Shared PDF lock serializes PDF rendering across reports with 429
       let finishFirstPdf:

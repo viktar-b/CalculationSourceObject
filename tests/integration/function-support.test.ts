@@ -11,6 +11,8 @@ import {
   createSheetFromCalculationSourceObject,
   ExecutionResponseSchema,
   getFunctionSpec,
+  projectRunSteps,
+  RunStepsSchema,
   sheetFunctionSpecs,
   verifyExecution,
 } from '@cs-object/core';
@@ -254,6 +256,21 @@ it.each(declarations)(
       const report = verifyExecution({ execution });
       expect(report.ok, JSON.stringify(report.diagnostics)).toBe(true);
       const document = prepareExecutionDocument({ execution, assets: [] });
+      const steps = RunStepsSchema.parse(
+        projectRunSteps(document, execution, { verification: report }),
+      );
+      const resultStep = steps.sections[0]?.items.find(
+        (item) => item.kind === 'symbol' && item.symbolId === output.symbolId,
+      );
+      expect(resultStep?.kind).toBe('symbol');
+      if (resultStep?.kind === 'symbol') {
+        expect(resultStep.formula).toContain(`${spec?.glyph}(`);
+        expect(resultStep.formula).not.toContain('fg.');
+        expect(resultStep.substituted).not.toBeNull();
+        expect(resultStep.substituted).not.toContain('fg.');
+        expect(resultStep.value).toBe(output.value);
+        expect(resultStep.inOutputClosure).toBe(true);
+      }
       const html = renderToStaticMarkup(
         createElement(PreparedFormulaSheet, { document }),
       );
@@ -458,10 +475,19 @@ it.each(displayOnlyFunctions)(
         (diagnostic) => diagnostic.code === 'UNSUPPORTED_FUNCTION',
       ),
     ).toBe(true);
+    const document = prepareExecutionDocument({ execution, assets: [] });
+    const steps = RunStepsSchema.parse(projectRunSteps(document, execution));
+    const resultStep = steps.sections[0]?.items.find(
+      (item) => item.kind === 'symbol' && item.symbolId === output.symbolId,
+    );
+    expect(resultStep).toMatchObject({
+      kind: 'symbol',
+      formula: 'q_{in}',
+      substituted: '0.5',
+      value: 0.5,
+    });
     const html = renderToStaticMarkup(
-      createElement(PreparedFormulaSheet, {
-        document: prepareExecutionDocument({ execution, assets: [] }),
-      }),
+      createElement(PreparedFormulaSheet, { document }),
     );
     expect(html).not.toContain('>?</');
     expect(exportReplay(execution, output.symbolId).result).toEqual({
@@ -480,10 +506,26 @@ it.each(syntaxCases)(
     const report = verifyExecution({ execution });
     expect(report.ok, JSON.stringify(report.diagnostics)).toBe(true);
     expect(JSON.stringify(execution.cso)).toContain(sample.id);
+    const document = prepareExecutionDocument({ execution, assets: [] });
+    const steps = RunStepsSchema.parse(
+      projectRunSteps(document, execution, { verification: report }),
+    );
+    const resultStep = steps.sections[0]?.items.find(
+      (item) => item.kind === 'symbol' && item.symbolId === output.symbolId,
+    );
+    expect(resultStep?.kind).toBe('symbol');
+    if (resultStep?.kind === 'symbol') {
+      expect(resultStep.formula).not.toBeNull();
+      expect(resultStep.formula).not.toContain('fg.');
+      expect(resultStep.substituted).not.toBeNull();
+      expect(resultStep.substituted).not.toContain('fg.');
+      expect(resultStep.value).toBe(sample.expected);
+      if (sample.expression.includes(' if ')) {
+        expect(resultStep.substituted).toBe(String(sample.expected));
+      }
+    }
     const html = renderToStaticMarkup(
-      createElement(PreparedFormulaSheet, {
-        document: prepareExecutionDocument({ execution, assets: [] }),
-      }),
+      createElement(PreparedFormulaSheet, { document }),
     );
     expect(html).not.toContain('>?</');
     expect(exportReplay(execution, output.symbolId).result).toEqual({
@@ -559,10 +601,24 @@ it.each([
       ok: false,
       diagnostics: [expect.objectContaining({ code: captureCode })],
     });
-    const { execution } = successfulCapture(
+    const { execution, output } = successfulCapture(
       `${expression} if quantity < 0 else 1`,
     );
     expect(verifyExecution({ execution }).ok).toBe(true);
+    const dormantSteps = RunStepsSchema.parse(
+      projectRunSteps(
+        prepareExecutionDocument({ execution, assets: [] }),
+        execution,
+      ),
+    );
+    const dormantResult = dormantSteps.sections[0]?.items.find(
+      (item) => item.kind === 'symbol' && item.symbolId === output.symbolId,
+    );
+    expect(dormantResult).toMatchObject({
+      kind: 'symbol',
+      substituted: '1',
+      value: 1,
+    });
     const predicate = execution.cso.sections
       .flatMap((section) =>
         section.items.flatMap((item) =>

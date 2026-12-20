@@ -10,6 +10,7 @@ import * as pdfRenderer from '../../packages/cso-cli/src/pdf-rendering.ts';
 import {
   CalculationDefinitionSchema,
   ExecutionResponseSchema,
+  RunStepsSchema,
 } from '@cs-object/core';
 import { z } from 'zod';
 import { startDevServer } from '../../packages/cso-cli/src/dev-server.ts';
@@ -52,6 +53,7 @@ const runSchema = z.object({
   html: z.string(),
   pdf: z.string(),
   evidence: z.string(),
+  steps: z.string(),
 });
 const evidenceSchema = z.object({
   execution: ExecutionResponseSchema,
@@ -78,6 +80,7 @@ test('serves a static definition, API discovery directory, and output-only verif
       reportHtml: '/api/runs/:runId/report.html',
       reportPdf: '/api/runs/:runId/report.pdf',
       evidence: '/api/runs/:runId/evidence.json',
+      steps: '/api/runs/:runId/steps.json',
     },
   });
   expect((await fetch(`${server.origin}/api/openapi.json`)).status).toBe(404);
@@ -159,9 +162,9 @@ test('retains original HTML and memoizes same-capture PDFs after a source change
     expect(Buffer.from(await second.arrayBuffer()).equals(bytes)).toBe(true);
     const hash = createHash('sha256').update(bytes).digest('hex');
     expect(first.headers.get('x-cso-pdf-sha256')).toBe(hash);
-    const evidence = evidenceSchema.parse(
-      await (await fetch(server.origin + run.evidence)).json(),
-    );
+    const evidenceRes = await fetch(server.origin + run.evidence);
+    const evidenceText = await evidenceRes.text();
+    const evidence = evidenceSchema.parse(JSON.parse(evidenceText));
     expect(evidence.artifacts.pdf.sha256).toBe(hash);
     expect(evidence.checks.rendering.status).toBe('passed');
     expect(evidence.checks.visualInspection.status).toBe('pending');
@@ -172,6 +175,32 @@ test('retains original HTML and memoizes same-capture PDFs after a source change
         (output) => output.invocationId === 'root',
       )?.value,
     ).toBe(12);
+    const stepsRes = await fetch(server.origin + run.steps);
+    expect(stepsRes.status).toBe(200);
+    const stepsText = await stepsRes.text();
+    expect(Buffer.byteLength(stepsText)).toBeLessThan(
+      Buffer.byteLength(evidenceText),
+    );
+    const steps = RunStepsSchema.parse(JSON.parse(stepsText));
+    expect(steps.title).toBe('Rectangle area');
+    expect(steps.checks?.rendering?.status).toBe('passed');
+    expect(steps.outputs).toMatchObject([{ name: 'area', value: 12 }]);
+    expect(steps.sections[0]?.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'text',
+          content: 'Assume perpendicular sides.',
+        }),
+        expect.objectContaining({
+          kind: 'symbol',
+          formula: 'w_{rect} * h_{rect}',
+          substituted: '4 * 3',
+          value: 12,
+          outputName: 'area',
+          inOutputClosure: true,
+        }),
+      ]),
+    );
     expect(await (await fetch(server.origin + run.html)).text()).toBe(html);
     expect(
       await (
@@ -202,9 +231,12 @@ test('expires and evicts retained runs, and enforces retained byte limits', asyn
     const first = await create();
     const second = await create();
     expect((await fetch(bounded.origin + first.html)).status).toBe(404);
+    expect((await fetch(bounded.origin + first.steps)).status).toBe(404);
     expect((await fetch(bounded.origin + second.html)).status).toBe(200);
+    expect((await fetch(bounded.origin + second.steps)).status).toBe(200);
     await setTimeout(1100);
     expect((await fetch(bounded.origin + second.html)).status).toBe(404);
+    expect((await fetch(bounded.origin + second.steps)).status).toBe(404);
   } finally {
     await bounded.close();
   }

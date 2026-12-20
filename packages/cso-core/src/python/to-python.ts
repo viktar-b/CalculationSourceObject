@@ -1,4 +1,11 @@
 import { assertNever } from '../shared/assertNever.ts';
+import { sheetFunctionSpecsById } from '../sheet-model/functions.ts';
+import {
+  PlaintextPrecedence,
+  parenthesizeBinaryOperand as parenthesizePlaintextBinaryOperand,
+  parenthesizeExpression,
+  plaintextPrecedenceForOperator,
+} from '../sheet-model/plaintext.ts';
 import { SheetDocumentSchema } from '../sheet-model/schema.ts';
 import type {
   SheetDocument,
@@ -31,18 +38,9 @@ type PythonRenderContext = {
 };
 
 const PythonPrecedence = {
-  Conditional: 1,
-  LogicalOr: 2,
-  LogicalAnd: 3,
-  LogicalNot: 4,
-  Compare: 5,
-  BitwiseXor: 6,
-  AddSubtract: 7,
-  MultiplyDivide: 8,
-  Unary: 9,
-  Power: 10,
-  Call: 11,
-  Atom: 12,
+  ...PlaintextPrecedence,
+  BitwiseXor: PlaintextPrecedence.LogicalXor,
+  Power: PlaintextPrecedence.Exponentiation,
 } as const;
 
 const leadingDigitPattern = /^[0-9]/;
@@ -196,9 +194,10 @@ const parenthesize = (
   expression: PythonExpression,
   requiredPrecedence: number,
 ): string =>
-  expression.precedence < requiredPrecedence
-    ? `(${expression.code})`
-    : expression.code;
+  parenthesizeExpression(
+    { text: expression.code, precedence: expression.precedence },
+    requiredPrecedence,
+  );
 
 const parenthesizeBinaryOperand = ({
   expression,
@@ -209,10 +208,11 @@ const parenthesizeBinaryOperand = ({
   readonly parentPrecedence: number;
   readonly parenthesizeEqualPrecedence: boolean;
 }): string =>
-  expression.precedence < parentPrecedence ||
-  (parenthesizeEqualPrecedence && expression.precedence === parentPrecedence)
-    ? `(${expression.code})`
-    : expression.code;
+  parenthesizePlaintextBinaryOperand({
+    expression: { text: expression.code, precedence: expression.precedence },
+    parentPrecedence,
+    parenthesizeEqualPrecedence,
+  });
 
 const combineMathUsage = (expressions: readonly PythonExpression[]): boolean =>
   expressions.some((expression) => expression.usesMath);
@@ -385,11 +385,6 @@ type FunctionExpressionRenderer = (
   args: readonly PythonExpression[],
 ) => PythonExpression;
 
-const comparisonOptions = {
-  parenthesizeEqualLeft: true,
-  parenthesizeEqualRight: true,
-} as const;
-
 const functionExpressionRenderers: Readonly<
   Record<string, FunctionExpressionRenderer>
 > = {
@@ -402,10 +397,6 @@ const functionExpressionRenderers: Readonly<
   'fg.atan': (args) => mathCallExpression('fg.atan', args, 'atan'),
   'fg.atan2': (args) =>
     mathCallExpression('fg.atan2', args, 'atan2', { min: 2, max: 2 }),
-  'fg.add': (args) =>
-    binaryExpression('fg.add', args, '+', PythonPrecedence.AddSubtract),
-  'fg.and': (args) =>
-    logicalExpression('fg.and', args, 'and', PythonPrecedence.LogicalAnd),
   'fg.ceil': (args) => mathCallExpression('fg.ceil', args, 'ceil'),
   'fg.cnd': (args) => {
     requireArgCount('fg.cnd', args, 3);
@@ -418,44 +409,14 @@ const functionExpressionRenderers: Readonly<
   'fg.deg': (args) => mathCallExpression('fg.deg', args, 'degrees'),
   'fg.cos': (args) => mathCallExpression('fg.cos', args, 'cos'),
   'fg.cosh': (args) => mathCallExpression('fg.cosh', args, 'cosh'),
-  'fg.divide': (args) =>
-    binaryExpression('fg.divide', args, '/', PythonPrecedence.MultiplyDivide, {
-      parenthesizeEqualRight: true,
-    }),
-  'fg.eq': (args) =>
-    binaryExpression('fg.eq', args, '==', PythonPrecedence.Compare, {
-      ...comparisonOptions,
-    }),
   'fg.exp': (args) => mathCallExpression('fg.exp', args, 'exp'),
   'fg.floor': (args) => mathCallExpression('fg.floor', args, 'floor'),
-  'fg.ge': (args) =>
-    binaryExpression('fg.ge', args, '>=', PythonPrecedence.Compare, {
-      ...comparisonOptions,
-    }),
-  'fg.gt': (args) =>
-    binaryExpression('fg.gt', args, '>', PythonPrecedence.Compare, {
-      ...comparisonOptions,
-    }),
-  'fg.le': (args) =>
-    binaryExpression('fg.le', args, '<=', PythonPrecedence.Compare, {
-      ...comparisonOptions,
-    }),
   'fg.log': (args) =>
     optionalSecondArgCallExpression('fg.log', args, 'math.log', true),
   'fg.hypot': (args) =>
     mathCallExpression('fg.hypot', args, 'hypot', { min: 0, max: null }),
-  'fg.lt': (args) =>
-    binaryExpression('fg.lt', args, '<', PythonPrecedence.Compare, {
-      ...comparisonOptions,
-    }),
   'fg.max': (args) => pythonCallExpression('fg.max', args, 'max', 2),
   'fg.min': (args) => pythonCallExpression('fg.min', args, 'min', 2),
-  'fg.multiply': (args) =>
-    binaryExpression('fg.multiply', args, '*', PythonPrecedence.MultiplyDivide),
-  'fg.ne': (args) =>
-    binaryExpression('fg.ne', args, '!=', PythonPrecedence.Compare, {
-      ...comparisonOptions,
-    }),
   'fg.noop': passthroughExpression,
   'fg.not': (args) => {
     requireArgCount('fg.not', args, 1);
@@ -469,8 +430,6 @@ const functionExpressionRenderers: Readonly<
     binaryExpression('fg.xor', args, '^', PythonPrecedence.BitwiseXor, {
       parenthesizeEqualRight: true,
     }),
-  'fg.or': (args) =>
-    logicalExpression('fg.or', args, 'or', PythonPrecedence.LogicalOr),
   'fg.pi': (args) => {
     requireArgCount('fg.pi', args, 0);
     return {
@@ -479,10 +438,6 @@ const functionExpressionRenderers: Readonly<
       usesMath: true,
     };
   },
-  'fg.pow': (args) =>
-    binaryExpression('fg.pow', args, '**', PythonPrecedence.Power, {
-      parenthesizeEqualLeft: true,
-    }),
   'fg.rad': (args) => mathCallExpression('fg.rad', args, 'radians'),
   'fg.round': (args) =>
     optionalSecondArgCallExpression(
@@ -497,10 +452,6 @@ const functionExpressionRenderers: Readonly<
   'fg.tan': (args) => mathCallExpression('fg.tan', args, 'tan'),
   'fg.tanh': (args) => mathCallExpression('fg.tanh', args, 'tanh'),
   'fg.stub': passthroughExpression,
-  'fg.subtract': (args) =>
-    binaryExpression('fg.subtract', args, '-', PythonPrecedence.AddSubtract, {
-      parenthesizeEqualRight: true,
-    }),
   'fg.uminus': (args) => {
     requireArgCount('fg.uminus', args, 1);
     return {
@@ -515,6 +466,29 @@ const renderFunctionExpression = (
   functionId: string,
   args: readonly PythonExpression[],
 ): PythonExpression => {
+  const spec = sheetFunctionSpecsById.get(functionId);
+  if (spec?.operator) {
+    const precedence = plaintextPrecedenceForOperator(spec.operator.priority);
+    if (spec.operator.nary) {
+      return logicalExpression(
+        functionId,
+        args,
+        spec.operator.glyphPlaintext,
+        precedence,
+      );
+    }
+    return binaryExpression(
+      functionId,
+      args,
+      spec.operator.glyphPlaintext,
+      precedence,
+      {
+        parenthesizeEqualLeft: spec.operator.parenthesizeEqualLeft,
+        parenthesizeEqualRight: spec.operator.parenthesizeEqualRight,
+      },
+    );
+  }
+
   const renderer = functionExpressionRenderers[functionId];
 
   if (!renderer) {
