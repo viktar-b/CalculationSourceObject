@@ -8,8 +8,10 @@ import {
 } from '@cs-object/core';
 import { HttpError } from './dev-errors.ts';
 import { jsonBytes } from './evidence.ts';
-import { floatTokenPattern } from './json.ts';
-import { parseStrictJson } from './strict-json.ts';
+import {
+  parseStrictJsonWithTokens,
+  validateJsonInputNumber,
+} from './strict-json.ts';
 
 export interface ParsedDevInputs {
   readonly inputs: Record<string, number>;
@@ -21,8 +23,11 @@ export function parseDevInputRequest(
   definition: Pick<CalculationDefinition, 'inputs'>,
 ): ParsedDevInputs {
   let body: unknown;
+  let tokens: ReturnType<typeof parseStrictJsonWithTokens>['tokens'];
   try {
-    body = parseStrictJson(text);
+    const parsed = parseStrictJsonWithTokens(text);
+    body = parsed.value;
+    tokens = parsed.tokens;
   } catch (error) {
     throw new HttpError(
       400,
@@ -40,70 +45,37 @@ export function parseDevInputRequest(
   const values = body.inputs;
   if (!values || typeof values !== 'object' || Array.isArray(values))
     throw new HttpError(400, 'inputs must be an object');
+  const valuesRecord = values as Record<string, unknown>;
   const parameters = new Map(
     definition.inputs.map((input) => [input.name, input]),
   );
   const entries: [string, number][] = [];
-  for (const [name, value] of Object.entries(values)) {
+  const tokenEntries: [string, string][] = [];
+  for (const [name, value] of Object.entries(valuesRecord)) {
     const input = parameters.get(name);
     if (!input) throw new HttpError(400, `Unknown input ${name}`);
-    if (
-      typeof value !== 'number' ||
-      !Number.isFinite(value) ||
-      (input.numericType === 'int' && !Number.isSafeInteger(value))
-    )
-      throw new HttpError(
-        400,
-        `${name} requires a finite ${input.numericType === 'int' ? 'safe integer' : 'number'}`,
-      );
-    const normalized =
-      input.numericType === 'int' && Object.is(value, -0) ? 0 : value;
-    if (input.choices && !matchesInputChoice(normalized, input.choices))
+    const checked = validateJsonInputNumber(
+      name,
+      value,
+      tokens.getProperty(valuesRecord, name),
+      input.numericType,
+    );
+    if (!checked.ok) throw new HttpError(400, checked.message);
+    if (input.choices && !matchesInputChoice(checked.value, input.choices))
       throw new HttpError(
         400,
         `${name} must be one of: ${formatInputChoices(input.choices)}`,
       );
-    if (input.bounds && !matchesInputBounds(normalized, input.bounds))
+    if (input.bounds && !matchesInputBounds(checked.value, input.bounds))
       throw new HttpError(
         400,
         `${name} must satisfy ${formatInputBounds(input.bounds, { unit: input.unit })}${input.bounds.reason ? ` (${input.bounds.reason})` : ''}`,
       );
-    entries.push([name, normalized]);
+    entries.push([name, checked.value]);
+    tokenEntries.push([name, checked.token]);
   }
-  // JSON.parse rounds large integer tokens and strips float spellings before we inspect them.
-  const tokenEntries: [string, string][] = [];
-  for (const match of text.matchAll(
-    /("(?:[^"\\]|\\.)*")\s*:\s*(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/g,
-  )) {
-    const name: unknown = JSON.parse(match[1]);
-    const token = match[2];
-    const input = typeof name === 'string' ? parameters.get(name) : undefined;
-    if (input?.numericType === 'int' && floatTokenPattern.test(token))
-      throw new HttpError(
-        400,
-        `${name} requires an integer token without a decimal or exponent`,
-      );
-    const parsed = Number(token);
-    if (!floatTokenPattern.test(token) && !Number.isSafeInteger(parsed))
-      throw new HttpError(
-        400,
-        'Integer tokens must be within the safe integer range; use a decimal or exponent for floats',
-      );
-    if (typeof name === 'string' && input) {
-      tokenEntries.push([
-        name,
-        Object.is(parsed, -0)
-          ? input.numericType === 'int'
-            ? '0'
-            : '-0.0'
-          : token,
-      ]);
-    }
-  }
-  if (tokenEntries.length !== entries.length)
-    throw new HttpError(400, 'inputs must be an object of JSON numbers');
   for (const input of definition.inputs) {
-    if (!Object.hasOwn(values, input.name) && input.default === undefined)
+    if (!Object.hasOwn(valuesRecord, input.name) && input.default === undefined)
       throw new HttpError(400, `Missing input ${input.name}`);
   }
   return {
