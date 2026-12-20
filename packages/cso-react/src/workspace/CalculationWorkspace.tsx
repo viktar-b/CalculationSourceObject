@@ -126,7 +126,7 @@ export function CalculationWorkspace({
           className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted/40"
         >
           <section
-            className="cso-workspace-preview min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto p-4 sm:px-6 sm:py-8 [&>.cso-workspace-paper]:mx-auto"
+            className="cso-workspace-preview min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-8 [&>.cso-workspace-paper]:mx-auto"
             aria-label="Formula sheet preview"
           >
             {children}
@@ -156,7 +156,9 @@ export function CalculationWorkspace({
     <main
       className={cn(
         'cso-workspace bg-background',
-        sidebar ? 'flex h-dvh flex-col overflow-hidden' : 'min-h-screen',
+        sidebar
+          ? 'cso-workspace--shell flex h-dvh flex-col overflow-hidden overscroll-none'
+          : 'min-h-screen',
         className,
       )}
     >
@@ -252,7 +254,7 @@ export function CalculationWorkspace({
           </SheetHeader>
           <div
             id="calculation-sheet-scroll"
-            className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5"
+            className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5"
           >
             {panel?.content}
           </div>

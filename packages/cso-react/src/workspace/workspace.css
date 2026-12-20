@@ -1,3 +1,11 @@
+/* Lock root viewport overscroll in sidebar app-shell mode so elastic scroll
+   inside panes never bounces the whole page chrome. */
+html:has(.cso-workspace--shell),
+body:has(.cso-workspace--shell) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 /* A4 preview, shared by the HTML iframe and the interactive report. */
 .cso-workspace-paper {
   display: block;
@@ -18,6 +26,10 @@
   );
 }
 @media print {
+  html:has(.cso-workspace--shell),
+  body:has(.cso-workspace--shell) {
+    overflow: visible;
+  }
   .cso-workspace {
     display: block;
     height: auto;

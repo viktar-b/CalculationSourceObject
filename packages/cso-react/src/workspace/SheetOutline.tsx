@@ -91,7 +91,7 @@ export function SheetOutlineRail({
       aria-label="On this sheet"
       aria-hidden={obscured || undefined}
       className={cn(
-        'cso-workspace-outline shrink-0 overflow-y-auto font-sans text-xs',
+        'cso-workspace-outline shrink-0 overflow-y-auto overscroll-contain font-sans text-xs',
         layout === 'docked'
           ? 'h-full w-60 px-3 py-6'
           : cn(
