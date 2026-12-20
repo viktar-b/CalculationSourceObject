@@ -942,9 +942,9 @@ export function CalculationApp({
                     setPageSearchActiveIndex(0);
                   }
                 }}
-                placeholder="Find in sheet (text or glyph)…"
+                placeholder="Find text or glyph…"
                 aria-label="Find keyword or glyph on page"
-                className="h-7 w-44 max-w-full bg-background pl-7 pr-6 text-xs sm:w-56 [&::-webkit-search-cancel-button]:hidden"
+                className="h-7 w-52 max-w-full bg-background pl-7 pr-6 text-xs sm:w-56 [&::-webkit-search-cancel-button]:hidden"
               />
               {pageSearchQuery && (
                 <button
