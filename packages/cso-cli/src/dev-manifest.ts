@@ -9,14 +9,7 @@ import {
 import { createServer, type ServerResponse } from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { HttpError } from './dev-errors.ts';
-import {
-  assertJsonContentType,
-  assertSameOriginRequest,
-  parseDevInputRequest,
-  readBody,
-  send,
-  sendHttpError,
-} from './dev-http.ts';
+import { assertSameOriginRequest, send, sendHttpError } from './dev-http.ts';
 import {
   createDevRuntime,
   type DevLimits,
@@ -24,6 +17,12 @@ import {
   type DevTarget,
   type PdfRenderLock,
 } from './dev-runtime.ts';
+import {
+  buildApiDirectory,
+  buildTargetLinks,
+  handleDevTargetRoute,
+  reportTargetBasePath,
+} from './dev-target-routes.ts';
 import { jsonBytes } from './evidence.ts';
 import {
   assertContainedPath,
@@ -164,19 +163,6 @@ function syncBindingsForRoot(projectRoot: string): void {
       `Warning: failed to refresh _cso_bindings in ${projectRoot}: ${detail || `exit ${result.status}`}\n`,
     );
   }
-}
-
-function withReportLinks(
-  reportId: string,
-  summary: ReturnType<DevRuntime['summary']>,
-) {
-  const base = `/api/reports/${reportId}/runs/${summary.id}`;
-  return {
-    ...summary,
-    html: `${base}/report.html`,
-    pdf: `${base}/report.pdf`,
-    evidence: `${base}/evidence.json`,
-  };
 }
 
 function resolveStaticRoot(staticDir: string): string {
@@ -622,6 +608,15 @@ export async function startManifestDevServer(
     try {
       const url = assertSameOriginRequest(request, origin, stopping);
 
+      if (request.method === 'GET' && url.pathname === '/api') {
+        return send(
+          response,
+          200,
+          jsonBytes(buildApiDirectory('manifest')),
+          'application/json',
+        );
+      }
+
       if (request.method === 'GET' && url.pathname === '/api/reports') {
         return send(
           response,
@@ -669,100 +664,36 @@ export async function startManifestDevServer(
         if (!report) {
           throw new HttpError(404, `Unknown report ${reportId}`);
         }
+        const basePath = reportTargetBasePath(report.entry.id);
         const subpath = reportMatch[2];
-        if (request.method === 'GET' && subpath === 'definition') {
-          const runtime = getOrCreateRuntime(report);
+        if (request.method === 'GET' && subpath === undefined) {
           return send(
             response,
             200,
-            jsonBytes(runtime.definition()),
+            jsonBytes({
+              ...report.summary,
+              links: buildTargetLinks(basePath),
+            }),
             'application/json',
           );
         }
         if (
-          request.method === 'POST' &&
-          (subpath === 'calculate' || subpath === 'runs')
+          subpath !== undefined &&
+          (await handleDevTargetRoute(request, response, subpath, {
+            basePath,
+            getRuntime: () => getOrCreateRuntime(report),
+            lookupRuntime: () => {
+              const cached = runtimes.get(report.entry.id);
+              if (!cached) return undefined;
+              cached.lastAccess = nextAccess();
+              return cached.runtime;
+            },
+            afterMutate: () => {
+              evictRuntimes(maximumRuntimes, maximumBytes, report.entry.id);
+            },
+          }))
         ) {
-          assertJsonContentType(request);
-          const body = await readBody(request);
-          const runtime = getOrCreateRuntime(report);
-          const definition = runtime.definition();
-          const invocation = {
-            definition,
-            ...parseDevInputRequest(body, definition),
-          };
-          if (subpath === 'calculate') {
-            return send(
-              response,
-              200,
-              jsonBytes(runtime.calculate(invocation)),
-              'application/json',
-            );
-          }
-          const summary = runtime.createRun(invocation);
-          evictRuntimes(maximumRuntimes, maximumBytes, report.entry.id);
-          return send(
-            response,
-            201,
-            jsonBytes(withReportLinks(report.entry.id, summary)),
-            'application/json',
-          );
-        }
-        const runMatch =
-          subpath !== undefined
-            ? /^runs\/([\da-f-]{36})(?:\/(report\.html|report\.pdf|evidence\.json))?$/.exec(
-                subpath,
-              )
-            : null;
-        if (request.method === 'GET' && runMatch) {
-          const cached = runtimes.get(report.entry.id);
-          if (!cached) {
-            throw new HttpError(
-              404,
-              'Run expired or does not exist; calculate again',
-            );
-          }
-          cached.lastAccess = nextAccess();
-          const runId = runMatch[1];
-          const artifact = runMatch[2];
-          if (artifact === 'report.html') {
-            return send(
-              response,
-              200,
-              cached.runtime.html(runId),
-              'text/html; charset=utf-8',
-            );
-          }
-          if (artifact === 'report.pdf') {
-            const pdf = await cached.runtime.pdf(runId);
-            evictRuntimes(maximumRuntimes, maximumBytes, report.entry.id);
-            response.setHeader(
-              'Content-Disposition',
-              'attachment; filename="calculation.pdf"',
-            );
-            response.setHeader('X-CSO-PDF-SHA256', pdf.sha256);
-            return send(response, 200, pdf.bytes, 'application/pdf');
-          }
-          if (artifact === 'evidence.json') {
-            response.setHeader(
-              'Content-Disposition',
-              'attachment; filename="calculation-evidence.json"',
-            );
-            return send(
-              response,
-              200,
-              cached.runtime.evidence(runId),
-              'application/json',
-            );
-          }
-          return send(
-            response,
-            200,
-            jsonBytes(
-              withReportLinks(report.entry.id, cached.runtime.summary(runId)),
-            ),
-            'application/json',
-          );
+          return;
         }
       }
 

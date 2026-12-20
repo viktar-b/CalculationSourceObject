@@ -62,7 +62,25 @@ const evidenceSchema = z.object({
   }),
 });
 
-test('serves a static definition and output-only verified calculation, including wide floats', async () => {
+test('serves a static definition, API discovery directory, and output-only verified calculation, including wide floats', async () => {
+  const apiRes = await fetch(`${server.origin}/api`);
+  expect(apiRes.status).toBe(200);
+  expect(apiRes.headers.get('link')).toBeNull();
+  expect(await apiRes.json()).toEqual({
+    mode: 'single',
+    apiVersion: 1,
+    routes: {
+      api: '/api',
+      definition: '/api/definition',
+      calculate: '/api/calculate',
+      runs: '/api/runs',
+      run: '/api/runs/:runId',
+      reportHtml: '/api/runs/:runId/report.html',
+      reportPdf: '/api/runs/:runId/report.pdf',
+      evidence: '/api/runs/:runId/evidence.json',
+    },
+  });
+  expect((await fetch(`${server.origin}/api/openapi.json`)).status).toBe(404);
   const definition = CalculationDefinitionSchema.parse(
     await (await fetch(`${server.origin}/api/definition`)).json(),
   );

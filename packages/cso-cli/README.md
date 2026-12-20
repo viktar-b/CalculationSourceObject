@@ -243,15 +243,29 @@ for fresh archive/wheel consumers and retained acceptance records.
 ## Work on a localhost calculation
 
 Start one fixed source path and function with `cso dev calculations/report.cso.py
---function calculate --port 3000`. Port `0` selects an available port. The server
-prints its `http://127.0.0.1:<port>` address. It uses the installed interpreter
-selected by `PYTHON` and the CLI's Playwright Chromium for PDF output.
+--function calculate --port 3000`, or serve a multi-report project with
+`cso dev --manifest reports.json --port 3000`. Port `0` selects an available port.
+The server prints its `http://127.0.0.1:<port>` address. It uses the installed
+interpreter selected by `PYTHON` and the CLI's Playwright Chromium for PDF output.
 
 The browser builds its input form from the static Python definition. It shows
 verified outputs, an embedded report, a curl request and PDF/evidence downloads.
 Edit formulas in the source file and calculate again to capture the changes.
 Editing browser inputs immediately clears the previous report and download link.
 Reload the page after changing input declarations, names, defaults or metadata.
+
+### API discovery
+
+`GET /api` returns the server `mode` (`"single"` or `"manifest"`), `apiVersion`,
+and the active route URLs or templates (`definition`, `calculate`, `runs`,
+`run`, `reportHtml`, `reportPdf`, and `evidence`, plus `reports`, `report`, and
+`events` in manifest mode).
+
+In manifest mode, `GET /api/reports` returns catalog summaries conforming
+strictly to `CatalogReportListSchema` (without per-item `links`). Request
+`GET /api/reports/:id` to inspect a single report summary together with explicit
+per-report `links` (`definition`, `calculate`, and `runs`) without eagerly
+invoking Python; unknown report IDs return `404`.
 
 For a rectangle calculation with `width` and `height` inputs:
 
@@ -269,8 +283,9 @@ floating-point inputs may use the full binary64 range. Use a decimal or exponent
 for floats outside the safe integer range; bare unsafe integer tokens are rejected.
 Requests cannot select source paths, functions or server configuration.
 
-`POST /api/runs` accepts the same request and returns an opaque run ID, outputs,
-review checks and report/PDF/evidence URLs. Each run captures execution, assets,
+`POST /api/runs` (or `POST /api/reports/:id/runs` in manifest mode) accepts the
+same request and returns an opaque run ID, outputs, review checks and
+report/PDF/evidence URLs. Each run captures execution, assets,
 the prepared document and HTML once. PDF generation uses that exact HTML, including
 its captured CSS, and memoizes the result. Source edits never change an earlier
 run's report or PDF. The PDF response includes `X-CSO-PDF-SHA256`. Its evidence JSON

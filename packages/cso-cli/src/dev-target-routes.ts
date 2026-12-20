@@ -1,0 +1,239 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { HttpError } from './dev-errors.ts';
+import {
+  assertJsonContentType,
+  parseDevInputRequest,
+  readBody,
+  send,
+} from './dev-http.ts';
+import type { DevRuntime } from './dev-runtime.ts';
+import { jsonBytes } from './evidence.ts';
+
+export const DEV_API_VERSION = 1 as const;
+
+export type DevServerMode = 'single' | 'manifest';
+
+export const TARGET_ROUTE_SEGMENTS = {
+  definition: 'definition',
+  calculate: 'calculate',
+  runs: 'runs',
+  reportHtml: 'report.html',
+  reportPdf: 'report.pdf',
+  evidence: 'evidence.json',
+} as const;
+
+export interface TargetLinks {
+  readonly definition: string;
+  readonly calculate: string;
+  readonly runs: string;
+}
+
+export interface TargetRouteTemplates extends TargetLinks {
+  readonly run: string;
+  readonly reportHtml: string;
+  readonly reportPdf: string;
+  readonly evidence: string;
+}
+
+export interface SingleApiDirectory {
+  readonly mode: 'single';
+  readonly apiVersion: typeof DEV_API_VERSION;
+  readonly routes: {
+    readonly api: '/api';
+  } & TargetRouteTemplates;
+}
+
+export interface ManifestApiDirectory {
+  readonly mode: 'manifest';
+  readonly apiVersion: typeof DEV_API_VERSION;
+  readonly routes: {
+    readonly api: '/api';
+    readonly reports: '/api/reports';
+    readonly report: '/api/reports/:id';
+    readonly events: '/api/events';
+  } & TargetRouteTemplates;
+}
+
+export type DevApiDirectory = SingleApiDirectory | ManifestApiDirectory;
+
+export interface DevTargetRouteContext {
+  readonly basePath: string;
+  readonly getRuntime: () => DevRuntime;
+  readonly lookupRuntime: () => DevRuntime | undefined;
+  readonly afterMutate?: () => void;
+}
+
+function escapeRegExp(literal: string): string {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const runArtifactPattern = [
+  TARGET_ROUTE_SEGMENTS.reportHtml,
+  TARGET_ROUTE_SEGMENTS.reportPdf,
+  TARGET_ROUTE_SEGMENTS.evidence,
+]
+  .map(escapeRegExp)
+  .join('|');
+
+const runRoutePattern = new RegExp(
+  `^${escapeRegExp(TARGET_ROUTE_SEGMENTS.runs)}/([\\da-f-]{36})(?:/(${runArtifactPattern}))?$`,
+);
+
+export function reportTargetBasePath(reportId: string): string {
+  return `/api/reports/${encodeURIComponent(reportId)}`;
+}
+
+export function buildTargetLinks(basePath: string): TargetLinks {
+  return {
+    definition: `${basePath}/${TARGET_ROUTE_SEGMENTS.definition}`,
+    calculate: `${basePath}/${TARGET_ROUTE_SEGMENTS.calculate}`,
+    runs: `${basePath}/${TARGET_ROUTE_SEGMENTS.runs}`,
+  };
+}
+
+export function buildTargetRouteTemplates(
+  basePath: string,
+): TargetRouteTemplates {
+  const runBase = `${basePath}/${TARGET_ROUTE_SEGMENTS.runs}/:runId`;
+  return {
+    ...buildTargetLinks(basePath),
+    run: runBase,
+    reportHtml: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportHtml}`,
+    reportPdf: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportPdf}`,
+    evidence: `${runBase}/${TARGET_ROUTE_SEGMENTS.evidence}`,
+  };
+}
+
+export function buildApiDirectory(mode: 'single'): SingleApiDirectory;
+export function buildApiDirectory(mode: 'manifest'): ManifestApiDirectory;
+export function buildApiDirectory(mode: DevServerMode): DevApiDirectory;
+export function buildApiDirectory(mode: DevServerMode): DevApiDirectory {
+  if (mode === 'single') {
+    return {
+      mode: 'single',
+      apiVersion: DEV_API_VERSION,
+      routes: {
+        api: '/api',
+        ...buildTargetRouteTemplates('/api'),
+      },
+    };
+  }
+  return {
+    mode: 'manifest',
+    apiVersion: DEV_API_VERSION,
+    routes: {
+      api: '/api',
+      reports: '/api/reports',
+      report: '/api/reports/:id',
+      events: '/api/events',
+      ...buildTargetRouteTemplates('/api/reports/:id'),
+    },
+  };
+}
+
+export function withRunLinks(
+  basePath: string,
+  summary: ReturnType<DevRuntime['summary']>,
+) {
+  const runBase = `${basePath}/${TARGET_ROUTE_SEGMENTS.runs}/${summary.id}`;
+  return {
+    ...summary,
+    html: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportHtml}`,
+    pdf: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportPdf}`,
+    evidence: `${runBase}/${TARGET_ROUTE_SEGMENTS.evidence}`,
+  };
+}
+
+export async function handleDevTargetRoute(
+  request: IncomingMessage,
+  response: ServerResponse,
+  subpath: string,
+  target: DevTargetRouteContext,
+): Promise<boolean> {
+  if (
+    request.method === 'GET' &&
+    subpath === TARGET_ROUTE_SEGMENTS.definition
+  ) {
+    const runtime = target.getRuntime();
+    send(response, 200, jsonBytes(runtime.definition()), 'application/json');
+    return true;
+  }
+
+  if (
+    request.method === 'POST' &&
+    (subpath === TARGET_ROUTE_SEGMENTS.calculate ||
+      subpath === TARGET_ROUTE_SEGMENTS.runs)
+  ) {
+    assertJsonContentType(request);
+    const body = await readBody(request);
+    const runtime = target.getRuntime();
+    const definition = runtime.definition();
+    const invocation = {
+      definition,
+      ...parseDevInputRequest(body, definition),
+    };
+    if (subpath === TARGET_ROUTE_SEGMENTS.calculate) {
+      send(
+        response,
+        200,
+        jsonBytes(runtime.calculate(invocation)),
+        'application/json',
+      );
+      return true;
+    }
+    const summary = runtime.createRun(invocation);
+    target.afterMutate?.();
+    send(
+      response,
+      201,
+      jsonBytes(withRunLinks(target.basePath, summary)),
+      'application/json',
+    );
+    return true;
+  }
+
+  const runMatch = runRoutePattern.exec(subpath);
+  if (request.method === 'GET' && runMatch) {
+    const runtime = target.lookupRuntime();
+    if (!runtime) {
+      throw new HttpError(
+        404,
+        'Run expired or does not exist; calculate again',
+      );
+    }
+    const runId = runMatch[1];
+    const artifact = runMatch[2];
+    if (artifact === TARGET_ROUTE_SEGMENTS.reportHtml) {
+      send(response, 200, runtime.html(runId), 'text/html; charset=utf-8');
+      return true;
+    }
+    if (artifact === TARGET_ROUTE_SEGMENTS.reportPdf) {
+      const pdf = await runtime.pdf(runId);
+      target.afterMutate?.();
+      response.setHeader(
+        'Content-Disposition',
+        'attachment; filename="calculation.pdf"',
+      );
+      response.setHeader('X-CSO-PDF-SHA256', pdf.sha256);
+      send(response, 200, pdf.bytes, 'application/pdf');
+      return true;
+    }
+    if (artifact === TARGET_ROUTE_SEGMENTS.evidence) {
+      response.setHeader(
+        'Content-Disposition',
+        'attachment; filename="calculation-evidence.json"',
+      );
+      send(response, 200, runtime.evidence(runId), 'application/json');
+      return true;
+    }
+    send(
+      response,
+      200,
+      jsonBytes(withRunLinks(target.basePath, runtime.summary(runId))),
+      'application/json',
+    );
+    return true;
+  }
+
+  return false;
+}

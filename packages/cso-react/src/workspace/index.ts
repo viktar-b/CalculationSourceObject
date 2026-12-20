@@ -1,6 +1,19 @@
 'use client';
 
 export {
+  API_SNIPPET_OPTIONS,
+  type ApiSnippetMode,
+  type ApiSnippetOption,
+  type ApiSnippetPreview,
+  type BuildApiSnippetOptions,
+  buildApiSnippet,
+  buildCalculationRequestBody,
+  inputJsonToken,
+  numericJson,
+  reportApiPath,
+  type ShellFragment,
+} from './api-snippets.ts';
+export {
   CalculationApp,
   type CalculationAppProps,
 } from './CalculationApp.tsx';
