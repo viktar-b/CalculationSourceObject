@@ -407,7 +407,7 @@ mover:has(> .cso-overbar-rule) {
 .cso-key-result-sv { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; column-gap: 5px; row-gap: 2px; color: #0f172a; }
 .cso-key-result-glyph { display: inline-flex; align-items: center; }
 .cso-key-result-eq { color: #64748b; font-size: 13px; }
-.cso-key-result-num { font-size: 14px; font-weight: 600; color: #0f172a; }
+.cso-key-result-num { font-size: 14px; font-weight: 400; color: #0f172a; }
 .cso-key-result-unit { display: flex; align-items: center; justify-content: flex-start; color: #334155; }
 .cso-key-result-step { display: flex; align-items: center; justify-content: flex-end; padding-right: 2px; font-size: 10px; color: #64748b; white-space: nowrap; }
 .cso-key-result-step a { color: inherit; text-decoration: none; }
