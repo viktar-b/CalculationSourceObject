@@ -19,8 +19,10 @@ import {
   loadReportManifest,
   startManifestDevServer,
 } from '../src/dev-manifest.ts';
-import { parseDevArgs } from '../src/dev-server.ts';
+import { parseDevArgs, startDevServer } from '../src/dev-server.ts';
+import { createDevRuntime } from '../src/dev-runtime.ts';
 import * as pdfRenderer from '../src/pdf-rendering.ts';
+import * as pythonProcess from '../src/python-process.ts';
 
 const pythonExecutable = process.env.PYTHON?.trim() || 'python3';
 const hasCsoPython =
@@ -869,6 +871,221 @@ describe.skipIf(!hasCsoPython)(
         ['rect-area', true],
         ['prism-volume', true],
       ]);
+    });
+
+    test('caches definition in watched manifest mode (1 Python spawn per calculate/runs) and refreshes after source edits', async () => {
+      const project = createSyntheticProject();
+      const spy = vi.spyOn(pythonProcess, 'runPythonProcess');
+      const server = trackServer(
+        await startManifestDevServer({
+          manifestPath: project.manifestPath,
+          port: 0,
+          watch: true,
+        }),
+      );
+      const sse = await openSseStream(server.origin);
+      try {
+        await sse.waitForChunk((text) => text.includes(': connected\n\n'));
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
+
+        const commandsSinceLastClear = () => {
+          const cmds = spy.mock.calls.map(([req]) => req.command);
+          spy.mockClear();
+          return cmds;
+        };
+        spy.mockClear();
+
+        // First definition populates the per-runtime cache.
+        const def1 = await fetch(
+          `${server.origin}/api/reports/rect-area/definition`,
+        );
+        expect(def1.status).toBe(200);
+        expect(commandsSinceLastClear()).toEqual(['describe']);
+
+        // Second definition hits the cache without spawning Python.
+        const def2 = await fetch(
+          `${server.origin}/api/reports/rect-area/definition`,
+        );
+        expect(def2.status).toBe(200);
+        expect(commandsSinceLastClear()).toEqual([]);
+
+        // POST /calculate spawns only execute (1 Python process, not 2).
+        const calcRes = await fetch(
+          `${server.origin}/api/reports/rect-area/calculate`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{"inputs":{"width":5,"height":4}}',
+          },
+        );
+        expect(calcRes.status).toBe(200);
+        expect(await calcRes.json()).toEqual({ area: 20 });
+        expect(commandsSinceLastClear()).toEqual(['execute']);
+
+        // POST /runs also spawns only execute (1 Python process, not 2).
+        const runRes = await fetch(
+          `${server.origin}/api/reports/rect-area/runs`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{"inputs":{"width":5,"height":4}}',
+          },
+        );
+        expect(runRes.status).toBe(201);
+        expect(commandsSinceLastClear()).toEqual(['execute']);
+
+        // Editing the source evicts the runtime via the watcher and serves fresh definition & results.
+        writeFileSync(
+          project.areaPath,
+          leafCalculation.replace('= 2.0,', '= 7.0,'),
+        );
+        await sse.waitForChunk(
+          (text) =>
+            text.includes('event: reload\n') &&
+            text.includes('"reason":"source-changed"'),
+        );
+        spy.mockClear();
+
+        const refreshedDefRes = await fetch(
+          `${server.origin}/api/reports/rect-area/definition`,
+        );
+        expect(refreshedDefRes.status).toBe(200);
+        const refreshedDef = CalculationDefinitionSchema.parse(
+          await refreshedDefRes.json(),
+        );
+        expect(refreshedDef.inputs[0]?.default).toBe(7);
+        expect(commandsSinceLastClear()).toEqual(['describe']);
+
+        const refreshedCalcRes = await fetch(
+          `${server.origin}/api/reports/rect-area/calculate`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{"inputs":{}}',
+          },
+        );
+        expect(refreshedCalcRes.status).toBe(200);
+        expect(await refreshedCalcRes.json()).toEqual({ area: 21 });
+        expect(commandsSinceLastClear()).toEqual(['execute']);
+      } finally {
+        sse.close();
+      }
+    });
+
+    test('keeps --no-watch manifest mode and single-file dev server describing fresh on source edits', async () => {
+      const project = createSyntheticProject();
+      const spy = vi.spyOn(pythonProcess, 'runPythonProcess');
+
+      // 1. Unwatched manifest mode (--no-watch)
+      const manifestServer = trackServer(
+        await startManifestDevServer({
+          manifestPath: project.manifestPath,
+          port: 0,
+          watch: false,
+        }),
+      );
+      const initialDef = await fetch(
+        `${manifestServer.origin}/api/reports/rect-area/definition`,
+      );
+      expect(initialDef.status).toBe(200);
+      writeFileSync(
+        project.areaPath,
+        leafCalculation.replace('= 2.0,', '= 9.0,'),
+      );
+      spy.mockClear();
+      const unwatchedCalc = await fetch(
+        `${manifestServer.origin}/api/reports/rect-area/calculate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"inputs":{}}',
+        },
+      );
+      expect(unwatchedCalc.status).toBe(200);
+      expect(await unwatchedCalc.json()).toEqual({ area: 27 });
+      expect(spy.mock.calls.map(([req]) => req.command)).toEqual([
+        'describe',
+        'execute',
+      ]);
+
+      // 2. Single-file dev server
+      const singleServer = trackServer(
+        await startDevServer({
+          sourcePath: project.areaPath,
+          functionName: 'calculate',
+          port: 0,
+        }),
+      );
+      writeFileSync(
+        project.areaPath,
+        leafCalculation.replace('= 2.0,', '= 8.0,'),
+      );
+      spy.mockClear();
+      const singleCalc = await fetch(`${singleServer.origin}/api/calculate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"inputs":{}}',
+      });
+      expect(singleCalc.status).toBe(200);
+      expect(await singleCalc.json()).toEqual({ area: 24 });
+      expect(spy.mock.calls.map(([req]) => req.command)).toEqual([
+        'describe',
+        'execute',
+      ]);
+    });
+
+    test('invalidates cached definition on 409 source-drift mismatch so retry recovers immediately', async () => {
+      const project = createSyntheticProject();
+      const spy = vi.spyOn(pythonProcess, 'runPythonProcess');
+      const runtime = createDevRuntime(
+        {
+          sourcePath: project.areaPath,
+          functionName: 'calculate',
+        },
+        undefined,
+        { skipInitialDescribe: true, cacheDefinition: true },
+      );
+      try {
+        const def1 = runtime.definition();
+        expect(def1.inputs[0]?.default).toBe(2);
+        expect(spy.mock.calls.map(([req]) => req.command)).toEqual([
+          'describe',
+        ]);
+        spy.mockClear();
+
+        // Repeated call hits the cached definition.
+        expect(runtime.definition().inputs[0]?.default).toBe(2);
+        expect(spy).not.toHaveBeenCalled();
+
+        // Mutate source on disk before any watcher eviction occurs.
+        writeFileSync(
+          project.areaPath,
+          leafCalculation.replace('= 2.0,', '= 6.0,'),
+        );
+
+        expect(() =>
+          runtime.calculate({
+            definition: def1,
+            inputs: { width: 2, height: 3 },
+          }),
+        ).toThrow('Calculation source changed during the request');
+        spy.mockClear();
+
+        // Cached definition was invalidated on 409; next definition() describes fresh.
+        const def2 = runtime.definition();
+        expect(def2.inputs[0]?.default).toBe(6);
+        expect(spy.mock.calls.map(([req]) => req.command)).toEqual([
+          'describe',
+        ]);
+        expect(
+          runtime.calculate({
+            definition: def2,
+            inputs: {},
+          }),
+        ).toEqual({ area: 18 });
+      } finally {
+        await runtime.close();
+      }
     });
   },
 );

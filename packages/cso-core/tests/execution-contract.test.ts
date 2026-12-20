@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { namespacedId, sourceClosureHash } from '../src/contracts/common.ts';
 import {
   type ExecutionPayload,
@@ -7,7 +7,11 @@ import {
   InvocationSchema,
 } from '../src/contracts/execution.ts';
 import { scopedGlyph } from '../src/contracts/glyphs.ts';
-import { verifyExecution } from '../src/verification/verify.ts';
+import {
+  parseExecutionResponse,
+  verifyExecution,
+  verifyParsedExecution,
+} from '../src/verification/verify.ts';
 
 const span = (moduleId: string, line: number) => ({
   moduleId,
@@ -1441,6 +1445,76 @@ describe('execution evidence contract', () => {
       { literal: { kind: 'number', numericKind: 'int', value: 2 } },
     ]) {
       expect(symbolicDraftCodes(override)).toEqual([]);
+    }
+  });
+
+  test('parseExecutionResponse and verifyParsedExecution parse once while keeping verifyExecution fail-closed', () => {
+    const rawResponse = {
+      protocolVersion: '1',
+      ok: true,
+      diagnostics: [],
+      execution: makeExecution(3),
+    };
+    const spy = vi.spyOn(ExecutionPayloadSchema, 'safeParse');
+    try {
+      const parsed = parseExecutionResponse(rawResponse);
+      expect(parsed.success).toBe(true);
+      if (!parsed.success || !parsed.data.ok) {
+        throw new Error('Expected valid execution response');
+      }
+      spy.mockClear();
+
+      // Pre-validated one-shot path skips redundant ExecutionPayloadSchema.safeParse.
+      const fastReport = verifyParsedExecution({
+        execution: parsed.data.execution,
+      });
+      expect(spy).toHaveBeenCalledTimes(0);
+      expect(fastReport.ok).toBe(true);
+
+      // Public verifyExecution always re-validates the payload boundary.
+      const publicReport = verifyExecution({
+        execution: parsed.data.execution,
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(fastReport).toEqual(publicReport);
+
+      // Re-using the same payload in verifyParsedExecution after in-place mutation
+      // falls back to ExecutionPayloadSchema.safeParse and rejects the invalid edit.
+      spy.mockClear();
+      const mutated = parsed.data.execution;
+      (mutated.observations[0] as unknown as { value: unknown }).value =
+        Number.NaN;
+      const recheckReport = verifyParsedExecution({ execution: mutated });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(recheckReport.ok).toBe(false);
+      expect(recheckReport.checks.executionValidity.status).toBe('failed');
+
+      // Forged/unparsed payloads passed to verifyParsedExecution also validate and fail closed.
+      spy.mockClear();
+      const forgedReport = verifyParsedExecution({
+        execution: { broken: true } as unknown as ExecutionPayload,
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(forgedReport.ok).toBe(false);
+      expect(forgedReport.checks.executionValidity.status).toBe('failed');
+
+      // Public verifyExecution rejects in-place mutation even on an unconsumed parsed payload.
+      const parsed2 = parseExecutionResponse(rawResponse);
+      if (!parsed2.success || !parsed2.data.ok) {
+        throw new Error('Expected valid execution response');
+      }
+      (
+        parsed2.data.execution.observations[0] as unknown as { value: unknown }
+      ).value = Number.NaN;
+      spy.mockClear();
+      const publicMutated = verifyExecution({
+        execution: parsed2.data.execution,
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(publicMutated.ok).toBe(false);
+      expect(publicMutated.checks.executionValidity.status).toBe('failed');
+    } finally {
+      spy.mockRestore();
     }
   });
 });

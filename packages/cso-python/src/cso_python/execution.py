@@ -14,11 +14,11 @@ import types
 import uuid
 import warnings
 import importlib.metadata
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .annotations import ValueType
-from .definitions import ParameterDefinition
 from .comparison import (
     collect_applicability_outcomes,
     collect_branch_outcomes,
@@ -44,6 +44,35 @@ ACTIVE: contextvars.ContextVar[Any] = contextvars.ContextVar(
 )
 
 
+_PLAIN_VALUE_TYPES: dict[str, ValueType] = {
+    "float": ValueType("float"),
+    "int": ValueType("int"),
+}
+
+
+def _value_type(expected: str | ValueType) -> ValueType:
+    if isinstance(expected, ValueType):
+        return expected
+    cached = _PLAIN_VALUE_TYPES.get(expected)
+    if cached is None:
+        cached = ValueType(expected)
+        _PLAIN_VALUE_TYPES[expected] = cached
+    return cached
+
+
+@dataclass(frozen=True, slots=True)
+class _InvocationRuntime:
+    parsed_defaults: tuple[tuple[str, int | float], ...]
+    parameter_specs: tuple[tuple[str, ValueType, Json, str, str], ...]
+    entry_supplied_bindings: tuple[tuple[str, Json], ...]
+    literal_parameter_nodes: tuple[tuple[str, Json], ...]
+    signature_input_names: tuple[str, ...]
+    expected_output_keys: list[str]
+    symbol_ids: tuple[str, ...]
+    output_specs: tuple[tuple[Json, ValueType], ...]
+    external_record: Json | None
+
+
 def _declared_number(
     raw: Any,
     expected: str | ValueType,
@@ -56,7 +85,7 @@ def _declared_number(
     bounds_label: str | None = None,
     bounds_unit: str = "",
 ) -> int | float:
-    value_type = expected if isinstance(expected, ValueType) else ValueType(expected)
+    value_type = _value_type(expected)
     return value_type.validate_value(
         raw,
         location=location,
@@ -68,28 +97,6 @@ def _declared_number(
         bounds_stage=bounds_stage,
         bounds_label=bounds_label,
         bounds_unit=bounds_unit,
-    )
-
-
-def _validate_parameter(
-    raw: Any,
-    parameter: ParameterDefinition,
-    name: str,
-    *,
-    location: Json,
-    stage: str,
-) -> int | float:
-    label, unit = parameter.label_and_unit(name)
-    return _declared_number(
-        raw,
-        parameter.declared.value_type,
-        location=location,
-        code="INPUT_TYPE_MISMATCH",
-        subject=f"Parameter {name!r}",
-        choice_stage=stage,
-        bounds_stage=stage,
-        bounds_label=label,
-        bounds_unit=unit,
     )
 
 
@@ -165,18 +172,112 @@ class Execution:
                     location=syntax_location(module.id, module.data, error),
                 ) from error
         self.observations: list[Json] = []
+        self._observed_ids: set[str] = set()
         self.modules: dict[Path, Json] = {}
         self.adapter_modules: dict[Path, Json] = {}
         self.run_id = str(uuid.uuid4())
+        external_calls_by_id = {
+            item["id"]: item for item in self.planner.external_calls
+        }
+        self._runtime: dict[str, _InvocationRuntime] = {}
+        self._resolved_abs_paths: dict[str, Path] = {
+            str(requested): resolved
+            for requested, resolved in self.planner.capture.resolutions.items()
+        }
+        for module_path in self.planner.capture.modules:
+            self._resolved_abs_paths[str(module_path)] = module_path
+        self._resolved_call_paths: dict[tuple[Path, str], Path] = {}
+        external_result_nodes: list[Json] = []
+        for invocation in self.planner.invocations:
+            definition = self.planner.definitions.get(
+                invocation.module.path, invocation.function.name
+            )
+            local_symbol_ids = {id(s) for s in invocation.symbols.values()}
+            parameter_specs = []
+            for name, param in invocation.parameters.items():
+                param_def = definition.parameters[name]
+                label, unit = param_def.label_and_unit(name)
+                parameter_specs.append(
+                    (
+                        name,
+                        param_def.declared.value_type,
+                        span(invocation.module.id, param),
+                        label,
+                        unit,
+                    )
+                )
+            parsed_defaults = []
+            entry_supplied_bindings = []
+            literal_parameter_nodes = []
+            for binding in invocation.record["inputBindings"]:
+                name = binding["parameterName"]
+                kind = binding["kind"]
+                if kind == "parsedDefault":
+                    parsed_defaults.append((name, binding["value"]))
+                elif kind == "entrySupplied":
+                    entry_supplied_bindings.append((name, binding))
+                symbol = invocation.parameter_symbols[name]
+                if (
+                    id(symbol) in local_symbol_ids
+                    and symbol.cso["valueTree"]["nodes"][0]["mode"] == "LITERAL"
+                ):
+                    literal_parameter_nodes.append(
+                        (name, symbol.cso["valueTree"]["nodes"][0])
+                    )
+            self._runtime[invocation.id] = _InvocationRuntime(
+                parsed_defaults=tuple(parsed_defaults),
+                parameter_specs=tuple(parameter_specs),
+                entry_supplied_bindings=tuple(entry_supplied_bindings),
+                literal_parameter_nodes=tuple(literal_parameter_nodes),
+                signature_input_names=tuple(
+                    name
+                    for name in invocation.parameters
+                    if name in invocation.signature_inputs
+                ),
+                expected_output_keys=list(invocation.outputs),
+                symbol_ids=tuple(
+                    symbol.cso["id"] for symbol in invocation.symbols.values()
+                ),
+                output_specs=tuple(
+                    (
+                        output,
+                        definition.outputs[output["name"]].annotation.value_type,
+                    )
+                    for output in invocation.output_records
+                ),
+                external_record=external_calls_by_id.get(invocation.id),
+            )
+            for symbol in invocation.symbols.values():
+                if symbol.definition["kind"] == "externalResult":
+                    external_result_nodes.append(symbol.cso["valueTree"]["nodes"][0])
+            for child in invocation.calls.values():
+                if (
+                    child.call_node is not None
+                    and isinstance(child.call_node.value, ast.Call)
+                    and child.call_node.value.args
+                    and isinstance(child.call_node.value.args[0], ast.Constant)
+                    and isinstance(child.call_node.value.args[0].value, str)
+                ):
+                    self._resolved_call_paths[
+                        (invocation.module.path, child.call_node.value.args[0].value)
+                    ] = child.module.path
+        self._external_result_nodes: tuple[Json, ...] = tuple(external_result_nodes)
+
+    def _resolve_call_path(self, parent_path: Path, path: str) -> Path:
+        resolved = self._resolved_abs_paths.get(path)
+        if resolved is not None:
+            return resolved
+        resolved = self._resolved_call_paths.get((parent_path, path))
+        if resolved is not None:
+            return resolved
+        return (parent_path.parent / path).resolve()
 
     def unchanged(self) -> bool:
         return self.planner.unchanged()
 
     def run_root(self, inputs: Json) -> Json:
-        supplied = {
-            name: number(value, stage="usage") for name, value in inputs.items()
-        }
         self.observations.clear()
+        self._observed_ids.clear()
         self.adapter_modules.clear()
         self.run_id = str(uuid.uuid4())
         for invocation in self.planner.invocations:
@@ -187,6 +288,19 @@ class Execution:
             for output in invocation.output_records:
                 output.pop("value", None)
                 output.pop("numericKind", None)
+        for call in self.planner.external_calls:
+            call["inputs"] = []
+            call["outputs"] = []
+            call["warnings"] = []
+        for node in self._external_result_nodes:
+            node["literal"] = {
+                "kind": "number",
+                "value": 0,
+                "numericKind": "int",
+            }
+        supplied = {
+            name: number(value, stage="usage") for name, value in inputs.items()
+        }
         return self.run(self.root, supplied)
 
     def instrument(self, module):
@@ -257,7 +371,8 @@ class Execution:
         invocation = active[1]
         symbol = invocation.symbols[name]
         definition = symbol.definition
-        if any(o["symbolId"] == definition["symbolId"] for o in self.observations):
+        symbol_id = definition["symbolId"]
+        if symbol_id in self._observed_ids:
             raise SourceError(
                 "DUPLICATE_OBSERVATION",
                 "An annotated assignment executed more than once",
@@ -270,21 +385,22 @@ class Execution:
             code="SYMBOL_TYPE_MISMATCH",
             subject=f"Symbol {name!r}",
         )
+        kind = numeric_kind(value)
+        self._observed_ids.add(symbol_id)
         self.observations.append(
             {
-                **{
-                    key: definition[key]
-                    for key in ("symbolId", "kind", "definitionLocation")
-                },
+                "symbolId": symbol_id,
+                "kind": definition["kind"],
+                "definitionLocation": definition["definitionLocation"],
                 "invocationId": invocation.id,
                 "value": value,
-                "numericKind": numeric_kind(value),
+                "numericKind": kind,
             }
         )
         symbol.cso["valueTree"]["result"] = {
             "kind": "number",
             "value": value,
-            "numericKind": numeric_kind(value),
+            "numericKind": kind,
         }
 
     def load_module(self, module):
@@ -341,86 +457,74 @@ class Execution:
                     sys.modules.pop(namespace["__name__"], None)
 
     def _run(self, invocation: Invocation, inputs: Json) -> Json:
-        definition = self.planner.definitions.get(
-            invocation.module.path, invocation.function.name
-        )
+        runtime = self._runtime[invocation.id]
         resolved = dict(inputs)
-        for binding in invocation.record["inputBindings"]:
-            if (
-                binding["parameterName"] not in resolved
-                and binding["kind"] == "parsedDefault"
-            ):
-                resolved[binding["parameterName"]] = binding["value"]
+        for name, default_value in runtime.parsed_defaults:
+            if name not in resolved:
+                resolved[name] = default_value
         parameter_stage = "usage" if invocation is self.root else "execution"
-        invocation.record["resolvedInputs"] = {
-            name: _validate_parameter(
+        resolved_inputs: Json = {}
+        resolved_kinds: Json = {}
+        for name, value_type, location, label, unit in runtime.parameter_specs:
+            validated = _declared_number(
                 resolved[name],
-                definition.parameters[name],
-                name,
-                location=span(invocation.module.id, param),
-                stage=parameter_stage,
+                value_type,
+                location=location,
+                code="INPUT_TYPE_MISMATCH",
+                subject=f"Parameter {name!r}",
+                choice_stage=parameter_stage,
+                bounds_stage=parameter_stage,
+                bounds_label=label,
+                bounds_unit=unit,
             )
-            for name, param in invocation.parameters.items()
-        }
-        invocation.record["resolvedInputKinds"] = {
-            name: numeric_kind(value)
-            for name, value in invocation.record["resolvedInputs"].items()
-        }
-        for binding in invocation.record["inputBindings"]:
-            name = binding["parameterName"]
-            if binding["kind"] == "entrySupplied":
-                binding["value"] = invocation.record["resolvedInputs"][name]
-                binding["numericKind"] = numeric_kind(binding["value"])
-            symbol = invocation.parameter_symbols[name]
-            if (
-                any(candidate is symbol for candidate in invocation.symbols.values())
-                and symbol.cso["valueTree"]["nodes"][0]["mode"] == "LITERAL"
-            ):
-                symbol.cso["valueTree"]["nodes"][0]["literal"]["value"] = (
-                    invocation.record["resolvedInputs"][name]
-                )
-                symbol.cso["valueTree"]["nodes"][0]["literal"]["numericKind"] = (
-                    invocation.record["resolvedInputKinds"][name]
-                )
+            resolved_inputs[name] = validated
+            resolved_kinds[name] = numeric_kind(validated)
+        invocation.record["resolvedInputs"] = resolved_inputs
+        invocation.record["resolvedInputKinds"] = resolved_kinds
+        for name, binding in runtime.entry_supplied_bindings:
+            binding["value"] = resolved_inputs[name]
+            binding["numericKind"] = resolved_kinds[name]
+        for name, node in runtime.literal_parameter_nodes:
+            literal_obj = node["literal"]
+            literal_obj["value"] = resolved_inputs[name]
+            literal_obj["numericKind"] = resolved_kinds[name]
         token = ACTIVE.set((self, invocation, iter(invocation.calls.values())))
         try:
             module = invocation.module
             namespace = self.load_module(module)
-            for name in invocation.parameters:
-                if name not in invocation.signature_inputs:
-                    continue
+            for name in runtime.signature_input_names:
                 self.observe(name, resolved[name])
             result = (
                 self.run_external(invocation, resolved)
                 if invocation.external
                 else namespace[invocation.function.name](**resolved)
             )
-            if type(result) is not dict or list(result) != list(invocation.outputs):
+            if type(result) is not dict or list(result) != runtime.expected_output_keys:
                 raise SourceError(
                     "INVALID_RETURN_KEYS",
                     "Returned keys differ from public output declarations",
                     stage="execution",
                     location=span(module.id, invocation.function),
                 )
-            observed = {o["symbolId"] for o in self.observations}
+            observed_ids = self._observed_ids
             if any(
-                symbol.cso["id"] not in observed
-                for symbol in invocation.symbols.values()
+                symbol_id not in observed_ids for symbol_id in runtime.symbol_ids
             ):
                 raise SourceError(
                     "MISSING_OBSERVATION",
                     "An annotated assignment was not observed",
                     stage="execution",
                 )
-            for output in invocation.output_records:
-                output["value"] = _declared_number(
+            for output, value_type in runtime.output_specs:
+                output_value = _declared_number(
                     result[output["name"]],
-                    definition.outputs[output["name"]].annotation.numeric_type,
+                    value_type,
                     location=output["location"],
                     code="OUTPUT_TYPE_MISMATCH",
                     subject=f"Output {output['name']!r}",
                 )
-                output["numericKind"] = numeric_kind(output["value"])
+                output["value"] = output_value
+                output["numericKind"] = numeric_kind(output_value)
             return result
         except SourceError:
             raise
@@ -437,9 +541,8 @@ class Execution:
 
     def run_external(self, invocation: Invocation, inputs: Json) -> Json:
         external = invocation.external
-        record = next(
-            item for item in self.planner.external_calls if item["id"] == invocation.id
-        )
+        record = self._runtime[invocation.id].external_record
+        assert record is not None
         captured_warnings: list[warnings.WarningMessage] = []
         try:
             with warnings.catch_warnings(record=True) as captured_warnings:
@@ -490,17 +593,18 @@ class Execution:
                 symbol = invocation.outputs[name]
                 value = _declared_number(
                     raw[name],
-                    declared.numeric_type,
+                    declared.value_type,
                     location=record["callSite"],
                     code="EXTERNAL_OUTPUT_TYPE_MISMATCH",
                     subject=f"External output {name!r}",
                 )
+                kind = numeric_kind(value)
                 result[name] = value
                 self.observe(symbol.name, value)
                 symbol.cso["valueTree"]["nodes"][0]["literal"] = {
                     "kind": "number",
                     "value": value,
-                    "numericKind": numeric_kind(value),
+                    "numericKind": kind,
                 }
                 record["outputs"].append(
                     {
@@ -508,7 +612,7 @@ class Execution:
                         "symbolId": symbol.cso["id"],
                         "numericType": declared.numeric_type,
                         "value": value,
-                        "numericKind": numeric_kind(value),
+                        "numericKind": kind,
                     }
                 )
             return result
@@ -756,7 +860,7 @@ def invoke(path: str, *, function: str, inputs: Json, frame: Any) -> Json:
     if (
         child is None
         or child.function.name != function
-        or (parent.module.path.parent / path).resolve() != child.module.path
+        or engine._resolve_call_path(parent.module.path, path) != child.module.path
     ):
         raise SourceError(
             "INVALID_CALL",

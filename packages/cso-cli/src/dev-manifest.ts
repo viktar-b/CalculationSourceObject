@@ -380,6 +380,7 @@ export async function startManifestDevServer(
     };
     const runtime = createDevRuntime(target, perReportLimits, {
       skipInitialDescribe: true,
+      cacheDefinition: options.watch !== false,
       pdfLock,
     });
     runtimes.set(id, { runtime, lastAccess: nextAccess(), target });

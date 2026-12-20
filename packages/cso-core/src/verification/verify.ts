@@ -19,9 +19,12 @@ import {
   executionBindingFrom,
   type ExecutionPayload,
   ExecutionPayloadSchema,
+  ExecutionResponseSchema,
   type InputBinding,
   type Invocation,
+  type OperationObservation,
   type SymbolDefinition,
+  type SymbolObservation,
 } from '../contracts/execution.ts';
 import {
   type InputBounds,
@@ -1068,23 +1071,23 @@ const checkCaches = ({
 const checkOperationObservations = ({
   check,
   evaluator,
-  execution,
   graph,
+  operationObservations,
 }: {
   readonly check: ConsistencyCheckName;
   readonly evaluator: FormulaEvaluator;
-  readonly execution: ExecutionPayload;
   readonly graph: FormulaGraph;
+  readonly operationObservations: readonly OperationObservation[] | undefined;
 }): {
   readonly passed: boolean;
   readonly diagnostics: readonly Diagnostic[];
 } => {
+  if (!operationObservations || operationObservations.length === 0) {
+    return { passed: true, diagnostics: [] };
+  }
   let passed = true;
   const diagnostics: Diagnostic[] = [];
-  for (const observation of execution.operationObservations ?? []) {
-    if (observation.address.symbolId !== graph.symbol.id) {
-      continue;
-    }
+  for (const observation of operationObservations) {
     const node = graph.nodes.get(observation.address.nodeKey);
     if (node?.mode !== 'FUNCTION') {
       passed = false;
@@ -1149,16 +1152,42 @@ const checkOperationObservations = ({
   return { passed, diagnostics };
 };
 
-const observationFor = (execution: ExecutionPayload, symbolId: string) =>
-  execution.observations.find(
-    (observation) => observation.symbolId === symbolId,
-  );
+const indexObservations = (
+  execution: ExecutionPayload,
+): ReadonlyMap<string, SymbolObservation> => {
+  const bySymbolId = new Map<string, SymbolObservation>();
+  for (const observation of execution.observations) {
+    if (!bySymbolId.has(observation.symbolId)) {
+      bySymbolId.set(observation.symbolId, observation);
+    }
+  }
+  return bySymbolId;
+};
+
+const indexOperationObservations = (
+  execution: ExecutionPayload,
+): ReadonlyMap<string, OperationObservation[]> | undefined => {
+  const items = execution.operationObservations;
+  if (!items || items.length === 0) {
+    return undefined;
+  }
+  const bySymbolId = new Map<string, OperationObservation[]>();
+  for (const observation of items) {
+    const existing = bySymbolId.get(observation.address.symbolId);
+    if (existing) {
+      existing.push(observation);
+    } else {
+      bySymbolId.set(observation.address.symbolId, [observation]);
+    }
+  }
+  return bySymbolId;
+};
 
 interface DefinitionCheckContext {
   readonly check: ConsistencyCheckName;
   readonly evaluator: FormulaEvaluator;
   readonly graph: FormulaGraph;
-  readonly observation: ReturnType<typeof observationFor>;
+  readonly observation: SymbolObservation | undefined;
   readonly evaluated: EvaluationResult;
   readonly state: CategoryState;
 }
@@ -1410,13 +1439,16 @@ const verifySourceValueDefinition = ({
 const verifyDefinitions = ({
   evaluator,
   execution,
+  observationsBySymbolId,
 }: {
   readonly evaluator: FormulaEvaluator;
   readonly execution: ExecutionPayload;
+  readonly observationsBySymbolId: ReadonlyMap<string, SymbolObservation>;
 }): {
   readonly checks: Record<ConsistencyCheckName, Check>;
   readonly diagnostics: readonly Diagnostic[];
 } => {
+  const operationObservationsBySymbolId = indexOperationObservations(execution);
   const categories = {
     inputConsistency: createCategoryState(),
     constantConsistency: createCategoryState(),
@@ -1459,7 +1491,7 @@ const verifyDefinitions = ({
   for (const graph of evaluator.graphs.values()) {
     const definition = graph.definition;
     const invocation = graph.invocation;
-    const observation = observationFor(execution, definition.symbolId);
+    const observation = observationsBySymbolId.get(definition.symbolId);
     const address = {
       symbolId: graph.symbol.id,
       nodeKey: graph.symbol.valueTree.rootKey,
@@ -1538,8 +1570,10 @@ const verifyDefinitions = ({
     const operationChecks = checkOperationObservations({
       check,
       evaluator,
-      execution,
       graph,
+      operationObservations: operationObservationsBySymbolId?.get(
+        graph.symbol.id,
+      ),
     });
     passed &&= operationChecks.passed;
     state.diagnostics.push(...operationChecks.diagnostics);
@@ -1591,10 +1625,12 @@ const referenceComparison = (
 const verifyLegacyReferences = ({
   evaluator,
   execution,
+  observationsBySymbolId,
   referenceCases,
 }: {
   readonly evaluator: FormulaEvaluator;
   readonly execution: ExecutionPayload;
+  readonly observationsBySymbolId: ReadonlyMap<string, SymbolObservation>;
   readonly referenceCases: unknown;
 }): { readonly check: Check; readonly diagnostics: readonly Diagnostic[] } => {
   if (referenceCases === undefined) {
@@ -1658,7 +1694,7 @@ const verifyLegacyReferences = ({
       });
       continue;
     }
-    const observation = observationFor(execution, expected.symbolId);
+    const observation = observationsBySymbolId.get(expected.symbolId);
     const root = graph.nodes.get(graph.symbol.valueTree.rootKey);
     const formula = evaluator.evaluate({
       symbolId: graph.symbol.id,
@@ -1888,10 +1924,12 @@ const verifyExternalReference = (
 const verifyReferences = ({
   evaluator,
   execution,
+  observationsBySymbolId,
   referenceCases,
 }: {
   readonly evaluator: FormulaEvaluator;
   readonly execution: ExecutionPayload;
+  readonly observationsBySymbolId: ReadonlyMap<string, SymbolObservation>;
   readonly referenceCases: unknown;
 }): ReferenceVerification => {
   const checked = new Set<string>();
@@ -1944,6 +1982,7 @@ const verifyReferences = ({
         : verifyLegacyReferences({
             evaluator,
             execution,
+            observationsBySymbolId,
             referenceCases: [reference],
           });
     if ('kind' in reference)
@@ -2079,40 +2118,33 @@ const verifyOutputs = (
   };
 };
 
-export const verifyExecution: VerifyExecution = (input): VerificationReport => {
-  const boundary = VerificationBoundarySchema.safeParse(input);
-  if (!boundary.success) {
-    return reportForInvalidExecution(
-      issuesToDiagnostics({
-        check: 'executionValidity',
-        input,
-        issues: boundary.error.issues,
-        stage: 'contract',
-      }),
-    );
-  }
-  const parsedExecution = ExecutionPayloadSchema.safeParse(
-    boundary.data.execution,
-  );
-  if (!parsedExecution.success) {
-    return reportForInvalidExecution(
-      issuesToDiagnostics({
-        check: 'executionValidity',
-        input: boundary.data.execution,
-        issues: parsedExecution.error.issues,
-        stage: 'contract',
-      }),
-    );
-  }
+const parsedExecutions = new WeakSet<ExecutionPayload>();
 
-  const execution = parsedExecution.data;
+export const parseExecutionResponse = (raw: unknown) => {
+  const parsed = ExecutionResponseSchema.safeParse(raw);
+  if (parsed.success && parsed.data.ok) {
+    parsedExecutions.add(parsed.data.execution);
+  }
+  return parsed;
+};
+
+const verifyExecutionCore = (
+  execution: ExecutionPayload,
+  referenceCases: unknown,
+): VerificationReport => {
+  const observationsBySymbolId = indexObservations(execution);
   const evaluator = createFormulaEvaluator(execution);
-  const source = verifyDefinitions({ evaluator, execution });
+  const source = verifyDefinitions({
+    evaluator,
+    execution,
+    observationsBySymbolId,
+  });
   const outputs = verifyOutputs(execution, evaluator);
   const reference = verifyReferences({
     evaluator,
     execution,
-    referenceCases: boundary.data.referenceCases,
+    observationsBySymbolId,
+    referenceCases,
   });
   const sourcePassed =
     Object.values(source.checks).every((check) => check.status !== 'failed') &&
@@ -2154,6 +2186,81 @@ export const verifyExecution: VerifyExecution = (input): VerificationReport => {
     },
     diagnostics,
   });
+};
+
+export const verifyExecution: VerifyExecution = (input): VerificationReport => {
+  const boundary = VerificationBoundarySchema.safeParse(input);
+  if (!boundary.success) {
+    return reportForInvalidExecution(
+      issuesToDiagnostics({
+        check: 'executionValidity',
+        input,
+        issues: boundary.error.issues,
+        stage: 'contract',
+      }),
+    );
+  }
+  const parsedExecution = ExecutionPayloadSchema.safeParse(
+    boundary.data.execution,
+  );
+  if (!parsedExecution.success) {
+    return reportForInvalidExecution(
+      issuesToDiagnostics({
+        check: 'executionValidity',
+        input: boundary.data.execution,
+        issues: parsedExecution.error.issues,
+        stage: 'contract',
+      }),
+    );
+  }
+
+  return verifyExecutionCore(
+    parsedExecution.data,
+    boundary.data.referenceCases,
+  );
+};
+
+export const verifyParsedExecution: VerifyExecution = (
+  input,
+): VerificationReport => {
+  const boundary = VerificationBoundarySchema.safeParse(input);
+  if (!boundary.success) {
+    return reportForInvalidExecution(
+      issuesToDiagnostics({
+        check: 'executionValidity',
+        input,
+        issues: boundary.error.issues,
+        stage: 'contract',
+      }),
+    );
+  }
+  const candidate = boundary.data.execution;
+  if (
+    typeof candidate === 'object' &&
+    candidate !== null &&
+    parsedExecutions.delete(candidate as ExecutionPayload)
+  ) {
+    return verifyExecutionCore(
+      candidate as ExecutionPayload,
+      boundary.data.referenceCases,
+    );
+  }
+  const parsedExecution = ExecutionPayloadSchema.safeParse(candidate);
+  if (!parsedExecution.success) {
+    return reportForInvalidExecution(
+      issuesToDiagnostics({
+        check: 'executionValidity',
+        input: candidate,
+        issues: parsedExecution.error.issues,
+        stage: 'contract',
+      }),
+    );
+  }
+
+  return verifyExecutionCore(
+    parsedExecution.data,
+    boundary.data.referenceCases,
+  );
 };
 
 export type { ReferenceCase };

@@ -43,6 +43,7 @@ export interface PdfRenderLock {
 }
 export interface DevRuntimeHooks {
   readonly skipInitialDescribe?: boolean;
+  readonly cacheDefinition?: boolean;
   readonly pdfLock?: PdfRenderLock;
 }
 export type DevRuntime = ReturnType<typeof createDevRuntime>;
@@ -106,7 +107,11 @@ export function createDevRuntime(
   limits: DevLimits = defaults,
   hooks?: DevRuntimeHooks,
 ) {
-  if (!hooks?.skipInitialDescribe) describe(options);
+  const initialDefinition = hooks?.skipInitialDescribe
+    ? undefined
+    : describe(options);
+  let cachedDefinition: CalculationDefinition | undefined =
+    hooks?.cacheDefinition ? initialDefinition : undefined;
   const runs = new Map<string, Run>();
   let activePdf:
     | { run: Run; abort: AbortController; promise: Promise<Buffer> }
@@ -237,11 +242,13 @@ export function createDevRuntime(
       execution.entry.sourceHash !== definition.entrySourceHash ||
       execution.sourceClosureHash !== definition.sourceClosureHash ||
       execution.entry.function !== definition.function
-    )
+    ) {
+      cachedDefinition = undefined;
       throw new HttpError(
         409,
         'Calculation source changed during the request; calculate again',
       );
+    }
     if (!execution.authoring)
       throw new HttpError(422, 'Public output evidence is required');
     const outputs = Object.fromEntries(
@@ -324,6 +331,12 @@ export function createDevRuntime(
   return {
     definition() {
       assertOpen();
+      if (hooks?.cacheDefinition) {
+        if (cachedDefinition === undefined) {
+          cachedDefinition = describe(options);
+        }
+        return structuredClone(cachedDefinition);
+      }
       return describe(options);
     },
     calculate(invocation: Invocation) {
@@ -370,6 +383,7 @@ export function createDevRuntime(
     },
     async close() {
       closed = true;
+      cachedDefinition = undefined;
       clearInterval(expiry);
       const rendering = activePdf;
       rendering?.abort.abort(new Error('Server is shutting down'));

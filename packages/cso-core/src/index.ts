@@ -290,7 +290,11 @@ export {
   type PreparedDocumentSection,
   type ResolvedAsset,
 } from './contracts/document.ts';
-export { verifyExecution } from './verification/verify.ts';
+export {
+  parseExecutionResponse,
+  verifyExecution,
+  verifyParsedExecution,
+} from './verification/verify.ts';
 export {
   collectSheetSymbolDependencies,
   referencedSymbolIds,

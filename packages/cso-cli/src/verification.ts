@@ -1,7 +1,7 @@
 import {
   executionBindingFrom,
   CommandReportSchema,
-  verifyExecution,
+  verifyParsedExecution,
   type CommandReport,
   type ExecutionPayload,
   type VerificationReport,
@@ -92,7 +92,7 @@ export function executeAndVerify(
   if (reference?.provenance) {
     report.provenance.reference = reference.provenance;
   }
-  const verified = verifyExecution({
+  const verified = verifyParsedExecution({
     execution,
     referenceCases: reference?.kind === 'parsed' ? reference.cases : undefined,
   });
