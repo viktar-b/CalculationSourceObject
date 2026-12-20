@@ -2,18 +2,40 @@
 
 import { AsciiMathView } from '@cs-object/react';
 import { useState } from 'react';
+import { asciiMathPlaygroundPresets } from '../../src/ascii-math/showcase.ts';
 
 export function AsciiPlayground() {
   const [playExpression, setPlayExpression] = useState('M_cr');
 
   return (
     <section className="border border-gray-300 bg-[#ebe7dd] px-4 py-3">
-      <label
-        htmlFor="ascii-play-input"
-        className="font-['Plus_Jakarta_Sans'] text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500"
-      >
-        Play
-      </label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label
+          htmlFor="ascii-play-input"
+          className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500"
+        >
+          Play
+        </label>
+        <fieldset className="m-0 border-0 p-0">
+          <legend className="sr-only">Preset expressions</legend>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {asciiMathPlaygroundPresets.map((preset) => (
+              <button
+                key={preset.expression}
+                type="button"
+                onClick={() => setPlayExpression(preset.expression)}
+                className={`border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                  playExpression === preset.expression
+                    ? 'border-gray-950 bg-gray-950 text-white'
+                    : 'border-gray-300 bg-white text-gray-700 hover:border-gray-950 hover:text-gray-950'
+                }`}
+              >
+                {preset.expression}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      </div>
       <div className="mt-2 grid gap-3 min-lg:grid-cols-[440px_minmax(0,1fr)]">
         <input
           id="ascii-play-input"

@@ -42,6 +42,8 @@ export interface PdfRenderLock {
   release(): void;
 }
 export interface DevRuntimeHooks {
+  readonly skipInitialDescribe?: boolean;
+  readonly cacheDefinition?: boolean | (() => boolean);
   readonly pdfLock?: PdfRenderLock;
 }
 export type DevRuntime = ReturnType<typeof createDevRuntime>;
@@ -113,6 +115,16 @@ export function createDevRuntime(
   limits: DevLimits = defaults,
   hooks?: DevRuntimeHooks,
 ) {
+  const shouldCacheDefinition = () =>
+    typeof hooks?.cacheDefinition === 'function'
+      ? hooks.cacheDefinition()
+      : Boolean(hooks?.cacheDefinition);
+  let cachedDefinition: CalculationDefinition | undefined;
+  let definitionVersion = 0;
+  function clearCachedDefinition() {
+    definitionVersion += 1;
+    cachedDefinition = undefined;
+  }
   const runs = new Map<string, Run>();
   const shutdown = new AbortController();
   const activeProcesses = new Set<Promise<unknown>>();
@@ -120,6 +132,7 @@ export function createDevRuntime(
     | { run: Run; abort: AbortController; promise: Promise<Buffer> }
     | undefined;
   let closed = false;
+  let retirePromise: Promise<void> | undefined;
 
   function trackProcess<T>(promise: Promise<T>): Promise<T> {
     const settled = promise.then(
@@ -249,25 +262,41 @@ export function createDevRuntime(
       ),
     );
     assertOpen();
-    if (verified.kind === 'failed')
+    if (verified.kind === 'failed') {
+      const { provenance, diagnostics } = verified.outcome.report;
+      const provenanceDrifted =
+        (provenance.entrySourceHash !== undefined &&
+          provenance.entrySourceHash !== definition.entrySourceHash) ||
+        (provenance.sourceClosureHash !== undefined &&
+          provenance.sourceClosureHash !== definition.sourceClosureHash);
+      if (
+        provenanceDrifted ||
+        verified.outcome.exitCode === 2 ||
+        diagnostics.some((diagnostic) => diagnostic.stage === 'source')
+      ) {
+        clearCachedDefinition();
+      }
       throw new HttpError(
         verified.outcome.exitCode === 2 ? 400 : 422,
         verified.outcome.exitCode === 2
           ? 'Invalid calculation inputs'
           : 'Calculation failed verification',
-        verified.outcome.report.diagnostics,
+        diagnostics,
       );
+    }
     const { execution } = verified.capture;
     if (
       execution.entry.moduleId !== definition.entryModuleId ||
       execution.entry.sourceHash !== definition.entrySourceHash ||
       execution.sourceClosureHash !== definition.sourceClosureHash ||
       execution.entry.function !== definition.function
-    )
+    ) {
+      clearCachedDefinition();
       throw new HttpError(
         409,
         'Calculation source changed during the request; calculate again',
       );
+    }
     if (!execution.authoring)
       throw new HttpError(422, 'Public output evidence is required');
     const outputs = Object.fromEntries(
@@ -351,9 +380,25 @@ export function createDevRuntime(
   return {
     async definition() {
       assertOpen();
-      const definition = await trackProcess(describe(options, shutdown.signal));
+      if (shouldCacheDefinition()) {
+        if (cachedDefinition !== undefined) {
+          return structuredClone(cachedDefinition);
+        }
+        const version = definitionVersion;
+        const loaded = await trackProcess(describe(options, shutdown.signal));
+        assertOpen();
+        if (shouldCacheDefinition() && definitionVersion === version) {
+          cachedDefinition = loaded;
+        }
+        return structuredClone(loaded);
+      }
+      clearCachedDefinition();
+      const loaded = await trackProcess(describe(options, shutdown.signal));
       assertOpen();
-      return definition;
+      return loaded;
+    },
+    invalidateDefinition() {
+      clearCachedDefinition();
     },
     async calculate(invocation: Invocation) {
       return (await execute(invocation)).outputs;
@@ -400,8 +445,28 @@ export function createDevRuntime(
     isBusy() {
       return activePdf !== undefined || activeProcesses.size > 0;
     },
+    retire() {
+      if (retirePromise) return retirePromise;
+      clearCachedDefinition();
+      clearInterval(expiry);
+      retirePromise = (async () => {
+        while (!closed) {
+          const pending: Promise<unknown>[] = [
+            ...(activePdf ? [activePdf.promise] : []),
+            ...activeProcesses,
+          ];
+          if (pending.length === 0) break;
+          await Promise.allSettled(pending);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        closed = true;
+        runs.clear();
+      })();
+      return retirePromise;
+    },
     async close() {
       closed = true;
+      clearCachedDefinition();
       clearInterval(expiry);
       shutdown.abort(new Error('Server is shutting down'));
       const rendering = activePdf;

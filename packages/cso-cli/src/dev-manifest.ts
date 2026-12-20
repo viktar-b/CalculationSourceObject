@@ -273,6 +273,7 @@ export async function startManifestDevServer(
   };
 
   const runtimes = new Map<string, CachedRuntime>();
+  const retiredRuntimes = new Set<DevRuntime>();
   const closingRuntimes = new Set<Promise<void>>();
   const sseClients = new Set<ServerResponse>();
   const watchers: FSWatcher[] = [];
@@ -281,6 +282,29 @@ export async function startManifestDevServer(
   let stopping = false;
   let pdfBusy = false;
   let lastAccessClock = 0;
+  let watchersHealthy = false;
+  let watchedRecursiveRoots: string[] = [];
+
+  function canCacheReportDefinition(report: ResolvedManifestReport): boolean {
+    if (!watchersHealthy) return false;
+    const sourceDir = dirname(report.sourcePath);
+    const sourceCovered = watchedRecursiveRoots.some((root) =>
+      isPathContained(root, sourceDir),
+    );
+    if (!sourceCovered) return false;
+    if (report.projectRoot !== undefined) {
+      return watchedRecursiveRoots.some((root) =>
+        isPathContained(root, report.projectRoot as string),
+      );
+    }
+    return true;
+  }
+
+  function invalidateCachedDefinitions(): void {
+    for (const cached of runtimes.values()) {
+      cached.runtime.invalidateDefinition();
+    }
+  }
 
   const pdfLock: PdfRenderLock = {
     tryAcquire() {
@@ -309,6 +333,15 @@ export async function startManifestDevServer(
       },
     );
     closingRuntimes.add(settled);
+  }
+
+  function retireRuntime(runtime: DevRuntime): void {
+    retiredRuntimes.add(runtime);
+    trackClose(
+      runtime.retire().finally(() => {
+        retiredRuntimes.delete(runtime);
+      }),
+    );
   }
 
   function totalRetainedBytes(): number {
@@ -357,7 +390,11 @@ export async function startManifestDevServer(
         ? { executionTimeoutMs: options.executionTimeoutMs }
         : {}),
     };
-    const runtime = createDevRuntime(target, perReportLimits, { pdfLock });
+    const runtime = createDevRuntime(target, perReportLimits, {
+      skipInitialDescribe: true,
+      cacheDefinition: () => canCacheReportDefinition(report),
+      pdfLock,
+    });
     runtimes.set(id, { runtime, lastAccess: nextAccess(), target });
     return runtime;
   }
@@ -416,8 +453,14 @@ export async function startManifestDevServer(
 
   function attachWatchers(): void {
     closeWatchers();
-    if (options.watch === false || stopping) return;
+    watchedRecursiveRoots = [];
+    if (options.watch === false || stopping) {
+      watchersHealthy = false;
+      invalidateCachedDefinitions();
+      return;
+    }
 
+    let healthy = true;
     const recursiveRoots: string[] = [];
     const nonRecursiveDirs = new Set<string>();
 
@@ -454,6 +497,8 @@ export async function startManifestDevServer(
       try {
         const watcher = watch(directory, { recursive }, handleEvent);
         watcher.on('error', (error) => {
+          watchersHealthy = false;
+          invalidateCachedDefinitions();
           process.stderr.write(
             `Warning: file watcher error on ${directory}: ${error.message}\n`,
           );
@@ -461,6 +506,7 @@ export async function startManifestDevServer(
         watchers.push(watcher);
         if (recursive) recursiveRoots.push(directory);
       } catch (error) {
+        healthy = false;
         if (recursive) {
           for (const subDir of collectWatchableSubdirectories(directory)) {
             watchDirectory(subDir, false);
@@ -502,6 +548,11 @@ export async function startManifestDevServer(
     for (const directory of nonRecursiveDirs) {
       if (!isCovered(directory)) watchDirectory(directory, false);
     }
+    watchedRecursiveRoots = recursiveRoots;
+    watchersHealthy = healthy;
+    if (!watchersHealthy) {
+      invalidateCachedDefinitions();
+    }
   }
 
   async function flushWatchEvents(): Promise<void> {
@@ -539,7 +590,7 @@ export async function startManifestDevServer(
                 updated.referencePath !== cached.target.referencePath
               ) {
                 runtimes.delete(id);
-                trackClose(cached.runtime.close());
+                retireRuntime(cached.runtime);
               }
             }
             for (const root of manifest.projectRoots) {
@@ -575,7 +626,7 @@ export async function startManifestDevServer(
         if (unknown) {
           for (const [id, cached] of [...runtimes.entries()]) {
             runtimes.delete(id);
-            trackClose(cached.runtime.close());
+            retireRuntime(cached.runtime);
           }
         } else if (changed.length > 0) {
           for (const [id, cached] of [...runtimes.entries()]) {
@@ -590,7 +641,7 @@ export async function startManifestDevServer(
             );
             if (affected) {
               runtimes.delete(id);
-              trackClose(cached.runtime.close());
+              retireRuntime(cached.runtime);
             }
           }
         }
@@ -744,10 +795,12 @@ export async function startManifestDevServer(
       sseClients.clear();
     },
     onAfterClose: async () => {
-      const activeCloses = [...runtimes.values()].map((entry) =>
-        entry.runtime.close(),
-      );
+      const activeCloses = [
+        ...[...runtimes.values()].map((entry) => entry.runtime.close()),
+        ...[...retiredRuntimes].map((runtime) => runtime.close()),
+      ];
       runtimes.clear();
+      retiredRuntimes.clear();
       await Promise.allSettled([
         ...(activeWatchFlush ? [activeWatchFlush] : []),
         ...closingRuntimes,

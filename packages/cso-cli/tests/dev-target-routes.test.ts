@@ -81,6 +81,7 @@ function createStubRuntime() {
   };
   const runtime = {
     definition: vi.fn(async () => definition),
+    invalidateDefinition: vi.fn(),
     calculate: vi.fn(async () => ({ area: 12 })),
     createRun: vi.fn(async () => summaryPayload),
     summary: vi.fn(() => summaryPayload),
@@ -93,6 +94,7 @@ function createStubRuntime() {
     retainedBytes: vi.fn(() => 0),
     isRenderingPdf: vi.fn(() => false),
     isBusy: vi.fn(() => false),
+    retire: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
   } satisfies Record<keyof DevRuntime, unknown>;
   return { runtime: runtime as unknown as DevRuntime, runId, definition };

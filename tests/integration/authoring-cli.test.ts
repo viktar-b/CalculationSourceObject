@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -224,5 +224,54 @@ describe('authoring CLI integration with installed cs-object', () => {
     };
     expect(callersPayload.ok).toBe(true);
     expect(callersPayload.callers.length).toBeGreaterThan(0);
+  });
+
+  test('repo-cli accepts bare PYTHON command names on PATH and guards multi-target lint failures', () => {
+    const barePython = basename(python);
+    const pythonDir = dirname(python);
+    const pathWithVenv = `${pythonDir}${delimiter}${process.env.PATH ?? ''}`;
+    const listed = spawnSync(
+      tsxBin,
+      [repoCli, 'lib', 'list', '--scope', 'shared/en1993', '--json'],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, PYTHON: barePython, PATH: pathWithVenv },
+      },
+    );
+    expect(listed.status, listed.stderr).toBe(0);
+    const listedPayload = JSON.parse(listed.stdout) as {
+      ok: boolean;
+      count: number;
+    };
+    expect(listedPayload.ok).toBe(true);
+    expect(listedPayload.count).toBeGreaterThan(0);
+
+    const failedLint = spawnSync(
+      tsxBin,
+      [
+        repoCli,
+        'lib',
+        'lint',
+        'en1993-yield-strength',
+        'square-section-properties',
+        '--json',
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, PYTHON: 'cso-nonexistent-python-cmd' },
+      },
+    );
+    expect(failedLint.status).toBe(1);
+    const lintPayload = JSON.parse(failedLint.stdout) as {
+      ok: boolean;
+      counts: { error: number };
+      findings: { code: string; severity: string }[];
+    };
+    expect(lintPayload.ok).toBe(false);
+    expect(lintPayload.counts.error).toBe(2);
+    expect(lintPayload.findings).toHaveLength(2);
+    expect(
+      lintPayload.findings.every((item) => item.severity === 'error'),
+    ).toBe(true);
   });
 });
