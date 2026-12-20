@@ -291,8 +291,33 @@ export {
   type ResolvedAsset,
 } from './contracts/document.ts';
 export {
+  BatchRowDeltaSchema,
+  BatchRowEntryDeltaSchema,
+  BatchRowExternalCallDeltaSchema,
+  BatchRowExternalQuantityDeltaSchema,
+  BatchRowInvocationDeltaSchema,
+  BatchRowNodeResultDeltaSchema,
+  BatchRowObservationDeltaSchema,
+  BatchRowOutputDeltaSchema,
+  BatchRowSymbolLiteralDeltaSchema,
+  BatchRowSymbolResultDeltaSchema,
+  type BatchRowDelta,
+  type BatchRowEntryDelta,
+  type BatchRowExternalCallDelta,
+  type BatchRowExternalQuantityDelta,
+  type BatchRowInvocationDelta,
+  type BatchRowNodeResultDelta,
+  type BatchRowObservationDelta,
+  type BatchRowOutputDelta,
+  type BatchRowSymbolLiteralDelta,
+  type BatchRowSymbolResultDelta,
+} from './contracts/batch.ts';
+export {
   parseExecutionResponse,
+  prepareExecutionVerifier,
   verifyExecution,
+  type PrepareExecutionVerifierOptions,
+  type PreparedExecutionVerifier,
 } from './verification/verify.ts';
 export {
   collectSheetSymbolDependencies,

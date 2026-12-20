@@ -1,5 +1,5 @@
-import type { NumericKind } from '../contracts/numbers.ts';
 import type {
+  CalculationSourceLiteral,
   CalculationSourceSymbol,
   CalculationSourceValueNode,
 } from '../calculation-source/object-schema.ts';
@@ -12,15 +12,17 @@ import {
 } from '../contracts/common.ts';
 import type {
   ExecutionPayload,
+  InputBinding,
   Invocation,
   SymbolDefinition,
 } from '../contracts/execution.ts';
+import type { NumericKind } from '../contracts/numbers.ts';
 import {
   type NumericResult,
-  evaluateOperation,
-  evaluateComparison,
-  validateNumber,
+  type ResolvedOperation,
+  evaluateResolvedOperation,
   resolveOperation,
+  validateNumber,
   type ValueRole,
 } from './numeric.ts';
 
@@ -35,13 +37,34 @@ export type EvaluationResult =
     }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
 
-type EvaluationFailure = Extract<EvaluationResult, { readonly ok: false }>;
+export type EvaluationFailure = Extract<
+  EvaluationResult,
+  { readonly ok: false }
+>;
 
 export interface FormulaGraph {
   readonly symbol: CalculationSourceSymbol;
   readonly definition: SymbolDefinition;
   readonly invocation: Invocation;
   readonly nodes: ReadonlyMap<string, CalculationSourceValueNode>;
+}
+
+export interface ExternalOutputAuthority {
+  readonly value: number;
+  readonly numericKind?: NumericKind;
+}
+
+export interface FormulaRowOverlay {
+  readonly inputBindingsByInvocation: ReadonlyMap<
+    string,
+    ReadonlyMap<string, InputBinding>
+  >;
+  readonly rootLiteralOverrides?: ReadonlyMap<
+    string,
+    CalculationSourceLiteral | null
+  >;
+  readonly externalOutputValues?: ReadonlyMap<string, ExternalOutputAuthority>;
+  readonly structuralFailuresOverride?: ReadonlyMap<string, EvaluationFailure>;
 }
 
 export interface FormulaEvaluator {
@@ -52,24 +75,39 @@ export interface FormulaEvaluator {
   callChain(
     invocationId: string,
   ): readonly NonNullable<Diagnostic['location']>[];
+  bindRow(overlay: FormulaRowOverlay): void;
+  resetRow(): void;
+  computeStructuralFailuresForCurrentRow(): ReadonlyMap<
+    string,
+    EvaluationFailure
+  >;
 }
 
-type EvaluationState =
-  | { readonly kind: 'visiting' }
-  | {
-      readonly kind: 'resolved';
-      readonly value: number;
-      readonly numericKind?: NumericKind;
-      readonly exact?: boolean;
-      readonly deterministic?: boolean;
-      readonly additiveScale?: number;
-    }
-  | { readonly kind: 'failed'; readonly diagnostics: readonly Diagnostic[] };
+const VISITING = Symbol('visiting');
+type EvaluationSlot = EvaluationResult | typeof VISITING;
 
 type StructureState =
   | { readonly kind: 'visiting' }
   | { readonly kind: 'resolved'; readonly role: ValueRole }
   | { readonly kind: 'failed'; readonly diagnostics: readonly Diagnostic[] };
+
+interface CompiledNode {
+  readonly node: CalculationSourceValueNode;
+  readonly index: number;
+  readonly isRoot: boolean;
+  readonly location: NonNullable<Diagnostic['location']>;
+  readonly resolvedOp: ResolvedOperation | undefined;
+  readonly isDeterministicOp: boolean;
+  argNodes: readonly (CompiledNode | undefined)[] | undefined;
+  targetGraph: CompiledGraph | undefined;
+}
+
+interface CompiledGraph extends FormulaGraph {
+  readonly symbolIndex: number;
+  readonly rootCompiledNode: CompiledNode | undefined;
+  readonly compiledNodes: ReadonlyMap<string, CompiledNode>;
+  formulaRootCompiledNode: CompiledNode | undefined;
+}
 
 const addressKey = ({ symbolId, nodeKey }: NodeAddress): string =>
   JSON.stringify([symbolId, nodeKey]);
@@ -107,60 +145,6 @@ const graphNodeLocation = (
   const metadataLocation = graph.nodes.get(nodeKey)?.metadata?.location;
   const parsed = SourceSpanSchema.safeParse(metadataLocation);
   return parsed.success ? parsed.data : graph.definition.definitionLocation;
-};
-
-const memoized = (
-  states: Map<string, EvaluationState>,
-  key: string,
-): EvaluationResult | undefined => {
-  const state = states.get(key);
-  if (state?.kind === 'resolved') {
-    return {
-      ok: true,
-      value: state.value,
-      ...(state.numericKind === undefined
-        ? {}
-        : { numericKind: state.numericKind }),
-      ...(state.exact === undefined ? {} : { exact: state.exact }),
-      ...(state.deterministic === undefined
-        ? {}
-        : { deterministic: state.deterministic }),
-      ...(state.additiveScale === undefined
-        ? {}
-        : { additiveScale: state.additiveScale }),
-    };
-  }
-  if (state?.kind === 'failed') {
-    return { ok: false, diagnostics: state.diagnostics };
-  }
-  return undefined;
-};
-
-const store = (
-  states: Map<string, EvaluationState>,
-  key: string,
-  result: EvaluationResult,
-): EvaluationResult => {
-  states.set(
-    key,
-    result.ok
-      ? {
-          kind: 'resolved',
-          value: result.value,
-          ...(result.numericKind === undefined
-            ? {}
-            : { numericKind: result.numericKind }),
-          ...(result.exact === undefined ? {} : { exact: result.exact }),
-          ...(result.deterministic === undefined
-            ? {}
-            : { deterministic: result.deterministic }),
-          ...(result.additiveScale === undefined
-            ? {}
-            : { additiveScale: result.additiveScale }),
-        }
-      : { kind: 'failed', diagnostics: result.diagnostics },
-  );
-  return result;
 };
 
 // Operations that are bit-for-bit identical between CPython and ECMAScript on
@@ -274,41 +258,169 @@ export const computeAdditiveScale = (
 export const createFormulaEvaluator = (
   execution: ExecutionPayload,
 ): FormulaEvaluator => {
-  const invocations = new Map(
-    execution.invocations.map((invocation) => [invocation.id, invocation]),
-  );
-  const definitions = new Map(
-    execution.invocations.flatMap((invocation) =>
-      invocation.symbols.map(
-        (definition) =>
-          [definition.symbolId, { definition, invocation }] satisfies readonly [
-            string,
-            {
-              readonly definition: SymbolDefinition;
-              readonly invocation: Invocation;
-            },
-          ],
-      ),
-    ),
-  );
+  const invocations = new Map<string, Invocation>();
+  const staticBindingsByInvocation = new Map<
+    string,
+    Map<string, InputBinding>
+  >();
+  const definitions = new Map<
+    string,
+    {
+      readonly definition: SymbolDefinition;
+      readonly invocation: Invocation;
+    }
+  >();
+
+  for (const invocation of execution.invocations) {
+    invocations.set(invocation.id, invocation);
+    const bindings = new Map<string, InputBinding>();
+    for (const binding of invocation.inputBindings) {
+      if (!bindings.has(binding.parameterName)) {
+        bindings.set(binding.parameterName, binding);
+      }
+    }
+    staticBindingsByInvocation.set(invocation.id, bindings);
+    for (const definition of invocation.symbols) {
+      definitions.set(definition.symbolId, { definition, invocation });
+    }
+  }
+
+  const callChainsByInvocation = new Map<
+    string,
+    readonly NonNullable<Diagnostic['location']>[]
+  >();
+  for (const invocation of execution.invocations) {
+    callChainsByInvocation.set(
+      invocation.id,
+      invocationCallChain(invocation.id, invocations),
+    );
+  }
+
+  const staticExternalOutputsBySymbolId = new Map<
+    string,
+    ExternalOutputAuthority
+  >();
+  if (execution.externalCalls !== undefined) {
+    for (const call of execution.externalCalls) {
+      for (const output of call.outputs) {
+        const owner = definitions.get(output.symbolId);
+        if (
+          owner?.definition.kind === 'externalResult' &&
+          owner.definition.externalCallId === call.id &&
+          owner.definition.outputName === output.name
+        ) {
+          staticExternalOutputsBySymbolId.set(
+            output.symbolId,
+            output.numericKind === undefined
+              ? { value: output.value }
+              : { value: output.value, numericKind: output.numericKind },
+          );
+        }
+      }
+    }
+  }
+
+  const compiledGraphs = new Map<string, CompiledGraph>();
   const graphs = new Map<string, FormulaGraph>();
+  let symbolCount = 0;
+  let totalNodeCount = 0;
 
   for (const symbol of collectCsoSymbols(execution.cso)) {
     const owner = definitions.get(symbol.id);
     if (owner === undefined) {
       continue;
     }
-    graphs.set(symbol.id, {
+    const nodes = new Map<string, CalculationSourceValueNode>();
+    const compiledNodes = new Map<string, CompiledNode>();
+    const symbolIndex = symbolCount;
+    symbolCount += 1;
+    let rootCompiledNode: CompiledNode | undefined;
+    for (const node of symbol.valueTree.nodes) {
+      nodes.set(node.key, node);
+      const nodeIndex = totalNodeCount;
+      totalNodeCount += 1;
+      const isRoot = node.key === symbol.valueTree.rootKey;
+      const metadataLocation = node.metadata?.location;
+      const parsedLocation = SourceSpanSchema.safeParse(metadataLocation);
+      const location = parsedLocation.success
+        ? parsedLocation.data
+        : owner.definition.definitionLocation;
+      const resolvedOp =
+        node.mode === 'FUNCTION' &&
+        node.funcSpec != null &&
+        node.funcArgs !== undefined
+          ? resolveOperation(node.funcSpec.id, node.funcArgs.length)
+          : undefined;
+      const compiledNode: CompiledNode = {
+        node,
+        index: nodeIndex,
+        isRoot,
+        location,
+        resolvedOp,
+        isDeterministicOp:
+          node.funcSpec != null &&
+          deterministicOperations.has(node.funcSpec.id),
+        argNodes: undefined,
+        targetGraph: undefined,
+      };
+      if (isRoot) {
+        rootCompiledNode = compiledNode;
+      }
+      compiledNodes.set(node.key, compiledNode);
+    }
+    const graph: CompiledGraph = {
       symbol,
       definition: owner.definition,
       invocation: owner.invocation,
-      nodes: new Map(symbol.valueTree.nodes.map((node) => [node.key, node])),
-    });
+      nodes,
+      symbolIndex,
+      rootCompiledNode,
+      compiledNodes,
+      formulaRootCompiledNode: undefined,
+    };
+    compiledGraphs.set(symbol.id, graph);
+    graphs.set(symbol.id, graph);
   }
 
-  const nodeStates = new Map<string, EvaluationState>();
-  const symbolStates = new Map<string, EvaluationState>();
-  const structureStates = new Map<string, StructureState>();
+  // Link direct references between compiled nodes and target symbol graphs once.
+  for (const graph of compiledGraphs.values()) {
+    if (graph.definition.kind === 'formula') {
+      const targetGraph = compiledGraphs.get(graph.definition.address.symbolId);
+      if (targetGraph === graph) {
+        graph.formulaRootCompiledNode = graph.compiledNodes.get(
+          graph.definition.address.nodeKey,
+        );
+      }
+    }
+    for (const compiledNode of graph.compiledNodes.values()) {
+      const node = compiledNode.node;
+      if (node.mode === 'SYMBOL' && node.symbol != null) {
+        compiledNode.targetGraph = compiledGraphs.get(node.symbol.id);
+      } else if (node.mode === 'FUNCTION' && node.funcArgs !== undefined) {
+        compiledNode.argNodes = node.funcArgs.map((arg) =>
+          graph.compiledNodes.get(arg.key),
+        );
+      }
+    }
+  }
+
+  const nodeStates: (EvaluationSlot | undefined)[] = new Array(
+    totalNodeCount,
+  ).fill(undefined);
+  const symbolStates: (EvaluationSlot | undefined)[] = new Array(
+    symbolCount,
+  ).fill(undefined);
+  const unknownNodeStates = new Map<string, EvaluationSlot>();
+  const unknownSymbolStates = new Map<string, EvaluationSlot>();
+  const activeStack: NodeAddress[] = [];
+  let activeRow: FormulaRowOverlay | undefined;
+
+  const nodeLocation = (
+    graph: CompiledGraph,
+    nodeKey: string,
+  ): NonNullable<Diagnostic['location']> =>
+    graph.compiledNodes.get(nodeKey)?.location ??
+    graphNodeLocation(graph, nodeKey);
 
   const diagnostic = ({
     address,
@@ -323,28 +435,31 @@ export const createFormulaEvaluator = (
     readonly relatedLocations?: readonly NonNullable<Diagnostic['location']>[];
     readonly valueDisplay?: Diagnostic['valueDisplay'];
   }): Diagnostic => {
-    const graph = graphs.get(address.symbolId);
+    const graph = compiledGraphs.get(address.symbolId);
     const chain = graph
-      ? invocationCallChain(graph.invocation.id, invocations)
+      ? (callChainsByInvocation.get(graph.invocation.id) ?? [])
       : [];
-    return {
+    const diag: Diagnostic = {
       code,
       message,
       stage: 'verification',
       symbolId: address.symbolId,
       nodeKey: address.nodeKey,
-      ...(graph
-        ? {
-            invocationId: graph.invocation.id,
-            location: graphNodeLocation(graph, address.nodeKey),
-          }
-        : {}),
-      ...(relatedLocations !== undefined && relatedLocations.length > 0
-        ? { relatedLocations: [...relatedLocations] }
-        : {}),
-      ...(chain.length > 0 ? { callChain: [...chain] } : {}),
-      ...(valueDisplay === undefined ? {} : { valueDisplay }),
     };
+    if (graph) {
+      diag.invocationId = graph.invocation.id;
+      diag.location = nodeLocation(graph, address.nodeKey);
+    }
+    if (relatedLocations !== undefined && relatedLocations.length > 0) {
+      diag.relatedLocations = [...relatedLocations];
+    }
+    if (chain.length > 0) {
+      diag.callChain = [...chain];
+    }
+    if (valueDisplay !== undefined) {
+      diag.valueDisplay = valueDisplay;
+    }
+    return diag;
   };
 
   const cycleFailure = (
@@ -362,8 +477,8 @@ export const createFormulaEvaluator = (
         code: 'FORMULA_CYCLE',
         message: `Formula evaluation revisited node '${address.nodeKey}' before resolving it.`,
         relatedLocations: cycle.flatMap((candidate) => {
-          const graph = graphs.get(candidate.symbolId);
-          return graph ? [graphNodeLocation(graph, candidate.nodeKey)] : [];
+          const graph = compiledGraphs.get(candidate.symbolId);
+          return graph ? [nodeLocation(graph, candidate.nodeKey)] : [];
         }),
       }),
     );
@@ -375,41 +490,78 @@ export const createFormulaEvaluator = (
     exact?: boolean,
     additiveScale?: number,
     deterministic: boolean | undefined = exact,
-  ): EvaluationResult =>
-    result.ok
-      ? {
-          ...result,
-          ...(exact === undefined ? {} : { exact }),
-          ...(deterministic === undefined ? {} : { deterministic }),
-          ...(additiveScale === undefined ? {} : { additiveScale }),
-        }
-      : failure(
-          diagnostic({
-            address,
-            code: result.code,
-            message: result.message,
-            valueDisplay: result.valueDisplay,
-          }),
-        );
+  ): EvaluationResult => {
+    if (!result.ok) {
+      return failure(
+        diagnostic({
+          address,
+          code: result.code,
+          message: result.message,
+          valueDisplay: result.valueDisplay,
+        }),
+      );
+    }
+    const out: {
+      ok: true;
+      value: number;
+      numericKind?: NumericKind;
+      exact?: boolean;
+      deterministic?: boolean;
+      additiveScale?: number;
+    } = { ok: true, value: result.value };
+    if (result.numericKind !== undefined) out.numericKind = result.numericKind;
+    if (exact !== undefined) out.exact = exact;
+    if (deterministic !== undefined) out.deterministic = deterministic;
+    if (additiveScale !== undefined) out.additiveScale = additiveScale;
+    return out;
+  };
 
-  function validateStructure(
-    address: NodeAddress,
-    stack: readonly NodeAddress[] = [],
-  ): { readonly ok: true; readonly role: ValueRole } | EvaluationFailure {
-    const key = addressKey(address);
-    const known = structureStates.get(key);
-    if (known?.kind === 'resolved') return { ok: true, role: known.role };
-    if (known?.kind === 'failed') return failure(...known.diagnostics);
-    if (known?.kind === 'visiting') return cycleFailure(address, stack);
-    structureStates.set(key, { kind: 'visiting' });
-    const result = checkNodeStructure(address, [...stack, address]);
-    structureStates.set(
-      key,
-      result.ok
-        ? { kind: 'resolved', role: result.role }
-        : { kind: 'failed', diagnostics: result.diagnostics },
+  function evaluateLiteral(
+    graph: CompiledGraph,
+    compiledNode: CompiledNode,
+  ): EvaluationResult {
+    const node = compiledNode.node;
+    const literal =
+      compiledNode.isRoot &&
+      activeRow?.rootLiteralOverrides?.has(graph.symbol.id)
+        ? activeRow.rootLiteralOverrides.get(graph.symbol.id)
+        : node.literal;
+    if (literal === undefined || literal === null) {
+      return failure(
+        diagnostic({
+          address: { symbolId: graph.symbol.id, nodeKey: node.key },
+          code: 'MISSING_LITERAL_PAYLOAD',
+          message: 'Literal formula node has no literal payload.',
+        }),
+      );
+    }
+    if (literal.kind !== 'number') {
+      return failure(
+        diagnostic({
+          address: { symbolId: graph.symbol.id, nodeKey: node.key },
+          code: 'NONNUMERIC_LITERAL',
+          message: `Literal kind '${literal.kind}' is outside the verified numeric subset.`,
+          valueDisplay: { kind: 'unsupported', text: literal.kind },
+        }),
+      );
+    }
+    const validated = validateNumber(literal.value, literal.numericKind);
+    if (validated.ok) {
+      return validated.numericKind === undefined
+        ? { ok: true, value: validated.value, exact: true, deterministic: true }
+        : {
+            ok: true,
+            value: validated.value,
+            numericKind: validated.numericKind,
+            exact: true,
+            deterministic: true,
+          };
+    }
+    return numericEvaluation(
+      { symbolId: graph.symbol.id, nodeKey: node.key },
+      validated,
+      true,
     );
-    return result;
   }
 
   function roleFailure(
@@ -429,148 +581,168 @@ export const createFormulaEvaluator = (
     );
   }
 
-  function checkNodeStructure(
-    address: NodeAddress,
-    stack: readonly NodeAddress[],
-  ): { readonly ok: true; readonly role: ValueRole } | EvaluationFailure {
-    const graph = graphs.get(address.symbolId);
-    const node = graph?.nodes.get(address.nodeKey);
-    if (!graph || !node)
-      return failure(
-        diagnostic({
-          address,
-          code: 'MISSING_FORMULA_OPERAND',
-          message: 'Formula structure contains an unresolved operand.',
-        }),
+  function computeStructuralFailures(): Map<string, EvaluationFailure> {
+    const structureStates = new Map<string, StructureState>();
+
+    function validateStructure(
+      address: NodeAddress,
+      stack: readonly NodeAddress[] = [],
+    ): { readonly ok: true; readonly role: ValueRole } | EvaluationFailure {
+      const key = addressKey(address);
+      const known = structureStates.get(key);
+      if (known?.kind === 'resolved') return { ok: true, role: known.role };
+      if (known?.kind === 'failed') return failure(...known.diagnostics);
+      if (known?.kind === 'visiting') return cycleFailure(address, stack);
+      structureStates.set(key, { kind: 'visiting' });
+      const result = checkNodeStructure(address, [...stack, address]);
+      structureStates.set(
+        key,
+        result.ok
+          ? { kind: 'resolved', role: result.role }
+          : { kind: 'failed', diagnostics: result.diagnostics },
       );
-    switch (node.mode) {
-      case 'LITERAL': {
-        const literal = evaluateLiteral(graph, node);
-        return literal.ok ? { ok: true, role: 'number' } : literal;
-      }
-      case 'SYMBOL': {
-        const referenced =
-          node.symbol == null ? undefined : graphs.get(node.symbol.id);
-        if (!referenced)
-          return failure(
-            diagnostic({
-              address,
-              code: 'UNRESOLVED_SYMBOL_REFERENCE',
-              message: 'Formula structure contains an unresolved symbol.',
-            }),
-          );
-        const target = {
-          symbolId: referenced.symbol.id,
-          nodeKey: referenced.symbol.valueTree.rootKey,
-        };
-        const child = validateStructure(target, stack);
-        if (!child.ok) return child;
-        return child.role === 'number' ? child : roleFailure(target, 'number');
-      }
-      case 'FUNCTION': {
-        if (node.funcSpec == null || node.funcArgs === undefined)
-          return failure(
-            diagnostic({
-              address,
-              code: 'MISSING_FUNCTION_PAYLOAD',
-              message: 'Formula structure has an incomplete function.',
-            }),
-          );
-        const resolved = resolveOperation(
-          node.funcSpec.id,
-          node.funcArgs.length,
+      return result;
+    }
+
+    function checkNodeStructure(
+      address: NodeAddress,
+      stack: readonly NodeAddress[],
+    ): { readonly ok: true; readonly role: ValueRole } | EvaluationFailure {
+      const graph = compiledGraphs.get(address.symbolId);
+      const compiledNode = graph?.compiledNodes.get(address.nodeKey);
+      if (!graph || !compiledNode)
+        return failure(
+          diagnostic({
+            address,
+            code: 'MISSING_FORMULA_OPERAND',
+            message: 'Formula structure contains an unresolved operand.',
+          }),
         );
-        if (!resolved.ok)
-          return failure(
-            diagnostic({
-              address,
-              code: resolved.code,
-              message: resolved.message,
-            }),
-          );
-        for (const [index, argument] of node.funcArgs.entries()) {
-          const target = { symbolId: address.symbolId, nodeKey: argument.key };
+      const node = compiledNode.node;
+      switch (node.mode) {
+        case 'LITERAL': {
+          const literal = evaluateLiteral(graph, compiledNode);
+          return literal.ok ? { ok: true, role: 'number' } : literal;
+        }
+        case 'SYMBOL': {
+          const referenced =
+            node.symbol == null
+              ? undefined
+              : compiledGraphs.get(node.symbol.id);
+          if (!referenced)
+            return failure(
+              diagnostic({
+                address,
+                code: 'UNRESOLVED_SYMBOL_REFERENCE',
+                message: 'Formula structure contains an unresolved symbol.',
+              }),
+            );
+          const target = {
+            symbolId: referenced.symbol.id,
+            nodeKey: referenced.symbol.valueTree.rootKey,
+          };
           const child = validateStructure(target, stack);
           if (!child.ok) return child;
-          const declared = resolved.operation.operands[index];
-          const expected = declared === 'integer' ? 'number' : declared;
-          if (child.role !== expected) return roleFailure(target, expected);
+          return child.role === 'number'
+            ? child
+            : roleFailure(target, 'number');
         }
-        return {
-          ok: true,
-          role:
-            resolved.operation.kind === 'comparison' ||
-            resolved.operation.kind === 'logical'
-              ? 'predicate'
-              : 'number',
-        };
-      }
-      default: {
-        const exhaustive: never = node.mode;
-        return exhaustive;
+        case 'FUNCTION': {
+          if (node.funcSpec == null || node.funcArgs === undefined)
+            return failure(
+              diagnostic({
+                address,
+                code: 'MISSING_FUNCTION_PAYLOAD',
+                message: 'Formula structure has an incomplete function.',
+              }),
+            );
+          const resolved =
+            compiledNode.resolvedOp ??
+            resolveOperation(node.funcSpec.id, node.funcArgs.length);
+          if (!resolved.ok)
+            return failure(
+              diagnostic({
+                address,
+                code: resolved.code,
+                message: resolved.message,
+              }),
+            );
+          for (const [index, argument] of node.funcArgs.entries()) {
+            const target = {
+              symbolId: address.symbolId,
+              nodeKey: argument.key,
+            };
+            const child = validateStructure(target, stack);
+            if (!child.ok) return child;
+            const declared = resolved.operation.operands[index];
+            const expected = declared === 'integer' ? 'number' : declared;
+            if (child.role !== expected) return roleFailure(target, expected);
+          }
+          return {
+            ok: true,
+            role:
+              resolved.operation.kind === 'comparison' ||
+              resolved.operation.kind === 'logical'
+                ? 'predicate'
+                : 'number',
+          };
+        }
+        default: {
+          const exhaustive: never = node.mode;
+          return exhaustive;
+        }
       }
     }
-  }
 
-  function evaluateLiteral(
-    graph: FormulaGraph,
-    node: CalculationSourceValueNode,
-  ): EvaluationResult {
-    const address = { symbolId: graph.symbol.id, nodeKey: node.key };
-    if (node.literal === undefined || node.literal === null) {
-      return failure(
-        diagnostic({
-          address,
-          code: 'MISSING_LITERAL_PAYLOAD',
-          message: 'Literal formula node has no literal payload.',
-        }),
-      );
+    const failures = new Map<string, EvaluationFailure>();
+    for (const graph of compiledGraphs.values()) {
+      for (const node of graph.nodes.values()) {
+        const address = { symbolId: graph.symbol.id, nodeKey: node.key };
+        const checked = validateStructure(address);
+        const invalid = !checked.ok
+          ? checked
+          : node.key === graph.symbol.valueTree.rootKey &&
+              checked.role !== 'number'
+            ? roleFailure(address, 'number')
+            : undefined;
+        if (invalid) {
+          failures.set(graph.symbol.id, invalid);
+          break;
+        }
+      }
     }
-    if (node.literal.kind !== 'number') {
-      return failure(
-        diagnostic({
-          address,
-          code: 'NONNUMERIC_LITERAL',
-          message: `Literal kind '${node.literal.kind}' is outside the verified numeric subset.`,
-          valueDisplay: { kind: 'unsupported', text: node.literal.kind },
-        }),
-      );
-    }
-    return numericEvaluation(
-      address,
-      validateNumber(node.literal.value, node.literal.numericKind),
-      true,
-    );
+    return failures;
   }
 
   function evaluateSymbolReference(
-    graph: FormulaGraph,
-    node: CalculationSourceValueNode,
-    stack: readonly NodeAddress[],
+    graph: CompiledGraph,
+    compiledNode: CompiledNode,
   ): EvaluationResult {
-    const address = { symbolId: graph.symbol.id, nodeKey: node.key };
+    const node = compiledNode.node;
     if (node.symbol === undefined || node.symbol === null) {
       return failure(
         diagnostic({
-          address,
+          address: { symbolId: graph.symbol.id, nodeKey: node.key },
           code: 'MISSING_SYMBOL_REFERENCE',
           message: 'Symbol formula node has no symbol reference.',
         }),
       );
     }
-    return evaluateSemanticSymbol(node.symbol.id, stack);
+    if (compiledNode.targetGraph !== undefined) {
+      return evaluateSemanticGraph(compiledNode.targetGraph);
+    }
+    return evaluateSemanticSymbol(node.symbol.id);
   }
 
   function evaluateFunction(
-    graph: FormulaGraph,
-    node: CalculationSourceValueNode,
-    stack: readonly NodeAddress[],
+    graph: CompiledGraph,
+    compiledNode: CompiledNode,
   ): EvaluationResult {
-    const address = { symbolId: graph.symbol.id, nodeKey: node.key };
+    const node = compiledNode.node;
     if (node.funcSpec === undefined || node.funcSpec === null) {
       return failure(
         diagnostic({
-          address,
+          address: { symbolId: graph.symbol.id, nodeKey: node.key },
           code: 'MISSING_FUNCTION_PAYLOAD',
           message: 'Function formula node has no function specification.',
         }),
@@ -579,109 +751,176 @@ export const createFormulaEvaluator = (
     if (node.funcArgs === undefined) {
       return failure(
         diagnostic({
-          address,
+          address: { symbolId: graph.symbol.id, nodeKey: node.key },
           code: 'MISSING_FUNCTION_ARGUMENTS',
           message: 'Function formula node has no argument list.',
         }),
       );
     }
-    const shape = resolveOperation(node.funcSpec.id, node.funcArgs.length);
-    if (!shape.ok) {
-      return numericEvaluation(address, shape);
+    const shape = compiledNode.resolvedOp;
+    if (shape === undefined || !shape.ok) {
+      const resolved =
+        shape ?? resolveOperation(node.funcSpec.id, node.funcArgs.length);
+      if (!resolved.ok) {
+        return numericEvaluation(
+          { symbolId: graph.symbol.id, nodeKey: node.key },
+          resolved,
+        );
+      }
     }
-    if (shape.operation.kind === 'conditional') {
-      return evaluateConditional(graph, node, stack);
+    const op = shape?.ok
+      ? shape.operation
+      : (
+          resolveOperation(node.funcSpec.id, node.funcArgs.length) as Extract<
+            ResolvedOperation,
+            { readonly ok: true }
+          >
+        ).operation;
+    if (op.kind === 'conditional') {
+      return evaluateConditional(graph, compiledNode);
     }
-    const results = node.funcArgs.map((argument) =>
-      evaluateNode({ symbolId: graph.symbol.id, nodeKey: argument.key }, stack),
-    );
-    const diagnostics = results.flatMap((result) =>
-      result.ok ? [] : result.diagnostics,
-    );
-    if (diagnostics.length > 0) {
+    const argCount = node.funcArgs.length;
+    const argNodes = compiledNode.argNodes;
+    const operands: number[] = new Array(argCount);
+    const operandScales: (number | undefined)[] = new Array(argCount);
+    const operandDeterministic: boolean[] = new Array(argCount);
+    const operandKinds: (NumericKind | undefined)[] = new Array(argCount);
+    let diagnostics: Diagnostic[] | undefined;
+    let allDeterministic = true;
+    for (let index = 0; index < argCount; index++) {
+      const argCompiled = argNodes?.[index];
+      const result =
+        argCompiled !== undefined
+          ? evaluateCompiledNode(graph, argCompiled)
+          : evaluateNode({
+              symbolId: graph.symbol.id,
+              nodeKey: node.funcArgs[index].key,
+            });
+      if (!result.ok) {
+        if (diagnostics === undefined) {
+          diagnostics = [...result.diagnostics];
+        } else {
+          diagnostics.push(...result.diagnostics);
+        }
+        continue;
+      }
+      operands[index] = result.value;
+      operandScales[index] = result.additiveScale;
+      const det = result.deterministic === true;
+      operandDeterministic[index] = det;
+      if (!det) allDeterministic = false;
+      operandKinds[index] = result.numericKind;
+    }
+    if (diagnostics !== undefined) {
       return { ok: false, diagnostics };
     }
-    const operands: number[] = [];
-    const operandScales: (number | undefined)[] = [];
-    const operandDeterministic: boolean[] = [];
-    const operandKinds: (NumericKind | undefined)[] = [];
-    for (const result of results) {
-      if (!result.ok) continue;
-      operands.push(result.value);
-      operandScales.push(result.additiveScale);
-      operandDeterministic.push(result.deterministic === true);
-      operandKinds.push(result.numericKind);
-    }
-    const evaluated = evaluateOperation(
+    const evaluated = evaluateResolvedOperation(
       node.funcSpec.id,
+      op,
       operands,
       operandKinds,
     );
+    if (!evaluated.ok) {
+      return numericEvaluation(
+        { symbolId: graph.symbol.id, nodeKey: node.key },
+        evaluated,
+      );
+    }
     const deterministic =
-      evaluated.ok &&
-      (evaluated.numericKind === 'int' ||
-        deterministicOperations.has(node.funcSpec.id)) &&
-      operandDeterministic.every(Boolean);
-    const additiveScale = evaluated.ok
-      ? computeAdditiveScale(
-          node.funcSpec.id,
-          operands,
-          operandScales,
-          operandDeterministic,
-          evaluated.value,
-          evaluated.numericKind,
-        )
-      : undefined;
-    return numericEvaluation(
-      address,
-      evaluated,
-      false,
-      additiveScale,
-      deterministic,
+      (evaluated.numericKind === 'int' || compiledNode.isDeterministicOp) &&
+      allDeterministic;
+    const additiveScale = computeAdditiveScale(
+      node.funcSpec.id,
+      operands,
+      operandScales,
+      operandDeterministic,
+      evaluated.value,
+      evaluated.numericKind,
     );
+    const out: {
+      ok: true;
+      value: number;
+      numericKind?: NumericKind;
+      exact: false;
+      deterministic: boolean;
+      additiveScale?: number;
+    } = {
+      ok: true,
+      value: evaluated.value,
+      exact: false,
+      deterministic,
+    };
+    if (evaluated.numericKind !== undefined) {
+      out.numericKind = evaluated.numericKind;
+    }
+    if (additiveScale !== undefined) {
+      out.additiveScale = additiveScale;
+    }
+    return out;
   }
 
   function evaluatePredicate(
-    graph: FormulaGraph,
+    graph: CompiledGraph,
     key: string,
-    stack: readonly NodeAddress[],
+    compiledHint?: CompiledNode,
   ): boolean | EvaluationFailure {
-    const address = { symbolId: graph.symbol.id, nodeKey: key };
-    const test = graph.nodes.get(key);
+    const compiledTest = compiledHint ?? graph.compiledNodes.get(key);
+    const test = compiledTest?.node;
     if (
+      !compiledTest ||
       test?.mode !== 'FUNCTION' ||
       test.funcSpec == null ||
       test.funcArgs === undefined
     )
       return failure(
         diagnostic({
-          address,
+          address: { symbolId: graph.symbol.id, nodeKey: key },
           code: 'INVALID_CONDITIONAL',
           message: 'A conditional test requires a Boolean predicate.',
         }),
       );
-    const shape = resolveOperation(test.funcSpec.id, test.funcArgs.length);
+    const shape =
+      compiledTest.resolvedOp ??
+      resolveOperation(test.funcSpec.id, test.funcArgs.length);
     if (!shape.ok)
       return failure(
-        diagnostic({ address, code: shape.code, message: shape.message }),
+        diagnostic({
+          address: { symbolId: graph.symbol.id, nodeKey: key },
+          code: shape.code,
+          message: shape.message,
+        }),
       );
-    if (shape.operation.kind === 'logical') {
-      const operator = shape.operation.operator;
-      const left = evaluatePredicate(graph, test.funcArgs[0].key, stack);
+    const op = shape.operation;
+    const argNodes = compiledTest.argNodes;
+    if (op.kind === 'logical') {
+      const operator = op.operator;
+      const left = evaluatePredicate(
+        graph,
+        test.funcArgs[0].key,
+        argNodes?.[0],
+      );
       if (typeof left !== 'boolean') return left;
       switch (operator) {
         case 'not':
           return !left;
         case 'xor': {
-          const right = evaluatePredicate(graph, test.funcArgs[1].key, stack);
+          const right = evaluatePredicate(
+            graph,
+            test.funcArgs[1].key,
+            argNodes?.[1],
+          );
           return typeof right === 'boolean' ? left !== right : right;
         }
         case 'and':
         case 'or': {
           const isAnd = operator === 'and';
           if (left !== isAnd) return left;
-          for (const argument of test.funcArgs.slice(1)) {
-            const selected = evaluatePredicate(graph, argument.key, stack);
+          for (let index = 1; index < test.funcArgs.length; index++) {
+            const selected = evaluatePredicate(
+              graph,
+              test.funcArgs[index].key,
+              argNodes?.[index],
+            );
             if (typeof selected !== 'boolean') return selected;
             if (selected !== isAnd) return selected;
           }
@@ -693,129 +932,140 @@ export const createFormulaEvaluator = (
         }
       }
     }
-    if (shape.operation.kind !== 'comparison')
+    if (op.kind !== 'comparison')
       return failure(
         diagnostic({
-          address,
+          address: { symbolId: graph.symbol.id, nodeKey: key },
           code: 'INVALID_CONDITIONAL',
           message: 'A conditional test requires a Boolean predicate.',
         }),
       );
-    const left = evaluateNode(
-      { symbolId: graph.symbol.id, nodeKey: test.funcArgs[0].key },
-      stack,
-    );
+    const leftCompiled = argNodes?.[0];
+    const left =
+      leftCompiled !== undefined
+        ? evaluateCompiledNode(graph, leftCompiled)
+        : evaluateNode({
+            symbolId: graph.symbol.id,
+            nodeKey: test.funcArgs[0].key,
+          });
     if (!left.ok) return left;
-    const right = evaluateNode(
-      { symbolId: graph.symbol.id, nodeKey: test.funcArgs[1].key },
-      stack,
-    );
+    const rightCompiled = argNodes?.[1];
+    const right =
+      rightCompiled !== undefined
+        ? evaluateCompiledNode(graph, rightCompiled)
+        : evaluateNode({
+            symbolId: graph.symbol.id,
+            nodeKey: test.funcArgs[1].key,
+          });
     if (!right.ok) return right;
-    const selected = evaluateComparison(
-      test.funcSpec.id,
-      left.value,
-      right.value,
-    );
-    return typeof selected === 'boolean'
-      ? selected
-      : failure(
-          diagnostic({
-            address,
-            code: selected.code,
-            message: selected.message,
-          }),
-        );
+    return op.compare(left.value, right.value);
   }
 
   function evaluateConditional(
-    graph: FormulaGraph,
-    node: CalculationSourceValueNode,
-    stack: readonly NodeAddress[],
+    graph: CompiledGraph,
+    compiledNode: CompiledNode,
   ): EvaluationResult {
-    const args = node.funcArgs ?? [];
-    const selected = evaluatePredicate(graph, args[0].key, stack);
+    const args = compiledNode.node.funcArgs ?? [];
+    const argNodes = compiledNode.argNodes;
+    const selected = evaluatePredicate(graph, args[0].key, argNodes?.[0]);
     if (typeof selected !== 'boolean') return selected;
-    return evaluateNode(
-      { symbolId: graph.symbol.id, nodeKey: args[selected ? 1 : 2].key },
-      stack,
-    );
+    const branchIdx = selected ? 1 : 2;
+    const branchCompiled = argNodes?.[branchIdx];
+    if (branchCompiled !== undefined) {
+      return evaluateCompiledNode(graph, branchCompiled);
+    }
+    return evaluateNode({
+      symbolId: graph.symbol.id,
+      nodeKey: args[branchIdx].key,
+    });
   }
 
-  function evaluateNode(
-    address: NodeAddress,
-    stack: readonly NodeAddress[] = [],
+  function evaluateCompiledNode(
+    graph: CompiledGraph,
+    compiledNode: CompiledNode,
   ): EvaluationResult {
-    const key = addressKey(address);
-    const cached = memoized(nodeStates, key);
-    if (cached !== undefined) {
-      return cached;
-    }
-    if (nodeStates.get(key)?.kind === 'visiting') {
-      return cycleFailure(address, stack);
-    }
-    const graph = graphs.get(address.symbolId);
-    if (graph === undefined) {
-      return store(
-        nodeStates,
-        key,
-        failure(
-          diagnostic({
-            address,
-            code: 'UNRESOLVED_SYMBOL_REFERENCE',
-            message: `Symbol '${address.symbolId}' is absent from the formula registry.`,
-          }),
-        ),
-      );
-    }
-    const node = graph.nodes.get(address.nodeKey);
-    if (node === undefined) {
-      return store(
-        nodeStates,
-        key,
-        failure(
-          diagnostic({
-            address,
-            code: 'MISSING_FORMULA_OPERAND',
-            message: `Node '${address.nodeKey}' is absent from symbol '${address.symbolId}'.`,
-          }),
-        ),
-      );
+    const nodeIndex = compiledNode.index;
+    const existing = nodeStates[nodeIndex];
+    if (existing !== undefined) {
+      if (existing === VISITING) {
+        return cycleFailure(
+          { symbolId: graph.symbol.id, nodeKey: compiledNode.node.key },
+          activeStack,
+        );
+      }
+      return existing;
     }
 
-    nodeStates.set(key, { kind: 'visiting' });
-    const nextStack = [...stack, address];
+    nodeStates[nodeIndex] = VISITING;
+    activeStack.push({
+      symbolId: graph.symbol.id,
+      nodeKey: compiledNode.node.key,
+    });
     let result: EvaluationResult;
+    const node = compiledNode.node;
     switch (node.mode) {
       case 'LITERAL':
-        result = evaluateLiteral(graph, node);
+        result = evaluateLiteral(graph, compiledNode);
         break;
       case 'SYMBOL':
-        result = evaluateSymbolReference(graph, node, nextStack);
+        result = evaluateSymbolReference(graph, compiledNode);
         break;
       case 'FUNCTION':
-        result = evaluateFunction(graph, node, nextStack);
+        result = evaluateFunction(graph, compiledNode);
         break;
       default: {
         const exhaustive: never = node.mode;
         result = exhaustive;
       }
     }
-    return store(nodeStates, key, result);
+    activeStack.pop();
+    nodeStates[nodeIndex] = result;
+    return result;
   }
 
-  function evaluateInputAuthority(
-    graph: FormulaGraph,
-    stack: readonly NodeAddress[],
-  ): EvaluationResult {
+  function evaluateNode(address: NodeAddress): EvaluationResult {
+    const graph = compiledGraphs.get(address.symbolId);
+    const compiledNode = graph?.compiledNodes.get(address.nodeKey);
+    if (graph !== undefined && compiledNode !== undefined) {
+      return evaluateCompiledNode(graph, compiledNode);
+    }
+    const key = addressKey(address);
+    const existing = unknownNodeStates.get(key);
+    if (existing !== undefined) {
+      if (existing === VISITING) {
+        return cycleFailure(address, activeStack);
+      }
+      return existing;
+    }
+    const result =
+      graph === undefined
+        ? failure(
+            diagnostic({
+              address,
+              code: 'UNRESOLVED_SYMBOL_REFERENCE',
+              message: `Symbol '${address.symbolId}' is absent from the formula registry.`,
+            }),
+          )
+        : failure(
+            diagnostic({
+              address,
+              code: 'MISSING_FORMULA_OPERAND',
+              message: `Node '${address.nodeKey}' is absent from symbol '${address.symbolId}'.`,
+            }),
+          );
+    unknownNodeStates.set(key, result);
+    return result;
+  }
+
+  function evaluateInputAuthority(graph: CompiledGraph): EvaluationResult {
     const definition = graph.definition;
-    const address = {
-      symbolId: graph.symbol.id,
-      nodeKey: graph.symbol.valueTree.rootKey,
-    };
     if (definition.kind !== 'input') {
       return failure(
         diagnostic({
-          address,
+          address: {
+            symbolId: graph.symbol.id,
+            nodeKey: graph.symbol.valueTree.rootKey,
+          },
           code: 'INVALID_INPUT_AUTHORITY',
           message: 'Only an input definition can use input authority.',
         }),
@@ -823,7 +1073,10 @@ export const createFormulaEvaluator = (
     }
     if (definition.givenSource.kind === 'literal') {
       return numericEvaluation(
-        address,
+        {
+          symbolId: graph.symbol.id,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
         validateNumber(
           definition.givenSource.value,
           definition.givenSource.numericKind,
@@ -832,80 +1085,91 @@ export const createFormulaEvaluator = (
       );
     }
     const parameterName = definition.givenSource.parameterName;
-    const binding = graph.invocation.inputBindings.find(
-      (candidate) => candidate.parameterName === parameterName,
-    );
+    const bindingsByInvocation =
+      activeRow?.inputBindingsByInvocation ?? staticBindingsByInvocation;
+    const binding = bindingsByInvocation
+      .get(graph.invocation.id)
+      ?.get(parameterName);
     if (binding === undefined) {
       return failure(
         diagnostic({
-          address,
+          address: {
+            symbolId: graph.symbol.id,
+            nodeKey: graph.symbol.valueTree.rootKey,
+          },
           code: 'MISSING_INPUT_BINDING',
           message: `Input parameter '${parameterName}' has no binding.`,
         }),
       );
     }
     if (binding.kind === 'callerSymbol') {
-      return evaluateSemanticSymbol(binding.source.symbolId, stack);
+      return evaluateSemanticSymbol(binding.source.symbolId);
+    }
+    const validated = validateNumber(binding.value, binding.numericKind);
+    if (validated.ok) {
+      return validated.numericKind === undefined
+        ? { ok: true, value: validated.value, exact: true, deterministic: true }
+        : {
+            ok: true,
+            value: validated.value,
+            numericKind: validated.numericKind,
+            exact: true,
+            deterministic: true,
+          };
     }
     return numericEvaluation(
-      address,
-      validateNumber(binding.value, binding.numericKind),
+      {
+        symbolId: graph.symbol.id,
+        nodeKey: graph.symbol.valueTree.rootKey,
+      },
+      validated,
       true,
     );
   }
 
-  function evaluateSemanticSymbol(
-    symbolId: string,
-    stack: readonly NodeAddress[] = [],
-  ): EvaluationResult {
-    const cached = memoized(symbolStates, symbolId);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const graph = graphs.get(symbolId);
-    const address = {
-      symbolId,
-      nodeKey: graph?.symbol.valueTree.rootKey ?? '<root>',
-    };
-    if (symbolStates.get(symbolId)?.kind === 'visiting') {
-      return cycleFailure(address, stack);
-    }
-    if (graph === undefined) {
-      return store(
-        symbolStates,
-        symbolId,
-        failure(
-          diagnostic({
-            address,
-            code: 'UNRESOLVED_SYMBOL_REFERENCE',
-            message: `Symbol '${symbolId}' is absent from the formula registry.`,
-          }),
-        ),
-      );
+  function evaluateSemanticGraph(graph: CompiledGraph): EvaluationResult {
+    const symbolIndex = graph.symbolIndex;
+    const existing = symbolStates[symbolIndex];
+    if (existing !== undefined) {
+      if (existing === VISITING) {
+        return cycleFailure(
+          {
+            symbolId: graph.symbol.id,
+            nodeKey: graph.symbol.valueTree.rootKey,
+          },
+          activeStack,
+        );
+      }
+      return existing;
     }
 
-    symbolStates.set(symbolId, { kind: 'visiting' });
-    const nextStack = [...stack, address];
+    symbolStates[symbolIndex] = VISITING;
+    activeStack.push({
+      symbolId: graph.symbol.id,
+      nodeKey: graph.symbol.valueTree.rootKey,
+    });
     const definition = graph.definition;
     let result: EvaluationResult;
     switch (definition.kind) {
       case 'externalResult': {
-        const output = execution.externalCalls
-          ?.find((call) => call.id === definition.externalCallId)
-          ?.outputs.find(
-            (item) =>
-              item.name === definition.outputName &&
-              item.symbolId === definition.symbolId,
-          );
+        const externalOutputs =
+          activeRow?.externalOutputValues ?? staticExternalOutputsBySymbolId;
+        const output = externalOutputs.get(definition.symbolId);
         result = output
           ? numericEvaluation(
-              address,
+              {
+                symbolId: graph.symbol.id,
+                nodeKey: graph.symbol.valueTree.rootKey,
+              },
               validateNumber(output.value, output.numericKind),
               true,
             )
           : failure(
               diagnostic({
-                address,
+                address: {
+                  symbolId: graph.symbol.id,
+                  nodeKey: graph.symbol.valueTree.rootKey,
+                },
                 code: 'UNKNOWN_EXTERNAL_RESULT',
                 message: 'External result has no captured numeric authority',
               }),
@@ -913,11 +1177,14 @@ export const createFormulaEvaluator = (
         break;
       }
       case 'input':
-        result = evaluateInputAuthority(graph, nextStack);
+        result = evaluateInputAuthority(graph);
         break;
       case 'constant':
         result = numericEvaluation(
-          address,
+          {
+            symbolId: graph.symbol.id,
+            nodeKey: graph.symbol.valueTree.rootKey,
+          },
           validateNumber(
             definition.literal.value,
             definition.literal.numericKind,
@@ -926,24 +1193,32 @@ export const createFormulaEvaluator = (
         );
         break;
       case 'formula': {
-        const root = graph.nodes.get(graph.symbol.valueTree.rootKey);
+        const rootNode = graph.rootCompiledNode?.node;
         result =
-          root?.mode === 'LITERAL'
+          rootNode?.mode === 'LITERAL'
             ? failure(
                 diagnostic({
-                  address,
+                  address: {
+                    symbolId: graph.symbol.id,
+                    nodeKey: graph.symbol.valueTree.rootKey,
+                  },
                   code: 'OMITTED_FORMULA',
                   message:
                     'A formula definition cannot use a bare literal as its documented formula.',
                 }),
               )
-            : evaluateNode(definition.address, nextStack);
+            : graph.formulaRootCompiledNode !== undefined
+              ? evaluateCompiledNode(graph, graph.formulaRootCompiledNode)
+              : evaluateNode(definition.address);
         break;
       }
       case 'unsupported':
         result = failure(
           diagnostic({
-            address,
+            address: {
+              symbolId: graph.symbol.id,
+              nodeKey: graph.symbol.valueTree.rootKey,
+            },
             code: 'UNSUPPORTED_RESULT',
             message: definition.reason,
           }),
@@ -954,36 +1229,69 @@ export const createFormulaEvaluator = (
         result = exhaustive;
       }
     }
-    return store(symbolStates, symbolId, result);
+    activeStack.pop();
+    symbolStates[symbolIndex] = result;
+    return result;
   }
 
-  const structuralFailures = new Map<string, EvaluationFailure>();
-  for (const graph of graphs.values()) {
-    for (const node of graph.nodes.values()) {
-      const address = { symbolId: graph.symbol.id, nodeKey: node.key };
-      const checked = validateStructure(address);
-      const invalid = !checked.ok
-        ? checked
-        : node.key === graph.symbol.valueTree.rootKey &&
-            checked.role !== 'number'
-          ? roleFailure(address, 'number')
-          : undefined;
-      if (invalid) {
-        structuralFailures.set(graph.symbol.id, invalid);
-        break;
-      }
+  function evaluateSemanticSymbol(symbolId: string): EvaluationResult {
+    const graph = compiledGraphs.get(symbolId);
+    if (graph !== undefined) {
+      return evaluateSemanticGraph(graph);
     }
+    const existing = unknownSymbolStates.get(symbolId);
+    if (existing !== undefined) {
+      if (existing === VISITING) {
+        return cycleFailure({ symbolId, nodeKey: '<root>' }, activeStack);
+      }
+      return existing;
+    }
+    const result = failure(
+      diagnostic({
+        address: { symbolId, nodeKey: '<root>' },
+        code: 'UNRESOLVED_SYMBOL_REFERENCE',
+        message: `Symbol '${symbolId}' is absent from the formula registry.`,
+      }),
+    );
+    unknownSymbolStates.set(symbolId, result);
+    return result;
   }
+
+  const structuralFailures = computeStructuralFailures();
+
+  const resetRow = (): void => {
+    nodeStates.fill(undefined);
+    symbolStates.fill(undefined);
+    activeStack.length = 0;
+    if (unknownNodeStates.size > 0) unknownNodeStates.clear();
+    if (unknownSymbolStates.size > 0) unknownSymbolStates.clear();
+    activeRow = undefined;
+  };
+
+  const bindRow = (overlay: FormulaRowOverlay): void => {
+    resetRow();
+    activeRow = overlay;
+  };
+
+  const activeStructuralFailures = (): ReadonlyMap<string, EvaluationFailure> =>
+    activeRow?.structuralFailuresOverride ?? structuralFailures;
+
   return {
     graphs,
     evaluate: (address) =>
-      structuralFailures.get(address.symbolId) ?? evaluateNode(address),
+      activeStructuralFailures().get(address.symbolId) ?? evaluateNode(address),
     evaluateSymbol: (symbolId) =>
-      structuralFailures.get(symbolId) ?? evaluateSemanticSymbol(symbolId),
+      activeStructuralFailures().get(symbolId) ??
+      evaluateSemanticSymbol(symbolId),
     location: (address) => {
-      const graph = graphs.get(address.symbolId);
-      return graph ? graphNodeLocation(graph, address.nodeKey) : undefined;
+      const graph = compiledGraphs.get(address.symbolId);
+      return graph ? nodeLocation(graph, address.nodeKey) : undefined;
     },
-    callChain: (invocationId) => invocationCallChain(invocationId, invocations),
+    callChain: (invocationId) =>
+      callChainsByInvocation.get(invocationId) ??
+      invocationCallChain(invocationId, invocations),
+    bindRow,
+    resetRow,
+    computeStructuralFailuresForCurrentRow: computeStructuralFailures,
   };
 };

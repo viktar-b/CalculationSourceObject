@@ -75,7 +75,7 @@ const choicesEqual = (
 };
 
 const invalidUnicodePattern = /[\uD800-\uDFFF]/u;
-const IdentityStringSchema = NonemptyStringSchema.refine(
+export const IdentityStringSchema = NonemptyStringSchema.refine(
   (value) => !invalidUnicodePattern.test(value),
   {
     message: 'Identity must contain Unicode scalar values',
@@ -488,7 +488,7 @@ const LogicalTableSchema = z.strictObject({
   cells: z.array(BoundCellSchema),
   location: SourceSpanSchema,
 });
-const BranchOutcomeSchema = z.strictObject({
+export const BranchOutcomeSchema = z.strictObject({
   invocationId: IdentityStringSchema,
   symbolId: IdentityStringSchema,
   nodeKey: NonemptyStringSchema,
@@ -496,21 +496,21 @@ const BranchOutcomeSchema = z.strictObject({
   usedKeys: z.array(NonemptyStringSchema).min(1),
   label: NonemptyStringSchema,
 });
-const BooleanOutcomeSchema = z.strictObject({
+export const BooleanOutcomeSchema = z.strictObject({
   methodId: IdentityStringSchema,
   invocationId: IdentityStringSchema,
   booleanId: NonemptyStringSchema,
   value: z.boolean(),
   usedKeys: z.array(NonemptyStringSchema),
 });
-const CheckOutcomeSchema = z.strictObject({
+export const CheckOutcomeSchema = z.strictObject({
   methodId: IdentityStringSchema,
   invocationId: IdentityStringSchema,
   checkId: NonemptyStringSchema,
   value: z.boolean(),
   usedKeys: z.array(NonemptyStringSchema).min(1),
 });
-const ApplicabilityOutcomeSchema = z.strictObject({
+export const ApplicabilityOutcomeSchema = z.strictObject({
   methodId: IdentityStringSchema,
   invocationId: IdentityStringSchema,
   applicabilityId: NonemptyStringSchema,
@@ -557,7 +557,7 @@ type Invocation = z.infer<typeof InvocationSchema>;
 type SymbolDefinition = z.infer<typeof SymbolDefinitionSchema>;
 type Path = (string | number)[];
 
-const sameSpan = (left: Span, right: Span): boolean =>
+export const sameSpan = (left: Span, right: Span): boolean =>
   left.moduleId === right.moduleId &&
   left.start.line === right.start.line &&
   left.start.column === right.start.column &&
@@ -573,12 +573,12 @@ const sameStringSet = (
   }
   return true;
 };
-const precedes = (left: Span, right: Span): boolean =>
+export const precedes = (left: Span, right: Span): boolean =>
   left.moduleId === right.moduleId &&
   (left.end.line < right.start.line ||
     (left.end.line === right.start.line &&
       left.end.column <= right.start.column));
-const equalInputs = (
+export const equalInputs = (
   left: Payload['entry']['resolvedInputs'],
   right: Payload['entry']['resolvedInputs'],
 ): boolean =>

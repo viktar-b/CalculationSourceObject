@@ -1,0 +1,2620 @@
+import { describe, expect, test, vi } from 'vitest';
+import {
+  BatchRowDeltaSchema,
+  type BatchRowDelta,
+  type ExecutionPayload,
+  ExecutionPayloadSchema,
+  ExternalOutputReferenceCaseSchema,
+  LegacyReferenceCaseSchema,
+  type NumericKind,
+  type ReferenceCase,
+  externalReferenceBindingFrom,
+  namespacedId,
+  parseExecutionResponse,
+  prepareExecutionVerifier,
+  referenceSourceBindingFrom,
+  scopedGlyph,
+  sourceClosureHash,
+  verifyExecution,
+} from '../src/index.ts';
+import { exactCaptureHash } from '../src/contracts/common.ts';
+import chainCaptures from './fixtures/external-chain-executions.json';
+import externalFixture from './fixtures/external-execution.json';
+import helperChainCaptures from './fixtures/external-helper-chain-executions.json';
+
+const span = (moduleId: string, line: number) => ({
+  moduleId,
+  start: { line, column: 0 },
+  end: { line, column: 10 },
+});
+const symId = (invocationId: string, localId: string) =>
+  namespacedId('symbol', invocationId, localId);
+const secId = (invocationId: string, localId = 'calculation') =>
+  namespacedId('section', invocationId, localId);
+
+const projectFullRowDelta = (
+  execution: ExecutionPayload,
+  options?: { readonly includeInputBindings?: boolean },
+): BatchRowDelta => ({
+  entry: {
+    resolvedInputs: execution.entry.resolvedInputs,
+    ...(execution.entry.resolvedInputKinds === undefined
+      ? {}
+      : { resolvedInputKinds: execution.entry.resolvedInputKinds }),
+  },
+  invocations: execution.invocations.map((inv) => ({
+    id: inv.id,
+    resolvedInputs: inv.resolvedInputs,
+    ...(inv.resolvedInputKinds === undefined
+      ? {}
+      : { resolvedInputKinds: inv.resolvedInputKinds }),
+    ...(options?.includeInputBindings
+      ? { inputBindings: inv.inputBindings }
+      : {}),
+  })),
+  observations: execution.observations.map((obs) => ({
+    symbolId: obs.symbolId,
+    value: obs.value,
+    ...(obs.numericKind === undefined ? {} : { numericKind: obs.numericKind }),
+  })),
+  ...(execution.operationObservations === undefined
+    ? {}
+    : { operationObservations: execution.operationObservations }),
+  ...(execution.authoring === undefined
+    ? {}
+    : {
+        outputs: execution.authoring.outputs.map((out) => ({
+          invocationId: out.invocationId,
+          name: out.name,
+          value: out.value,
+          ...(out.numericKind === undefined
+            ? {}
+            : { numericKind: out.numericKind }),
+        })),
+      }),
+  ...(execution.externalCalls === undefined
+    ? {}
+    : {
+        externalCalls: execution.externalCalls.map((call) => ({
+          id: call.id,
+          inputs: call.inputs.map((item) => ({
+            name: item.name,
+            value: item.value,
+            ...(item.numericKind === undefined
+              ? {}
+              : { numericKind: item.numericKind }),
+          })),
+          outputs: call.outputs.map((item) => ({
+            name: item.name,
+            value: item.value,
+            ...(item.numericKind === undefined
+              ? {}
+              : { numericKind: item.numericKind }),
+          })),
+          warnings: call.warnings,
+        })),
+      }),
+  ...(execution.runId === undefined ? {} : { runId: execution.runId }),
+  ...(execution.branchOutcomes === undefined
+    ? {}
+    : { branchOutcomes: execution.branchOutcomes }),
+  ...(execution.booleanOutcomes === undefined
+    ? {}
+    : { booleanOutcomes: execution.booleanOutcomes }),
+  ...(execution.checkOutcomes === undefined
+    ? {}
+    : { checkOutcomes: execution.checkOutcomes }),
+  ...(execution.applicabilityOutcomes === undefined
+    ? {}
+    : { applicabilityOutcomes: execution.applicabilityOutcomes }),
+});
+
+const makeProtocol2Execution = ({
+  x,
+  xKind = 'float',
+  areaOverride,
+  outputOverride,
+  operationObservationValue,
+}: {
+  x: number;
+  xKind?: NumericKind;
+  areaOverride?: number;
+  outputOverride?: number;
+  operationObservationValue?: number;
+}): ExecutionPayload => {
+  const moduleId = 'square.cso.py';
+  const hash = 'a'.repeat(64);
+  const sourceManifest = [{ moduleId, sha256: hash }];
+  const xId = symId('root', 'x');
+  const areaId = symId('root', 'area');
+  const area = areaOverride ?? x * x;
+  const outVal = outputOverride ?? area;
+  return ExecutionPayloadSchema.parse({
+    cso: {
+      schemaVersion: '1.0.0',
+      title: 'Square',
+      source: { id: 'square', metadata: {} },
+      rootSectionIds: [secId('root')],
+      sections: [
+        {
+          id: secId('root'),
+          title: 'Square',
+          items: [
+            {
+              kind: 'symbol',
+              symbol: {
+                id: xId,
+                glyph: 'x',
+                unit: 'm',
+                valueTree: {
+                  rootKey: 'n1',
+                  result: { kind: 'number', value: x, numericKind: xKind },
+                  nodes: [
+                    {
+                      key: 'n1',
+                      mode: 'LITERAL',
+                      literal: { kind: 'number', value: x, numericKind: xKind },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              kind: 'symbol',
+              symbol: {
+                id: areaId,
+                glyph: 'A',
+                unit: 'm^2',
+                valueTree: {
+                  rootKey: 'n2',
+                  result: { kind: 'number', value: area, numericKind: xKind },
+                  nodes: [
+                    { key: 'n1', mode: 'SYMBOL', symbol: { id: xId } },
+                    {
+                      key: 'n2',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.multiply' },
+                      funcArgs: [{ key: 'n1' }, { key: 'n1' }],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    authoring: {
+      version: '2',
+      parameters: [
+        {
+          invocationId: 'root',
+          parameterName: 'x',
+          symbolId: xId,
+          numericType: xKind,
+          unit: 'm',
+          location: span(moduleId, 2),
+          origin: { kind: 'local' },
+        },
+      ],
+      uses: [],
+      outputDeclarations: [
+        {
+          invocationId: 'root',
+          name: 'area',
+          symbolId: areaId,
+          source: { kind: 'symbol', symbolId: areaId },
+          location: span(moduleId, 20),
+        },
+      ],
+      outputs: [
+        {
+          invocationId: 'root',
+          name: 'area',
+          symbolId: areaId,
+          source: { kind: 'symbol', symbolId: areaId },
+          location: span(moduleId, 20),
+          value: outVal,
+          numericKind: xKind,
+        },
+      ],
+    },
+    entry: {
+      moduleId,
+      function: 'square',
+      sourceHash: hash,
+      invocationId: 'root',
+      resolvedInputs: { x },
+      resolvedInputKinds: { x: xKind },
+    },
+    sourceManifest,
+    sourceClosureHash: sourceClosureHash(sourceManifest),
+    invocations: [
+      {
+        id: 'root',
+        moduleId,
+        function: 'square',
+        resolvedInputs: { x },
+        resolvedInputKinds: { x: xKind },
+        inputBindings: [
+          {
+            kind: 'entrySupplied',
+            parameterName: 'x',
+            parameterLocation: span(moduleId, 2),
+            value: x,
+            numericKind: xKind,
+          },
+        ],
+        symbols: [
+          {
+            symbolId: xId,
+            localId: 'x',
+            variableName: 'x',
+            definitionLocation: span(moduleId, 2),
+            kind: 'input',
+            givenSource: { kind: 'parameter', parameterName: 'x' },
+          },
+          {
+            symbolId: areaId,
+            localId: 'area',
+            variableName: 'area',
+            definitionLocation: span(moduleId, 10),
+            kind: 'formula',
+            address: { symbolId: areaId, nodeKey: 'n2' },
+          },
+        ],
+      },
+    ],
+    observations: [
+      {
+        symbolId: xId,
+        invocationId: 'root',
+        kind: 'input',
+        definitionLocation: span(moduleId, 2),
+        value: x,
+        numericKind: xKind,
+      },
+      {
+        symbolId: areaId,
+        invocationId: 'root',
+        kind: 'formula',
+        definitionLocation: span(moduleId, 10),
+        value: area,
+        numericKind: xKind,
+      },
+    ],
+    ...(operationObservationValue === undefined
+      ? {}
+      : {
+          operationObservations: [
+            {
+              address: { symbolId: areaId, nodeKey: 'n2' },
+              invocationId: 'root',
+              location: span(moduleId, 10),
+              value: operationObservationValue,
+              numericKind: xKind,
+            },
+          ],
+        }),
+    assets: [],
+    versions: {
+      pythonPackage: '1.2.0',
+      pythonInterpreter: 'python3',
+      pythonVersion: '3.14.0',
+    },
+  });
+};
+
+const makeConditionalExecution = (x: number): ExecutionPayload => {
+  const moduleId = 'cond.cso.py';
+  const hash = 'b'.repeat(64);
+  const sourceManifest = [{ moduleId, sha256: hash }];
+  const xId = symId('root', 'x');
+  const yId = symId('root', 'y');
+  // y = 0.0 if x == 0.0 else 1.0 / x
+  const y = x === 0 ? 0.0 : 1.0 / x;
+  return ExecutionPayloadSchema.parse({
+    cso: {
+      schemaVersion: '1.0.0',
+      title: 'Conditional Guard',
+      source: { id: 'cond', metadata: {} },
+      rootSectionIds: [secId('root')],
+      sections: [
+        {
+          id: secId('root'),
+          title: 'Conditional Guard',
+          items: [
+            {
+              kind: 'symbol',
+              symbol: {
+                id: xId,
+                glyph: 'x',
+                unit: '',
+                valueTree: {
+                  rootKey: 'n0',
+                  result: { kind: 'number', value: x, numericKind: 'float' },
+                  nodes: [
+                    {
+                      key: 'n0',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: x,
+                        numericKind: 'float',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              kind: 'symbol',
+              symbol: {
+                id: yId,
+                glyph: 'y',
+                unit: '',
+                valueTree: {
+                  rootKey: 'c0',
+                  result: { kind: 'number', value: y, numericKind: 'float' },
+                  nodes: [
+                    {
+                      key: 'c0',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.cnd' },
+                      funcArgs: [{ key: 'p0' }, { key: 't0' }, { key: 'f0' }],
+                    },
+                    {
+                      key: 'p0',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.eq' },
+                      funcArgs: [{ key: 'sx' }, { key: 'z0' }],
+                    },
+                    { key: 'sx', mode: 'SYMBOL', symbol: { id: xId } },
+                    {
+                      key: 'z0',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: 0.0,
+                        numericKind: 'float',
+                      },
+                    },
+                    {
+                      key: 't0',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: 0.0,
+                        numericKind: 'float',
+                      },
+                    },
+                    {
+                      key: 'f0',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.divide' },
+                      funcArgs: [{ key: 'o1' }, { key: 'sx2' }],
+                    },
+                    {
+                      key: 'o1',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: 1.0,
+                        numericKind: 'float',
+                      },
+                    },
+                    { key: 'sx2', mode: 'SYMBOL', symbol: { id: xId } },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    authoring: {
+      version: '2',
+      parameters: [
+        {
+          invocationId: 'root',
+          parameterName: 'x',
+          symbolId: xId,
+          numericType: 'float',
+          unit: '',
+          location: span(moduleId, 2),
+          origin: { kind: 'local' },
+        },
+      ],
+      uses: [],
+      outputDeclarations: [
+        {
+          invocationId: 'root',
+          name: 'y',
+          symbolId: yId,
+          source: { kind: 'symbol', symbolId: yId },
+          location: span(moduleId, 12),
+        },
+      ],
+      outputs: [
+        {
+          invocationId: 'root',
+          name: 'y',
+          symbolId: yId,
+          source: { kind: 'symbol', symbolId: yId },
+          location: span(moduleId, 12),
+          value: y,
+          numericKind: 'float',
+        },
+      ],
+    },
+    entry: {
+      moduleId,
+      function: 'guarded',
+      sourceHash: hash,
+      invocationId: 'root',
+      resolvedInputs: { x },
+      resolvedInputKinds: { x: 'float' },
+    },
+    sourceManifest,
+    sourceClosureHash: sourceClosureHash(sourceManifest),
+    invocations: [
+      {
+        id: 'root',
+        moduleId,
+        function: 'guarded',
+        resolvedInputs: { x },
+        resolvedInputKinds: { x: 'float' },
+        inputBindings: [
+          {
+            kind: 'entrySupplied',
+            parameterName: 'x',
+            parameterLocation: span(moduleId, 2),
+            value: x,
+            numericKind: 'float',
+          },
+        ],
+        symbols: [
+          {
+            symbolId: xId,
+            localId: 'x',
+            variableName: 'x',
+            definitionLocation: span(moduleId, 2),
+            kind: 'input',
+            givenSource: { kind: 'parameter', parameterName: 'x' },
+          },
+          {
+            symbolId: yId,
+            localId: 'y',
+            variableName: 'y',
+            definitionLocation: span(moduleId, 8),
+            kind: 'formula',
+            address: { symbolId: yId, nodeKey: 'c0' },
+          },
+        ],
+      },
+    ],
+    observations: [
+      {
+        symbolId: xId,
+        invocationId: 'root',
+        kind: 'input',
+        definitionLocation: span(moduleId, 2),
+        value: x,
+        numericKind: 'float',
+      },
+      {
+        symbolId: yId,
+        invocationId: 'root',
+        kind: 'formula',
+        definitionLocation: span(moduleId, 8),
+        value: y,
+        numericKind: 'float',
+      },
+    ],
+    assets: [],
+    versions: {
+      pythonPackage: '1.2.0',
+      pythonInterpreter: 'python3',
+      pythonVersion: '3.14.0',
+    },
+  });
+};
+
+const makeAdditiveScaleExecution = (
+  theta: number,
+  residualOverride?: number,
+): ExecutionPayload => {
+  const moduleId = 'trig.cso.py';
+  const hash = 'c'.repeat(64);
+  const sourceManifest = [{ moduleId, sha256: hash }];
+  const tId = symId('root', 'theta');
+  const rId = symId('root', 'res');
+  // res = (cos(theta)^2 + sin(theta)^2) - 1.0
+  const exactRes = Math.cos(theta) ** 2 + Math.sin(theta) ** 2 - 1.0;
+  const res = residualOverride ?? exactRes;
+  return ExecutionPayloadSchema.parse({
+    cso: {
+      schemaVersion: '1.0.0',
+      title: 'Trig Cancellation',
+      source: { id: 'trig', metadata: {} },
+      rootSectionIds: [secId('root')],
+      sections: [
+        {
+          id: secId('root'),
+          title: 'Trig',
+          items: [
+            {
+              kind: 'symbol',
+              symbol: {
+                id: tId,
+                glyph: '\\theta',
+                unit: 'rad',
+                valueTree: {
+                  rootKey: 'n0',
+                  result: {
+                    kind: 'number',
+                    value: theta,
+                    numericKind: 'float',
+                  },
+                  nodes: [
+                    {
+                      key: 'n0',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: theta,
+                        numericKind: 'float',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              kind: 'symbol',
+              symbol: {
+                id: rId,
+                glyph: 'r',
+                unit: '',
+                valueTree: {
+                  rootKey: 'sub',
+                  result: { kind: 'number', value: res, numericKind: 'float' },
+                  nodes: [
+                    {
+                      key: 'sub',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.subtract' },
+                      funcArgs: [{ key: 'add' }, { key: 'one' }],
+                    },
+                    {
+                      key: 'add',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.add' },
+                      funcArgs: [{ key: 'c2' }, { key: 's2' }],
+                    },
+                    {
+                      key: 'c2',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.multiply' },
+                      funcArgs: [{ key: 'c' }, { key: 'c' }],
+                    },
+                    {
+                      key: 's2',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.multiply' },
+                      funcArgs: [{ key: 's' }, { key: 's' }],
+                    },
+                    {
+                      key: 'c',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.cos' },
+                      funcArgs: [{ key: 'st' }],
+                    },
+                    {
+                      key: 's',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.sin' },
+                      funcArgs: [{ key: 'st' }],
+                    },
+                    { key: 'st', mode: 'SYMBOL', symbol: { id: tId } },
+                    {
+                      key: 'one',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: 1.0,
+                        numericKind: 'float',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    authoring: {
+      version: '2',
+      parameters: [
+        {
+          invocationId: 'root',
+          parameterName: 'theta',
+          symbolId: tId,
+          numericType: 'float',
+          unit: 'rad',
+          location: span(moduleId, 2),
+          origin: { kind: 'local' },
+        },
+      ],
+      uses: [],
+      outputDeclarations: [
+        {
+          invocationId: 'root',
+          name: 'res',
+          symbolId: rId,
+          source: { kind: 'symbol', symbolId: rId },
+          location: span(moduleId, 12),
+        },
+      ],
+      outputs: [
+        {
+          invocationId: 'root',
+          name: 'res',
+          symbolId: rId,
+          source: { kind: 'symbol', symbolId: rId },
+          location: span(moduleId, 12),
+          value: res,
+          numericKind: 'float',
+        },
+      ],
+    },
+    entry: {
+      moduleId,
+      function: 'trig',
+      sourceHash: hash,
+      invocationId: 'root',
+      resolvedInputs: { theta },
+      resolvedInputKinds: { theta: 'float' },
+    },
+    sourceManifest,
+    sourceClosureHash: sourceClosureHash(sourceManifest),
+    invocations: [
+      {
+        id: 'root',
+        moduleId,
+        function: 'trig',
+        resolvedInputs: { theta },
+        resolvedInputKinds: { theta: 'float' },
+        inputBindings: [
+          {
+            kind: 'entrySupplied',
+            parameterName: 'theta',
+            parameterLocation: span(moduleId, 2),
+            value: theta,
+            numericKind: 'float',
+          },
+        ],
+        symbols: [
+          {
+            symbolId: tId,
+            localId: 'theta',
+            variableName: 'theta',
+            definitionLocation: span(moduleId, 2),
+            kind: 'input',
+            givenSource: { kind: 'parameter', parameterName: 'theta' },
+          },
+          {
+            symbolId: rId,
+            localId: 'res',
+            variableName: 'res',
+            definitionLocation: span(moduleId, 8),
+            kind: 'formula',
+            address: { symbolId: rId, nodeKey: 'sub' },
+          },
+        ],
+      },
+    ],
+    observations: [
+      {
+        symbolId: tId,
+        invocationId: 'root',
+        kind: 'input',
+        definitionLocation: span(moduleId, 2),
+        value: theta,
+        numericKind: 'float',
+      },
+      {
+        symbolId: rId,
+        invocationId: 'root',
+        kind: 'formula',
+        definitionLocation: span(moduleId, 8),
+        value: res,
+        numericKind: 'float',
+      },
+    ],
+    assets: [],
+    versions: {
+      pythonPackage: '1.2.0',
+      pythonInterpreter: 'python3',
+      pythonVersion: '3.14.0',
+    },
+  });
+};
+
+const makeOptionalDefaultExecution = ({
+  x,
+  kSupplied,
+  kValue,
+}: {
+  x: number;
+  kSupplied: boolean;
+  kValue: number;
+}): ExecutionPayload => {
+  const moduleId = 'opt.cso.py';
+  const hash = 'd'.repeat(64);
+  const sourceManifest = [{ moduleId, sha256: hash }];
+  const xId = symId('root', 'x');
+  const kId = symId('root', 'k');
+  const yId = symId('root', 'y');
+  const y = x * kValue;
+  return ExecutionPayloadSchema.parse({
+    cso: {
+      schemaVersion: '1.0.0',
+      title: 'Optional Default',
+      source: { id: 'opt', metadata: {} },
+      rootSectionIds: [secId('root')],
+      sections: [
+        {
+          id: secId('root'),
+          title: 'Optional Default',
+          items: [
+            {
+              kind: 'symbol',
+              symbol: {
+                id: xId,
+                glyph: 'x',
+                unit: 'm',
+                valueTree: {
+                  rootKey: 'n1',
+                  result: { kind: 'number', value: x, numericKind: 'float' },
+                  nodes: [
+                    {
+                      key: 'n1',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: x,
+                        numericKind: 'float',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              kind: 'symbol',
+              symbol: {
+                id: kId,
+                glyph: 'k',
+                unit: '',
+                valueTree: {
+                  rootKey: 'n1',
+                  result: {
+                    kind: 'number',
+                    value: kValue,
+                    numericKind: 'float',
+                  },
+                  nodes: [
+                    {
+                      key: 'n1',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: kValue,
+                        numericKind: 'float',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              kind: 'symbol',
+              symbol: {
+                id: yId,
+                glyph: 'y',
+                unit: 'm',
+                valueTree: {
+                  rootKey: 'n3',
+                  result: { kind: 'number', value: y, numericKind: 'float' },
+                  nodes: [
+                    { key: 'n1', mode: 'SYMBOL', symbol: { id: xId } },
+                    { key: 'n2', mode: 'SYMBOL', symbol: { id: kId } },
+                    {
+                      key: 'n3',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.multiply' },
+                      funcArgs: [{ key: 'n1' }, { key: 'n2' }],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    authoring: {
+      version: '2',
+      parameters: [
+        {
+          invocationId: 'root',
+          parameterName: 'x',
+          symbolId: xId,
+          numericType: 'float',
+          unit: 'm',
+          location: span(moduleId, 2),
+          origin: { kind: 'local' },
+        },
+        {
+          invocationId: 'root',
+          parameterName: 'k',
+          symbolId: kId,
+          numericType: 'float',
+          unit: '',
+          location: span(moduleId, 3),
+          origin: { kind: 'local' },
+        },
+      ],
+      uses: [],
+      outputDeclarations: [
+        {
+          invocationId: 'root',
+          name: 'y',
+          symbolId: yId,
+          source: { kind: 'symbol', symbolId: yId },
+          location: span(moduleId, 12),
+        },
+      ],
+      outputs: [
+        {
+          invocationId: 'root',
+          name: 'y',
+          symbolId: yId,
+          source: { kind: 'symbol', symbolId: yId },
+          location: span(moduleId, 12),
+          value: y,
+          numericKind: 'float',
+        },
+      ],
+    },
+    entry: {
+      moduleId,
+      function: 'scale',
+      sourceHash: hash,
+      invocationId: 'root',
+      resolvedInputs: { x, k: kValue },
+      resolvedInputKinds: { x: 'float', k: 'float' },
+    },
+    sourceManifest,
+    sourceClosureHash: sourceClosureHash(sourceManifest),
+    invocations: [
+      {
+        id: 'root',
+        moduleId,
+        function: 'scale',
+        resolvedInputs: { x, k: kValue },
+        resolvedInputKinds: { x: 'float', k: 'float' },
+        inputBindings: [
+          {
+            kind: 'entrySupplied',
+            parameterName: 'x',
+            parameterLocation: span(moduleId, 2),
+            value: x,
+            numericKind: 'float',
+          },
+          kSupplied
+            ? {
+                kind: 'entrySupplied',
+                parameterName: 'k',
+                parameterLocation: span(moduleId, 3),
+                value: kValue,
+                numericKind: 'float',
+              }
+            : {
+                kind: 'parsedDefault',
+                parameterName: 'k',
+                parameterLocation: span(moduleId, 3),
+                defaultLocation: span(moduleId, 4),
+                value: kValue,
+                numericKind: 'float',
+              },
+        ],
+        symbols: [
+          {
+            symbolId: xId,
+            localId: 'x',
+            variableName: 'x',
+            definitionLocation: span(moduleId, 2),
+            kind: 'input',
+            givenSource: { kind: 'parameter', parameterName: 'x' },
+          },
+          {
+            symbolId: kId,
+            localId: 'k',
+            variableName: 'k',
+            definitionLocation: span(moduleId, 3),
+            kind: 'input',
+            givenSource: { kind: 'parameter', parameterName: 'k' },
+          },
+          {
+            symbolId: yId,
+            localId: 'y',
+            variableName: 'y',
+            definitionLocation: span(moduleId, 8),
+            kind: 'formula',
+            address: { symbolId: yId, nodeKey: 'n3' },
+          },
+        ],
+      },
+    ],
+    observations: [
+      {
+        symbolId: xId,
+        invocationId: 'root',
+        kind: 'input',
+        definitionLocation: span(moduleId, 2),
+        value: x,
+        numericKind: 'float',
+      },
+      {
+        symbolId: kId,
+        invocationId: 'root',
+        kind: 'input',
+        definitionLocation: span(moduleId, 3),
+        value: kValue,
+        numericKind: 'float',
+      },
+      {
+        symbolId: yId,
+        invocationId: 'root',
+        kind: 'formula',
+        definitionLocation: span(moduleId, 8),
+        value: y,
+        numericKind: 'float',
+      },
+    ],
+    assets: [],
+    versions: {
+      pythonPackage: '1.2.0',
+      pythonInterpreter: 'python3',
+      pythonVersion: '3.14.0',
+    },
+  });
+};
+
+const makeChildBoundsExecution = ({
+  rootValue,
+  childResolved = rootValue,
+  childBounds = { gt: 10 },
+  inherited = true,
+  oneUlpFormula = false,
+}: {
+  rootValue: number;
+  childResolved?: number;
+  childBounds?: { gt?: number; le?: number; reason?: string };
+  inherited?: boolean;
+  oneUlpFormula?: boolean;
+}): ExecutionPayload => {
+  const rootMod = 'root.cso.py';
+  const childMod = 'child.cso.py';
+  const sourceManifest = [
+    { moduleId: rootMod, sha256: '1'.repeat(64) },
+    { moduleId: childMod, sha256: '2'.repeat(64) },
+  ];
+  const rootW = symId('root', 'w');
+  const rootCalc = symId('root', 'c');
+  const childW = symId('root/child', 'w');
+  const childY = symId('root/child', 'y');
+  const passedSym = oneUlpFormula ? rootCalc : rootW;
+  const childInputSym = inherited ? passedSym : childW;
+  const childYVal = childResolved * 2;
+  const oneUlpEvaluated = rootValue + 2.220446049250313e-16;
+  return ExecutionPayloadSchema.parse({
+    cso: {
+      schemaVersion: '1.0.0',
+      title: 'Child Bounds',
+      source: { id: 'child-bounds', metadata: {} },
+      rootSectionIds: [secId('root')],
+      sections: [
+        {
+          id: secId('root'),
+          title: 'Root',
+          items: [
+            {
+              kind: 'symbol',
+              symbol: {
+                id: rootW,
+                glyph: 'w',
+                unit: 'm',
+                bounds: { gt: 0 },
+                valueTree: {
+                  rootKey: 'n1',
+                  result: {
+                    kind: 'number',
+                    value: rootValue,
+                    numericKind: 'float',
+                  },
+                  nodes: [
+                    {
+                      key: 'n1',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        value: rootValue,
+                        numericKind: 'float',
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            ...(oneUlpFormula
+              ? [
+                  {
+                    kind: 'symbol' as const,
+                    symbol: {
+                      id: rootCalc,
+                      glyph: 'c',
+                      unit: 'm',
+                      valueTree: {
+                        rootKey: 'c3',
+                        result: {
+                          kind: 'number' as const,
+                          value: oneUlpEvaluated,
+                          numericKind: 'float' as const,
+                        },
+                        nodes: [
+                          {
+                            key: 'c1',
+                            mode: 'SYMBOL' as const,
+                            symbol: { id: rootW },
+                          },
+                          {
+                            key: 'c2',
+                            mode: 'LITERAL' as const,
+                            literal: {
+                              kind: 'number' as const,
+                              value: 2.220446049250313e-16,
+                              numericKind: 'float' as const,
+                            },
+                          },
+                          {
+                            key: 'c3',
+                            mode: 'FUNCTION' as const,
+                            funcSpec: { id: 'fg.add' },
+                            funcArgs: [{ key: 'c1' }, { key: 'c2' }],
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ]
+              : []),
+          ],
+        },
+        {
+          id: secId('root/child'),
+          title: 'Child',
+          items: [
+            ...(inherited
+              ? []
+              : [
+                  {
+                    kind: 'symbol' as const,
+                    symbol: {
+                      id: childW,
+                      glyph: scopedGlyph('w', 'child'),
+                      unit: 'm',
+                      bounds: childBounds,
+                      valueTree: {
+                        rootKey: 'n1',
+                        result: {
+                          kind: 'number' as const,
+                          value: childResolved,
+                          numericKind: 'float' as const,
+                        },
+                        nodes: [
+                          {
+                            key: 'n1',
+                            mode: 'SYMBOL' as const,
+                            symbol: { id: passedSym },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ]),
+            {
+              kind: 'symbol',
+              symbol: {
+                id: childY,
+                glyph: scopedGlyph('y', 'child'),
+                unit: 'm',
+                valueTree: {
+                  rootKey: 'n3',
+                  result: {
+                    kind: 'number',
+                    value: childYVal,
+                    numericKind: 'float',
+                  },
+                  nodes: [
+                    {
+                      key: 'n1',
+                      mode: 'SYMBOL',
+                      symbol: { id: childInputSym },
+                      ...(inherited
+                        ? {
+                            metadata: {
+                              parameterName: 'w',
+                              location: span(childMod, 6),
+                            },
+                          }
+                        : {}),
+                    },
+                    {
+                      key: 'n2',
+                      mode: 'LITERAL',
+                      literal: { kind: 'number', value: 2, numericKind: 'int' },
+                    },
+                    {
+                      key: 'n3',
+                      mode: 'FUNCTION',
+                      funcSpec: { id: 'fg.multiply' },
+                      funcArgs: [{ key: 'n1' }, { key: 'n2' }],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    authoring: {
+      version: '2',
+      parameters: [
+        {
+          invocationId: 'root',
+          parameterName: 'w',
+          symbolId: rootW,
+          numericType: 'float',
+          unit: 'm',
+          bounds: { gt: 0 },
+          location: span(rootMod, 2),
+          origin: { kind: 'local' },
+        },
+        {
+          invocationId: 'root/child',
+          parameterName: 'w',
+          symbolId: childInputSym,
+          numericType: 'float',
+          unit: 'm',
+          bounds: childBounds,
+          location: span(childMod, 2),
+          origin: inherited
+            ? oneUlpFormula
+              ? { kind: 'symbol', symbolId: rootCalc }
+              : { kind: 'parameter', invocationId: 'root', parameterName: 'w' }
+            : { kind: 'local' },
+        },
+      ],
+      uses: inherited
+        ? [
+            {
+              invocationId: 'root/child',
+              parameterName: 'w',
+              address: { symbolId: childY, nodeKey: 'n1' },
+              location: span(childMod, 6),
+            },
+          ]
+        : [],
+      outputDeclarations: [
+        {
+          invocationId: 'root/child',
+          name: 'y',
+          symbolId: childY,
+          source: { kind: 'symbol', symbolId: childY },
+          location: span(childMod, 10),
+        },
+      ],
+      outputs: [
+        {
+          invocationId: 'root/child',
+          name: 'y',
+          symbolId: childY,
+          source: { kind: 'symbol', symbolId: childY },
+          location: span(childMod, 10),
+          value: childYVal,
+          numericKind: 'float',
+        },
+      ],
+    },
+    entry: {
+      moduleId: rootMod,
+      function: 'root_fn',
+      sourceHash: '1'.repeat(64),
+      invocationId: 'root',
+      resolvedInputs: { w: rootValue },
+      resolvedInputKinds: { w: 'float' },
+    },
+    sourceManifest,
+    sourceClosureHash: sourceClosureHash(sourceManifest),
+    invocations: [
+      {
+        id: 'root',
+        moduleId: rootMod,
+        function: 'root_fn',
+        resolvedInputs: { w: rootValue },
+        resolvedInputKinds: { w: 'float' },
+        inputBindings: [
+          {
+            kind: 'entrySupplied',
+            parameterName: 'w',
+            parameterLocation: span(rootMod, 2),
+            value: rootValue,
+            numericKind: 'float',
+          },
+        ],
+        symbols: [
+          {
+            symbolId: rootW,
+            localId: 'w',
+            variableName: 'w',
+            definitionLocation: span(rootMod, 2),
+            kind: 'input',
+            givenSource: { kind: 'parameter', parameterName: 'w' },
+          },
+          ...(oneUlpFormula
+            ? [
+                {
+                  symbolId: rootCalc,
+                  localId: 'c',
+                  variableName: 'c',
+                  definitionLocation: span(rootMod, 5),
+                  kind: 'formula' as const,
+                  address: { symbolId: rootCalc, nodeKey: 'c3' },
+                },
+              ]
+            : []),
+        ],
+      },
+      {
+        id: 'root/child',
+        parentInvocationId: 'root',
+        callBindingName: 'child',
+        callSite: span(rootMod, 8),
+        moduleId: childMod,
+        function: 'child_fn',
+        resolvedInputs: { w: childResolved },
+        resolvedInputKinds: { w: 'float' },
+        inputBindings: [
+          {
+            kind: 'callerSymbol',
+            parameterName: 'w',
+            parameterLocation: span(childMod, 2),
+            callerLocation: span(rootMod, 8),
+            source: {
+              symbolId: passedSym,
+              nodeKey: oneUlpFormula ? 'c3' : 'n1',
+            },
+          },
+        ],
+        symbols: [
+          ...(inherited
+            ? []
+            : [
+                {
+                  symbolId: childW,
+                  localId: 'w',
+                  variableName: 'w',
+                  definitionLocation: span(childMod, 2),
+                  kind: 'input' as const,
+                  givenSource: {
+                    kind: 'parameter' as const,
+                    parameterName: 'w',
+                  },
+                },
+              ]),
+          {
+            symbolId: childY,
+            localId: 'y',
+            variableName: 'y',
+            definitionLocation: span(childMod, 6),
+            kind: 'formula',
+            address: { symbolId: childY, nodeKey: 'n3' },
+          },
+        ],
+      },
+    ],
+    observations: [
+      {
+        symbolId: rootW,
+        invocationId: 'root',
+        kind: 'input',
+        definitionLocation: span(rootMod, 2),
+        value: rootValue,
+        numericKind: 'float',
+      },
+      ...(oneUlpFormula
+        ? [
+            {
+              symbolId: rootCalc,
+              invocationId: 'root',
+              kind: 'formula' as const,
+              definitionLocation: span(rootMod, 5),
+              value: oneUlpEvaluated,
+              numericKind: 'float' as const,
+            },
+          ]
+        : []),
+      ...(inherited
+        ? []
+        : [
+            {
+              symbolId: childW,
+              invocationId: 'root/child',
+              kind: 'input' as const,
+              definitionLocation: span(childMod, 2),
+              value: childResolved,
+              numericKind: 'float' as const,
+            },
+          ]),
+      {
+        symbolId: childY,
+        invocationId: 'root/child',
+        kind: 'formula',
+        definitionLocation: span(childMod, 6),
+        value: childYVal,
+        numericKind: 'float',
+      },
+    ],
+    assets: [],
+    versions: {
+      pythonPackage: '1.2.0',
+      pythonInterpreter: 'python3',
+      pythonVersion: '3.14.0',
+    },
+  });
+};
+
+const makeProtocol5Execution = (val: number): ExecutionPayload => {
+  const mod = 'proto5.cso.py';
+  const hash = '5'.repeat(64);
+  const sourceManifest = [{ moduleId: mod, sha256: hash }];
+  const loc = (line: number) => span(mod, line);
+  const rootValId = symId('root', 'val');
+  const outId = symId('root/a', 'out');
+  const methodId = namespacedId('method', 'root', 'm');
+  const tableId = namespacedId('table', 'root', 't');
+  const rootSec = secId('root', 'root');
+  const caseSec = secId('root/a', 'case');
+  const condTrue = val > 10.0;
+  const outVal = condTrue ? val : 0.0;
+
+  const predSymbolic = [
+    {
+      key: 'p0',
+      location: loc(5),
+      mode: 'FUNCTION' as const,
+      funcSpec: { id: 'fg.gt' },
+      funcArgs: [{ key: 'p1' }, { key: 'p2' }],
+    },
+    {
+      key: 'p1',
+      location: loc(5),
+      mode: 'SYMBOL' as const,
+      ref: { kind: 'name' as const, name: 'val' },
+    },
+    {
+      key: 'p2',
+      location: loc(5),
+      mode: 'LITERAL' as const,
+      literal: {
+        kind: 'number' as const,
+        numericKind: 'float' as const,
+        value: 10.0,
+      },
+    },
+  ];
+  const outSymbolic = [
+    {
+      key: 'o0',
+      location: loc(5),
+      mode: 'FUNCTION' as const,
+      funcSpec: { id: 'fg.cnd' },
+      funcArgs: [{ key: 'p0' }, { key: 'p1' }, { key: 'z0' }],
+    },
+    ...predSymbolic,
+    {
+      key: 'z0',
+      location: loc(5),
+      mode: 'LITERAL' as const,
+      literal: {
+        kind: 'number' as const,
+        numericKind: 'float' as const,
+        value: 0.0,
+      },
+    },
+  ];
+  const outCaptured = [
+    {
+      key: 'o0',
+      mode: 'FUNCTION' as const,
+      funcSpec: { id: 'fg.cnd' },
+      funcArgs: [{ key: 'p0' }, { key: 'p1' }, { key: 'z0' }],
+    },
+    {
+      key: 'p0',
+      mode: 'FUNCTION' as const,
+      funcSpec: { id: 'fg.gt' },
+      funcArgs: [{ key: 'p1' }, { key: 'p2' }],
+    },
+    {
+      key: 'p1',
+      mode: 'SYMBOL' as const,
+      symbol: { id: rootValId },
+      metadata: { parameterName: 'val', location: loc(5) },
+    },
+    {
+      key: 'p2',
+      mode: 'LITERAL' as const,
+      literal: {
+        kind: 'number' as const,
+        numericKind: 'float' as const,
+        value: 10.0,
+      },
+    },
+    {
+      key: 'z0',
+      mode: 'LITERAL' as const,
+      literal: {
+        kind: 'number' as const,
+        numericKind: 'float' as const,
+        value: 0.0,
+      },
+    },
+  ];
+  const quantities = [
+    {
+      variableName: 'val',
+      localId: 'val',
+      kind: 'input' as const,
+      role: 'input' as const,
+      selectionName: 'val',
+      glyph: 'v',
+      description: 'Input value',
+      unit: '',
+      formulaText: 'val',
+      nodes: [],
+    },
+    {
+      variableName: 'out',
+      localId: 'out',
+      kind: 'formula' as const,
+      role: 'output' as const,
+      selectionName: 'out',
+      glyph: 'y',
+      description: 'Output value',
+      unit: '',
+      formulaText: 'val if val > 10.0 else 0.0',
+      nodes: outSymbolic,
+    },
+  ];
+  const content = [
+    { kind: 'quantity' as const, variableName: 'out' },
+    { kind: 'boolean' as const, localId: 'b' },
+    { kind: 'check' as const, localId: 'c' },
+    { kind: 'applicability' as const, localId: 'a' },
+  ];
+  const booleans = [
+    {
+      id: 'b',
+      description: 'Is above threshold',
+      predicateText: 'v > 10',
+      expression: { kind: 'predicate' as const, nodes: predSymbolic },
+    },
+  ];
+  const checks = [
+    {
+      id: 'c',
+      targets: ['out'],
+      explanation: 'Above threshold check',
+      predicateText: 'v > 10',
+      nodes: predSymbolic,
+    },
+  ];
+  const applicability = [
+    {
+      id: 'a',
+      targets: ['out'],
+      explanation: 'Applies above threshold',
+      predicateText: 'v > 10',
+      nodes: predSymbolic,
+    },
+  ];
+  const branchUsed = condTrue
+    ? ['o0', 'p0', 'p1', 'p2']
+    : ['o0', 'p0', 'p1', 'p2', 'z0'];
+  const branchLabel = condTrue ? 'v' : '0';
+
+  return ExecutionPayloadSchema.parse({
+    cso: {
+      schemaVersion: '1.3.0',
+      title: 'Protocol 5 Outcomes',
+      source: { id: 'proto5', metadata: {} },
+      rootSectionIds: [rootSec],
+      sections: [
+        {
+          id: rootSec,
+          title: 'Root',
+          items: [
+            {
+              kind: 'symbol',
+              symbol: {
+                id: rootValId,
+                glyph: 'v',
+                unit: '',
+                valueTree: {
+                  rootKey: 'v0',
+                  result: { kind: 'number', numericKind: 'float', value: val },
+                  nodes: [
+                    {
+                      key: 'v0',
+                      mode: 'LITERAL',
+                      literal: {
+                        kind: 'number',
+                        numericKind: 'float',
+                        value: val,
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            { kind: 'method', id: methodId },
+            { kind: 'table', id: tableId },
+          ],
+        },
+        {
+          id: caseSec,
+          title: 'Case A',
+          metadata: { invocationId: 'root/a' },
+          items: [
+            {
+              kind: 'symbol',
+              symbol: {
+                id: outId,
+                glyph: scopedGlyph('y', 'a'),
+                unit: '',
+                valueTree: {
+                  rootKey: 'o0',
+                  result: {
+                    kind: 'number',
+                    numericKind: 'float',
+                    value: outVal,
+                  },
+                  nodes: outCaptured,
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    authoring: {
+      version: '2',
+      parameters: [
+        {
+          invocationId: 'root',
+          parameterName: 'val',
+          symbolId: rootValId,
+          numericType: 'float',
+          unit: '',
+          location: loc(2),
+          origin: { kind: 'local' },
+        },
+        {
+          invocationId: 'root/a',
+          parameterName: 'val',
+          symbolId: rootValId,
+          numericType: 'float',
+          unit: '',
+          location: loc(4),
+          origin: {
+            kind: 'parameter',
+            invocationId: 'root',
+            parameterName: 'val',
+          },
+        },
+      ],
+      uses: [
+        {
+          invocationId: 'root/a',
+          parameterName: 'val',
+          address: { symbolId: outId, nodeKey: 'p1' },
+          location: loc(5),
+        },
+      ],
+      outputDeclarations: [
+        {
+          invocationId: 'root/a',
+          name: 'out',
+          symbolId: outId,
+          source: { kind: 'symbol', symbolId: outId },
+          location: loc(8),
+        },
+      ],
+      outputs: [
+        {
+          invocationId: 'root/a',
+          name: 'out',
+          symbolId: outId,
+          value: outVal,
+          numericKind: 'float',
+          source: { kind: 'symbol', symbolId: outId },
+          location: loc(8),
+        },
+      ],
+    },
+    entry: {
+      moduleId: mod,
+      function: 'root_fn',
+      sourceHash: hash,
+      invocationId: 'root',
+      resolvedInputs: { val },
+      resolvedInputKinds: { val: 'float' },
+    },
+    sourceManifest,
+    sourceClosureHash: sourceClosureHash(sourceManifest),
+    invocations: [
+      {
+        id: 'root',
+        moduleId: mod,
+        function: 'root_fn',
+        resolvedInputs: { val },
+        resolvedInputKinds: { val: 'float' },
+        inputBindings: [
+          {
+            kind: 'entrySupplied',
+            parameterName: 'val',
+            parameterLocation: loc(2),
+            value: val,
+            numericKind: 'float',
+          },
+        ],
+        symbols: [
+          {
+            symbolId: rootValId,
+            localId: 'val',
+            variableName: 'val',
+            definitionLocation: loc(2),
+            kind: 'input',
+            givenSource: { kind: 'parameter', parameterName: 'val' },
+          },
+        ],
+      },
+      {
+        id: 'root/a',
+        moduleId: mod,
+        function: 'case_fn',
+        parentInvocationId: 'root',
+        callBindingName: 'a',
+        callSite: loc(10),
+        resolvedInputs: { val },
+        resolvedInputKinds: { val: 'float' },
+        inputBindings: [
+          {
+            kind: 'callerSymbol',
+            parameterName: 'val',
+            parameterLocation: loc(4),
+            callerLocation: loc(10),
+            source: { symbolId: rootValId, nodeKey: 'v0' },
+          },
+        ],
+        symbols: [
+          {
+            symbolId: outId,
+            localId: 'out',
+            variableName: 'out',
+            definitionLocation: loc(5),
+            kind: 'formula',
+            address: { symbolId: outId, nodeKey: 'o0' },
+          },
+        ],
+      },
+    ],
+    observations: [
+      {
+        symbolId: rootValId,
+        invocationId: 'root',
+        kind: 'input',
+        value: val,
+        numericKind: 'float',
+        definitionLocation: loc(2),
+      },
+      {
+        symbolId: outId,
+        invocationId: 'root/a',
+        kind: 'formula',
+        value: outVal,
+        numericKind: 'float',
+        definitionLocation: loc(5),
+      },
+    ],
+    methods: [
+      {
+        id: methodId,
+        localId: 'm',
+        invocationId: 'root',
+        title: 'M',
+        moduleId: mod,
+        function: 'case_fn',
+        sourceHash: hash,
+        interfaceFingerprint: exactCaptureHash({
+          parameters: ['val'],
+          outputs: ['out'],
+        }),
+        revision: exactCaptureHash({ quantities, content }),
+        parameterNames: ['val'],
+        outputNames: ['out'],
+        quantities,
+        content,
+        helpers: [],
+        checks,
+        applicability,
+        booleans,
+        location: loc(9),
+      },
+    ],
+    tables: [
+      {
+        id: tableId,
+        localId: 't',
+        invocationId: 'root',
+        title: 'T',
+        methodId,
+        casesAxis: 'columns',
+        inputs: ['val'],
+        outputs: ['out'],
+        cases: [{ heading: 'A', invocationId: 'root/a', sectionId: caseSec }],
+        cells: [
+          {
+            caseInvocationId: 'root/a',
+            heading: 'A',
+            quantity: 'val',
+            role: 'input',
+            symbolId: rootValId,
+            unit: '',
+          },
+          {
+            caseInvocationId: 'root/a',
+            heading: 'A',
+            quantity: 'out',
+            role: 'output',
+            symbolId: outId,
+            unit: '',
+          },
+        ],
+        location: loc(10),
+      },
+    ],
+    branchOutcomes: [
+      {
+        invocationId: 'root/a',
+        symbolId: outId,
+        nodeKey: 'o0',
+        value: condTrue,
+        usedKeys: branchUsed,
+        label: branchLabel,
+      },
+    ],
+    booleanOutcomes: [
+      {
+        methodId,
+        invocationId: 'root/a',
+        booleanId: 'b',
+        value: condTrue,
+        usedKeys: ['p0', 'p1', 'p2'],
+      },
+    ],
+    checkOutcomes: [
+      {
+        methodId,
+        invocationId: 'root/a',
+        checkId: 'c',
+        value: condTrue,
+        usedKeys: ['p0', 'p1', 'p2'],
+      },
+    ],
+    applicabilityOutcomes: [
+      {
+        methodId,
+        invocationId: 'root/a',
+        applicabilityId: 'a',
+        value: condTrue,
+        usedKeys: ['p0', 'p1', 'p2'],
+      },
+    ],
+    assets: [],
+    versions: {
+      pythonPackage: '1.2.0',
+      pythonInterpreter: 'python3',
+      pythonVersion: '3.14.0',
+    },
+  });
+};
+
+describe('two-phase core verifier', () => {
+  test('verifies base and subsequent compact protocol 2 rows with 100% verifyExecution parity and preserves frozen fast path', () => {
+    const base = makeProtocol2Execution({ x: 3.0 });
+    const parsed = parseExecutionResponse({
+      protocolVersion: '2',
+      ok: true,
+      diagnostics: [],
+      execution: base,
+    });
+    expect(parsed.success).toBe(true);
+    if (!parsed.success || !parsed.data.ok) {
+      throw new Error('Expected parsed execution response');
+    }
+
+    const spy = vi.spyOn(ExecutionPayloadSchema, 'safeParse');
+    try {
+      const verifier = prepareExecutionVerifier(parsed.data.execution);
+      expect(verifier.ok).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(0);
+
+      expect(verifier.verifyBase()).toEqual(
+        verifyExecution({ execution: parsed.data.execution }),
+      );
+
+      for (const rowExec of [
+        makeProtocol2Execution({ x: 5.5 }),
+        makeProtocol2Execution({ x: 7.0, areaOverride: 50.0 }),
+        makeProtocol2Execution({ x: 4.0, outputOverride: 17.0 }),
+        makeProtocol2Execution({ x: 2.5, operationObservationValue: 6.25 }),
+        makeProtocol2Execution({ x: 2.5, operationObservationValue: 9.0 }),
+      ]) {
+        const delta = BatchRowDeltaSchema.parse(projectFullRowDelta(rowExec));
+        const rowReport = verifier.verifyRow(delta);
+        const golden = verifyExecution({ execution: rowExec });
+        expect(rowReport).toEqual(golden);
+      }
+      expect(spy).toHaveBeenCalledTimes(5);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('switches active and dormant conditional branches cleanly without leaking evaluator state', () => {
+    const baseZero = makeConditionalExecution(0.0);
+    const verifier = prepareExecutionVerifier(baseZero);
+    expect(verifier.ok).toBe(true);
+
+    for (const x of [0.0, 4.0, -0.0, -2.5, 0.0, 0.125]) {
+      const rowExec = makeConditionalExecution(x);
+      const report = verifier.verifyRow(projectFullRowDelta(rowExec));
+      const golden = verifyExecution({ execution: rowExec });
+      expect(report.ok).toBe(true);
+      expect(report).toEqual(golden);
+    }
+  });
+
+  test('matches signed zero, int/float numeric kinds, INPUT_TYPE_MISMATCH, and additive scale widening', () => {
+    // 1. Signed zero & int/float kinds
+    const baseFloat = makeProtocol2Execution({ x: 3.0, xKind: 'float' });
+    const floatVerifier = prepareExecutionVerifier(baseFloat);
+
+    const negZeroExec = makeProtocol2Execution({ x: -0.0, xKind: 'float' });
+    expect(floatVerifier.verifyRow(projectFullRowDelta(negZeroExec))).toEqual(
+      verifyExecution({ execution: negZeroExec }),
+    );
+
+    const baseInt = makeProtocol2Execution({ x: 3, xKind: 'int' });
+    const intVerifier = prepareExecutionVerifier(baseInt);
+    const validIntRow = makeProtocol2Execution({ x: 7, xKind: 'int' });
+    expect(intVerifier.verifyRow(projectFullRowDelta(validIntRow))).toEqual(
+      verifyExecution({ execution: validIntRow }),
+    );
+
+    // Int parameter receiving float resolvedInputKind fails closed with INPUT_TYPE_MISMATCH.
+    const badFloatKind = projectFullRowDelta(validIntRow);
+    const floatKindReport = intVerifier.verifyRow({
+      ...badFloatKind,
+      entry: { resolvedInputs: { x: 7 }, resolvedInputKinds: { x: 'float' } },
+      invocations: [
+        {
+          id: 'root',
+          resolvedInputs: { x: 7 },
+          resolvedInputKinds: { x: 'float' },
+        },
+      ],
+    });
+    expect(floatKindReport.ok).toBe(false);
+    expect(floatKindReport.checks.executionValidity.status).toBe('failed');
+    expect(floatKindReport.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_TYPE_MISMATCH',
+    );
+
+    // Int parameter receiving float observation fails closed with INPUT_TYPE_MISMATCH.
+    const badObsKind = intVerifier.verifyRow({
+      ...badFloatKind,
+      observations: badFloatKind.observations.map((obs, index) =>
+        index === 0 ? { ...obs, numericKind: 'float' as const } : obs,
+      ),
+    });
+    expect(badObsKind.ok).toBe(false);
+    expect(badObsKind.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_TYPE_MISMATCH',
+    );
+
+    // Int parameter receiving -0 with numericKind: 'int' fails schema validation.
+    const negZeroInt = intVerifier.verifyRow({
+      ...badFloatKind,
+      entry: { resolvedInputs: { x: -0 }, resolvedInputKinds: { x: 'int' } },
+      invocations: [
+        {
+          id: 'root',
+          resolvedInputs: { x: -0 },
+          resolvedInputKinds: { x: 'int' },
+        },
+      ],
+    });
+    expect(negZeroInt.ok).toBe(false);
+    expect(negZeroInt.diagnostics.map((d) => d.code)).toContain(
+      'NUMERIC_KIND_MISMATCH',
+    );
+
+    // 2. Additive scale widening
+    const baseTrig = makeAdditiveScaleExecution(0.1);
+    const trigVerifier = prepareExecutionVerifier(baseTrig);
+    for (const [theta, override] of [
+      [0.2, 0.0], // 1-ULP cancellation within additive operand scale
+      [0.3, 1e-13], // Within 1e-12 * 1.0 additive scale
+      [0.3, 1e-9], // Exceeds additive scale -> FORMULA_MISMATCH
+    ] as const) {
+      const exec = makeAdditiveScaleExecution(theta, override);
+      const rowReport = trigVerifier.verifyRow(projectFullRowDelta(exec));
+      const golden = verifyExecution({ execution: exec });
+      expect(rowReport).toEqual(golden);
+    }
+  });
+
+  test('enforces child parameterBounds (root, stricter child, unused inherited binding, 1-ULP crossing)', () => {
+    const baseInherited = makeChildBoundsExecution({
+      rootValue: 15.0,
+      inherited: true,
+    });
+    const inheritedVerifier = prepareExecutionVerifier(baseInherited);
+    for (const rowExec of [
+      makeChildBoundsExecution({ rootValue: 20.0, inherited: true }),
+      makeChildBoundsExecution({ rootValue: 5.0, inherited: true }), // fails child gt: 10
+      makeChildBoundsExecution({ rootValue: 0.0, inherited: true }), // fails root gt: 0 & child gt: 10
+    ]) {
+      const report = inheritedVerifier.verifyRow(projectFullRowDelta(rowExec));
+      const golden = verifyExecution({ execution: rowExec });
+      expect(report).toEqual(golden);
+    }
+
+    const baseLocal = makeChildBoundsExecution({
+      rootValue: 15.0,
+      inherited: false,
+    });
+    const localVerifier = prepareExecutionVerifier(baseLocal);
+    const childBad = makeChildBoundsExecution({
+      rootValue: 5.0,
+      inherited: false,
+    });
+    expect(localVerifier.verifyRow(projectFullRowDelta(childBad))).toEqual(
+      verifyExecution({ execution: childBad }),
+    );
+
+    const baseUlp = makeChildBoundsExecution({
+      rootValue: 0.5,
+      childResolved: 0.5,
+      childBounds: { le: 1 },
+      inherited: true,
+      oneUlpFormula: true,
+    });
+    const ulpVerifier = prepareExecutionVerifier(baseUlp);
+    const ulpCrossing = makeChildBoundsExecution({
+      rootValue: 1.0,
+      childResolved: 1.0,
+      childBounds: { le: 1 },
+      inherited: true,
+      oneUlpFormula: true,
+    });
+    const ulpReport = ulpVerifier.verifyRow(projectFullRowDelta(ulpCrossing));
+    expect(ulpReport.ok).toBe(false);
+    expect(ulpReport.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_OUT_OF_RANGE',
+    );
+    expect(ulpReport).toEqual(verifyExecution({ execution: ulpCrossing }));
+  });
+
+  test('handles optional root inputs switching between parsedDefault and entrySupplied in both directions', () => {
+    // Direction 1: Base uses parsedDefault (k=2.0), row supplies entrySupplied (k=5.0), next row returns to default.
+    const baseDefault = makeOptionalDefaultExecution({
+      x: 3.0,
+      kSupplied: false,
+      kValue: 2.0,
+    });
+    const defaultVerifier = prepareExecutionVerifier(baseDefault);
+
+    const rowSupplied = makeOptionalDefaultExecution({
+      x: 4.0,
+      kSupplied: true,
+      kValue: 5.0,
+    });
+    const suppliedReport = defaultVerifier.verifyRow(
+      projectFullRowDelta(rowSupplied, { includeInputBindings: true }),
+    );
+    expect(suppliedReport.ok).toBe(true);
+    expect(suppliedReport).toEqual(verifyExecution({ execution: rowSupplied }));
+
+    // Tampering k without updating inputBindings fails against base's parsedDefault (2.0).
+    const tamperedDefault = defaultVerifier.verifyRow(
+      projectFullRowDelta(rowSupplied, { includeInputBindings: false }),
+    );
+    expect(tamperedDefault.ok).toBe(false);
+    expect(tamperedDefault.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_MISMATCH',
+    );
+
+    // Direction 2: Base uses entrySupplied (k=5.0), row omits k and uses parsedDefault (k=2.0).
+    const suppliedVerifier = prepareExecutionVerifier(rowSupplied);
+    const backToDefault = makeOptionalDefaultExecution({
+      x: 6.0,
+      kSupplied: false,
+      kValue: 2.0,
+    });
+    const defaultReport = suppliedVerifier.verifyRow(
+      projectFullRowDelta(backToDefault, { includeInputBindings: true }),
+    );
+    expect(defaultReport.ok).toBe(true);
+    expect(defaultReport).toEqual(
+      verifyExecution({ execution: backToDefault }),
+    );
+
+    // Tampered root inputBindings with invalid kind ('callerLiteral') fails closed.
+    const badRootBinding = projectFullRowDelta(rowSupplied, {
+      includeInputBindings: true,
+    });
+    const firstBinding = badRootBinding.invocations[0].inputBindings?.[0];
+    if (!firstBinding) throw new Error('Expected base inputBinding');
+    const invalidKindReport = defaultVerifier.verifyRow({
+      ...badRootBinding,
+      invocations: [
+        {
+          ...badRootBinding.invocations[0],
+          inputBindings: [
+            firstBinding,
+            {
+              kind: 'callerLiteral',
+              parameterName: 'k',
+              parameterLocation: span('opt.cso.py', 3),
+              callerLocation: span('opt.cso.py', 3),
+              value: 5.0,
+              numericKind: 'float',
+            },
+          ],
+        },
+      ],
+    });
+    expect(invalidKindReport.ok).toBe(false);
+    expect(invalidKindReport.checks.executionValidity.status).toBe('failed');
+    expect(invalidKindReport.diagnostics.map((d) => d.code)).toContain(
+      'INVALID_INPUT_BINDING',
+    );
+  });
+
+  test('verifies protocol 3/5 branch, boolean, check, and applicability outcomes and rejects tampered outcomes', () => {
+    const baseTrue = makeProtocol5Execution(20.0);
+    const verifier = prepareExecutionVerifier(baseTrue);
+    expect(verifier.ok).toBe(true);
+    expect(verifier.verifyBase()).toEqual(
+      verifyExecution({ execution: baseTrue }),
+    );
+
+    // Flip all outcomes from true -> false on a delta row.
+    const rowFalse = makeProtocol5Execution(5.0);
+    const falseDelta = projectFullRowDelta(rowFalse);
+    const falseReport = verifier.verifyRow(falseDelta);
+    expect(falseReport.ok).toBe(true);
+    expect(falseReport).toEqual(verifyExecution({ execution: rowFalse }));
+
+    // Tamper each outcome type individually and assert exact diagnostic code parity.
+    const cases: [string, BatchRowDelta][] = [
+      [
+        'BRANCH_OUTCOME_MISMATCH',
+        { ...falseDelta, branchOutcomes: baseTrue.branchOutcomes },
+      ],
+      [
+        'BOOLEAN_OUTCOME_MISMATCH',
+        { ...falseDelta, booleanOutcomes: baseTrue.booleanOutcomes },
+      ],
+      [
+        'CHECK_OUTCOME_MISMATCH',
+        { ...falseDelta, checkOutcomes: baseTrue.checkOutcomes },
+      ],
+      [
+        'APPLICABILITY_OUTCOME_MISMATCH',
+        {
+          ...falseDelta,
+          applicabilityOutcomes: baseTrue.applicabilityOutcomes,
+        },
+      ],
+    ];
+    for (const [expectedCode, tampered] of cases) {
+      const report = verifier.verifyRow(tampered);
+      expect(report.ok).toBe(false);
+      expect(report.checks.executionValidity.status).toBe('failed');
+      expect(report.diagnostics.map((d) => d.code)).toContain(expectedCode);
+    }
+  });
+
+  test('verifies protocol 4 external calls, warnings, captureHash, and signed-zero parity', () => {
+    for (const captures of [chainCaptures, helperChainCaptures]) {
+      const [first, second] = captures.map((item) =>
+        ExecutionPayloadSchema.parse(item),
+      );
+      if (!first || !second) throw new Error('Missing chain fixture');
+      const verifier = prepareExecutionVerifier(first);
+      expect(verifier.ok).toBe(true);
+      expect(verifier.verifyBase()).toEqual(
+        verifyExecution({ execution: first }),
+      );
+      const rowReport = verifier.verifyRow(projectFullRowDelta(second));
+      const golden = verifyExecution({ execution: second });
+      expect(rowReport.ok).toBe(true);
+      expect(rowReport).toEqual(golden);
+    }
+
+    // External fixture with warnings + signed-zero boundary mismatch tests.
+    const baseExt = ExecutionPayloadSchema.parse(
+      structuredClone(externalFixture),
+    );
+    const extVerifier = prepareExecutionVerifier(baseExt);
+    const withWarning = structuredClone(baseExt);
+    withWarning.runId = '11111111-1111-4111-8111-111111111111';
+    const firstCall = withWarning.externalCalls?.[0];
+    if (!firstCall) throw new Error('Expected external call');
+    firstCall.warnings = ['UserWarning: synthetic notice'];
+    const warningReport = extVerifier.verifyRow(
+      projectFullRowDelta(withWarning),
+    );
+    expect(warningReport.ok).toBe(true);
+    expect(warningReport).toEqual(verifyExecution({ execution: withWarning }));
+
+    // Signed-zero boundary tamper: external input -0 vs invocation resolvedInputs +0.
+    const zeroBase = structuredClone(baseExt);
+    const lenId = symId('root', 'length');
+    const areaId = symId('root/first', '__cso_result_0');
+    const doubledId = symId('root', 'doubled');
+    const signedZeroDelta: BatchRowDelta = {
+      entry: {
+        resolvedInputs: { length: 0.0 },
+        resolvedInputKinds: { length: 'float' },
+      },
+      invocations: [
+        {
+          id: 'root',
+          resolvedInputs: { length: 0.0 },
+          resolvedInputKinds: { length: 'float' },
+          inputBindings: [
+            {
+              kind: 'entrySupplied',
+              parameterName: 'length',
+              parameterLocation:
+                zeroBase.invocations[0].inputBindings[0].parameterLocation,
+              value: 0.0,
+              numericKind: 'float',
+            },
+          ],
+        },
+        {
+          id: 'root/first',
+          resolvedInputs: { length: 0.0 },
+          resolvedInputKinds: { length: 'float' },
+        },
+      ],
+      observations: [
+        { symbolId: lenId, value: 0.0, numericKind: 'float' },
+        { symbolId: areaId, value: 0.0, numericKind: 'float' },
+        {
+          symbolId: symId('root/first', '__cso_result_1'),
+          value: 1,
+          numericKind: 'int',
+        },
+        { symbolId: doubledId, value: 0.0, numericKind: 'float' },
+      ],
+      outputs: [
+        {
+          invocationId: 'root',
+          name: 'doubled',
+          value: 0.0,
+          numericKind: 'float',
+        },
+        {
+          invocationId: 'root/first',
+          name: 'area',
+          value: 0.0,
+          numericKind: 'float',
+        },
+        {
+          invocationId: 'root/first',
+          name: 'count',
+          value: 1,
+          numericKind: 'int',
+        },
+      ],
+      externalCalls: [
+        {
+          id: 'root/first',
+          inputs: [{ name: 'length', value: -0.0, numericKind: 'float' }],
+          outputs: [
+            { name: 'area', value: 0.0, numericKind: 'float' },
+            { name: 'count', value: 1, numericKind: 'int' },
+          ],
+          warnings: [],
+        },
+      ],
+      runId: '22222222-2222-4222-8222-222222222222',
+    };
+    const signedZeroMismatch = extVerifier.verifyRow(signedZeroDelta);
+    expect(signedZeroMismatch.ok).toBe(false);
+    expect(signedZeroMismatch.checks.executionValidity.status).toBe('failed');
+    expect(signedZeroMismatch.diagnostics.map((d) => d.code)).toContain(
+      'EXTERNAL_BOUNDARY_MISMATCH',
+    );
+
+    // Missing runId on external row fails closed with INCOMPATIBLE_CONTRACT.
+    const noRunId = { ...signedZeroDelta };
+    delete noRunId.runId;
+    const missingRunIdReport = extVerifier.verifyRow(noRunId);
+    expect(missingRunIdReport.ok).toBe(false);
+    expect(missingRunIdReport.diagnostics.map((d) => d.code)).toContain(
+      'INCOMPATIBLE_CONTRACT',
+    );
+  });
+
+  test('matches pre-indexed legacy and external --reference cases in O(1) with exact parity', () => {
+    const base = makeProtocol2Execution({ x: 3.0 });
+    const rowPosZero = makeProtocol2Execution({ x: 0.0 });
+    const rowNegZero = makeProtocol2Execution({ x: -0.0 });
+    const rowFive = makeProtocol2Execution({ x: 5.0 });
+    const rowSeven = makeProtocol2Execution({ x: 7.0 });
+    const areaId = symId('root', 'area');
+
+    const refBasis = {
+      method: 'Analytic',
+      derivation: 'x * x',
+      sourceDescription: 'Synthetic reference',
+    };
+    const legacyCases: ReferenceCase[] = [
+      LegacyReferenceCaseSchema.parse({
+        id: 'case-five-pass',
+        revision: '1',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowFive),
+        expected: [
+          { symbolId: areaId, value: 25.0, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+      LegacyReferenceCaseSchema.parse({
+        id: 'case-neg-zero-mismatch',
+        revision: '1',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowNegZero),
+        expected: [
+          { symbolId: areaId, value: 1.0, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+      LegacyReferenceCaseSchema.parse({
+        id: 'case-seven-tolerant',
+        revision: '2',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowSeven),
+        tolerance: { absolute: 0.05 },
+        expected: [
+          {
+            symbolId: areaId,
+            value: 49.02,
+            numericKind: 'float',
+            unit: 'm^2',
+          },
+        ],
+      }),
+    ];
+
+    const verifier = prepareExecutionVerifier(base, {
+      referenceCases: legacyCases,
+    });
+    for (const rowExec of [base, rowPosZero, rowNegZero, rowFive, rowSeven]) {
+      const rowReport = verifier.verifyRow(projectFullRowDelta(rowExec));
+      const golden = verifyExecution({
+        execution: rowExec,
+        referenceCases: legacyCases,
+      });
+      expect(rowReport).toEqual(golden);
+    }
+
+    // BoundReferenceCase unit mismatch parity without re-parsing ExecutionPayloadSchema.
+    const badUnitCase: ReferenceCase[] = [
+      LegacyReferenceCaseSchema.parse({
+        id: 'bad-unit',
+        revision: '1',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowFive),
+        expected: [
+          { symbolId: areaId, value: 25.0, numericKind: 'float', unit: 'mm^2' },
+        ],
+      }),
+    ];
+    const badUnitVerifier = prepareExecutionVerifier(base, {
+      referenceCases: badUnitCase,
+    });
+    expect(badUnitVerifier.verifyRow(projectFullRowDelta(rowFive))).toEqual(
+      verifyExecution({ execution: rowFive, referenceCases: badUnitCase }),
+    );
+
+    // Invalid referenceCases array fails independentReferenceAgreement while keeping sourceToDocumentConsistency passed.
+    const invalidRefCases = [
+      { id: '', revision: '1' },
+    ] as unknown as ReferenceCase[];
+    const invalidRefVerifier = prepareExecutionVerifier(base, {
+      referenceCases: invalidRefCases,
+    });
+    expect(invalidRefVerifier.verifyRow(projectFullRowDelta(rowFive))).toEqual(
+      verifyExecution({ execution: rowFive, referenceCases: invalidRefCases }),
+    );
+
+    // External references: multiple disjoint cases covering separate outputs of the same run.
+    const baseExt = ExecutionPayloadSchema.parse(
+      structuredClone(externalFixture),
+    );
+    const extCases: ReferenceCase[] = [
+      ExternalOutputReferenceCaseSchema.parse({
+        kind: 'externalOutputs',
+        id: 'ext-area',
+        revision: '1',
+        basis: refBasis,
+        binding: externalReferenceBindingFrom(baseExt),
+        expected: [
+          {
+            externalCallId: 'root/first',
+            outputName: 'area',
+            value: 9.0,
+            unit: 'm^2',
+          },
+        ],
+      }),
+      ExternalOutputReferenceCaseSchema.parse({
+        kind: 'externalOutputs',
+        id: 'ext-count',
+        revision: '1',
+        basis: refBasis,
+        binding: externalReferenceBindingFrom(baseExt),
+        expected: [
+          {
+            externalCallId: 'root/first',
+            outputName: 'count',
+            value: 1,
+            unit: '',
+          },
+        ],
+      }),
+    ];
+    const extVerifier = prepareExecutionVerifier(baseExt, {
+      referenceCases: extCases,
+    });
+    const extDelta = projectFullRowDelta(baseExt);
+    const extReport = extVerifier.verifyRow(extDelta);
+    const extGolden = verifyExecution({
+      execution: baseExt,
+      referenceCases: extCases,
+    });
+    expect(extReport.ok).toBe(true);
+    expect(extReport.externalReferenceCoverage?.status).toBe('complete');
+    expect(extReport).toEqual(extGolden);
+  });
+
+  test('fails closed on every category of tampered BatchRowDelta and recovers cleanly on the next row', () => {
+    const base = makeProtocol2Execution({ x: 3.0 });
+    const verifier = prepareExecutionVerifier(base);
+    const validDelta = projectFullRowDelta(makeProtocol2Execution({ x: 4.0 }));
+    const areaId = symId('root', 'area');
+
+    const invalidCases: [string, unknown, string][] = [
+      [
+        'extra top-level key',
+        { ...validDelta, extra: 1 },
+        'SCHEMA_UNRECOGNIZED_KEYS',
+      ],
+      [
+        'missing root invocation',
+        {
+          ...validDelta,
+          invocations: [{ id: 'root/other', resolvedInputs: { x: 4 } }],
+        },
+        'MISSING_ROOT_INVOCATION',
+      ],
+      [
+        'duplicate observation',
+        {
+          ...validDelta,
+          observations: [
+            ...validDelta.observations,
+            validDelta.observations[0],
+          ],
+        },
+        'DUPLICATE_OBSERVATION',
+      ],
+      [
+        'missing observation',
+        { ...validDelta, observations: [validDelta.observations[0]] },
+        'MISSING_OBSERVATION',
+      ],
+      [
+        'orphan observation',
+        {
+          ...validDelta,
+          observations: [
+            ...validDelta.observations,
+            {
+              symbolId: symId('root', 'ghost'),
+              value: 1,
+              numericKind: 'float',
+            },
+          ],
+        },
+        'ORPHAN_OBSERVATION',
+      ],
+      [
+        'missing authoring outputs',
+        { ...validDelta, outputs: undefined },
+        'OUTPUT_OBSERVATION_COVERAGE',
+      ],
+      [
+        'duplicate authoring output',
+        {
+          ...validDelta,
+          outputs: [
+            ...(validDelta.outputs ?? []),
+            ...(validDelta.outputs?.slice(0, 1) ?? []),
+          ],
+        },
+        'DUPLICATE_AUTHORING_IDENTITY',
+      ],
+      [
+        'entry vs root value mismatch',
+        {
+          ...validDelta,
+          entry: {
+            resolvedInputs: { x: 99.0 },
+            resolvedInputKinds: { x: 'float' },
+          },
+        },
+        'ENTRY_INVOCATION_MISMATCH',
+      ],
+      [
+        'entry vs root kind mismatch',
+        {
+          ...validDelta,
+          entry: {
+            resolvedInputs: { x: 4.0 },
+            resolvedInputKinds: { x: 'int' },
+          },
+        },
+        'INPUT_NUMERIC_KIND_MISMATCH',
+      ],
+      [
+        'unexpected externalCalls on pure protocol 2 base',
+        {
+          ...validDelta,
+          externalCalls: [],
+          runId: '33333333-3333-4333-8333-333333333333',
+        },
+        'INCOMPATIBLE_CONTRACT',
+      ],
+      [
+        'unexpected branchOutcomes on pure protocol 2 base',
+        {
+          ...validDelta,
+          branchOutcomes: [
+            {
+              invocationId: 'root',
+              symbolId: areaId,
+              nodeKey: 'n2',
+              value: true,
+              usedKeys: ['n2'],
+              label: 'x',
+            },
+          ],
+        },
+        'BRANCH_OUTCOME_MISMATCH',
+      ],
+      [
+        'NaN observation value',
+        {
+          ...validDelta,
+          observations: [
+            validDelta.observations[0],
+            { symbolId: areaId, value: Number.NaN, numericKind: 'float' },
+          ],
+        },
+        'NON_FINITE_NUMBER',
+      ],
+      [
+        'tampered symbolResults cache mismatch',
+        {
+          ...validDelta,
+          symbolResults: [
+            {
+              symbolId: areaId,
+              result: { kind: 'number', value: 999.0, numericKind: 'float' },
+            },
+          ],
+        },
+        'CACHE_MISMATCH',
+      ],
+    ];
+
+    for (const [label, tampered, expectedCode] of invalidCases) {
+      const report = verifier.verifyRow(tampered as BatchRowDelta);
+      expect(report.ok, label).toBe(false);
+      expect(
+        report.diagnostics.map((d) => d.code),
+        label,
+      ).toContain(expectedCode);
+    }
+
+    // Tampered non-numeric literal inside dormant conditional branch fails structurally just like verifyExecution.
+    const condVerifier = prepareExecutionVerifier(
+      makeConditionalExecution(0.0),
+    );
+    const condTampered = condVerifier.verifyRow({
+      ...projectFullRowDelta(makeConditionalExecution(0.0)),
+      symbolLiterals: [
+        {
+          symbolId: symId('root', 'x'),
+          literal: { kind: 'string', value: 'bad' },
+        },
+      ],
+    });
+    expect(condTampered.ok).toBe(false);
+    expect(condTampered.diagnostics.map((d) => d.code)).toContain(
+      'NONNUMERIC_LITERAL',
+    );
+    // Clean recovery on next row:
+    expect(
+      condVerifier.verifyRow(projectFullRowDelta(makeConditionalExecution(2.0)))
+        .ok,
+    ).toBe(true);
+
+    // Invalid base fails closed without throwing.
+    const invalidBase = prepareExecutionVerifier({
+      broken: true,
+    } as unknown as ExecutionPayload);
+    expect(invalidBase.ok).toBe(false);
+    expect(invalidBase.verifyBase()).toEqual(invalidBase.invalidReport);
+    expect(invalidBase.verifyRow(validDelta)).toEqual(
+      invalidBase.invalidReport,
+    );
+
+    // Clean recovery on protocol 2 verifier after all tampered rows:
+    expect(verifier.verifyRow(validDelta).ok).toBe(true);
+  });
+});
