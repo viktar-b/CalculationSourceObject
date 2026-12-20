@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import {
   type CatalogReportSummary,
   PythonIdentifierSchema,
@@ -7,7 +7,10 @@ import {
   ReportManifestSchema,
   toCatalogReportSummary,
 } from '@cs-object/core';
+import { assertContainedPath } from './path-containment.ts';
 import { parseStrictJson } from './strict-json.ts';
+
+export { assertContainedPath } from './path-containment.ts';
 
 export interface ResolvedManifestReport {
   readonly entry: ReportManifestEntry;
@@ -24,17 +27,6 @@ export interface LoadedReportManifest {
   readonly entries: readonly ResolvedManifestReport[];
   readonly byId: ReadonlyMap<string, ResolvedManifestReport>;
   readonly projectRoots: readonly string[];
-}
-
-export function assertContainedPath(
-  root: string,
-  candidate: string,
-  label: string,
-): void {
-  const within = relative(root, candidate);
-  if (within === '..' || within.startsWith(`..${sep}`) || isAbsolute(within)) {
-    throw new Error(`${label} resolves outside the project directory`);
-  }
 }
 
 function assertProjectRelativePath(value: string, label: string): void {

@@ -14,9 +14,9 @@ import { HttpError } from './dev-errors.ts';
 import { jsonBytes, type PresentationMapping } from './evidence.ts';
 import { renderPreparedPdf, LayoutInspectionError } from './pdf-rendering.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
+import { runPythonProcessAsync } from './python-process.ts';
 import { parseStrictJson } from './strict-json.ts';
-import { runPythonProcess } from './python-process.ts';
-import { executeAndVerify, type VerifiedCapture } from './verification.ts';
+import { executeAndVerifyAsync, type VerifiedCapture } from './verification.ts';
 import type { VerifiedOptions } from './verified-arguments.ts';
 
 export type DevTarget = Pick<
@@ -68,8 +68,12 @@ const defaults: DevLimits = {
   maximumBytes: 128 * 1024 * 1024,
   maximumAgeMs: 30 * 60_000,
 };
-function describe(options: DevTarget): CalculationDefinition {
-  const result = runPythonProcess({
+
+async function describe(
+  options: DevTarget,
+  signal?: AbortSignal,
+): Promise<CalculationDefinition> {
+  const result = await runPythonProcessAsync({
     command: 'describe',
     args: [
       options.sourcePath,
@@ -80,7 +84,11 @@ function describe(options: DevTarget): CalculationDefinition {
     timeout: 30_000,
     killSignal: 'SIGKILL',
     maxBuffer: 4 * 1024 * 1024,
+    signal,
   });
+  if (signal?.aborted) {
+    throw new HttpError(503, 'Server is shutting down');
+  }
   if (result.error || result.signal)
     throw new HttpError(
       422,
@@ -111,16 +119,34 @@ export function createDevRuntime(
     typeof hooks?.cacheDefinition === 'function'
       ? hooks.cacheDefinition()
       : Boolean(hooks?.cacheDefinition);
-  const initialDefinition = hooks?.skipInitialDescribe
-    ? undefined
-    : describe(options);
-  let cachedDefinition: CalculationDefinition | undefined =
-    shouldCacheDefinition() ? initialDefinition : undefined;
+  let cachedDefinition: CalculationDefinition | undefined;
+  let definitionVersion = 0;
+  function clearCachedDefinition() {
+    definitionVersion += 1;
+    cachedDefinition = undefined;
+  }
   const runs = new Map<string, Run>();
+  const shutdown = new AbortController();
+  const activeProcesses = new Set<Promise<unknown>>();
   let activePdf:
     | { run: Run; abort: AbortController; promise: Promise<Buffer> }
     | undefined;
   let closed = false;
+  let retirePromise: Promise<void> | undefined;
+
+  function trackProcess<T>(promise: Promise<T>): Promise<T> {
+    const settled = promise.then(
+      () => {
+        activeProcesses.delete(settled);
+      },
+      () => {
+        activeProcesses.delete(settled);
+      },
+    );
+    activeProcesses.add(settled);
+    return promise;
+  }
+
   const retainedBytes = () =>
     [...runs.values()].reduce((sum, run) => sum + run.bytes, 0);
   function prune(extraBytes = 0, extraRuns = 0, keep?: Run) {
@@ -221,17 +247,21 @@ export function createDevRuntime(
   function assertOpen() {
     if (closed) throw new HttpError(503, 'Server is shutting down');
   }
-  function execute({ definition, inputs, inputTokens }: Invocation) {
+  async function execute({ definition, inputs, inputTokens }: Invocation) {
     assertOpen();
-    const verified = executeAndVerify(
-      {
-        ...options,
-        command: 'verify',
-        inputs,
-        ...(inputTokens === undefined ? {} : { inputTokens }),
-      },
-      options.executionTimeoutMs ?? 30_000,
+    const verified = await trackProcess(
+      executeAndVerifyAsync(
+        {
+          ...options,
+          command: 'verify',
+          inputs,
+          ...(inputTokens === undefined ? {} : { inputTokens }),
+        },
+        options.executionTimeoutMs ?? 30_000,
+        shutdown.signal,
+      ),
     );
+    assertOpen();
     if (verified.kind === 'failed') {
       const { provenance, diagnostics } = verified.outcome.report;
       const provenanceDrifted =
@@ -244,7 +274,7 @@ export function createDevRuntime(
         verified.outcome.exitCode === 2 ||
         diagnostics.some((diagnostic) => diagnostic.stage === 'source')
       ) {
-        cachedDefinition = undefined;
+        clearCachedDefinition();
       }
       throw new HttpError(
         verified.outcome.exitCode === 2 ? 400 : 422,
@@ -261,7 +291,7 @@ export function createDevRuntime(
       execution.sourceClosureHash !== definition.sourceClosureHash ||
       execution.entry.function !== definition.function
     ) {
-      cachedDefinition = undefined;
+      clearCachedDefinition();
       throw new HttpError(
         409,
         'Calculation source changed during the request; calculate again',
@@ -296,8 +326,9 @@ export function createDevRuntime(
       checks: run.checks,
     });
   }
-  function createRun(invocation: Invocation) {
-    const { verified, execution, outputs } = execute(invocation);
+  async function createRun(invocation: Invocation) {
+    const { verified, execution, outputs } = await execute(invocation);
+    assertOpen();
     try {
       const document = prepareExecutionDocument({
         ...(execution.externalCalls
@@ -347,22 +378,30 @@ export function createDevRuntime(
   );
   expiry.unref();
   return {
-    definition() {
+    async definition() {
       assertOpen();
       if (shouldCacheDefinition()) {
-        if (cachedDefinition === undefined) {
-          cachedDefinition = describe(options);
+        if (cachedDefinition !== undefined) {
+          return structuredClone(cachedDefinition);
         }
-        return structuredClone(cachedDefinition);
+        const version = definitionVersion;
+        const loaded = await trackProcess(describe(options, shutdown.signal));
+        assertOpen();
+        if (shouldCacheDefinition() && definitionVersion === version) {
+          cachedDefinition = loaded;
+        }
+        return structuredClone(loaded);
       }
-      cachedDefinition = undefined;
-      return describe(options);
+      clearCachedDefinition();
+      const loaded = await trackProcess(describe(options, shutdown.signal));
+      assertOpen();
+      return loaded;
     },
     invalidateDefinition() {
-      cachedDefinition = undefined;
+      clearCachedDefinition();
     },
-    calculate(invocation: Invocation) {
-      return execute(invocation).outputs;
+    async calculate(invocation: Invocation) {
+      return (await execute(invocation)).outputs;
     },
     createRun,
     summary(id: string) {
@@ -403,13 +442,39 @@ export function createDevRuntime(
     isRenderingPdf() {
       return activePdf !== undefined;
     },
+    isBusy() {
+      return activePdf !== undefined || activeProcesses.size > 0;
+    },
+    retire() {
+      if (retirePromise) return retirePromise;
+      clearCachedDefinition();
+      clearInterval(expiry);
+      retirePromise = (async () => {
+        while (!closed) {
+          const pending: Promise<unknown>[] = [
+            ...(activePdf ? [activePdf.promise] : []),
+            ...activeProcesses,
+          ];
+          if (pending.length === 0) break;
+          await Promise.allSettled(pending);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        closed = true;
+        runs.clear();
+      })();
+      return retirePromise;
+    },
     async close() {
       closed = true;
-      cachedDefinition = undefined;
+      clearCachedDefinition();
       clearInterval(expiry);
+      shutdown.abort(new Error('Server is shutting down'));
       const rendering = activePdf;
       rendering?.abort.abort(new Error('Server is shutting down'));
-      if (rendering) await Promise.allSettled([rendering.promise]);
+      await Promise.allSettled([
+        ...(rendering ? [rendering.promise] : []),
+        ...activeProcesses,
+      ]);
       runs.clear();
     },
   };

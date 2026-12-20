@@ -34,52 +34,15 @@ export function initialReport(
   };
 }
 
-export function usageReport(
-  failure:
-    | { kind: 'unavailable'; command: 'verify' | 'pdf' | 'html' }
-    | { kind: 'unknown'; command: string },
-): CommandReport {
-  return CommandReportSchema.parse({
-    reportVersion: '1',
-    command: failure.kind === 'unavailable' ? failure.command : undefined,
-    toolVersion: version,
-    ok: false,
-    provenance: {},
-    numericPolicy,
-    checks: Object.fromEntries(
-      [
-        'executionValidity',
-        'inputConsistency',
-        'constantConsistency',
-        'formulaConsistency',
-        'outputConsistency',
-        'sourceToDocumentConsistency',
-        'independentReferenceAgreement',
-        'documentContent',
-        'rendering',
-        'visualInspection',
-      ].map((name) => [
-        name,
-        {
-          status: 'not_applicable',
-          ...(name === 'outputConsistency'
-            ? { counts: { checked: 0, passed: 0, failed: 0 } }
-            : {}),
-        },
-      ]),
-    ),
-    diagnostics: [
-      {
-        code:
-          failure.kind === 'unavailable'
-            ? 'COMMAND_UNAVAILABLE'
-            : 'UNKNOWN_COMMAND',
-        stage: 'usage',
-        message:
-          failure.kind === 'unavailable'
-            ? 'Verified commands are unavailable until ticket11 integration. No execution, verification, rendering or inspection ran.'
-            : `Unknown command ${failure.command}. Use cso --help for supported commands. No checks ran.`,
-      },
-    ],
+export function usageReport(failure: {
+  kind: 'unknown';
+  command: string;
+}): CommandReport {
+  const report = initialReport();
+  report.diagnostics.push({
+    code: 'UNKNOWN_COMMAND',
+    stage: 'usage',
+    message: `Unknown command ${failure.command}. Use cso --help for supported commands. No checks ran.`,
   });
+  return CommandReportSchema.parse(report);
 }

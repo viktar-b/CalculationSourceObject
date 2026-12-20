@@ -1,6 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
-type PythonProcessRequest = {
+export type PythonProcessRequest = {
   command:
     | 'execute'
     | 'describe'
@@ -16,7 +16,19 @@ type PythonProcessRequest = {
   maxBuffer: number;
   timeout?: number;
   killSignal?: NodeJS.Signals;
+  signal?: AbortSignal;
 };
+
+export interface PythonProcessResult {
+  readonly pid: number;
+  readonly stdout: Buffer;
+  readonly stderr: Buffer;
+  readonly status: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly error?: Error;
+}
+
+const MAX_TIMER_MS = 2_147_483_647;
 
 export function isolatedEnvironment(): NodeJS.ProcessEnv {
   const environment = { ...process.env };
@@ -25,12 +37,14 @@ export function isolatedEnvironment(): NodeJS.ProcessEnv {
   return environment;
 }
 
-export function runPythonProcess({
+function pythonInvocation({
   command,
   args,
   moduleDirectory,
-  ...limits
-}: PythonProcessRequest) {
+}: Pick<PythonProcessRequest, 'command' | 'args' | 'moduleDirectory'>): {
+  executable: string;
+  argv: string[];
+} {
   const entrypoint = moduleDirectory
     ? [
         '-S',
@@ -48,12 +62,57 @@ export function runPythonProcess({
   const executable =
     process.env.PYTHON?.trim() ||
     (moduleDirectory && process.platform === 'win32' ? 'python' : 'python3');
+  return {
+    executable,
+    argv: ['-I', '-X', 'utf8', ...entrypoint, command, ...args],
+  };
+}
+
+function makeProcessError(
+  message: string,
+  code: string,
+): NodeJS.ErrnoException {
+  const error = new Error(message) as NodeJS.ErrnoException;
+  error.code = code;
+  return error;
+}
+
+function scheduleDeadline(ms: number, onTimeout: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelled = false;
+  const deadline = Date.now() + ms;
+  const arm = () => {
+    if (cancelled) return;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      onTimeout();
+      return;
+    }
+    timer = setTimeout(arm, Math.min(remaining, MAX_TIMER_MS));
+  };
+  arm();
+  return () => {
+    cancelled = true;
+    if (timer !== undefined) clearTimeout(timer);
+  };
+}
+
+export function runPythonProcess({
+  command,
+  args,
+  moduleDirectory,
+  ...limits
+}: Omit<PythonProcessRequest, 'signal'>) {
+  const { executable, argv } = pythonInvocation({
+    command,
+    args,
+    moduleDirectory,
+  });
   try {
-    return spawnSync(
-      executable,
-      ['-I', '-X', 'utf8', ...entrypoint, command, ...args],
-      { env: isolatedEnvironment(), ...limits },
-    );
+    return spawnSync(executable, argv, {
+      env: isolatedEnvironment(),
+      ...limits,
+    });
   } catch (error) {
     return {
       pid: 0,
@@ -65,4 +124,162 @@ export function runPythonProcess({
       error: error instanceof Error ? error : new Error(String(error)),
     };
   }
+}
+
+export function runPythonProcessAsync({
+  command,
+  args,
+  moduleDirectory,
+  maxBuffer,
+  timeout,
+  killSignal,
+  signal,
+}: PythonProcessRequest): Promise<PythonProcessResult> {
+  const { executable, argv } = pythonInvocation({
+    command,
+    args,
+    moduleDirectory,
+  });
+  if (signal?.aborted) {
+    const error =
+      signal.reason instanceof Error
+        ? signal.reason
+        : makeProcessError('Python process aborted', 'ABORT_ERR');
+    return Promise.resolve({
+      pid: 0,
+      stdout: Buffer.alloc(0),
+      stderr: Buffer.alloc(0),
+      status: null,
+      signal: null,
+      error,
+    });
+  }
+  return new Promise<PythonProcessResult>((resolve) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(executable, argv, {
+        env: isolatedEnvironment(),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      resolve({
+        pid: 0,
+        stdout: Buffer.alloc(0),
+        stderr: Buffer.alloc(0),
+        status: null,
+        signal: null,
+        error: error instanceof Error ? error : new Error(String(error)),
+      });
+      return;
+    }
+
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let failure: Error | undefined;
+    let settled = false;
+    let killed = false;
+    let cancelDeadline: (() => void) | undefined;
+    const effectiveKillSignal = killSignal ?? 'SIGTERM';
+
+    const cleanup = () => {
+      cancelDeadline?.();
+      cancelDeadline = undefined;
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const finish = (
+      status: number | null,
+      exitSignal: NodeJS.Signals | null,
+    ) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({
+        pid: child.pid ?? 0,
+        stdout: Buffer.concat(stdoutChunks),
+        stderr: Buffer.concat(stderrChunks),
+        status,
+        signal: exitSignal,
+        ...(failure ? { error: failure } : {}),
+      });
+    };
+
+    const terminate = (error: Error) => {
+      if (!failure) failure = error;
+      if (killed) return;
+      killed = true;
+      try {
+        child.kill(effectiveKillSignal);
+      } catch {
+        // Child may already have exited before the signal was delivered.
+      }
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
+
+    const onAbort = () => {
+      const error =
+        signal?.reason instanceof Error
+          ? signal.reason
+          : makeProcessError('Python process aborted', 'ABORT_ERR');
+      terminate(error);
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    if (timeout !== undefined && Number.isFinite(timeout) && timeout > 0) {
+      cancelDeadline = scheduleDeadline(timeout, () => {
+        terminate(
+          makeProcessError(`spawn ${executable} ETIMEDOUT`, 'ETIMEDOUT'),
+        );
+      });
+    }
+
+    child.stdout?.on('error', () => {});
+    child.stderr?.on('error', () => {});
+
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      if (killed) return;
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      stdoutBytes += bytes.length;
+      if (stdoutBytes > maxBuffer) {
+        terminate(
+          makeProcessError(
+            `spawn ${executable} stdout maxBuffer length exceeded`,
+            'ENOBUFS',
+          ),
+        );
+        return;
+      }
+      stdoutChunks.push(bytes);
+    });
+
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      if (killed) return;
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      stderrBytes += bytes.length;
+      if (stderrBytes > maxBuffer) {
+        terminate(
+          makeProcessError(
+            `spawn ${executable} stderr maxBuffer length exceeded`,
+            'ENOBUFS',
+          ),
+        );
+        return;
+      }
+      stderrChunks.push(bytes);
+    });
+
+    child.once('error', (error) => {
+      if (!failure) failure = error;
+      finish(null, null);
+    });
+
+    child.once('close', (code, exitSignal) => {
+      finish(code, exitSignal);
+    });
+  });
 }

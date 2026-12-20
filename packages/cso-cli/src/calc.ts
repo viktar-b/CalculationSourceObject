@@ -620,10 +620,11 @@ async function checkCommand(args: string[]): Promise<number> {
     }));
   }
 
-  const tempDir = layout
-    ? mkdtempSync(join(tmpdir(), 'cso-calc-check-'))
-    : undefined;
   const pdfDir = pdfDirArg ? resolve(pdfDirArg) : undefined;
+  const tempDir =
+    layout && !pdfDir
+      ? mkdtempSync(join(tmpdir(), 'cso-calc-check-'))
+      : undefined;
   if (pdfDir) mkdirSync(pdfDir, { recursive: true });
   const results: {
     id?: string;
@@ -650,19 +651,38 @@ async function checkCommand(args: string[]): Promise<number> {
     });
   }
   try {
-    const htmlMod = layout ? await import('./html.ts') : undefined;
     const pdfMod = pdfDir ? await import('./pdf.ts') : undefined;
+    const htmlMod = layout && !pdfDir ? await import('./html.ts') : undefined;
     for (const [index, item] of targets.entries()) {
       let ok = true;
       const diagnostics: unknown[] = [];
-      if (htmlMod && tempDir) {
+      let pdfOut: string | undefined;
+      const baseTarget = {
+        sourcePath: item.sourcePath,
+        functionName: item.functionName,
+        ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
+        ...(item.referencePath ? { referencePath: item.referencePath } : {}),
+        inputs: {},
+      };
+      if (pdfMod && pdfDir) {
+        const slug = slugToId(item.id || item.path);
+        const candidatePdfOut = join(pdfDir, `${slug}.pdf`);
+        const out = await pdfMod.pdfCommand({
+          ...baseTarget,
+          command: 'pdf',
+          outPath: candidatePdfOut,
+          retainEvidence: false,
+        });
+        if (out.exitCode !== 0 || !out.report.ok) {
+          ok = false;
+          diagnostics.push(...out.report.diagnostics);
+        } else {
+          pdfOut = candidatePdfOut;
+        }
+      } else if (htmlMod && tempDir) {
         const out = await htmlMod.htmlCommand({
+          ...baseTarget,
           command: 'html',
-          sourcePath: item.sourcePath,
-          functionName: item.functionName,
-          ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
-          ...(item.referencePath ? { referencePath: item.referencePath } : {}),
-          inputs: {},
           outPath: join(tempDir, `${index}.html`),
           retainEvidence: false,
           checkLayout: true,
@@ -673,31 +693,8 @@ async function checkCommand(args: string[]): Promise<number> {
         }
       } else {
         const out = verifyCommand({
+          ...baseTarget,
           command: 'verify',
-          sourcePath: item.sourcePath,
-          functionName: item.functionName,
-          ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
-          ...(item.referencePath ? { referencePath: item.referencePath } : {}),
-          inputs: {},
-        });
-        if (out.exitCode !== 0 || !out.report.ok) {
-          ok = false;
-          diagnostics.push(...out.report.diagnostics);
-        }
-      }
-      let pdfOut: string | undefined;
-      if (ok && pdfMod && pdfDir) {
-        const slug = slugToId(item.id || item.path);
-        pdfOut = join(pdfDir, `${slug}.pdf`);
-        const out = await pdfMod.pdfCommand({
-          command: 'pdf',
-          sourcePath: item.sourcePath,
-          functionName: item.functionName,
-          ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
-          ...(item.referencePath ? { referencePath: item.referencePath } : {}),
-          inputs: {},
-          outPath: pdfOut,
-          retainEvidence: false,
         });
         if (out.exitCode !== 0 || !out.report.ok) {
           ok = false;
