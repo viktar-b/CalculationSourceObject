@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { HttpError } from '../src/dev-errors.ts';
 import { sendHttpError } from '../src/dev-http.ts';
-import type { DevRuntime } from '../src/dev-runtime.ts';
+import { createDevRuntime, type DevRuntime } from '../src/dev-runtime.ts';
 import { startDevServer } from '../src/dev-server.ts';
 import {
   buildApiDirectory,
@@ -421,6 +421,24 @@ def calculate(
         formula: 'w_{rect} * h_{rect}',
         substituted: '5 * 4',
       });
+
+      const runtime = createDevRuntime({
+        sourcePath,
+        functionName: 'calculate',
+      });
+      try {
+        const def = runtime.definition();
+        const created = runtime.createRun({
+          definition: def,
+          inputs: { width: 5, height: 4 },
+        });
+        const beforeBytes = runtime.retainedBytes();
+        const rawSteps = runtime.steps(created.id);
+        expect(rawSteps.byteLength).toBeGreaterThan(0);
+        expect(runtime.retainedBytes()).toBe(beforeBytes);
+      } finally {
+        await runtime.close();
+      }
     },
   );
 });

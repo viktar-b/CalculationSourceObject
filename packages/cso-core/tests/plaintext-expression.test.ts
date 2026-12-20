@@ -196,5 +196,18 @@ describe('formatValueTreePlaintext', () => {
         { mode: 'symbolic', resolveSymbol: (id) => id },
       ),
     ).toThrow(/expansion limit/i);
+
+    for (const invalidBudget of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        formatValueTreePlaintext(
+          { rootKey: 'n0', nodes: [numNode('n0', 1, 'int', '1')] },
+          {
+            mode: 'symbolic',
+            resolveSymbol: (id) => id,
+            maxExpansions: invalidBudget,
+          },
+        ),
+      ).toThrow(/maxExpansions/i);
+    }
   });
 });

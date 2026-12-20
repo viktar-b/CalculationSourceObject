@@ -9,8 +9,18 @@ import {
   PreparedFunctionIdentitySchema,
   PreparedInheritedBoundSchema,
 } from './document.ts';
-import { InputBoundsSchema, inputParameterShape } from './input-parameter.ts';
-import { NumericKindSchema, NumericValueSchema } from './numbers.ts';
+import {
+  InputBoundsSchema,
+  addInputConstraintIssues,
+  inputParameterShape,
+} from './input-parameter.ts';
+import {
+  type NumericKind,
+  NumericKindSchema,
+  NumericValueSchema,
+  contractNumericValueIssue,
+} from './numbers.ts';
+import { CheckSchema, InspectionCheckSchema } from './reports.ts';
 import { PreparedOutcomeRowSchema } from './table-outcomes.ts';
 
 export const RunStepApplicabilitySchema = z.strictObject({
@@ -19,33 +29,55 @@ export const RunStepApplicabilitySchema = z.strictObject({
 });
 export type RunStepApplicability = z.infer<typeof RunStepApplicabilitySchema>;
 
-const RunStepCountsSchema = z.strictObject({
-  checked: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  passed: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  failed: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-});
-
-export const RunStepCheckSchema = z.strictObject({
-  status: z.enum(['passed', 'failed', 'not_applicable', 'pending']),
-  counts: RunStepCountsSchema.optional(),
-  cacheCounts: RunStepCountsSchema.optional(),
-});
+export const RunStepCheckSchema = CheckSchema;
 export type RunStepCheck = z.infer<typeof RunStepCheckSchema>;
 
 export const RunStepsChecksSchema = z.strictObject({
-  executionValidity: RunStepCheckSchema.optional(),
-  inputConsistency: RunStepCheckSchema.optional(),
-  constantConsistency: RunStepCheckSchema.optional(),
-  formulaConsistency: RunStepCheckSchema.optional(),
-  externalResultConsistency: RunStepCheckSchema.optional(),
-  outputConsistency: RunStepCheckSchema.optional(),
-  sourceToDocumentConsistency: RunStepCheckSchema,
-  independentReferenceAgreement: RunStepCheckSchema,
-  documentContent: RunStepCheckSchema.optional(),
-  rendering: RunStepCheckSchema.optional(),
-  visualInspection: RunStepCheckSchema.optional(),
+  executionValidity: CheckSchema.optional(),
+  inputConsistency: CheckSchema.optional(),
+  constantConsistency: CheckSchema.optional(),
+  formulaConsistency: CheckSchema.optional(),
+  externalResultConsistency: CheckSchema.optional(),
+  outputConsistency: CheckSchema.optional(),
+  sourceToDocumentConsistency: CheckSchema,
+  independentReferenceAgreement: CheckSchema,
+  documentContent: CheckSchema.optional(),
+  rendering: CheckSchema.optional(),
+  visualInspection: InspectionCheckSchema.optional(),
 });
 export type RunStepsChecks = z.infer<typeof RunStepsChecksSchema>;
+
+const addStepScalarValueIssues = (
+  record: {
+    readonly value: number | string | boolean | null;
+    readonly numericKind?: NumericKind;
+  },
+  ctx: z.RefinementCtx,
+): void => {
+  if (typeof record.value === 'number') {
+    const issue = contractNumericValueIssue({
+      value: record.value,
+      numericKind: record.numericKind,
+    });
+    if (issue) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['value'],
+        message: issue.message,
+        params: { diagnosticCode: issue.code },
+      });
+    }
+    return;
+  }
+  if (record.numericKind !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['numericKind'],
+      message: 'Numeric kind requires a numeric value.',
+      params: { diagnosticCode: 'NUMERIC_KIND_MISMATCH' },
+    });
+  }
+};
 
 export const RunStepInputSchema = NumericValueSchema.safeExtend({
   name: PythonIdentifierSchema,
@@ -57,6 +89,15 @@ export const RunStepInputSchema = NumericValueSchema.safeExtend({
   source: z.enum(['entrySupplied', 'parsedDefault']).optional(),
   bounds: InputBoundsSchema.optional(),
   choices: inputParameterShape.choices,
+}).superRefine((input, ctx) => {
+  addInputConstraintIssues(
+    {
+      numericType: input.numericType,
+      choices: input.choices,
+      bounds: input.bounds,
+    },
+    ctx,
+  );
 });
 export type RunStepInput = z.infer<typeof RunStepInputSchema>;
 
@@ -317,6 +358,12 @@ export const RunStepItemSchema = z.discriminatedUnion('kind', [
     choices: inputParameterShape.choices,
     comment: NonemptyStringSchema.optional(),
     applicability: RunStepApplicabilitySchema.optional(),
+  }).superRefine((item, ctx) => {
+    addStepScalarValueIssues(item, ctx);
+    addInputConstraintIssues(
+      { choices: item.choices, bounds: item.bounds },
+      ctx,
+    );
   }),
   z.strictObject({
     kind: z.literal('externalCall'),
@@ -430,6 +477,8 @@ export const RunStepItemSchema = z.discriminatedUnion('kind', [
     outputName: NonemptyStringSchema.optional(),
     inOutputClosure: z.boolean(),
     applicability: RunStepApplicabilitySchema.optional(),
+  }).superRefine((item, ctx) => {
+    addStepScalarValueIssues(item, ctx);
   }),
   z.strictObject({
     kind: z.literal('section'),

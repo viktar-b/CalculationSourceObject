@@ -466,6 +466,11 @@ const renderFunctionExpression = (
   functionId: string,
   args: readonly PythonExpression[],
 ): PythonExpression => {
+  const renderer = functionExpressionRenderers[functionId];
+  if (renderer) {
+    return renderer(args);
+  }
+
   const spec = sheetFunctionSpecsById.get(functionId);
   if (spec?.operator) {
     const precedence = plaintextPrecedenceForOperator(spec.operator.priority);
@@ -489,13 +494,7 @@ const renderFunctionExpression = (
     );
   }
 
-  const renderer = functionExpressionRenderers[functionId];
-
-  if (!renderer) {
-    throw new Error(`Cannot export unsupported function '${functionId}'`);
-  }
-
-  return renderer(args);
+  throw new Error(`Cannot export unsupported function '${functionId}'`);
 };
 
 const nodeByKey = (tree: SheetValueTree): ReadonlyMap<string, SheetValueNode> =>

@@ -4,6 +4,7 @@ import {
   type ExecutionPayload,
   ExecutionPayloadSchema,
   ExternalOutputReferenceCaseSchema,
+  executionBindingFrom,
   externalReferenceBindingFrom,
   namespacedId,
   PreparedDocumentSchema,
@@ -2412,6 +2413,591 @@ describe('projectRunSteps', () => {
       substituted: '10 * (-0.0 + 2)',
       value: 20,
       inOutputClosure: true,
+    });
+  });
+
+  test('rejects mismatched document, execution, and verification bindings', () => {
+    const { execution, document } = makeProtocol2MultiInvocationFixture();
+    const verification = verifyExecution({ execution });
+    expect(verification.ok).toBe(true);
+
+    const legacyDocument = PreparedDocumentSchema.parse({
+      ...document,
+      source: {
+        kind: 'legacy',
+        fixtureId: 'legacy-fix',
+        fixtureSha256: 'c'.repeat(64),
+      },
+    });
+    expect(() => projectRunSteps(legacyDocument, execution)).toThrow(
+      /legacy document/i,
+    );
+
+    const mismatchedDocument = PreparedDocumentSchema.parse({
+      ...document,
+      source: {
+        ...document.source,
+        resolvedInputs: { x: 99, dead_zero: 0 },
+      },
+    });
+    expect(() => projectRunSteps(mismatchedDocument, execution)).toThrow(
+      /document binding does not match/i,
+    );
+
+    const mismatchedVerification = {
+      ...verification,
+      executionBinding: {
+        ...executionBindingFrom(execution),
+        resolvedInputs: { x: 99, dead_zero: 0 },
+      },
+    };
+    expect(() =>
+      projectRunSteps(document, execution, {
+        verification: mismatchedVerification,
+      }),
+    ).toThrow(/verification report binding does not match/i);
+  });
+
+  test('enforces numeric policy, CheckSchema counts, and input-constraint invariants in RunStepsSchema', () => {
+    const { execution, document } = makeProtocol2MultiInvocationFixture();
+    const valid = projectRunSteps(document, execution);
+
+    const firstSection = valid.sections[0];
+    if (!firstSection) throw new Error('Missing first section');
+    const symbolIdx = firstSection.items.findIndex(
+      (item) => item.kind === 'symbol',
+    );
+    const symbolItem = firstSection.items[symbolIdx];
+    expect(symbolItem?.kind).toBe('symbol');
+
+    const withSymbol = (patch: Record<string, unknown>) => ({
+      ...valid,
+      sections: [
+        {
+          ...firstSection,
+          items: firstSection.items.map((item, idx) =>
+            idx === symbolIdx ? { ...item, ...patch } : item,
+          ),
+        },
+        ...valid.sections.slice(1),
+      ],
+    });
+
+    // Reject -0 as int, non-integer as int, unsafe int without float, orphan numericKind on non-number
+    expect(
+      RunStepsSchema.safeParse(withSymbol({ value: -0, numericKind: 'int' }))
+        .success,
+    ).toBe(false);
+    expect(
+      RunStepsSchema.safeParse(withSymbol({ value: 1.5, numericKind: 'int' }))
+        .success,
+    ).toBe(false);
+    expect(
+      RunStepsSchema.safeParse(
+        withSymbol({ value: 9007199254740992, numericKind: undefined }),
+      ).success,
+    ).toBe(false);
+    expect(
+      RunStepsSchema.safeParse(
+        withSymbol({ value: null, numericKind: 'float' }),
+      ).success,
+    ).toBe(false);
+    expect(
+      RunStepsSchema.safeParse(
+        withSymbol({
+          bounds: { gt: 0 },
+          choices: [{ value: 1 }],
+        }),
+      ).success,
+    ).toBe(false);
+
+    // Reject symbolRef orphan numericKind and -0 int
+    const symbolRefIdx = firstSection.items.findIndex(
+      (item) => item.kind === 'symbolRef',
+    );
+    expect(symbolRefIdx).toBeGreaterThanOrEqual(0);
+    const withSymbolRef = (patch: Record<string, unknown>) => ({
+      ...valid,
+      sections: [
+        {
+          ...firstSection,
+          items: firstSection.items.map((item, idx) =>
+            idx === symbolRefIdx ? { ...item, ...patch } : item,
+          ),
+        },
+        ...valid.sections.slice(1),
+      ],
+    });
+    expect(
+      RunStepsSchema.safeParse(withSymbolRef({ value: -0, numericKind: 'int' }))
+        .success,
+    ).toBe(false);
+    expect(
+      RunStepsSchema.safeParse(
+        withSymbolRef({ value: 'abc', numericKind: 'float' }),
+      ).success,
+    ).toBe(false);
+
+    // Reject CheckSchema invariant violations (empty passed check, mismatched counts, pending verification check)
+    expect(
+      RunStepsSchema.safeParse({
+        ...valid,
+        checks: {
+          sourceToDocumentConsistency: { status: 'passed' },
+          independentReferenceAgreement: { status: 'not_applicable' },
+          formulaConsistency: {
+            status: 'passed',
+            counts: { checked: 0, passed: 0, failed: 0 },
+          },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      RunStepsSchema.safeParse({
+        ...valid,
+        checks: {
+          sourceToDocumentConsistency: { status: 'passed' },
+          independentReferenceAgreement: { status: 'not_applicable' },
+          formulaConsistency: {
+            status: 'passed',
+            counts: { checked: 2, passed: 1, failed: 0 },
+          },
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      RunStepsSchema.safeParse({
+        ...valid,
+        checks: {
+          sourceToDocumentConsistency: { status: 'pending' },
+          independentReferenceAgreement: { status: 'not_applicable' },
+        },
+      }).success,
+    ).toBe(false);
+
+    // Reject simultaneous bounds + choices or gt + ge on RunStepInputSchema
+    const firstInput = valid.inputs[0];
+    if (!firstInput) throw new Error('Missing first input');
+    expect(
+      RunStepsSchema.safeParse({
+        ...valid,
+        inputs: [
+          {
+            ...firstInput,
+            bounds: { gt: 0, ge: 0 },
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  test('never marks unmapped externalCall as complete, guards Object.hasOwn on resolvedInputs, preserves symbol applicability fallback, and fails closed on unresolvable fg.cnd', () => {
+    // 1. Unmapped externalCall with verification.externalReferenceCoverage.status === 'complete' -> 'unknown'
+    const extExecution = ExecutionPayloadSchema.parse(externalFixture);
+    const call = extExecution.externalCalls?.[0];
+    if (!call) throw new Error('Missing external call');
+    const baseVerification = verifyExecution({ execution: extExecution });
+    const extBinding = baseVerification.executionBinding;
+    if (!extBinding) throw new Error('Missing external execution binding');
+    const extSec = extExecution.cso.sections[0];
+    if (!extSec) throw new Error('Missing external section');
+    const extDoc = PreparedDocumentSchema.parse({
+      documentVersion: '4',
+      context: [],
+      source: {
+        kind: 'execution',
+        ...extBinding,
+      },
+      title: 'Unmapped external coverage',
+      rootSectionIds: [extSec.id],
+      sections: [
+        {
+          id: extSec.id,
+          title: 'External',
+          sourcePlacementId: JSON.stringify([extSec.id, 'heading']),
+          context: [],
+          localId: 'wsseb67afb90b',
+          invocationId: 'root',
+          location: call.callSite,
+          items: [
+            {
+              kind: 'externalCall',
+              id: JSON.stringify(['externalCall', 'root', 'first']),
+              title: 'External call',
+              call,
+              context: [],
+              sourcePlacementId: JSON.stringify([extSec.id, 0]),
+              localId: 'first',
+              invocationId: 'root',
+              location: call.callSite,
+            },
+          ],
+        },
+      ],
+      detachedSymbols: [],
+      assets: [],
+      historicalReviews: [],
+    });
+    const syntheticCompleteVerification = {
+      ...baseVerification,
+      externalReferenceCoverage: {
+        status: 'complete' as const,
+        checked: [],
+        uncovered: [],
+      },
+    };
+    const extSteps = projectRunSteps(extDoc, extExecution, {
+      verification: syntheticCompleteVerification,
+    });
+    expect(extSteps.sections[0]?.items[0]).toMatchObject({
+      kind: 'externalCall',
+      verification: {
+        algorithmVerification: 'excluded',
+        referenceCoverage: 'unknown',
+      },
+    });
+
+    // 2. Prototype-named parameter omitted from resolvedInputs + unresolvable fg.cnd fails closed + symbol applicability fallback
+    const { execution, document } = makeProtocol2MultiInvocationFixture();
+    // Test Object.hasOwn when a parameter is named 'toString' and absent from resolvedInputs
+    const protoMod = 'proto.cso.py';
+    const protoManifest = [{ moduleId: protoMod, sha256: hash }];
+    const protoSecId = namespacedId('section', 'root', 'main');
+    const toStringSymId = symId('root', 'toString');
+    const unobservedSymId = symId('root', 'unobserved');
+    const cndSymId = symId('root', 'bad_cnd');
+    const unobservedSym = {
+      id: unobservedSymId,
+      glyph: 'u',
+      glyphPlaintext: 'u',
+      description: 'Unobserved symbol',
+      unit: '1',
+      valueTree: {
+        rootKey: 'u1',
+        nodes: [{ key: 'u1', mode: 'LITERAL' as const }],
+        result: { kind: 'empty' as const },
+      },
+      metadata: {
+        localId: 'unobserved',
+        invocationId: 'root',
+        location: span(protoMod, 2),
+      },
+    };
+    const toStringSym = {
+      id: toStringSymId,
+      glyph: 's',
+      glyphPlaintext: 's',
+      description: 'Proto input',
+      unit: '1',
+      valueTree: {
+        rootKey: 'n1',
+        nodes: [
+          {
+            key: 'n1',
+            mode: 'LITERAL' as const,
+            draft: '7.0',
+            literal: {
+              kind: 'number' as const,
+              value: 7,
+              numericKind: 'float' as const,
+            },
+          },
+        ],
+        result: {
+          kind: 'number' as const,
+          value: 7,
+          numericKind: 'float' as const,
+        },
+      },
+      metadata: {
+        localId: 'toString',
+        invocationId: 'root',
+        location: span(protoMod, 2),
+      },
+    };
+    const cndSym = {
+      id: cndSymId,
+      glyph: 'c',
+      glyphPlaintext: 'c',
+      description: 'Conditional with unresolvable predicate',
+      unit: '1',
+      valueTree: {
+        rootKey: 'cnd',
+        nodes: [
+          {
+            key: 'cnd',
+            mode: 'FUNCTION' as const,
+            funcSpec: { id: 'fg.cnd' },
+            funcArgs: [
+              { key: 'cond' },
+              { key: 'thenArm' },
+              { key: 'elseArm' },
+            ],
+          },
+          {
+            key: 'cond',
+            mode: 'FUNCTION' as const,
+            funcSpec: { id: 'fg.gt' },
+            funcArgs: [{ key: 'missingSym' }, { key: 'zero' }],
+          },
+          {
+            key: 'missingSym',
+            mode: 'SYMBOL' as const,
+            symbol: { id: unobservedSymId },
+          },
+          {
+            key: 'zero',
+            mode: 'LITERAL' as const,
+            draft: '0.0',
+            literal: {
+              kind: 'number' as const,
+              value: 0,
+              numericKind: 'float' as const,
+            },
+          },
+          {
+            key: 'thenArm',
+            mode: 'LITERAL' as const,
+            draft: '1.0',
+            literal: {
+              kind: 'number' as const,
+              value: 1,
+              numericKind: 'float' as const,
+            },
+          },
+          {
+            key: 'elseArm',
+            mode: 'FUNCTION' as const,
+            funcSpec: { id: 'fg.divide' },
+            funcArgs: [{ key: 'one' }, { key: 'zero' }],
+          },
+          {
+            key: 'one',
+            mode: 'LITERAL' as const,
+            draft: '1.0',
+            literal: {
+              kind: 'number' as const,
+              value: 1,
+              numericKind: 'float' as const,
+            },
+          },
+        ],
+        result: {
+          kind: 'number' as const,
+          value: 1,
+          numericKind: 'float' as const,
+        },
+      },
+      metadata: {
+        localId: 'bad_cnd',
+        invocationId: 'root',
+        location: span(protoMod, 3),
+      },
+    };
+    const protoExecution = {
+      protocolVersion: '2' as const,
+      cso: {
+        schemaVersion: '1.0.0' as const,
+        title: 'Proto test',
+        source: { id: 'proto-doc', metadata: {} },
+        rootSectionIds: [protoSecId],
+        sections: [
+          {
+            id: protoSecId,
+            title: 'Main',
+            metadata: {
+              localId: 'main',
+              invocationId: 'root',
+              location: span(protoMod, 1),
+            },
+            items: [
+              { kind: 'symbol' as const, symbol: toStringSym },
+              { kind: 'symbol' as const, symbol: cndSym },
+            ],
+          },
+        ],
+      },
+      authoring: {
+        parameters: [
+          {
+            invocationId: 'root',
+            parameterName: 'toString',
+            symbolId: toStringSymId,
+            unit: '1',
+            numericType: 'float' as const,
+            location: span(protoMod, 1),
+          },
+        ],
+        uses: [],
+        outputDeclarations: [],
+        outputs: [],
+      },
+      entry: {
+        moduleId: protoMod,
+        function: 'calc',
+        sourceHash: hash,
+        invocationId: 'root',
+        resolvedInputs: {},
+      },
+      sourceManifest: protoManifest,
+      sourceClosureHash: sourceClosureHash(protoManifest),
+      invocations: [
+        {
+          id: 'root',
+          moduleId: protoMod,
+          function: 'calc',
+          resolvedInputs: {},
+          inputBindings: [],
+          symbols: [
+            {
+              symbolId: toStringSymId,
+              localId: 'toString',
+              variableName: 'toString',
+              definitionLocation: span(protoMod, 2),
+              kind: 'constant' as const,
+              value: 7,
+              numericKind: 'float' as const,
+            },
+            {
+              symbolId: cndSymId,
+              localId: 'bad_cnd',
+              variableName: 'bad_cnd',
+              definitionLocation: span(protoMod, 3),
+              kind: 'formula' as const,
+              address: { symbolId: cndSymId, nodeKey: 'cnd' },
+            },
+          ],
+        },
+      ],
+      observations: [
+        {
+          symbolId: toStringSymId,
+          invocationId: 'root',
+          kind: 'constant' as const,
+          value: 7,
+          numericKind: 'float' as const,
+          definitionLocation: span(protoMod, 2),
+        },
+        {
+          symbolId: cndSymId,
+          invocationId: 'root',
+          kind: 'formula' as const,
+          value: 1,
+          numericKind: 'float' as const,
+          definitionLocation: span(protoMod, 3),
+        },
+      ],
+      assets: [],
+      versions: {
+        pythonPackage: '1.2.0',
+        pythonInterpreter: 'python3',
+        pythonVersion: '3.14.0',
+      },
+    } as unknown as ExecutionPayload;
+
+    const protoDoc = PreparedDocumentSchema.parse({
+      documentVersion: '2',
+      context: [],
+      source: {
+        kind: 'execution',
+        entryModuleId: protoMod,
+        entrySourceHash: hash,
+        sourceClosureHash: protoExecution.sourceClosureHash,
+        function: 'calc',
+        resolvedInputs: {},
+      },
+      title: 'Proto and unresolvable conditional',
+      rootSectionIds: [protoSecId],
+      sections: [
+        {
+          id: protoSecId,
+          title: 'Main',
+          sourcePlacementId: JSON.stringify([protoSecId, 'heading']),
+          context: [],
+          localId: 'main',
+          invocationId: 'root',
+          location: span(protoMod, 1),
+          items: [
+            {
+              kind: 'symbol',
+              symbol: toStringSym,
+              operands: [],
+              context: [],
+              sourcePlacementId: JSON.stringify([protoSecId, 0]),
+              localId: 'toString',
+              invocationId: 'root',
+              location: span(protoMod, 2),
+            },
+            {
+              kind: 'symbol',
+              symbol: cndSym,
+              operands: [],
+              context: [],
+              sourcePlacementId: JSON.stringify([protoSecId, 1]),
+              localId: 'bad_cnd',
+              invocationId: 'root',
+              location: span(protoMod, 3),
+            },
+          ],
+        },
+      ],
+      detachedSymbols: [unobservedSym],
+      outputSymbolIds: [cndSymId],
+      assets: [],
+      historicalReviews: [],
+    });
+
+    const protoSteps = projectRunSteps(protoDoc, protoExecution);
+    expect(protoSteps.inputs).toMatchObject([{ name: 'toString', value: 7 }]);
+    expect(protoSteps.sections[0]?.items[1]).toMatchObject({
+      kind: 'symbol',
+      symbolId: cndSymId,
+      substituted: null,
+    });
+
+    // 3. Symbol item without inline item.applicability falls back to applicabilityBySymbolId (from symbolRef)
+    const rootDocSection = document.sections[0];
+    if (!rootDocSection) throw new Error('Missing root document section');
+    const branchSymbolItem = rootDocSection.items.find(
+      (item) => item.kind === 'symbol' && item.localId === 'selected',
+    );
+    expect(branchSymbolItem?.kind).toBe('symbol');
+    const targetSymbolId =
+      branchSymbolItem?.kind === 'symbol' ? branchSymbolItem.symbol.id : '';
+    const docWithSymbolRefApplicability = PreparedDocumentSchema.parse({
+      ...document,
+      sections: [
+        {
+          ...rootDocSection,
+          items: rootDocSection.items.map((item) =>
+            item.kind === 'symbolRef' && item.id === targetSymbolId
+              ? {
+                  ...item,
+                  applicability: {
+                    state: 'not-applicable' as const,
+                    reasons: ['Derived applicability reason'],
+                  },
+                }
+              : item,
+          ),
+        },
+        ...document.sections.slice(1),
+      ],
+    });
+    const fallbackSteps = projectRunSteps(
+      docWithSymbolRefApplicability,
+      execution,
+    );
+    const projectedTarget = fallbackSteps.sections[0]?.items.find(
+      (item) => item.kind === 'symbol' && item.symbolId === targetSymbolId,
+    );
+    expect(projectedTarget).toMatchObject({
+      kind: 'symbol',
+      symbolId: targetSymbolId,
+      applicability: {
+        state: 'not-applicable',
+        reasons: ['Derived applicability reason'],
+      },
     });
   });
 });

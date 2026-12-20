@@ -272,9 +272,30 @@ export function formatValueTreePlaintext(
       `Root node '${valueTree.rootKey}' does not resolve for plaintext formatting`,
     );
   }
+  const maxExpansions =
+    options.maxExpansions ?? Math.max(256, nodeLookup.size * 8);
+  if (!Number.isFinite(maxExpansions) || maxExpansions < 0) {
+    throw new Error(
+      'maxExpansions must be a finite non-negative number for plaintext formatting',
+    );
+  }
   const active = new Set<string>();
-  const budget = {
-    remaining: options.maxExpansions ?? Math.max(256, nodeLookup.size * 8),
+  const budget = { remaining: maxExpansions };
+
+  const formatLiteralNode = (
+    literal: NonNullable<CalculationSourceValueNode['literal']>,
+    draft?: string,
+  ): PrecedencedText => {
+    if (options.formatLiteral) {
+      const text = options.formatLiteral(literal, draft);
+      return {
+        text,
+        precedence: text.startsWith('-')
+          ? PlaintextPrecedence.Unary
+          : PlaintextPrecedence.Atom,
+      };
+    }
+    return formatDefaultLiteral(literal, options.mode, draft);
   };
 
   const renderNode = (node: CalculationSourceValueNode): PrecedencedText => {
@@ -284,7 +305,7 @@ export function formatValueTreePlaintext(
       );
     }
     budget.remaining -= 1;
-    if (budget.remaining < 0) {
+    if (!(budget.remaining >= 0)) {
       throw new Error(
         'Value tree exceeds maximum plaintext expansion limit due to shared nodes',
       );
@@ -295,16 +316,7 @@ export function formatValueTreePlaintext(
         if (!node.literal) {
           return { text: 'None', precedence: PlaintextPrecedence.Atom };
         }
-        if (options.formatLiteral) {
-          const text = options.formatLiteral(node.literal, node.draft);
-          return {
-            text,
-            precedence: text.startsWith('-')
-              ? PlaintextPrecedence.Unary
-              : PlaintextPrecedence.Atom,
-          };
-        }
-        return formatDefaultLiteral(node.literal, options.mode, node.draft);
+        return formatLiteralNode(node.literal, node.draft);
       }
       case 'SYMBOL': {
         const symbolId = node.symbol?.id;
@@ -340,16 +352,7 @@ export function formatValueTreePlaintext(
           argKeys.length === 0 &&
           node.result
         ) {
-          if (options.formatLiteral) {
-            const text = options.formatLiteral(node.result);
-            return {
-              text,
-              precedence: text.startsWith('-')
-                ? PlaintextPrecedence.Unary
-                : PlaintextPrecedence.Atom,
-            };
-          }
-          return formatDefaultLiteral(node.result, options.mode);
+          return formatLiteralNode(node.result);
         }
 
         active.add(node.key);
