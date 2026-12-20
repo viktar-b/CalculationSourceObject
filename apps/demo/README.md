@@ -83,7 +83,7 @@ changes. No engineering source snapshot is committed to the app.
 The responsive layout was selected from the prototype retained on branch
 `codex/prototype-examples-python` at commit `e1265e4`.
 
-For verified PDF publication and evidence, use [cso pdf](../cso-cli/README.md).
+For verified PDF publication and evidence, use [cso pdf](../../packages/cso-cli/README.md).
 It verifies one captured execution and prepares the document from that same
 execution. Independent references are optional; inspecting every PDF page is a
 separate check. Core Python sheet-to-code generation is also available, but

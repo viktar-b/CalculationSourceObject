@@ -2,13 +2,13 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BoundPreparedDocumentSchema,
@@ -35,9 +35,46 @@ const EvidenceLocatorSchema = z.object({
 });
 
 function ensureCliBuilt(): void {
-  if (!existsSync(cliEntry)) {
+  if (statSync(cliEntry, { throwIfNoEntry: false })?.isFile()) {
+    return;
+  }
+  const npmEntry = process.env.npm_execpath;
+  const useNpmExecPath =
+    typeof npmEntry === 'string' &&
+    isAbsolute(npmEntry) &&
+    statSync(npmEntry, { throwIfNoEntry: false })?.isFile();
+  const command = useNpmExecPath
+    ? process.execPath
+    : process.platform === 'win32'
+      ? (process.env.ComSpec ?? 'cmd.exe')
+      : 'npm';
+  const args = useNpmExecPath
+    ? [npmEntry, 'run', 'build', '--workspace', '@cs-object/cli']
+    : process.platform === 'win32'
+      ? ['/d', '/s', '/c', 'npm.cmd', 'run', 'build', '--workspace', '@cs-object/cli']
+      : ['run', 'build', '--workspace', '@cs-object/cli'];
+  const build = spawnSync(command, args, {
+    cwd: root,
+    env: process.env,
+    encoding: 'utf8',
+    shell: false,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (build.error) {
+    throw build.error;
+  }
+  if (build.signal) {
+    throw new Error(`CLI build process terminated by ${build.signal}`);
+  }
+  if (build.status !== 0) {
+    const detail = (build.stderr || build.stdout).trim();
     throw new Error(
-      `Built CLI not found at ${cliEntry}. Run "npm run build:cli" first.`,
+      `CLI build failed with exit code ${build.status ?? 1}${detail ? `: ${detail}` : ''}`,
+    );
+  }
+  if (!statSync(cliEntry, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(
+      `Built CLI not found at ${cliEntry} after building @cs-object/cli.`,
     );
   }
 }
