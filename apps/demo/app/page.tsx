@@ -86,14 +86,14 @@ const statusItems = [
     'createPythonFromSheetDocument generates dependency-ordered Python from a validated sheet. Generation does not execute or verify it.',
   ],
   [
-    'Planned',
-    'C# / TypeScript export',
-    'Additional language targets remain future work.',
+    'Available',
+    'PyPI and npm packages',
+    'cs-object is published on PyPI, and @cs-object/core, @cs-object/react, @cs-object/cli and create-cs-object are published on npm.',
   ],
   [
     'Planned',
-    'Package-manager hosting',
-    'Registry hosting for reusable calculation packages on PyPI, npm and NuGet remains future work.',
+    'C# / TypeScript export',
+    'Additional language targets and NuGet packaging remain future work.',
   ],
 ] as const;
 
@@ -106,7 +106,7 @@ const HomeInfoCard = ({
   readonly title: string;
   readonly body?: string;
 }) => (
-  <div className="border border-gray-300 px-4 py-3 font-['Plus_Jakarta_Sans']">
+  <div className="border border-gray-300 px-4 py-3 font-sans">
     {eyebrow && (
       <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-500">
         {eyebrow}
@@ -124,7 +124,7 @@ const HomeInfoCard = ({
 );
 
 const FormulaSheetProofRow = () => (
-  <div className="px-4 py-4 font-['Plus_Jakarta_Sans']">
+  <div className="px-4 py-4 font-sans">
     <div className="min-w-0">
       <h4 className="text-[16px] font-semibold text-black">Calculations</h4>
       <div className="mt-2 border-t border-gray-300">
@@ -138,7 +138,7 @@ const FormulaSheetProofRow = () => (
           <div className="py-[5px] pr-3 text-[12px] text-black/50">
             Symbol Name
           </div>
-          <div className="py-[5px] font-['KaTeX_Main'] text-[16.335px]">
+          <div className="py-[5px] font-math tabular-nums text-[16.335px]">
             <math>
               <msub>
                 <mi>A</mi>
@@ -149,7 +149,7 @@ const FormulaSheetProofRow = () => (
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] border-b border-gray-300">
           <div className="py-[5px] pr-3 text-[12px] text-black/50">Formula</div>
-          <div className="py-[5px] font-['KaTeX_Main'] text-[16.335px]">
+          <div className="py-[5px] font-math tabular-nums text-[16.335px]">
             <math>
               <msub>
                 <mi>A</mi>
@@ -169,7 +169,9 @@ const FormulaSheetProofRow = () => (
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] border-b border-gray-300">
           <div className="py-[5px] pr-3 text-[12px] text-black/50">Value</div>
-          <div className="py-[5px] font-['KaTeX_Main'] text-[16.335px]">6</div>
+          <div className="py-[5px] font-math tabular-nums text-[16.335px]">
+            6
+          </div>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] border-b border-gray-300">
           <div className="py-[5px] pr-3 text-[12px] text-black/50">Unit</div>
@@ -184,9 +186,7 @@ const FormulaSheetProofRow = () => (
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)]">
           <div className="py-[5px] pr-3 text-[12px] text-black/50">Comment</div>
-          <div className="py-[5px] text-[12px] text-black/50">
-            ...
-          </div>
+          <div className="py-[5px] text-[12px] text-black/50">...</div>
         </div>
       </div>
     </div>
@@ -200,7 +200,7 @@ export default function Home() {
       <div className="mx-auto flex max-w-[1560px] flex-col gap-7 px-4 py-6 min-md:px-8 min-md:py-8">
         <header className="grid gap-5 border-b border-gray-300 pb-6 min-lg:grid-cols-[minmax(0,1fr)_470px] min-lg:items-stretch">
           <div className="min-lg:flex min-lg:items-center">
-            <h1 className="max-w-[860px] font-['Plus_Jakarta_Sans'] text-[34px] font-semibold leading-tight text-gray-950 min-md:text-[48px]">
+            <h1 className="max-w-[860px] font-sans text-[34px] font-semibold leading-tight text-gray-950 min-md:text-[48px]">
               Make Back-End Calculation Logic{' '}
               <span className="inline-block bg-gray-950 px-2 text-white">
                 Transparent
@@ -211,7 +211,7 @@ export default function Home() {
 
           <section
             aria-label="Calculation object output flow"
-            className="border border-gray-300 bg-white p-4 font-['Plus_Jakarta_Sans']"
+            className="border border-gray-300 bg-white p-4 font-sans"
           >
             <h2 className="mb-3 text-center text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
               From calculation logic to reviewable outputs
@@ -292,13 +292,13 @@ export default function Home() {
         </header>
 
         <section className="border border-gray-300 bg-white px-4 py-5 min-md:px-6">
-          <p className="font-['Plus_Jakarta_Sans'] text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
             Proof
           </p>
-          <h2 className="mt-2 font-['Plus_Jakarta_Sans'] text-[24px] font-semibold leading-tight text-gray-950">
+          <h2 className="mt-2 font-sans text-[24px] font-semibold leading-tight text-gray-950">
             Annotated Python becomes formula source
           </h2>
-          <p className="mt-3 max-w-[820px] font-['Plus_Jakarta_Sans'] text-[14px] leading-6 text-gray-600">
+          <p className="mt-3 max-w-[820px] font-sans text-[14px] leading-6 text-gray-600">
             The Python authoring layer keeps the calculation executable while
             capturing the metadata and observations needed to build a
             transparent formula graph for review.
@@ -327,13 +327,17 @@ export default function Home() {
         </section>
 
         <section className="border border-gray-300 bg-white px-4 py-5 min-md:px-6">
-          <p className="font-['Plus_Jakarta_Sans'] text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
             Calculation record
           </p>
-          <h2 className="mt-2 font-['Plus_Jakarta_Sans'] text-[24px] font-semibold leading-tight text-gray-950">
-            What a Calculation<wbr />Source<wbr />Object records
+          <h2 className="mt-2 font-sans text-[24px] font-semibold leading-tight text-gray-950">
+            What a Calculation
+            <wbr />
+            Source
+            <wbr />
+            Object records
           </h2>
-          <p className="mt-3 max-w-[760px] font-['Plus_Jakarta_Sans'] text-[14px] leading-6 text-gray-600">
+          <p className="mt-3 max-w-[760px] font-sans text-[14px] leading-6 text-gray-600">
             A CSO records formulas, symbols, results and source context.
             FormulaSheet presents its mathematical rows; a rendered sheet is not
             the complete calculation source.
@@ -346,10 +350,10 @@ export default function Home() {
         </section>
 
         <section className="border border-gray-300 bg-white px-4 py-5 min-md:px-6">
-          <p className="font-['Plus_Jakarta_Sans'] text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
+          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-500">
             Current status
           </p>
-          <h2 className="mt-2 font-['Plus_Jakarta_Sans'] text-[24px] font-semibold leading-tight text-gray-950">
+          <h2 className="mt-2 font-sans text-[24px] font-semibold leading-tight text-gray-950">
             What works today
           </h2>
           <div className="mt-5 grid gap-3 min-md:grid-cols-2 min-xl:grid-cols-3">
