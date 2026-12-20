@@ -285,18 +285,9 @@ export const FormulaSheetValueTree = ({
                 const node = symbol.valueTree.nodes.find(
                   (node) => node.key === rootKey,
                 );
-                const effectiveNode =
-                  node !== undefined
-                    ? resolveEffectiveValueNode(
-                        symbol.valueTree,
-                        node,
-                        numerical,
-                        branchMap,
-                      )
-                    : undefined;
                 const operator =
-                  effectiveNode?.kind === 'function'
-                    ? getFunctionBinaryOperatorById(effectiveNode.functionId)
+                  node?.kind === 'function'
+                    ? getFunctionBinaryOperatorById(node.functionId)
                     : undefined;
                 const grouped =
                   (operator !== undefined &&
@@ -304,10 +295,10 @@ export const FormulaSheetValueTree = ({
                       (index > 0 &&
                         operator.priority ===
                           SheetOperatorPriority.AddSubtract))) ||
-                  (effectiveNode !== undefined &&
+                  (node !== undefined &&
                     requiresExplicitOperandGroup({
                       sheet,
-                      node: effectiveNode,
+                      node,
                       numerical,
                       literalsAsDrafts: true,
                       parentFunctionId: 'fg.add',
@@ -335,13 +326,13 @@ export const FormulaSheetValueTree = ({
                             noRootContainer={true}
                             groupLeadingNegative={
                               index > 0 &&
-                              effectiveNode?.kind === 'function' &&
-                              effectiveNode.functionId === 'fg.multiply'
+                              node?.kind === 'function' &&
+                              node.functionId === 'fg.multiply'
                             }
                             viewOptions={{
                               numerical,
                               literalsAsDrafts: true,
-                              branchMap,
+                              branchMap: numerical ? branchMap : undefined,
                             }}
                           />
                           {grouped && <mo>)</mo>}

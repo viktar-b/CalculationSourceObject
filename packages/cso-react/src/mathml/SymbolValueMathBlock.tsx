@@ -74,7 +74,6 @@ export const SymbolValueMathBlock = ({
                     valueTree={symbol.valueTree}
                     noRootContainer={true}
                     viewOptions={{ literalsAsDrafts: true }}
-                    branchMap={branchMap}
                   />
                 </mrow>
               </math>
