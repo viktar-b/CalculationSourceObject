@@ -115,24 +115,48 @@ test('all relative markdown links and anchors resolve across guidance, package, 
         name,
       ),
     );
+  const adrDocs = readdirSync(join(root, 'docs/adr'))
+    .filter((name) => name.endsWith('.md'))
+    .sort()
+    .map((name) => join(root, 'docs/adr', name));
   const files = [
     join(root, 'AGENTS.md'),
     join(root, 'docs/authoring.md'),
     join(root, 'docs/code-map.md'),
     join(root, 'docs/contracts.md'),
+    join(root, 'docs/development.md'),
     join(root, 'library/README.md'),
+    join(root, 'packages/cso-core/README.md'),
     join(root, 'packages/cso-python/README.md'),
     join(root, 'packages/cso-python/src/cso_python/authoring.md'),
     join(root, 'packages/create-cs-object/README.md'),
     join(root, '.agents/README.md'),
     join(root, '.agents/workflows/function-support.md'),
     join(root, '.agents/workflows/verification.md'),
+    ...adrDocs,
     ...refDocs,
     ...repoSkills,
   ];
   for (const file of files) {
     assertLinksResolve(file);
   }
+});
+
+test('ADR numeric prefixes under docs/adr are unique', () => {
+  const seen = new Map<string, string>();
+  for (const name of readdirSync(join(root, 'docs/adr')).sort()) {
+    const match = /^(\d{4})-.+\.md$/.exec(name);
+    if (!match) continue;
+    const prefix = match[1] ?? '';
+    const existing = seen.get(prefix);
+    assert.equal(
+      existing,
+      undefined,
+      `Duplicate ADR prefix ${prefix}: ${existing} and ${name}`,
+    );
+    seen.set(prefix, name);
+  }
+  assert.ok(seen.size > 0, 'Expected numbered ADRs under docs/adr');
 });
 
 test('every repo and package-owned skill declares valid frontmatter matching its directory name', () => {

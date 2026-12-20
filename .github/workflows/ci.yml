@@ -68,6 +68,10 @@ jobs:
       - run: npm --ignore-scripts test
       - name: Build the demo with the checked packages
         run: npx tsx scripts/demo.ts build
+      - name: Build the library workspace
+        run: npm run build --workspace @cs-object/library
+      - name: Verify library calculations and frozen fixtures
+        run: npm run lib -- verify --all
 
   isolation:
     runs-on: ubuntu-24.04

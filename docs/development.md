@@ -111,7 +111,8 @@ for testing in Claude Desktop before the initializer reaches npm.
 with Node 24 and Python 3.11 on Ubuntu and Windows Server 2025. Every PR runs
 the same checks, including documentation-only changes. The required Ubuntu jobs are:
 
-- `quality`: dependency audit, lint, typechecking, workspace tests and demo build.
+- `quality`: dependency audit, lint, typechecking, workspace tests, demo build,
+  and library workspace build and verification.
 - `isolation`: independent builds and tests for all projects.
 - `installed-packages`: npm archives, Python wheel, CLI/PDF acceptance and library
   type/export/browser consumers. `test:packages` builds and packs once, then

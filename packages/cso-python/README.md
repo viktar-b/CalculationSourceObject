@@ -145,7 +145,7 @@ the shipped composed-report recipe. A missing guide or stale exported copy fails
 acceptance. Release CI runs these installed consumers before publication.
 
 When upgrading the Python version used by new projects, update
-`create-cs-object/template/requirements.txt` and release a new initializer version.
+`packages/create-cs-object/template/requirements.txt` and release a new initializer version.
 The two packages may have different version numbers. The exact dependency pin
 selects the language contract; setup exports that wheel's guide each time it runs.
 Existing projects can retain their pin. After an intentional upgrade, rerun setup
