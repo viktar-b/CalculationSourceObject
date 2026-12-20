@@ -26,8 +26,16 @@ export {
   SheetOperatorAssociativity,
   SheetOperatorPriority,
   type SheetBinaryOperator,
+  type SheetFunctionPlaintextKind,
   type SheetFunctionSpec,
 } from './sheet-model/functions.ts';
+
+export {
+  formatPlaintextNumber,
+  formatValueTreePlaintext,
+  PlaintextPrecedence,
+  type PlaintextFormatOptions,
+} from './sheet-model/plaintext.ts';
 
 export { deriveGlyphCodeName } from './sheet-model/glyphCodeName.ts';
 
@@ -363,3 +371,29 @@ export {
   evaluateArtifactPlan,
   type ArtifactEvaluation,
 } from './verification/artifact.ts';
+export {
+  RunStepApplicabilitySchema,
+  RunStepCheckSchema,
+  RunStepEngineeringCheckSchema,
+  RunStepInputSchema,
+  RunStepItemSchema,
+  RunStepOutputSchema,
+  RunStepSectionSchema,
+  RunStepsChecksSchema,
+  RunStepsSchema,
+  type RunStepApplicability,
+  type RunStepCheck,
+  type RunStepEngineeringCheck,
+  type RunStepInput,
+  type RunStepItem,
+  type RunStepMethodContent,
+  type RunStepMethodHelper,
+  type RunStepOutput,
+  type RunStepSection,
+  type RunSteps,
+  type RunStepsChecks,
+} from './contracts/run-steps.ts';
+export {
+  projectRunSteps,
+  type ProjectRunStepsOptions,
+} from './verification/run-steps.ts';

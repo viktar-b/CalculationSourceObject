@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { HttpError } from '../src/dev-errors.ts';
 import { sendHttpError } from '../src/dev-http.ts';
-import type { DevRuntime } from '../src/dev-runtime.ts';
+import { createDevRuntime, type DevRuntime } from '../src/dev-runtime.ts';
 import { startDevServer } from '../src/dev-server.ts';
 import {
   buildApiDirectory,
@@ -91,6 +91,11 @@ function createStubRuntime() {
       sha256: 'c'.repeat(64),
     })),
     evidence: vi.fn(() => Buffer.from(`{"runId":"${runId}"}`)),
+    steps: vi.fn(() =>
+      Buffer.from(
+        `{"runId":"${runId}","title":"Area","sourceClosureHash":"${'b'.repeat(64)}","inputs":[],"sections":[],"outputs":[]}`,
+      ),
+    ),
     retainedBytes: vi.fn(() => 0),
     isRenderingPdf: vi.fn(() => false),
     isBusy: vi.fn(() => false),
@@ -144,6 +149,7 @@ describe('dev-target-routes discovery and dispatch', () => {
         reportHtml: '/api/runs/:runId/report.html',
         reportPdf: '/api/runs/:runId/report.pdf',
         evidence: '/api/runs/:runId/evidence.json',
+        steps: '/api/runs/:runId/steps.json',
       },
     });
 
@@ -162,6 +168,7 @@ describe('dev-target-routes discovery and dispatch', () => {
         reportHtml: '/api/reports/:id/runs/:runId/report.html',
         reportPdf: '/api/reports/:id/runs/:runId/report.pdf',
         evidence: '/api/reports/:id/runs/:runId/evidence.json',
+        steps: '/api/reports/:id/runs/:runId/steps.json',
       },
     });
 
@@ -223,6 +230,7 @@ describe('dev-target-routes discovery and dispatch', () => {
       html: `${basePath}/runs/${runId}/report.html`,
       pdf: `${basePath}/runs/${runId}/report.pdf`,
       evidence: `${basePath}/runs/${runId}/evidence.json`,
+      steps: `${basePath}/runs/${runId}/steps.json`,
     });
     expect(afterMutate).toHaveBeenCalledTimes(1);
 
@@ -235,6 +243,7 @@ describe('dev-target-routes discovery and dispatch', () => {
       html: `${basePath}/runs/${runId}/report.html`,
       pdf: `${basePath}/runs/${runId}/report.pdf`,
       evidence: `${basePath}/runs/${runId}/evidence.json`,
+      steps: `${basePath}/runs/${runId}/steps.json`,
     });
 
     const htmlRes = await fetch(
@@ -265,6 +274,20 @@ describe('dev-target-routes discovery and dispatch', () => {
       'attachment; filename="calculation-evidence.json"',
     );
     expect(await evidenceRes.json()).toEqual({ runId });
+
+    const stepsRes = await fetch(
+      `${harness.origin}${basePath}/runs/${runId}/steps.json`,
+    );
+    expect(stepsRes.status).toBe(200);
+    expect(stepsRes.headers.get('content-type')).toBe('application/json');
+    expect(stepsRes.headers.get('content-disposition')).toBeNull();
+    expect(await stepsRes.json()).toMatchObject({ runId, title: 'Area' });
+
+    // report.md is deliberately omitted in v1
+    const reportMdRes = await fetch(
+      `${harness.origin}${basePath}/runs/${runId}/report.md`,
+    );
+    expect(reportMdRes.status).toBe(404);
 
     // Unknown subpath returns 404
     const unknownRes = await fetch(`${harness.origin}${basePath}/openapi.json`);
@@ -359,12 +382,65 @@ def calculate(
         html: string;
         pdf: string;
         evidence: string;
+        steps: string;
       };
       expect(run.html).toBe(`/api/runs/${run.id}/report.html`);
       expect(run.pdf).toBe(`/api/runs/${run.id}/report.pdf`);
       expect(run.evidence).toBe(`/api/runs/${run.id}/evidence.json`);
+      expect(run.steps).toBe(`/api/runs/${run.id}/steps.json`);
       expect((await fetch(`${server.origin}${run.html}`)).status).toBe(200);
-      expect((await fetch(`${server.origin}${run.evidence}`)).status).toBe(200);
+      const evidenceRes = await fetch(`${server.origin}${run.evidence}`);
+      expect(evidenceRes.status).toBe(200);
+      const evidenceBytes = (await evidenceRes.arrayBuffer()).byteLength;
+      const stepsRes = await fetch(`${server.origin}${run.steps}`);
+      expect(stepsRes.status).toBe(200);
+      const stepsText = await stepsRes.text();
+      expect(Buffer.byteLength(stepsText)).toBeLessThan(evidenceBytes);
+      const stepsJson = JSON.parse(stepsText) as {
+        runId: string;
+        title: string;
+        inputs: { name: string; value: number }[];
+        outputs: { name: string; value: number }[];
+        sections: {
+          items: {
+            kind: string;
+            formula?: string | null;
+            substituted?: string | null;
+          }[];
+        }[];
+      };
+      expect(stepsJson.runId).toBe(run.id);
+      expect(stepsJson.title).toBe('Rectangle area');
+      expect(stepsJson.inputs.map((i) => [i.name, i.value])).toEqual([
+        ['width', 5],
+        ['height', 4],
+      ]);
+      expect(stepsJson.outputs).toMatchObject([{ name: 'area', value: 20 }]);
+      const areaStep = stepsJson.sections[0]?.items.find(
+        (item) => item.kind === 'symbol' && item.formula !== null,
+      );
+      expect(areaStep).toMatchObject({
+        formula: 'w_{rect} * h_{rect}',
+        substituted: '5 * 4',
+      });
+
+      const runtime = createDevRuntime({
+        sourcePath,
+        functionName: 'calculate',
+      });
+      try {
+        const def = await runtime.definition();
+        const created = await runtime.createRun({
+          definition: def,
+          inputs: { width: 5, height: 4 },
+        });
+        const beforeBytes = runtime.retainedBytes();
+        const rawSteps = runtime.steps(created.id);
+        expect(rawSteps.byteLength).toBeGreaterThan(0);
+        expect(runtime.retainedBytes()).toBe(beforeBytes);
+      } finally {
+        await runtime.close();
+      }
     },
   );
 });

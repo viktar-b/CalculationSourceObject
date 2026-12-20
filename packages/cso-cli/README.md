@@ -258,8 +258,8 @@ Reload the page after changing input declarations, names, defaults or metadata.
 
 `GET /api` returns the server `mode` (`"single"` or `"manifest"`), `apiVersion`,
 and a `routes` object containing the active route URLs or templates (`api`,
-`definition`, `calculate`, `runs`, `run`, `reportHtml`, `reportPdf`, and
-`evidence`, plus `reports`, `report`, and `events` in manifest mode).
+`definition`, `calculate`, `runs`, `run`, `reportHtml`, `reportPdf`, `evidence`,
+and `steps`, plus `reports`, `report`, and `events` in manifest mode).
 
 In manifest mode, `GET /api/reports` returns catalog summaries conforming
 strictly to `CatalogReportListSchema` (without per-item `links`). Request
@@ -285,8 +285,13 @@ Requests cannot select source paths, functions or server configuration.
 
 `POST /api/runs` (or `POST /api/reports/:id/runs` in manifest mode) accepts the
 same request and returns an opaque run ID, outputs, review checks and
-report/PDF/evidence URLs. Each run captures execution, assets,
-the prepared document and HTML once. PDF generation uses that exact HTML, including
+report/PDF/evidence/steps URLs. Each run captures execution, assets,
+the prepared document and HTML once. `GET .../runs/:id/steps.json` projects a
+lightweight readable JSON trace (inputs, ordered sections with plaintext
+symbolic formulas and active-branch substitutions, external-call boundaries,
+engineering checks, applicability notes, methods/tables, and outputs) lazily on
+demand from the retained run without retaining additional memory. PDF generation
+uses that exact HTML, including
 its captured CSS, and memoizes the result. Source edits never change an earlier
 run's report or PDF. The PDF response includes `X-CSO-PDF-SHA256`. Its evidence JSON
 binds the retained execution and document to the HTML/PDF hashes and automated
