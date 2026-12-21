@@ -253,6 +253,62 @@
     ]
   },
   {
+    "id": "en1993-elastic-critical-moment",
+    "title": "EN 1993-1-1 elastic critical moment M_cr",
+    "source": "calculations/shared/en1993/buckling/elastic_critical_moment.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Closed-form elastic critical moment M_cr for lateral-torsional buckling of doubly symmetric beams (C_1, k, k_w, I_z, I_T, I_w) per BS EN 1993-1-1 Cl. 6.3.2.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "buckling",
+      "ltb",
+      "elastic-critical-moment",
+      "bending"
+    ]
+  },
+  {
+    "id": "en1993-lateral-torsional-buckling",
+    "title": "EN 1993-1-1 lateral-torsional buckling resistance",
+    "source": "calculations/shared/en1993/buckling/lateral_torsional.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic lateral-torsional buckling resistance M_b,Rd supporting Cl. 6.3.2.2 general case, Cl. 6.3.2.3 rolled/equivalent welded curves, and f-modified chi_LT,mod per BS EN 1993-1-1 Cl. 6.3.2.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "buckling",
+      "ltb",
+      "bending"
+    ]
+  },
+  {
+    "id": "en1993-bending-resistance",
+    "title": "EN 1993-1-1 cross-section bending resistance",
+    "source": "calculations/shared/en1993/resistance/bending.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic cross-section bending resistance M_c,Rd across Classes 1–4 (W_pl, W_el, W_eff) with optional Cl. 6.2.8 high-shear reduction rho_V per BS EN 1993-1-1 Cl. 6.2.5 and 6.2.8.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "bending",
+      "high-shear"
+    ]
+  },
+  {
     "id": "en1993-fire-section-factor",
     "title": "EN 1993-1-2 fire section factor A_m/V",
     "source": "calculations/shared/en1993/fire/section_factor.cso.py",
@@ -1326,6 +1382,128 @@
       "tee",
       "bending",
       "class-4"
+    ]
+  },
+  {
+    "id": "en1993-hot-formed-i-bending-ltb",
+    "title": "EN 1993: Hot-rolled I-section bending and LTB resistance",
+    "source": "calculations/steel/en1993/hot_rolled_i/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Major-axis cross-section bending resistance M_c,Rd (with Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling capacity M_b,Rd (Cl. 6.3.2.2/6.3.2.3, UK NA.2.17 and CEN curves) for hot-rolled I- and H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "i-section",
+      "bending",
+      "ltb"
+    ]
+  },
+  {
+    "id": "en1993-pfc-bending-ltb",
+    "title": "EN 1993: Parallel flange channel bending and LTB resistance",
+    "source": "calculations/steel/en1993/pfc/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Major-axis bending resistance M_c,Rd and lateral-torsional buckling capacity M_b,Rd (shear-centre loading, curve d under Cl. 6.3.2.2 and UK NA.2.17 Cl. 6.3.2.3) for hot-rolled parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "bending",
+      "ltb"
+    ]
+  },
+  {
+    "id": "en1993-chs-bending-ltb",
+    "title": "EN 1993: Circular hollow section bending and LTB resistance",
+    "source": "calculations/steel/en1993/chs/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Cross-section bending resistance M_c,Rd (including BS EN 1993-1-6 Class 4 shell buckling) and LTB insusceptibility check (Cl. 6.3.2.1(2)) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "chs",
+      "bending",
+      "ltb",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-shs-bending-ltb",
+    "title": "EN 1993: Square hollow section bending and LTB resistance",
+    "source": "calculations/steel/en1993/shs/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Cross-section bending resistance M_c,Rd and LTB insusceptibility check (Cl. 6.3.2.1(2)) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "shs",
+      "bending",
+      "ltb",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-rhs-bending-ltb",
+    "title": "EN 1993: Rectangular hollow section bending and LTB resistance",
+    "source": "calculations/steel/en1993/rhs/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Major-axis cross-section bending resistance M_c,Rd, LTB limiting length L_c,LT, and lateral-torsional buckling capacity M_b,Rd (I_w = 0, Cl. 6.3.2.2 curve d and UK NA.2.17 Cl. 6.3.2.3 hollow-section curves) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "rhs",
+      "bending",
+      "ltb",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {

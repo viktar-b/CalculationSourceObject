@@ -13,9 +13,6 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.material.hollow_section_strength import (
     calculate as hollow_section_strength,
 )
@@ -31,7 +28,9 @@ from .inputs import (
     FabricationQuality,
     OutsideDiameter,
     ShellLength,
+    SteelDensity,
     WallThickness,
+    YoungModulus,
 )
 
 
@@ -65,6 +64,8 @@ def calculate(
     shell_length: ShellLength = 3000.0,
     fabrication_quality: FabricationQuality = 16,
     boundary_condition_factor: BoundaryConditionFactor = 1,
+    young_modulus: YoungModulus = 210000.0,
+    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -85,11 +86,10 @@ def calculate(
         ),
     )
 
-    constants = elastic_constants()
     profile = section_properties(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
-        density=constants["density"],
+        density=density,
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -206,7 +206,7 @@ def calculate(
             ),
         ] = (
             0.605
-            * constants["young_modulus"]
+            * young_modulus
             * buckling_stress_factor
             * (wall_thickness / mid_surface_radius)
         )
