@@ -2329,5 +2329,262 @@
       "hot-finished",
       "cold-formed"
     ]
+  },
+  {
+    "id": "en1993-hot-formed-i-beam-check",
+    "title": "EN 1993: Hot-rolled I-section ULS beam design check",
+    "source": "calculations/steel/en1993/hot_rolled_i/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for hot-rolled I- and H-sections combining plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "i-section",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "en1993-hot-formed-i-beam-column-check",
+    "title": "EN 1993: Hot-rolled I-section ULS beam-column design check",
+    "source": "calculations/steel/en1993/hot_rolled_i/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–3 ULS beam-column design check for hot-rolled I- and H-sections combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "i-section",
+      "beam-column-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "en1993-pfc-beam-check",
+    "title": "EN 1993: Parallel flange channel ULS beam design check",
+    "source": "calculations/steel/en1993/pfc/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for hot-rolled parallel flange channels (PFC) combining plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "channel",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "en1993-pfc-beam-column-check",
+    "title": "EN 1993: Parallel flange channel ULS beam-column design check",
+    "source": "calculations/steel/en1993/pfc/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–3 ULS beam-column design check for hot-rolled parallel flange channels (PFC) combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.1(7) / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "channel",
+      "beam-column-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "en1993-chs-beam-check",
+    "title": "EN 1993: Circular hollow section ULS beam design check",
+    "source": "calculations/steel/en1993/chs/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for circular hollow sections (CHS) combining plastic shear (with Class 1–3 shell-shear applicability) and Cl. 6.2.5/6.2.8 high-shear bending with LTB not governing per Cl. 6.3.2.1(2).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "chs",
+      "beam-check",
+      "uls",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-chs-beam-column-check",
+    "title": "EN 1993: Circular hollow section ULS beam-column design check",
+    "source": "calculations/steel/en1993/chs/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–3 ULS beam-column design check for circular hollow sections (CHS) combining axial buckling, plastic shear, bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 interaction checks with Cl. 6.2.8 low-shear applicability.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "chs",
+      "beam-column-check",
+      "uls",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-shs-beam-check",
+    "title": "EN 1993: Square hollow section ULS beam design check",
+    "source": "calculations/steel/en1993/shs/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for square hollow sections (SHS) combining plastic shear (with Cl. 6.2.6(6) slenderness applicability) and Cl. 6.2.5/6.2.8 high-shear bending with LTB not governing per Cl. 6.3.2.1(2).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "shs",
+      "beam-check",
+      "uls",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-shs-beam-column-check",
+    "title": "EN 1993: Square hollow section ULS beam-column design check",
+    "source": "calculations/steel/en1993/shs/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–3 ULS beam-column design check for square hollow sections (SHS) combining axial buckling, plastic shear, bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "shs",
+      "beam-column-check",
+      "uls",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-rhs-beam-check",
+    "title": "EN 1993: Rectangular hollow section ULS beam design check",
+    "source": "calculations/steel/en1993/rhs/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for rectangular hollow sections (RHS) combining plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, and Cl. 6.3.2 LTB checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "rhs",
+      "beam-check",
+      "uls",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-rhs-beam-column-check",
+    "title": "EN 1993: Rectangular hollow section ULS beam-column design check",
+    "source": "calculations/steel/en1993/rhs/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–3 ULS beam-column design check for rectangular hollow sections (RHS) combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "rhs",
+      "beam-column-check",
+      "uls",
+      "hot-finished",
+      "cold-formed"
+    ]
   }
 ]

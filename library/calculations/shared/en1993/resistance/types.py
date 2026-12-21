@@ -38,6 +38,16 @@ DesignShearForce: TypeAlias = Annotated[
     bounds(ge=0.0),
 ]
 
+DesignTransverseForce: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="F_{Ed}",
+        description="Applied design concentrated transverse force on web",
+        unit="kN",
+    ),
+    bounds(ge=0.0),
+]
+
 StiffBearingLength: TypeAlias = Annotated[
     float,
     symbol(
