@@ -10,7 +10,7 @@ Use this skill when a change spans Python capture, core evaluation, document pre
 
 ## Rule against concurrent `dist/` builds
 
-`npm run typecheck`, `npm run test:projects` (`pretest`), `npm run test:library-archives` (`prepack`), and `npm run test:packages` all invoke `npm run build`, `tsdown`, or `tsup`, which cleans `dist/`. Never run them concurrently with `test:integration`, `verify-library.mjs`, `cso html`, or `cso pdf`.
+`npm run typecheck`, `npm run test:projects` (`pretest`), `npm run test:library-archives` (`prepack`), and `npm run test:packages` all invoke `npm run build` or `tsdown`, which cleans `dist/`. Never run them concurrently with `test:integration`, `verify-library.mjs`, `cso html`, or `cso pdf`.
 
 You can run the full sequenced pass with `npm run repo -- check` (or `npm run repo -- check --quick` to skip Phase C), or run the phases below manually when iterating.
 

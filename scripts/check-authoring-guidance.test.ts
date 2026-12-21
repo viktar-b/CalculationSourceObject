@@ -234,7 +234,7 @@ test('all relative markdown links and anchors resolve inside materialized full a
     }
 
     // 2. Artifact template + shared starter entries + bundled cso_python guidance
-    //    (matching packages/create-cs-object/tsup.config.ts staging filter).
+    //    (matching packages/create-cs-object/tsdown.config.ts staging filter).
     const artifactProject = join(tempRoot, 'artifact-project');
     cpSync(
       join(root, 'packages/create-cs-object/artifact-template'),

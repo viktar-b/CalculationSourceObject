@@ -1,14 +1,16 @@
 import { copyFileSync, cpSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { createRequire } from 'node:module';
-import { defineConfig } from 'tsup';
+import { dirname, join } from 'node:path';
+import { defineConfig } from 'tsdown';
 
 export default defineConfig({
   entry: ['src/cli.ts'],
   format: ['esm'],
   platform: 'node',
   target: 'node24',
+  dts: false,
   clean: true,
+  fixedExtension: false,
   async onSuccess() {
     const resolve = createRequire(import.meta.url).resolve;
     const python = dirname(resolve('@cs-object/python-source/package.json'));

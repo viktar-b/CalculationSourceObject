@@ -2,7 +2,7 @@
 
 Use Node 24 LTS, selected by [`.nvmrc`](../.nvmrc), TypeScript 7.1 (`typescript@^7.1.2`), and Python 3.11+.
 The declaration-emitting libraries (`@cs-object/core` and `@cs-object/react`) build with `tsdown` and TypeScript 7.1 native declaration emit.
-The CLI and initializer (`@cs-object/cli` and `create-cs-object`) build runtime-only bundles with `tsup`, and `apps/demo` runs Next.js 16.5 with CLI typechecking.
+The CLI (`@cs-object/cli`) builds with `tsdown`, `create-cs-object` builds its CLI with `tsdown` and its offline artifact bundle with `esbuild`, and `apps/demo` runs Next.js 16.5 with CLI typechecking.
 [Root scripts](../package.json) orchestrate the
 workspace; each package/app owns its build, dependencies and behavior tests.
 The [code map](code-map.md) explains responsibility and execution order.
