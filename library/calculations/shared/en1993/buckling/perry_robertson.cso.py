@@ -62,9 +62,13 @@ def calculate(
             glyph="χ_{0}",
             description="Unclamped Perry-Robertson reduction factor",
             unit="",
-            comment="Applies only when λ̄_rel > 0.2; otherwise χ = 1",
+            comment="Evaluated only when λ̄_rel > 0.2; returns 1.0 on the plateau",
         ),
-    ] = 1.0 / (auxiliary_factor + math.sqrt(auxiliary_factor**2 - slenderness**2))
+    ] = (
+        1.0
+        if slenderness <= 0.2
+        else 1.0 / (auxiliary_factor + math.sqrt(auxiliary_factor**2 - slenderness**2))
+    )
     reduction_factor: Annotated[
         float,
         symbol(

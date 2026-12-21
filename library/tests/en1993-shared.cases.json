@@ -237,6 +237,13 @@
       "inputs": { "slenderness": 0.15, "imperfection_factor": 0.34 }
     },
     {
+      "id": "pr-plateau-high-alpha",
+      "target": "en1993-perry-robertson-buckling",
+      "branch": "Perry-Robertson plateau edge case with large alpha (lambda = 0.1, alpha = 8.5)",
+      "inputs": { "slenderness": 0.1, "imperfection_factor": 8.5 },
+      "checks": [{ "kind": "range", "output": "reduction_factor", "gt": 0, "le": 1 }]
+    },
+    {
       "id": "pr-mid-a0",
       "target": "en1993-perry-robertson-buckling",
       "branch": "Perry-Robertson curve a0 (alpha = 0.13)",
@@ -298,6 +305,14 @@
       "reason": "S235 is only in EN 10025-2",
       "inputs": { "steel_grade": 235, "en10025_part": 3 },
       "messageIncludes": "S235"
+    },
+    {
+      "id": "fy-reject-s460-part2-thin",
+      "target": "en1993-yield-strength",
+      "guard": "assert",
+      "reason": "S460 under EN 10025-2 applies only to long products with 3 <= t <= 150 mm",
+      "inputs": { "thickness": 2.0, "steel_grade": 460, "en10025_part": 2 },
+      "messageIncludes": "long products"
     },
     {
       "id": "internal-plate-reject-psi-high",
