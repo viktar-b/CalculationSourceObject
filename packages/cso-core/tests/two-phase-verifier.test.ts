@@ -3728,15 +3728,22 @@ describe('packed row delta verifier (verifyPackedRow)', () => {
     expect(rbValReads).toBe(1);
     expect(startLineReads).toBe(1);
 
-    // 3. Single-read guarantee on Protocol 4 external call tuple vectors
+    // 3. Single-read guarantee on Protocol 4 external call tuple vectors and root bindings
     const baseExt = ExecutionPayloadSchema.parse(
       structuredClone(externalFixture),
     );
     const extVerifier = prepareExecutionVerifier(baseExt);
-    const validExtPacked = projectPackedRowDelta(baseExt, baseExt);
+    const validExtPacked = projectPackedRowDelta(baseExt, baseExt, {
+      includeRootBindings: true,
+    });
     const extTuple = validExtPacked.ex?.[0];
-    if (!extTuple) throw new Error('Expected external tuple');
+    const extBinding = validExtPacked.rb?.[0];
+    if (!extTuple || extBinding?.kind !== 'parsedDefault') {
+      throw new Error('Expected external tuple and parsedDefault root binding');
+    }
     let extIn0Reads = 0;
+    let extRbKindReads = 0;
+    let extRbValReads = 0;
     const trackedExtIn: number[] = [...extTuple[0]];
     const firstExtVal = extTuple[0][0];
     Object.defineProperty(trackedExtIn, 0, {
@@ -3746,13 +3753,138 @@ describe('packed row delta verifier (verifyPackedRow)', () => {
         return extIn0Reads === 1 ? firstExtVal : 999.0;
       },
     });
-    const trackedExtPacked: PackedBatchRowDelta = {
+    const trackedExtBinding = {
+      parameterName: extBinding.parameterName,
+      numericKind: extBinding.numericKind,
+      parameterLocation: structuredClone(extBinding.parameterLocation),
+      defaultLocation: structuredClone(extBinding.defaultLocation),
+    };
+    Object.defineProperty(trackedExtBinding, 'kind', {
+      enumerable: true,
+      get() {
+        extRbKindReads += 1;
+        return extRbKindReads === 1 ? 'parsedDefault' : 'callerLiteral';
+      },
+    });
+    Object.defineProperty(trackedExtBinding, 'value', {
+      enumerable: true,
+      get() {
+        extRbValReads += 1;
+        return extRbValReads === 1 ? extBinding.value : 999.0;
+      },
+    });
+    const trackedExtPacked = {
       ...validExtPacked,
+      rb: [trackedExtBinding],
       ex: [[trackedExtIn, extTuple[1], extTuple[2], extTuple[3], extTuple[4]]],
     };
-    const extReport = extVerifier.verifyPackedRow(trackedExtPacked);
+    const extReport = extVerifier.verifyPackedRow(
+      trackedExtPacked as unknown as PackedBatchRowDelta,
+    );
     expect(extReport.ok).toBe(true);
     expect(extIn0Reads).toBe(1);
+    expect(extRbKindReads).toBe(1);
+    expect(extRbValReads).toBe(1);
+
+    // 4. Re-entrant verifier calls from malicious getters cannot overwrite shared scratch buffers
+    let innerPackedReport: ReturnType<typeof verifier.verifyPackedRow> | undefined;
+    const evilUv: number[] = [0];
+    Object.defineProperty(evilUv, 0, {
+      enumerable: true,
+      get() {
+        innerPackedReport = verifier.verifyPackedRow(validPacked);
+        return 16.0;
+      },
+    });
+    const reentrantProto2 = {
+      iv: [[999.0]],
+      ik: ['f'],
+      ov: [999.0, 888888.0],
+      ok: 'ff',
+      uv: evilUv,
+      uk: 'f',
+    };
+    const reentrantProto2Report = verifier.verifyPackedRow(
+      reentrantProto2 as unknown as PackedBatchRowDelta,
+    );
+    expect(reentrantProto2Report.ok).toBe(false);
+    expect(innerPackedReport?.ok).toBe(false);
+    expect(innerPackedReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+
+    // Re-entrant cross-method calls (verifyRow / verifyBase) from rb getter also fail closed
+    let innerRowReport: ReturnType<typeof verifier.verifyRow> | undefined;
+    let innerBaseReport: ReturnType<typeof verifier.verifyBase> | undefined;
+    const evilRbBinding = {
+      kind: validBinding.kind,
+      parameterName: validBinding.parameterName,
+      numericKind: validBinding.numericKind,
+      parameterLocation: structuredClone(validBinding.parameterLocation),
+    };
+    Object.defineProperty(evilRbBinding, 'value', {
+      enumerable: true,
+      get() {
+        innerRowReport = verifier.verifyRow(projectFullRowDelta(row));
+        innerBaseReport = verifier.verifyBase();
+        return 4.0;
+      },
+    });
+    const reentrantRbReport = verifier.verifyPackedRow({
+      ...reentrantProto2,
+      uv: [16.0],
+      rb: [evilRbBinding],
+    } as unknown as PackedBatchRowDelta);
+    expect(reentrantRbReport.ok).toBe(false);
+    expect(innerRowReport?.ok).toBe(false);
+    expect(innerRowReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+    expect(innerBaseReport?.ok).toBe(false);
+    expect(innerBaseReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+
+    // Re-entrant getter on Protocol 4 external call tuple cannot forge forged ov/uv into ok: true
+    let innerExtReport: ReturnType<typeof extVerifier.verifyPackedRow> | undefined;
+    const evilExtIn: number[] = [...extTuple[0]];
+    Object.defineProperty(evilExtIn, 0, {
+      enumerable: true,
+      get() {
+        innerExtReport = extVerifier.verifyPackedRow(validExtPacked);
+        return firstExtVal;
+      },
+    });
+    const forgedExtOv = validExtPacked.ov.map(() => 999999.0);
+    const forgedExtUv = (validExtPacked.uv ?? []).map(() => 999999.0);
+    const reentrantExtReport = extVerifier.verifyPackedRow({
+      ...validExtPacked,
+      ov: forgedExtOv,
+      uv: forgedExtUv,
+      ex: [[evilExtIn, extTuple[1], extTuple[2], extTuple[3], extTuple[4]]],
+    });
+    expect(reentrantExtReport.ok).toBe(false);
+    expect(innerExtReport?.ok).toBe(false);
+    expect(innerExtReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+
+    // Throwing getter resets re-entrancy guard cleanly via finally so subsequent rows succeed
+    const throwingUv: number[] = [0];
+    Object.defineProperty(throwingUv, 0, {
+      enumerable: true,
+      get() {
+        throw new Error('simulated getter throw');
+      },
+    });
+    expect(() =>
+      verifier.verifyPackedRow({
+        ...validPacked,
+        uv: throwingUv,
+      }),
+    ).toThrow('simulated getter throw');
+    expect(verifier.verifyPackedRow(validPacked).ok).toBe(true);
+    expect(extVerifier.verifyPackedRow(validExtPacked).ok).toBe(true);
   });
 
   test('matches slow evaluate bit-for-bit in dense evalNodeFast across all 40 fg.* operations, -0, kinds, exactness, determinism, additiveScale, and lazy short-circuiting', () => {

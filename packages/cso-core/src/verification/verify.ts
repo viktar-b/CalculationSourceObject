@@ -3075,44 +3075,78 @@ export const prepareExecutionVerifier = (
     return verifyBoundRow(ctx, bound.rowState);
   };
 
+  let activeVerification = false;
+  const reentrantVerificationReport = (): VerificationReport =>
+    reportForInvalidExecution([
+      {
+        code: 'REENTRANT_VERIFICATION',
+        message:
+          'Re-entrant verification calls on the same prepared verifier are not allowed',
+        stage: 'contract',
+        check: 'executionValidity',
+      },
+    ]);
+
   return {
     ok: true,
-    verifyBase: () => verifyBoundRow(ctx, buildBaseRowState(ctx)),
-    verifyRow: verifyObjectRow,
+    verifyBase: () => {
+      if (activeVerification) return reentrantVerificationReport();
+      activeVerification = true;
+      try {
+        return verifyBoundRow(ctx, buildBaseRowState(ctx));
+      } finally {
+        activeVerification = false;
+      }
+    },
+    verifyRow: (rowDelta: BatchRowDelta): VerificationReport => {
+      if (activeVerification) return reentrantVerificationReport();
+      activeVerification = true;
+      try {
+        return verifyObjectRow(rowDelta);
+      } finally {
+        activeVerification = false;
+      }
+    },
     verifyPackedRow: (packedDelta: PackedBatchRowDelta): VerificationReport => {
-      const validated = validatePackedRowDeltaFast(ctx, packedDelta);
-      if (!validated.ok) {
-        const schemaParsed = PackedBatchRowDeltaSchema.safeParse(packedDelta);
-        if (!schemaParsed.success) {
-          return reportForInvalidExecution(
-            issuesToDiagnostics({
-              check: 'executionValidity',
-              definitionSource: ctx.execution,
-              input: packedDelta,
-              issues: schemaParsed.error.issues,
+      if (activeVerification) return reentrantVerificationReport();
+      activeVerification = true;
+      try {
+        const validated = validatePackedRowDeltaFast(ctx, packedDelta);
+        if (!validated.ok) {
+          const schemaParsed = PackedBatchRowDeltaSchema.safeParse(packedDelta);
+          if (!schemaParsed.success) {
+            return reportForInvalidExecution(
+              issuesToDiagnostics({
+                check: 'executionValidity',
+                definitionSource: ctx.execution,
+                input: packedDelta,
+                issues: schemaParsed.error.issues,
+                stage: 'contract',
+              }),
+            );
+          }
+          return reportForInvalidExecution([
+            {
+              code: validated.code,
+              message: `${validated.path.map(String).join('.') || '$'}: ${validated.message}`,
               stage: 'contract',
-            }),
-          );
+              check: 'executionValidity',
+            },
+          ]);
         }
-        return reportForInvalidExecution([
-          {
-            code: validated.code,
-            message: `${validated.path.map(String).join('.') || '$'}: ${validated.message}`,
-            stage: 'contract',
-            check: 'executionValidity',
-          },
-        ]);
-      }
-      if (ctx.densePlan.canRunFastProtocol2) {
-        const fastReport = verifyPackedFastProtocol2(ctx, validated.snapshot);
-        if (fastReport !== undefined) {
-          return fastReport;
+        if (ctx.densePlan.canRunFastProtocol2) {
+          const fastReport = verifyPackedFastProtocol2(ctx, validated.snapshot);
+          if (fastReport !== undefined) {
+            return fastReport;
+          }
         }
+        // Fallback for Protocol 3/4/5, base structural failures, or any failing check:
+        // expand to canonical BatchRowDelta from the single-read snapshot and
+        // execute the full diagnostic pipeline.
+        return verifyObjectRow(unpackPackedRowDelta(ctx, validated.snapshot));
+      } finally {
+        activeVerification = false;
       }
-      // Fallback for Protocol 3/4/5, base structural failures, or any failing check:
-      // expand to canonical BatchRowDelta from the single-read snapshot and
-      // execute the full diagnostic pipeline.
-      return verifyObjectRow(unpackPackedRowDelta(ctx, validated.snapshot));
     },
   };
 };

@@ -4316,7 +4316,7 @@ export const validatePackedRowDeltaFast = (
 
   let snappedRb: readonly InputBinding[] | undefined;
   let hasSnapshottedRootBindings = false;
-  if (rb !== undefined && plan.canRunFastProtocol2) {
+  if (rb !== undefined && plan.rootInvIndex >= 0) {
     const rbResult = snapshotRootBindingsFast(ctx, rb);
     if (!rbResult.ok) return rbResult;
     snappedRb = rbResult.bindings;

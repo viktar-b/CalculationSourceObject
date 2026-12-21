@@ -81,6 +81,8 @@
       "NodeAddressSchema",
       "NumericPolicySchema",
       "OperationObservationSchema",
+      "PackedBatchRowDeltaSchema",
+      "PackedExternalCallDeltaSchema",
       "PreparedContextFieldSchema",
       "PreparedContextValueSchema",
       "PreparedDocumentItemSchema",
