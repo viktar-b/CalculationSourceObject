@@ -62,7 +62,6 @@ import {
   COMPARISON_PURPOSE_EXACT_COPY,
   COMPARISON_PURPOSE_FORMULA,
   COMPARISON_PURPOSE_REFERENCE,
-  NUMERIC_KIND_FLOAT,
   NUMERIC_KIND_INT,
   NUMERIC_KIND_NONE,
   compareNumbers,
@@ -76,6 +75,7 @@ import {
   type PreparedExecutionContext,
   type PreparedRowState,
   type RowInvocationState,
+  type SnapshottedPackedRowDelta,
   bindAndValidateRowDelta,
   buildBaseRowState,
   buildPreparedExecutionContext,
@@ -2414,11 +2414,11 @@ const makePassingCheck = (checked: number, cacheChecked: number): Check =>
 
 const verifyDenseProtocol2Loaded = (
   ctx: PreparedExecutionContext,
-  obsValues: readonly number[],
-  obsKinds: Uint8Array | string,
-  outValues: readonly number[] | undefined,
-  outKinds: Uint8Array | string | undefined,
-  rootValues: readonly number[],
+  obsValues: ArrayLike<number>,
+  obsKinds: Uint8Array,
+  outValues: ArrayLike<number> | undefined,
+  outKinds: Uint8Array | undefined,
+  rootValues: ArrayLike<number>,
 ): VerificationReport | undefined => {
   const { evaluator, densePlan: plan } = ctx;
   const nodeValues = evaluator.nodeValues;
@@ -2433,14 +2433,6 @@ const verifyDenseProtocol2Loaded = (
   const paramKinds = evaluator.paramKinds;
   const rootBindingValues = evaluator.rootBindingValues;
   const rootBindingKinds = evaluator.rootBindingKinds;
-
-  const isKindString = typeof obsKinds === 'string';
-  const getObsKind = (idx: number): number =>
-    isKindString
-      ? (obsKinds as string).charCodeAt(idx) === 0x69
-        ? NUMERIC_KIND_INT
-        : NUMERIC_KIND_FLOAT
-      : (obsKinds as Uint8Array)[idx];
 
   // 1. Check all root bindings (exact Object.is + numericKind + bounds).
   const rootBindings = plan.rootBindings;
@@ -2540,7 +2532,7 @@ const verifyDenseProtocol2Loaded = (
     const evalFlags = nodeFlags[d.rootNodeIdx];
     const evalScale = nodeScales[d.rootNodeIdx];
     const obsVal = obsValues[d.obsIdx];
-    const obsKind = getObsKind(d.obsIdx);
+    const obsKind = obsKinds[d.obsIdx];
 
     if (d.category === 2) {
       const isExact =
@@ -2638,7 +2630,7 @@ const verifyDenseProtocol2Loaded = (
       let cKind: number;
       if (cache.source === 0 || cache.source === 1) {
         cVal = obsValues[cache.index];
-        cKind = getObsKind(cache.index);
+        cKind = obsKinds[cache.index];
       } else if (cache.source === 2) {
         cVal = paramValues[cache.index];
         cKind = paramKinds[cache.index];
@@ -2668,7 +2660,6 @@ const verifyDenseProtocol2Loaded = (
   // 4. Check all authoring outputs.
   if (plan.hasAuthoring && outValues !== undefined && outKinds !== undefined) {
     const outSymIndices = plan.outputSymIndices;
-    const isOutKindString = typeof outKinds === 'string';
     for (let u = 0; u < plan.outputCount; u += 1) {
       const symIdx = outSymIndices[u];
       if (!evaluator.evalSymbolFast(symIdx)) return undefined;
@@ -2677,11 +2668,7 @@ const verifyDenseProtocol2Loaded = (
       const expFlags = symFlags[symIdx];
       const expScale = symScales[symIdx];
       const outVal = outValues[u];
-      const outKind = isOutKindString
-        ? (outKinds as string).charCodeAt(u) === 0x69
-          ? NUMERIC_KIND_INT
-          : NUMERIC_KIND_FLOAT
-        : (outKinds as Uint8Array)[u];
+      const outKind = outKinds[u];
       const isExact =
         (expFlags & DENSE_FLAG_EXACT) !== 0 ||
         (expKind === NUMERIC_KIND_INT && outKind === NUMERIC_KIND_NONE) ||
@@ -2738,7 +2725,7 @@ const verifyDenseProtocol2Loaded = (
           const fVal = nodeValues[rootNodeIdx];
           const fKind = nodeKinds[rootNodeIdx];
           const oVal = obsValues[obsIdx];
-          const oKind = getObsKind(obsIdx);
+          const oKind = obsKinds[obsIdx];
           const eKind = numericKindToCode(expected.numericKind);
           const tolerance = expected.tolerance ?? reference.tolerance;
           if (
@@ -2820,26 +2807,18 @@ const verifyDenseProtocol2Loaded = (
 
 const verifyPackedFastProtocol2 = (
   ctx: PreparedExecutionContext,
-  packed: PackedBatchRowDelta,
+  snapshot: SnapshottedPackedRowDelta,
 ): VerificationReport | undefined => {
   const { evaluator, densePlan: plan } = ctx;
   evaluator.beginDenseRow();
-  const paramValues = evaluator.paramValues;
-  const paramKinds = evaluator.paramKinds;
-  const offsets = plan.invParamSlotOffsets;
-  const invCount = packed.iv.length;
-  for (let k = 0; k < invCount; k += 1) {
-    const vals = packed.iv[k];
-    const kinds = packed.ik[k];
-    let slot = offsets[k];
-    for (let p = 0; p < vals.length; p += 1) {
-      paramValues[slot] = vals[p];
-      paramKinds[slot] =
-        kinds.charCodeAt(p) === 0x69 ? NUMERIC_KIND_INT : NUMERIC_KIND_FLOAT;
-      slot += 1;
-    }
-  }
-  if (packed.rb === undefined) {
+  evaluator.paramValues.set(plan.paramValuesScratch);
+  evaluator.paramKinds.set(plan.paramKindsScratch);
+  if (snapshot.hasSnapshottedRootBindings) {
+    evaluator.rootBindingValues.set(plan.rootBindingValuesScratch);
+    evaluator.rootBindingKinds.set(plan.rootBindingKindsScratch);
+  } else {
+    const paramValues = evaluator.paramValues;
+    const paramKinds = evaluator.paramKinds;
     const rootVals = evaluator.rootBindingValues;
     const rootKinds = evaluator.rootBindingKinds;
     const rootPlans = plan.rootBindings;
@@ -2856,11 +2835,11 @@ const verifyPackedFastProtocol2 = (
   }
   return verifyDenseProtocol2Loaded(
     ctx,
-    packed.ov,
-    packed.ok,
-    packed.uv,
-    packed.uk,
-    packed.iv[plan.rootInvIndex],
+    plan.obsValuesScratch,
+    plan.obsKindsScratch,
+    snapshot.hasAuthoringOutputs ? plan.outValuesScratch : undefined,
+    snapshot.hasAuthoringOutputs ? plan.outKindsScratch : undefined,
+    plan.rootValuesScratch,
   );
 };
 
@@ -3125,14 +3104,15 @@ export const prepareExecutionVerifier = (
         ]);
       }
       if (ctx.densePlan.canRunFastProtocol2) {
-        const fastReport = verifyPackedFastProtocol2(ctx, validated.packed);
+        const fastReport = verifyPackedFastProtocol2(ctx, validated.snapshot);
         if (fastReport !== undefined) {
           return fastReport;
         }
       }
       // Fallback for Protocol 3/4/5, base structural failures, or any failing check:
-      // expand to canonical BatchRowDelta and execute the full diagnostic pipeline.
-      return verifyObjectRow(unpackPackedRowDelta(ctx, validated.packed));
+      // expand to canonical BatchRowDelta from the single-read snapshot and
+      // execute the full diagnostic pipeline.
+      return verifyObjectRow(unpackPackedRowDelta(ctx, validated.snapshot));
     },
   };
 };
