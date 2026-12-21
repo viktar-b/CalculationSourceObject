@@ -11,7 +11,7 @@ from .annexes import NationalAnnex
     id="en1993-national-annex",
     title="EN 1993 National Annex parameters",
     metadata={
-        "standard": "BS EN 1993-1-1 Cl. 6.1 & 6.3.2.3 / UK NA / BS EN 1993-1-6 Cl. 8.5.2",
+        "standard": "BS EN 1993-1-1 Cl. 6.1 & 6.3.2.3 / BS EN 1993-1-6 Cl. 8.5.2 / BS EN 1993-1-8 Table 2.1 / UK NA",
     },
 )
 @section(id="national-annex", title="National Annex parameters", root=True)
@@ -22,10 +22,10 @@ def calculate(
         id="scope",
         content=(
             "Nationally Determined Parameters for structural steel buildings.\n\n"
-            "- γ_{M2} applies to cross-sections in tension to fracture (EN 1993-1-1 Cl. 6.1); "
-            "connections under EN 1993-1-8 use γ_{M2} = 1.25.\n"
+            "- γ_{M2} governs EN 1993-1-1 cross-section fracture in tension (1.1 UK NA, 1.25 CEN); "
+            "γ_{M2,conn} governs EN 1993-1-8 bolts, welds, and plates in bearing (1.25 in both).\n"
             "- λ̄_{LT,0} and β_{LT} apply to rolled and equivalent welded sections per Cl. 6.3.2.3 "
-            "(UK NA.2.17 uses the general case λ̄_{LT,0} = 0.2, β_{LT} = 1.0 for other welded sections)."
+            "(UK NA.2.17 uses λ̄_{LT,0} = 0.2, β_{LT} = 1.0 for other welded sections)."
         ),
     )
 
@@ -96,6 +96,39 @@ def calculate(
         ),
     ] = 1.1
 
+    gamma_m2_connections: Annotated[
+        float,
+        symbol(
+            id="gamma_M2_conn",
+            glyph='γ_{"M2,conn"}',
+            description="Partial factor for resistance of bolts, welds, and plates in bearing",
+            unit="",
+            comment="EN 1993-1-8 Table 2.1 / UK NA Table NA.1",
+        ),
+    ] = 1.25
+
+    gamma_m3: Annotated[
+        float,
+        symbol(
+            id="gamma_M3",
+            glyph='γ_{"M3"}',
+            description="Partial factor for slip resistance of preloaded bolts at ULS (Category C)",
+            unit="",
+            comment="EN 1993-1-8 Table 2.1 / UK NA Table NA.1",
+        ),
+    ] = 1.25
+
+    gamma_m3_ser: Annotated[
+        float,
+        symbol(
+            id="gamma_M3_ser",
+            glyph='γ_{"M3,ser"}',
+            description="Partial factor for slip resistance of preloaded bolts at SLS (Category B)",
+            unit="",
+            comment="EN 1993-1-8 Table 2.1 / UK NA Table NA.1",
+        ),
+    ] = 1.1
+
     return {
         "gamma_m0": gamma_m0,
         "gamma_m1": gamma_m1,
@@ -103,4 +136,7 @@ def calculate(
         "lambda_lt_0": lambda_lt_0,
         "beta_lt": beta_lt,
         "gamma_m1_shell": gamma_m1_shell,
+        "gamma_m2_connections": gamma_m2_connections,
+        "gamma_m3": gamma_m3,
+        "gamma_m3_ser": gamma_m3_ser,
     }
