@@ -175,6 +175,43 @@
     ]
   },
   {
+    "id": "en1993-fire-section-factor",
+    "title": "EN 1993-1-2 fire section factor A_m/V",
+    "source": "calculations/shared/en1993/fire/section_factor.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Fire section factor A_m/V (m^-1) for unprotected profile exposure (Table 4.2) and box-encased protection (Table 4.3) under 3-sided and 4-sided fire exposure.",
+    "standards": [
+      "BS EN 1993-1-2"
+    ],
+    "tags": [
+      "ec3",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-fire-temperature-reduction",
+    "title": "EN 1993-1-2 elevated-temperature carbon steel reduction factors",
+    "source": "calculations/shared/en1993/fire/temperature_reduction.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Elevated-temperature carbon steel reduction factors k_{y,theta}, k_{p0.2,theta} (Annex E Table E.1), k_{p,theta}, and k_{E,theta} (Table 3.1) via piecewise-linear interpolation from 20 to 1200 °C.",
+    "standards": [
+      "BS EN 1993-1-2"
+    ],
+    "tags": [
+      "ec3",
+      "fire",
+      "temperature",
+      "reduction-factors",
+      "en1993-1-2"
+    ]
+  },
+  {
     "id": "square-section-properties",
     "title": "Square section properties",
     "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
