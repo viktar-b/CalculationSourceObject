@@ -357,6 +357,92 @@
         { "kind": "branchFlag", "output": "section_class", "value": 4 },
         { "kind": "bound", "left": "effective_area", "op": "<", "right": "area" }
       ]
+    },
+    {
+      "id": "tee-eff-bend-class4-sign-flip",
+      "target": "en1993-tee-split-from-i-effective-bending",
+      "branch": "Class 4 split tee near psi = 0 crossing in Case A (3-pass iteration)",
+      "inputs": {
+        "section_breadth": 240.0,
+        "section_depth": 400.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 16.0,
+        "root_radius": 15.0,
+        "steel_grade": 460,
+        "en10025_part": 3
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_modulus_y", "op": "<", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
+      "id": "angle-equal-eff-bend-class4-sign-flip",
+      "target": "en1993-equal-leg-angle-effective-bending",
+      "branch": "Class 4 equal leg angle near psi = 0 sign flip in Case 1 (L 150x150x6 r1=30 r2=3 S460)",
+      "inputs": {
+        "side_length": 150.0,
+        "thickness": 6.0,
+        "root_radius": 30.0,
+        "toe_radius": 3.0,
+        "steel_grade": 460,
+        "en10025_part": 3
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_modulus_y", "op": "<", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
+      "id": "b2b-equal-eff-bend-class4-sign-flip",
+      "target": "en1993-back-to-back-equal-angles-effective-bending",
+      "branch": "Class 4 back-to-back equal angles near psi = 0 sign flip (2xL 150x150x6 r1=30 r2=3 s=0 S460)",
+      "inputs": {
+        "side_length": 150.0,
+        "thickness": 6.0,
+        "root_radius": 30.0,
+        "toe_radius": 3.0,
+        "angle_spacing": 0.0,
+        "steel_grade": 460,
+        "en10025_part": 3
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_modulus_y", "op": "<", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
+      "id": "angle-equal-eff-bend-class4-heel",
+      "target": "en1993-equal-leg-angle-effective-bending",
+      "branch": "Class 4 equal leg angle heel compression with Cl. 4.3(4) shift and rounded toes (L 150x150x10 r1=16 r2=8 S355)",
+      "inputs": {
+        "side_length": 150.0,
+        "thickness": 10.0,
+        "root_radius": 16.0,
+        "toe_radius": 8.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_modulus_y", "op": "<", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
+      "id": "b2b-equal-eff-bend-class4-heel",
+      "target": "en1993-back-to-back-equal-angles-effective-bending",
+      "branch": "Class 4 back-to-back equal angles flange compression (2xL 150x150x10 r1=16 r2=8 s=0 S355)",
+      "inputs": {
+        "side_length": 150.0,
+        "thickness": 10.0,
+        "root_radius": 16.0,
+        "toe_radius": 8.0,
+        "angle_spacing": 0.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_modulus_y", "op": "<", "right": "elastic_modulus_y" }
+      ]
     }
   ],
   "rejections": [
@@ -508,6 +594,30 @@
         ["area", "area"],
         ["effective_area", "effective_area"],
         ["centroid_shift_z", "centroid_shift_z"]
+      ]
+    },
+    {
+      "id": "b2b-equal-matches-single-angle-class-sign-flip",
+      "kind": "identity",
+      "description": "Class 4 back-to-back equal angles match single equal angle on bending section classes (sign-flip case)",
+      "leftCase": "b2b-equal-eff-bend-class4-sign-flip",
+      "rightCase": "angle-equal-eff-bend-class4-sign-flip",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["stem_sc_class", "section_class_tip"],
+        ["flange_fc_section_class", "section_class_heel"]
+      ]
+    },
+    {
+      "id": "b2b-equal-matches-single-angle-class-heel",
+      "kind": "identity",
+      "description": "Class 4 back-to-back equal angles match single equal angle on bending section classes (heel case)",
+      "leftCase": "b2b-equal-eff-bend-class4-heel",
+      "rightCase": "angle-equal-eff-bend-class4-heel",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["stem_sc_class", "section_class_tip"],
+        ["flange_fc_section_class", "section_class_heel"]
       ]
     }
   ]
