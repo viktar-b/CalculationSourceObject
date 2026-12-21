@@ -1,0 +1,2 @@
+# cs-object (packages/cso-python) is pure stdlib Python and vendored into
+# api/_py_vendor/ at build time by scripts/build-vercel.mjs.
