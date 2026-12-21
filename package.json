@@ -51,7 +51,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.16",
-    "typescript": "^5",
+    "typescript": "^7",
     "vitest": "^5.1.2",
     "@cs-object/core": "1.2.0",
     "@cs-object/react": "1.2.0",
