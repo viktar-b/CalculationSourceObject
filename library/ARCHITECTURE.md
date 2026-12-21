@@ -37,8 +37,8 @@ library/calculations/
 │   ├── geometry/
 │   │   └── sections/             # Layer A: pure 2D shapes (zero material/code assumptions)
 │   └── en1993/                   # Layer B: profile-agnostic EN 1993 clauses & constants
-│       ├── material/             # yield_strength, elastic_constants, grade aliases
-│       ├── national_annex/       # national_annex (UK NA default, CEN recommended)
+│       ├── national_annex.cso.py # UK NA default, CEN recommended (with sibling annexes.py)
+│       ├── material/             # yield_strength, hollow_section_strength, elastic_constants, grades.py
 │       ├── plates/               # EN 1993-1-5 internal/outstand plate reduction
 │       ├── classification/       # EN 1993-1-1 Table 5.2 element classifiers
 │       ├── buckling/             # EN 1993-1-1 Perry-Robertson & LTB curves
@@ -151,9 +151,9 @@ Use one uniform short return-key vocabulary across all profiles:
   dedicated Layer B `.cso.py` constant-provider modules:
   - `shared/en1993/material/elastic_constants.cso.py` (`E`, `G`, `nu`, `rho`,
     thermal expansion).
-  - `shared/en1993/national_annex/national_annex.cso.py` (`gamma_M0`,
-    `gamma_M1`, `gamma_M2`, LTB factors, etc.; UK NA default, CEN recommended
-    supported).
+  - `shared/en1993/national_annex.cso.py` (with sibling
+    `shared/en1993/annexes.py`; `gamma_M0`, `gamma_M1`, `gamma_M2`, LTB
+    factors, etc.; UK NA default, CEN recommended supported).
 - **Call once at the owning calculation:** Top-level or owning Layer C
   calculations call the constant-provider module once and pass the resulting
   numeric values down as plain numeric parameters to leaf helpers. Leaf helpers
