@@ -4,7 +4,6 @@ import functools
 import inspect
 import math
 from collections.abc import Callable, Mapping
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import (
     Annotated,
@@ -361,7 +360,21 @@ def figure(*, id: str, path: str, media_type: str, caption: str, alt: str) -> No
     """Place a local figure; the source parser captures its asset identity."""
 
 
-@contextmanager
-def document_section(*, id: str, title: str, metadata: dict[str, Any] | None = None):
+class _NoOpDocumentSection:
+    __slots__ = ()
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> Literal[False]:
+        return False
+
+
+_NOOP_DOCUMENT_SECTION = _NoOpDocumentSection()
+
+
+def document_section(
+    *, id: str, title: str, metadata: dict[str, Any] | None = None
+) -> _NoOpDocumentSection:
     """Group one child level of calculation document content."""
-    yield
+    return _NOOP_DOCUMENT_SECTION

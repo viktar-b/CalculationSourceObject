@@ -12,11 +12,12 @@ prepared engineering document. Parse unknown data at these boundaries.
 compares them with observations, caches and public outputs. `parseExecutionResponse`
 validates a raw Python execution response and deeply freezes its `execution` payload
 so `verifyExecution` and `prepareExecutionVerifier` can verify it without re-running
-schema validation. `prepareExecutionVerifier` runs static graph validation, indexing
+schema validation. `prepareExecutionVerifier` runs static graph validation, dense flat-array indexing
 and O(1) reference-case indexing once on a base `ExecutionPayload` and returns a
-reusable verifier whose `verifyBase()` and `verifyRow(rowDelta)` (validated against
-`BatchRowDeltaSchema`) execute the same verification engine per row without mutating
-the base payload. Independent references are optional and checked separately.
+reusable verifier whose `verifyBase()`, `verifyRow(rowDelta)` (validated against
+`BatchRowDeltaSchema`), and `verifyPackedRow(packedDelta)` (positional vectors matching
+`PackedBatchRowDeltaSchema` in base-execution order) execute the same `scale-aware-typed-v1`
+verification engine per row without mutating the base payload. Independent references are optional and checked separately.
 `prepareExecutionDocument` and `prepareLegacyDocument` prepare ordered engineering
 documents bound to captured executions or legacy CSO inputs without React or filesystem
 dependencies (throwing `DocumentPreparationError` on contract violations). See

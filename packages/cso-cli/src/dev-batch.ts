@@ -6,6 +6,7 @@ import {
   type ExecutionPayload,
   type InputBinding,
   NUMERIC_POLICY_ID,
+  type PackedBatchRowDelta,
   parseExecutionResponse,
   type PreparedExecutionVerifier,
   prepareExecutionVerifier,
@@ -129,6 +130,8 @@ export const defaultBatchWorkerSpawner: BatchWorkerSpawner = (request) =>
       '4',
       '--supported-execution-protocol',
       '5',
+      '--delta-format',
+      'packed',
     ],
     stdinPayload: request.stdinPayload,
     timeout: request.timeoutMs ?? DEFAULT_BATCH_TIMEOUT_MS,
@@ -236,6 +239,105 @@ function verifyDispatchedRootInputs({
   return undefined;
 }
 
+interface PackedRootInputSpec {
+  readonly name: string;
+  readonly pos: number;
+  readonly defaultVal: number | undefined;
+  readonly defaultKind: 'int' | 'float' | undefined;
+}
+
+function verifyDispatchedPackedRootInputs({
+  rootSpecs,
+  dispatchedRow,
+  rootValues,
+  rootKinds,
+  inputBindings,
+  baseSuppliedKeys,
+}: {
+  readonly rootSpecs: readonly PackedRootInputSpec[];
+  readonly dispatchedRow: BatchRowInput;
+  readonly rootValues: readonly number[];
+  readonly rootKinds: string;
+  readonly inputBindings: readonly InputBinding[] | undefined;
+  readonly baseSuppliedKeys: ReadonlySet<string> | undefined;
+}): string | undefined {
+  if (
+    rootValues.length !== rootSpecs.length ||
+    rootKinds.length !== rootSpecs.length
+  ) {
+    return 'Returned root resolvedInputs parameter set does not match calculation definition';
+  }
+  let bindingsByName: Map<string, InputBinding> | undefined;
+  if (inputBindings !== undefined) {
+    if (inputBindings.length !== rootSpecs.length) {
+      return 'Returned root inputBindings count does not match calculation definition';
+    }
+    bindingsByName = new Map<string, InputBinding>();
+    for (const binding of inputBindings) {
+      if (bindingsByName.has(binding.parameterName)) {
+        return `Returned root inputBindings contains duplicate parameter ${binding.parameterName}`;
+      }
+      bindingsByName.set(binding.parameterName, binding);
+    }
+  } else {
+    const suppliedNames = Object.keys(dispatchedRow.inputs);
+    if (
+      baseSuppliedKeys === undefined ||
+      suppliedNames.length !== baseSuppliedKeys.size ||
+      !suppliedNames.every((name) => baseSuppliedKeys.has(name))
+    ) {
+      return 'Delta row omitted root inputBindings despite a changed supplied-parameter subset';
+    }
+  }
+
+  for (let i = 0; i < rootSpecs.length; i += 1) {
+    const spec = rootSpecs[i];
+    const { name, pos } = spec;
+    const isSupplied = Object.hasOwn(dispatchedRow.inputs, name);
+    const expectedValue = isSupplied ? dispatchedRow.inputs[name] : spec.defaultVal;
+    if (
+      expectedValue === undefined ||
+      !Object.is(rootValues[pos], expectedValue)
+    ) {
+      return `Returned root resolvedInputs[${name}] does not match dispatched row input`;
+    }
+    let expectedKind: 'int' | 'float' | undefined;
+    if (isSupplied) {
+      if (!Object.hasOwn(dispatchedRow.inputTokens, name)) {
+        return `Dispatched row is missing raw numeric token for parameter ${name}`;
+      }
+      expectedKind = tokenNumericKind(dispatchedRow.inputTokens[name]);
+    } else {
+      expectedKind = spec.defaultKind;
+    }
+    if (expectedKind !== undefined) {
+      const kc = rootKinds.charCodeAt(pos);
+      const actualKind =
+        kc === 0x69 ? 'int' : kc === 0x66 ? 'float' : undefined;
+      if (actualKind !== expectedKind) {
+        return `Returned root resolvedInputKinds[${name}] does not match dispatched row numeric kind`;
+      }
+    }
+    if (bindingsByName !== undefined) {
+      const binding = bindingsByName.get(name);
+      if (!binding) {
+        return `Returned root inputBindings omitted parameter ${name}`;
+      }
+      const expectedBindingKind = isSupplied ? 'entrySupplied' : 'parsedDefault';
+      if (binding.kind !== expectedBindingKind) {
+        return `Returned root inputBindings[${name}] kind does not match dispatched row`;
+      }
+      if (!Object.is(binding.value, expectedValue)) {
+        return `Returned root inputBindings[${name}] value does not match dispatched row`;
+      }
+      if (expectedKind !== undefined && binding.numericKind !== expectedKind) {
+        return `Returned root inputBindings[${name}] numericKind does not match dispatched row`;
+      }
+    }
+  }
+  return undefined;
+}
+
 function extractRequestedOutputs(
   outputs: readonly { invocationId: string; name: string; value: number }[],
   rootInvocationId: string,
@@ -304,6 +406,9 @@ export async function executeDevBatch(
   let verifier: PreparedExecutionVerifier | undefined;
   let baseExecution: ExecutionPayload | undefined;
   let baseSuppliedKeys: ReadonlySet<string> | undefined;
+  let baseRootInvIndex = -1;
+  let packedRootInputSpecs: readonly PackedRootInputSpec[] | undefined;
+  let packedOutputIndices: Int32Array | undefined;
   let baseExternalCoverage: VerificationReport['externalCoverage'];
   let baseFormulaConsistencyStatus:
     | VerificationReport['checks']['formulaConsistency']['status']
@@ -577,11 +682,125 @@ export async function executeDevBatch(
           return;
         }
 
+        const rootIndex = execution.invocations.findIndex(
+          (invocation) => invocation.id === execution.entry.invocationId,
+        );
+        const baseRootParamPos = new Map<string, number>();
+        const baseRootParamNames = Object.keys(baseRootInv.resolvedInputs);
+        for (let i = 0; i < baseRootParamNames.length; i += 1) {
+          baseRootParamPos.set(baseRootParamNames[i], i);
+        }
+        const rootSpecs: PackedRootInputSpec[] = definition.inputs.map(
+          (defInput) => ({
+            name: defInput.name,
+            pos: baseRootParamPos.get(defInput.name) ?? -1,
+            defaultVal: defInput.default,
+            defaultKind: defInput.defaultNumericKind,
+          }),
+        );
+        const outIdxByName = new Map<string, number>();
+        for (let i = 0; i < execution.authoring.outputs.length; i += 1) {
+          const out = execution.authoring.outputs[i];
+          if (out.invocationId === execution.entry.invocationId) {
+            outIdxByName.set(out.name, i);
+          }
+        }
+        const outputIndices = new Int32Array(request.outputColumns.length);
+        for (let i = 0; i < request.outputColumns.length; i += 1) {
+          outputIndices[i] = outIdxByName.get(request.outputColumns[i]) ?? -1;
+        }
+
         verifier = prepared;
         baseExecution = execution;
         baseSuppliedKeys = new Set(Object.keys(dispatchedRow.inputs));
+        baseRootInvIndex = rootIndex;
+        packedRootInputSpecs = rootSpecs;
+        packedOutputIndices = outputIndices;
         baseExternalCoverage = report.externalCoverage;
         baseFormulaConsistencyStatus = report.checks.formulaConsistency.status;
+        outputRows[rowIndex] = rowValues;
+        succeededCount += 1;
+        if (report.checks.independentReferenceAgreement.status === 'passed') {
+          referenceMatchedCount += 1;
+        }
+        return;
+      }
+
+      case 'packed_delta': {
+        if (
+          !headerSeen ||
+          verifier === undefined ||
+          baseExecution === undefined ||
+          baseRootInvIndex < 0 ||
+          packedRootInputSpecs === undefined ||
+          packedOutputIndices === undefined
+        ) {
+          failWorker(
+            new HttpError(422, 'Batch delta frame received before base row'),
+          );
+          return;
+        }
+        if (!hasExactKeys(frame, ['kind', 'row', 'delta'])) {
+          failWorker(new HttpError(422, 'Invalid batch delta frame'));
+          return;
+        }
+        const rowIndex = claimRowIndex(frame.row);
+        if (rowIndex === undefined) return;
+
+        const packedPayload = frame.delta as PackedBatchRowDelta;
+        const report = verifier.verifyPackedRow(packedPayload);
+        if (!report.ok) {
+          failWorker(
+            new HttpError(
+              422,
+              'Calculation failed verification',
+              report.diagnostics,
+            ),
+          );
+          return;
+        }
+        const dispatchedRow = dispatchedByRow.get(rowIndex);
+        const rootVals = packedPayload.iv?.[baseRootInvIndex];
+        const rootKinds = packedPayload.ik?.[baseRootInvIndex];
+        const packedInputMismatch =
+          !dispatchedRow || rootVals === undefined || rootKinds === undefined
+            ? 'Delta row is missing root invocation inputs'
+            : verifyDispatchedPackedRootInputs({
+                rootSpecs: packedRootInputSpecs,
+                dispatchedRow,
+                rootValues: rootVals,
+                rootKinds,
+                inputBindings: packedPayload.rb,
+                baseSuppliedKeys,
+              });
+        if (packedInputMismatch !== undefined) {
+          failWorker(new HttpError(422, packedInputMismatch));
+          return;
+        }
+        const uv = packedPayload.uv;
+        if (uv === undefined) {
+          failWorker(
+            new HttpError(
+              422,
+              'Delta row omitted one or more requested outputs',
+            ),
+          );
+          return;
+        }
+        const rowValues = new Array<number>(packedOutputIndices.length);
+        for (let i = 0; i < packedOutputIndices.length; i += 1) {
+          const outIdx = packedOutputIndices[i];
+          if (outIdx < 0 || outIdx >= uv.length) {
+            failWorker(
+              new HttpError(
+                422,
+                'Delta row omitted one or more requested outputs',
+              ),
+            );
+            return;
+          }
+          rowValues[i] = uv[outIdx];
+        }
         outputRows[rowIndex] = rowValues;
         succeededCount += 1;
         if (report.checks.independentReferenceAgreement.status === 'passed') {

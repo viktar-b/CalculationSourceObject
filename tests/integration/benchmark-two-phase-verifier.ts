@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import {
   type BatchRowDelta,
   type ExecutionPayload,
+  type NumericKind,
+  type PackedBatchRowDelta,
   parseExecutionResponse,
   prepareExecutionVerifier,
 } from '@cs-object/core';
@@ -118,6 +120,72 @@ function projectCompactDelta(
   };
 }
 
+function projectPackedDelta(
+  base: ExecutionPayload,
+  execution: ExecutionPayload,
+  includeRootBindings: boolean,
+): PackedBatchRowDelta {
+  const kindChar = (kind: NumericKind | undefined, value: number): 'i' | 'f' =>
+    kind === 'int'
+      ? 'i'
+      : kind === 'float'
+        ? 'f'
+        : Number.isSafeInteger(value) && !Object.is(value, -0)
+          ? 'i'
+          : 'f';
+  const invById = new Map(execution.invocations.map((inv) => [inv.id, inv]));
+  const iv: number[][] = [];
+  const ik: string[] = [];
+  for (const baseInv of base.invocations) {
+    const inv = invById.get(baseInv.id);
+    if (!inv) throw new Error(`Missing invocation ${baseInv.id}`);
+    const vals: number[] = [];
+    let kinds = '';
+    for (const key of Object.keys(baseInv.resolvedInputs)) {
+      const value = inv.resolvedInputs[key];
+      if (value === undefined) throw new Error(`Missing input ${key}`);
+      vals.push(value);
+      kinds += kindChar(inv.resolvedInputKinds?.[key], value);
+    }
+    iv.push(vals);
+    ik.push(kinds);
+  }
+  const obsById = new Map(execution.observations.map((obs) => [obs.symbolId, obs]));
+  const ov: number[] = [];
+  let ok = '';
+  for (const baseObs of base.observations) {
+    const obs = obsById.get(baseObs.symbolId);
+    if (!obs) throw new Error(`Missing observation ${baseObs.symbolId}`);
+    ov.push(obs.value);
+    ok += kindChar(obs.numericKind, obs.value);
+  }
+  const outByKey = new Map(
+    (execution.authoring?.outputs ?? []).map((out) => [
+      `${out.invocationId}\0${out.name}`,
+      out,
+    ]),
+  );
+  const uv: number[] = [];
+  let uk = '';
+  for (const baseOut of base.authoring?.outputs ?? []) {
+    const out = outByKey.get(`${baseOut.invocationId}\0${baseOut.name}`);
+    if (!out) throw new Error(`Missing output ${baseOut.name}`);
+    uv.push(out.value);
+    uk += kindChar(out.numericKind, out.value);
+  }
+  const rootInv = invById.get(base.entry.invocationId);
+  return {
+    iv,
+    ik,
+    ov,
+    ok,
+    ...(base.authoring === undefined ? {} : { uv, uk }),
+    ...(includeRootBindings && rootInv !== undefined
+      ? { rb: rootInv.inputBindings }
+      : {}),
+  };
+}
+
 const rows = Math.round(parseArg('--rows', 1_000));
 const limitMs = parseArg('--limit-ms', 500);
 
@@ -154,10 +222,18 @@ try {
     projectCompactDelta(baseExecution, false),
     projectCompactDelta(secondExecution, true),
   ] as const;
+  const packedDeltas = [
+    projectPackedDelta(baseExecution, baseExecution, false),
+    projectPackedDelta(baseExecution, secondExecution, true),
+  ] as const;
   for (let i = 0; i < 100; i += 1) {
     const delta = deltas[i % 2];
     if (!delta || !verifier.verifyRow(delta).ok) {
       throw new Error('Warmup verification failed');
+    }
+    const packed = packedDeltas[i % 2];
+    if (!packed || !verifier.verifyPackedRow(packed).ok) {
+      throw new Error('Warmup packed verification failed');
     }
   }
   const started = performance.now();
@@ -168,13 +244,29 @@ try {
     }
   }
   const elapsedMs = performance.now() - started;
-  const passed = elapsedMs < limitMs;
+
+  const packedStarted = performance.now();
+  for (let i = 0; i < rows; i += 1) {
+    const packed = packedDeltas[i % 2];
+    if (!packed || !verifier.verifyPackedRow(packed).ok) {
+      throw new Error(`Row ${i} failed packed verification`);
+    }
+  }
+  const packedElapsedMs = performance.now() - packedStarted;
+  const passed = elapsedMs < limitMs && packedElapsedMs < limitMs;
   console.log(
     JSON.stringify(
       {
         rows,
         elapsedMs: Number(elapsedMs.toFixed(2)),
         msPerRow: Number((elapsedMs / rows).toFixed(4)),
+        packed: {
+          elapsedMs: Number(packedElapsedMs.toFixed(2)),
+          msPerRow: Number((packedElapsedMs / rows).toFixed(4)),
+          speedupVsObject: Number(
+            (elapsedMs / Math.max(packedElapsedMs, 0.001)).toFixed(2),
+          ),
+        },
         limitMs,
         passed,
       },

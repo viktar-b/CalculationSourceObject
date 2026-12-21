@@ -300,9 +300,10 @@ curl -sS --fail-with-body http://127.0.0.1:3000/api/calculate/batch \
 ```
 
 Python plans and compiles the source closure once via `python -m cso_python
-execute-batch` and streams NDJSON frames (`header`, `base`, per-row `delta` or
-`row_error`, and `done`) that `@cs-object/core` verifies incrementally with
-`prepareExecutionVerifier`. Structural/type errors fail immediately with `400`,
+execute-batch --delta-format packed` and streams NDJSON frames (`header`, `base`,
+per-row positional `packed_delta` or backward-compatible `delta`, `row_error`, and
+`done`) that `@cs-object/core` verifies incrementally with `prepareExecutionVerifier`
+(`verifyPackedRow` / `verifyRow`). Structural/type errors fail immediately with `400`,
 source drift fails with `409`, and any verification, contract, or `--reference`
 mismatch fails closed with `422` and zero partial results. Collectable per-row
 domain, precondition, or math errors return `null` entries in `rows` alongside

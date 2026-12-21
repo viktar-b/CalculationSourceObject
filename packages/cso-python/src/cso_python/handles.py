@@ -21,6 +21,7 @@ class CalculationHandle:
         root: Path | None = None,
     ):
         self.path = path
+        self._path_str = str(path)
         self.function = function
         self.fingerprint = fingerprint
         self.root = root
@@ -32,7 +33,7 @@ class CalculationHandle:
         state = object.__getstate__(self)
         attributes = state[0] if isinstance(state, tuple) else state
         attributes = attributes.copy()
-        for name in ("_execution", "_input_names", "_lock"):
+        for name in ("_execution", "_input_names", "_lock", "_path_str"):
             attributes.pop(name, None)
         return (attributes, state[1]) if isinstance(state, tuple) else attributes
 
@@ -41,6 +42,7 @@ class CalculationHandle:
         self.__dict__.update(attributes)
         for name, value in slots.items():
             setattr(self, name, value)
+        self._path_str = str(self.path)
         self._execution = None
         self._input_names = None
         self._lock = threading.Lock()
@@ -76,8 +78,18 @@ class CalculationHandle:
     def __call__(self, /, **inputs: float) -> CalculationResults:
         from .execution import ACTIVE, Execution, invoke
 
+        active = ACTIVE.get()
+        if active is not None:
+            return invoke(
+                self._path_str,
+                function=self.function,
+                inputs=inputs,
+                frame=None,
+                fingerprint=self.fingerprint,
+                active=active,
+            )
         frame = sys._getframe(1)
-        if ACTIVE.get() is not None or frame.f_code.co_filename.endswith(".cso.py"):
+        if frame.f_code.co_filename.endswith(".cso.py"):
             return invoke(
                 str(self.path),
                 function=self.function,

@@ -23,6 +23,7 @@ def run_execute_batch(
     *,
     project_root: Path | None = None,
     protocols: tuple[str, ...] = ("4", "5"),
+    delta_format: str | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]]]:
     cmd = [
         sys.executable,
@@ -40,6 +41,8 @@ def run_execute_batch(
         cmd.extend(["--project-root", str(project_root)])
     for proto in protocols:
         cmd.extend(["--supported-execution-protocol", proto])
+    if delta_format is not None:
+        cmd.extend(["--delta-format", delta_format])
     stdin_text = (
         payload
         if isinstance(payload, str)
@@ -866,6 +869,407 @@ def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")]):
         self.assertEqual(frames_huge[0]["kind"], "error")
         self.assertEqual(frames_huge[0]["diagnostics"][0]["code"], "INVALID_INPUTS")
         self.assertEqual(frames_huge[0]["diagnostics"][0]["stage"], "usage")
+
+    def test_packed_delta_parity_multi_invocation_defaults_signed_zero_and_kinds(self) -> None:
+        (self.root / "helper.cso.py").write_text(
+            '''from typing import Annotated
+from cso_python import calculation, section, symbol
+
+@calculation(id="helper", title="Helper")
+@section(title="Helper", root=True)
+def twice(
+    a: Annotated[float, symbol(glyph="a", description="A", unit="m")],
+    k: Annotated[int, symbol(glyph="k", description="K", unit="")] = 2,
+):
+    doubled: Annotated[float, symbol(glyph="d", description="Doubled", unit="m")] = a * k
+    return {"doubled": doubled}
+''',
+            encoding="utf-8",
+        )
+        source = self.root / "interleaved.cso.py"
+        source.write_text(
+            '''from typing import Annotated
+from cso_python import calculation, section, symbol
+from _cso_bindings.helper import twice
+
+@calculation(id="interleaved", title="Interleaved")
+@section(title="Main", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")],
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="m")] = 2,
+    z: Annotated[float, symbol(glyph="z", description="Z", unit="m")] = -0.0,
+    n: Annotated[int, symbol(glyph="n", description="Count", unit="")] = 3,
+):
+    before: Annotated[float, symbol(glyph="b", description="Before", unit="m")] = x + y
+    sub = twice(a=before, k=n)
+    after: Annotated[float, symbol(glyph="r", description="After", unit="m")] = sub["doubled"] + z
+    scaled: Annotated[float, symbol(glyph="s", description="Scaled", unit="m")] = x * z
+    return {"after": after, "scaled": scaled}
+''',
+            encoding="utf-8",
+        )
+        generate(self.root)
+        payload = {
+            "rows": [
+                {"row": 0, "inputs": {"x": 4}, "inputTokens": {"x": "4.0"}},
+                {"row": 1, "inputs": {"x": 0}, "inputTokens": {"x": "-0.0"}},
+                {
+                    "row": 2,
+                    "inputs": {"x": 5, "y": 2, "n": 4},
+                    "inputTokens": {"x": "5", "y": "2.0", "n": "4"},
+                },
+                {"row": 3, "inputs": {"x": 10}, "inputTokens": {"x": "1e1"}},
+            ],
+            "onError": "collect",
+        }
+        proc_obj, frames_obj = run_execute_batch(
+            source, "calculate", payload, delta_format="object"
+        )
+        proc_pk, frames_pk = run_execute_batch(
+            source, "calculate", payload, delta_format="packed"
+        )
+        self.assertEqual(proc_obj.returncode, 0, proc_obj.stderr + proc_obj.stdout)
+        self.assertEqual(proc_pk.returncode, 0, proc_pk.stderr + proc_pk.stdout)
+        self.assertEqual(
+            [f["kind"] for f in frames_pk],
+            ["header", "base", "packed_delta", "packed_delta", "packed_delta", "done"],
+        )
+        self.assertEqual(frames_pk[0], frames_obj[0])
+        self.assertEqual(frames_pk[1], frames_obj[1])
+        self.assertTrue(frames_pk[-1]["unchanged"])
+
+        # Raw NDJSON preserves -0.0 spelling in packed deltas
+        raw_pk_lines = proc_pk.stdout.splitlines()
+        self.assertIn("-0.0", raw_pk_lines[1])
+        self.assertIn("-0.0", raw_pk_lines[2])
+
+        base_exec = frames_pk[1]["response"]["execution"]
+        # Verify exact positional parity against object deltas for every row
+        for idx in (2, 3, 4):
+            obj_delta = frames_obj[idx]["delta"]
+            pk_delta = frames_pk[idx]["delta"]
+            self.assertEqual(frames_pk[idx]["row"], frames_obj[idx]["row"])
+            for inv_i, base_inv in enumerate(base_exec["invocations"]):
+                param_names = list(base_inv["resolvedInputs"].keys())
+                obj_inv = obj_delta["invocations"][inv_i]
+                self.assertEqual(
+                    pk_delta["iv"][inv_i],
+                    [obj_inv["resolvedInputs"][p] for p in param_names],
+                )
+                self.assertEqual(
+                    pk_delta["ik"][inv_i],
+                    "".join(
+                        "i" if obj_inv["resolvedInputKinds"][p] == "int" else "f"
+                        for p in param_names
+                    ),
+                )
+            # Interleaved observation order matches base_exec["observations"] exactly
+            self.assertEqual(
+                pk_delta["ov"],
+                [obs["value"] for obs in obj_delta["observations"]],
+            )
+            self.assertEqual(
+                pk_delta["ok"],
+                "".join(
+                    "i" if obs["numericKind"] == "int" else "f"
+                    for obs in obj_delta["observations"]
+                ),
+            )
+            self.assertEqual(
+                pk_delta["uv"],
+                [out["value"] for out in obj_delta["outputs"]],
+            )
+            self.assertEqual(
+                pk_delta["uk"],
+                "".join(
+                    "i" if out["numericKind"] == "int" else "f"
+                    for out in obj_delta["outputs"]
+                ),
+            )
+            if "inputBindings" in obj_delta["invocations"][0]:
+                self.assertEqual(pk_delta["rb"], obj_delta["invocations"][0]["inputBindings"])
+            else:
+                self.assertNotIn("rb", pk_delta)
+        # Signed zero preserved on row 1 (x=-0.0, z=-0.0)
+        self.assertEqual(math.copysign(1.0, frames_pk[2]["delta"]["iv"][0][0]), -1.0)
+        self.assertEqual(math.copysign(1.0, frames_pk[2]["delta"]["iv"][0][2]), -1.0)
+
+    def test_packed_delta_protocol_3_5_and_protocol_4_external_adr0012(self) -> None:
+        # 1. Protocol 3/5 outcomes
+        (self.root / "case.cso.py").write_text(
+            '''from typing import Annotated, TypeAlias
+from cso_python import applicable, boolean, calculation, check, section, symbol
+
+Width: TypeAlias = Annotated[float, symbol(glyph="w_{case}", description="Case width", unit="m")]
+
+@calculation(id="case", title="Case")
+@section(title="Case", root=True)
+def case(width: Width):
+    applicable(id="wide-enough", targets=("result",), explanation="Width at least 2 m", predicate=width >= 2.0)
+    result: Annotated[float, symbol(glyph="r_{case}", description="Case result", unit="m")] = width * 2.0 if width >= 5.0 else width + 1.0
+    check(id="limit", targets=("result",), explanation="Result within 12 m", predicate=result <= 12.0)
+    boolean(id="large", description="Large width", predicate=width >= 5.0)
+    return {"result": result}
+''',
+            encoding="utf-8",
+        )
+        p5_source = self.root / "compare.cso.py"
+        p5_source.write_text(
+            '''from typing import Annotated
+from cso_python import calculation, method, section, symbol, table
+from _cso_bindings.case import case
+
+@calculation(id="compare", title="Compare")
+@section(title="Compare", root=True)
+def compare(
+    w: Annotated[float, symbol(glyph="w", description="Width", unit="m")] = 1.0,
+):
+    method(id="case", calculation=case, title="Case method")
+    first = case(width=w)
+    second = case(width=10.0)
+    table(id="cases", method="case", title="Cases", cases={"Input": first, "Fixed": second})
+    return {"result": first["result"]}
+''',
+            encoding="utf-8",
+        )
+        generate(self.root)
+        p5_payload = {
+            "rows": [
+                {"row": 0, "inputs": {"w": 1.0}},
+                {"row": 1, "inputs": {"w": 7.0}},
+            ],
+            "onError": "collect",
+        }
+        proc_o5, frames_o5 = run_execute_batch(
+            p5_source, "compare", p5_payload, delta_format="object"
+        )
+        proc_p5, frames_p5 = run_execute_batch(
+            p5_source, "compare", p5_payload, delta_format="packed"
+        )
+        self.assertEqual(proc_o5.returncode, 0, proc_o5.stderr)
+        self.assertEqual(proc_p5.returncode, 0, proc_p5.stderr)
+        self.assertEqual(frames_p5[2]["kind"], "packed_delta")
+        self.assertEqual(frames_p5[2]["delta"]["br"], frames_o5[2]["delta"]["branchOutcomes"])
+        self.assertEqual(frames_p5[2]["delta"]["bl"], frames_o5[2]["delta"]["booleanOutcomes"])
+        self.assertEqual(frames_p5[2]["delta"]["ck"], frames_o5[2]["delta"]["checkOutcomes"])
+        self.assertEqual(frames_p5[2]["delta"]["ap"], frames_o5[2]["delta"]["applicabilityOutcomes"])
+
+        # 2. Protocol 4 external with ADR-0012 fresh adapter module & unique UUID rid
+        ext_root = self.root / "ext_case"
+        ext_root.mkdir()
+        (ext_root / "methods.py").write_text(
+            '''from typing import Annotated, TypeAlias
+from cso_python import external_function, symbol
+
+Length: TypeAlias = Annotated[float, symbol(glyph="L", description="Length", unit="m")]
+Area: TypeAlias = Annotated[float, symbol(glyph="A", description="Area", unit="m^2")]
+Count: TypeAlias = Annotated[int, symbol(glyph="n", description="Calls", unit="")]
+
+square = external_function(
+    path="adapter.py",
+    function="square",
+    inputs={"length": Length},
+    outputs={"area": Area, "count": Count},
+    description="Square length with module-level counter.",
+)
+''',
+            encoding="utf-8",
+        )
+        (ext_root / "adapter.py").write_text(
+            '''import warnings
+
+calls = 0
+
+def square(*, length):
+    global calls
+    calls += 1
+    if length == 0:
+        warnings.warn("zero length", UserWarning)
+    return {"area": length * length, "count": calls}
+''',
+            encoding="utf-8",
+        )
+        ext_source = ext_root / "root.cso.py"
+        ext_source.write_text(
+            '''from typing import Annotated
+from cso_python import calculation, section, symbol
+from methods import Length
+from _cso_bindings._external.methods import square
+
+@calculation(id="ext_packed", title="External packed")
+@section(title="External", root=True)
+def calculate(length: Length = 3.0):
+    first = square(length=length)
+    second = square(length=length)
+    total: Annotated[float, symbol(glyph="T", description="Total", unit="m^2")] = first["area"] + second["area"]
+    return {"total": total, "first_count": first["count"], "second_count": second["count"]}
+''',
+            encoding="utf-8",
+        )
+        generate(ext_root)
+        proc_ext, frames_ext = run_execute_batch(
+            ext_source,
+            "calculate",
+            {
+                "rows": [
+                    {"row": 0, "inputs": {"length": 3.0}},
+                    {"row": 1, "inputs": {"length": 0.0}},
+                    {"row": 2, "inputs": {"length": 4.0}},
+                ],
+                "onError": "collect",
+            },
+            delta_format="packed",
+        )
+        self.assertEqual(proc_ext.returncode, 0, proc_ext.stderr + proc_ext.stdout)
+        self.assertEqual(
+            [f["kind"] for f in frames_ext],
+            ["header", "base", "packed_delta", "packed_delta", "done"],
+        )
+        rid0 = frames_ext[1]["response"]["execution"]["runId"]
+        rid1 = frames_ext[2]["delta"]["rid"]
+        rid2 = frames_ext[3]["delta"]["rid"]
+        for rid in (rid0, rid1, rid2):
+            uuid.UUID(rid)
+        self.assertEqual(len({rid0, rid1, rid2}), 3)
+        # ADR-0012 fresh adapter per row -> count is [1, 2] on every row!
+        ex1 = frames_ext[2]["delta"]["ex"]
+        ex2 = frames_ext[3]["delta"]["ex"]
+        self.assertEqual(ex1[0], [[0.0], "f", [0.0, 1], "fi", ["UserWarning: zero length"]])
+        self.assertEqual(ex1[1], [[0.0], "f", [0.0, 2], "fi", ["UserWarning: zero length"]])
+        self.assertEqual(ex2[0], [[4.0], "f", [16.0, 1], "fi", []])
+        self.assertEqual(ex2[1], [[4.0], "f", [16.0, 2], "fi", []])
+
+    def test_packed_delta_fast_path_error_recovery(self) -> None:
+        (self.root / "child_bounds.cso.py").write_text(
+            '''from typing import Annotated
+from cso_python import bounds, calculation, section, symbol
+
+@calculation(id="child_bounds", title="Child bounds")
+@section(title="Child", root=True)
+def check_pos(
+    v: Annotated[float, bounds(gt=0), symbol(glyph="v", description="V", unit="m")],
+):
+    out: Annotated[float, symbol(glyph="o", description="O", unit="m")] = v * 2.0
+    return {"out": out}
+''',
+            encoding="utf-8",
+        )
+        source = self.root / "fast_errors.cso.py"
+        source.write_text(
+            '''from typing import Annotated, Literal
+from cso_python import bounds, calculation, section, symbol
+from _cso_bindings.child_bounds import check_pos
+
+@calculation(id="fast_errors", title="Fast errors")
+@section(title="Main", root=True)
+def calculate(
+    x: Annotated[float, bounds(gt=0), symbol(glyph="x", description="X", unit="m")],
+    grade: Annotated[Literal[235, 355], symbol(glyph="g", description="Grade", unit="MPa")] = 355,
+    divisor: Annotated[float, symbol(glyph="d", description="Divisor", unit="")] = 1.0,
+):
+    assert x > divisor, "x must exceed divisor"
+    shifted: Annotated[float, symbol(glyph="p", description="Shifted", unit="m")] = x - 5.0
+    child = check_pos(v=shifted)
+    ratio: Annotated[float, symbol(glyph="r", description="Ratio", unit="m")] = child["out"] / divisor
+    scaled: Annotated[float, symbol(glyph="s", description="Scaled", unit="MPa")] = ratio * grade
+    return {"scaled": scaled}
+''',
+            encoding="utf-8",
+        )
+        generate(self.root)
+        # Row 0 succeeds -> becomes base and enables fast_packed for ALL subsequent rows!
+        payload = {
+            "rows": [
+                {"row": 0, "inputs": {"x": 10.0, "divisor": 2.0}},  # base
+                {"row": 1, "inputs": {"x": -1.0}},  # root bounds error on fast path
+                {"row": 2, "inputs": {"x": 10.0, "grade": 275}},  # choice error on fast path
+                {"row": 3, "inputs": {"x": 2.0, "divisor": 5.0}},  # precondition error
+                {"row": 4, "inputs": {"x": 4.0, "divisor": 1.0}},  # child bounds error (shifted=-1)
+                {"row": 5, "inputs": {"x": 10.0, "divisor": 0.0}},  # ZeroDivisionError
+                {"row": 6, "inputs": {"x": 1e308, "divisor": 1e-10}},  # NON_FINITE_VALUE
+                {"row": 7, "inputs": {"x": 20.0, "divisor": 3.0}},  # clean recovery after all errors!
+            ],
+            "onError": "collect",
+        }
+        proc_obj, frames_obj = run_execute_batch(
+            source, "calculate", payload, delta_format="object"
+        )
+        proc_pk, frames_pk = run_execute_batch(
+            source, "calculate", payload, delta_format="packed"
+        )
+        self.assertEqual(proc_obj.returncode, 0, proc_obj.stderr)
+        self.assertEqual(proc_pk.returncode, 0, proc_pk.stderr)
+        self.assertEqual(
+            [(f["kind"], f.get("row")) for f in frames_pk],
+            [
+                ("header", None),
+                ("base", 0),
+                ("row_error", 1),
+                ("row_error", 2),
+                ("row_error", 3),
+                ("row_error", 4),
+                ("row_error", 5),
+                ("row_error", 6),
+                ("packed_delta", 7),
+                ("done", None),
+            ],
+        )
+        # Diagnostic payloads on fast-path errors match object-path errors 100% identically!
+        for err_idx in range(2, 8):
+            self.assertEqual(frames_pk[err_idx], frames_obj[err_idx])
+        # Recovery row 7 matches object delta bit-for-bit
+        obj7 = frames_obj[8]["delta"]
+        pk7 = frames_pk[8]["delta"]
+        self.assertEqual(pk7["ov"], [obs["value"] for obs in obj7["observations"]])
+        self.assertEqual(pk7["uv"], [out["value"] for out in obj7["outputs"]])
+
+    def test_packed_standalone_checks_and_applicability(self) -> None:
+        source = self.root / "standalone_checks.cso.py"
+        source.write_text(
+            '''from typing import Annotated
+from cso_python import applicable, calculation, check, section, symbol
+
+@calculation(id="standalone", title="Standalone checks")
+@section(title="Main", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")],
+):
+    applicable(id="min-x", targets=("y",), explanation="x >= 2 m", predicate=x >= 2.0)
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="m")] = x * 2.0
+    check(id="max-y", targets=("y",), explanation="y <= 10 m", predicate=y <= 10.0)
+    return {"y": y}
+''',
+            encoding="utf-8",
+        )
+        payload = {
+            "rows": [
+                {"row": 0, "inputs": {"x": 3.0}},  # applicable=True, check=True
+                {"row": 1, "inputs": {"x": 1.0}},  # applicable=False, check=True
+                {"row": 2, "inputs": {"x": 6.0}},  # applicable=True, check=False
+            ],
+            "onError": "collect",
+        }
+        proc_obj, frames_obj = run_execute_batch(
+            source, "calculate", payload, delta_format="object"
+        )
+        proc_pk, frames_pk = run_execute_batch(
+            source, "calculate", payload, delta_format="packed"
+        )
+        self.assertEqual(proc_obj.returncode, 0, proc_obj.stderr)
+        self.assertEqual(proc_pk.returncode, 0, proc_pk.stderr)
+        self.assertEqual(
+            [f["kind"] for f in frames_pk],
+            ["header", "base", "packed_delta", "packed_delta", "done"],
+        )
+        for idx in (2, 3):
+            obj_d = frames_obj[idx]["delta"]
+            pk_d = frames_pk[idx]["delta"]
+            self.assertEqual(pk_d["ck"], obj_d["checkOutcomes"])
+            self.assertEqual(pk_d["ap"], obj_d["applicabilityOutcomes"])
+        self.assertIs(frames_pk[2]["delta"]["ap"][0]["value"], False)
+        self.assertIs(frames_pk[2]["delta"]["ck"][0]["value"], True)
+        self.assertIs(frames_pk[3]["delta"]["ap"][0]["value"], True)
+        self.assertIs(frames_pk[3]["delta"]["ck"][0]["value"], False)
 
 
 if __name__ == "__main__":

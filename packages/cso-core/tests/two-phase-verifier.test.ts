@@ -7,6 +7,8 @@ import {
   ExternalOutputReferenceCaseSchema,
   LegacyReferenceCaseSchema,
   type NumericKind,
+  type PackedBatchRowDelta,
+  PackedBatchRowDeltaSchema,
   type ReferenceCase,
   externalReferenceBindingFrom,
   namespacedId,
@@ -23,6 +25,15 @@ import {
   buildPreparedExecutionContext,
   materializeRowExecution,
 } from '../src/verification/row-delta.ts';
+import {
+  DENSE_FLAG_DETERMINISTIC,
+  DENSE_FLAG_EXACT,
+  createFormulaEvaluator,
+} from '../src/verification/evaluate.ts';
+import {
+  codeToNumericKind,
+  numericKindToCode,
+} from '../src/semantics/numeric.ts';
 import chainCaptures from './fixtures/external-chain-executions.json';
 import externalFixture from './fixtures/external-execution.json';
 import helperChainCaptures from './fixtures/external-helper-chain-executions.json';
@@ -113,6 +124,131 @@ const projectFullRowDelta = (
     ? {}
     : { applicabilityOutcomes: execution.applicabilityOutcomes }),
 });
+
+const projectPackedRowDelta = (
+  base: ExecutionPayload,
+  execution: ExecutionPayload,
+  options?: { readonly includeRootBindings?: boolean },
+): PackedBatchRowDelta => {
+  const kindChar = (kind: NumericKind | undefined, value: number): 'i' | 'f' =>
+    kind === 'int'
+      ? 'i'
+      : kind === 'float'
+        ? 'f'
+        : Number.isSafeInteger(value) && !Object.is(value, -0)
+          ? 'i'
+          : 'f';
+
+  const invById = new Map(execution.invocations.map((inv) => [inv.id, inv]));
+  const iv: number[][] = [];
+  const ik: string[] = [];
+  for (const baseInv of base.invocations) {
+    const inv = invById.get(baseInv.id);
+    if (!inv) throw new Error(`Missing invocation ${baseInv.id}`);
+    const vals: number[] = [];
+    let kinds = '';
+    for (const key of Object.keys(baseInv.resolvedInputs)) {
+      const value = inv.resolvedInputs[key];
+      if (value === undefined) {
+        throw new Error(`Missing input ${key} on ${baseInv.id}`);
+      }
+      vals.push(value);
+      kinds += kindChar(inv.resolvedInputKinds?.[key], value);
+    }
+    iv.push(vals);
+    ik.push(kinds);
+  }
+
+  const obsById = new Map(execution.observations.map((obs) => [obs.symbolId, obs]));
+  const ov: number[] = [];
+  let ok = '';
+  for (const baseObs of base.observations) {
+    const obs = obsById.get(baseObs.symbolId);
+    if (!obs) throw new Error(`Missing observation ${baseObs.symbolId}`);
+    ov.push(obs.value);
+    ok += kindChar(obs.numericKind, obs.value);
+  }
+
+  let uv: number[] | undefined;
+  let uk: string | undefined;
+  if (base.authoring !== undefined) {
+    if (execution.authoring === undefined) {
+      throw new Error('Missing authoring on execution');
+    }
+    const outByKey = new Map(
+      execution.authoring.outputs.map((out) => [
+        `${out.invocationId}\0${out.name}`,
+        out,
+      ]),
+    );
+    uv = [];
+    uk = '';
+    for (const baseOut of base.authoring.outputs) {
+      const out = outByKey.get(`${baseOut.invocationId}\0${baseOut.name}`);
+      if (!out) {
+        throw new Error(`Missing output ${baseOut.invocationId}.${baseOut.name}`);
+      }
+      uv.push(out.value);
+      uk += kindChar(out.numericKind, out.value);
+    }
+  }
+
+  const rootInv = invById.get(base.entry.invocationId);
+  let ex: PackedBatchRowDelta['ex'];
+  if (base.externalCalls !== undefined) {
+    const extById = new Map(
+      (execution.externalCalls ?? []).map((call) => [call.id, call]),
+    );
+    ex = base.externalCalls.map((baseCall) => {
+      const call = extById.get(baseCall.id);
+      if (!call) throw new Error(`Missing external call ${baseCall.id}`);
+      const inByName = new Map(call.inputs.map((item) => [item.name, item]));
+      const outByName = new Map(call.outputs.map((item) => [item.name, item]));
+      const inVals: number[] = [];
+      let inKinds = '';
+      for (const baseIn of baseCall.inputs) {
+        const item = inByName.get(baseIn.name);
+        if (!item) throw new Error(`Missing external input ${baseIn.name}`);
+        inVals.push(item.value);
+        inKinds += kindChar(item.numericKind, item.value);
+      }
+      const outVals: number[] = [];
+      let outKinds = '';
+      for (const baseOut of baseCall.outputs) {
+        const item = outByName.get(baseOut.name);
+        if (!item) throw new Error(`Missing external output ${baseOut.name}`);
+        outVals.push(item.value);
+        outKinds += kindChar(item.numericKind, item.value);
+      }
+      return [inVals, inKinds, outVals, outKinds, [...call.warnings]];
+    });
+  }
+
+  return {
+    iv,
+    ik,
+    ov,
+    ok,
+    ...(uv === undefined ? {} : { uv, uk }),
+    ...(options?.includeRootBindings && rootInv !== undefined
+      ? { rb: rootInv.inputBindings }
+      : {}),
+    ...(ex === undefined ? {} : { ex }),
+    ...(execution.runId === undefined ? {} : { rid: execution.runId }),
+    ...(execution.branchOutcomes === undefined
+      ? {}
+      : { br: execution.branchOutcomes }),
+    ...(execution.booleanOutcomes === undefined
+      ? {}
+      : { bl: execution.booleanOutcomes }),
+    ...(execution.checkOutcomes === undefined
+      ? {}
+      : { ck: execution.checkOutcomes }),
+    ...(execution.applicabilityOutcomes === undefined
+      ? {}
+      : { ap: execution.applicabilityOutcomes }),
+  };
+};
 
 const makeProtocol2Execution = ({
   x,
@@ -2931,6 +3067,1263 @@ describe('two-phase core verifier', () => {
         expect(actualP5.checks.executionValidity.status).toBe(
           expectedP5.checks.executionValidity.status,
         );
+      }
+    }
+  });
+});
+
+describe('packed row delta verifier (verifyPackedRow)', () => {
+  test('matches verifyRow and verifyExecution bit-for-bit across Protocols 1-5, conditionals, signed zero, bounds, defaults, external calls, and --reference', () => {
+    // 1. Protocol 2 (valid, tampered observation, tampered output, signed zero, int/int exactness)
+    const proto2Base = makeProtocol2Execution({ x: 3.0 });
+    const proto2Verifier = prepareExecutionVerifier(proto2Base);
+    for (const rowExec of [
+      makeProtocol2Execution({ x: 5.5 }),
+      makeProtocol2Execution({ x: -0.0, xKind: 'float' }),
+      makeProtocol2Execution({ x: 7.0, areaOverride: 50.0 }),
+      makeProtocol2Execution({ x: 4.0, outputOverride: 17.0 }),
+    ]) {
+      const packed = projectPackedRowDelta(proto2Base, rowExec);
+      expect(PackedBatchRowDeltaSchema.safeParse(packed).success).toBe(true);
+      const packedReport = proto2Verifier.verifyPackedRow(packed);
+      const deltaReport = proto2Verifier.verifyRow(projectFullRowDelta(rowExec));
+      const golden = verifyExecution({ execution: rowExec });
+      expect(packedReport).toEqual(deltaReport);
+      expect(packedReport).toEqual(golden);
+    }
+
+    const intBase = makeProtocol2Execution({ x: 3, xKind: 'int' });
+    const intVerifier = prepareExecutionVerifier(intBase);
+    const intRow = makeProtocol2Execution({ x: 7, xKind: 'int' });
+    const intPacked = projectPackedRowDelta(intBase, intRow);
+    expect(PackedBatchRowDeltaSchema.safeParse(intPacked).success).toBe(true);
+    expect(intVerifier.verifyPackedRow(intPacked)).toEqual(
+      verifyExecution({ execution: intRow }),
+    );
+    // Int parameter receiving float kind fails closed with INPUT_TYPE_MISMATCH.
+    const badFloatKind = intVerifier.verifyPackedRow({
+      ...intPacked,
+      ik: ['f'],
+    });
+    expect(badFloatKind.ok).toBe(false);
+    expect(badFloatKind.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_TYPE_MISMATCH',
+    );
+    const badObsKind = intVerifier.verifyPackedRow({
+      ...intPacked,
+      ok: 'fi',
+    });
+    expect(badObsKind.ok).toBe(false);
+    expect(badObsKind.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_TYPE_MISMATCH',
+    );
+
+    // 2. Lazy fg.cnd conditional branching (inactive 1/0 branch never evaluated, no state leak)
+    const condBase = makeConditionalExecution(0.0);
+    const condVerifier = prepareExecutionVerifier(condBase);
+    for (const x of [0.0, 4.0, -0.0, -2.5, 0.0, 0.125]) {
+      const rowExec = makeConditionalExecution(x);
+      const packed = projectPackedRowDelta(condBase, rowExec);
+      const packedReport = condVerifier.verifyPackedRow(packed);
+      expect(packedReport.ok).toBe(true);
+      expect(packedReport).toEqual(
+        condVerifier.verifyRow(projectFullRowDelta(rowExec)),
+      );
+      expect(packedReport).toEqual(verifyExecution({ execution: rowExec }));
+    }
+
+    // 3. Additive cancellation scale widening (passing within scale & failing beyond scale)
+    const trigBase = makeAdditiveScaleExecution(0.1);
+    const trigVerifier = prepareExecutionVerifier(trigBase);
+    for (const [theta, override] of [
+      [0.2, 0.0],
+      [0.3, 1e-13],
+      [0.3, 1e-9],
+    ] as const) {
+      const exec = makeAdditiveScaleExecution(theta, override);
+      const packed = projectPackedRowDelta(trigBase, exec);
+      expect(trigVerifier.verifyPackedRow(packed)).toEqual(
+        verifyExecution({ execution: exec }),
+      );
+    }
+
+    // 4. Child parameterBounds (root, stricter child, local, 1-ULP crossing)
+    const boundsBase = makeChildBoundsExecution({
+      rootValue: 15.0,
+      inherited: true,
+    });
+    const boundsVerifier = prepareExecutionVerifier(boundsBase);
+    for (const rowExec of [
+      makeChildBoundsExecution({ rootValue: 20.0, inherited: true }),
+      makeChildBoundsExecution({ rootValue: 5.0, inherited: true }),
+      makeChildBoundsExecution({ rootValue: 0.0, inherited: true }),
+    ]) {
+      const packed = projectPackedRowDelta(boundsBase, rowExec);
+      expect(boundsVerifier.verifyPackedRow(packed)).toEqual(
+        verifyExecution({ execution: rowExec }),
+      );
+    }
+    const ulpBase = makeChildBoundsExecution({
+      rootValue: 0.5,
+      childResolved: 0.5,
+      childBounds: { le: 1 },
+      inherited: true,
+      oneUlpFormula: true,
+    });
+    const ulpVerifier = prepareExecutionVerifier(ulpBase);
+    const ulpCrossing = makeChildBoundsExecution({
+      rootValue: 1.0,
+      childResolved: 1.0,
+      childBounds: { le: 1 },
+      inherited: true,
+      oneUlpFormula: true,
+    });
+    const ulpPackedReport = ulpVerifier.verifyPackedRow(
+      projectPackedRowDelta(ulpBase, ulpCrossing),
+    );
+    expect(ulpPackedReport.ok).toBe(false);
+    expect(ulpPackedReport.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_OUT_OF_RANGE',
+    );
+    expect(ulpPackedReport).toEqual(verifyExecution({ execution: ulpCrossing }));
+
+    // 5. Optional root inputs transitioning parsedDefault <-> entrySupplied via rb
+    const baseDefault = makeOptionalDefaultExecution({
+      x: 3.0,
+      kSupplied: false,
+      kValue: 2.0,
+    });
+    const defaultVerifier = prepareExecutionVerifier(baseDefault);
+    const rowSupplied = makeOptionalDefaultExecution({
+      x: 4.0,
+      kSupplied: true,
+      kValue: 5.0,
+    });
+    const packedWithRb = projectPackedRowDelta(baseDefault, rowSupplied, {
+      includeRootBindings: true,
+    });
+    expect(PackedBatchRowDeltaSchema.safeParse(packedWithRb).success).toBe(true);
+    expect(defaultVerifier.verifyPackedRow(packedWithRb)).toEqual(
+      verifyExecution({ execution: rowSupplied }),
+    );
+    // Omitting rb when changing defaulted k fails against base's parsedDefault (2.0).
+    const omittedRbReport = defaultVerifier.verifyPackedRow(
+      projectPackedRowDelta(baseDefault, rowSupplied, {
+        includeRootBindings: false,
+      }),
+    );
+    expect(omittedRbReport.ok).toBe(false);
+    expect(omittedRbReport.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_MISMATCH',
+    );
+    // Reverse direction: entrySupplied -> parsedDefault
+    const suppliedVerifier = prepareExecutionVerifier(rowSupplied);
+    const backToDefault = makeOptionalDefaultExecution({
+      x: 6.0,
+      kSupplied: false,
+      kValue: 2.0,
+    });
+    expect(
+      suppliedVerifier.verifyPackedRow(
+        projectPackedRowDelta(rowSupplied, backToDefault, {
+          includeRootBindings: true,
+        }),
+      ),
+    ).toEqual(verifyExecution({ execution: backToDefault }));
+
+    // 6. Protocol 3/5 outcomes + tampered outcomes
+    const p5Base = makeProtocol5Execution(20.0);
+    const p5Verifier = prepareExecutionVerifier(p5Base);
+    const p5False = makeProtocol5Execution(5.0);
+    const p5Packed = projectPackedRowDelta(p5Base, p5False);
+    expect(PackedBatchRowDeltaSchema.safeParse(p5Packed).success).toBe(true);
+    expect(p5Verifier.verifyPackedRow(p5Packed)).toEqual(
+      verifyExecution({ execution: p5False }),
+    );
+    for (const [code, tampered] of [
+      ['BRANCH_OUTCOME_MISMATCH', { ...p5Packed, br: p5Base.branchOutcomes }],
+      ['BOOLEAN_OUTCOME_MISMATCH', { ...p5Packed, bl: p5Base.booleanOutcomes }],
+      ['CHECK_OUTCOME_MISMATCH', { ...p5Packed, ck: p5Base.checkOutcomes }],
+      [
+        'APPLICABILITY_OUTCOME_MISMATCH',
+        { ...p5Packed, ap: p5Base.applicabilityOutcomes },
+      ],
+    ] as [string, PackedBatchRowDelta][]) {
+      const report = p5Verifier.verifyPackedRow(tampered);
+      expect(report.ok).toBe(false);
+      expect(report.diagnostics.map((d) => d.code)).toContain(code);
+    }
+
+    // 7. Protocol 4 external calls, warnings, captureHash, and signed-zero boundary mismatch
+    for (const captures of [chainCaptures, helperChainCaptures]) {
+      const [first, second] = captures.map((item) =>
+        ExecutionPayloadSchema.parse(item),
+      );
+      if (!first || !second) throw new Error('Missing chain fixture');
+      const extVerifier = prepareExecutionVerifier(first);
+      const packed = projectPackedRowDelta(first, second);
+      expect(PackedBatchRowDeltaSchema.safeParse(packed).success).toBe(true);
+      expect(extVerifier.verifyPackedRow(packed)).toEqual(
+        verifyExecution({ execution: second }),
+      );
+    }
+    const baseExt = ExecutionPayloadSchema.parse(structuredClone(externalFixture));
+    const extVerifier = prepareExecutionVerifier(baseExt);
+    const withWarning = structuredClone(baseExt);
+    withWarning.runId = '11111111-1111-4111-8111-111111111111';
+    const firstCall = withWarning.externalCalls?.[0];
+    if (!firstCall) throw new Error('Expected external call');
+    firstCall.warnings = ['UserWarning: packed notice'];
+    const packedWarning = projectPackedRowDelta(baseExt, withWarning);
+    expect(extVerifier.verifyPackedRow(packedWarning)).toEqual(
+      verifyExecution({ execution: withWarning }),
+    );
+    // Tamper external call input from +0 to -0 -> EXTERNAL_BOUNDARY_MISMATCH
+    const zeroExt = structuredClone(baseExt);
+    zeroExt.runId = '22222222-2222-4222-8222-222222222222';
+    zeroExt.entry.resolvedInputs = { length: 0.0 };
+    zeroExt.invocations[0].resolvedInputs = { length: 0.0 };
+    if (zeroExt.invocations[0].inputBindings[0]?.kind === 'entrySupplied') {
+      zeroExt.invocations[0].inputBindings[0].value = 0.0;
+    }
+    zeroExt.invocations[1].resolvedInputs = { length: 0.0 };
+    zeroExt.observations[0].value = 0.0;
+    zeroExt.observations[1].value = 0.0;
+    zeroExt.observations[3].value = 0.0;
+    if (zeroExt.authoring) {
+      zeroExt.authoring.outputs[0].value = 0.0;
+      zeroExt.authoring.outputs[1].value = 0.0;
+    }
+    if (zeroExt.externalCalls?.[0]) {
+      zeroExt.externalCalls[0].inputs[0].value = -0.0;
+      zeroExt.externalCalls[0].outputs[0].value = 0.0;
+    }
+    const extBoundaryMismatch = extVerifier.verifyPackedRow(
+      projectPackedRowDelta(baseExt, zeroExt),
+    );
+    expect(extBoundaryMismatch.ok).toBe(false);
+    expect(extBoundaryMismatch.diagnostics.map((d) => d.code)).toContain(
+      'EXTERNAL_BOUNDARY_MISMATCH',
+    );
+
+    // 8. O(1) --reference matching (legacy match, -0 mismatch, tolerance, unit mismatch, external references)
+    const rowPosZero = makeProtocol2Execution({ x: 0.0 });
+    const rowNegZero = makeProtocol2Execution({ x: -0.0 });
+    const rowFive = makeProtocol2Execution({ x: 5.0 });
+    const rowSeven = makeProtocol2Execution({ x: 7.0 });
+    const areaId = symId('root', 'area');
+    const refBasis = {
+      method: 'Analytic',
+      derivation: 'x * x',
+      sourceDescription: 'Synthetic packed reference',
+    };
+    const legacyCases: ReferenceCase[] = [
+      LegacyReferenceCaseSchema.parse({
+        id: 'packed-five-pass',
+        revision: '1',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowFive),
+        expected: [
+          { symbolId: areaId, value: 25.0, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+      LegacyReferenceCaseSchema.parse({
+        id: 'packed-neg-zero-mismatch',
+        revision: '1',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowNegZero),
+        expected: [
+          { symbolId: areaId, value: 1.0, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+      LegacyReferenceCaseSchema.parse({
+        id: 'packed-seven-tolerant',
+        revision: '2',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowSeven),
+        tolerance: { absolute: 0.05 },
+        expected: [
+          { symbolId: areaId, value: 49.02, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+    ];
+    const refVerifier = prepareExecutionVerifier(proto2Base, {
+      referenceCases: legacyCases,
+    });
+    for (const rowExec of [proto2Base, rowPosZero, rowNegZero, rowFive, rowSeven]) {
+      expect(
+        refVerifier.verifyPackedRow(projectPackedRowDelta(proto2Base, rowExec)),
+      ).toEqual(
+        verifyExecution({ execution: rowExec, referenceCases: legacyCases }),
+      );
+    }
+
+    const extCases: ReferenceCase[] = [
+      ExternalOutputReferenceCaseSchema.parse({
+        kind: 'externalOutputs',
+        id: 'packed-ext-area',
+        revision: '1',
+        basis: refBasis,
+        binding: externalReferenceBindingFrom(baseExt),
+        expected: [
+          {
+            externalCallId: 'root/first',
+            outputName: 'area',
+            value: 9.0,
+            unit: 'm^2',
+          },
+        ],
+      }),
+    ];
+    const extRefVerifier = prepareExecutionVerifier(baseExt, {
+      referenceCases: extCases,
+    });
+    expect(
+      extRefVerifier.verifyPackedRow(projectPackedRowDelta(baseExt, baseExt)),
+    ).toEqual(verifyExecution({ execution: baseExt, referenceCases: extCases }));
+
+    // 9. Protocol 1 (no authoring): omits uv/uk and rejects unexpected uv/uk
+    const proto1Base = structuredClone(proto2Base);
+    delete proto1Base.authoring;
+    const proto1Row = structuredClone(makeProtocol2Execution({ x: 6.0 }));
+    delete proto1Row.authoring;
+    const proto1Verifier = prepareExecutionVerifier(proto1Base);
+    const proto1Packed = projectPackedRowDelta(proto1Base, proto1Row);
+    expect(proto1Packed.uv).toBeUndefined();
+    expect(proto1Verifier.verifyPackedRow(proto1Packed)).toEqual(
+      verifyExecution({ execution: proto1Row }),
+    );
+    const unexpectedUv = proto1Verifier.verifyPackedRow({
+      ...proto1Packed,
+      uv: [36.0],
+      uk: 'f',
+    });
+    expect(unexpectedUv.ok).toBe(false);
+    expect(unexpectedUv.diagnostics.map((d) => d.code)).toContain(
+      'INCOMPATIBLE_CONTRACT',
+    );
+  });
+
+  test('fails closed on malformed and tampered PackedBatchRowDelta inputs and recovers cleanly on the next row', () => {
+    const base = makeProtocol2Execution({ x: 3.0 });
+    const verifier = prepareExecutionVerifier(base);
+    const validRow = makeProtocol2Execution({ x: 4.0 });
+    const validPacked = projectPackedRowDelta(base, validRow);
+
+    const invalidInputs: [string, unknown][] = [
+      ['null payload', null],
+      ['array payload', []],
+      ['unrecognized top-level key', { ...validPacked, extra: 1 }],
+      ['wrong iv invocation count', { ...validPacked, iv: [[4.0], [4.0]] }],
+      ['wrong ik invocation count', { ...validPacked, ik: ['f', 'f'] }],
+      ['wrong iv parameter length', { ...validPacked, iv: [[4.0, 1.0]] }],
+      ['wrong ik string length', { ...validPacked, ik: ['ff'] }],
+      ['wrong ov length', { ...validPacked, ov: [4.0] }],
+      ['wrong ok length', { ...validPacked, ok: 'fff' }],
+      ['missing uv/uk when authoring exists', { iv: validPacked.iv, ik: validPacked.ik, ov: validPacked.ov, ok: validPacked.ok }],
+      ['wrong uv length', { ...validPacked, uv: [16.0, 1.0] }],
+      ['wrong uk length', { ...validPacked, uk: 'ff' }],
+      ['NaN in iv', { ...validPacked, iv: [[Number.NaN]] }],
+      ['Infinity in ov', { ...validPacked, ov: [4.0, Number.POSITIVE_INFINITY] }],
+      ['string element in uv', { ...validPacked, uv: ['16'] }],
+      ['boolean element in ov', { ...validPacked, ov: [4.0, true] }],
+      ['invalid kind char in ik', { ...validPacked, ik: ['x'] }],
+      ['invalid kind char in ok', { ...validPacked, ok: 'fI' }],
+      ['invalid kind char in uk', { ...validPacked, uk: ' ' }],
+      ['-0 with int kind in iv', { ...validPacked, iv: [[-0]], ik: ['i'] }],
+      ['non-integer with int kind in ov', { ...validPacked, ov: [4.0, 16.5], ok: 'fi' }],
+      ['unsafe integer with int kind in uv', { ...validPacked, uv: [Number.MAX_SAFE_INTEGER + 1], uk: 'i' }],
+      ['unexpected ex on protocol 2', { ...validPacked, ex: [] }],
+      ['unexpected rid on protocol 2', { ...validPacked, rid: '11111111-1111-4111-8111-111111111111' }],
+      ['invalid rb (non-array)', { ...validPacked, rb: {} }],
+      ['invalid rb (extra key)', { ...validPacked, rb: [{ ...base.invocations[0].inputBindings[0], extra: 1 }] }],
+      ['invalid rb (callerLiteral)', { ...validPacked, rb: [{ kind: 'callerLiteral', parameterName: 'x', parameterLocation: span('square.cso.py', 2), callerLocation: span('square.cso.py', 2), value: 4.0, numericKind: 'float' }] }],
+      ['tampered observation value', { ...validPacked, ov: [4.0, 999.0] }],
+      ['tampered output value', { ...validPacked, uv: [999.0] }],
+    ];
+
+    for (const [label, candidate] of invalidInputs) {
+      const report = verifier.verifyPackedRow(candidate as PackedBatchRowDelta);
+      expect(report.ok, `Expected failure for: ${label}`).toBe(false);
+    }
+
+    // Protocol 4 invalid rid UUID and missing ex
+    const baseExt = ExecutionPayloadSchema.parse(structuredClone(externalFixture));
+    const extVerifier = prepareExecutionVerifier(baseExt);
+    const validExtPacked = projectPackedRowDelta(baseExt, baseExt);
+    expect(
+      extVerifier.verifyPackedRow({ ...validExtPacked, rid: 'not-a-uuid' }).ok,
+    ).toBe(false);
+    const withoutEx = { ...validExtPacked };
+    delete withoutEx.ex;
+    expect(extVerifier.verifyPackedRow(withoutEx).ok).toBe(false);
+
+    // Clean recovery on the very next valid row with zero leaked state
+    const recovered = verifier.verifyPackedRow(validPacked);
+    expect(recovered.ok).toBe(true);
+    expect(recovered).toEqual(verifyExecution({ execution: validRow }));
+  });
+
+  test('rejects non-enumerable key spoofing and unrecognized keys across rb, spans, positions, and top-level packed deltas', () => {
+    const base = makeProtocol2Execution({ x: 3.0 });
+    const verifier = prepareExecutionVerifier(base);
+    const row = makeProtocol2Execution({ x: 4.0 });
+    const basePacked = projectPackedRowDelta(base, row, {
+      includeRootBindings: true,
+    });
+    const baseBinding = basePacked.rb?.[0];
+    if (baseBinding?.kind !== 'entrySupplied') {
+      throw new Error('Expected entrySupplied root binding');
+    }
+
+    // 1. Non-enumerable numericKind + enumerable extraEvilKey on rb[0]
+    const spoofedBinding = {
+      kind: baseBinding.kind,
+      parameterName: baseBinding.parameterName,
+      value: baseBinding.value,
+      parameterLocation: structuredClone(baseBinding.parameterLocation),
+      extraEvilKey: 1,
+    };
+    Object.defineProperty(spoofedBinding, 'numericKind', {
+      value: 'float',
+      enumerable: false,
+    });
+    const spoofedRbPacked = { ...basePacked, rb: [spoofedBinding] };
+    expect(PackedBatchRowDeltaSchema.safeParse(spoofedRbPacked).success).toBe(
+      false,
+    );
+    expect(
+      verifier.verifyPackedRow(spoofedRbPacked as unknown as PackedBatchRowDelta)
+        .ok,
+    ).toBe(false);
+
+    // 2. Non-enumerable moduleId + enumerable extraEvilKey on parameterLocation
+    const spoofedSpan = {
+      start: structuredClone(baseBinding.parameterLocation.start),
+      end: structuredClone(baseBinding.parameterLocation.end),
+      extraEvilKey: 1,
+    };
+    Object.defineProperty(spoofedSpan, 'moduleId', {
+      value: baseBinding.parameterLocation.moduleId,
+      enumerable: false,
+    });
+    const spoofedSpanPacked = {
+      ...basePacked,
+      rb: [{ ...baseBinding, parameterLocation: spoofedSpan }],
+    };
+    expect(
+      PackedBatchRowDeltaSchema.safeParse(spoofedSpanPacked).success,
+    ).toBe(false);
+    expect(
+      verifier.verifyPackedRow(
+        spoofedSpanPacked as unknown as PackedBatchRowDelta,
+      ).ok,
+    ).toBe(false);
+
+    // 3. Non-enumerable line + enumerable extraEvilKey on parameterLocation.start
+    const spoofedStart = {
+      column: baseBinding.parameterLocation.start.column,
+      extraEvilKey: 1,
+    };
+    Object.defineProperty(spoofedStart, 'line', {
+      value: baseBinding.parameterLocation.start.line,
+      enumerable: false,
+    });
+    const spoofedPosPacked = {
+      ...basePacked,
+      rb: [
+        {
+          ...baseBinding,
+          parameterLocation: {
+            ...baseBinding.parameterLocation,
+            start: spoofedStart,
+          },
+        },
+      ],
+    };
+    expect(PackedBatchRowDeltaSchema.safeParse(spoofedPosPacked).success).toBe(
+      false,
+    );
+    expect(
+      verifier.verifyPackedRow(
+        spoofedPosPacked as unknown as PackedBatchRowDelta,
+      ).ok,
+    ).toBe(false);
+
+    // 4. entrySupplied binding with extra defaultLocation: undefined key
+    const extraDefaultLocPacked = {
+      ...basePacked,
+      rb: [{ ...baseBinding, defaultLocation: undefined }],
+    };
+    expect(
+      PackedBatchRowDeltaSchema.safeParse(extraDefaultLocPacked).success,
+    ).toBe(false);
+    expect(
+      verifier.verifyPackedRow(
+        extraDefaultLocPacked as unknown as PackedBatchRowDelta,
+      ).ok,
+    ).toBe(false);
+
+    // 5. Non-enumerable malformed optional rb on top-level packed delta
+    const hiddenBadRb = {
+      iv: basePacked.iv,
+      ik: basePacked.ik,
+      ov: basePacked.ov,
+      ok: basePacked.ok,
+      uv: basePacked.uv,
+      uk: basePacked.uk,
+    };
+    Object.defineProperty(hiddenBadRb, 'rb', {
+      value: 'not-an-array',
+      enumerable: false,
+    });
+    expect(PackedBatchRowDeltaSchema.safeParse(hiddenBadRb).success).toBe(
+      false,
+    );
+    expect(
+      verifier.verifyPackedRow(hiddenBadRb as unknown as PackedBatchRowDelta)
+        .ok,
+    ).toBe(false);
+
+    // 6. Non-enumerable unrecognized key on top-level packed delta fails closed
+    const hiddenExtraTop = {
+      iv: basePacked.iv,
+      ik: basePacked.ik,
+      ov: basePacked.ov,
+      ok: basePacked.ok,
+      uv: basePacked.uv,
+      uk: basePacked.uk,
+    };
+    Object.defineProperty(hiddenExtraTop, 'extraEvilKey', {
+      value: 1,
+      enumerable: false,
+    });
+    expect(
+      verifier.verifyPackedRow(
+        hiddenExtraTop as unknown as PackedBatchRowDelta,
+      ).ok,
+    ).toBe(false);
+
+    // 7. Clean recovery after all spoofing attempts
+    expect(verifier.verifyPackedRow(basePacked).ok).toBe(true);
+  });
+
+  test('enforces single-read snapshot semantics against getter TOCTOU mutations on iv, ov, uv, rb, spans, and ex', () => {
+    // 1. Classic int-parameter TOCTOU exploit: iv[0][0] returns 4 on read #1
+    //    and 4.5 on later reads, paired with ov/uv claiming 4.5 * 4.5 = 20.25.
+    //    Because iv[0][0] is snapshotted once (= 4), evaluation computes 16 != 20.25
+    //    and fails closed with ok: false while reading the getter exactly once.
+    const intBase = makeProtocol2Execution({ x: 3, xKind: 'int' });
+    const intVerifier = prepareExecutionVerifier(intBase);
+    let ivReads = 0;
+    const toctouIvRow: number[] = [];
+    Object.defineProperty(toctouIvRow, 0, {
+      enumerable: true,
+      get() {
+        ivReads += 1;
+        return ivReads === 1 ? 4 : 4.5;
+      },
+    });
+    toctouIvRow.length = 1;
+    const toctouIntPacked = {
+      iv: [toctouIvRow],
+      ik: ['i'],
+      ov: [4, 20.25],
+      ok: 'if',
+      uv: [20.25],
+      uk: 'f',
+    };
+    const toctouReport = intVerifier.verifyPackedRow(
+      toctouIntPacked as unknown as PackedBatchRowDelta,
+    );
+    expect(toctouReport.ok).toBe(false);
+    expect(ivReads).toBe(1);
+
+    // 2. Single-read guarantee across top-level properties, ov, uv, rb, and span positions
+    const base = makeProtocol2Execution({ x: 3.0 });
+    const verifier = prepareExecutionVerifier(base);
+    const row = makeProtocol2Execution({ x: 4.0 });
+    const validPacked = projectPackedRowDelta(base, row, {
+      includeRootBindings: true,
+    });
+    const validBinding = validPacked.rb?.[0];
+    if (validBinding?.kind !== 'entrySupplied') {
+      throw new Error('Expected entrySupplied root binding');
+    }
+
+    let topIvReads = 0;
+    let ov0Reads = 0;
+    let uv0Reads = 0;
+    let rbValReads = 0;
+    let startLineReads = 0;
+
+    const trackedOv: number[] = [0, 16.0];
+    Object.defineProperty(trackedOv, 0, {
+      enumerable: true,
+      get() {
+        ov0Reads += 1;
+        return ov0Reads === 1 ? 4.0 : 999.0;
+      },
+    });
+    const trackedUv: number[] = [0];
+    Object.defineProperty(trackedUv, 0, {
+      enumerable: true,
+      get() {
+        uv0Reads += 1;
+        return uv0Reads === 1 ? 16.0 : 999.0;
+      },
+    });
+    const trackedStart = {
+      column: validBinding.parameterLocation.start.column,
+    };
+    Object.defineProperty(trackedStart, 'line', {
+      enumerable: true,
+      get() {
+        startLineReads += 1;
+        return startLineReads === 1
+          ? validBinding.parameterLocation.start.line
+          : 999;
+      },
+    });
+    const trackedBinding = {
+      kind: validBinding.kind,
+      parameterName: validBinding.parameterName,
+      numericKind: validBinding.numericKind,
+      parameterLocation: {
+        moduleId: validBinding.parameterLocation.moduleId,
+        start: trackedStart,
+        end: structuredClone(validBinding.parameterLocation.end),
+      },
+    };
+    Object.defineProperty(trackedBinding, 'value', {
+      enumerable: true,
+      get() {
+        rbValReads += 1;
+        return rbValReads === 1 ? 4.0 : 999.0;
+      },
+    });
+    const trackedPacked = {
+      ik: validPacked.ik,
+      ov: trackedOv,
+      ok: validPacked.ok,
+      uv: trackedUv,
+      uk: validPacked.uk,
+      rb: [trackedBinding],
+    };
+    Object.defineProperty(trackedPacked, 'iv', {
+      enumerable: true,
+      get() {
+        topIvReads += 1;
+        return topIvReads === 1 ? [[4.0]] : [[999.0]];
+      },
+    });
+
+    const trackedReport = verifier.verifyPackedRow(
+      trackedPacked as unknown as PackedBatchRowDelta,
+    );
+    expect(trackedReport.ok).toBe(true);
+    expect(topIvReads).toBe(1);
+    expect(ov0Reads).toBe(1);
+    expect(uv0Reads).toBe(1);
+    expect(rbValReads).toBe(1);
+    expect(startLineReads).toBe(1);
+
+    // 3. Single-read guarantee on Protocol 4 external call tuple vectors and root bindings
+    const baseExt = ExecutionPayloadSchema.parse(
+      structuredClone(externalFixture),
+    );
+    const extVerifier = prepareExecutionVerifier(baseExt);
+    const validExtPacked = projectPackedRowDelta(baseExt, baseExt, {
+      includeRootBindings: true,
+    });
+    const extTuple = validExtPacked.ex?.[0];
+    const extBinding = validExtPacked.rb?.[0];
+    if (!extTuple || extBinding?.kind !== 'parsedDefault') {
+      throw new Error('Expected external tuple and parsedDefault root binding');
+    }
+    let extIn0Reads = 0;
+    let extRbKindReads = 0;
+    let extRbValReads = 0;
+    const trackedExtIn: number[] = [...extTuple[0]];
+    const firstExtVal = extTuple[0][0];
+    Object.defineProperty(trackedExtIn, 0, {
+      enumerable: true,
+      get() {
+        extIn0Reads += 1;
+        return extIn0Reads === 1 ? firstExtVal : 999.0;
+      },
+    });
+    const trackedExtBinding = {
+      parameterName: extBinding.parameterName,
+      numericKind: extBinding.numericKind,
+      parameterLocation: structuredClone(extBinding.parameterLocation),
+      defaultLocation: structuredClone(extBinding.defaultLocation),
+    };
+    Object.defineProperty(trackedExtBinding, 'kind', {
+      enumerable: true,
+      get() {
+        extRbKindReads += 1;
+        return extRbKindReads === 1 ? 'parsedDefault' : 'callerLiteral';
+      },
+    });
+    Object.defineProperty(trackedExtBinding, 'value', {
+      enumerable: true,
+      get() {
+        extRbValReads += 1;
+        return extRbValReads === 1 ? extBinding.value : 999.0;
+      },
+    });
+    const trackedExtPacked = {
+      ...validExtPacked,
+      rb: [trackedExtBinding],
+      ex: [[trackedExtIn, extTuple[1], extTuple[2], extTuple[3], extTuple[4]]],
+    };
+    const extReport = extVerifier.verifyPackedRow(
+      trackedExtPacked as unknown as PackedBatchRowDelta,
+    );
+    expect(extReport.ok).toBe(true);
+    expect(extIn0Reads).toBe(1);
+    expect(extRbKindReads).toBe(1);
+    expect(extRbValReads).toBe(1);
+
+    // 4. Re-entrant verifier calls from malicious getters cannot overwrite shared scratch buffers
+    let innerPackedReport: ReturnType<typeof verifier.verifyPackedRow> | undefined;
+    const evilUv: number[] = [0];
+    Object.defineProperty(evilUv, 0, {
+      enumerable: true,
+      get() {
+        innerPackedReport = verifier.verifyPackedRow(validPacked);
+        return 16.0;
+      },
+    });
+    const reentrantProto2 = {
+      iv: [[999.0]],
+      ik: ['f'],
+      ov: [999.0, 888888.0],
+      ok: 'ff',
+      uv: evilUv,
+      uk: 'f',
+    };
+    const reentrantProto2Report = verifier.verifyPackedRow(
+      reentrantProto2 as unknown as PackedBatchRowDelta,
+    );
+    expect(reentrantProto2Report.ok).toBe(false);
+    expect(innerPackedReport?.ok).toBe(false);
+    expect(innerPackedReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+
+    // Re-entrant cross-method calls (verifyRow / verifyBase) from rb getter also fail closed
+    let innerRowReport: ReturnType<typeof verifier.verifyRow> | undefined;
+    let innerBaseReport: ReturnType<typeof verifier.verifyBase> | undefined;
+    const evilRbBinding = {
+      kind: validBinding.kind,
+      parameterName: validBinding.parameterName,
+      numericKind: validBinding.numericKind,
+      parameterLocation: structuredClone(validBinding.parameterLocation),
+    };
+    Object.defineProperty(evilRbBinding, 'value', {
+      enumerable: true,
+      get() {
+        innerRowReport = verifier.verifyRow(projectFullRowDelta(row));
+        innerBaseReport = verifier.verifyBase();
+        return 4.0;
+      },
+    });
+    const reentrantRbReport = verifier.verifyPackedRow({
+      ...reentrantProto2,
+      uv: [16.0],
+      rb: [evilRbBinding],
+    } as unknown as PackedBatchRowDelta);
+    expect(reentrantRbReport.ok).toBe(false);
+    expect(innerRowReport?.ok).toBe(false);
+    expect(innerRowReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+    expect(innerBaseReport?.ok).toBe(false);
+    expect(innerBaseReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+
+    // Re-entrant getter on Protocol 4 external call tuple cannot forge forged ov/uv into ok: true
+    let innerExtReport: ReturnType<typeof extVerifier.verifyPackedRow> | undefined;
+    const evilExtIn: number[] = [...extTuple[0]];
+    Object.defineProperty(evilExtIn, 0, {
+      enumerable: true,
+      get() {
+        innerExtReport = extVerifier.verifyPackedRow(validExtPacked);
+        return firstExtVal;
+      },
+    });
+    const forgedExtOv = validExtPacked.ov.map(() => 999999.0);
+    const forgedExtUv = (validExtPacked.uv ?? []).map(() => 999999.0);
+    const reentrantExtReport = extVerifier.verifyPackedRow({
+      ...validExtPacked,
+      ov: forgedExtOv,
+      uv: forgedExtUv,
+      ex: [[evilExtIn, extTuple[1], extTuple[2], extTuple[3], extTuple[4]]],
+    });
+    expect(reentrantExtReport.ok).toBe(false);
+    expect(innerExtReport?.ok).toBe(false);
+    expect(innerExtReport?.diagnostics.map((d) => d.code)).toContain(
+      'REENTRANT_VERIFICATION',
+    );
+
+    // Throwing getter resets re-entrancy guard cleanly via finally so subsequent rows succeed
+    const throwingUv: number[] = [0];
+    Object.defineProperty(throwingUv, 0, {
+      enumerable: true,
+      get() {
+        throw new Error('simulated getter throw');
+      },
+    });
+    expect(() =>
+      verifier.verifyPackedRow({
+        ...validPacked,
+        uv: throwingUv,
+      }),
+    ).toThrow('simulated getter throw');
+    expect(verifier.verifyPackedRow(validPacked).ok).toBe(true);
+    expect(extVerifier.verifyPackedRow(validExtPacked).ok).toBe(true);
+  });
+
+  test('matches slow evaluate bit-for-bit in dense evalNodeFast across all 40 fg.* operations, -0, kinds, exactness, determinism, additiveScale, and lazy short-circuiting', () => {
+    const moduleId = 'all_ops.cso.py';
+    const inputX = symId('root', 'x');
+    const inputY = symId('root', 'y');
+    const inputN = symId('root', 'n');
+    const inputM = symId('root', 'm');
+
+    type Spec = {
+      readonly id: string;
+      readonly nodes: Record<string, unknown>[];
+      readonly rootKey: string;
+    };
+
+    const symNode = (key: string, symbolId: string) => ({
+      key,
+      mode: 'SYMBOL' as const,
+      symbol: { id: symbolId },
+    });
+    const litNode = (key: string, value: number, numericKind: NumericKind) => ({
+      key,
+      mode: 'LITERAL' as const,
+      literal: { kind: 'number' as const, value, numericKind },
+    });
+    const fnNode = (key: string, funcId: string, args: readonly string[]) => ({
+      key,
+      mode: 'FUNCTION' as const,
+      funcSpec: { id: funcId },
+      funcArgs: args.map((argKey) => ({ key: argKey })),
+    });
+
+    const unaryFloatOp = (localId: string, funcId: string, srcSym = inputX): Spec => ({
+      id: localId,
+      rootKey: 'r',
+      nodes: [symNode('a', srcSym), fnNode('r', funcId, ['a'])],
+    });
+    const binaryOp = (
+      localId: string,
+      funcId: string,
+      leftSym: string,
+      rightSym: string,
+    ): Spec => ({
+      id: localId,
+      rootKey: 'r',
+      nodes: [
+        symNode('a', leftSym),
+        symNode('b', rightSym),
+        fnNode('r', funcId, ['a', 'b']),
+      ],
+    });
+    const cmpAsCnd = (
+      localId: string,
+      predId: string,
+      leftSym = inputX,
+      rightSym = inputY,
+    ): Spec => ({
+      id: localId,
+      rootKey: 'r',
+      nodes: [
+        symNode('a', leftSym),
+        symNode('b', rightSym),
+        fnNode('p', predId, ['a', 'b']),
+        litNode('t', 1, 'int'),
+        litNode('f', 0, 'int'),
+        fnNode('r', 'fg.cnd', ['p', 't', 'f']),
+      ],
+    });
+
+    const specs: Spec[] = [
+      // Arithmetic (float & int pairs)
+      binaryOp('op_add_f', 'fg.add', inputX, inputY),
+      binaryOp('op_add_i', 'fg.add', inputN, inputM),
+      binaryOp('op_sub_f', 'fg.subtract', inputX, inputY),
+      binaryOp('op_sub_i', 'fg.subtract', inputN, inputM),
+      binaryOp('op_mul_f', 'fg.multiply', inputX, inputY),
+      binaryOp('op_mul_i', 'fg.multiply', inputN, inputM),
+      binaryOp('op_div_f', 'fg.divide', inputX, inputY),
+      binaryOp('op_pow_f', 'fg.pow', inputX, inputY),
+      binaryOp('op_pow_i', 'fg.pow', inputN, inputM),
+      // Unary / constant / rounding / variadic
+      unaryFloatOp('op_sqrt', 'fg.sqrt', inputX),
+      unaryFloatOp('op_uminus_f', 'fg.uminus', inputX),
+      unaryFloatOp('op_uminus_i', 'fg.uminus', inputN),
+      unaryFloatOp('op_abs_f', 'fg.abs', inputY),
+      unaryFloatOp('op_abs_i', 'fg.abs', inputM),
+      { id: 'op_pi', rootKey: 'r', nodes: [fnNode('r', 'fg.pi', [])] },
+      unaryFloatOp('op_floor', 'fg.floor', inputX),
+      unaryFloatOp('op_ceil', 'fg.ceil', inputX),
+      {
+        id: 'op_min',
+        rootKey: 'r',
+        nodes: [
+          symNode('a', inputX),
+          symNode('b', inputY),
+          symNode('c', inputN),
+          fnNode('r', 'fg.min', ['a', 'b', 'c']),
+        ],
+      },
+      {
+        id: 'op_max',
+        rootKey: 'r',
+        nodes: [
+          symNode('a', inputX),
+          symNode('b', inputY),
+          symNode('c', inputN),
+          fnNode('r', 'fg.max', ['a', 'b', 'c']),
+        ],
+      },
+      binaryOp('op_round', 'fg.round', inputX, inputM),
+      {
+        id: 'op_hypot',
+        rootKey: 'r',
+        nodes: [
+          symNode('a', inputX),
+          symNode('b', inputY),
+          symNode('c', inputN),
+          fnNode('r', 'fg.hypot', ['a', 'b', 'c']),
+        ],
+      },
+      // Transcendental & trig & angle conversions
+      unaryFloatOp('op_sin', 'fg.sin', inputX),
+      unaryFloatOp('op_cos', 'fg.cos', inputX),
+      unaryFloatOp('op_tan', 'fg.tan', inputX),
+      unaryFloatOp('op_asin', 'fg.asin', inputX),
+      unaryFloatOp('op_acos', 'fg.acos', inputX),
+      unaryFloatOp('op_atan', 'fg.atan', inputX),
+      binaryOp('op_atan2', 'fg.atan2', inputY, inputX),
+      unaryFloatOp('op_sinh', 'fg.sinh', inputX),
+      unaryFloatOp('op_cosh', 'fg.cosh', inputX),
+      unaryFloatOp('op_tanh', 'fg.tanh', inputX),
+      unaryFloatOp('op_exp', 'fg.exp', inputX),
+      unaryFloatOp('op_log', 'fg.log', inputX),
+      unaryFloatOp('op_rad', 'fg.rad', inputX),
+      unaryFloatOp('op_deg', 'fg.deg', inputX),
+      // Additive cancellation scale propagation: sin(x) - sin(x)
+      {
+        id: 'op_cancel',
+        rootKey: 'r',
+        nodes: [
+          symNode('x1', inputX),
+          fnNode('s1', 'fg.sin', ['x1']),
+          symNode('x2', inputX),
+          fnNode('s2', 'fg.sin', ['x2']),
+          fnNode('r', 'fg.subtract', ['s1', 's2']),
+        ],
+      },
+      // All 6 comparisons via fg.cnd
+      cmpAsCnd('op_eq', 'fg.eq'),
+      cmpAsCnd('op_ne', 'fg.ne'),
+      cmpAsCnd('op_lt', 'fg.lt'),
+      cmpAsCnd('op_le', 'fg.le'),
+      cmpAsCnd('op_gt', 'fg.gt'),
+      cmpAsCnd('op_ge', 'fg.ge'),
+      // All 4 logical ops via fg.cnd, including lazy short-circuit over 1/0
+      {
+        id: 'op_and_lazy',
+        rootKey: 'r',
+        nodes: [
+          symNode('x', inputX),
+          litNode('z', 0.0, 'float'),
+          fnNode('p1', 'fg.gt', ['x', 'z']),
+          litNode('one', 1.0, 'float'),
+          fnNode('inv', 'fg.divide', ['one', 'x']),
+          fnNode('p2', 'fg.gt', ['inv', 'z']),
+          fnNode('p', 'fg.and', ['p1', 'p2']),
+          litNode('t', 1, 'int'),
+          litNode('f', 0, 'int'),
+          fnNode('r', 'fg.cnd', ['p', 't', 'f']),
+        ],
+      },
+      {
+        id: 'op_or_lazy',
+        rootKey: 'r',
+        nodes: [
+          symNode('x', inputX),
+          litNode('z', 0.0, 'float'),
+          fnNode('p1', 'fg.eq', ['x', 'z']),
+          litNode('one', 1.0, 'float'),
+          fnNode('inv', 'fg.divide', ['one', 'x']),
+          fnNode('p2', 'fg.gt', ['inv', 'z']),
+          fnNode('p', 'fg.or', ['p1', 'p2']),
+          litNode('t', 1, 'int'),
+          litNode('f', 0, 'int'),
+          fnNode('r', 'fg.cnd', ['p', 't', 'f']),
+        ],
+      },
+      {
+        id: 'op_not',
+        rootKey: 'r',
+        nodes: [
+          symNode('a', inputX),
+          symNode('b', inputY),
+          fnNode('p1', 'fg.lt', ['a', 'b']),
+          fnNode('p', 'fg.not', ['p1']),
+          litNode('t', 1, 'int'),
+          litNode('f', 0, 'int'),
+          fnNode('r', 'fg.cnd', ['p', 't', 'f']),
+        ],
+      },
+      {
+        id: 'op_xor',
+        rootKey: 'r',
+        nodes: [
+          symNode('a', inputX),
+          symNode('b', inputY),
+          litNode('z', 0.0, 'float'),
+          fnNode('p1', 'fg.gt', ['a', 'z']),
+          fnNode('p2', 'fg.gt', ['b', 'z']),
+          fnNode('p', 'fg.xor', ['p1', 'p2']),
+          litNode('t', 1, 'int'),
+          litNode('f', 0, 'int'),
+          fnNode('r', 'fg.cnd', ['p', 't', 'f']),
+        ],
+      },
+      // Lazy fg.cnd branch skipping: when x == 0 take 0, else 1/x
+      {
+        id: 'op_cnd_lazy',
+        rootKey: 'r',
+        nodes: [
+          symNode('x', inputX),
+          litNode('z', 0.0, 'float'),
+          fnNode('p', 'fg.eq', ['x', 'z']),
+          litNode('one', 1.0, 'float'),
+          fnNode('inv', 'fg.divide', ['one', 'x']),
+          fnNode('r', 'fg.cnd', ['p', 'z', 'inv']),
+        ],
+      },
+    ];
+
+    // Confirm all 40 distinct fg.* operations appear in this differential matrix
+    const coveredOps = new Set<string>();
+    for (const s of specs) {
+      for (const n of s.nodes) {
+        const funcSpec = n.funcSpec as { id: string } | undefined;
+        if (n.mode === 'FUNCTION' && funcSpec) coveredOps.add(funcSpec.id);
+      }
+    }
+    expect(coveredOps.size).toBe(40);
+
+    const inputSymbols = [
+      { localId: 'x', value: 0.5, kind: 'float' as const },
+      { localId: 'y', value: -0.25, kind: 'float' as const },
+      { localId: 'n', value: 3, kind: 'int' as const },
+      { localId: 'm', value: 2, kind: 'int' as const },
+    ];
+    const hash = 'a'.repeat(64);
+    const sourceManifest = [{ moduleId, sha256: hash }];
+    const basePayload = ExecutionPayloadSchema.parse({
+      entry: {
+        moduleId,
+        sourceHash: hash,
+        function: 'all_ops',
+        invocationId: 'root',
+        resolvedInputs: { x: 0.5, y: -0.25, n: 3, m: 2 },
+        resolvedInputKinds: { x: 'float', y: 'float', n: 'int', m: 'int' },
+      },
+      sourceManifest,
+      sourceClosureHash: sourceClosureHash(sourceManifest),
+      invocations: [
+        {
+          id: 'root',
+          moduleId,
+          function: 'all_ops',
+          resolvedInputs: { x: 0.5, y: -0.25, n: 3, m: 2 },
+          resolvedInputKinds: { x: 'float', y: 'float', n: 'int', m: 'int' },
+          inputBindings: inputSymbols.map((item, idx) => ({
+            kind: 'entrySupplied' as const,
+            parameterName: item.localId,
+            value: item.value,
+            numericKind: item.kind,
+            parameterLocation: span(moduleId, 2 + idx),
+          })),
+          symbols: [
+            ...inputSymbols.map((item, idx) => ({
+              symbolId: symId('root', item.localId),
+              localId: item.localId,
+              variableName: item.localId,
+              kind: 'input' as const,
+              definitionLocation: span(moduleId, 2 + idx),
+              givenSource: { kind: 'parameter' as const, parameterName: item.localId },
+            })),
+            ...specs.map((spec, idx) => ({
+              symbolId: symId('root', spec.id),
+              localId: spec.id,
+              variableName: spec.id,
+              kind: 'formula' as const,
+              definitionLocation: span(moduleId, 10 + idx),
+              address: { symbolId: symId('root', spec.id), nodeKey: spec.rootKey },
+            })),
+          ],
+        },
+      ],
+      observations: [
+        ...inputSymbols.map((item, idx) => ({
+          symbolId: symId('root', item.localId),
+          invocationId: 'root',
+          kind: 'input' as const,
+          definitionLocation: span(moduleId, 2 + idx),
+          value: item.value,
+          numericKind: item.kind,
+        })),
+        ...specs.map((spec, idx) => ({
+          symbolId: symId('root', spec.id),
+          invocationId: 'root',
+          kind: 'formula' as const,
+          definitionLocation: span(moduleId, 10 + idx),
+          value: 0.0,
+          numericKind: 'float' as const,
+        })),
+      ],
+      cso: {
+        schemaVersion: '1.0.0',
+        title: 'All Ops',
+        source: { id: 'all_ops', metadata: {} },
+        rootSectionIds: [secId('root')],
+        sections: [
+          {
+            id: secId('root'),
+            title: 'All Ops',
+            items: [
+              ...inputSymbols.map((item) => ({
+                kind: 'symbol' as const,
+                symbol: {
+                  id: symId('root', item.localId),
+                  glyph: item.localId,
+                  valueTree: {
+                    rootKey: 'r',
+                    nodes: [litNode('r', item.value, item.kind)],
+                  },
+                },
+              })),
+              ...specs.map((spec, idx) => ({
+                kind: 'symbol' as const,
+                symbol: {
+                  id: symId('root', spec.id),
+                  glyph: `f_{${idx}}`,
+                  valueTree: {
+                    rootKey: spec.rootKey,
+                    nodes: spec.nodes,
+                  },
+                },
+              })),
+            ],
+          },
+        ],
+      },
+      assets: [],
+      versions: {
+        pythonPackage: '1.2.0',
+        pythonInterpreter: 'python3',
+        pythonVersion: '3.14.0',
+      },
+    });
+
+    const evaluator = createFormulaEvaluator(basePayload);
+    const paramVectors: { x: number; y: number; n: number; m: number }[] = [
+      { x: 0.5, y: -0.25, n: 3, m: 2 },
+      { x: 0.0, y: -0.0, n: 0, m: 0 },
+      { x: -0.0, y: 0.0, n: -5, m: 3 },
+      { x: -0.5, y: 2.0, n: 2, m: -2 },
+      { x: 1.5, y: 1.5, n: 2, m: 60 }, // triggers int overflow & asin/acos domain failure
+    ];
+
+    for (const vec of paramVectors) {
+      const rootBindings = new Map(
+        (
+          [
+            ['x', vec.x, 'float'],
+            ['y', vec.y, 'float'],
+            ['n', vec.n, 'int'],
+            ['m', vec.m, 'int'],
+          ] as const
+        ).map(([name, value, numericKind], idx) => [
+          name,
+          {
+            kind: 'entrySupplied' as const,
+            parameterName: name,
+            value,
+            numericKind,
+            parameterLocation: span(moduleId, 2 + idx),
+          },
+        ]),
+      );
+      evaluator.bindRow({
+        inputBindingsByInvocation: new Map([['root', rootBindings]]),
+      });
+      evaluator.beginDenseRow();
+      const offset = evaluator.paramSlotOffset(0);
+      const vals = [vec.x, vec.y, vec.n, vec.m];
+      const kinds = [
+        numericKindToCode('float'),
+        numericKindToCode('float'),
+        numericKindToCode('int'),
+        numericKindToCode('int'),
+      ];
+      for (let p = 0; p < 4; p += 1) {
+        evaluator.paramValues[offset + p] = vals[p];
+        evaluator.paramKinds[offset + p] = kinds[p];
+        evaluator.rootBindingValues[p] = vals[p];
+        evaluator.rootBindingKinds[p] = kinds[p];
+      }
+
+      for (const spec of specs) {
+        const sid = symId('root', spec.id);
+        const slow = evaluator.evaluate({ symbolId: sid, nodeKey: spec.rootKey });
+        const nodeIdx = evaluator.nodeIndexOf(sid, spec.rootKey);
+        const fastOk = evaluator.evalNodeFast(nodeIdx);
+        expect(fastOk, `${spec.id} on ${JSON.stringify(vec)}`).toBe(slow.ok);
+        if (slow.ok) {
+          expect(
+            Object.is(evaluator.nodeValues[nodeIdx], slow.value),
+            `${spec.id} value on ${JSON.stringify(vec)}: fast=${evaluator.nodeValues[nodeIdx]} slow=${slow.value}`,
+          ).toBe(true);
+          expect(
+            codeToNumericKind(evaluator.nodeKinds[nodeIdx]),
+            `${spec.id} numericKind on ${JSON.stringify(vec)}`,
+          ).toBe(slow.numericKind);
+          expect(
+            (evaluator.nodeFlags[nodeIdx] & DENSE_FLAG_EXACT) !== 0,
+            `${spec.id} exact on ${JSON.stringify(vec)}`,
+          ).toBe(slow.exact === true);
+          expect(
+            (evaluator.nodeFlags[nodeIdx] & DENSE_FLAG_DETERMINISTIC) !== 0,
+            `${spec.id} deterministic on ${JSON.stringify(vec)}`,
+          ).toBe(slow.deterministic === true);
+          const fastScale = evaluator.nodeScales[nodeIdx];
+          if (slow.additiveScale === undefined) {
+            expect(
+              Number.isNaN(fastScale),
+              `${spec.id} scale NaN on ${JSON.stringify(vec)}`,
+            ).toBe(true);
+          } else {
+            expect(
+              Object.is(fastScale, slow.additiveScale),
+              `${spec.id} scale on ${JSON.stringify(vec)}`,
+            ).toBe(true);
+          }
+        }
       }
     }
   });

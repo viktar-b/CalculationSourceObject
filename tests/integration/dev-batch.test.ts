@@ -387,6 +387,52 @@ def compare(
         verification: { status: 'passed', numericPolicy: NUMERIC_POLICY_ID },
       },
     });
+
+    // Standalone root-level check() and applicable() without method() wrapper
+    const standaloneDir = makeTempDir('cso-batch-standalone-checks-');
+    const standalonePath = join(standaloneDir, 'standalone.cso.py');
+    writeFileSync(
+      standalonePath,
+      `from typing import Annotated
+from cso_python import applicable, calculation, check, section, symbol
+
+@calculation(id="standalone", title="Standalone")
+@section(title="Standalone", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")],
+):
+    applicable(id="min-x", targets=("y",), explanation="x >= 2 m", predicate=x >= 2.0)
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="m")] = x * 2.0
+    check(id="max-y", targets=("y",), explanation="y <= 10 m", predicate=y <= 10.0)
+    return {"y": y}
+`,
+    );
+    const standaloneServer = await startDevServer({
+      sourcePath: standalonePath,
+      functionName: 'calculate',
+      port: 0,
+    });
+    cleanupServers.push(standaloneServer);
+    const standaloneRes = await fetch(
+      `${standaloneServer.origin}/api/calculate/batch`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"columns":["x"],"rows":[[3.0],[1.0],[6.0]]}',
+      },
+    );
+    expect(standaloneRes.status, await standaloneRes.clone().text()).toBe(200);
+    expect(await standaloneRes.json()).toMatchObject({
+      columns: ['y'],
+      rows: [[6], [2], [12]],
+      errors: [],
+      summary: {
+        total: 3,
+        succeeded: 3,
+        failed: 0,
+        verification: { status: 'passed', numericPolicy: NUMERIC_POLICY_ID },
+      },
+    });
   });
 
   test('verifies --reference matching and fails closed with HTTP 422 on reference mismatch', async () => {

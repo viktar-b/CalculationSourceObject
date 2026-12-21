@@ -55,6 +55,14 @@ _PLAIN_VALUE_TYPES: dict[str, ValueType] = {
     "int": ValueType("int"),
 }
 
+_MAX_SAFE_INT = 9007199254740991
+_MIN_SAFE_INT = -9007199254740991
+_ISFINITE = math.isfinite
+_MISSING = object()
+_JSON_ENCODER = json.JSONEncoder(
+    ensure_ascii=False, separators=(",", ":"), allow_nan=False
+).encode
+
 _JSON_NUMBER_RE = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 
 COLLECTABLE_BATCH_ROW_ERROR_CODES: frozenset[str] = frozenset(
@@ -77,15 +85,49 @@ def _value_type(expected: str | ValueType) -> ValueType:
 
 @dataclass(frozen=True, slots=True)
 class _ParameterSpec:
+    index: int
     name: str
     value_type: ValueType
+    is_int: bool
+    has_default: bool
+    default_value: Any
+    has_bounds: bool
+    gt: int | float | None
+    ge: int | float | None
+    lt: int | float | None
+    le: int | float | None
+    has_choices: bool
+    int_choices: frozenset[int] | None
     location: Json
     label: str
     unit: str
 
 
+@dataclass(slots=True)
+class _SymbolObserveSpec:
+    name: str
+    symbol_id: str
+    is_int: bool
+    obs_index: int
+    definition: Json
+    definition_kind: str
+    definition_location: Json
+    valuetree: Json
+    invocation_id: str
+
+
 @dataclass(frozen=True, slots=True)
+class _OutputSpec:
+    out_index: int
+    name: str
+    is_int: bool
+    record: Json
+    value_type: ValueType
+
+
+@dataclass(slots=True)
 class _InvocationRuntime:
+    index: int
     fingerprint: str
     parsed_defaults: tuple[tuple[str, int | float], ...]
     parameter_specs: tuple[_ParameterSpec, ...]
@@ -93,8 +135,14 @@ class _InvocationRuntime:
     signature_input_names: tuple[str, ...]
     expected_output_keys: list[str]
     symbol_ids: tuple[str, ...]
-    output_specs: tuple[tuple[Json, ValueType], ...]
+    symbol_count: int
+    obs_specs: dict[str, _SymbolObserveSpec]
+    obs_fast_tuples: dict[str, tuple[int, bool, _SymbolObserveSpec]]
+    sig_input_fast_slots: tuple[tuple[int, int, bool, _SymbolObserveSpec], ...]
+    output_specs: tuple[_OutputSpec, ...]
     external_record: Json | None
+    fn: Any = None
+    fast_fn: Any = None
 
 
 def _declared_number(
@@ -198,41 +246,84 @@ class Execution:
                     f"{module.id}: {error}",
                     location=syntax_location(module.id, module.data, error),
                 ) from error
+        self.has_standalone_conditions = any(
+            invocation.record.get("checks") or invocation.record.get("applicability")
+            for invocation in self.planner.invocations
+        )
+        self.has_comparisons = bool(
+            self.planner.methods
+            or self.planner.tables
+            or self.has_booleans
+            or self.has_standalone_conditions
+        )
         self.observations: list[Json] = []
         self._observed_ids: set[str] = set()
         self.modules: dict[Path, Json] = {}
         self.adapter_modules: dict[Path, Json] = {}
-        self.run_id = str(uuid.uuid4())
+        self.run_id = str(uuid.uuid4()) if self.has_external else ""
         external_calls_by_id = {
             item["id"]: item for item in self.planner.external_calls
         }
         self._runtime: dict[str, _InvocationRuntime] = {}
+        canonical_module_paths = {
+            module_path: module_path for module_path in self.planner.capture.modules
+        }
         self._resolved_abs_paths: dict[str, Path] = {
-            str(requested): resolved
+            str(requested): canonical_module_paths.get(resolved, resolved)
             for requested, resolved in self.planner.capture.resolutions.items()
         }
         for module_path in self.planner.capture.modules:
             self._resolved_abs_paths[str(module_path)] = module_path
         self._resolved_call_paths: dict[tuple[Path, str], Path] = {}
         external_result_nodes: list[Json] = []
-        for invocation in self.planner.invocations:
+        self._root_inv_index = 0
+        total_outputs = 0
+        total_symbols = 0
+        inv_in_values: list[list[Any]] = []
+        inv_in_kinds: list[list[str]] = []
+        for inv_index, invocation in enumerate(self.planner.invocations):
+            if invocation is self.root:
+                self._root_inv_index = inv_index
             definition = self.planner.definitions.get(
                 invocation.module.path, invocation.function.name
             )
             local_symbol_ids = {s.cso["id"] for s in invocation.symbols.values()}
             parameter_specs = []
-            for name, param in invocation.parameters.items():
+            for param_index, (name, param) in enumerate(invocation.parameters.items()):
                 param_def = definition.parameters[name]
                 label, unit = param_def.label_and_unit(name)
+                vt = param_def.declared.value_type
+                b = vt.bounds
                 parameter_specs.append(
                     _ParameterSpec(
+                        index=param_index,
                         name=name,
-                        value_type=param_def.declared.value_type,
+                        value_type=vt,
+                        is_int=vt.kind == "int",
+                        has_default=param_def.default is not None,
+                        default_value=(
+                            param_def.default_value
+                            if param_def.default is not None
+                            else _MISSING
+                        ),
+                        has_bounds=b is not None,
+                        gt=b.gt if b is not None else None,
+                        ge=b.ge if b is not None else None,
+                        lt=b.lt if b is not None else None,
+                        le=b.le if b is not None else None,
+                        has_choices=vt.choices is not None,
+                        int_choices=(
+                            frozenset(vt.choices)
+                            if vt.choices is not None and vt.kind == "int"
+                            else None
+                        ),
                         location=span(invocation.module.id, param),
                         label=label,
                         unit=unit,
                     )
                 )
+            inv_in_values.append([0] * len(parameter_specs))
+            inv_in_kinds.append(["f"] * len(parameter_specs))
             parsed_defaults = [
                 (name, param_def.default_value)
                 for name, param_def in definition.parameters.items()
@@ -261,7 +352,38 @@ class Execution:
                             default_kind,
                         )
                     )
+            obs_specs: dict[str, _SymbolObserveSpec] = {}
+            for sym_name, symbol in invocation.symbols.items():
+                sym_def = symbol.definition
+                obs_specs[sym_name] = _SymbolObserveSpec(
+                    name=sym_name,
+                    symbol_id=sym_def["symbolId"],
+                    is_int=symbol.numeric_type == "int",
+                    obs_index=total_symbols,
+                    definition=sym_def,
+                    definition_kind=sym_def["kind"],
+                    definition_location=sym_def["definitionLocation"],
+                    valuetree=symbol.cso["valueTree"],
+                    invocation_id=invocation.id,
+                )
+                total_symbols += 1
+            output_specs_list: list[_OutputSpec] = []
+            for output in invocation.output_records:
+                vt = _value_type(
+                    definition.outputs[output["name"]].annotation.numeric_type
+                )
+                output_specs_list.append(
+                    _OutputSpec(
+                        out_index=total_outputs,
+                        name=output["name"],
+                        is_int=vt.kind == "int",
+                        record=output,
+                        value_type=vt,
+                    )
+                )
+                total_outputs += 1
             self._runtime[invocation.id] = _InvocationRuntime(
+                index=inv_index,
                 fingerprint=definition.fingerprint,
                 parsed_defaults=tuple(parsed_defaults),
                 parameter_specs=tuple(parameter_specs),
@@ -275,15 +397,11 @@ class Execution:
                 symbol_ids=tuple(
                     symbol.cso["id"] for symbol in invocation.symbols.values()
                 ),
-                output_specs=tuple(
-                    (
-                        output,
-                        _value_type(
-                            definition.outputs[output["name"]].annotation.numeric_type
-                        ),
-                    )
-                    for output in invocation.output_records
-                ),
+                symbol_count=len(invocation.symbols),
+                obs_specs=obs_specs,
+                obs_fast_tuples={},
+                sig_input_fast_slots=(),
+                output_specs=tuple(output_specs_list),
                 external_record=external_calls_by_id.get(invocation.id),
             )
             for symbol in invocation.symbols.values():
@@ -294,6 +412,29 @@ class Execution:
                     self._resolved_call_paths[
                         (invocation.module.path, child.call_path)
                     ] = child.module.path
+        self._inv_in_values: list[list[Any]] = inv_in_values
+        self._inv_in_kinds: list[list[str]] = inv_in_kinds
+        self._inv_in_values_empty: list[list[Any]] = [
+            [0] * len(vals) for vals in inv_in_values
+        ]
+        self._inv_in_kinds_empty: list[list[str]] = [
+            ["f"] * len(kinds) for kinds in inv_in_kinds
+        ]
+        self._obs_values: list[Any] = [0] * total_symbols
+        self._obs_kinds: list[str | None] = [None] * total_symbols
+        self._obs_values_empty: list[Any] = [0] * total_symbols
+        self._obs_kinds_empty: list[str | None] = [None] * total_symbols
+        self._out_values: list[Any] = [0] * total_outputs
+        self._out_kinds: list[str] = ["f"] * total_outputs
+        self._out_values_empty: list[Any] = [0] * total_outputs
+        self._out_kinds_empty: list[str] = ["f"] * total_outputs
+        self._packed_obs_index: dict[str, int] = {}
+        self._packed_ready = False
+        self._batch_fast = False
+        self._last_was_fast = False
+        self._active_obs_specs: dict[str, _SymbolObserveSpec] | None = None
+        self._active_obs_fast: dict[str, tuple[int, bool, _SymbolObserveSpec]] | None = None
+        self._active_obs_count = 0
         self._external_result_nodes: tuple[Json, ...] = tuple(external_result_nodes)
         root_definition = self.planner.definitions.get(
             self.root.module.path, self.root.function.name
@@ -304,6 +445,16 @@ class Execution:
             name
             for name, param_def in root_definition.parameters.items()
             if param_def.default is not None
+        )
+        self._root_required_params: frozenset[str] = (
+            self._root_param_set - self._root_default_names
+        )
+        root_param_idx_by_name = {
+            spec.name: spec.index
+            for spec in self._runtime[self.root.id].parameter_specs
+        }
+        self._root_param_slots: tuple[tuple[str, int], ...] = tuple(
+            (name, root_param_idx_by_name[name]) for name in self._root_param_order
         )
         self._root_param_locations: dict[str, Json] = {
             name: span(self.root.module.id, param_def.node)
@@ -335,13 +486,60 @@ class Execution:
     def unchanged(self) -> bool:
         return self.planner.unchanged()
 
-    def _reset_run_state(self) -> None:
+    def prepare_packed_layout(self) -> None:
+        """Align dense observation indices with the exact base execution observation order."""
+        obs_index = {obs["symbolId"]: idx for idx, obs in enumerate(self.observations)}
+        self._packed_obs_index = obs_index
+        for invocation in self.planner.invocations:
+            runtime = self._runtime[invocation.id]
+            param_idx_by_name = {
+                spec.name: spec.index for spec in runtime.parameter_specs
+            }
+            fast_map: dict[str, tuple[int, bool, _SymbolObserveSpec]] = {}
+            for sym_name, spec in runtime.obs_specs.items():
+                idx = obs_index[spec.symbol_id]
+                spec.obs_index = idx
+                fast_map[sym_name] = (idx, spec.is_int, spec)
+            runtime.obs_fast_tuples = fast_map
+            runtime.sig_input_fast_slots = tuple(
+                (
+                    fast_map[name][0],
+                    param_idx_by_name[name],
+                    fast_map[name][1],
+                    fast_map[name][2],
+                )
+                for name in runtime.signature_input_names
+            )
+        self._packed_ready = True
+        if not self.has_comparisons and not self.has_external:
+            self._reset_run_state(fast_only=False)
+
+    def _reset_dense_state(self) -> None:
+        self._obs_kinds[:] = self._obs_kinds_empty
+        self._obs_values[:] = self._obs_values_empty
+        self._out_values[:] = self._out_values_empty
+        self._out_kinds[:] = self._out_kinds_empty
+        inv_vals = self._inv_in_values
+        inv_vals_empty = self._inv_in_values_empty
+        inv_kinds = self._inv_in_kinds
+        inv_kinds_empty = self._inv_in_kinds_empty
+        for i in range(len(inv_vals)):
+            inv_vals[i][:] = inv_vals_empty[i]
+            inv_kinds[i][:] = inv_kinds_empty[i]
+
+    def _reset_run_state(self, *, fast_only: bool = False) -> None:
+        if self._packed_ready:
+            self._reset_dense_state()
+        if fast_only:
+            return
         self.observations.clear()
         self._observed_ids.clear()
-        for namespace in self.adapter_modules.values():
-            sys.modules.pop(namespace["__name__"], None)
-        self.adapter_modules.clear()
-        self.run_id = str(uuid.uuid4())
+        if self.adapter_modules:
+            for namespace in self.adapter_modules.values():
+                sys.modules.pop(namespace["__name__"], None)
+            self.adapter_modules.clear()
+        if self.has_external:
+            self.run_id = str(uuid.uuid4())
         for invocation in self.planner.invocations:
             invocation.record["resolvedInputs"] = {}
             invocation.record["resolvedInputKinds"] = {}
@@ -363,16 +561,17 @@ class Execution:
             for output in invocation.output_records:
                 output.pop("value", None)
                 output.pop("numericKind", None)
-        for call in self.planner.external_calls:
-            call["inputs"] = []
-            call["outputs"] = []
-            call["warnings"] = []
-        for node in self._external_result_nodes:
-            node["literal"] = {
-                "kind": "number",
-                "value": 0,
-                "numericKind": "int",
-            }
+        if self.has_external:
+            for call in self.planner.external_calls:
+                call["inputs"] = []
+                call["outputs"] = []
+                call["warnings"] = []
+            for node in self._external_result_nodes:
+                node["literal"] = {
+                    "kind": "number",
+                    "value": 0,
+                    "numericKind": "int",
+                }
 
     def _configure_root_bindings(self, supplied_names: frozenset[str]) -> None:
         bindings: list[Json] = []
@@ -391,6 +590,7 @@ class Execution:
 
     def run_root(self, inputs: Json) -> Json:
         self._reset_run_state()
+        self._last_was_fast = False
         try:
             supplied = {
                 name: number(value, stage="usage") for name, value in inputs.items()
@@ -400,10 +600,14 @@ class Execution:
             self._reset_run_state()
             raise
 
-    def run_batch_row(self, inputs: Json) -> Json:
-        unknown = inputs.keys() - self._root_param_set
-        missing = self._root_param_set - inputs.keys() - self._root_default_names
-        if unknown or missing:
+    def run_batch_row(self, inputs: Json, *, fast_packed: bool = False) -> Json:
+        input_keys = inputs.keys()
+        if not (
+            input_keys <= self._root_param_set
+            and self._root_required_params <= input_keys
+        ):
+            unknown = input_keys - self._root_param_set
+            missing = self._root_required_params - input_keys
             raise SourceError(
                 "INVALID_INPUTS",
                 f"{self.root.module.id}:{self.root.function.name}: unknown inputs {sorted(unknown)}; missing inputs {sorted(missing)}",
@@ -411,16 +615,39 @@ class Execution:
                 related=[span(self.root.module.id, self.root.function)],
                 stage="usage",
             )
-        self._reset_run_state()
-        self._configure_root_bindings(frozenset(inputs))
+        use_fast = (
+            fast_packed
+            and self._packed_ready
+            and not self.has_comparisons
+            and not self.has_external
+        )
+        self._reset_run_state(fast_only=use_fast)
+        if not use_fast:
+            self._configure_root_bindings(frozenset(inputs))
+        self._batch_fast = use_fast
+        self._last_was_fast = use_fast
         try:
+            if use_fast:
+                for value in inputs.values():
+                    t = type(value)
+                    if t is float:
+                        if not _ISFINITE(value):
+                            number(value, stage="usage")
+                    elif t is int:
+                        if not (_MIN_SAFE_INT <= value <= _MAX_SAFE_INT):
+                            number(value, stage="usage")
+                    else:
+                        number(value, stage="usage")
+                return self.run(self.root, inputs)
             supplied = {
                 name: number(value, stage="usage") for name, value in inputs.items()
             }
             return self.run(self.root, supplied)
         except BaseException:
-            self._reset_run_state()
+            self._reset_run_state(fast_only=use_fast)
             raise
+        finally:
+            self._batch_fast = False
 
     def instrument(self, module):
         selected = {
@@ -480,43 +707,90 @@ class Execution:
             )
 
     def observe(self, name: str, raw: Any) -> None:
-        active = ACTIVE.get()
-        if active is None or active[0] is not self:
-            raise SourceError(
-                "INVALID_OBSERVATION",
-                "Observation outside its captured invocation",
-                stage="execution",
+        if self._batch_fast:
+            fast_specs = self._active_obs_fast
+            if fast_specs is None:
+                raise SourceError(
+                    "INVALID_OBSERVATION",
+                    "Observation outside its captured invocation",
+                    stage="execution",
+                )
+            idx, is_int, spec = fast_specs[name]
+            obs_kinds = self._obs_kinds
+            if obs_kinds[idx] is not None:
+                raise SourceError(
+                    "DUPLICATE_OBSERVATION",
+                    "An annotated assignment executed more than once",
+                    stage="execution",
+                )
+            t = type(raw)
+            if t is float:
+                if not is_int and _ISFINITE(raw):
+                    self._obs_values[idx] = raw
+                    obs_kinds[idx] = "f"
+                    self._active_obs_count += 1
+                    return
+            elif t is int:
+                if _MIN_SAFE_INT <= raw <= _MAX_SAFE_INT:
+                    self._obs_values[idx] = raw
+                    obs_kinds[idx] = "i"
+                    self._active_obs_count += 1
+                    return
+            _declared_number(
+                raw,
+                "int" if is_int else "float",
+                location=spec.definition_location,
+                code="SYMBOL_TYPE_MISMATCH",
+                subject=f"Symbol {name!r}",
             )
-        invocation = active[1]
-        symbol = invocation.symbols[name]
-        definition = symbol.definition
-        symbol_id = definition["symbolId"]
+            return
+
+        specs = self._active_obs_specs
+        if specs is None:
+            active = ACTIVE.get()
+            if active is None or active[0] is not self:
+                raise SourceError(
+                    "INVALID_OBSERVATION",
+                    "Observation outside its captured invocation",
+                    stage="execution",
+                )
+            specs = self._runtime[active[1].id].obs_specs
+        spec = specs[name]
+        symbol_id = spec.symbol_id
         if symbol_id in self._observed_ids:
             raise SourceError(
                 "DUPLICATE_OBSERVATION",
                 "An annotated assignment executed more than once",
                 stage="execution",
             )
-        value = _declared_number(
-            raw,
-            symbol.numeric_type,
-            location=definition["definitionLocation"],
-            code="SYMBOL_TYPE_MISMATCH",
-            subject=f"Symbol {name!r}",
-        )
-        kind = numeric_kind(value)
+        t = type(raw)
+        if t is float and not spec.is_int and _ISFINITE(raw):
+            value: int | float = raw
+            kind = "float"
+        elif t is int and _MIN_SAFE_INT <= raw <= _MAX_SAFE_INT:
+            value = raw
+            kind = "int"
+        else:
+            value = _declared_number(
+                raw,
+                "int" if spec.is_int else "float",
+                location=spec.definition_location,
+                code="SYMBOL_TYPE_MISMATCH",
+                subject=f"Symbol {name!r}",
+            )
+            kind = numeric_kind(value)
         self._observed_ids.add(symbol_id)
         self.observations.append(
             {
                 "symbolId": symbol_id,
-                "kind": definition["kind"],
-                "definitionLocation": definition["definitionLocation"],
-                "invocationId": invocation.id,
+                "kind": spec.definition_kind,
+                "definitionLocation": spec.definition_location,
+                "invocationId": spec.invocation_id,
                 "value": value,
                 "numericKind": kind,
             }
         )
-        symbol.cso["valueTree"]["result"] = {
+        spec.valuetree["result"] = {
             "kind": "number",
             "value": value,
             "numericKind": kind,
@@ -553,8 +827,30 @@ class Execution:
         return namespace
 
     def run(self, invocation: Invocation, inputs: Json) -> Json:
-        active = ACTIVE.get()
-        outermost = active is None or active[0] is not self
+        if self._batch_fast:
+            try:
+                return self._run_fast(invocation, inputs)
+            except SourceError as error:
+                chain = []
+                current = invocation
+                while current.parent is not None:
+                    chain.insert(0, current.record["callSite"])
+                    current = current.parent
+                if len(error.diagnostic.get("callChain", [])) < len(chain):
+                    error.diagnostic["callChain"] = chain
+                if chain:
+                    related = error.diagnostic.setdefault("relatedLocations", [])
+                    if chain[-1] not in related:
+                        related.append(chain[-1])
+                error.diagnostic.setdefault("invocationId", invocation.id)
+                error.diagnostic.setdefault(
+                    "location", span(invocation.module.id, invocation.function)
+                )
+                raise
+        outermost = False
+        if self.has_external:
+            active = ACTIVE.get()
+            outermost = active is None or active[0] is not self
         try:
             return self._run(invocation, inputs)
         except SourceError as error:
@@ -575,10 +871,174 @@ class Execution:
             )
             raise
         finally:
-            if outermost:
+            if outermost and self.adapter_modules:
                 for namespace in self.adapter_modules.values():
                     sys.modules.pop(namespace["__name__"], None)
                 self.adapter_modules.clear()
+
+    def _run_fast(self, invocation: Invocation, inputs: Json) -> Json:
+        runtime = self._runtime[invocation.id]
+        inv_idx = runtime.index
+        inv_vals = self._inv_in_values[inv_idx]
+        inv_kinds = self._inv_in_kinds[inv_idx]
+        parameter_stage = "usage" if invocation is self.root else "execution"
+        call_kwargs: Json = {}
+        for spec in runtime.parameter_specs:
+            raw = inputs.get(spec.name, _MISSING)
+            if raw is _MISSING:
+                raw = spec.default_value
+            t = type(raw)
+            valid = False
+            kind_char = "f"
+            if t is float:
+                if not spec.is_int and _ISFINITE(raw):
+                    valid = True
+                    kind_char = "f"
+            elif t is int:
+                if _MIN_SAFE_INT <= raw <= _MAX_SAFE_INT:
+                    valid = True
+                    kind_char = "i"
+            if valid and spec.has_choices:
+                valid = (
+                    spec.int_choices is not None
+                    and kind_char == "i"
+                    and raw in spec.int_choices
+                )
+            elif valid and spec.has_bounds:
+                if (
+                    (spec.gt is not None and not (raw > spec.gt))
+                    or (spec.ge is not None and not (raw >= spec.ge))
+                    or (spec.lt is not None and not (raw < spec.lt))
+                    or (spec.le is not None and not (raw <= spec.le))
+                ):
+                    valid = False
+            if valid:
+                val: int | float = raw
+            else:
+                if raw is _MISSING:
+                    # Preserve exact KeyError -> EXECUTION_FAILED behavior if missing
+                    raw = inputs[spec.name]
+                val = _declared_number(
+                    raw,
+                    spec.value_type,
+                    location=spec.location,
+                    code="INPUT_TYPE_MISMATCH",
+                    subject=f"Parameter {spec.name!r}",
+                    choice_stage=parameter_stage,
+                    bounds_stage=parameter_stage,
+                    bounds_label=spec.label,
+                    bounds_unit=spec.unit,
+                )
+                kind_char = "i" if type(val) is int else "f"
+            inv_vals[spec.index] = val
+            inv_kinds[spec.index] = kind_char
+            call_kwargs[spec.name] = val
+
+        token = ACTIVE.set((self, invocation, iter(invocation.calls.values())))
+        prev_obs_fast = self._active_obs_fast
+        prev_obs_count = self._active_obs_count
+        self._active_obs_fast = runtime.obs_fast_tuples
+        self._active_obs_count = 0
+        try:
+            fn = runtime.fast_fn
+            if fn is None or invocation.module.path not in self.modules:
+                try:
+                    namespace = self.load_module(invocation.module)
+                except SourceError:
+                    raise
+                except Exception as error:
+                    raise SourceError(
+                        "MODULE_LOAD_FAILED",
+                        f"{type(error).__name__}: {error}",
+                        stage="source",
+                        location=span(invocation.module.id, invocation.function),
+                        invocationId=invocation.id,
+                    ) from error
+                loaded = namespace[invocation.function.name]
+                runtime.fn = loaded
+                fn = (
+                    getattr(loaded, "__wrapped__", loaded)
+                    if hasattr(loaded, "__calculation_source__")
+                    else loaded
+                )
+                runtime.fast_fn = fn
+            obs_values = self._obs_values
+            obs_kinds = self._obs_kinds
+            sig_count = 0
+            for obs_idx, param_idx, is_int, sig_spec in runtime.sig_input_fast_slots:
+                if obs_kinds[obs_idx] is not None:
+                    raise SourceError(
+                        "DUPLICATE_OBSERVATION",
+                        "An annotated assignment executed more than once",
+                        stage="execution",
+                    )
+                sval = inv_vals[param_idx]
+                skind = inv_kinds[param_idx]
+                if is_int and skind != "i":
+                    _declared_number(
+                        sval,
+                        "int",
+                        location=sig_spec.definition_location,
+                        code="SYMBOL_TYPE_MISMATCH",
+                        subject=f"Symbol {sig_spec.name!r}",
+                    )
+                obs_values[obs_idx] = sval
+                obs_kinds[obs_idx] = skind
+                sig_count += 1
+            self._active_obs_count = sig_count
+            result = fn(**call_kwargs)
+            if type(result) is not dict or list(result) != runtime.expected_output_keys:
+                raise SourceError(
+                    "INVALID_RETURN_KEYS",
+                    "Returned keys differ from public output declarations",
+                    stage="execution",
+                    location=span(invocation.module.id, invocation.function),
+                )
+            if self._active_obs_count != runtime.symbol_count:
+                raise SourceError(
+                    "MISSING_OBSERVATION",
+                    "An annotated assignment was not observed",
+                    stage="execution",
+                )
+            out_values = self._out_values
+            out_kinds = self._out_kinds
+            for out_spec in runtime.output_specs:
+                raw_out = result[out_spec.name]
+                t = type(raw_out)
+                if t is float:
+                    if not out_spec.is_int and _ISFINITE(raw_out):
+                        out_values[out_spec.out_index] = raw_out
+                        out_kinds[out_spec.out_index] = "f"
+                        continue
+                elif t is int:
+                    if _MIN_SAFE_INT <= raw_out <= _MAX_SAFE_INT:
+                        out_values[out_spec.out_index] = raw_out
+                        out_kinds[out_spec.out_index] = "i"
+                        continue
+                out_val = _declared_number(
+                    raw_out,
+                    out_spec.value_type,
+                    location=out_spec.record["location"],
+                    code="OUTPUT_TYPE_MISMATCH",
+                    subject=f"Output {out_spec.name!r}",
+                )
+                out_values[out_spec.out_index] = out_val
+                out_kinds[out_spec.out_index] = "i" if type(out_val) is int else "f"
+            return result
+        except SourceError:
+            raise
+        except Exception as error:
+            raise SourceError(
+                "EXECUTION_FAILED",
+                f"{type(error).__name__}: {error}",
+                stage="execution",
+                location=span(invocation.module.id, invocation.function),
+                invocationId=invocation.id,
+            ) from error
+        finally:
+            self._active_obs_fast = prev_obs_fast
+            self._active_obs_count = prev_obs_count
+            ACTIVE.reset(token)
 
     def _run(self, invocation: Invocation, inputs: Json) -> Json:
         runtime = self._runtime[invocation.id]
@@ -590,19 +1050,45 @@ class Execution:
         resolved_inputs: Json = {}
         resolved_kinds: Json = {}
         for spec in runtime.parameter_specs:
-            validated = _declared_number(
-                resolved[spec.name],
-                spec.value_type,
-                location=spec.location,
-                code="INPUT_TYPE_MISMATCH",
-                subject=f"Parameter {spec.name!r}",
-                choice_stage=parameter_stage,
-                bounds_stage=parameter_stage,
-                bounds_label=spec.label,
-                bounds_unit=spec.unit,
-            )
+            raw = resolved[spec.name]
+            t = type(raw)
+            valid = False
+            if t is float:
+                if not spec.is_int and _ISFINITE(raw):
+                    valid = True
+            elif t is int:
+                if _MIN_SAFE_INT <= raw <= _MAX_SAFE_INT:
+                    valid = True
+            if valid and spec.has_choices:
+                valid = (
+                    spec.int_choices is not None
+                    and t is int
+                    and raw in spec.int_choices
+                )
+            elif valid and spec.has_bounds:
+                if (
+                    (spec.gt is not None and not (raw > spec.gt))
+                    or (spec.ge is not None and not (raw >= spec.ge))
+                    or (spec.lt is not None and not (raw < spec.lt))
+                    or (spec.le is not None and not (raw <= spec.le))
+                ):
+                    valid = False
+            if valid:
+                validated: int | float = raw
+            else:
+                validated = _declared_number(
+                    raw,
+                    spec.value_type,
+                    location=spec.location,
+                    code="INPUT_TYPE_MISMATCH",
+                    subject=f"Parameter {spec.name!r}",
+                    choice_stage=parameter_stage,
+                    bounds_stage=parameter_stage,
+                    bounds_label=spec.label,
+                    bounds_unit=spec.unit,
+                )
             resolved_inputs[spec.name] = validated
-            resolved_kinds[spec.name] = numeric_kind(validated)
+            resolved_kinds[spec.name] = "int" if type(validated) is int else "float"
         invocation.record["resolvedInputs"] = resolved_inputs
         invocation.record["resolvedInputKinds"] = resolved_kinds
         for binding in invocation.record["inputBindings"]:
@@ -615,26 +1101,46 @@ class Execution:
             literal_obj["value"] = resolved_inputs[name]
             literal_obj["numericKind"] = resolved_kinds[name]
         token = ACTIVE.set((self, invocation, iter(invocation.calls.values())))
+        prev_obs_specs = self._active_obs_specs
+        self._active_obs_specs = runtime.obs_specs
         try:
             module = invocation.module
-            try:
-                namespace = self.load_module(module)
-            except SourceError:
-                raise
-            except Exception as error:
-                raise SourceError(
-                    "MODULE_LOAD_FAILED",
-                    f"{type(error).__name__}: {error}",
-                    stage="source",
-                    location=span(module.id, invocation.function),
-                    invocationId=invocation.id,
-                ) from error
+            fn = runtime.fn
+            if invocation.external:
+                if module.path not in self.modules:
+                    try:
+                        self.load_module(module)
+                    except SourceError:
+                        raise
+                    except Exception as error:
+                        raise SourceError(
+                            "MODULE_LOAD_FAILED",
+                            f"{type(error).__name__}: {error}",
+                            stage="source",
+                            location=span(module.id, invocation.function),
+                            invocationId=invocation.id,
+                        ) from error
+            elif fn is None or module.path not in self.modules:
+                try:
+                    namespace = self.load_module(module)
+                except SourceError:
+                    raise
+                except Exception as error:
+                    raise SourceError(
+                        "MODULE_LOAD_FAILED",
+                        f"{type(error).__name__}: {error}",
+                        stage="source",
+                        location=span(module.id, invocation.function),
+                        invocationId=invocation.id,
+                    ) from error
+                fn = namespace[invocation.function.name]
+                runtime.fn = fn
             for name in runtime.signature_input_names:
                 self.observe(name, resolved[name])
             result = (
                 self.run_external(invocation, resolved)
                 if invocation.external
-                else namespace[invocation.function.name](**resolved)
+                else fn(**resolved)
             )
             if type(result) is not dict or list(result) != runtime.expected_output_keys:
                 raise SourceError(
@@ -652,16 +1158,26 @@ class Execution:
                     "An annotated assignment was not observed",
                     stage="execution",
                 )
-            for output, value_type in runtime.output_specs:
-                output_value = _declared_number(
-                    result[output["name"]],
-                    value_type,
-                    location=output["location"],
-                    code="OUTPUT_TYPE_MISMATCH",
-                    subject=f"Output {output['name']!r}",
-                )
-                output["value"] = output_value
-                output["numericKind"] = numeric_kind(output_value)
+            for out_spec in runtime.output_specs:
+                output = out_spec.record
+                raw_out = result[out_spec.name]
+                t = type(raw_out)
+                if t is float and not out_spec.is_int and _ISFINITE(raw_out):
+                    output["value"] = raw_out
+                    output["numericKind"] = "float"
+                elif t is int and _MIN_SAFE_INT <= raw_out <= _MAX_SAFE_INT:
+                    output["value"] = raw_out
+                    output["numericKind"] = "int"
+                else:
+                    output_value = _declared_number(
+                        raw_out,
+                        out_spec.value_type,
+                        location=output["location"],
+                        code="OUTPUT_TYPE_MISMATCH",
+                        subject=f"Output {out_spec.name!r}",
+                    )
+                    output["value"] = output_value
+                    output["numericKind"] = numeric_kind(output_value)
             return result
         except SourceError:
             raise
@@ -674,6 +1190,7 @@ class Execution:
                 invocationId=invocation.id,
             ) from error
         finally:
+            self._active_obs_specs = prev_obs_specs
             ACTIVE.reset(token)
 
     def run_external(self, invocation: Invocation, inputs: Json) -> Json:
@@ -962,6 +1479,114 @@ class Execution:
                 delta["booleanOutcomes"] = boolean_outcomes
         return delta
 
+    def build_packed_row_delta(
+        self,
+        row_supplied_keys: frozenset[str],
+        base_supplied_keys: frozenset[str],
+    ) -> Json:
+        include_root_bindings = row_supplied_keys != base_supplied_keys
+        if self._last_was_fast:
+            delta: Json = {
+                "iv": [vals[:] for vals in self._inv_in_values],
+                "ik": ["".join(kinds) for kinds in self._inv_in_kinds],
+                "ov": self._obs_values[:],
+                "ok": "".join(self._obs_kinds),  # type: ignore[arg-type]
+                "uv": self._out_values[:],
+                "uk": "".join(self._out_kinds),
+            }
+            if include_root_bindings:
+                root_vals = self._inv_in_values[self._root_inv_index]
+                root_kinds = self._inv_in_kinds[self._root_inv_index]
+                rb: list[Json] = []
+                for name, idx in self._root_param_slots:
+                    if name in row_supplied_keys:
+                        rb.append(
+                            {
+                                "parameterName": name,
+                                "parameterLocation": self._root_param_locations[name],
+                                "kind": "entrySupplied",
+                                "value": root_vals[idx],
+                                "numericKind": (
+                                    "int" if root_kinds[idx] == "i" else "float"
+                                ),
+                            }
+                        )
+                    else:
+                        rb.append(dict(self._root_parsed_default_bindings[name]))
+                delta["rb"] = rb
+            return delta
+
+        iv: list[list[int | float]] = []
+        ik: list[str] = []
+        for inv in self.planner.invocations:
+            rt = self._runtime[inv.id]
+            res_in = inv.record["resolvedInputs"]
+            res_k = inv.record["resolvedInputKinds"]
+            iv.append([res_in[spec.name] for spec in rt.parameter_specs])
+            ik.append(
+                "".join(
+                    "i" if res_k[spec.name] == "int" else "f"
+                    for spec in rt.parameter_specs
+                )
+            )
+        obs_count = len(self._packed_obs_index)
+        ov: list[Any] = [0] * obs_count
+        ok_chars: list[str] = ["f"] * obs_count
+        obs_index = self._packed_obs_index
+        for obs in self.observations:
+            pos = obs_index[obs["symbolId"]]
+            ov[pos] = obs["value"]
+            ok_chars[pos] = "i" if obs["numericKind"] == "int" else "f"
+        uv: list[int | float] = []
+        uk_chars: list[str] = []
+        for inv in self.planner.invocations:
+            for output in inv.output_records:
+                uv.append(output["value"])
+                uk_chars.append("i" if output["numericKind"] == "int" else "f")
+        delta = {
+            "iv": iv,
+            "ik": ik,
+            "ov": ov,
+            "ok": "".join(ok_chars),
+            "uv": uv,
+            "uk": "".join(uk_chars),
+        }
+        if include_root_bindings:
+            delta["rb"] = [dict(b) for b in self.root.record["inputBindings"]]
+        if self.planner.methods or self.planner.tables:
+            outcomes = collect_branch_outcomes(self.planner)
+            if outcomes:
+                delta["br"] = outcomes
+        check_outcomes = collect_check_outcomes(self.planner)
+        if check_outcomes:
+            delta["ck"] = check_outcomes
+        applicability_outcomes = collect_applicability_outcomes(self.planner)
+        if applicability_outcomes:
+            delta["ap"] = applicability_outcomes
+        if self.has_external:
+            delta["rid"] = self.run_id
+            delta["ex"] = [
+                [
+                    [entry["value"] for entry in call["inputs"]],
+                    "".join(
+                        "i" if entry["numericKind"] == "int" else "f"
+                        for entry in call["inputs"]
+                    ),
+                    [entry["value"] for entry in call["outputs"]],
+                    "".join(
+                        "i" if entry["numericKind"] == "int" else "f"
+                        for entry in call["outputs"]
+                    ),
+                    list(call["warnings"]),
+                ]
+                for call in self.planner.external_calls
+            ]
+        if self.has_booleans:
+            boolean_outcomes = collect_boolean_outcomes(self.planner)
+            if boolean_outcomes:
+                delta["bl"] = boolean_outcomes
+        return delta
+
     def response(self) -> Json:
         self.run(self.root, self.root.record["resolvedInputs"])
         return self.build_response()
@@ -1049,8 +1674,10 @@ def invoke(
     inputs: Json,
     frame: Any,
     fingerprint: str | None = None,
+    active: Any = None,
 ) -> Json:
-    active = ACTIVE.get()
+    if active is None:
+        active = ACTIVE.get()
     if active is None:
         # Direct Python authoring: preflight the containing calculation closure,
         # then execute this child only. Never replay the caller function.
@@ -1086,16 +1713,21 @@ def invoke(
         return engine.run(children[0], inputs)
     engine, parent, children = active
     child = next(children, None)
-    if (
-        child is None
-        or child.function.name != function
-        or engine._resolve_call_path(parent.module.path, path) != child.module.path
-    ):
+    if child is None or child.function.name != function:
         raise SourceError(
             "INVALID_CALL",
             "Runtime call differs from preflighted call",
             stage="execution",
         )
+    resolved_path = engine._resolve_call_path(parent.module.path, path)
+    if resolved_path is not child.module.path:
+        if resolved_path != child.module.path:
+            raise SourceError(
+                "INVALID_CALL",
+                "Runtime call differs from preflighted call",
+                stage="execution",
+            )
+        engine._resolved_call_paths[(parent.module.path, path)] = child.module.path
     if (
         fingerprint is not None
         and fingerprint != engine._runtime[child.id].fingerprint
@@ -1417,22 +2049,22 @@ def execute_batch_from_argv(argv: list[str]) -> int:
     parser.add_argument("--function", required=True, action="append")
     parser.add_argument("--project-root", action="append", default=[], type=Path)
     parser.add_argument("--supported-execution-protocol", action="append", default=[])
+    parser.add_argument(
+        "--delta-format",
+        choices=("object", "packed"),
+        default="object",
+    )
     args = parser.parse_args(argv)
 
     stream, owns_stream = _open_ndjson_stdout()
+    write_line = stream.write
+    flush_stream = stream.flush
+    encode_json = _JSON_ENCODER
 
     def emit(frame: Json) -> bool:
         try:
-            stream.write(
-                json.dumps(
-                    frame,
-                    ensure_ascii=False,
-                    separators=(",", ":"),
-                    allow_nan=False,
-                )
-                + "\n"
-            )
-            stream.flush()
+            write_line(encode_json(frame) + "\n")
+            flush_stream()
             return True
         except OSError as error:
             if _is_closed_pipe_error(error):
@@ -1485,17 +2117,32 @@ def execute_batch_from_argv(argv: list[str]) -> int:
                 }
             ):
                 return 1
+            use_packed = args.delta_format == "packed"
+            can_fast_packed = (
+                use_packed
+                and not engine.has_comparisons
+                and not engine.has_external
+            )
             base_emitted = False
             base_supplied_keys: frozenset[str] = frozenset()
             for row_index, row_inputs in rows:
                 row_supplied_keys = frozenset(row_inputs.keys())
+                fast_row = base_emitted and can_fast_packed
                 try:
-                    engine.run_batch_row(row_inputs)
+                    engine.run_batch_row(row_inputs, fast_packed=fast_row)
                     if not base_emitted:
                         row_frame: Json = {
                             "kind": "base",
                             "row": row_index,
                             "response": engine.build_response(),
+                        }
+                    elif use_packed:
+                        row_frame = {
+                            "kind": "packed_delta",
+                            "row": row_index,
+                            "delta": engine.build_packed_row_delta(
+                                row_supplied_keys, base_supplied_keys
+                            ),
                         }
                     else:
                         row_frame = {
@@ -1506,7 +2153,7 @@ def execute_batch_from_argv(argv: list[str]) -> int:
                             ),
                         }
                 except SourceError as error:
-                    engine._reset_run_state()
+                    engine._reset_run_state(fast_only=fast_row)
                     diagnostics = [error.diagnostic, *error.additional_diagnostics]
                     if _is_collectable_batch_row_error(error):
                         if not emit(
@@ -1537,6 +2184,8 @@ def execute_batch_from_argv(argv: list[str]) -> int:
                 if not base_emitted:
                     base_emitted = True
                     base_supplied_keys = row_supplied_keys
+                    if use_packed:
+                        engine.prepare_packed_layout()
             if not emit({"kind": "done", "unchanged": engine.unchanged()}):
                 return 1
             return 0

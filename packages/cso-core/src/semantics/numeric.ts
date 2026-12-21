@@ -773,6 +773,93 @@ export function evaluateOperation(
   );
 }
 
+export const NUMERIC_KIND_NONE = 0 as const;
+export const NUMERIC_KIND_INT = 1 as const;
+export const NUMERIC_KIND_FLOAT = 2 as const;
+export type NumericKindCode = 0 | 1 | 2;
+
+export const numericKindToCode = (
+  kind: NumericKind | undefined,
+): NumericKindCode =>
+  kind === 'int'
+    ? NUMERIC_KIND_INT
+    : kind === 'float'
+      ? NUMERIC_KIND_FLOAT
+      : NUMERIC_KIND_NONE;
+
+export const codeToNumericKind = (
+  code: number,
+): NumericKind | undefined =>
+  code === NUMERIC_KIND_INT
+    ? 'int'
+    : code === NUMERIC_KIND_FLOAT
+      ? 'float'
+      : undefined;
+
+export const COMPARISON_PURPOSE_EXACT_COPY = 0 as const;
+export const COMPARISON_PURPOSE_FORMULA = 1 as const;
+export const COMPARISON_PURPOSE_REFERENCE = 2 as const;
+export type ComparisonPurposeCode = 0 | 1 | 2;
+
+/**
+ * Zero-allocation fast-path numerical agreement predicate under `scale-aware-typed-v1`.
+ * Matches `hasCapturedKindMismatch` + `compareNumbers` identically for finite inputs;
+ * returns `false` on any mismatch or non-finite value so callers can build full
+ * diagnostics with `compareNumbers` only on failure.
+ */
+export function numbersMatchFast(
+  actual: number,
+  expected: number,
+  purpose: ComparisonPurposeCode,
+  actualKind: number,
+  expectedKind: number,
+  additiveScale: number,
+  tolerance?: ReferenceTolerance,
+): boolean {
+  if (!Number.isFinite(actual) || !Number.isFinite(expected)) {
+    return false;
+  }
+  if (
+    purpose !== COMPARISON_PURPOSE_REFERENCE &&
+    actualKind !== NUMERIC_KIND_NONE &&
+    expectedKind !== NUMERIC_KIND_NONE &&
+    actualKind !== expectedKind
+  ) {
+    return false;
+  }
+  const bothInt =
+    actualKind === NUMERIC_KIND_INT && expectedKind === NUMERIC_KIND_INT;
+  if (
+    purpose === COMPARISON_PURPOSE_REFERENCE &&
+    tolerance !== undefined &&
+    !bothInt
+  ) {
+    return compareNumbers(actual, expected, {
+      purpose: 'reference-agreement',
+      actualKind: codeToNumericKind(actualKind),
+      expectedKind: codeToNumericKind(expectedKind),
+      tolerance,
+    }).matches;
+  }
+  if (actual === expected) {
+    return true;
+  }
+  if (purpose === COMPARISON_PURPOSE_EXACT_COPY || bothInt) {
+    return false;
+  }
+  const absActual = Math.abs(actual);
+  const absExpected = Math.abs(expected);
+  const magnitude = Math.max(absActual, absExpected);
+  const scale =
+    purpose === COMPARISON_PURPOSE_FORMULA &&
+    additiveScale < Number.POSITIVE_INFINITY &&
+    additiveScale > magnitude
+      ? additiveScale
+      : magnitude;
+  const diff = Math.abs(actual - expected);
+  return Number.isFinite(diff) && diff <= DEFAULT_RELATIVE_TOLERANCE * scale;
+}
+
 export interface CompareNumbersOptions {
   readonly purpose?: ComparisonPurpose;
   readonly actualKind?: NumericKind;

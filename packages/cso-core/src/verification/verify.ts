@@ -5,7 +5,12 @@ import {
   type CalculationSourceValueNode,
   collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
-import { type BatchRowDelta, BatchRowDeltaSchema } from '../contracts/batch.ts';
+import {
+  type BatchRowDelta,
+  BatchRowDeltaSchema,
+  type PackedBatchRowDelta,
+  PackedBatchRowDeltaSchema,
+} from '../contracts/batch.ts';
 import {
   type CheckName,
   type Comparison,
@@ -47,14 +52,22 @@ import {
   type VerificationReport,
   VerificationReportSchema,
 } from '../contracts/reports.ts';
-import type {
-  EvaluationResult,
-  FormulaEvaluator,
-  FormulaGraph,
+import {
+  DENSE_FLAG_EXACT,
+  type EvaluationResult,
+  type FormulaEvaluator,
+  type FormulaGraph,
 } from './evaluate.ts';
 import {
+  COMPARISON_PURPOSE_EXACT_COPY,
+  COMPARISON_PURPOSE_FORMULA,
+  COMPARISON_PURPOSE_REFERENCE,
+  NUMERIC_KIND_INT,
+  NUMERIC_KIND_NONE,
   compareNumbers,
+  numericKindToCode,
   numericPolicy,
+  numbersMatchFast,
   validateNumber,
 } from '../semantics/numeric.ts';
 import {
@@ -62,13 +75,17 @@ import {
   type PreparedExecutionContext,
   type PreparedRowState,
   type RowInvocationState,
+  type SnapshottedPackedRowDelta,
   bindAndValidateRowDelta,
   buildBaseRowState,
   buildPreparedExecutionContext,
   buildRowExternalReferenceBinding,
+  legacyReferenceKeyForPackedRow,
   legacyReferenceKeyForRow,
   materializeRowExecution,
   rowExecutionBinding,
+  unpackPackedRowDelta,
+  validatePackedRowDeltaFast,
 } from './row-delta.ts';
 
 const VerificationBoundarySchema = z.strictObject({
@@ -85,6 +102,7 @@ export interface PreparedExecutionVerifier {
   readonly invalidReport?: VerificationReport;
   verifyBase(): VerificationReport;
   verifyRow(rowDelta: BatchRowDelta): VerificationReport;
+  verifyPackedRow(packedDelta: PackedBatchRowDelta): VerificationReport;
 }
 
 type ConsistencyCheckName =
@@ -2378,10 +2396,570 @@ export const parseExecutionResponse = (raw: unknown) => {
   return parsed;
 };
 
+const makePassingCheck = (checked: number, cacheChecked: number): Check =>
+  cacheChecked > 0
+    ? {
+        status: checked > 0 ? 'passed' : 'not_applicable',
+        counts: { checked, passed: checked, failed: 0 },
+        cacheCounts: {
+          checked: cacheChecked,
+          passed: cacheChecked,
+          failed: 0,
+        },
+      }
+    : {
+        status: checked > 0 ? 'passed' : 'not_applicable',
+        counts: { checked, passed: checked, failed: 0 },
+      };
+
+const verifyDenseProtocol2Loaded = (
+  ctx: PreparedExecutionContext,
+  obsValues: ArrayLike<number>,
+  obsKinds: Uint8Array,
+  outValues: ArrayLike<number> | undefined,
+  outKinds: Uint8Array | undefined,
+  rootValues: ArrayLike<number>,
+): VerificationReport | undefined => {
+  const { evaluator, densePlan: plan } = ctx;
+  const nodeValues = evaluator.nodeValues;
+  const nodeKinds = evaluator.nodeKinds;
+  const nodeFlags = evaluator.nodeFlags;
+  const nodeScales = evaluator.nodeScales;
+  const symValues = evaluator.symValues;
+  const symKinds = evaluator.symKinds;
+  const symFlags = evaluator.symFlags;
+  const symScales = evaluator.symScales;
+  const paramValues = evaluator.paramValues;
+  const paramKinds = evaluator.paramKinds;
+  const rootBindingValues = evaluator.rootBindingValues;
+  const rootBindingKinds = evaluator.rootBindingKinds;
+
+  // 1. Check all root bindings (exact Object.is + numericKind + bounds).
+  const rootBindings = plan.rootBindings;
+  for (let p = 0; p < rootBindings.length; p += 1) {
+    const rp = rootBindings[p];
+    const actVal = paramValues[rp.paramSlot];
+    const actKind = paramKinds[rp.paramSlot];
+    const expVal = rootBindingValues[p];
+    const expKind = rootBindingKinds[p];
+    if (
+      expKind !== NUMERIC_KIND_NONE &&
+      actKind !== NUMERIC_KIND_NONE &&
+      actKind !== expKind
+    ) {
+      return undefined;
+    }
+    if (!Object.is(actVal, expVal)) {
+      return undefined;
+    }
+    if (rp.bounds !== undefined && !matchesInputBounds(actVal, rp.bounds)) {
+      return undefined;
+    }
+  }
+
+  // 2. Check all child bindings (callerSymbol / static literal / default + bounds).
+  const childBindings = plan.childBindings;
+  for (let c = 0; c < childBindings.length; c += 1) {
+    const cb = childBindings[c];
+    const actVal = paramValues[cb.paramSlot];
+    const actKind = paramKinds[cb.paramSlot];
+    if (cb.isCallerSymbol) {
+      if (!evaluator.evalSymbolFast(cb.sourceSymIdx)) return undefined;
+      const expVal = symValues[cb.sourceSymIdx];
+      const expKind = symKinds[cb.sourceSymIdx];
+      const expFlags = symFlags[cb.sourceSymIdx];
+      const expScale = symScales[cb.sourceSymIdx];
+      if (
+        expKind !== NUMERIC_KIND_NONE &&
+        actKind !== NUMERIC_KIND_NONE &&
+        actKind !== expKind
+      ) {
+        return undefined;
+      }
+      const expExact = (expFlags & DENSE_FLAG_EXACT) !== 0;
+      if (expExact) {
+        if (!Object.is(actVal, expVal)) return undefined;
+      } else {
+        const isExactCopy =
+          (expKind === NUMERIC_KIND_INT && actKind === NUMERIC_KIND_NONE) ||
+          (actKind === NUMERIC_KIND_INT && expKind === NUMERIC_KIND_NONE);
+        if (
+          !numbersMatchFast(
+            actVal,
+            expVal,
+            isExactCopy
+              ? COMPARISON_PURPOSE_EXACT_COPY
+              : COMPARISON_PURPOSE_FORMULA,
+            actKind,
+            expKind,
+            expScale,
+          )
+        ) {
+          return undefined;
+        }
+      }
+      if (
+        cb.bounds !== undefined &&
+        (!matchesInputBounds(actVal, cb.bounds) ||
+          !matchesInputBounds(expVal, cb.bounds))
+      ) {
+        return undefined;
+      }
+    } else {
+      const expVal = cb.staticValue;
+      const expKind = cb.staticKind;
+      if (
+        expKind !== NUMERIC_KIND_NONE &&
+        actKind !== NUMERIC_KIND_NONE &&
+        actKind !== expKind
+      ) {
+        return undefined;
+      }
+      if (!Object.is(actVal, expVal)) return undefined;
+      if (cb.bounds !== undefined && !matchesInputBounds(actVal, cb.bounds)) {
+        return undefined;
+      }
+    }
+  }
+
+  // 3. Check all symbol definitions and delta-row caches.
+  const defChecks = plan.defChecks;
+  for (let i = 0; i < defChecks.length; i += 1) {
+    const d = defChecks[i];
+    if (!evaluator.evalNodeFast(d.rootNodeIdx)) return undefined;
+    const evalVal = nodeValues[d.rootNodeIdx];
+    const evalKind = nodeKinds[d.rootNodeIdx];
+    const evalFlags = nodeFlags[d.rootNodeIdx];
+    const evalScale = nodeScales[d.rootNodeIdx];
+    const obsVal = obsValues[d.obsIdx];
+    const obsKind = obsKinds[d.obsIdx];
+
+    if (d.category === 2) {
+      const isExact =
+        (evalFlags & DENSE_FLAG_EXACT) !== 0 ||
+        (evalKind === NUMERIC_KIND_INT && obsKind === NUMERIC_KIND_NONE) ||
+        (obsKind === NUMERIC_KIND_INT && evalKind === NUMERIC_KIND_NONE);
+      if (
+        !numbersMatchFast(
+          obsVal,
+          evalVal,
+          isExact ? COMPARISON_PURPOSE_EXACT_COPY : COMPARISON_PURPOSE_FORMULA,
+          obsKind,
+          evalKind,
+          evalScale,
+        )
+      ) {
+        return undefined;
+      }
+    } else {
+      let expVal: number;
+      let expKind: number;
+      let expExact: boolean;
+      let expScale: number;
+      if (d.sourceKind === 0) {
+        expVal = d.staticValue;
+        expKind = d.staticKind;
+        expExact = true;
+        expScale = Number.NaN;
+      } else if (d.sourceKind === 1) {
+        expVal = rootBindingValues[d.sourceIndex];
+        expKind = rootBindingKinds[d.sourceIndex];
+        expExact = true;
+        expScale = Number.NaN;
+      } else {
+        const cb = childBindings[d.sourceIndex];
+        if (cb.isCallerSymbol) {
+          expVal = symValues[cb.sourceSymIdx];
+          expKind = symKinds[cb.sourceSymIdx];
+          expExact = (symFlags[cb.sourceSymIdx] & DENSE_FLAG_EXACT) !== 0;
+          expScale = symScales[cb.sourceSymIdx];
+        } else {
+          expVal = cb.staticValue;
+          expKind = cb.staticKind;
+          expExact = true;
+          expScale = Number.NaN;
+        }
+      }
+      const isExactGraph =
+        expExact ||
+        (expKind === NUMERIC_KIND_INT && evalKind === NUMERIC_KIND_NONE) ||
+        (evalKind === NUMERIC_KIND_INT && expKind === NUMERIC_KIND_NONE);
+      if (
+        !numbersMatchFast(
+          evalVal,
+          expVal,
+          isExactGraph
+            ? COMPARISON_PURPOSE_EXACT_COPY
+            : COMPARISON_PURPOSE_FORMULA,
+          evalKind,
+          expKind,
+          expScale,
+        )
+      ) {
+        return undefined;
+      }
+      const isExactObs =
+        expExact ||
+        (expKind === NUMERIC_KIND_INT && obsKind === NUMERIC_KIND_NONE) ||
+        (obsKind === NUMERIC_KIND_INT && expKind === NUMERIC_KIND_NONE);
+      if (
+        !numbersMatchFast(
+          obsVal,
+          expVal,
+          isExactObs
+            ? COMPARISON_PURPOSE_EXACT_COPY
+            : COMPARISON_PURPOSE_FORMULA,
+          obsKind,
+          expKind,
+          expScale,
+        )
+      ) {
+        return undefined;
+      }
+    }
+
+    const caches = d.caches;
+    for (let c = 0; c < caches.length; c += 1) {
+      const cache = caches[c];
+      if (!evaluator.evalNodeFast(cache.nodeIdx)) return undefined;
+      const cEvalVal = nodeValues[cache.nodeIdx];
+      const cEvalKind = nodeKinds[cache.nodeIdx];
+      const cEvalFlags = nodeFlags[cache.nodeIdx];
+      const cEvalScale = nodeScales[cache.nodeIdx];
+      let cVal: number;
+      let cKind: number;
+      if (cache.source === 0 || cache.source === 1) {
+        cVal = obsValues[cache.index];
+        cKind = obsKinds[cache.index];
+      } else if (cache.source === 2) {
+        cVal = paramValues[cache.index];
+        cKind = paramKinds[cache.index];
+      } else {
+        cVal = cache.staticValue;
+        cKind = cache.staticKind;
+      }
+      const cExact =
+        (cEvalFlags & DENSE_FLAG_EXACT) !== 0 ||
+        (cEvalKind === NUMERIC_KIND_INT && cKind === NUMERIC_KIND_NONE) ||
+        (cKind === NUMERIC_KIND_INT && cEvalKind === NUMERIC_KIND_NONE);
+      if (
+        !numbersMatchFast(
+          cVal,
+          cEvalVal,
+          cExact ? COMPARISON_PURPOSE_EXACT_COPY : COMPARISON_PURPOSE_FORMULA,
+          cKind,
+          cEvalKind,
+          cEvalScale,
+        )
+      ) {
+        return undefined;
+      }
+    }
+  }
+
+  // 4. Check all authoring outputs.
+  if (plan.hasAuthoring && outValues !== undefined && outKinds !== undefined) {
+    const outSymIndices = plan.outputSymIndices;
+    for (let u = 0; u < plan.outputCount; u += 1) {
+      const symIdx = outSymIndices[u];
+      if (!evaluator.evalSymbolFast(symIdx)) return undefined;
+      const expVal = symValues[symIdx];
+      const expKind = symKinds[symIdx];
+      const expFlags = symFlags[symIdx];
+      const expScale = symScales[symIdx];
+      const outVal = outValues[u];
+      const outKind = outKinds[u];
+      const isExact =
+        (expFlags & DENSE_FLAG_EXACT) !== 0 ||
+        (expKind === NUMERIC_KIND_INT && outKind === NUMERIC_KIND_NONE) ||
+        (outKind === NUMERIC_KIND_INT && expKind === NUMERIC_KIND_NONE);
+      if (
+        !numbersMatchFast(
+          outVal,
+          expVal,
+          isExact ? COMPARISON_PURPOSE_EXACT_COPY : COMPARISON_PURPOSE_FORMULA,
+          outKind,
+          expKind,
+          expScale,
+        )
+      ) {
+        return undefined;
+      }
+    }
+  }
+
+  // 5. Check O(1) independent reference cases.
+  let refChecked = 0;
+  const refIndex = ctx.referenceIndex;
+  if (refIndex.kind === 'indexed' && refIndex.hasLegacyCases) {
+    const legacyKey = legacyReferenceKeyForPackedRow(ctx, rootValues);
+    const matches = refIndex.byKey.get(legacyKey);
+    if (matches !== undefined) {
+      for (let m = 0; m < matches.length; m += 1) {
+        const reference = matches[m].reference;
+        if ('kind' in reference) continue;
+        let boundIssues = refIndex.boundIssuesCache.get(reference);
+        if (boundIssues === undefined) {
+          boundIssues = staticBoundReferenceIssues(ctx, reference);
+          refIndex.boundIssuesCache.set(reference, boundIssues);
+        }
+        if (boundIssues.length > 0) return undefined;
+        for (let e = 0; e < reference.expected.length; e += 1) {
+          const expected = reference.expected[e];
+          const graph = evaluator.graphs.get(expected.symbolId);
+          const obsIdx = plan.obsIndexBySymbolId.get(expected.symbolId);
+          if (
+            !graph ||
+            obsIdx === undefined ||
+            graph.definition.kind !== 'formula'
+          ) {
+            return undefined;
+          }
+          const rootNodeIdx = evaluator.nodeIndexOf(
+            graph.symbol.id,
+            graph.symbol.valueTree.rootKey,
+          );
+          if (rootNodeIdx < 0 || !evaluator.evalNodeFast(rootNodeIdx)) {
+            return undefined;
+          }
+          const fVal = nodeValues[rootNodeIdx];
+          const fKind = nodeKinds[rootNodeIdx];
+          const oVal = obsValues[obsIdx];
+          const oKind = obsKinds[obsIdx];
+          const eKind = numericKindToCode(expected.numericKind);
+          const tolerance = expected.tolerance ?? reference.tolerance;
+          if (
+            !numbersMatchFast(
+              fVal,
+              expected.value,
+              COMPARISON_PURPOSE_REFERENCE,
+              fKind,
+              eKind,
+              Number.NaN,
+              tolerance,
+            )
+          ) {
+            return undefined;
+          }
+          if (
+            oKind !== NUMERIC_KIND_NONE &&
+            fKind !== NUMERIC_KIND_NONE &&
+            oKind !== fKind
+          ) {
+            return undefined;
+          }
+          const requireExactInt =
+            fKind === NUMERIC_KIND_INT &&
+            oKind === NUMERIC_KIND_NONE &&
+            eKind === NUMERIC_KIND_INT;
+          if (
+            !numbersMatchFast(
+              oVal,
+              expected.value,
+              requireExactInt
+                ? COMPARISON_PURPOSE_EXACT_COPY
+                : COMPARISON_PURPOSE_REFERENCE,
+              oKind,
+              eKind,
+              Number.NaN,
+              tolerance,
+            )
+          ) {
+            return undefined;
+          }
+          refChecked += 1;
+        }
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    numericPolicy,
+    checks: {
+      executionValidity: { status: 'passed' },
+      inputConsistency: makePassingCheck(plan.inputCount, plan.inputCacheCount),
+      constantConsistency: makePassingCheck(
+        plan.constantCount,
+        plan.constantCacheCount,
+      ),
+      formulaConsistency: makePassingCheck(
+        plan.formulaCount,
+        plan.formulaCacheCount,
+      ),
+      outputConsistency: {
+        status: plan.outputCount > 0 ? 'passed' : 'not_applicable',
+        counts: {
+          checked: plan.outputCount,
+          passed: plan.outputCount,
+          failed: 0,
+        },
+      },
+      sourceToDocumentConsistency: { status: 'passed' },
+      independentReferenceAgreement: {
+        status: refChecked > 0 ? 'passed' : 'not_applicable',
+        counts: { checked: refChecked, passed: refChecked, failed: 0 },
+      },
+    },
+    diagnostics: [],
+  };
+};
+
+const verifyPackedFastProtocol2 = (
+  ctx: PreparedExecutionContext,
+  snapshot: SnapshottedPackedRowDelta,
+): VerificationReport | undefined => {
+  const { evaluator, densePlan: plan } = ctx;
+  evaluator.beginDenseRow();
+  evaluator.paramValues.set(plan.paramValuesScratch);
+  evaluator.paramKinds.set(plan.paramKindsScratch);
+  if (snapshot.hasSnapshottedRootBindings) {
+    evaluator.rootBindingValues.set(plan.rootBindingValuesScratch);
+    evaluator.rootBindingKinds.set(plan.rootBindingKindsScratch);
+  } else {
+    const paramValues = evaluator.paramValues;
+    const paramKinds = evaluator.paramKinds;
+    const rootVals = evaluator.rootBindingValues;
+    const rootKinds = evaluator.rootBindingKinds;
+    const rootPlans = plan.rootBindings;
+    for (let p = 0; p < rootPlans.length; p += 1) {
+      const rp = rootPlans[p];
+      if (rp.isBaseEntrySupplied) {
+        rootVals[p] = paramValues[rp.paramSlot];
+        rootKinds[p] = paramKinds[rp.paramSlot];
+      } else {
+        rootVals[p] = rp.baseValue;
+        rootKinds[p] = rp.baseKind;
+      }
+    }
+  }
+  return verifyDenseProtocol2Loaded(
+    ctx,
+    plan.obsValuesScratch,
+    plan.obsKindsScratch,
+    snapshot.hasAuthoringOutputs ? plan.outValuesScratch : undefined,
+    snapshot.hasAuthoringOutputs ? plan.outKindsScratch : undefined,
+    plan.rootValuesScratch,
+  );
+};
+
+const tryVerifyBoundRowFast = (
+  ctx: PreparedExecutionContext,
+  rowState: PreparedRowState,
+): VerificationReport | undefined => {
+  const plan = ctx.densePlan;
+  if (
+    rowState.isBase ||
+    !plan.canRunFastProtocol2 ||
+    rowState.operationObservations !== undefined ||
+    rowState.symbolResultsOverride !== undefined ||
+    rowState.nodeResultsOverride !== undefined ||
+    rowState.hasExplicitSymbolLiterals === true
+  ) {
+    return undefined;
+  }
+  const { evaluator } = ctx;
+  evaluator.beginDenseRow();
+  const paramValues = evaluator.paramValues;
+  const paramKinds = evaluator.paramKinds;
+  const offsets = plan.invParamSlotOffsets;
+  const invCount = plan.invParamNames.length;
+  let rootValues: number[] | undefined;
+
+  for (let k = 0; k < invCount; k += 1) {
+    const invState = rowState.invocations[k];
+    const names = plan.invParamNames[k];
+    const resolved = invState.resolvedInputs;
+    if (
+      Object.keys(resolved).length !== names.length ||
+      invState.inputBindings.length !== names.length
+    ) {
+      return undefined;
+    }
+    let slot = offsets[k];
+    if (k === plan.rootInvIndex) {
+      if (Object.keys(rowState.entry.resolvedInputs).length !== names.length) {
+        return undefined;
+      }
+      rootValues = new Array<number>(names.length);
+    }
+    for (let p = 0; p < names.length; p += 1) {
+      const name = names[p];
+      if (!Object.hasOwn(resolved, name)) return undefined;
+      const val = resolved[name];
+      const kind = numericKindToCode(
+        k === plan.rootInvIndex
+          ? (resolvedInputKind(invState, name) ??
+              resolvedInputKind(rowState.entry, name))
+          : resolvedInputKind(invState, name),
+      );
+      paramValues[slot] = val;
+      paramKinds[slot] = kind;
+      if (k === plan.rootInvIndex && rootValues !== undefined) {
+        rootValues[p] = val;
+      }
+      slot += 1;
+    }
+  }
+  if (rootValues === undefined) return undefined;
+
+  const rootInvState = rowState.invocations[plan.rootInvIndex];
+  const rootVals = evaluator.rootBindingValues;
+  const rootKinds = evaluator.rootBindingKinds;
+  const rootNames = plan.invParamNames[plan.rootInvIndex];
+  for (let p = 0; p < rootNames.length; p += 1) {
+    const binding = rootInvState.bindingsByName.get(rootNames[p]);
+    if (
+      !binding ||
+      (binding.kind !== 'entrySupplied' && binding.kind !== 'parsedDefault')
+    ) {
+      return undefined;
+    }
+    rootVals[p] = binding.value;
+    rootKinds[p] = numericKindToCode(binding.numericKind);
+  }
+
+  const obsCount = plan.obsSymbolIds.length;
+  const obsValues = new Array<number>(obsCount);
+  const obsKinds = new Uint8Array(obsCount);
+  for (let o = 0; o < obsCount; o += 1) {
+    const obs = rowState.observationsBySymbolId.get(plan.obsSymbolIds[o]);
+    if (!obs) return undefined;
+    obsValues[o] = obs.value;
+    obsKinds[o] = numericKindToCode(obs.numericKind);
+  }
+
+  let outValues: number[] | undefined;
+  let outKinds: Uint8Array | undefined;
+  if (plan.hasAuthoring) {
+    if (rowState.outputs.length !== plan.outputCount) return undefined;
+    outValues = new Array<number>(plan.outputCount);
+    outKinds = new Uint8Array(plan.outputCount);
+    for (let u = 0; u < plan.outputCount; u += 1) {
+      const out = rowState.outputs[u];
+      outValues[u] = out.value;
+      outKinds[u] = numericKindToCode(out.numericKind);
+    }
+  }
+
+  return verifyDenseProtocol2Loaded(
+    ctx,
+    obsValues,
+    obsKinds,
+    outValues,
+    outKinds,
+    rootValues,
+  );
+};
+
 const verifyBoundRow = (
   ctx: PreparedExecutionContext,
   rowState: PreparedRowState,
 ): VerificationReport => {
+  const fastReport = tryVerifyBoundRowFast(ctx, rowState);
+  if (fastReport !== undefined) {
+    return fastReport;
+  }
   const { evaluator } = ctx;
   evaluator.bindRow(rowState.overlay);
   try {
@@ -2458,6 +3036,7 @@ export const prepareExecutionVerifier = (
         invalidReport: structuredClone(invalidReport),
         verifyBase: () => structuredClone(invalidReport),
         verifyRow: () => structuredClone(invalidReport),
+        verifyPackedRow: () => structuredClone(invalidReport),
       };
     }
     validatedExecution = parsedExecution.data;
@@ -2468,35 +3047,106 @@ export const prepareExecutionVerifier = (
     options?.referenceCases,
   );
 
+  const verifyObjectRow = (rowDelta: BatchRowDelta): VerificationReport => {
+    const parsed = BatchRowDeltaSchema.safeParse(rowDelta);
+    if (!parsed.success) {
+      return reportForInvalidExecution(
+        issuesToDiagnostics({
+          check: 'executionValidity',
+          definitionSource: ctx.execution,
+          input: rowDelta,
+          issues: parsed.error.issues,
+          stage: 'contract',
+        }),
+      );
+    }
+    const bound = bindAndValidateRowDelta(ctx, parsed.data);
+    if (!bound.ok) {
+      return reportForInvalidExecution(
+        issuesToDiagnostics({
+          check: 'executionValidity',
+          definitionSource: ctx.execution,
+          input: parsed.data,
+          issues: bound.issues,
+          stage: 'contract',
+        }),
+      );
+    }
+    return verifyBoundRow(ctx, bound.rowState);
+  };
+
+  let activeVerification = false;
+  const reentrantVerificationReport = (): VerificationReport =>
+    reportForInvalidExecution([
+      {
+        code: 'REENTRANT_VERIFICATION',
+        message:
+          'Re-entrant verification calls on the same prepared verifier are not allowed',
+        stage: 'contract',
+        check: 'executionValidity',
+      },
+    ]);
+
   return {
     ok: true,
-    verifyBase: () => verifyBoundRow(ctx, buildBaseRowState(ctx)),
+    verifyBase: () => {
+      if (activeVerification) return reentrantVerificationReport();
+      activeVerification = true;
+      try {
+        return verifyBoundRow(ctx, buildBaseRowState(ctx));
+      } finally {
+        activeVerification = false;
+      }
+    },
     verifyRow: (rowDelta: BatchRowDelta): VerificationReport => {
-      const parsed = BatchRowDeltaSchema.safeParse(rowDelta);
-      if (!parsed.success) {
-        return reportForInvalidExecution(
-          issuesToDiagnostics({
-            check: 'executionValidity',
-            definitionSource: ctx.execution,
-            input: rowDelta,
-            issues: parsed.error.issues,
-            stage: 'contract',
-          }),
-        );
+      if (activeVerification) return reentrantVerificationReport();
+      activeVerification = true;
+      try {
+        return verifyObjectRow(rowDelta);
+      } finally {
+        activeVerification = false;
       }
-      const bound = bindAndValidateRowDelta(ctx, parsed.data);
-      if (!bound.ok) {
-        return reportForInvalidExecution(
-          issuesToDiagnostics({
-            check: 'executionValidity',
-            definitionSource: ctx.execution,
-            input: parsed.data,
-            issues: bound.issues,
-            stage: 'contract',
-          }),
-        );
+    },
+    verifyPackedRow: (packedDelta: PackedBatchRowDelta): VerificationReport => {
+      if (activeVerification) return reentrantVerificationReport();
+      activeVerification = true;
+      try {
+        const validated = validatePackedRowDeltaFast(ctx, packedDelta);
+        if (!validated.ok) {
+          const schemaParsed = PackedBatchRowDeltaSchema.safeParse(packedDelta);
+          if (!schemaParsed.success) {
+            return reportForInvalidExecution(
+              issuesToDiagnostics({
+                check: 'executionValidity',
+                definitionSource: ctx.execution,
+                input: packedDelta,
+                issues: schemaParsed.error.issues,
+                stage: 'contract',
+              }),
+            );
+          }
+          return reportForInvalidExecution([
+            {
+              code: validated.code,
+              message: `${validated.path.map(String).join('.') || '$'}: ${validated.message}`,
+              stage: 'contract',
+              check: 'executionValidity',
+            },
+          ]);
+        }
+        if (ctx.densePlan.canRunFastProtocol2) {
+          const fastReport = verifyPackedFastProtocol2(ctx, validated.snapshot);
+          if (fastReport !== undefined) {
+            return fastReport;
+          }
+        }
+        // Fallback for Protocol 3/4/5, base structural failures, or any failing check:
+        // expand to canonical BatchRowDelta from the single-read snapshot and
+        // execute the full diagnostic pipeline.
+        return verifyObjectRow(unpackPackedRowDelta(ctx, validated.snapshot));
+      } finally {
+        activeVerification = false;
       }
-      return verifyBoundRow(ctx, bound.rowState);
     },
   };
 };
