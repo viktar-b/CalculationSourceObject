@@ -6,6 +6,11 @@ alongside (and outside) `packages/`. Nothing in `packages/` or `apps/demo` may
 import directly from `library/` (see
 [ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md)).
 
+> **Architecture & module contract:** Read [ARCHITECTURE.md](ARCHITECTURE.md)
+> for the three-layer layout (`shared/geometry/`, `shared/en1993/`,
+> `steel/en1993/<profile>/`), canonical EN 1993 units/glyphs/return keys,
+> constant-provider discipline, and compile-first verification policy.
+>
 > **Legal, non-affiliation, and provenance:** Read [LEGAL.md](LEGAL.md) before
 > using or contributing to `@cs-object/library`. All calculations are provided
 > under [Apache-2.0](../LICENSE) ("AS IS", no warranty), require qualified
@@ -21,10 +26,11 @@ calculation suite without duplicating formulas across profiles.
 ```text
 library/
 ├── README.md                  # This guide
+├── ARCHITECTURE.md            # Three-layer architecture, canonical EN 1993 contract, and testing policy
 ├── LEGAL.md                   # License, engineering responsibility, non-affiliation, and clean-room provenance
 ├── reports.json               # Single-source ReportManifestSchema manifest (runtime + catalog metadata)
 ├── scripts/
-│   └── verify-library.mjs     # Local verifier (reports.json, branding guardrail, bindings, cso verify/html)
+│   └── verify-library.mjs     # Local verifier (reports.json, branding & contract guardrails, bindings, cso verify/html)
 └── calculations/              # Binding generation root: `cso bindings library/calculations`
     ├── shared/                # Reusable, cross-theme leaf building blocks (zero upward imports)
     │   ├── geometry/
@@ -65,10 +71,10 @@ library/
    `calculate.cso.py` so both standalone and composed runs satisfy asset
    containment, following the passive SVG and palette rules in
    [metadata-and-layout.md](../packages/cso-python/src/cso_python/authoring/references/metadata-and-layout.md#diagrams-passive-svg).
-5. **Eurocode 3 classification flags:** The 24 EC3 templates contain 108 boolean
-   results (`isClassOne..Four`). Until CSO adds standalone `bool` symbol
-   annotations, encode classification as `int` (`0`/`1` flags or `section_class`
-   in `1..4`) rather than table-scoped `boolean()`.
+5. **Eurocode 3 classification:** New and migrated EN 1993 modules expose a
+   single `section_class` (`int` in `1..4`) without redundant
+   `is_class_one..four` flags, per [ARCHITECTURE.md](ARCHITECTURE.md). Legacy
+   pre-migration templates are being transitioned incrementally.
 
 ## Eurocode 3 (EN 1993) steelwork roadmap
 
@@ -102,9 +108,12 @@ inner-loop edits, or `--json` for structured machine-readable output. The verifi
 
 1. `reports.json` against `ReportManifestSchema`, unique report IDs, and report
    source/projectRoot/reference path existence.
-2. Branding and IP-provenance guardrail across `reports.json`, `README.md`, and
-   `calculations/**/*.cso.py`.
-3. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
+2. Branding and IP-provenance guardrail across `reports.json`, `README.md`,
+   `ARCHITECTURE.md`, and `calculations/**/*.cso.py`.
+3. Architecture contract guardrail (see [ARCHITECTURE.md](ARCHITECTURE.md))
+   enforcing layer boundaries, `shared/en1993/` registration and constant
+   discipline, and profile-first `steel/en1993/<profile>/` contracts.
+4. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
    `--skip-layout`) `cso html --check-layout` on every report in `reports.json`.
 
 ## Interactive workspace (`create-cs-object`)

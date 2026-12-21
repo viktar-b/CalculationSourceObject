@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CommandReportSchema, ReportManifestSchema } from '@cs-object/core';
+import {
+  checkArchitectureContract,
+  collectCalculationFiles,
+  toPosixRelPath,
+} from './architecture-contract.mjs';
 
 const libraryDir = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -107,32 +105,16 @@ const DISALLOWED_BRANDING_PATTERNS = [
   { label: 'SCI P202', pattern: /\bsci[\s-]?p202\b/i },
 ];
 
-function collectCalculationFiles(dir, out = []) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (
-      entry.name.startsWith('.') ||
-      entry.name === '_cso_bindings' ||
-      entry.name === '__pycache__' ||
-      entry.name === 'node_modules'
-    ) {
-      continue;
-    }
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) collectCalculationFiles(full, out);
-    else if (entry.name.endsWith('.cso.py')) out.push(full);
-  }
-  return out;
-}
-
 function checkBrandingGuardrail() {
   const targets = [
     join(libraryDir, 'reports.json'),
     join(libraryDir, 'README.md'),
-    ...collectCalculationFiles(join(libraryDir, 'calculations')).sort(),
-  ];
+    join(libraryDir, 'ARCHITECTURE.md'),
+    ...collectCalculationFiles(join(libraryDir, 'calculations')),
+  ].filter((filePath) => existsSync(filePath));
   const findings = [];
   for (const filePath of targets) {
-    const relPath = relative(libraryDir, filePath).split(sep).join('/');
+    const relPath = toPosixRelPath(libraryDir, filePath);
     for (const { label, pattern } of DISALLOWED_BRANDING_PATTERNS) {
       if (pattern.test(relPath)) {
         findings.push(`${relPath}:0 (path matches disallowed term "${label}")`);
@@ -160,6 +142,12 @@ function checkBrandingGuardrail() {
 
 let manifestSummary = { ok: false, reports: 0 };
 let brandingSummary = { ok: false, scannedFiles: 0 };
+let contractSummary = {
+  ok: false,
+  sharedEn1993Modules: 0,
+  profileDirs: 0,
+  profileModules: 0,
+};
 const results = [];
 
 try {
@@ -209,7 +197,15 @@ try {
     );
   }
 
-  // 3. Verify live bindings, cso verify, and optional cso html --check-layout in a temporary copy
+  // 3. Verify architecture and EN 1993 module contract (library/ARCHITECTURE.md)
+  contractSummary = checkArchitectureContract(libraryDir, reports);
+  if (!asJson) {
+    process.stdout.write(
+      `[ok] Architecture contract passed (${contractSummary.sharedEn1993Modules} shared/en1993 modules, ${contractSummary.profileDirs} profile-first dirs).\n`,
+    );
+  }
+
+  // 4. Verify live bindings, cso verify, and optional cso html --check-layout in a temporary copy
   const python = resolvePython();
   const cli = join(
     dirname(require.resolve('@cs-object/cli/package.json')),
@@ -371,6 +367,7 @@ try {
         layout: !skipLayout,
         manifest: manifestSummary,
         branding: brandingSummary,
+        contract: contractSummary,
         checked: results.length,
         results,
       })}\n`,
@@ -386,6 +383,7 @@ try {
         layout: !skipLayout,
         manifest: manifestSummary,
         branding: brandingSummary,
+        contract: contractSummary,
         checked: results.length,
         results,
         error: message,
