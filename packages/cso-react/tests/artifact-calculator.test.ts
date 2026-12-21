@@ -81,7 +81,15 @@ test('renders the report sheet in authored order, including numbered input and f
   expect(html).toContain(
     '<header class="cso-document-header"><h1>Cut a length</h1>',
   );
-  expect(html).toContain('class="cso-section-heading">Cuts</h2>');
+  expect(html).toContain(
+    'data-section-depth="0" data-section-number="1"',
+  );
+  expect(html).toContain(
+    'data-section-depth="0" data-section-number="2" class="cso-section-heading"><span class="cso-section-number">2</span> <span class="cso-section-title">Inputs</span></h2>',
+  );
+  expect(html).toContain(
+    'data-section-depth="0" data-section-number="3" class="cso-section-heading"><span class="cso-section-number">3</span> <span class="cso-section-title">Calculations</span></h2>',
+  );
   expect(html.indexOf('data-symbol-id="length"')).toBeLessThan(
     html.indexOf('Allow no waste.'),
   );

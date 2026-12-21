@@ -4,6 +4,13 @@ from typing import Annotated
 
 from cso_python import CalculationResults, calculation, section, symbol
 
+from .constants import (
+    STEEL_DENSITY,
+    STEEL_POISSON_RATIO,
+    STEEL_THERMAL_EXPANSION,
+    STEEL_YOUNG_MODULUS,
+)
+
 
 @calculation(
     id="en1993-elastic-constants",
@@ -18,28 +25,6 @@ from cso_python import CalculationResults, calculation, section, symbol
     root=True,
 )
 def calculate() -> CalculationResults:
-    young_modulus: Annotated[
-        float,
-        symbol(
-            id="E_st",
-            glyph="E_{st}",
-            description="Modulus of elasticity of structural steel",
-            unit="N/mm^2",
-            comment="BS EN 1993-1-1 Cl. 3.2.6(1)",
-        ),
-    ] = 210000.0
-
-    poisson_ratio: Annotated[
-        float,
-        symbol(
-            id="nu_st",
-            glyph="ν_{st}",
-            description="Poisson's ratio in the elastic stage",
-            unit="",
-            comment="BS EN 1993-1-1 Cl. 3.2.6(1)",
-        ),
-    ] = 0.3
-
     shear_modulus: Annotated[
         float,
         symbol(
@@ -49,34 +34,12 @@ def calculate() -> CalculationResults:
             unit="N/mm^2",
             comment="BS EN 1993-1-1 Cl. 3.2.6(1)",
         ),
-    ] = young_modulus / (2.0 * (1.0 + poisson_ratio))
-
-    density: Annotated[
-        float,
-        symbol(
-            id="rho_st",
-            glyph="ρ_{st}",
-            description="Mass density of structural steel",
-            unit="kg/m^3",
-            comment="BS EN 1991-1-1 Table A.4",
-        ),
-    ] = 7850.0
-
-    thermal_expansion_coefficient: Annotated[
-        float,
-        symbol(
-            id="alpha_th",
-            glyph="α_{th}",
-            description="Coefficient of linear thermal expansion (T <= 100 °C)",
-            unit="1/K",
-            comment="BS EN 1993-1-1 Cl. 3.2.6(1)",
-        ),
-    ] = 12.0e-6
+    ] = STEEL_YOUNG_MODULUS / (2.0 * (1.0 + STEEL_POISSON_RATIO))
 
     return {
-        "young_modulus": young_modulus,
-        "poisson_ratio": poisson_ratio,
+        "young_modulus": STEEL_YOUNG_MODULUS,
+        "poisson_ratio": STEEL_POISSON_RATIO,
         "shear_modulus": shear_modulus,
-        "density": density,
-        "thermal_expansion_coefficient": thermal_expansion_coefficient,
+        "density": STEEL_DENSITY,
+        "thermal_expansion_coefficient": STEEL_THERMAL_EXPANSION,
     }

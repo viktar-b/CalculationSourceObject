@@ -18,9 +18,6 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_buckling,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -108,8 +105,6 @@ def calculate(
             "- N_{c,Rd} uses γ_{M1,sh} for Class 4 and γ_{M0} for Class 1–3; N_{Rd} = min(N_{c,Rd}, N_{b,Rd}) governs. Excludes bending, shear, and torsion."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
 
     with document_section(
@@ -136,8 +131,6 @@ def calculate(
         shell_length=governing_shell_length,
         fabrication_quality=fabrication_quality,
         boundary_condition_factor=boundary_condition_factor,
-        young_modulus=constants["young_modulus"],
-        density=constants["density"],
     )
 
     with document_section(
@@ -198,7 +191,6 @@ def calculate(
         yield_strength=effective["yield_strength"],
         second_moment_of_area=effective["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -208,7 +200,6 @@ def calculate(
         yield_strength=effective["yield_strength"],
         second_moment_of_area=effective["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -223,8 +214,6 @@ def calculate(
         warping_constant=0.0,
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=flexural_z["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )

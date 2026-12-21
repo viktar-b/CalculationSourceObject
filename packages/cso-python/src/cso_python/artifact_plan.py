@@ -20,6 +20,8 @@ from .source import (
     SourceError,
     authoring_name,
     kwargs,
+    literal,
+    numeric_literal,
     span,
 )
 from .source_plan import OPS, lower_expression
@@ -177,6 +179,37 @@ def build_artifact_plan(
         inputs.append(item)
 
     items: list[Json] = []
+    used_constants: set[str] = set()
+    if module.constants:
+        for stmt in fn.body:
+            for part in ast.walk(stmt):
+                if isinstance(part, ast.Name) and part.id in module.constants:
+                    used_constants.add(part.id)
+        for const_name, (decl, _) in module.constants.items():
+            if const_name not in used_constants:
+                continue
+            spec = display_metadata(
+                module, fn, decl.annotation, glyphs
+            )
+            items.append(
+                {
+                    "kind": "formula",
+                    "name": const_name,
+                    **spec,
+                    "numericType": decl.annotation.numeric_type,
+                    "rootKey": "n1",
+                    "nodes": [
+                        {
+                            "key": "n1",
+                            "mode": "LITERAL",
+                            "value": decl.value,
+                            "numericKind": decl.numeric_kind,
+                            "draft": str(decl.value),
+                        }
+                    ],
+                }
+            )
+            available.add(const_name)
     text_ids: set[str] = set()
     for node in fn.body:
         if isinstance(node, ast.Return):
@@ -216,6 +249,26 @@ def build_artifact_plan(
                 location=span(module.id, node),
             )
         declared = symbol_annotation(node, module.id, module.aliases)
+        if declared.is_final:
+            if "Final" not in module.imported:
+                raise SourceError(
+                    "UNSUPPORTED_SYNTAX",
+                    "Import Final from typing for constant declarations",
+                    location=span(module.id, node),
+                )
+            if not numeric_literal(node.value):
+                raise SourceError(
+                    "UNSUPPORTED_SYNTAX",
+                    "Final constants must be initialized with a finite numeric literal",
+                    location=span(module.id, node.value),
+                )
+            declared.value_type.validate_value(
+                literal(node.value, module.id),
+                location=span(module.id, node.value),
+                stage="source",
+                type_code="CONSTANT_TYPE_MISMATCH",
+                subject=f"Constant {name!r}",
+            )
         spec = display_metadata(module, node, declared, glyphs)
         nodes = formula_nodes(module, fn, parameters, node.value, available)
         items.append(

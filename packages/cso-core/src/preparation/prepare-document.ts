@@ -1246,6 +1246,28 @@ export const prepareExecutionDocument = (
   const placementHistory = itemHistory.filter(
     (item) => item.kind !== 'text' && item.kind !== 'figure',
   );
+  const detachedSymbols = definitions.filter(
+    (symbol) => !displayed.has(symbol.id),
+  );
+  const retainedSymbolIds = new Set([
+    ...displayed,
+    ...detachedSymbols.map((symbol) => symbol.id),
+  ]);
+  const constantSymbolIds = [
+    ...new Set(
+      execution.invocations
+        .filter((invocation) => !replacesInvocation(invocation.id, grouped))
+        .flatMap((invocation) =>
+          invocation.symbols
+            .filter(
+              (symbol) =>
+                symbol.kind === 'constant' &&
+                retainedSymbolIds.has(symbol.symbolId),
+            )
+            .map((symbol) => symbol.symbolId),
+        ),
+    ),
+  ];
   const { metadata: _sourceMetadata, ...sourceProvenance } = cso.source;
   const document = parseDocument({
     documentVersion: sections.some((section) =>
@@ -1267,9 +1289,10 @@ export const prepareExecutionDocument = (
     title: cso.title,
     rootSectionIds: cso.rootSectionIds,
     sections,
-    detachedSymbols: definitions.filter((symbol) => !displayed.has(symbol.id)),
+    detachedSymbols,
     ...(outputSymbolIds.length > 0 ? { outputSymbolIds } : {}),
     ...(keyOutputSymbolIds.length > 0 ? { keyOutputSymbolIds } : {}),
+    ...(constantSymbolIds.length > 0 ? { constantSymbolIds } : {}),
     assets,
     historicalReviews: [
       parseHistoricalReview({

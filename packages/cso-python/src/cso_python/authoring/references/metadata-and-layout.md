@@ -31,6 +31,7 @@ You do not need to hand-author these structures in `text()`:
 - **Input bounds** render inline in the `NOTES` column as a MathML ray or range gauge with the optional `reason`.
 - **Discrete choices** (`Literal` + `labels`) render as a vertical left-bordered domain sub-row directly beneath the input row (`glyph ∈ ...`), with the active choice highlighted.
 - **Leading `assert` preconditions** render as an `INPUT CONSTRAINTS` block with MathML predicates and messages.
+- **Explicit `Final` constants** render in a dedicated `Constants` (`Fixed basis (non-input)`) sub-band below leading inputs when declared at module scope or before the first formula, or inline with a `Const` badge when declared mid-body.
 - **Key results** appear automatically above the first section (curated via `keyOutputs`).
 - **Contents TOC** appears automatically when a report has 5 or more sections.
 - **Hero figure** is hoisted automatically above the first root section's body when a figure is placed inside it.
@@ -54,6 +55,8 @@ Run `cso lint <path-or-dir> [--project-root <dir>] [--strict] [--json]` to catch
 | `UNKNOWN_KEY_OUTPUT` | error | Entry in `metadata["keyOutputs"]` is not in the final return dictionary. Fix or remove the key. |
 | `SVG_NON_PASSIVE` | error | Co-located `figure()` SVG contains active or external markup. Replace with passive SVG 1.1. |
 | `SINGLE_PARAM_ASSERT` | warning | Leading `assert` checks a single parameter against a literal bound. Move to `bounds(...)`. |
+| `UNMARKED_CONSTANT_LITERAL` | warning | Body annotated assignment holds a fixed numeric literal without `Final[...]`. Wrap in `Final[...]` or import a shared module-level `Final` constant. |
+| `CONSTANT_EXPOSED_AS_INPUT` | warning | Calculation parameter duplicates a project-declared `Final` constant's glyph or name. Import the `Final` constant instead of exposing it as a mutable input. |
 | `COMMENT_DUPLICATES_CHOICES` | warning | `symbol(comment=...)` repeats values already declared in `Literal`/`labels`. Remove the duplicate list. |
 | `TEXT_DUPLICATES_CHOICES` | warning | `text()` enumerates `Allowed values: ...` already declared in `Literal`/`labels`. Remove the duplicate list. |
 | `TEXT_DUPLICATES_BOUNDS` | warning | `text()` restates a numeric interval already captured by `bounds(...)`. Remove the duplicate line. |

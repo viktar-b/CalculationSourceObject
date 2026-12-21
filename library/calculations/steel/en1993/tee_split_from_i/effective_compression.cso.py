@@ -27,7 +27,6 @@ from .inputs import (
     RootRadius,
     SectionBreadth,
     SectionDepth,
-    SteelDensity,
     WebThickness,
 )
 
@@ -60,7 +59,6 @@ def calculate(
     web_thickness: WebThickness = 11.7,
     flange_thickness: FlangeThickness = 16.2,
     root_radius: RootRadius = 15.2,
-    density: SteelDensity = 7850.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
@@ -111,7 +109,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=density,
     )
     web_material = select_yield_strength(
         thickness=web_thickness,

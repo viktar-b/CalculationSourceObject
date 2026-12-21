@@ -1,6 +1,6 @@
 """Composed ULS beam design check assembly for parallel flange channels (PFC)."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -19,9 +19,6 @@ from _cso_bindings.shared.en1993.buckling.elastic_critical_moment import (
 )
 from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
@@ -151,8 +148,6 @@ def calculate(
             "- Plastic shear verification requires unstiffened web slenderness h_{w,c}/t_{w} <= 72 ε/η_{v}; slenderer webs require EN 1993-1-5 Cl. 5 shear-buckling design."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
@@ -162,7 +157,6 @@ def calculate(
         root_radius=root_radius,
         steel_grade=steel_grade,
         en10025_part=en10025_part,
-        density=constants["density"],
     )
 
     with document_section(
@@ -214,7 +208,7 @@ def calculate(
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
-        imperfection_factor_lt: Annotated[
+        imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
@@ -222,7 +216,7 @@ def calculate(
                 description="LTB imperfection factor for rolled channels (curve d: Table 6.4 / UK NA.2.17)",
                 unit="",
             ),
-        ] = 0.76
+        ]] = 0.76
 
     shear_cap = shear_resistance(
         shear_area=shear_area_z,
@@ -241,7 +235,6 @@ def calculate(
         flange_thickness=flange_thickness,
         web_yield_strength=effective["web_yield_strength"],
         flange_yield_strength=effective["flange_yield_strength"],
-        young_modulus=constants["young_modulus"],
         stiff_bearing_length=stiff_bearing_length,
         stiffener_spacing=stiffener_spacing,
         end_distance=end_distance,
@@ -265,8 +258,6 @@ def calculate(
         torsional_constant=effective["torsional_constant"],
         warping_constant=effective["warping_constant"],
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 

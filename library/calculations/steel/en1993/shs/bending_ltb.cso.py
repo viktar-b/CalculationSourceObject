@@ -1,6 +1,6 @@
 """Bending and lateral-torsional buckling resistance for square hollow sections (SHS)."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -12,9 +12,6 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -83,8 +80,6 @@ def calculate(
             "- Uses basic yield f_{yb} for cold-formed tubes and excludes biaxial bending and axial interaction."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
@@ -92,7 +87,6 @@ def calculate(
         manufacturing_process=manufacturing_process,
         steel_grade=steel_grade,
         delivery_condition=delivery_condition,
-        density=constants["density"],
     )
 
     bending = cross_section_bending(
@@ -110,7 +104,7 @@ def calculate(
         id="ltb-insusceptibility",
         title="Lateral-torsional buckling check (Cl. 6.3.2.1(2))",
     ):
-        ltb_reduction_factor: Annotated[
+        ltb_reduction_factor: Final[Annotated[
             float,
             symbol(
                 id="chi_LT",
@@ -119,7 +113,7 @@ def calculate(
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.3.2.1(2)",
             ),
-        ] = 1.0
+        ]] = 1.0
 
         buckling_moment_resistance: Annotated[
             float,

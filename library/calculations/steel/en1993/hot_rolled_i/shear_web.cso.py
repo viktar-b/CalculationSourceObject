@@ -11,9 +11,6 @@ from cso_python import (
     symbol,
     text,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.material.yield_strength import (
     calculate as select_yield_strength,
 )
@@ -125,8 +122,6 @@ def calculate(
             "- Excludes minor-axis shear (y-y), torsion, and combined bending-shear-axial interaction."
         ),
     )
-
-    constants = elastic_constants()
     na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
@@ -134,7 +129,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=constants["density"],
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -175,7 +169,6 @@ def calculate(
         flange_thickness=flange_thickness,
         web_yield_strength=web_material["yield_strength"],
         flange_yield_strength=flange_material["yield_strength"],
-        young_modulus=constants["young_modulus"],
         stiff_bearing_length=stiff_bearing_length,
         stiffener_spacing=stiffener_spacing,
         end_distance=end_distance,

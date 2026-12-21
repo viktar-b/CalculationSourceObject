@@ -380,7 +380,11 @@ export const validateMethodBindings = (
                   )?.symbolId
                 : (invocation.symbols.find(
                     (item) => item.variableName === ref?.name,
-                  )?.symbolId ?? parameter(ref?.name)?.symbolId);
+                  )?.symbolId ??
+                  invocation.constantBindings?.find(
+                    (item) => item.localName === ref?.name,
+                  )?.symbolId ??
+                  parameter(ref?.name)?.symbolId);
             return id ? { kind: 'symbol', id } : undefined;
           };
           const matches = (nodes: readonly SymbolicNode[], graph: Graph) => {
@@ -423,9 +427,14 @@ export const validateMethodBindings = (
                 mismatch(quantity.selectionName);
               continue;
             }
-            const symbol = definition
-              ? symbols.get(definition.symbolId)
-              : undefined;
+            const symbolId =
+              definition?.symbolId ??
+              (quantity.kind === 'constant'
+                ? invocation.constantBindings?.find(
+                    (item) => item.localName === quantity.variableName,
+                  )?.symbolId
+                : undefined);
+            const symbol = symbolId ? symbols.get(symbolId) : undefined;
             if (
               !symbol ||
               !matches(

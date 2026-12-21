@@ -5,6 +5,11 @@ from typing import Annotated
 
 from cso_python import CalculationResults, bounds, calculation, section, symbol, text
 
+from shared.en1993.material.constants import (
+    STEEL_POISSON_RATIO,
+    STEEL_YOUNG_MODULUS,
+)
+
 from .ltb_types import LtbBucklingLength, MomentFactorC1
 
 
@@ -53,16 +58,6 @@ def calculate(
         bounds(ge=0.0),
     ] = 7.05e11,
     buckling_length_lt: LtbBucklingLength = 6000.0,
-    young_modulus: Annotated[
-        float,
-        symbol(glyph="E_{st}", description="Modulus of elasticity", unit="N/mm^2"),
-        bounds(gt=0),
-    ] = 210000.0,
-    shear_modulus: Annotated[
-        float,
-        symbol(glyph="G_{st}", description="Elastic shear modulus", unit="N/mm^2"),
-        bounds(gt=0),
-    ] = 80769.23,
     moment_factor_c1: MomentFactorC1 = 1.0,
     effective_length_factor_k: Annotated[
         float,
@@ -94,6 +89,17 @@ def calculate(
         ),
     )
 
+    shear_modulus: Annotated[
+        float,
+        symbol(
+            id="G_st",
+            glyph="G_{st}",
+            description="Elastic shear modulus",
+            unit="N/mm^2",
+            comment="BS EN 1993-1-1 Cl. 3.2.6(1)",
+        ),
+    ] = STEEL_YOUNG_MODULUS / (2.0 * (1.0 + STEEL_POISSON_RATIO))
+
     effective_buckling_length: Annotated[
         float,
         symbol(
@@ -112,7 +118,7 @@ def calculate(
             description="Elastic critical minor-axis flexural buckling force",
             unit="N",
         ),
-    ] = math.pi**2 * young_modulus * second_moment_z / effective_buckling_length**2
+    ] = math.pi**2 * STEEL_YOUNG_MODULUS * second_moment_z / effective_buckling_length**2
 
     warping_stiffness_term: Annotated[
         float,

@@ -2121,6 +2121,15 @@ export const bindAndValidateRowDelta = (
               paramEntry !== undefined &&
               paramEntry.origin.kind !== 'local' &&
               paramEntry.symbolId === binding.source.symbolId;
+            const parentBaseInv = ctx.invocationsById.get(
+              baseInv.parentInvocationId,
+            )?.invocation;
+            const parentConstantBinding = parentBaseInv?.constantBindings?.find(
+              (item) => item.symbolId === binding.source.symbolId,
+            );
+            const callerBoundConstant =
+              parentConstantBinding !== undefined &&
+              precedes(parentConstantBinding.bindingLocation, baseInv.callSite);
             if (
               earlierChild &&
               execution.authoring !== undefined &&
@@ -2138,7 +2147,14 @@ export const bindAndValidateRowDelta = (
                 ),
               );
             }
-            if (!(earlierParentSymbol || earlierChild || inheritedParameter)) {
+            if (
+              !(
+                earlierParentSymbol ||
+                earlierChild ||
+                inheritedParameter ||
+                callerBoundConstant
+              )
+            ) {
               issues.push(
                 customIssue(
                   'INVALID_CALLER_SYMBOL_SOURCE',

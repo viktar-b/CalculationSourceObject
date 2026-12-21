@@ -36,7 +36,7 @@ HELPERS = {
 }
 IMPORTS = {
     "__future__": {"annotations"},
-    "typing": {"Annotated", "Any", "Literal", "TypeAlias"},
+    "typing": {"Annotated", "Any", "Final", "Literal", "TypeAlias"},
     "math": MATH_FUNCTION_NAMES | {"pi", "isclose"},
     "cso_python": HELPERS,
 }
@@ -333,6 +333,18 @@ def kwargs(call: ast.Call, module: str, allowed: set[str], required: set[str]) -
     return result
 
 
+@dataclass(frozen=True)
+class ConstantDeclaration:
+    declaring_module_id: str
+    declaring_path: Path
+    declared_name: str
+    value: int | float
+    numeric_kind: str
+    annotation: Any
+    declaration_location: Json
+    literal_location: Json
+
+
 @dataclass
 class CapturedModule:
     path: Path
@@ -342,6 +354,7 @@ class CapturedModule:
     functions: dict[str, ast.FunctionDef]
     imported: set[str]
     aliases: dict[str, Any] = field(default_factory=dict)
+    constants: dict[str, tuple[ConstantDeclaration, Json]] = field(default_factory=dict)
     handles: dict[str, Any] = field(default_factory=dict)
     local_imports: dict[tuple[int, str], Path] = field(default_factory=dict)
     externals: dict[str, Any] = field(default_factory=dict)
@@ -352,7 +365,7 @@ class CapturedModule:
 class Symbol:
     name: str
     spec: Json
-    node: ast.AnnAssign
+    node: ast.AnnAssign | None
     definition: Json
     cso: Json
     numeric_type: str
@@ -379,6 +392,13 @@ class Invocation:
     output_records: list[Json] = field(default_factory=list)
     signature_inputs: set[str] = field(default_factory=set)
     parameter_symbols: dict[str, Symbol] = field(default_factory=dict)
+    constant_refs: dict[str, tuple[ConstantDeclaration, Json]] = field(
+        default_factory=dict
+    )
+    constant_symbols: dict[str, Symbol] = field(default_factory=dict)
+    hoisted_constants: list[tuple[str, ConstantDeclaration]] = field(
+        default_factory=list
+    )
     external: Any = None
     source_plan: Any = None
 
@@ -515,15 +535,17 @@ class Capture:
             raise SourceError(
                 "INVALID_SOURCE", f"{module}: {error}", location=location
             ) from error
-        from .annotations import annotation
+        from .annotations import annotation, unwrap_final
 
         functions = {}
         aliases = {}
+        constants: dict[str, tuple[ConstantDeclaration, Json]] = {}
         handles = {}
         externals = {}
         local_imports: dict[tuple[int, str], Path] = {}
         imported = set()
         bound = set()
+        seen_function = False
         for node in tree.body:
             names: list[str] = []
             if (
@@ -581,50 +603,152 @@ class Capture:
                         name = entry.asname or entry.name
                         if entry.name in dependency.aliases:
                             aliases[name] = dependency.aliases[entry.name]
+                        elif entry.name in dependency.constants:
+                            if seen_function:
+                                self.unsupported(
+                                    module,
+                                    node,
+                                    "Constant imports must precede function definitions",
+                                )
+                            decl, _ = dependency.constants[entry.name]
+                            bind_loc = (
+                                span(module, entry)
+                                if getattr(entry, "lineno", None) is not None
+                                else span(module, node)
+                            )
+                            constants[name] = (decl, bind_loc)
                         elif entry.name in dependency.handles:
                             handles[name] = dependency.handles[entry.name]
                         else:
                             self.unsupported(
                                 module,
                                 node,
-                                "Local imports expose only metadata aliases and calculation handles",
+                                "Local imports expose only metadata aliases, constants, and calculation handles",
                             )
                 names = [entry.asname or entry.name for entry in node.names]
                 imported.update(names)
             elif isinstance(node, ast.AnnAssign):
-                if not (
+                is_type_alias = (
                     isinstance(node.target, ast.Name)
                     and isinstance(node.annotation, ast.Name)
                     and node.annotation.id == "TypeAlias"
                     and "TypeAlias" in imported
                     and node.value is not None
-                ):
+                )
+                is_final_decl = (
+                    isinstance(node.annotation, ast.Subscript)
+                    and authoring_name(node.annotation.value) == "Final"
+                ) or (
+                    isinstance(node.annotation, ast.Name)
+                    and node.annotation.id == "Final"
+                )
+                if is_type_alias:
+                    declared = annotation(node.value, module, aliases)
+                    if declared.metadata is not None and "conditional" in declared.metadata:
+                        raise SourceError(
+                            "INVALID_METADATA",
+                            "conditional is supported only on body symbol assignments",
+                            location=span(module, node),
+                        )
+                    if (
+                        declared.metadata is None
+                        and not declared.value_type.has_bounds
+                        or declared.metadata is not None
+                        and {"id", "root_key"} & declared.metadata.keys()
+                    ):
+                        self.unsupported(
+                            module,
+                            node,
+                            "Shared metadata requires symbol metadata or bounds without local identity fields",
+                        )
+                    self._require_annotation_imports(module, node, node.value, imported)
+                    aliases[node.target.id] = declared
+                    names = [node.target.id]
+                elif is_final_decl:
+                    if seen_function:
+                        self.unsupported(
+                            module,
+                            node,
+                            "Module constants must precede function definitions",
+                        )
+                    if "Final" not in imported:
+                        self.unsupported(
+                            module,
+                            node,
+                            "Import Final from typing for constant declarations",
+                        )
+                    if not isinstance(node.target, ast.Name) or node.value is None:
+                        self.unsupported(
+                            module,
+                            node,
+                            "Module constants require a simple name and literal value",
+                        )
+                    _, inner = unwrap_final(node.annotation, module)
+                    declared = annotation(inner, module, aliases)
+                    if declared.value_type.has_choices:
+                        raise SourceError(
+                            "UNSUPPORTED_SIGNATURE",
+                            "Literal choices are supported only on calculation input parameters",
+                            location=span(module, node),
+                        )
+                    if declared.value_type.has_bounds:
+                        raise SourceError(
+                            "INVALID_BOUNDS",
+                            "Input bounds are supported only on calculation input parameters",
+                            location=span(module, node),
+                        )
+                    if declared.metadata is None:
+                        raise SourceError(
+                            "MISSING_METADATA",
+                            "Constants require symbol metadata",
+                            location=span(module, node),
+                        )
+                    if "conditional" in declared.metadata:
+                        raise SourceError(
+                            "INVALID_METADATA",
+                            "conditional is supported only on body symbol assignments",
+                            location=span(module, node),
+                        )
+                    if {"id", "root_key"} & declared.metadata.keys():
+                        self.unsupported(
+                            module,
+                            node,
+                            "Module constants cannot declare local id or root_key metadata",
+                        )
+                    self._require_annotation_imports(module, node, inner, imported)
+                    if not numeric_literal(node.value):
+                        self.unsupported(
+                            module,
+                            node.value,
+                            "Constants must be initialized with a finite numeric literal",
+                        )
+                    val = declared.value_type.validate_value(
+                        literal(node.value, module),
+                        location=span(module, node.value),
+                        stage="source",
+                        type_code="CONSTANT_TYPE_MISMATCH",
+                        subject=f"Constant {node.target.id!r}",
+                    )
+                    decl_loc = span(module, node)
+                    lit_loc = span(module, node.value)
+                    decl = ConstantDeclaration(
+                        declaring_module_id=module,
+                        declaring_path=path,
+                        declared_name=node.target.id,
+                        value=val,
+                        numeric_kind=numeric_kind(val),
+                        annotation=declared,
+                        declaration_location=decl_loc,
+                        literal_location=lit_loc,
+                    )
+                    constants[node.target.id] = (decl, decl_loc)
+                    names = [node.target.id]
+                else:
                     self.unsupported(
                         module,
                         node,
-                        "Module annotations must declare TypeAlias metadata",
+                        "Module annotations must declare TypeAlias metadata or Final constants",
                     )
-                declared = annotation(node.value, module, aliases)
-                if declared.metadata is not None and "conditional" in declared.metadata:
-                    raise SourceError(
-                        "INVALID_METADATA",
-                        "conditional is supported only on body symbol assignments",
-                        location=span(module, node),
-                    )
-                if (
-                    declared.metadata is None
-                    and not declared.value_type.has_bounds
-                    or declared.metadata is not None
-                    and {"id", "root_key"} & declared.metadata.keys()
-                ):
-                    self.unsupported(
-                        module,
-                        node,
-                        "Shared metadata requires symbol metadata or bounds without local identity fields",
-                    )
-                self._require_annotation_imports(module, node, node.value, imported)
-                aliases[node.target.id] = declared
-                names = [node.target.id]
             elif (
                 isinstance(node, ast.Assign)
                 and isinstance(node.value, ast.Call)
@@ -734,6 +858,7 @@ class Capture:
                 literal(node.value, module)
                 names = [node.targets[0].id]
             elif isinstance(node, ast.FunctionDef):
+                seen_function = True
                 names = [node.name]
                 self.safe_signature(module, node, imported, aliases)
                 for decorator in node.decorator_list:
@@ -789,6 +914,7 @@ class Capture:
             functions,
             imported,
             aliases,
+            constants,
             handles,
             local_imports,
             externals,
@@ -914,8 +1040,14 @@ class Capture:
                 or isinstance(node, ast.Constant)
                 and node.value is None
             ):
-                from .annotations import annotation
+                from .annotations import annotation, uses_final
 
+                if uses_final(node):
+                    self.unsupported(
+                        module,
+                        node,
+                        "Final constants must be declared at module scope or in the calculation body, not in function signatures",
+                    )
                 declared = annotation(node, module, aliases or {})
                 if is_return and declared.value_type.has_choices:
                     self.unsupported(

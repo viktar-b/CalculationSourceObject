@@ -16,6 +16,7 @@ Contributor reference for execution protocols, serialized schema versions, and i
 - `PreparedDocumentSchema` accepts `documentVersion` `2`, `4`, or `6` ([document.ts](../packages/cso-core/src/contracts/document.ts)).
 - Older captures retain their existing versions and meaning. Consumers supporting only an earlier protocol reject newer captures before numerical execution. Update Python, core, React, and CLI together before adopting a higher protocol.
 - `conditional` is omitted on the wire when absent or `"brace"` and excluded from the interface fingerprint. `bounds` (including `reason`) and `choices` (including `labels`) are emitted only when declared and participate in the fingerprint.
+- Module-level `typing.Final` constants are lazily materialized as `kind: "constant"` symbol definitions at the lowest common ancestor invocation (walking above table-replaced case invocations) and referenced via additive `constantBindings` (`localName`, `symbolId`, `bindingLocation`) on referencing invocations; `PreparedDocumentSchema` carries optional `constantSymbolIds` verified by `BoundPreparedDocumentSchema` against retained `kind: "constant"` definitions. Both remain strictly additive within existing protocol and document versions and never enter `CalculationDefinition.inputs`.
 - Rebuild a prepared document from a retained execution with `prepareExecutionDocument`. Do not rebind an older execution to a new numerical run to add a `method` or `table`.
 
 ## Capture and execution mechanics

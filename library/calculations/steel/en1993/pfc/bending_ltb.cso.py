@@ -1,6 +1,6 @@
 """Major-axis bending and lateral-torsional buckling resistance for parallel flange channels (PFC)."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -17,9 +17,6 @@ from _cso_bindings.shared.en1993.buckling.elastic_critical_moment import (
 )
 from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
@@ -122,8 +119,6 @@ def calculate(
             "- Uses curve d (α_{LT} = 0.76) for all h_{t}/b_{t} ratios: UK NA.2.17 permits Cl. 6.3.2.3 (all other hot-rolled sections), while CEN applies Cl. 6.3.2.2 general case."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
@@ -133,7 +128,6 @@ def calculate(
         root_radius=root_radius,
         steel_grade=steel_grade,
         en10025_part=en10025_part,
-        density=constants["density"],
     )
 
     with document_section(
@@ -166,8 +160,6 @@ def calculate(
         torsional_constant=effective["torsional_constant"],
         warping_constant=effective["warping_constant"],
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 
@@ -186,7 +178,7 @@ def calculate(
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
-        imperfection_factor_lt: Annotated[
+        imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
@@ -194,7 +186,7 @@ def calculate(
                 description="LTB imperfection factor for rolled channels (curve d: Table 6.4 / UK NA.2.17 all other hot-rolled sections)",
                 unit="",
             ),
-        ] = 0.76
+        ]] = 0.76
 
     ltb = lateral_torsional_buckling(
         elastic_critical_moment=critical_moment["elastic_critical_moment"],

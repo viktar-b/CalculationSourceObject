@@ -791,6 +791,7 @@ export const PreparedDocumentSchema = z
     detachedSymbols: z.array(CalculationSourceSymbolSchema),
     outputSymbolIds: z.array(NonemptyStringSchema).optional(),
     keyOutputSymbolIds: z.array(NonemptyStringSchema).optional(),
+    constantSymbolIds: z.array(NonemptyStringSchema).optional(),
     assets: z.array(ResolvedAssetSchema),
     historicalReviews: z.array(HistoricalReviewSchema),
   })
@@ -1458,6 +1459,32 @@ export const BoundPreparedDocumentSchema = z
         'Every external call must remain visible in the prepared document',
         ['document', 'sections'],
       );
+    const expectedConstantIds = [
+      ...new Set(
+        execution.invocations
+          .filter((invocation) => !replacesInvocation(invocation.id, grouped))
+          .flatMap((invocation) =>
+            invocation.symbols
+              .filter(
+                (symbol) =>
+                  symbol.kind === 'constant' &&
+                  preparedSymbols.has(symbol.symbolId),
+              )
+              .map((symbol) => symbol.symbolId),
+          ),
+      ),
+    ];
+    if (
+      exactCaptureHash(document.constantSymbolIds ?? []) !==
+      exactCaptureHash(expectedConstantIds)
+    ) {
+      addIssue(
+        ctx,
+        'DOCUMENT_EXECUTION_BINDING_MISMATCH',
+        'Prepared document constantSymbolIds must match the retained constant symbols from execution',
+        ['document', 'constantSymbolIds'],
+      );
+    }
   });
 
 const addIssue = (
@@ -2009,6 +2036,25 @@ const validateSymbols = (document: PreparedDocument, ctx: z.RefinementCtx) => {
         ['keyOutputSymbolIds', index],
       );
     }
+  }
+  const seenConstantIds = new Set<string>();
+  for (const [index, id] of (document.constantSymbolIds ?? []).entries()) {
+    if (!symbolIds.has(id)) {
+      addIssue(
+        ctx,
+        'UNRESOLVED_DOCUMENT_SYMBOL',
+        'Constant symbol ID must resolve',
+        ['constantSymbolIds', index],
+      );
+    } else if (seenConstantIds.has(id)) {
+      addIssue(
+        ctx,
+        'DUPLICATE_DOCUMENT_SYMBOL',
+        'Constant symbol IDs must be unique',
+        ['constantSymbolIds', index],
+      );
+    }
+    seenConstantIds.add(id);
   }
 };
 

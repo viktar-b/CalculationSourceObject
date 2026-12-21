@@ -305,14 +305,17 @@ def _quantities(planner, inv, module, definition, plan, at: ast.AST) -> list[Jso
             planner.error(inv, at, "DUPLICATE_IDENTITY", "Symbol names starting with __cso_ are reserved")
         nodes = quantity["nodes"]
         assignment = _declared_assignment(plan.steps, variable)
-        if not isinstance(assignment, ast.AnnAssign):
+        if isinstance(assignment, ast.AnnAssign):
+            metadata = symbol_annotation(assignment, module.id, module.aliases).metadata
+        elif variable in module.constants:
+            metadata = module.constants[variable][0].annotation.metadata
+        else:
             planner.error(
                 inv,
                 at,
                 "UNSUPPORTED_METHOD_CONTENT",
                 f"Missing declaration for {variable!r}",
             )
-        metadata = symbol_annotation(assignment, module.id, module.aliases).metadata
         if metadata is None:
             planner.error(
                 inv, at, "INVALID_METHOD", f"Missing symbol metadata for {variable!r}"
@@ -469,6 +472,9 @@ def _method_content(
         {"kind": "quantity", "variableName": name}
         for name in definition.parameters
         if name not in definition.given_parameters
+    ] + [
+        {"kind": "quantity", "variableName": name}
+        for name in plan.constants
     ]
     helpers: list[Json] = []
     checks: list[Json] = []
@@ -1100,6 +1106,10 @@ def _invocation_glyphs(invocation) -> dict[str, str]:
         name: symbol.cso["glyph"]
         for name, symbol in invocation.parameter_symbols.items()
     }
+    for name, (decl, _) in invocation.module.constants.items():
+        glyphs[name] = decl.annotation.metadata["glyph"]
+    for name, symbol in invocation.constant_symbols.items():
+        glyphs[name] = symbol.cso["glyph"]
     for name, symbol in invocation.symbols.items():
         glyphs[name] = symbol.cso["glyph"]
     return glyphs
@@ -1174,7 +1184,11 @@ def plan_standalone_conditions(planner) -> None:
             invocation.module.path, invocation.function.name
         )
         glyphs = _invocation_glyphs(invocation)
-        names = set(invocation.parameter_symbols) | set(invocation.symbols)
+        names = (
+            set(invocation.parameter_symbols)
+            | set(invocation.symbols)
+            | set(invocation.module.constants)
+        )
         standalone_checks: list[Json] = []
         standalone_applicability: list[Json] = []
         for name, declaration, section_id in _condition_declarations(
@@ -1402,6 +1416,7 @@ def _predicate_values(invocation) -> dict[str, int | float]:
     values: dict[str, int | float] = {}
     for name, symbol in (
         *invocation.parameter_symbols.items(),
+        *invocation.constant_symbols.items(),
         *invocation.symbols.items(),
     ):
         result = symbol.cso["valueTree"].get("result")

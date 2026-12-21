@@ -1,7 +1,7 @@
 """Effective section properties for rectangular hollow sections (RHS) in pure major- or minor-axis bending."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -30,7 +30,6 @@ from .inputs import (
     BendingAxis,
     SectionDepth,
     SectionWidth,
-    SteelDensity,
     WallThickness,
 )
 
@@ -63,7 +62,6 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    density: SteelDensity = 7850.0,
     bending_axis: BendingAxis = 1,
 ) -> CalculationResults:
     figure(
@@ -87,7 +85,6 @@ def calculate(
         section_width=section_width,
         wall_thickness=wall_thickness,
         manufacturing_process=manufacturing_process,
-        density=density,
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -238,7 +235,7 @@ def calculate(
             ),
         ] = max(web_class, flange_class)
 
-        flange_stress_ratio: Annotated[
+        flange_stress_ratio: Final[Annotated[
             float,
             symbol(
                 id="psi_f",
@@ -246,7 +243,7 @@ def calculate(
                 description="Edge stress ratio of compression flange (uniform compression)",
                 unit="",
             ),
-        ] = 1.0
+        ]] = 1.0
 
     flange_plate = internal_plate_reduction(
         slenderness_ratio=active_flange_slenderness,

@@ -179,10 +179,18 @@ const EngineeringCheckSchema = z.strictObject({
 const StandaloneEngineeringCheckSchema = EngineeringCheckSchema.safeExtend({
   sectionId: IdentityStringSchema.optional(),
 }).strict();
+export const ConstantBindingSchema = z.strictObject({
+  localName: PythonIdentifierSchema,
+  symbolId: IdentityStringSchema,
+  bindingLocation: SourceSpanSchema,
+});
+export type ConstantBinding = z.infer<typeof ConstantBindingSchema>;
+
 const invocationFields = {
   moduleId: ModuleIdSchema,
   function: PythonIdentifierSchema,
   symbols: z.array(SymbolDefinitionSchema),
+  constantBindings: z.array(ConstantBindingSchema).min(1).optional(),
   checks: z.array(StandaloneEngineeringCheckSchema).min(1).optional(),
   applicability: z.array(StandaloneEngineeringCheckSchema).min(1).optional(),
 };

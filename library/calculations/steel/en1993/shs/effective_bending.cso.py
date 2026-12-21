@@ -1,7 +1,7 @@
 """Effective section properties in pure bending for square hollow sections (SHS)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -26,7 +26,7 @@ from shared.en1993.material.grades import (
     SteelGrade,
 )
 
-from .inputs import SectionDepth, SteelDensity, WallThickness
+from .inputs import SectionDepth, WallThickness
 
 
 @calculation(
@@ -56,7 +56,6 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -82,7 +81,6 @@ def calculate(
         section_depth=section_depth,
         wall_thickness=wall_thickness,
         manufacturing_process=manufacturing_process,
-        density=density,
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -144,7 +142,7 @@ def calculate(
             else 4
         )
 
-        flange_stress_ratio: Annotated[
+        flange_stress_ratio: Final[Annotated[
             float,
             symbol(
                 id="psi_f",
@@ -152,7 +150,7 @@ def calculate(
                 description="Edge stress ratio of compression flange in pure bending",
                 unit="",
             ),
-        ] = 1.0
+        ]] = 1.0
 
     flange_plate = internal_plate_reduction(
         slenderness_ratio=profile["flange_slenderness_ratio"],

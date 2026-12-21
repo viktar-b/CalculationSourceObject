@@ -13,11 +13,12 @@ from cso_python import (
     text,
 )
 
+from shared.en1993.material.constants import STEEL_DENSITY
+
 from .inputs import (
     FlangeThickness,
     SectionDepth,
     SectionWidth,
-    SteelDensity,
     WebThickness,
     WeldThroat,
 )
@@ -48,7 +49,6 @@ def calculate(
     web_thickness: WebThickness = 10.0,
     flange_thickness: FlangeThickness = 20.0,
     weld_throat: WeldThroat = 6.0,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness, (
         "Section depth must exceed twice the flange thickness."
@@ -167,7 +167,7 @@ def calculate(
                 description="Mass per unit length",
                 unit="kg/m",
             ),
-        ] = area * density / 1.0e6
+        ] = area * STEEL_DENSITY / 1.0e6
 
         web_slenderness_ratio: Annotated[
             float,

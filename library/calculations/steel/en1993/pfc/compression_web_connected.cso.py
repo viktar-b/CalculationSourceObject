@@ -1,7 +1,7 @@
 """Web-connected eccentric compression buckling resistance for a hot-rolled parallel flange channel (PFC)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -18,17 +18,11 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_flexural_buckling,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
 from _cso_bindings.steel.en1993.pfc.effective_compression import (
     calculate as effective_compression,
-)
-from _cso_bindings.steel.en1993.pfc.properties import (
-    calculate as section_properties,
 )
 from shared.en1993.annexes import NationalAnnex
 from shared.en1993.material.grades import En10025Part, SteelGrade
@@ -117,8 +111,6 @@ def calculate(
             "- Uses W_{pl,z} (Class 1–2), W_{el,z} (Class 3), and exact compression-effective W_{eff,z} (Class 4); excludes external gusset offset and major-axis bending."
         ),
     )
-
-    constants = elastic_constants()
     na_factors = national_annex_factors(national_annex=national_annex)
     effective_section = effective_compression(
         section_depth=section_depth,
@@ -126,17 +118,8 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=constants["density"],
         steel_grade=steel_grade,
         en10025_part=en10025_part,
-    )
-    gross_profile = section_properties(
-        section_depth=section_depth,
-        section_width=section_width,
-        web_thickness=web_thickness,
-        flange_thickness=flange_thickness,
-        root_radius=root_radius,
-        density=constants["density"],
     )
 
     with document_section(
@@ -157,7 +140,7 @@ def calculate(
             / (na_factors["gamma_m0"] * 1000.0)
         )
 
-        imperfection_factor: Annotated[
+        imperfection_factor: Final[Annotated[
             float,
             symbol(
                 id="alpha_c",
@@ -165,7 +148,7 @@ def calculate(
                 description="Imperfection factor for buckling curve c (channels, Tables 6.1 and 6.2)",
                 unit="",
             ),
-        ] = 0.49
+        ]] = 0.49
 
         web_eccentricity: Annotated[
             float,
@@ -186,7 +169,7 @@ def calculate(
                 unit="mm^2",
             ),
         ] = (
-            gross_profile["depth_between_fillets"]
+            effective_section["depth_between_fillets"]
             * web_thickness
             * (1.0 - effective_section["web_reduction_factor"])
             if effective_section["section_class"] == 4
@@ -229,7 +212,7 @@ def calculate(
         ] = (
             web_ineffective_area * web_thickness**2 / 12.0
             + web_ineffective_area
-            * (gross_profile["centroid_y"] - web_thickness / 2.0) ** 2
+            * (effective_section["centroid_y"] - web_thickness / 2.0) ** 2
         )
 
         flange_loss_second_moment_z: Annotated[
@@ -246,7 +229,7 @@ def calculate(
             * (
                 section_width
                 - flange_ineffective_width / 2.0
-                - gross_profile["centroid_y"]
+                - effective_section["centroid_y"]
             )
             ** 2
         )
@@ -260,7 +243,7 @@ def calculate(
                 unit="mm^4",
             ),
         ] = (
-            gross_profile["second_moment_z"]
+            effective_section["second_moment_z"]
             - web_loss_second_moment_z
             - flange_loss_second_moment_z
             - effective_section["effective_area"]
@@ -290,9 +273,9 @@ def calculate(
                 conditional="table",
             ),
         ] = (
-            gross_profile["plastic_modulus_z"]
+            effective_section["plastic_modulus_z"]
             if effective_section["section_class"] <= 2
-            else gross_profile["elastic_modulus_z"]
+            else effective_section["elastic_modulus_z"]
             if effective_section["section_class"] == 3
             else effective_modulus_z
         )
@@ -330,7 +313,6 @@ def calculate(
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -340,7 +322,6 @@ def calculate(
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -355,8 +336,6 @@ def calculate(
         warping_constant=effective_section["warping_constant"],
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_y["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -531,7 +510,7 @@ def calculate(
         "effective_area": effective_section["effective_area"],
         "effective_centroid_y": effective_section["effective_centroid_y"],
         "web_eccentricity": web_eccentricity,
-        "elastic_modulus_z": gross_profile["elastic_modulus_z"],
+        "elastic_modulus_z": effective_section["elastic_modulus_z"],
         "effective_second_moment_z": effective_second_moment_z,
         "effective_modulus_z": effective_modulus_z,
         "minor_bending_modulus": minor_bending_modulus,

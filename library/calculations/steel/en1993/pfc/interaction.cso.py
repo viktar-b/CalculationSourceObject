@@ -1,7 +1,7 @@
 """Combined axial compression and biaxial bending interaction for parallel flange channels (PFC)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -21,9 +21,6 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 )
 from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.material.yield_strength import (
     calculate as select_yield_strength,
@@ -150,8 +147,6 @@ def calculate(
             "- Uses Annex B Method 2 with open-section k_{zz} (Table B.2 unrestrained; Table B.1 with χ_{LT} = 1.0 when laterally restrained); excludes torsional-flexural compression buckling."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
@@ -159,7 +154,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=constants["density"],
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -338,7 +332,7 @@ def calculate(
         id="buckling-curves",
         title="Flexural and LTB curve parameters",
     ):
-        imperfection_factor_flexural: Annotated[
+        imperfection_factor_flexural: Final[Annotated[
             float,
             symbol(
                 id="alpha_c",
@@ -346,7 +340,7 @@ def calculate(
                 description="Flexural buckling imperfection factor for channels (curve c, Table 6.2)",
                 unit="",
             ),
-        ] = 0.49
+        ]] = 0.49
 
         effective_ltb_method: Annotated[
             int,
@@ -359,7 +353,7 @@ def calculate(
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
-        imperfection_factor_lt: Annotated[
+        imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
@@ -367,14 +361,13 @@ def calculate(
                 description="LTB imperfection factor for rolled channels (curve d: Table 6.4 / UK NA.2.17)",
                 unit="",
             ),
-        ] = 0.76
+        ]] = 0.76
 
     buckling_y = flexural_buckling(
         effective_area=profile["area"],
         yield_strength=governing_yield_strength,
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor_flexural,
         gamma_m1=annex["gamma_m1"],
     )
@@ -384,7 +377,6 @@ def calculate(
         yield_strength=governing_yield_strength,
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor_flexural,
         gamma_m1=annex["gamma_m1"],
     )
@@ -394,8 +386,6 @@ def calculate(
         torsional_constant=profile["torsional_constant"],
         warping_constant=profile["warping_constant"],
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 

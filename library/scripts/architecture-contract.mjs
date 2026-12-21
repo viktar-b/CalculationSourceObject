@@ -37,7 +37,7 @@ const DISALLOWED_LEGACY_GLYPH_RE =
 const DISALLOWED_BS5950_RE = /\bBS\s*5950\b/iu;
 const CONSTANT_PROVIDER_IMPORT_RE =
   /^\s*(?:(?:from|import)\s+_cso_bindings\.shared\.en1993\.(?:material\.elastic_constants|national_annex)\b|from\s+_cso_bindings\.shared\.en1993\.material\s+import\s+(?:[^#\n]*\b|\([^)]*\b)elastic_constants\b|from\s+_cso_bindings\.shared\.en1993\s+import\s+(?:[^#\n]*\b|\([^)]*\b)national_annex\b)/mu;
-const CSO_BINDINGS_IMPORT_RE = /^\s*(?:from|import)\s+_cso_bindings\b/mu;
+const CSO_BINDINGS_IMPORT_RE = /^\s*(?:from|import)\s+(?:_cso_bindings|shared)\b/mu;
 const SHARED_TO_STEEL_IMPORT_RE =
   /^\s*(?:(?:from|import)\s+(?:_cso_bindings\.)?steel\b|from\s+_cso_bindings\s+import\s+(?:[^#\n]*\b|\([^)]*\b)steel\b)/mu;
 const GEOMETRY_TO_EN1993_IMPORT_RE =
@@ -589,10 +589,10 @@ export function checkArchitectureContract(libraryDir, reports) {
         for (const fnName of entryFunctions) {
           const signature = extractFunctionSignature(source, fnName);
           const paramNames = extractSignatureParamNames(signature);
-          for (const forbiddenParam of ['young_modulus', 'poisson_ratio']) {
+          for (const forbiddenParam of ['young_modulus', 'poisson_ratio', 'density']) {
             if (paramNames.has(forbiddenParam)) {
               findings.push(
-                `${relPath}: pure geometry properties.cso.py (${fnName}) must not accept unused material parameter "${forbiddenParam}"`,
+                `${relPath}: pure geometry properties.cso.py (${fnName}) must not accept fixed material parameter "${forbiddenParam}"`,
               );
             }
           }

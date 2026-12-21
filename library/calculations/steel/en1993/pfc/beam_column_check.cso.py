@@ -1,7 +1,7 @@
 """Composed ULS beam-column design check assembly for parallel flange channels (PFC)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -26,9 +26,6 @@ from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
 )
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_flexural_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.material.yield_strength import (
     calculate as select_yield_strength,
@@ -163,8 +160,6 @@ def calculate(
             "- Plastic shear requires h_{w,c}/t_{w} <= 72 ε/η_{v}; axial check includes torsional-flexural buckling, whereas Annex B Eqs. (6.61)–(6.62) exclude it."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
@@ -172,7 +167,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=constants["density"],
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -357,7 +351,7 @@ def calculate(
             ),
         ] = governing_modulus_z * governing_yield_strength / (annex["gamma_m1"] * 1.0e6)
 
-        imperfection_factor_c: Annotated[
+        imperfection_factor_c: Final[Annotated[
             float,
             symbol(
                 id="alpha_c",
@@ -365,7 +359,7 @@ def calculate(
                 description="Imperfection factor for channel flexural and torsional-flexural buckling (curve c)",
                 unit="",
             ),
-        ] = 0.49
+        ]] = 0.49
 
         effective_ltb_method: Annotated[
             int,
@@ -378,7 +372,7 @@ def calculate(
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
-        imperfection_factor_lt: Annotated[
+        imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
@@ -386,7 +380,7 @@ def calculate(
                 description="LTB imperfection factor for rolled channels (curve d)",
                 unit="",
             ),
-        ] = 0.76
+        ]] = 0.76
 
     shear_cap = shear_resistance(
         shear_area=profile["shear_area_z"],
@@ -403,7 +397,6 @@ def calculate(
         yield_strength=governing_yield_strength,
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor_c,
         gamma_m1=annex["gamma_m1"],
     )
@@ -413,7 +406,6 @@ def calculate(
         yield_strength=governing_yield_strength,
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor_c,
         gamma_m1=annex["gamma_m1"],
     )
@@ -428,8 +420,6 @@ def calculate(
         warping_constant=profile["warping_constant"],
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_y["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor_c,
         gamma_m1=annex["gamma_m1"],
     )
@@ -439,8 +429,6 @@ def calculate(
         torsional_constant=profile["torsional_constant"],
         warping_constant=profile["warping_constant"],
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 

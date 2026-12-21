@@ -1,7 +1,7 @@
 """Composed ULS beam-column design check assembly for circular hollow sections (CHS)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -20,9 +20,6 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 )
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.material.hollow_section_strength import (
     calculate as hollow_section_strength,
@@ -138,13 +135,10 @@ def calculate(
             "- Unreduced bending and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction apply only when V_{Ed} <= 0.5 V_{pl,Rd} (Cl. 6.2.8); above this limit, reduced yield strength (1 - ρ_{V}) f_{y} is required."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
-        density=constants["density"],
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -157,7 +151,7 @@ def calculate(
         id="classification-and-resistances",
         title="Cross-section classification, resistances, and buckling curve",
     ):
-        flat_web_depth: Annotated[
+        flat_web_depth: Final[Annotated[
             float,
             symbol(
                 id="h_w_chs",
@@ -165,7 +159,7 @@ def calculate(
                 description="Flat web depth (zero for circular hollow sections)",
                 unit="mm",
             ),
-        ] = 0.0
+        ]] = 0.0
 
         epsilon_sec: Annotated[
             float,
@@ -272,7 +266,6 @@ def calculate(
         yield_strength=material["yield_strength"],
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -282,7 +275,6 @@ def calculate(
         yield_strength=material["yield_strength"],
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -297,8 +289,6 @@ def calculate(
         warping_constant=0.0,
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_z["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )

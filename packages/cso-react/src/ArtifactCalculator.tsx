@@ -11,7 +11,10 @@ import {
   evaluateArtifactPlan,
 } from '@cs-object/core';
 import { type ReactElement, useMemo, useState } from 'react';
+import { GlyphMathBlock } from './mathml/GlyphMathBlock.tsx';
+import { UnitMathBlock } from './mathml/UnitMathBlock.tsx';
 import { isTrivialAlias } from './formula-sheet/FormulaSheetSymbolRow.tsx';
+import { NumericalValue } from './formula-sheet/NumericalValue.tsx';
 import {
   ReportQuantity,
   ReportQuantityHeader,
@@ -151,6 +154,7 @@ function ArtifactReport({
     return (
       <ReportQuantity
         key={name}
+        anchorId={`cso-step-${row.index}`}
         sheet={sheet}
         item={row.symbol}
         sheetItemIndex={row.index}
@@ -188,56 +192,172 @@ function ArtifactReport({
         readonly content: string;
         readonly index: number;
       };
-  const sequence: SequenceEntry[] = [
-    ...plan.inputs.map((input) => ({
-      kind: 'quantity' as const,
-      name: input.name,
-    })),
-    ...plan.items.map((item, index) =>
-      item.kind === 'text'
-        ? { kind: 'text' as const, content: item.content, index }
-        : { kind: 'quantity' as const, name: item.name, formula: item.name },
-    ),
-  ];
-  const renderedItems: ReactElement[] = [];
-  let headerShown = false;
-  for (let index = 0; index < sequence.length; ) {
-    const entry = sequence[index];
-    if (entry.kind === 'text') {
-      renderedItems.push(
-        <ReportText key={`text-${entry.index}`} text={entry.content} />,
+  const renderSequence = (entries: readonly SequenceEntry[]): ReactElement[] => {
+    const rendered: ReactElement[] = [];
+    let headerShown = false;
+    for (let index = 0; index < entries.length; ) {
+      const entry = entries[index];
+      if (entry.kind === 'text') {
+        rendered.push(
+          <ReportText key={`text-${entry.index}`} text={entry.content} />,
+        );
+        index += 1;
+        continue;
+      }
+      const run: Extract<SequenceEntry, { kind: 'quantity' }>[] = [entry];
+      let next = index + 1;
+      while (next < entries.length && entries[next].kind === 'quantity') {
+        run.push(
+          entries[next] as Extract<SequenceEntry, { kind: 'quantity' }>,
+        );
+        next += 1;
+      }
+      const showHeader = !headerShown;
+      headerShown = true;
+      rendered.push(
+        <div
+          key={`quantity-group-${entry.name}`}
+          className="cso-quantity-group"
+        >
+          {showHeader ? <ReportQuantityHeader /> : null}
+          {run.map((item) => quantityRow(item.name, item.formula))}
+        </div>,
       );
-      index += 1;
-      continue;
+      index = next;
     }
-    const run: Extract<SequenceEntry, { kind: 'quantity' }>[] = [entry];
-    let next = index + 1;
-    while (next < sequence.length && sequence[next].kind === 'quantity') {
-      run.push(
-        sequence[next] as Extract<SequenceEntry, { kind: 'quantity' }>,
-      );
-      next += 1;
-    }
-    const showHeader = !headerShown;
-    headerShown = true;
-    renderedItems.push(
-      <div
-        key={`quantity-group-${entry.name}`}
-        className="cso-quantity-group"
-      >
-        {showHeader ? <ReportQuantityHeader /> : null}
-        {run.map((item) => quantityRow(item.name, item.formula))}
-      </div>,
-    );
-    index = next;
+    return rendered;
+  };
+
+  const seenKeyResultIds = new Set<string>();
+  const keyResultRows: {
+    readonly symbol: SheetSymbol;
+    readonly index: number;
+  }[] = [];
+  for (const output of plan.outputs) {
+    if (seenKeyResultIds.has(output.symbol)) continue;
+    const row = rows.get(output.symbol);
+    if (!row || row.symbol.valueTree.result.kind !== 'number') continue;
+    seenKeyResultIds.add(output.symbol);
+    keyResultRows.push({ symbol: row.symbol, index: row.index });
   }
+  const keyResultsHaveUnits = keyResultRows.some(({ symbol }) =>
+    Boolean(symbol.unit?.trim()),
+  );
+  let nextSectionNumber = 1;
+  const keyResultsNumber =
+    keyResultRows.length >= 1 ? String(nextSectionNumber++) : undefined;
+  const inputEntries: SequenceEntry[] = plan.inputs.map((input) => ({
+    kind: 'quantity' as const,
+    name: input.name,
+  }));
+  const itemEntries: SequenceEntry[] = plan.items.map((item, index) =>
+    item.kind === 'text'
+      ? { kind: 'text' as const, content: item.content, index }
+      : { kind: 'quantity' as const, name: item.name, formula: item.name },
+  );
+  const inputsSectionNumber =
+    inputEntries.length > 0 ? String(nextSectionNumber++) : undefined;
+  const calculationsSectionNumber =
+    itemEntries.length > 0 ? String(nextSectionNumber++) : undefined;
+  const fallbackSectionNumber =
+    inputEntries.length === 0 && itemEntries.length === 0
+      ? String(nextSectionNumber++)
+      : undefined;
 
   return (
     <div className="cso-workspace-paper cso-artifact-report">
       <ReportSheet title={plan.title}>
-        <ReportSection id="root" title={plan.sectionTitle}>
-          {renderedItems}
-        </ReportSection>
+        {keyResultsNumber !== undefined ? (
+          <aside
+            id="cso-key-results"
+            className="cso-key-results"
+            aria-label="Key results"
+          >
+            <h2
+              className="cso-summary-head"
+              data-section-depth="0"
+              data-section-number={keyResultsNumber}
+            >
+              <span className="cso-section-number">{keyResultsNumber}</span>{' '}
+              <span className="cso-section-title">Key results</span>
+            </h2>
+            <div
+              className={
+                keyResultsHaveUnits
+                  ? 'cso-key-results-ledger cso-key-results-ledger--with-units'
+                  : 'cso-key-results-ledger'
+              }
+            >
+              {keyResultRows.map(({ symbol, index }) => {
+                const result = symbol.valueTree.result;
+                if (result.kind !== 'number') return null;
+                const unit = symbol.unit?.trim() ?? '';
+                return (
+                  <div key={symbol.id} className="cso-key-result-row">
+                    <div className="cso-key-result-label">
+                      {symbol.description}
+                    </div>
+                    <div className="cso-key-result-sv">
+                      <span className="cso-key-result-glyph">
+                        <GlyphMathBlock glyph={symbol.glyph} />
+                      </span>
+                      <span className="cso-key-result-eq" aria-hidden="true">
+                        =
+                      </span>
+                      <span className="cso-font-value cso-key-result-num">
+                        <NumericalValue
+                          value={result.value}
+                          numericKind={result.numericKind}
+                        />
+                      </span>
+                    </div>
+                    {keyResultsHaveUnits ? (
+                      <div className="cso-key-result-unit">
+                        {unit ? <UnitMathBlock unit={unit} /> : null}
+                      </div>
+                    ) : null}
+                    <div className="cso-key-result-step">
+                      <a href={`#cso-step-${index}`}>Step {index}</a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
+        ) : null}
+        {inputsSectionNumber !== undefined ? (
+          <ReportSection
+            id="inputs"
+            anchorId="cso-section-inputs"
+            sectionNumber={inputsSectionNumber}
+            title="Inputs"
+            depth={0}
+          >
+            {renderSequence(inputEntries)}
+          </ReportSection>
+        ) : null}
+        {calculationsSectionNumber !== undefined ? (
+          <ReportSection
+            id="calculations"
+            anchorId="cso-section-calculations"
+            sectionNumber={calculationsSectionNumber}
+            title="Calculations"
+            depth={0}
+          >
+            {renderSequence(itemEntries)}
+          </ReportSection>
+        ) : null}
+        {fallbackSectionNumber !== undefined ? (
+          <ReportSection
+            id="root"
+            anchorId="cso-section-root"
+            sectionNumber={fallbackSectionNumber}
+            title={plan.sectionTitle}
+            depth={0}
+          >
+            {null}
+          </ReportSection>
+        ) : null}
         <footer className="cso-evidence-note">
           <p>Calculated in browser.</p>
         </footer>

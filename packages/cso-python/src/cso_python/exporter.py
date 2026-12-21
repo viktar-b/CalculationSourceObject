@@ -751,16 +751,31 @@ def convert_annotated_python(
         )
         for node in ast.walk(module_ast)
     )
+    def _is_local_import(node: ast.ImportFrom) -> bool:
+        if (node.module or "").startswith("_cso_bindings."):
+            return True
+        if node.level > 0:
+            return True
+        if not node.module or node.module in {"__future__", "typing", "math", "cso_python"}:
+            return False
+        parts = node.module.split(".")
+        return (
+            path.parent.joinpath(*parts).with_suffix(".py").is_file()
+            or path.parent.joinpath(*parts, "__init__.py").is_file()
+        )
+
     new_authoring = any(
-        isinstance(node, ast.ImportFrom)
-        and (node.module or "").startswith("_cso_bindings.")
+        isinstance(node, ast.ImportFrom) and _is_local_import(node)
         for node in module_ast.body
     ) or any(
         argument.annotation is not None
         and not (isinstance(argument.annotation, ast.Name)
                  and argument.annotation.id in {"float", "int"})
         for argument in [*function.args.args, *function.args.kwonlyargs]
-    ) or any(isinstance(node, ast.AnnAssign) for node in module_ast.body)
+    ) or any(isinstance(node, ast.AnnAssign) for node in module_ast.body) or any(
+        isinstance(node, ast.Subscript) and call_name(node.value) == "Final"
+        for node in ast.walk(function)
+    )
     if new_authoring or imports_execution_helpers or any(
         isinstance(node, ast.Call)
         and call_name(node.func) in execution_helpers

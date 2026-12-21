@@ -16,12 +16,13 @@ from _cso_bindings.shared.geometry.primitives.fillet_pna import (
     calculate as solve_fillet_pna,
 )
 
+from shared.en1993.material.constants import STEEL_DENSITY
+
 from .inputs import (
     FlangeThickness,
     RootRadius,
     SectionBreadth,
     SectionDepth,
-    SteelDensity,
     WebThickness,
 )
 
@@ -52,7 +53,6 @@ def calculate(
     web_thickness: WebThickness = 11.7,
     flange_thickness: FlangeThickness = 16.2,
     root_radius: RootRadius = 15.2,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert section_breadth > web_thickness + 2.0 * root_radius, (
         "Section breadth must exceed web thickness plus twice the root radius."
@@ -136,7 +136,7 @@ def calculate(
                 description="Mass per unit length",
                 unit="kg/m",
             ),
-        ] = area * density / 1.0e6
+        ] = area * STEEL_DENSITY / 1.0e6
 
         web_slenderness_ratio: Annotated[
             float,

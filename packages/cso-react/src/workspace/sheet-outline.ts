@@ -79,11 +79,20 @@ export function extractSheetOutline(
   }
 
   const entries: SheetOutlineEntry[] = [];
-  if (doc.querySelector('.cso-key-results')) {
+  const keyResultsEl = doc.querySelector('.cso-key-results');
+  if (keyResultsEl) {
+    const keyResultsHeading =
+      typeof keyResultsEl.querySelector === 'function'
+        ? keyResultsEl.querySelector('[data-section-number]')
+        : null;
+    const keyResultsNumber =
+      keyResultsHeading?.getAttribute?.('data-section-number')?.trim() ||
+      undefined;
     entries.push({
       id: KEY_RESULTS_OUTLINE_ID,
       kind: 'key-results',
       title: 'Key results',
+      ...(keyResultsNumber !== undefined ? { number: keyResultsNumber } : {}),
       depth: 0,
     });
   }

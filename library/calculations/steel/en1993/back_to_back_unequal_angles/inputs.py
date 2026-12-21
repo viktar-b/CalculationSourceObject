@@ -53,12 +53,6 @@ AngleOrientation: TypeAlias = Annotated[
     ),
 ]
 
-SteelDensity: TypeAlias = Annotated[
-    float,
-    symbol(glyph="ρ_{st}", description="Mass density of structural steel", unit="kg/m^3"),
-    bounds(gt=0),
-]
-
 BucklingLengthY: TypeAlias = Annotated[
     float,
     symbol(

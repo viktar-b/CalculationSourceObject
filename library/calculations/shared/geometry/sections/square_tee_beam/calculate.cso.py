@@ -1,7 +1,7 @@
 """Section properties for a sharp-cornered square tee-beam cross-section."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -96,7 +96,7 @@ def calculate(
     perimeter: Annotated[
         float, symbol(id="P_t", glyph="P_{t}", description="Perimeter", unit="mm")
     ] = 2.0 * (section_breadth + web_depth + flange_thickness)
-    centroid_x: Annotated[
+    centroid_x: Final[Annotated[
         float,
         symbol(
             id="C_x",
@@ -105,7 +105,7 @@ def calculate(
             unit="mm",
             comment="Fixed by symmetry (y1 coincides with y)",
         ),
-    ] = 0.0
+    ]] = 0.0
     centroid_y: Annotated[
         float,
         symbol(

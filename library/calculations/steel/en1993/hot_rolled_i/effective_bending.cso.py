@@ -1,7 +1,7 @@
 """Effective section properties for a hot-rolled I-section in pure major-axis bending."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -31,7 +31,6 @@ from .inputs import (
     RootRadius,
     SectionDepth,
     SectionWidth,
-    SteelDensity,
     WebThickness,
 )
 
@@ -66,7 +65,6 @@ def calculate(
     root_radius: RootRadius = 30.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * (flange_thickness + root_radius), (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -112,7 +110,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=density,
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -168,7 +165,7 @@ def calculate(
             ),
         ] = profile["depth_between_fillets"]
 
-        flange_stress_ratio: Annotated[
+        flange_stress_ratio: Final[Annotated[
             float,
             symbol(
                 id="psi_f",
@@ -176,7 +173,7 @@ def calculate(
                 description="Compression flange edge stress ratio in pure major-axis bending",
                 unit="",
             ),
-        ] = 1.0
+        ]] = 1.0
 
     flange_reduction = outstand_plate_reduction(
         slenderness_ratio=profile["flange_slenderness_ratio"],

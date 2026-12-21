@@ -1,6 +1,6 @@
 """Nominal yield and ultimate strengths for hot-finished (BS EN 10210-1) and cold-formed (BS EN 10219-1) structural hollow sections."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import CalculationResults, bounds, calculation, section, symbol, text
 
@@ -131,7 +131,7 @@ def calculate(
         else fy_460
     )
 
-    fu_235: Annotated[
+    fu_235: Final[Annotated[
         float,
         symbol(
             id="f_u235",
@@ -139,7 +139,7 @@ def calculate(
             description="Ultimate tensile strength for S235JRH (EN 10210-1 / EN 10219-1 Table A.3)",
             unit="N/mm^2",
         ),
-    ] = 360.0
+    ]] = 360.0
 
     fu_275: Annotated[
         float,

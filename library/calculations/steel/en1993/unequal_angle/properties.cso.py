@@ -1,7 +1,7 @@
 """Gross section properties for a hot-rolled unequal leg angle."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -13,12 +13,13 @@ from cso_python import (
     text,
 )
 
+from shared.en1993.material.constants import STEEL_DENSITY
+
 from .inputs import (
     LegThickness,
     LongLegLength,
     RootRadius,
     ShortLegLength,
-    SteelDensity,
     ToeRadius,
 )
 
@@ -48,7 +49,6 @@ def calculate(
     thickness: LegThickness = 12.0,
     root_radius: RootRadius = 12.0,
     toe_radius: ToeRadius = 6.0,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert long_leg >= short_leg, "Long leg must be at least the short leg (h_t >= b_t)."
     assert thickness < short_leg, "Leg thickness must be less than short leg length (t_t < b_t)."
@@ -143,7 +143,7 @@ def calculate(
                 description="Mass per unit length",
                 unit="kg/m",
             ),
-        ] = area * density / 1.0e6
+        ] = area * STEEL_DENSITY / 1.0e6
 
         long_leg_slenderness_ratio: Annotated[
             float,
@@ -833,7 +833,7 @@ def calculate(
             - 0.21 * thickness**4
         )
 
-        warping_constant: Annotated[
+        warping_constant: Final[Annotated[
             float,
             symbol(
                 id="I_w",
@@ -841,7 +841,7 @@ def calculate(
                 description="Warping constant (primary warping neglected as zero for angle section)",
                 unit="mm^6",
             ),
-        ] = 0.0
+        ]] = 0.0
 
     return {
         "area": area,

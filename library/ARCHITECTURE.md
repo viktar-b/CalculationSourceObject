@@ -73,8 +73,8 @@ library/calculations/
   [metadata-and-layout.md](../packages/cso-python/src/cso_python/authoring/references/metadata-and-layout.md#diagrams-passive-svg)),
   one shared `inputs.py` containing literal `TypeAlias` definitions with no
   runtime side effects, and thin composable `.cso.py` modules. Any module
-  importing `_cso_bindings.*` sets `"projectRoot": "calculations"` in
-  [reports.json](reports.json).
+  importing `_cso_bindings.*` or `shared.*` sets `"projectRoot": "calculations"`
+  in [reports.json](reports.json).
 
 > **Migration note:** Existing pre-migration category folders under
 > `steel/en1993/` (`sections/`, `summaries/`, `effective_compression/`,
@@ -140,26 +140,33 @@ Use one uniform short return-key vocabulary across all profiles:
   terms, candidate piecewise branches) documented in the calculation body
   without leaking them into the return dictionary.
 - **Pure geometry inputs:** Pure geometric modules (Layer A and profile
-  `properties.cso.py`) must not accept unused material parameters such as
-  `young_modulus` or `poisson_ratio`. Declare only parameters physically used
-  by the module's formulas (for example `density` when computing
-  `mass_per_metre`).
+  `properties.cso.py`) must not accept fixed material parameters such as
+  `young_modulus`, `poisson_ratio`, or `density` as mutable inputs. Layer C
+  `properties.cso.py` imports `STEEL_DENSITY` from
+  `shared.en1993.material.constants` when computing `mass_per_metre`.
 
 ## Constants and National Annex discipline
 
-- Define shared Eurocode 3 material constants and National Annex parameters in
-  dedicated Layer B `.cso.py` constant-provider modules:
-  - `shared/en1993/material/elastic_constants.cso.py` (`E`, `G`, `nu`, `rho`,
-    thermal expansion).
-  - `shared/en1993/national_annex.cso.py` (with sibling
-    `shared/en1993/annexes.py`; `gamma_M0`, `gamma_M1`, `gamma_M2`, LTB
-    factors, etc.; UK NA default, CEN recommended supported).
-- **Call once at the owning calculation:** Top-level or owning Layer C
-  calculations call the constant-provider module once and pass the resulting
-  numeric values down as plain numeric parameters to leaf helpers. Leaf helpers
-  under `shared/en1993/` must not call constant-provider modules directly,
-  avoiding repeated constant sections in rendered reports. Pure-geometry Layer C
-  `properties.cso.py` modules also do not import constant providers.
+- **Fixed code constants (`typing.Final`):** Define fixed Eurocode 3 / EN
+  1991-1-1 structural steel constants (`E_{st}`, `ν_{st}`, `ρ_{st}`, `α_{th}`)
+  as `typing.Final[Annotated[...]]` declarations in
+  `shared/en1993/material/constants.py`. Both Layer B leaf helpers and Layer C
+  modules (including `properties.cso.py`) import only the constants they use
+  directly from `shared.en1993.material.constants` (setting
+  `"projectRoot": "calculations"` in [reports.json](reports.json)). Referenced
+  constants materialize lazily once at the lowest common ancestor invocation in
+  the `Constants` sub-band and are never exposed as mutable API inputs.
+  `shared/en1993/material/elastic_constants.cso.py` imports `.constants` and
+  remains registered as the standalone reference report deriving
+  `G_{st} = E_{st} / (2(1 + ν_{st}))`.
+- **Parameterized National Annex factors:** Nationally Determined Parameters
+  live in `shared/en1993/national_annex.cso.py` (with sibling
+  `shared/en1993/annexes.py`; `gamma_M0`, `gamma_M1`, `gamma_M2`, LTB factors,
+  etc.; UK NA default, CEN recommended supported). Top-level or owning Layer C
+  calculations call `national_annex` once and pass the resulting numeric values
+  down as plain parameters to leaf helpers. Leaf helpers under `shared/en1993/`
+  and Layer C `properties.cso.py` must not call `_cso_bindings` constant
+  providers (`elastic_constants` or `national_annex`) directly.
 - Register every `shared/en1993/` `.cso.py` module in
   [reports.json](reports.json) with `"kind": "shared"` and
   `"group": "Shared · EN 1993"`.

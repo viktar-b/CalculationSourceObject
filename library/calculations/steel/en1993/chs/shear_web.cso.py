@@ -1,6 +1,6 @@
 """Plastic shear resistance and high-shear reduction for circular hollow sections (CHS)."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -112,7 +112,7 @@ def calculate(
     )
 
     with document_section(id="web-basis", title="Flat-web parameter"):
-        flat_web_depth: Annotated[
+        flat_web_depth: Final[Annotated[
             float,
             symbol(
                 id="h_w_chs",
@@ -120,7 +120,7 @@ def calculate(
                 description="Flat web depth (zero for circular hollow sections)",
                 unit="mm",
             ),
-        ] = 0.0
+        ]] = 0.0
 
     shear = shear_resistance(
         shear_area=profile["shear_area_z"],

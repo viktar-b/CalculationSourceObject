@@ -16,7 +16,7 @@ const SHEAR_WEB_TENSION_MODULES = [
   { source: 'shared/en1993/resistance/shear.cso.py', composed: false },
   {
     source: 'shared/en1993/resistance/web_transverse_force.cso.py',
-    composed: false,
+    composed: true,
   },
   { source: 'shared/en1993/resistance/tension.cso.py', composed: false },
   { source: 'steel/en1993/hot_rolled_i/shear_web.cso.py', composed: true },
@@ -46,13 +46,13 @@ function runCso(args: string[]) {
 function verifyCase(
   relSource: string,
   inputs: Record<string, number> = {},
-  composed = false,
+  _composed = true,
 ) {
   const inputArgs = Object.entries(inputs).flatMap(([key, value]) => [
     '--input',
     `${key}=${value}`,
   ]);
-  const rootArgs = composed ? ['--project-root', workCalcs] : [];
+  const rootArgs = ['--project-root', workCalcs];
   const res = runCso([
     'verify',
     join(workCalcs, relSource),

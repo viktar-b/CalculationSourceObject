@@ -29,7 +29,8 @@ export type FormulaSheetSymbolRowProps = FormulaSheetRowProps<SheetSymbol> & {
   readonly compactBinding?: boolean;
   readonly bindingOrigin?: ReactNode;
   readonly domain?: SymbolDomain;
-  readonly role?: 'input' | 'output';
+  readonly role?: 'input' | 'constant' | 'output';
+  readonly showConstantBadge?: boolean;
 };
 
 export const isTrivialAlias = (
@@ -92,6 +93,7 @@ export const FormulaSheetSymbolRow = ({
   bindingOrigin: suppliedOrigin,
   domain,
   role,
+  showConstantBadge = false,
 }: FormulaSheetSymbolRowProps): ReactElement => {
   const { glyph: symbolGlyph } = symbol;
   const symbolUnit = symbol.unit ?? '';
@@ -156,9 +158,11 @@ export const FormulaSheetSymbolRow = ({
   const roleClass =
     role === 'input'
       ? ' cso-symbol-row--input'
-      : role === 'output'
-        ? ' cso-symbol-row--output'
-        : '';
+      : role === 'constant'
+        ? ' cso-symbol-row--constant'
+        : role === 'output'
+          ? ' cso-symbol-row--output'
+          : '';
   const choicesBlock =
     !origin &&
     resolvedDomain?.kind === 'choices' &&
@@ -237,7 +241,14 @@ export const FormulaSheetSymbolRow = ({
             {resolvedDomain?.kind === 'bounds' ? (
               <SymbolDomainView domain={resolvedDomain} />
             ) : null}
-            {symbolComment}
+            {role === 'constant' && showConstantBadge ? (
+              <span>
+                <span className="cso-constant-badge">Const</span>
+                {symbolComment}
+              </span>
+            ) : (
+              symbolComment
+            )}
           </FormulaSheetCommentCell>
         </div>
 

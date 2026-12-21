@@ -15,7 +15,9 @@ from cso_python import (
 
 from shared.en1993.material.grades import ManufacturingProcess
 
-from .inputs import SectionDepth, SteelDensity, WallThickness
+from shared.en1993.material.constants import STEEL_DENSITY
+
+from .inputs import SectionDepth, WallThickness
 
 
 @calculation(
@@ -44,7 +46,6 @@ def calculate(
     section_depth: SectionDepth = 200.0,
     wall_thickness: WallThickness = 10.0,
     manufacturing_process: ManufacturingProcess = 1,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert (
         manufacturing_process != 2 or wall_thickness <= 40.0
@@ -155,7 +156,7 @@ def calculate(
                 unit="kg/m",
                 comment="Factor 10^6 converts mm² to m²",
             ),
-        ] = area * density / 10**6
+        ] = area * STEEL_DENSITY / 10**6
 
         wall_slenderness_ratio: Annotated[
             float,

@@ -104,6 +104,18 @@ export function deriveApplicability(execution: ExecutionPayload): {
         }
       }
     }
+    for (const binding of invocation.constantBindings ?? []) {
+      names.set(binding.localName, binding.symbolId);
+      const result = symbolsById.get(binding.symbolId)?.valueTree.result;
+      if (result?.kind === 'number') {
+        valuesBySymbol.set(binding.symbolId, result.value);
+        values.set(binding.localName, result.value);
+        if (result.numericKind !== undefined) {
+          kindsBySymbol.set(binding.symbolId, result.numericKind);
+          kinds.set(binding.localName, result.numericKind);
+        }
+      }
+    }
     for (const binding of invocation.inputBindings) {
       if (binding.kind === 'callerSymbol') {
         names.set(binding.parameterName, binding.source.symbolId);

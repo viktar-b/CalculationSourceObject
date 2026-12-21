@@ -25,7 +25,7 @@ from shared.en1993.material.grades import (
     SteelGrade,
 )
 
-from .inputs import SectionDepth, SteelDensity, WallThickness
+from .inputs import SectionDepth, WallThickness
 
 
 @calculation(
@@ -54,7 +54,6 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -77,7 +76,6 @@ def calculate(
         section_depth=section_depth,
         wall_thickness=wall_thickness,
         manufacturing_process=manufacturing_process,
-        density=density,
     )
     material = hollow_section_strength(
         thickness=wall_thickness,

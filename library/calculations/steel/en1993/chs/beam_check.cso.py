@@ -1,7 +1,7 @@
 """Composed ULS beam design check assembly for circular hollow sections (CHS)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -15,9 +15,6 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -118,8 +115,6 @@ def calculate(
             "- Plastic shear verification applies to Class 1–3 tubes (d_{out}/t_{t} <= 90 ε^2); Class 4 cylindrical shells require EN 1993-1-6 shell shear buckling verification."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         outside_diameter=outside_diameter,
@@ -130,8 +125,6 @@ def calculate(
         shell_length=shell_length,
         fabrication_quality=fabrication_quality,
         boundary_condition_factor=boundary_condition_factor,
-        young_modulus=constants["young_modulus"],
-        density=constants["density"],
     )
 
     with document_section(
@@ -148,7 +141,7 @@ def calculate(
             ),
         ] = 2.0 * effective["area"] / math.pi
 
-        flat_web_depth: Annotated[
+        flat_web_depth: Final[Annotated[
             float,
             symbol(
                 id="h_w_chs",
@@ -156,7 +149,7 @@ def calculate(
                 description="Flat web depth (zero for circular hollow sections)",
                 unit="mm",
             ),
-        ] = 0.0
+        ]] = 0.0
 
         cross_section_partial_factor: Annotated[
             float,

@@ -1,7 +1,7 @@
 """EN 1993-1-5 outstand compression element plate-buckling reduction."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import CalculationResults, bounds, calculation, section, symbol, text
 
@@ -163,7 +163,7 @@ def calculate(
         ),
     ] = slenderness_ratio / (28.4 * epsilon * math.sqrt(buckling_factor))
 
-    slenderness_limit: Annotated[
+    slenderness_limit: Final[Annotated[
         float,
         symbol(
             id="lambda_p_lim",
@@ -172,7 +172,7 @@ def calculate(
             unit="",
             comment="BS EN 1993-1-5 Cl. 4.4(2)",
         ),
-    ] = 0.748
+    ]] = 0.748
 
     unclamped_reduction_factor: Annotated[
         float,
