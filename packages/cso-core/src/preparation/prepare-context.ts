@@ -1,16 +1,18 @@
+import type { CalculationSourceSymbol } from '../calculation-source/object-schema.ts';
+import type {
+  PreparedContextField,
+  PreparedContextValue,
+  PreparedDocument,
+  PreparedMethodContent,
+  PreparedMethodHelper,
+} from '../contracts/document.ts';
 import {
-  HistoricalReviewSchema,
-  type CalculationSourceSymbol,
-  type HistoricalReview,
-  type PreparedContextField,
-  type PreparedContextValue,
-  type PreparedDocument,
-  type PreparedMethodContent,
-  type PreparedMethodHelper,
-} from '@cs-object/core';
+  PlainJsonObjectSchema,
+  type PlainJsonValue,
+} from '../shared/plain-json.ts';
 import { activeSymbolIds } from './active-symbols.ts';
 
-type Value = HistoricalReview['originalFields'][string];
+type Value = PlainJsonValue;
 const fields = new Map([
   ['purpose', 'Purpose'],
   ['explanation', 'Explanation'],
@@ -100,7 +102,7 @@ const engineeringFields = (
   if (value === undefined) {
     return [];
   }
-  const object = HistoricalReviewSchema.shape.originalFields.parse(value);
+  const object = PlainJsonObjectSchema.parse(value);
   return Object.entries(object).flatMap(([key, value]) => {
     const sourcePath = `${path}/${pointer(key)}`;
     if (key === 'additionalFields' && record(value)) {

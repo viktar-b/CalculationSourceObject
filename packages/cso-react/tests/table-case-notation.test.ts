@@ -1,9 +1,9 @@
 import {
   type CalculationSourceSymbol,
   CalculationSourceSymbolSchema,
+  tableCaseQualifier,
 } from '@cs-object/core';
 import { expect, it } from 'vitest';
-import { tableCaseQualifier } from '../src/table-case-notation.ts';
 
 const quantity = (
   invocationId: string,

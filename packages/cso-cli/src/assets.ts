@@ -2,11 +2,11 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
+  DocumentPreparationError,
   ResolvedAssetSchema,
   type ExecutionPayload,
   type ResolvedAsset,
 } from '@cs-object/core';
-import { DocumentPreparationError } from '@cs-object/react';
 import { assertContainedPath } from './path-containment.ts';
 
 export const sha256 = (bytes: Uint8Array): string =>

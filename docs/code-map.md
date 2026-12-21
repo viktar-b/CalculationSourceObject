@@ -1,8 +1,9 @@
 # Code map
 
-Python captures source and runtime observations. Core validates that evidence
-and evaluates the formulas independently. The CLI passes one verified execution
-to React for document preparation, then publishes HTML or PDF and evidence.
+Python captures source and runtime observations. Core validates that evidence,
+evaluates the formulas independently, and prepares the ordered engineering
+document. The CLI passes that prepared document to React for MathML rendering,
+then publishes HTML or PDF and evidence.
 
 ## Follow a calculation
 
@@ -18,9 +19,9 @@ to React for document preparation, then publishes HTML or PDF and evidence.
 | Parse cross-language evidence | [execution schema](../packages/cso-core/src/contracts/execution.ts), [authoring schema](../packages/cso-core/src/contracts/authoring.ts) | [execution contract tests](../packages/cso-core/tests/execution-contract.test.ts) |
 | Validate numeric evidence and retain input kinds in artifact bindings | [numeric contracts](../packages/cso-core/src/contracts/numbers.ts), [input evidence](../packages/cso-core/src/contracts/common.ts), `executionBindingFrom` in [execution contracts](../packages/cso-core/src/contracts/execution.ts) | [numeric contract tests](../packages/cso-core/tests/numeric-evidence-contract.test.ts), [cross-package evidence](../tests/integration/numeric-evidence.test.ts) |
 | Parse notation and validate scoped Symbol display identity across documents | [notation parser](../packages/cso-core/src/notation/parse.ts), [Symbol display module](../packages/cso-core/src/contracts/glyphs.ts) | [display contract tests](../packages/cso-core/tests/symbol-display-contract.test.ts), [notation conformance](../tests/integration/notation-conformance.test.ts) |
-| Validate whole Value tree structure and compare formulas, observations, outputs and references | [verifyExecution](../packages/cso-core/src/verification/verify.ts), [evaluator](../packages/cso-core/src/verification/evaluate.ts), [operation roles and numeric policy](../packages/cso-core/src/verification/numeric.ts) | [verifier cases](../tests/fixtures/verifier-cases/check.mjs), [numeric tests](../packages/cso-core/tests/verifier-numeric.test.ts) |
-| Prepare ordered content bound to that execution | [prepareExecutionDocument](../packages/cso-react/src/prepare-document.ts), [document schemas](../packages/cso-core/src/contracts/document.ts) | [prepared-document tests](../tests/integration/react/prepared-document.test.ts) |
-| Select engineering context, operand details and retained-source pointers | [context preparation](../packages/cso-react/src/prepare-context.ts) | [context tests](../packages/cso-react/tests/prepared-context.test.ts) |
+| Validate whole Value tree structure and compare formulas, observations, outputs and references | [verifyExecution](../packages/cso-core/src/verification/verify.ts), [evaluator](../packages/cso-core/src/verification/evaluate.ts), [operation roles and numeric policy](../packages/cso-core/src/semantics/numeric.ts) | [verifier cases](../tests/fixtures/verifier-cases/check.mjs), [numeric tests](../packages/cso-core/tests/verifier-numeric.test.ts) |
+| Prepare ordered content bound to that execution | [prepareExecutionDocument](../packages/cso-core/src/preparation/prepare-document.ts), [document schemas](../packages/cso-core/src/contracts/document.ts) | [prepared-document tests](../tests/integration/react/prepared-document.test.ts), [core preparation tests](../packages/cso-core/tests/document-preparation.test.ts) |
+| Select engineering context, operand details and retained-source pointers | [context preparation](../packages/cso-core/src/preparation/prepare-context.ts) | [context tests](../packages/cso-react/tests/prepared-context.test.ts) |
 | Capture assets, render and publish HTML/PDF | [document coordinator](../packages/cso-cli/src/document.ts), [shared HTML](../packages/cso-cli/src/prepared-html.ts), [browser inspection](../packages/cso-cli/src/pdf-rendering.ts), [evidence](../packages/cso-cli/src/evidence.ts) | [HTML and layout checks](../tests/integration/html-report.test.ts), [installed PDF cases](../tests/integration/installed/pdf-consumer.mjs), [evidence tests](../packages/cso-cli/tests/evidence.test.ts) |
 
 Binding generation and invocation planning read the same static calculation
@@ -81,10 +82,12 @@ package and creates user projects outside this repository.
   `.agents/skills/`). `python -m cso_python authoring` reads, exports, and verifies
   that installed bundle.
 - Core owns public schemas (including `ReportManifestSchema`), reference identity,
-  notation parsing, formula evaluation and conversion.
-  It needs no Python, React, browser or filesystem access to verify supplied data.
-- React owns preparation, MathML rendering, engineering presentation, and the
-  `@cs-object/react/workspace` browser shell and layered theme tokens.
+  notation parsing, formula evaluation, document preparation (`prepareExecutionDocument`
+  and `prepareLegacyDocument`), and conversion.
+  It needs no Python, React, browser or filesystem access to verify or prepare supplied data.
+- React owns MathML rendering, engineering presentation, and the
+  `@cs-object/react/workspace` browser shell and layered theme tokens (and re-exports
+  Core's document preparation functions for backward compatibility).
   It receives captured assets or API responses; it does not execute Python or read local files.
 - CLI owns process and filesystem access, reports, asset policy, HTML/PDF
   publication, and `cso dev` (single-file and multiplexed `--manifest` modes).

@@ -1,8 +1,10 @@
-import type { CalculationSourceSymbol } from '../calculation-source/object-schema.ts';
+import {
+  type CalculationSourceSymbol,
+  collectCsoSymbols,
+} from '../calculation-source/object-schema.ts';
 import {
   type AssetRecord,
   ExecutionBindingSchema,
-  collectCsoSymbols,
   resolvedInputKind,
   sameExecutionBinding,
 } from '../contracts/common.ts';
@@ -41,12 +43,12 @@ import {
   formatPlaintextNumber,
   formatValueTreePlaintext,
 } from '../sheet-model/plaintext.ts';
-import { deriveApplicability } from './applicability.ts';
+import { deriveApplicability } from '../semantics/applicability.ts';
 import {
   referencedSymbolIds,
   reproduceBranches,
   usedSymbolIds,
-} from './branches.ts';
+} from '../semantics/branches.ts';
 
 export interface ProjectRunStepsOptions {
   readonly runId?: string;

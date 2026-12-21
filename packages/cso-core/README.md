@@ -1,8 +1,8 @@
 # @cs-object/core
 
-Core owns calculation schemas, formula verification, conversion and Python code
-generation. It does not require Python, React, Next.js or Chromium at runtime.
-Generating Python source does not execute it.
+Core owns calculation schemas, formula verification, pure document preparation,
+conversion and Python code generation. It does not require Python, React,
+Next.js or Chromium at runtime. Generating Python source does not execute it.
 
 Use [public exports](src/index.ts) for the API and [data contracts](../../docs/rendering.md)
 for choosing between CSO, compact value-tree JSON, a mathematical sheet and a
@@ -12,8 +12,12 @@ prepared engineering document. Parse unknown data at these boundaries.
 compares them with observations, caches and public outputs. `parseExecutionResponse`
 validates a raw Python execution response and deeply freezes its `execution` payload
 so `verifyExecution` can verify it without re-running schema validation. Independent
-references are optional and checked separately. See [verification](src/verification/verify.ts),
-[numeric policy](src/verification/numeric.ts) and [CLI semantics](../../packages/cso-cli/README.md).
+references are optional and checked separately. `prepareExecutionDocument` and
+`prepareLegacyDocument` prepare ordered engineering documents bound to captured
+executions or legacy CSO inputs without React or filesystem dependencies (throwing
+`DocumentPreparationError` on contract violations). See [verification](src/verification/verify.ts),
+[numeric policy](src/semantics/numeric.ts), [document preparation](src/preparation/prepare-document.ts)
+and [CLI semantics](../../packages/cso-cli/README.md).
 
 The [contracts](src/contracts/) define execution, references, prepared documents,
 reports, `RunStepsSchema` step projections, project manifests, and `ArtifactPlan`

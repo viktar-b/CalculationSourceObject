@@ -1,7 +1,5 @@
-import {
-  type CalculationSourceSymbol,
-  compactGlyphScope,
-} from '@cs-object/core';
+import type { CalculationSourceSymbol } from '../calculation-source/object-schema.ts';
+import { compactGlyphScope } from '../contracts/glyphs.ts';
 
 /**
  * Read a case's qualifier from captured notation, including quantities returned

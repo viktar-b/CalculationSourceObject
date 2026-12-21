@@ -11,7 +11,7 @@ belongs to [core verification](../packages/cso-core/src/verification/verify.ts).
 | `CalculationSourceObject` | Formulas, symbols, source context and ordered content | [object schema](../packages/cso-core/src/calculation-source/object-schema.ts), [parser](../packages/cso-core/src/calculation-source/parse.ts) |
 | Value-tree JSON | Compact adapter for mathematical rows | [schema](../packages/cso-core/src/value-tree-json/schema.ts), [conversion](../packages/cso-core/src/value-tree-json/to-sheet.ts) |
 | `SheetDocument` | Direct mathematical sheet passed to `FormulaSheet` | [schema](../packages/cso-core/src/sheet-model/schema.ts), [row traversal](../packages/cso-core/src/sheet-model/selectors.ts) |
-| `PreparedDocument` | Ordered engineering document with prose, figures and retained evidence | [document contract](../packages/cso-core/src/contracts/document.ts), [preparation](../packages/cso-react/src/prepare-document.ts), [renderer](../packages/cso-react/src/PreparedFormulaSheet.tsx) |
+| `PreparedDocument` | Ordered engineering document with prose, figures and retained evidence | [document contract](../packages/cso-core/src/contracts/document.ts), [preparation](../packages/cso-core/src/preparation/prepare-document.ts), [renderer](../packages/cso-react/src/PreparedFormulaSheet.tsx) |
 
 Parse unknown input with the public schema/parser for that contract. Use
 `safeParse` when the caller handles validation failures. Read accepted fields
@@ -64,7 +64,7 @@ closing verification and supplied-values footer; external-result consistency
 summaries still close reports that include external calls. Examples uses this
 option beside its Python viewer. CLI/PDF rendering keeps the default.
 
-[Context preparation](../packages/cso-react/src/prepare-context.ts) selects
+[Context preparation](../packages/cso-core/src/preparation/prepare-context.ts) selects
 which source fields have a presentation role. Preserve unmapped extensions,
 own-key identities, empty/falsy values and ordered metadata in evidence. Map
 visible content back to retained source data. Historical attribution never
@@ -184,7 +184,7 @@ Declare each authored function once in Python's
 [function calls](../packages/cso-python/src/cso_python/function_calls.py) module.
 Source preflight and planning derive allowed imports, spellings, argument counts
 and operation IDs from those declarations. Core independently owns numerical
-behavior in its [operation registry](../packages/cso-core/src/verification/numeric.ts).
+behavior in its [operation registry](../packages/cso-core/src/semantics/numeric.ts).
 When adding a function, add its evaluator, display spec and Python export mapping.
 The [function support contract](../tests/integration/function-support.test.ts)
 reads every Python declaration from the installed wheel and exercises each
@@ -247,7 +247,7 @@ selects quantities, names cases and chooses `cases_axis`; CSS controls appearanc
 | --- | --- |
 | Cell markup and description/symbol/unit structure | `case 'table'` in [PreparedFormulaSheet](../packages/cso-react/src/PreparedFormulaSheet.tsx) |
 | Spacing, alignment, borders and group headings | `.cso-comparison` rules in [styles.css](../packages/cso-react/src/styles.css) |
-| Case values, selected quantities and qualifications | `comparisonPlacement` in [prepare-document](../packages/cso-react/src/prepare-document.ts) |
+| Case values, selected quantities and qualifications | `comparisonPlacement` in [prepare-document](../packages/cso-core/src/preparation/prepare-document.ts) |
 | Measured print parts and repeated headings | [partition-comparisons](../packages/cso-react/src/formula-sheet/partition-comparisons.ts) |
 
 Inspect `[data-comparison-id]` in the generated HTML. It carries

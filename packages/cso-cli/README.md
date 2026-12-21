@@ -83,7 +83,7 @@ using cached results as operands and compares them with actual Python observatio
 Hidden documented intermediates remain covered. V1 has no public-output evidence,
 so its output check is not applicable.
 
-The [numeric implementation](../../packages/cso-core/src/verification/numeric.ts)
+The [numeric implementation](../../packages/cso-core/src/semantics/numeric.ts)
 uses finite binary64 floats and exact Python integers within the safe integer
 range. New captures retain actual numeric kinds through literals, bindings,
 observations and public outputs. Core propagates kinds independently through

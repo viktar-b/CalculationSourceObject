@@ -1,9 +1,9 @@
 import { dirname, resolve } from 'node:path';
-import { CommandReportSchema } from '@cs-object/core';
 import {
-  prepareExecutionDocument,
+  CommandReportSchema,
   DocumentPreparationError,
-} from '@cs-object/react';
+  prepareExecutionDocument,
+} from '@cs-object/core';
 import { captureAssets, resolveProjectRoot, sha256 } from './assets.ts';
 import { protectEvidenceInput, protectInput } from './atomic-file.ts';
 import {

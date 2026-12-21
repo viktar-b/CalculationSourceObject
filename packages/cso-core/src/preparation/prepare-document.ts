@@ -1,24 +1,18 @@
 import {
-  AssetRecordSchema,
-  BoundPreparedDocumentSchema,
   type CalculationSourceObject,
   CalculationSourceObjectSchema,
   type CalculationSourceSectionItem,
-  compactGlyphScope,
+  collectCsoSymbols,
+} from '../calculation-source/object-schema.ts';
+import {
+  AssetRecordSchema,
   contractIssuesToDiagnostics,
   type Diagnostic,
-  deriveApplicability,
-  type ExecutionPayload,
-  ExecutionPayloadSchema,
-  executionBindingFrom,
   executionBindingKey,
-  type VerificationReport,
-  VerificationReportSchema,
-  methodInvocationBindings,
-  tableOutcomeRows,
-  type PreparedOutcomeRow,
-  type InputBounds,
-  boundsImplies,
+} from '../contracts/common.ts';
+import {
+  BoundPreparedDocumentSchema,
+  functionIdentityFrom,
   type HistoricalReview,
   HistoricalReviewSchema,
   type LegacyAssetManifest,
@@ -27,15 +21,36 @@ import {
   type PreparedDocumentItem,
   PreparedDocumentItemSchema,
   PreparedDocumentSchema,
-  type PreparedInheritedBound,
-  functionIdentityFrom,
   PreparedDocumentSectionSchema,
+  type PreparedInheritedBound,
   type PreparedMethodContent,
   type PreparedMethodHelper,
   type ResolvedAsset,
   ResolvedAssetSchema,
-} from '@cs-object/core';
-
+} from '../contracts/document.ts';
+import {
+  type ExecutionPayload,
+  ExecutionPayloadSchema,
+  executionBindingFrom,
+} from '../contracts/execution.ts';
+import { compactGlyphScope } from '../contracts/glyphs.ts';
+import { boundsImplies, type InputBounds } from '../contracts/input-parameter.ts';
+import {
+  type VerificationReport,
+  VerificationReportSchema,
+} from '../contracts/reports.ts';
+import type { PreparedOutcomeRow } from '../contracts/table-outcomes.ts';
+import { deriveApplicability } from '../semantics/applicability.ts';
+import {
+  selectTableBranchOutcomes,
+  tableApplicabilityNotes,
+  tableEngineeringChecks,
+  tableOutcomeRows,
+} from '../semantics/table-outcomes.ts';
+import {
+  assertPlainJson,
+  PlainJsonObjectSchema,
+} from '../shared/plain-json.ts';
 import { activeSymbolIds } from './active-symbols.ts';
 import { methodNotation } from './method-notation.ts';
 import { prepareDocumentContext } from './prepare-context.ts';
@@ -55,44 +70,10 @@ function fail(code: string, message: string): never {
 
 const pointerKey = (key: string) =>
   key.replaceAll('~', '~0').replaceAll('/', '~1');
-const assertDocumentJson = (
-  value: unknown,
-  path: string,
-  ancestors = new Set<object>(),
-): void => {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean')
-    return;
-  if (typeof value === 'number' && Number.isFinite(value)) return;
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    ancestors.has(value) ||
-    (!Array.isArray(value) &&
-      Object.getPrototypeOf(value) !== Object.prototype &&
-      Object.getPrototypeOf(value) !== null) ||
-    Object.getOwnPropertySymbols(value).some((key) =>
-      Object.prototype.propertyIsEnumerable.call(value, key),
-    )
-  ) {
-    fail(
-      'NON_JSON_DOCUMENT_FIELD',
-      `Document field '${path}' must contain finite JSON values without cycles or custom objects`,
-    );
-  }
-  ancestors.add(value);
-  if (Array.isArray(value)) {
-    if (Object.keys(value).length !== value.length)
-      fail(
-        'NON_JSON_DOCUMENT_FIELD',
-        `Document array '${path}' must be dense and contain only indexed values`,
-      );
-    for (let index = 0; index < value.length; index++)
-      assertDocumentJson(value[index], `${path}/${index}`, ancestors);
-  } else {
-    for (const [key, entry] of Object.entries(value))
-      assertDocumentJson(entry, `${path}/${pointerKey(key)}`, ancestors);
-  }
-  ancestors.delete(value);
+const assertDocumentJson = (value: unknown, path: string): void => {
+  assertPlainJson(value, path, (message) =>
+    fail('NON_JSON_DOCUMENT_FIELD', message),
+  );
 };
 
 // A preserved entity's catchall copy can omit own prototype-looking keys.
@@ -171,16 +152,7 @@ const reachableSections = (cso: CalculationSourceObject) => {
   return ordered;
 };
 
-const symbolDefinitions = (cso: CalculationSourceObject) => [
-  ...cso.sections.flatMap((section) =>
-    section.items.flatMap((item) =>
-      item.kind === 'symbol' ? [item.symbol] : [],
-    ),
-  ),
-  ...(cso.detachedItems ?? []).flatMap((item) =>
-    item.kind === 'symbol' ? [item.symbol] : [],
-  ),
-];
+const symbolDefinitions = collectCsoSymbols;
 
 // Validate the original extension values before schema copies can erase array
 // properties or catchall keys. Structural validation remains owned by core.
@@ -702,7 +674,7 @@ const presentMethodContent = (
         kind: 'section',
         localId: item.localId,
         title: item.title,
-        contextSource: HistoricalReviewSchema.shape.originalFields.parse({
+        contextSource: PlainJsonObjectSchema.parse({
           metadata: item.metadata ?? {},
         }),
         content: presentMethodContent(owner, item.content, notation),
@@ -729,7 +701,7 @@ const presentMethodHelpers = (
     id: helper.id,
     function: helper.function,
     functionIdentity: functionIdentityFrom(helper),
-    contextSource: HistoricalReviewSchema.shape.originalFields.parse({
+    contextSource: PlainJsonObjectSchema.parse({
       metadata: helper.metadata ?? {},
     }),
     content: presentMethodContent(helper, helper.content, notation),
@@ -744,85 +716,64 @@ const presentedBranchNotes = (
   includeUniform = false,
 ) => {
   const outcomes = execution.branchOutcomes ?? [];
-  const bound = table.cases.flatMap((caseItem) =>
-    methodInvocationBindings(execution, method, caseItem.invocationId).flatMap(
-      ({ plan, invocation, callPath }) =>
-        outcomes
-          .filter((outcome) => outcome.invocationId === invocation.id)
-          .map((outcome) => {
-            const variable = invocation.symbols.find(
-              (item) => item.symbolId === outcome.symbolId,
-            )?.variableName;
-            const quantity =
-              plan.quantities.find((item) => item.variableName === variable) ??
-              fail(
-                'UNKNOWN_QUANTITY',
-                `Branch symbol '${outcome.symbolId}' is missing`,
-              );
-            return { caseItem, plan, callPath, outcome, quantity };
-          }),
-    ),
+  const selected = selectTableBranchOutcomes(
+    execution,
+    table,
+    method,
+    includeUniform,
+    (symbolId) =>
+      fail('UNKNOWN_QUANTITY', `Branch symbol '${symbolId}' is missing`),
   );
-  const groupKey = (item: (typeof bound)[number]) =>
-    JSON.stringify([
-      item.plan.id,
-      item.callPath,
-      item.quantity.variableName,
-      item.outcome.nodeKey,
-    ]);
-  const labels = new Map<string, Set<string>>();
-  for (const item of bound) {
-    const key = groupKey(item);
-    const values = labels.get(key) ?? new Set<string>();
-    values.add(item.outcome.label);
-    labels.set(key, values);
-  }
-  return bound
-    .filter(
-      (item) => includeUniform || (labels.get(groupKey(item))?.size ?? 0) > 1,
-    )
-    .map(({ caseItem, plan, callPath, outcome, quantity }) => {
-      const nodes = new Map(quantity.nodes.map((node) => [node.key, node]));
-      let branch = outcome;
-      let chosen: string;
-      for (;;) {
-        const arm =
-          nodes.get(branch.nodeKey)?.funcArgs?.[branch.value ? 1 : 2]?.key ??
-          fail(
-            'UNKNOWN_QUANTITY',
-            `Conditional '${branch.nodeKey}' is incomplete`,
-          );
-        const inner =
-          nodes.get(arm)?.funcSpec?.id === 'fg.cnd'
-            ? outcomes.find(
-                (item) =>
-                  item.invocationId === outcome.invocationId &&
-                  item.symbolId === outcome.symbolId &&
-                  item.nodeKey === arm,
-              )
-            : undefined;
-        if (!inner) {
-          chosen = arm;
-          break;
-        }
-        branch = inner;
+  return selected.map(({ caseHeading, plan, callPath, outcome, quantity }) => {
+    const resolvedQuantity =
+      quantity ??
+      fail(
+        'UNKNOWN_QUANTITY',
+        `Branch symbol '${outcome.symbolId}' is missing`,
+      );
+    const nodes = new Map(
+      resolvedQuantity.nodes.map((node) => [node.key, node]),
+    );
+    let branch = outcome;
+    let chosen: string;
+    for (;;) {
+      const arm =
+        nodes.get(branch.nodeKey)?.funcArgs?.[branch.value ? 1 : 2]?.key ??
+        fail(
+          'UNKNOWN_QUANTITY',
+          `Conditional '${branch.nodeKey}' is incomplete`,
+        );
+      const inner =
+        nodes.get(arm)?.funcSpec?.id === 'fg.cnd'
+          ? outcomes.find(
+              (item) =>
+                item.invocationId === outcome.invocationId &&
+                item.symbolId === outcome.symbolId &&
+                item.nodeKey === arm,
+            )
+          : undefined;
+      if (!inner) {
+        chosen = arm;
+        break;
       }
-      return {
-        heading: caseItem.heading,
-        ...(callPath.length > 0 ? { callPath: callPath.join(' / ') } : {}),
-        invocationId: outcome.invocationId,
-        symbolId: outcome.symbolId,
-        nodeKey: outcome.nodeKey,
-        label: outcome.label,
-        conditionHolds: outcome.value,
-        ...notation.branch(
-          plan,
-          quantity.variableName,
-          outcome.nodeKey,
-          chosen,
-        ),
-      };
-    });
+      branch = inner;
+    }
+    return {
+      heading: caseHeading,
+      ...(callPath.length > 0 ? { callPath: callPath.join(' / ') } : {}),
+      invocationId: outcome.invocationId,
+      symbolId: outcome.symbolId,
+      nodeKey: outcome.nodeKey,
+      label: outcome.label,
+      conditionHolds: outcome.value,
+      ...notation.branch(
+        plan,
+        resolvedQuantity.variableName,
+        outcome.nodeKey,
+        chosen,
+      ),
+    };
+  });
 };
 
 const comparisonPlacement = (
@@ -858,7 +809,7 @@ const comparisonPlacement = (
       id: item.id,
       title: method.title,
       functionIdentity: functionIdentityFrom(method),
-      contextSource: HistoricalReviewSchema.shape.originalFields.parse({
+      contextSource: PlainJsonObjectSchema.parse({
         metadata: item.metadata ?? {},
         contentMetadata: method.metadata ?? {},
       }),
@@ -911,93 +862,14 @@ const comparisonPlacement = (
     });
   const notation = notationFor(method);
   const branchNotes = presentedBranchNotes(execution, table, method, notation);
-  const bindings = table.cases.flatMap((caseItem) =>
-    methodInvocationBindings(execution, method, caseItem.invocationId).map(
-      (binding) => ({ ...binding, heading: caseItem.heading }),
-    ),
-  );
-  const checkPlans = new Map(bindings.map(({ plan }) => [plan.id, plan]));
-  const engineeringChecks = [...checkPlans.values()].flatMap((plan) =>
-    (plan.checks ?? []).flatMap((check) => {
-      const results = bindings
-        .filter((binding) => binding.plan.id === plan.id)
-        .flatMap(({ invocation, callPath, heading }) => {
-          const outcome = (execution.checkOutcomes ?? []).find(
-            (item) =>
-              item.methodId === plan.id &&
-              item.invocationId === invocation.id &&
-              item.checkId === check.id,
-          );
-          if (!outcome) return [];
-          const reasons = applicability.reasonsByCheck.get(
-            `${invocation.id}|${check.id}`,
-          );
-          return [
-            {
-              heading,
-              invocationId: invocation.id,
-              value: outcome.value,
-              ...(callPath.length > 0
-                ? { callPath: callPath.join(' / ') }
-                : {}),
-              ...(reasons ? { reasons: [...reasons] } : {}),
-            },
-          ];
-        });
-      return results.length > 0
-        ? [
-            {
-              id:
-                plan.id === method.id
-                  ? check.id
-                  : JSON.stringify([plan.id, check.id]),
-              explanation: check.explanation,
-              predicateText: check.predicateText,
-              results,
-            },
-          ]
-        : [];
-    }),
-  );
-  const applicabilityPlans = [
+  const engineeringChecks = tableEngineeringChecks(
+    execution,
+    table,
     method,
-    ...method.helpers.flatMap(function walk(
-      helper: (typeof method.helpers)[number],
-    ): (typeof method.helpers)[number][] {
-      return [helper, ...helper.helpers.flatMap(walk)];
-    }),
-  ];
-  const applicabilityNotes = applicabilityPlans.flatMap((plan) =>
-    (plan.applicability ?? []).flatMap((condition) => {
-      const results = table.cases.flatMap((caseItem) =>
-        (execution.applicabilityOutcomes ?? [])
-          .filter(
-            (item) =>
-              item.methodId === plan.id &&
-              item.applicabilityId === condition.id &&
-              (item.invocationId === caseItem.invocationId ||
-                item.invocationId.startsWith(`${caseItem.invocationId}/`)),
-          )
-          .map((outcome) => ({
-            heading: caseItem.heading,
-            invocationId: outcome.invocationId,
-            value: outcome.value,
-            ...(outcome.value ? {} : { reasons: [condition.explanation] }),
-          })),
-      );
-      return results.length > 0
-        ? [
-            {
-              id: condition.id,
-              explanation: condition.explanation,
-              predicateText: condition.predicateText,
-              results,
-            },
-          ]
-        : [];
-    }),
+    applicability,
   );
-  const outcomeRows = tableOutcomeRows(execution, table);
+  const applicabilityNotes = tableApplicabilityNotes(execution, table, method);
+  const outcomeRows = tableOutcomeRows(execution, table, applicability);
   const allBranchNotes = presentedBranchNotes(
     execution,
     table,

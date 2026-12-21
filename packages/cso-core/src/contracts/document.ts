@@ -1,9 +1,23 @@
 import { z } from 'zod';
-import { CalculationSourceSymbolSchema } from '../calculation-source/object-schema.ts';
-import { deriveApplicability } from '../verification/applicability.ts';
+import {
+  CalculationSourceSymbolSchema,
+  collectCsoSymbols,
+} from '../calculation-source/object-schema.ts';
+import { deriveApplicability } from '../semantics/applicability.ts';
+import { methodExternalCalls } from '../semantics/method-bindings.ts';
+import {
+  tableApplicabilityNotes,
+  tableBranchEvidenceKeys,
+  tableEngineeringChecks,
+  tableOutcomeRows,
+} from '../semantics/table-outcomes.ts';
+import {
+  createPlainJsonObjectSchema,
+  PlainJsonObjectSchema,
+  type PlainJsonValue,
+} from '../shared/plain-json.ts';
 import {
   AssetRecordSchema,
-  collectCsoSymbols,
   ExecutionBindingSchema,
   exactCaptureHash,
   HashSchema,
@@ -15,59 +29,22 @@ import {
   sha256Bytes,
 } from './common.ts';
 import {
-  type ExecutionPayload,
   ExecutionPayloadSchema,
   executionBindingFrom,
   type MethodContentItem,
   type MethodHelperRecord,
 } from './execution.ts';
-import { ExternalCallSchema, methodExternalCalls } from './external.ts';
+import { ExternalCallSchema } from './external.ts';
 import { addSymbolDisplayIssues, scopedGlyph } from './glyphs.ts';
 import { InputBoundsSchema } from './input-parameter.ts';
 import { NumericKindSchema, NumericValueSchema } from './numbers.ts';
 import { VerificationReportSchema } from './reports.ts';
-
 import { PreparedOutcomeRowSchema } from './table-outcomes.ts';
-import { tableOutcomeRows } from '../verification/table-outcomes.ts';
-import { methodInvocationBindings } from '../verification/method-bindings.ts';
 
-type HistoricalJsonValue = z.infer<ReturnType<typeof z.json>>;
-
-const HistoricalJsonValueSchema: z.ZodType<HistoricalJsonValue> = z.lazy(() =>
-  z.union([
-    z.null(),
-    z.boolean(),
-    z.number(),
-    z.string(),
-    z.array(HistoricalJsonValueSchema),
-    HistoricalJsonObjectSchema,
-  ]),
-);
-
-const HistoricalJsonObjectSchema = z
-  .unknown()
-  .transform((value, ctx) => {
-    if (
-      value === null ||
-      typeof value !== 'object' ||
-      Array.isArray(value) ||
-      (Object.getPrototypeOf(value) !== Object.prototype &&
-        Object.getPrototypeOf(value) !== null)
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'Historical fields must be a JSON object',
-        params: { diagnosticCode: 'INVALID_HISTORICAL_FIELDS' },
-      });
-      return z.NEVER;
-    }
-    return Object.entries(value);
-  })
-  .pipe(z.array(z.tuple([z.string(), HistoricalJsonValueSchema])))
-  .transform(
-    (entries): Record<string, HistoricalJsonValue> =>
-      Object.fromEntries(entries),
-  );
+const HistoricalJsonObjectSchema = createPlainJsonObjectSchema({
+  message: 'Historical fields must be a JSON object',
+  diagnosticCode: 'INVALID_HISTORICAL_FIELDS',
+});
 
 export const HistoricalReviewSchema = z.strictObject({
   scope: z.literal('historical'),
@@ -267,7 +244,7 @@ export type PreparedMethodContent =
       kind: 'section';
       localId: string;
       title: string;
-      contextSource?: Record<string, HistoricalJsonValue>;
+      contextSource?: Record<string, PlainJsonValue>;
       context?: PreparedContextField[];
       content: PreparedMethodContent[];
     }
@@ -310,7 +287,7 @@ export type PreparedMethodHelper = {
   functionIdentity: PreparedFunctionIdentity;
   content: PreparedMethodContent[];
   helpers: PreparedMethodHelper[];
-  contextSource?: Record<string, HistoricalJsonValue>;
+  contextSource?: Record<string, PlainJsonValue>;
   context?: PreparedContextField[];
 };
 const PreparedMethodContentSchema: z.ZodType<PreparedMethodContent> = z.lazy(
@@ -374,7 +351,7 @@ const PreparedMethodContentSchema: z.ZodType<PreparedMethodContent> = z.lazy(
         kind: z.literal('section'),
         localId: NonemptyStringSchema,
         title: NonemptyStringSchema,
-        contextSource: HistoricalJsonObjectSchema.optional(),
+        contextSource: PlainJsonObjectSchema.optional(),
         context: ContextSchema.optional(),
         content: z.array(PreparedMethodContentSchema),
       }),
@@ -401,7 +378,7 @@ const PreparedMethodHelperSchema: z.ZodType<PreparedMethodHelper> = z.lazy(() =>
     functionIdentity: PreparedFunctionIdentitySchema,
     content: z.array(PreparedMethodContentSchema).min(1),
     helpers: z.array(PreparedMethodHelperSchema),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     context: ContextSchema.optional(),
   }),
 );
@@ -440,13 +417,13 @@ export const PreparedDocumentItemSchema = z.discriminatedUnion('kind', [
         }),
       )
       .optional(),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
   z.strictObject({
     kind: z.literal('section'),
     id: NonemptyStringSchema,
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
   z.strictObject({
@@ -454,7 +431,7 @@ export const PreparedDocumentItemSchema = z.discriminatedUnion('kind', [
     operands: OperandContextSchema,
     symbol: CalculationSourceSymbolSchema,
     applicability: ApplicabilityNoteSchema.optional(),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
   z.strictObject({
@@ -462,14 +439,14 @@ export const PreparedDocumentItemSchema = z.discriminatedUnion('kind', [
     operands: OperandContextSchema,
     id: NonemptyStringSchema,
     applicability: ApplicabilityNoteSchema.optional(),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
   z.strictObject({
     kind: z.literal('text'),
     id: NonemptyStringSchema,
     text: z.strictObject({ content: z.string() }),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
   z.strictObject({
@@ -481,7 +458,7 @@ export const PreparedDocumentItemSchema = z.discriminatedUnion('kind', [
       alt: z.string(),
       width: z.number().positive().optional(),
     }),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
   z.strictObject({
@@ -493,7 +470,7 @@ export const PreparedDocumentItemSchema = z.discriminatedUnion('kind', [
     content: z.array(PreparedMethodContentSchema).min(1),
     helpers: z.array(PreparedMethodHelperSchema),
     symbols: z.array(CalculationSourceSymbolSchema).min(1),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
   z.strictObject({
@@ -580,7 +557,7 @@ export const PreparedDocumentItemSchema = z.discriminatedUnion('kind', [
       .min(1)
       .optional(),
     replacedSections: z.array(NonemptyStringSchema),
-    contextSource: HistoricalJsonObjectSchema.optional(),
+    contextSource: PlainJsonObjectSchema.optional(),
     ...placementFields,
   }),
 ]);
@@ -597,7 +574,7 @@ export const PreparedInheritedBoundSchema = z.strictObject({
 export const PreparedDocumentSectionSchema = z.strictObject({
   id: NonemptyStringSchema,
   title: z.string(),
-  metadata: HistoricalJsonObjectSchema.optional(),
+  metadata: PlainJsonObjectSchema.optional(),
   engineeringChecks: z
     .array(
       z.strictObject({
@@ -802,7 +779,7 @@ export const PreparedDocumentSchema = z
       }),
     ]),
     title: z.string(),
-    sourceMetadata: HistoricalJsonObjectSchema.optional(),
+    sourceMetadata: PlainJsonObjectSchema.optional(),
     rootSectionIds: z.array(NonemptyStringSchema).min(1),
     sections: z.array(PreparedDocumentSectionSchema).min(1),
     detachedSymbols: z.array(CalculationSourceSymbolSchema),
@@ -871,170 +848,6 @@ export const PreparedDocumentSchema = z
     validateSymbols(document, ctx);
     validateContext(document, ctx);
   });
-
-const expectedTableBranchEntries = (
-  execution: ExecutionPayload,
-  table: NonNullable<ExecutionPayload['tables']>[number],
-  method: NonNullable<ExecutionPayload['methods']>[number],
-  includeUniform: boolean,
-): string[] => {
-  const outcomes = execution.branchOutcomes ?? [];
-  const bound = table.cases.flatMap((caseItem) =>
-    methodInvocationBindings(execution, method, caseItem.invocationId).flatMap(
-      ({ plan, invocation, callPath }) =>
-        outcomes
-          .filter((branch) => branch.invocationId === invocation.id)
-          .map((branch) => {
-            const variableName =
-              invocation.symbols.find(
-                (symbol) => symbol.symbolId === branch.symbolId,
-              )?.variableName ?? '';
-            return {
-              caseItem,
-              plan,
-              invocation,
-              callPath,
-              branch,
-              variableName,
-            };
-          }),
-    ),
-  );
-  let selected = bound;
-  if (!includeUniform) {
-    const groupKey = (item: (typeof bound)[number]) =>
-      JSON.stringify([
-        item.plan.id,
-        item.callPath,
-        item.variableName,
-        item.branch.nodeKey,
-      ]);
-    const labels = new Map<string, Set<string>>();
-    for (const item of bound) {
-      const key = groupKey(item);
-      const values = labels.get(key) ?? new Set<string>();
-      values.add(item.branch.label);
-      labels.set(key, values);
-    }
-    selected = bound.filter(
-      (item) => (labels.get(groupKey(item))?.size ?? 0) > 1,
-    );
-  }
-  return selected
-    .map(({ caseItem, invocation, callPath, branch }) =>
-      JSON.stringify([
-        caseItem.heading,
-        invocation.id,
-        callPath.join(' / '),
-        branch.symbolId,
-        branch.nodeKey,
-        branch.value,
-        branch.label,
-      ]),
-    )
-    .sort();
-};
-
-const expectedTableEngineeringChecks = (
-  execution: ExecutionPayload,
-  table: NonNullable<ExecutionPayload['tables']>[number],
-  method: NonNullable<ExecutionPayload['methods']>[number],
-  applicability: ReturnType<typeof deriveApplicability>,
-) => {
-  const bindings = table.cases.flatMap((caseItem) =>
-    methodInvocationBindings(execution, method, caseItem.invocationId).map(
-      (binding) => ({ ...binding, heading: caseItem.heading }),
-    ),
-  );
-  const checkPlans = new Map(bindings.map(({ plan }) => [plan.id, plan]));
-  return [...checkPlans.values()].flatMap((plan) =>
-    (plan.checks ?? []).flatMap((check) => {
-      const results = bindings
-        .filter((binding) => binding.plan.id === plan.id)
-        .flatMap(({ invocation, callPath, heading }) => {
-          const outcome = (execution.checkOutcomes ?? []).find(
-            (item) =>
-              item.methodId === plan.id &&
-              item.invocationId === invocation.id &&
-              item.checkId === check.id,
-          );
-          if (!outcome) return [];
-          const reasons = applicability.reasonsByCheck.get(
-            `${invocation.id}|${check.id}`,
-          );
-          return [
-            {
-              heading,
-              invocationId: invocation.id,
-              value: outcome.value,
-              ...(callPath.length > 0
-                ? { callPath: callPath.join(' / ') }
-                : {}),
-              ...(reasons ? { reasons: [...reasons] } : {}),
-            },
-          ];
-        });
-      return results.length > 0
-        ? [
-            {
-              id:
-                plan.id === method.id
-                  ? check.id
-                  : JSON.stringify([plan.id, check.id]),
-              explanation: check.explanation,
-              predicateText: check.predicateText,
-              results,
-            },
-          ]
-        : [];
-    }),
-  );
-};
-
-const expectedTableApplicabilityNotes = (
-  execution: ExecutionPayload,
-  table: NonNullable<ExecutionPayload['tables']>[number],
-  method: NonNullable<ExecutionPayload['methods']>[number],
-) => {
-  const applicabilityPlans = [
-    method,
-    ...method.helpers.flatMap(function walk(
-      helper: (typeof method.helpers)[number],
-    ): (typeof method.helpers)[number][] {
-      return [helper, ...helper.helpers.flatMap(walk)];
-    }),
-  ];
-  return applicabilityPlans.flatMap((plan) =>
-    (plan.applicability ?? []).flatMap((condition) => {
-      const results = table.cases.flatMap((caseItem) =>
-        (execution.applicabilityOutcomes ?? [])
-          .filter(
-            (item) =>
-              item.methodId === plan.id &&
-              item.applicabilityId === condition.id &&
-              (item.invocationId === caseItem.invocationId ||
-                item.invocationId.startsWith(`${caseItem.invocationId}/`)),
-          )
-          .map((outcome) => ({
-            heading: caseItem.heading,
-            invocationId: outcome.invocationId,
-            value: outcome.value,
-            ...(outcome.value ? {} : { reasons: [condition.explanation] }),
-          })),
-      );
-      return results.length > 0
-        ? [
-            {
-              id: condition.id,
-              explanation: condition.explanation,
-              predicateText: condition.predicateText,
-              results,
-            },
-          ]
-        : [];
-    }),
-  );
-};
 
 export const BoundPreparedDocumentSchema = z
   .strictObject({
@@ -1176,7 +989,7 @@ export const BoundPreparedDocumentSchema = z
           );
           if (item.outcomeRows) {
             const expectedRows = table
-              ? tableOutcomeRows(execution, table)
+              ? tableOutcomeRows(execution, table, applicability)
               : [];
             if (
               exactCaptureHash(
@@ -1199,7 +1012,7 @@ export const BoundPreparedDocumentSchema = z
             }
             const expectedBranches =
               table && method
-                ? expectedTableBranchEntries(execution, table, method, true)
+                ? tableBranchEvidenceKeys(execution, table, method, true)
                 : [];
             const actualBranches = item.outcomeRows
               .flatMap((row) =>
@@ -1264,7 +1077,7 @@ export const BoundPreparedDocumentSchema = z
           } else if (
             execution.cso.schemaVersion === '1.3.0' &&
             table &&
-            tableOutcomeRows(execution, table).length > 0
+            tableOutcomeRows(execution, table, applicability).length > 0
           ) {
             addIssue(
               ctx,
@@ -1276,7 +1089,7 @@ export const BoundPreparedDocumentSchema = z
           if (!item.outcomeRows || item.branchNotes !== undefined) {
             const expectedVaryingBranches =
               table && method
-                ? expectedTableBranchEntries(execution, table, method, false)
+                ? tableBranchEvidenceKeys(execution, table, method, false)
                 : [];
             const actualBranchNotes = (item.branchNotes ?? [])
               .map((note) =>
@@ -1313,7 +1126,7 @@ export const BoundPreparedDocumentSchema = z
           if (!item.outcomeRows || item.engineeringChecks !== undefined) {
             const expectedChecks =
               table && method
-                ? expectedTableEngineeringChecks(
+                ? tableEngineeringChecks(
                     execution,
                     table,
                     method,
@@ -1342,7 +1155,7 @@ export const BoundPreparedDocumentSchema = z
           if (!item.outcomeRows || item.applicabilityNotes !== undefined) {
             const expectedApplicability =
               table && method
-                ? expectedTableApplicabilityNotes(execution, table, method)
+                ? tableApplicabilityNotes(execution, table, method)
                 : [];
             if (
               exactCaptureHash(item.applicabilityNotes ?? []) !==

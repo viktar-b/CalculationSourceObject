@@ -1,14 +1,14 @@
 import type { NumericKind } from '../contracts/numbers.ts';
-import type {
-  CalculationSourceSymbol,
-  CalculationSourceValueNode,
+import {
+  collectCsoSymbols,
+  type CalculationSourceSymbol,
+  type CalculationSourceValueNode,
 } from '../calculation-source/object-schema.ts';
 import {
   DEFAULT_RELATIVE_TOLERANCE,
   type Diagnostic,
   type NodeAddress,
   SourceSpanSchema,
-  collectCsoSymbols,
 } from '../contracts/common.ts';
 import type {
   ExecutionPayload,
@@ -22,7 +22,7 @@ import {
   validateNumber,
   resolveOperation,
   type ValueRole,
-} from './numeric.ts';
+} from '../semantics/numeric.ts';
 
 export type EvaluationResult =
   | {

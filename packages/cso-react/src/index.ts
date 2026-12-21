@@ -22,4 +22,4 @@ export {
   DocumentPreparationError,
   type PrepareExecutionDocumentOptions,
   type PrepareLegacyDocumentOptions,
-} from './prepare-document.ts';
+} from '@cs-object/core';

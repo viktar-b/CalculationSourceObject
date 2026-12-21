@@ -8,7 +8,7 @@ import {
   NumericPolicySchema,
   VerificationReportSchema,
 } from '../src/contracts/reports.ts';
-import { numericPolicy as exportedNumericPolicy } from '../src/verification/numeric.ts';
+import { numericPolicy as exportedNumericPolicy } from '../src/semantics/numeric.ts';
 
 const passed = { status: 'passed' };
 const numericPassed = {

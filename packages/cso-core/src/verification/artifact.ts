@@ -9,7 +9,7 @@ import {
   type NumericKind,
   contractNumericValueIssue,
 } from '../contracts/numbers.ts';
-import { evaluateOperation, validateNumber } from './numeric.ts';
+import { evaluateOperation, validateNumber } from '../semantics/numeric.ts';
 
 type Quantity = { value: number; numericKind: NumericKind };
 export type ArtifactEvaluation =

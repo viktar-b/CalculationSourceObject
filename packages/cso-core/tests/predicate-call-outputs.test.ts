@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import {
   reproducePredicate,
   usedReferenceNames,
-} from '../src/verification/branches.ts';
+} from '../src/semantics/branches.ts';
 
 const outputKey = JSON.stringify(['child', 'result']);
 const direct = [

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { parseNotation } from '../notation/parse.ts';
-import { validateOperation } from '../verification/numeric.ts';
+import { validateOperation } from '../semantics/numeric.ts';
 import { NonemptyStringSchema, PythonIdentifierSchema } from './common.ts';
 import { addSymbolDisplayIssues } from './glyphs.ts';
 import {
