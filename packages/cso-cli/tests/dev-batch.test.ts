@@ -968,6 +968,130 @@ describe('executeDevBatch with fake NDJSON worker', () => {
         ]),
       }),
     ).rejects.toMatchObject({ status: 422 });
+
+    // 5. Omitting resolvedInputKinds on base + delta cannot downgrade exact integer verification
+    const intTwoRowsReq = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2],[3]]}',
+      simpleDefinition,
+    );
+    const baseWithoutKinds = structuredClone(makeBaseExecutionResponse(2));
+    if (baseWithoutKinds.ok) {
+      delete baseWithoutKinds.execution.entry.resolvedInputKinds;
+      delete baseWithoutKinds.execution.invocations[0].resolvedInputKinds;
+      const rootBinding = baseWithoutKinds.execution.invocations[0].inputBindings[0];
+      if (rootBinding && rootBinding.kind === 'entrySupplied') {
+        rootBinding.numericKind = 'int';
+      }
+      for (const obs of baseWithoutKinds.execution.observations) {
+        obs.numericKind = 'int';
+      }
+      if (baseWithoutKinds.execution.authoring) {
+        for (const out of baseWithoutKinds.execution.authoring.outputs) {
+          out.numericKind = 'int';
+        }
+      }
+      for (const sec of baseWithoutKinds.execution.cso.sections) {
+        for (const item of sec.items) {
+          if (item.kind !== 'symbol') continue;
+          if (item.symbol.valueTree.result?.kind === 'number') {
+            item.symbol.valueTree.result.numericKind = 'int';
+          }
+          for (const node of item.symbol.valueTree.nodes) {
+            if (node.mode === 'LITERAL' && node.literal?.kind === 'number') {
+              node.literal.numericKind = 'int';
+            }
+          }
+        }
+      }
+    }
+    const deltaWithoutKinds: BatchRowDelta = {
+      invocations: [{ id: 'root', resolvedInputs: { x: 3 } }],
+      observations: [
+        { symbolId: X_SYMBOL_ID, value: 3, numericKind: 'int' },
+        { symbolId: AREA_SYMBOL_ID, value: 9.000000000001, numericKind: 'float' },
+        { symbolId: PERIM_SYMBOL_ID, value: 12, numericKind: 'int' },
+      ],
+      outputs: [
+        { invocationId: 'root', name: 'area', value: 9.000000000001, numericKind: 'float' },
+        { invocationId: 'root', name: 'perimeter', value: 12, numericKind: 'int' },
+      ],
+    };
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: intTwoRowsReq,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: baseWithoutKinds },
+          { kind: 'delta', row: 1, delta: deltaWithoutKinds },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    // 6. Omitting resolvedInputKinds on delta alone (when base has kinds) also fails closed with 422
+    const deltaOmitKindsOnly: BatchRowDelta = {
+      invocations: [{ id: 'root', resolvedInputs: { x: 3 } }],
+      observations: [
+        { symbolId: X_SYMBOL_ID, value: 3, numericKind: 'float' },
+        { symbolId: AREA_SYMBOL_ID, value: 9, numericKind: 'float' },
+        { symbolId: PERIM_SYMBOL_ID, value: 12, numericKind: 'float' },
+      ],
+      outputs: [
+        { invocationId: 'root', name: 'area', value: 9, numericKind: 'float' },
+        { invocationId: 'root', name: 'perimeter', value: 12, numericKind: 'float' },
+      ],
+    };
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: req,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'delta', row: 1, delta: deltaOmitKindsOnly },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    // 7. Delta omitting root inputBindings when supplied-parameter subset changed from base fails closed with 422
+    const optionalDef: CalculationDefinition = {
+      ...simpleDefinition,
+      inputs: [
+        {
+          name: 'x',
+          numericType: 'float',
+          glyph: 'x',
+          description: 'Side length',
+          unit: 'm',
+          default: 2.0,
+          defaultNumericKind: 'float',
+        },
+      ],
+    };
+    const subsetTransitionReq = parseDevBatchRequest(
+      '{"rows":[{"x":2.0},{}]}',
+      optionalDef,
+    );
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: optionalDef,
+        request: subsetTransitionReq,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'delta', row: 1, delta: makeDelta(2) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
   });
 
   test('returns HTTP 409 and clears cached definition on header or trailer source drift', async () => {

@@ -146,15 +146,15 @@ function verifyDispatchedRootInputs({
   dispatchedRow,
   resolvedInputs,
   resolvedInputKinds,
-  requireKinds,
   inputBindings,
   baseSuppliedKeys,
 }: {
   readonly definitionInputs: CalculationDefinition['inputs'];
   readonly dispatchedRow: BatchRowInput;
   readonly resolvedInputs: Readonly<Record<string, number>>;
-  readonly resolvedInputKinds: Readonly<Record<string, 'int' | 'float'>> | undefined;
-  readonly requireKinds: boolean;
+  readonly resolvedInputKinds:
+    | Readonly<Record<string, 'int' | 'float'>>
+    | undefined;
   readonly inputBindings: readonly InputBinding[] | undefined;
   readonly baseSuppliedKeys: ReadonlySet<string> | undefined;
 }): string | undefined {
@@ -197,13 +197,16 @@ function verifyDispatchedRootInputs({
     ) {
       return `Returned root resolvedInputs[${name}] does not match dispatched row input`;
     }
-    const expectedKind = isSupplied
-      ? tokenNumericKind(dispatchedRow.inputTokens[name])
-      : defInput.defaultNumericKind;
-    if (
-      expectedKind !== undefined &&
-      (requireKinds || resolvedInputKinds !== undefined)
-    ) {
+    let expectedKind: 'int' | 'float' | undefined;
+    if (isSupplied) {
+      if (!Object.hasOwn(dispatchedRow.inputTokens, name)) {
+        return `Dispatched row is missing raw numeric token for parameter ${name}`;
+      }
+      expectedKind = tokenNumericKind(dispatchedRow.inputTokens[name]);
+    } else {
+      expectedKind = defInput.defaultNumericKind;
+    }
+    if (expectedKind !== undefined) {
       const actualKind =
         resolvedInputKinds !== undefined &&
         Object.hasOwn(resolvedInputKinds, name)
@@ -301,7 +304,6 @@ export async function executeDevBatch(
   let verifier: PreparedExecutionVerifier | undefined;
   let baseExecution: ExecutionPayload | undefined;
   let baseSuppliedKeys: ReadonlySet<string> | undefined;
-  let baseRootHasKinds = false;
   let baseExternalCoverage: VerificationReport['externalCoverage'];
   let baseFormulaConsistencyStatus:
     | VerificationReport['checks']['formulaConsistency']['status']
@@ -321,13 +323,6 @@ export async function executeDevBatch(
   const onParentAbort = () => {
     workerAbort.abort(options.signal?.reason ?? new Error('Batch aborted'));
   };
-  if (options.signal) {
-    if (options.signal.aborted) {
-      onParentAbort();
-    } else {
-      options.signal.addEventListener('abort', onParentAbort, { once: true });
-    }
-  }
 
   const claimRowIndex = (rawRow: unknown): number | undefined => {
     if (
@@ -560,7 +555,6 @@ export async function executeDevBatch(
           dispatchedRow,
           resolvedInputs: baseRootInv.resolvedInputs,
           resolvedInputKinds: baseRootInv.resolvedInputKinds,
-          requireKinds: baseRootInv.resolvedInputKinds !== undefined,
           inputBindings: baseRootInv.inputBindings,
           baseSuppliedKeys: undefined,
         });
@@ -586,7 +580,6 @@ export async function executeDevBatch(
         verifier = prepared;
         baseExecution = execution;
         baseSuppliedKeys = new Set(Object.keys(dispatchedRow.inputs));
-        baseRootHasKinds = baseRootInv.resolvedInputKinds !== undefined;
         baseExternalCoverage = report.externalCoverage;
         baseFormulaConsistencyStatus = report.checks.formulaConsistency.status;
         outputRows[rowIndex] = rowValues;
@@ -635,7 +628,6 @@ export async function executeDevBatch(
                 dispatchedRow,
                 resolvedInputs: deltaRootInv.resolvedInputs,
                 resolvedInputKinds: deltaRootInv.resolvedInputKinds,
-                requireKinds: baseRootHasKinds,
                 inputBindings: deltaRootInv.inputBindings,
                 baseSuppliedKeys,
               });
@@ -789,12 +781,19 @@ export async function executeDevBatch(
   }
 
   const spawner = options.spawnBatchWorker ?? defaultBatchWorkerSpawner;
-  const stdinPayload = serializeBatchStdinPayload(
-    request.validRows,
-    request.onError,
-  );
   let result: PythonNdjsonStreamResult;
   try {
+    if (options.signal) {
+      if (options.signal.aborted) {
+        onParentAbort();
+      } else {
+        options.signal.addEventListener('abort', onParentAbort, { once: true });
+      }
+    }
+    const stdinPayload = serializeBatchStdinPayload(
+      request.validRows,
+      request.onError,
+    );
     result = await spawner({
       sourcePath: options.sourcePath,
       functionName: options.functionName,
