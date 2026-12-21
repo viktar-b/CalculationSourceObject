@@ -157,18 +157,20 @@ function extractFrontmatterDescription(body: string): {
     if (raw === '>' || raw === '|' || raw === '>-' || raw === '|-') {
       const parts: string[] = [];
       let sawContent = false;
+      let sawBlankAfterContent = false;
       let hasBlankLine = false;
       for (let j = i + 1; j < lines.length; j += 1) {
         const follow = lines[j] ?? '';
         if (follow.startsWith(' ') || follow.startsWith('\t')) {
           if (follow.trim()) {
+            if (sawBlankAfterContent) hasBlankLine = true;
             parts.push(follow.trim());
             sawContent = true;
           } else if (sawContent) {
-            hasBlankLine = true;
+            sawBlankAfterContent = true;
           }
         } else if (follow.trim() === '') {
-          if (sawContent) hasBlankLine = true;
+          if (sawContent) sawBlankAfterContent = true;
         } else {
           break;
         }
@@ -377,7 +379,7 @@ test('npm run scripts cited in root guidance exist in the owning package.json', 
     ...walkMarkdownFiles(join(root, '.agents')),
   ];
   const npmRunRe =
-    /\bnpm\s+run\s+([a-zA-Z0-9:_-]+)(?:\s+--workspace\s+([@a-zA-Z0-9/_-]+))?/g;
+    /\bnpm\s+run\s+(<[^>]+>|[a-zA-Z0-9:_-]+)(?:\s+--workspace\s+(<[^>]+>|[@a-zA-Z0-9/_-]+))?/g;
   let checked = 0;
   for (const file of files) {
     const content = readLf(file);
@@ -554,7 +556,7 @@ test('every repo and package-owned skill declares valid, concise frontmatter mat
         false,
         `Skill description in ${skillPath} must stay a single paragraph`,
       );
-      if (base.endsWith('authoring/skills')) {
+      if (toPosix(base).endsWith('authoring/skills')) {
         assert.equal(
           /^disable-model-invocation:/m.test(body),
           false,

@@ -558,6 +558,9 @@ class InstalledGuidanceTest(unittest.TestCase):
                 self.assertEqual(
                     binary_drift["stale"], [".agents/skills/demo-skill/assets/icon.png"]
                 )
+                with self.assertRaises(OSError) as binary_refused:
+                    guidance.sync_export(out_dir, force=False)
+                self.assertIn("--force", str(binary_refused.exception))
                 icon_path.write_bytes(png_bytes)
                 self.assertTrue(guidance.check_export(out_dir)["ok"])
 

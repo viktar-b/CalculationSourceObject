@@ -20,11 +20,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(root, 'packages/cso-cli/dist/cli.js');
 const initializerCli = join(root, 'packages/create-cs-object/dist/cli.js');
 const repoCli = join(root, 'scripts/repo-cli.ts');
-const tsxBin = join(
-  root,
-  'node_modules/.bin',
-  process.platform === 'win32' ? 'tsx.cmd' : 'tsx',
-);
+const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
 const python =
   process.env.PYTHON ??
   join(
@@ -265,7 +261,12 @@ describe('guidance executable contract parity', () => {
       ).filter(Boolean),
     );
 
-    const libHelpRes = runCommand(tsxBin, [repoCli, 'lib', '--help']);
+    const libHelpRes = runCommand(process.execPath, [
+      tsxCli,
+      repoCli,
+      'lib',
+      '--help',
+    ]);
     expect(libHelpRes.status, libHelpRes.stderr).toBe(0);
     const libHelp = libHelpRes.stdout;
     const validLibSubcommands = new Set(
@@ -275,7 +276,12 @@ describe('guidance executable contract parity', () => {
     );
     const validLibFlags = extractFlags(libHelp);
 
-    const repoHelpRes = runCommand(tsxBin, [repoCli, 'repo', '--help']);
+    const repoHelpRes = runCommand(process.execPath, [
+      tsxCli,
+      repoCli,
+      'repo',
+      '--help',
+    ]);
     expect(repoHelpRes.status, repoHelpRes.stderr).toBe(0);
     const repoHelp = repoHelpRes.stdout;
     const validRepoSubcommands = new Set(
@@ -341,10 +347,7 @@ describe('guidance executable contract parity', () => {
           ) {
             checkedInvocations += 1;
             const subHelp = getCsoHelp(cmd);
-            const allowedFlags = new Set([
-              ...extractFlags(subHelp),
-              ...extractFlags(rootHelp),
-            ]);
+            const allowedFlags = new Set([...extractFlags(subHelp), '--help']);
             if (cmd === 'calc') {
               const calcSub = /^\s+([a-z][a-z0-9-]*)/.exec(rest)?.[1];
               if (calcSub && !validCalcSubcommands.has(calcSub)) {
@@ -478,8 +481,8 @@ describe('guidance executable contract parity', () => {
     writeFileSync(fakePython, '#!/bin/sh\nexit 0\n', 'utf8');
 
     const externalPathRes = runCommand(
-      tsxBin,
-      [repoCli, 'repo', 'rebuild-wheel'],
+      process.execPath,
+      [tsxCli, repoCli, 'repo', 'rebuild-wheel'],
       { env: { ...process.env, PYTHON: fakePython } },
     );
     expect(externalPathRes.status).toBe(1);
@@ -489,8 +492,8 @@ describe('guidance executable contract parity', () => {
     expect(externalPathRes.stderr).toContain('--allow-external-python');
 
     const barePythonRes = runCommand(
-      tsxBin,
-      [repoCli, 'repo', 'rebuild-wheel'],
+      process.execPath,
+      [tsxCli, repoCli, 'repo', 'rebuild-wheel'],
       { env: { ...process.env, PYTHON: 'python3' } },
     );
     expect(barePythonRes.status).toBe(1);

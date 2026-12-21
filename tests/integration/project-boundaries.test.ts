@@ -70,7 +70,7 @@ test('package tests do not import playwright or invoke Chromium helpers unmocked
     project.startsWith('packages/'),
   );
   const playwrightImportRe =
-    /(?:from\s+|import\s*\(|require\s*\()\s*['"]playwright(?:\/[^'"]*)?['"]/;
+    /(?:from\s+|import\s*\(|require\s*\()\s*['"]playwright(?:-core)?(?:\/[^'"]*)?['"]/;
   const browserHelpers = [
     'inspectPreparedHtml',
     'renderPreparedPdf',
@@ -98,7 +98,7 @@ test('package tests do not import playwright or invoke Chromium helpers unmocked
         );
       }
       for (const helper of browserHelpers) {
-        const directCallRe = new RegExp(`(?<![.\\w])${helper}\\s*\\(`);
+        const directCallRe = new RegExp(`(?<!\\w)${helper}\\s*\\(`);
         if (!directCallRe.test(source)) continue;
         const mockedRe = new RegExp(
           `vi\\.(?:spyOn\\([^)]*['"]${helper}['"]|mock\\()`,

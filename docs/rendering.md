@@ -223,7 +223,7 @@ node packages/cso-cli/dist/cli.js html examples/two-panel/estimate.cso.py \
 Open the file in a browser. It embeds the shared renderer's CSS and captured image
 bytes, uses the 190 mm print content width on screen, and needs no preview server.
 Standalone report HTML enforces a strict offline Content Security Policy
-(`default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'`),
+(`default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:`),
 disallowing inline scripts and event handlers (verified by
 [prepared-html.test.ts](../packages/cso-cli/tests/prepared-html.test.ts) and
 [html-report.test.ts](../tests/integration/html-report.test.ts)). Inspect or rewrite
