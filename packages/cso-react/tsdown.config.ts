@@ -20,6 +20,7 @@ export default defineConfig([
     dts: true,
     clean: false,
     fixedExtension: false,
+    suppressWarnings: ['MODULE_LEVEL_DIRECTIVE'],
     deps: sharedDeps,
   },
   {
@@ -28,6 +29,7 @@ export default defineConfig([
     dts: true,
     clean: false,
     fixedExtension: false,
+    suppressWarnings: ['MODULE_LEVEL_DIRECTIVE'],
     deps: sharedDeps,
   },
   {
