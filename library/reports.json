@@ -25,10 +25,11 @@
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Nationally Determined Parameters for UK National Annex (default) and CEN Recommended: partial factors gamma_M0, gamma_M1, gamma_M2, gamma_M1,sh, and LTB parameters lambda_LT,0 and beta_LT.",
+    "description": "Nationally Determined Parameters for UK National Annex (default) and CEN Recommended: partial factors gamma_M0, gamma_M1, gamma_M2, gamma_M1,sh, gamma_M2,conn, gamma_M3, gamma_M3,ser, and LTB parameters lambda_LT,0 and beta_LT.",
     "standards": [
       "BS EN 1993-1-1",
-      "BS EN 1993-1-6"
+      "BS EN 1993-1-6",
+      "BS EN 1993-1-8"
     ],
     "tags": [
       "ec3",
@@ -78,6 +79,83 @@
       "hollow-sections",
       "yield-strength",
       "ultimate-strength",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-weld-correlation",
+    "title": "EN 1993-1-8 fillet weld correlation factor",
+    "source": "calculations/shared/en1993/material/weld_correlation.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Fillet weld correlation factor beta_w by steel grade (S235 to S460) per BS EN 1993-1-8 Table 4.1.",
+    "standards": [
+      "BS EN 1993-1-8"
+    ],
+    "tags": [
+      "ec3",
+      "material",
+      "welds",
+      "connections",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-bolt-nonpreloaded",
+    "title": "EN 1993-1-8 non-preloaded bolt resistance",
+    "source": "calculations/shared/en1993/connections/bolt_nonpreloaded.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Non-preloaded bolt shear F_v,Rd, tension F_t,Rd, plate bearing F_b,Rd, punching shear B_p,Rd, and combined shear-tension interaction per BS EN 1993-1-8 Cl. 3.6 Table 3.4.",
+    "standards": [
+      "BS EN 1993-1-8"
+    ],
+    "tags": [
+      "ec3",
+      "connections",
+      "bolts",
+      "non-preloaded",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-bolt-preloaded",
+    "title": "EN 1993-1-8 preloaded HSFG bolt slip resistance",
+    "source": "calculations/shared/en1993/connections/bolt_preloaded.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Preloaded HSFG bolt (Classes 8.8 and 10.9) design preload F_p,C, Category B (SLS) and Category C (ULS) slip resistances, and Cl. 3.9.2 tension-reduced slip resistance per BS EN 1993-1-8 Cl. 3.9.",
+    "standards": [
+      "BS EN 1993-1-8"
+    ],
+    "tags": [
+      "ec3",
+      "connections",
+      "bolts",
+      "preloaded",
+      "hsfg",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-fillet-weld",
+    "title": "EN 1993-1-8 fillet weld resistance",
+    "source": "calculations/shared/en1993/connections/fillet_weld.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Fillet weld design resistance via the simplified method (f_vw,d, F_w,Rd per unit length and total) and directional method (equivalent von Mises and normal throat stress checks) per BS EN 1993-1-8 Cl. 4.5.3.",
+    "standards": [
+      "BS EN 1993-1-8"
+    ],
+    "tags": [
+      "ec3",
+      "connections",
+      "welds",
+      "fillet-weld",
       "steel"
     ]
   },
