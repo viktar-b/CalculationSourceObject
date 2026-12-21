@@ -455,13 +455,12 @@
   },
   {
     "id": "en1993-hot-formed-i-section",
-    "title": "EN 1993: Hot-formed I-section properties",
-    "source": "calculations/steel/en1993/sections/hot_formed_i_section/calculate.cso.py",
+    "title": "EN 1993: Hot-rolled I-section properties",
+    "source": "calculations/steel/en1993/hot_rolled_i/properties.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for hot-rolled parallel-flange I- and H-sections: area, mass per metre, second moments of area, elastic/plastic moduli, torsion, warping, and buckling parameters.",
+    "description": "Gross section properties for hot-rolled parallel-flange I- and H-sections: area, mass per metre, second moments of area, elastic/plastic moduli, torsion, thin-walled Vlasov warping, and shear area A_v,z.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10365",
@@ -561,14 +560,14 @@
   {
     "id": "en1993-pfc",
     "title": "EN 1993: Parallel flange channel properties",
-    "source": "calculations/steel/en1993/sections/pfc/calculate.cso.py",
+    "source": "calculations/steel/en1993/pfc/properties.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for hot-rolled parallel flange channels (PFC): area, mass per metre, centroid, second moments of area, elastic/plastic moduli, torsion, warping, and buckling parameters.",
+    "description": "Gross section properties for hot-rolled parallel flange channels (PFC): area, mass per metre, centroid, shear centre, second moments of area, elastic/plastic moduli, torsion, warping, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1"
+      "BS EN 1993-1-1",
+      "BS EN 10365"
     ],
     "tags": [
       "en1993",
@@ -582,13 +581,14 @@
   {
     "id": "en1993-equal-leg-angle",
     "title": "EN 1993: Equal leg angle properties",
-    "source": "calculations/steel/en1993/sections/equal_leg_angle/calculate.cso.py",
+    "source": "calculations/steel/en1993/equal_leg_angle/properties.cso.py",
     "function": "calculate",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for hot-rolled equal leg angles (L): area, mass per metre, centroid, geometric and principal (u-u, v-v) second moments of area, moduli, and torsional properties.",
+    "description": "Gross section properties for hot-rolled equal leg angles (L): area, mass per metre, centroid, geometric and principal (u-u, v-v) second moments of area, moduli, torsional constant, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1"
+      "BS EN 1993-1-1",
+      "BS EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -601,13 +601,14 @@
   {
     "id": "en1993-back-to-back-equal-angles",
     "title": "EN 1993: Back-to-back equal angle properties",
-    "source": "calculations/steel/en1993/sections/back_to_back_equal_angles/calculate.cso.py",
+    "source": "calculations/steel/en1993/back_to_back_equal_angles/properties.cso.py",
     "function": "calculate",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for back-to-back equal leg angles with optional spacing: area, mass per metre, centroid, second moments of area, radii of gyration, and elastic section moduli.",
+    "description": "Gross section properties for back-to-back equal leg angles with optional spacing: area, mass per metre, centroid, EN 1993-1-1 y-y/z-z second moments of area, radii of gyration, elastic moduli, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1"
+      "BS EN 1993-1-1",
+      "BS EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -621,12 +622,11 @@
   {
     "id": "en1993-tee-split-from-i",
     "title": "EN 1993: Tee split from I- or H-section properties",
-    "source": "calculations/steel/en1993/sections/tee_split_from_i/calculate.cso.py",
+    "source": "calculations/steel/en1993/tee_split_from_i/properties.cso.py",
     "function": "calculate",
-    "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for structural tees split from rolled I- or H-sections: area, mass per metre, centroid, elastic/plastic moduli, torsion, warping, and buckling parameters.",
+    "description": "Gross section properties for structural tees split from rolled I- or H-sections: area, mass per metre, centroid, shear centre, elastic/plastic moduli, torsion, warping, and shear area A_v,z.",
     "standards": [
       "BS EN 1993-1-1"
     ],
@@ -640,13 +640,13 @@
   },
   {
     "id": "en1993-hot-formed-i-effective-compression",
-    "title": "EN 1993: Hot-formed I-section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/hot_formed_i_section/calculate.cso.py",
+    "title": "EN 1993: Hot-rolled I-section effective properties (pure compression)",
+    "source": "calculations/steel/en1993/hot_rolled_i/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification and Class 4 effective area in pure compression for hot-formed I- and H-sections per BS EN 1993-1-1 and BS EN 1993-1-5.",
+    "description": "Cross-section classification and Class 4 effective area in pure compression for hot-rolled I- and H-sections per BS EN 1993-1-1 and BS EN 1993-1-5.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -731,7 +731,7 @@
   {
     "id": "en1993-pfc-effective-compression",
     "title": "EN 1993: Parallel flange channel effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/pfc/calculate.cso.py",
+    "source": "calculations/steel/en1993/pfc/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
@@ -753,7 +753,7 @@
   {
     "id": "en1993-equal-leg-angle-effective-compression",
     "title": "EN 1993: Equal leg angle effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/equal_leg_angle/calculate.cso.py",
+    "source": "calculations/steel/en1993/equal_leg_angle/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
@@ -775,7 +775,7 @@
   {
     "id": "en1993-back-to-back-equal-angles-effective-compression",
     "title": "EN 1993: Back-to-back equal angles effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/back_to_back_equal_angles/calculate.cso.py",
+    "source": "calculations/steel/en1993/back_to_back_equal_angles/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
@@ -798,7 +798,7 @@
   {
     "id": "en1993-tee-split-from-i-effective-compression",
     "title": "EN 1993: Tee split from I-section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/tee_split_from_i/calculate.cso.py",
+    "source": "calculations/steel/en1993/tee_split_from_i/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
@@ -819,13 +819,13 @@
   },
   {
     "id": "en1993-hot-formed-i-capacity-compression",
-    "title": "EN 1993: Hot-formed I-section compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/hot_formed_i_section/calculate.cso.py",
+    "title": "EN 1993: Hot-rolled I-section compression capacity",
+    "source": "calculations/steel/en1993/hot_rolled_i/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance and major-axis, minor-axis, and torsional member buckling capacities for hot-formed I- and H-sections.",
+    "description": "Cross-section compression resistance and major-axis, minor-axis, and torsional member buckling capacities for hot-rolled I- and H-sections.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -911,7 +911,7 @@
   {
     "id": "en1993-pfc-capacity-compression",
     "title": "EN 1993: Parallel flange channel compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/pfc/calculate.cso.py",
+    "source": "calculations/steel/en1993/pfc/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
@@ -933,12 +933,12 @@
   {
     "id": "en1993-equal-leg-angle-capacity-compression",
     "title": "EN 1993: Equal leg angle compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/equal_leg_angle/calculate.cso.py",
+    "source": "calculations/steel/en1993/equal_leg_angle/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance and principal-axis (u-u, v-v) flexural and torsional-flexural buckling capacities for hot-formed equal leg angles.",
+    "description": "Cross-section compression resistance and principal-axis (u-u, v-v) flexural and torsional-flexural buckling capacities for hot-rolled equal leg angles.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -955,7 +955,7 @@
   {
     "id": "en1993-tee-split-from-i-capacity-compression",
     "title": "EN 1993: Tee split from I-section compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/tee_split_from_i/calculate.cso.py",
+    "source": "calculations/steel/en1993/tee_split_from_i/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
@@ -977,12 +977,12 @@
   {
     "id": "en1993-back-to-back-equal-angles-capacity-compression",
     "title": "EN 1993: Back-to-back equal angles compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/back_to_back_equal_angles/calculate.cso.py",
+    "source": "calculations/steel/en1993/back_to_back_equal_angles/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance, flexural and torsional-flexural buckling capacities, and built-up detailing checks for back-to-back equal leg angles.",
+    "description": "Cross-section compression resistance, flexural (y-y, z-z) and torsional-flexural buckling capacities, and built-up detailing checks for back-to-back equal leg angles.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -998,13 +998,13 @@
   },
   {
     "id": "en1993-hot-formed-i-effective-bending",
-    "title": "EN 1993: Hot-formed I-section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/hot_formed_i_section/calculate.cso.py",
+    "title": "EN 1993: Hot-rolled I-section effective properties (pure bending)",
+    "source": "calculations/steel/en1993/hot_rolled_i/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification, neutral-axis shift, and Class 4 effective major-axis second moment of area and section modulus in pure bending for hot-formed I-sections.",
+    "description": "Cross-section classification, neutral-axis shift, and Class 4 effective major-axis second moment of area and section modulus in pure bending for hot-rolled I-sections.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -1089,7 +1089,7 @@
   {
     "id": "en1993-pfc-effective-bending",
     "title": "EN 1993: Parallel flange channel effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/pfc/calculate.cso.py",
+    "source": "calculations/steel/en1993/pfc/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
@@ -1111,7 +1111,7 @@
   {
     "id": "en1993-equal-leg-angle-effective-bending",
     "title": "EN 1993: Equal leg angle effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/equal_leg_angle/calculate.cso.py",
+    "source": "calculations/steel/en1993/equal_leg_angle/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
@@ -1133,12 +1133,12 @@
   {
     "id": "en1993-back-to-back-equal-angles-effective-bending",
     "title": "EN 1993: Back-to-back equal angles effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/back_to_back_equal_angles/calculate.cso.py",
+    "source": "calculations/steel/en1993/back_to_back_equal_angles/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification and governing Class 4 effective major-axis bending properties (stem tips vs. flanges in compression) for back-to-back equal leg angles.",
+    "description": "Cross-section classification and governing Class 4 effective y-y bending properties (stem tips vs. flanges in compression) for back-to-back equal leg angles.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -1155,7 +1155,7 @@
   {
     "id": "en1993-tee-split-from-i-effective-bending",
     "title": "EN 1993: Tee split from I-section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/tee_split_from_i/calculate.cso.py",
+    "source": "calculations/steel/en1993/tee_split_from_i/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
@@ -1176,13 +1176,13 @@
   },
   {
     "id": "en1993-hot-formed-i-summary",
-    "title": "EN 1993: Hot-formed I-section and yield strength summary",
-    "source": "calculations/steel/en1993/summaries/hot_formed_i_summary.cso.py",
+    "title": "EN 1993: Hot-rolled I-section and yield strength summary",
+    "source": "calculations/steel/en1993/hot_rolled_i/summary.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Summaries",
     "kind": "report",
-    "description": "Composed EN 1993 summary combining hot-formed I-section gross properties with thickness-dependent web and flange yield strengths and plastic axial resistance.",
+    "description": "Composed EN 1993 summary combining hot-rolled I-section gross properties with thickness-dependent web and flange yield strengths and plastic axial resistance.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10025-2"

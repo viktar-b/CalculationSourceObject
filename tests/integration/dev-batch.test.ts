@@ -408,8 +408,16 @@ def calculate(
 `,
     );
 
-    const exec0 = runSingleExecute(sourcePath, 'calculate', '{"w":2.0,"h":3.0}');
-    const exec1 = runSingleExecute(sourcePath, 'calculate', '{"w":4.0,"h":5.0}');
+    const exec0 = runSingleExecute(
+      sourcePath,
+      'calculate',
+      '{"w":2.0,"h":3.0}',
+    );
+    const exec1 = runSingleExecute(
+      sourcePath,
+      'calculate',
+      '{"w":4.0,"h":5.0}',
+    );
     const areaSymbolId = exec0.authoring?.outputs.find(
       (o) => o.invocationId === 'root' && o.name === 'area',
     )?.symbolId;
@@ -495,9 +503,7 @@ def calculate(
     };
     expect(failBody.rows).toBeUndefined();
     expect(
-      failBody.diagnostics.some(
-        (d) => d.code === 'REFERENCE_FORMULA_MISMATCH',
-      ),
+      failBody.diagnostics.some((d) => d.code === 'REFERENCE_FORMULA_MISMATCH'),
     ).toBe(true);
   });
 
@@ -563,8 +569,18 @@ def calculate(x: Val = 1.0):
     writeFileSync(
       manifestPath,
       JSON.stringify([
-        { id: 'rect-area', title: 'Area', source: 'area.cso.py', function: 'calculate' },
-        { id: 'slow-calc', title: 'Slow', source: 'slow.cso.py', function: 'calculate' },
+        {
+          id: 'rect-area',
+          title: 'Area',
+          source: 'area.cso.py',
+          function: 'calculate',
+        },
+        {
+          id: 'slow-calc',
+          title: 'Slow',
+          source: 'slow.cso.py',
+          function: 'calculate',
+        },
       ]),
     );
 
@@ -608,7 +624,9 @@ def calculate(x: Val = 1.0):
     slowReq.end('{"columns":["x"],"rows":[[1.0]]}');
 
     const { existsSync } = await import('node:fs');
-    await expect.poll(() => existsSync(startedMarker), { timeout: 10_000 }).toBe(true);
+    await expect
+      .poll(() => existsSync(startedMarker), { timeout: 10_000 })
+      .toBe(true);
 
     const busyRes = await fetch(
       `${server.origin}/api/reports/rect-area/calculate/batch`,
@@ -652,7 +670,7 @@ def calculate(x: Val = 1.0):
 
     const sourcePath = join(
       projectRoot,
-      'steel/en1993/effective_bending/hot_formed_i_section/calculate.cso.py',
+      'steel/en1993/hot_rolled_i/effective_bending.cso.py',
     );
     const server = await startDevServer({
       sourcePath,
