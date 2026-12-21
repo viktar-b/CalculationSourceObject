@@ -81,7 +81,7 @@
   },
   "devDependencies": {
     "@base-ui/react": "^1.9.0",
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@tailwindcss/cli": "^4.3.5",
     "@types/node": "^26",
     "@types/react": "^19",
