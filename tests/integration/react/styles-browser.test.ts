@@ -126,12 +126,10 @@ test('standalone and direct prepared reports render an A4 frame on screen while 
       viewport: { width: 1440, height: 1200 },
     });
     await page.setContent(
-      `<!doctype html><html lang="en"><head><style>${css}</style></head><body class="formula-sheet-printing cso-standalone-report"><div data-formula-sheet-print-root="true">${markup}</div></body></html>`,
+      `<!doctype html><html lang="en"><head><style>${css}</style></head><body class="cso-standalone-report"><div class="cso-standalone-page">${markup}</div></body></html>`,
     );
     const standalone = await page.evaluate(() => {
-      const root = globalThis.document.querySelector(
-        '[data-formula-sheet-print-root]',
-      );
+      const root = globalThis.document.querySelector('.cso-standalone-page');
       const sheet = globalThis.document.querySelector('[data-formula-sheet]');
       if (!root || !sheet) throw new Error('Missing standalone report nodes');
       const rootRect = root.getBoundingClientRect();
@@ -163,10 +161,8 @@ test('standalone and direct prepared reports render an A4 frame on screen while 
     // Narrow viewports preserve right desk padding when scrolling horizontally.
     await page.setViewportSize({ width: 600, height: 1000 });
     const narrow = await page.evaluate(() => {
-      const root = globalThis.document.querySelector(
-        '[data-formula-sheet-print-root]',
-      );
-      if (!root) throw new Error('Missing print root');
+      const root = globalThis.document.querySelector('.cso-standalone-page');
+      if (!root) throw new Error('Missing standalone page');
       const rootRect = root.getBoundingClientRect();
       return {
         right: rootRect.right,
@@ -177,9 +173,7 @@ test('standalone and direct prepared reports render an A4 frame on screen while 
 
     await page.emulateMedia({ media: 'print' });
     const printed = await page.evaluate(() => {
-      const root = globalThis.document.querySelector(
-        '[data-formula-sheet-print-root]',
-      );
+      const root = globalThis.document.querySelector('.cso-standalone-page');
       const sheet = globalThis.document.querySelector('[data-formula-sheet]');
       if (!root || !sheet) throw new Error('Missing standalone report nodes');
       const rootStyle = getComputedStyle(root);
@@ -199,6 +193,35 @@ test('standalone and direct prepared reports render an A4 frame on screen while 
     expect(printed.rootShadow).toBe('none');
     expect(printed.sheetWidth).toBeCloseTo(mm(190), 1);
     expect(printed.sheetShadow).toBe('none');
+
+    // Embedded preview attribute lets styles.css adapt standalone reports natively
+    // without injected override sheets.
+    await page.emulateMedia({ media: 'screen' });
+    await page.setViewportSize({ width: 820, height: 1000 });
+    await page.setContent(
+      `<!doctype html><html lang="en" data-cso-preview="embedded"><head><style>${css}</style></head><body class="cso-standalone-report" data-cso-preview="embedded"><div class="cso-standalone-page">${markup}</div></body></html>`,
+    );
+    const embedded = await page.evaluate(() => {
+      const root = globalThis.document.querySelector('.cso-standalone-page');
+      const sheet = globalThis.document.querySelector('[data-formula-sheet]');
+      if (!root || !sheet) throw new Error('Missing embedded preview nodes');
+      const bodyStyle = getComputedStyle(globalThis.document.body);
+      const rootStyle = getComputedStyle(root);
+      return {
+        bodyBg: bodyStyle.backgroundColor,
+        bodyPadding: Number.parseFloat(bodyStyle.paddingLeft),
+        rootWidth: root.getBoundingClientRect().width,
+        rootBorder: rootStyle.borderTopWidth,
+        rootShadow: rootStyle.boxShadow,
+        sheetWidth: sheet.getBoundingClientRect().width,
+      };
+    });
+    expect(embedded.bodyBg).toBe('rgb(255, 255, 255)');
+    expect(embedded.bodyPadding).toBe(0);
+    expect(embedded.rootWidth).toBeCloseTo(820, 1);
+    expect(embedded.rootBorder).toBe('0px');
+    expect(embedded.rootShadow).toBe('none');
+    expect(embedded.sheetWidth).toBeLessThan(820);
 
     // Direct PreparedFormulaSheet (.cso-document) shares the same A4 screen frame.
     await page.emulateMedia({ media: 'screen' });

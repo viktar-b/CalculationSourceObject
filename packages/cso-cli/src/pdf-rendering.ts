@@ -1,13 +1,32 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Diagnostic, PreparedDocument } from '@cs-object/core';
-import {
-  partitionRowAxis,
-  measureComparisons,
-  planComparisonParts,
-  renderComparisonParts,
-} from '@cs-object/react';
+import { planComparisonParts } from '@cs-object/react';
 import { chromium, type Page } from 'playwright';
 import type { PresentationMapping } from './evidence.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
+import type { CsoPrintHelper } from './print-helper.ts';
+
+let cachedPrintHelperScript: string | undefined;
+
+function loadPrintHelperScript(): string {
+  if (cachedPrintHelperScript !== undefined) {
+    return cachedPrintHelperScript;
+  }
+  const adjacent = fileURLToPath(new URL('./print-helper.js', import.meta.url));
+  const path = existsSync(adjacent)
+    ? adjacent
+    : fileURLToPath(new URL('../dist/print-helper.js', import.meta.url));
+  if (!existsSync(path)) {
+    throw new Error(
+      `Bundled print helper not found at ${adjacent} or ${path}. Run npm run build --workspace @cs-object/cli first.`,
+    );
+  }
+  cachedPrintHelperScript = readFileSync(path, 'utf8');
+  return cachedPrintHelperScript;
+}
+
+type PrintHelperGlobal = Window & { __csoPrintHelper?: CsoPrintHelper };
 
 export class LayoutInspectionError extends Error {
   constructor(readonly diagnostics: Diagnostic[]) {
@@ -566,7 +585,7 @@ async function withPreparedPage<T>(
   signal?.addEventListener('abort', abort, { once: true });
   try {
     signal?.throwIfAborted();
-    const page = await browser.newPage();
+    const page = await browser.newPage({ bypassCSP: true });
     page.setDefaultTimeout(15_000);
     const requests: string[] = [];
     await page.route('**/*', (route) => {
@@ -575,6 +594,12 @@ async function withPreparedPage<T>(
     });
     await page.evaluate(assertPassiveSvgAssetsInPage, document.assets);
     await page.setContent(html, { waitUntil: 'load', timeout: 15_000 });
+    const printHelperTag = await page.addScriptTag({
+      content: loadPrintHelperScript(),
+    });
+    await printHelperTag.evaluate((node) => {
+      if (node instanceof Element) node.remove();
+    });
     const diagnostics: Diagnostic[] = [];
     let comparisonPlans: ReturnType<typeof planComparisonParts> = [];
     for (const media of ['screen', 'print'] satisfies Array<
@@ -584,14 +609,20 @@ async function withPreparedPage<T>(
       await page.evaluate(waitForPrintAssetsInPage);
       if (media === 'screen') {
         comparisonPlans = planComparisonParts(
-          await page.evaluate(measureComparisons),
+          await page.evaluate(() => {
+            const helper = (window as PrintHelperGlobal).__csoPrintHelper;
+            if (!helper) throw new Error('Missing CSO print helper');
+            return helper.measureComparisons();
+          }),
         );
       }
       if (media === 'print') {
         diagnostics.push(
-          ...(await page.evaluate<ReturnType<typeof renderComparisonParts>>(
-            `(${renderComparisonParts.toString()})(${JSON.stringify(comparisonPlans)}, undefined, ${partitionRowAxis.toString()})`,
-          )),
+          ...(await page.evaluate((plans) => {
+            const helper = (window as PrintHelperGlobal).__csoPrintHelper;
+            if (!helper) throw new Error('Missing CSO print helper');
+            return helper.renderComparisonParts(plans);
+          }, comparisonPlans)),
         );
       }
       diagnostics.push(...(await page.evaluate(inspectLayoutInPage, media)));

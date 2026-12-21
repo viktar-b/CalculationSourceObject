@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -199,3 +200,113 @@ test.each(['reject', 'throw', 'print'] as const)(
     }
   },
 );
+
+test('printFormulaSheet works on a standalone report DOM without falsely detecting an active print job', async () => {
+  const css = readFileSync(
+    new URL(import.meta.resolve('@cs-object/react/style.css')),
+    'utf8',
+  );
+  const source = new URL(
+    '../../packages/cso-react/src/formula-sheet/print.ts',
+    import.meta.url,
+  );
+  const bundled = esbuild.buildSync({
+    entryPoints: [source.pathname],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'specPrintBundle',
+    platform: 'browser',
+  });
+  const outputText = bundled.outputFiles[0]?.text;
+  if (!outputText) throw new Error('Missing print helper bundle');
+
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
+  try {
+    await page.setContent(
+      `<!doctype html><html lang="en"><head><title>Standalone Report</title><style>${css}</style></head><body class="cso-standalone-report"><div class="cso-standalone-page"><article data-formula-sheet="true" class="cso-document"><header class="cso-document-header"><h1>Standalone</h1></header></article></div></body></html>`,
+    );
+    await page.addScriptTag({
+      content: `${outputText}; window.specPrint = specPrintBundle.printFormulaSheet;`,
+    });
+    await page.evaluate(() => {
+      window.printProbe = {
+        pending: [],
+        errors: [],
+        prints: 0,
+        listeners: new Set(),
+      };
+      window.print = () => {
+        window.printProbe.prints++;
+      };
+    });
+
+    const before = await page.evaluate(() => ({
+      standalone: document.body.classList.contains('cso-standalone-report'),
+      printing: document.body.classList.contains('formula-sheet-printing'),
+      roots: document.querySelectorAll('[data-formula-sheet-print-root]').length,
+    }));
+    expect(before).toEqual({ standalone: true, printing: false, roots: 0 });
+
+    const accepted = await page.evaluate(() =>
+      window.specPrint({ title: 'Printed standalone' }),
+    );
+    expect(accepted).toBe(true);
+
+    const duringScreen = await page.evaluate(() => {
+      const pageWrap = document.querySelector('.cso-standalone-page');
+      const printRoot = document.querySelector('[data-formula-sheet-print-root]');
+      if (!pageWrap || !printRoot) throw new Error('Missing wrapper or print root');
+      return {
+        printing: document.body.classList.contains('formula-sheet-printing'),
+        prints: window.printProbe.prints,
+        title: document.title,
+        pageDisplay: getComputedStyle(pageWrap).display,
+        printRootDisplay: getComputedStyle(printRoot).display,
+      };
+    });
+    expect(duringScreen).toEqual({
+      printing: true,
+      prints: 1,
+      title: 'Printed standalone',
+      pageDisplay: 'block',
+      printRootDisplay: 'none',
+    });
+
+    await page.emulateMedia({ media: 'print' });
+    const duringPrint = await page.evaluate(() => {
+      const pageWrap = document.querySelector('.cso-standalone-page');
+      const printRoot = document.querySelector('[data-formula-sheet-print-root]');
+      if (!pageWrap || !printRoot) throw new Error('Missing wrapper or print root');
+      return {
+        pageDisplay: getComputedStyle(pageWrap).display,
+        printRootDisplay: getComputedStyle(printRoot).display,
+        printRootWidth: printRoot.getBoundingClientRect().width,
+      };
+    });
+    expect(duringPrint.pageDisplay).toBe('none');
+    expect(duringPrint.printRootDisplay).toBe('block');
+    expect(duringPrint.printRootWidth).toBeCloseTo((190 * 96) / 25.4, 1);
+
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    const after = await page.evaluate(() => ({
+      standalone: document.body.classList.contains('cso-standalone-report'),
+      printing: document.body.classList.contains('formula-sheet-printing'),
+      roots: document.querySelectorAll('[data-formula-sheet-print-root]').length,
+      pageExists: document.querySelector('.cso-standalone-page') !== null,
+      title: document.title,
+    }));
+    expect(after).toEqual({
+      standalone: true,
+      printing: false,
+      roots: 0,
+      pageExists: true,
+      title: 'Standalone Report',
+    });
+  } finally {
+    await page.close();
+  }
+});

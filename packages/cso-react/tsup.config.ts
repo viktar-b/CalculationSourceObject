@@ -26,4 +26,12 @@ export default defineConfig([
     splitting: false,
     external: sharedExternal,
   },
+  {
+    entry: { print: 'src/print.ts' },
+    format: ['esm', 'cjs'],
+    dts: true,
+    clean: false,
+    splitting: false,
+    external: sharedExternal,
+  },
 ]);

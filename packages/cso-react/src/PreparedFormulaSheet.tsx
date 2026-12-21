@@ -3,7 +3,6 @@ import {
   createSheetFromPreparedDocument,
   createSheetFromSourceSymbols,
   getValueNodeByKey,
-  parseNotation,
   type PreparedDocument,
   PreparedDocumentSchema,
   type PreparedDocumentItem,
@@ -20,13 +19,16 @@ import {
 } from '@cs-object/core';
 import {
   Fragment,
-  type CSSProperties,
   type ReactElement,
   type ReactNode,
   useMemo,
 } from 'react';
-import { NotationMathmlView } from './ascii-math/NotationMathmlView.tsx';
 import { EngineeringMetadata } from './EngineeringMetadata.tsx';
+import {
+  ConstraintConditionView,
+  isPreconditionItem,
+  type ParsedPrecondition,
+} from './formula-sheet/ConstraintConditionView.tsx';
 import { FormulaSheetItemIndex } from './formula-sheet/FormulaSheetItemIndex.tsx';
 import {
   bindingOrigin,
@@ -43,10 +45,7 @@ import {
   ReportSheet,
   ReportText,
 } from './formula-sheet/ReportSheet.tsx';
-import {
-  renderScientificMathml,
-  SymbolDomainView,
-} from './formula-sheet/SymbolDomainView.tsx';
+import { SymbolDomainView } from './formula-sheet/SymbolDomainView.tsx';
 import { GlyphMathBlock } from './mathml/GlyphMathBlock.tsx';
 import { InlineFormulaMath } from './mathml/InlineFormulaMath.tsx';
 import { UnitMathBlock } from './mathml/UnitMathBlock.tsx';
@@ -130,38 +129,6 @@ const readableName = (name: string): string =>
     )
     .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 
-const PRECONDITION_PREFIX = 'Input requirement:';
-const PRECONDITION_CONDITION_MARKER = 'Condition:';
-const CONDITION_KEYWORD_PATTERN = /^(and|or|not)(?![\p{L}\p{M}\p{N}_])/u;
-const CONDITION_NUMBER_PATTERN = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/u;
-const CONDITION_IDENT_PATTERN =
-  /^[\p{L}\p{M}][\p{L}\p{M}\p{N}]*'*(?:_[\p{L}\p{M}\p{N}_']+(?:,[\p{L}\p{M}\p{N}_']+)*)?/u;
-const MULTI_CHAR_OPS = new Map<string, string>([
-  ['<=', '≤'],
-  ['>=', '≥'],
-  ['!=', '≠'],
-  ['==', '='],
-  ['**', '^'],
-  ['//', '//'],
-]);
-const SINGLE_CHAR_OPS = new Map<string, string>([
-  ['*', '·'],
-  ['+', '+'],
-  ['-', '\u2212'],
-  ['/', '/'],
-  ['<', '<'],
-  ['>', '>'],
-  ['(', '('],
-  [')', ')'],
-  ['[', '['],
-  [']', ']'],
-  [',', ','],
-]);
-const CONDITION_MATH_STYLE: CSSProperties = {
-  fontSize: 'inherit',
-  mathStyle: 'compact',
-};
-
 type PreparedTextItem = Extract<PreparedDocumentItem, { kind: 'text' }>;
 type PreparedFigureItem = Extract<PreparedDocumentItem, { kind: 'figure' }>;
 type QuantityItem = Extract<
@@ -187,150 +154,6 @@ type SectionBlock =
       readonly kind: 'item';
       readonly item: PreparedDocumentItem;
     };
-interface ParsedPrecondition {
-  readonly message: string;
-  readonly condition: string;
-}
-
-const isPreconditionId = (id: string): boolean => {
-  if (id.startsWith('input-precondition-')) return true;
-  if (!id.startsWith('[')) return false;
-  try {
-    const parsed: unknown = JSON.parse(id);
-    if (!Array.isArray(parsed) || parsed.length === 0) return false;
-    const last: unknown = parsed[parsed.length - 1];
-    return typeof last === 'string' && last.startsWith('input-precondition-');
-  } catch {
-    return false;
-  }
-};
-
-const parsePreconditionText = (
-  content: string,
-): ParsedPrecondition | undefined => {
-  if (!content.startsWith(PRECONDITION_PREFIX)) return undefined;
-  const markerIndex = content.indexOf(
-    PRECONDITION_CONDITION_MARKER,
-    PRECONDITION_PREFIX.length,
-  );
-  if (markerIndex < 0) return undefined;
-  const message = content
-    .slice(PRECONDITION_PREFIX.length, markerIndex)
-    .trim();
-  const condition = content
-    .slice(markerIndex + PRECONDITION_CONDITION_MARKER.length)
-    .trim();
-  return condition ? { message, condition } : undefined;
-};
-
-const isPreconditionItem = (
-  item: PreparedDocumentItem,
-): ParsedPrecondition | undefined => {
-  if (item.kind !== 'text' || !isPreconditionId(item.id)) return undefined;
-  return parsePreconditionText(item.text.content);
-};
-
-const renderConditionVariable = (token: string, key: string): ReactElement => {
-  const underscore = token.indexOf('_');
-  const hasSub = underscore > 0 && underscore < token.length - 1;
-  const base = hasSub ? token.slice(0, underscore) : token;
-  const sub = hasSub ? token.slice(underscore + 1) : undefined;
-  const baseExpr =
-    base.length > 1 && base.endsWith('\u0304')
-      ? `bar(${base.slice(0, -1)})`
-      : base;
-  const escapedSub = sub?.replace(/\\/gu, '\\\\').replace(/"/gu, '\\"');
-  const expr =
-    sub === undefined
-      ? baseExpr
-      : `${baseExpr}_${sub.length > 1 || sub.includes(',') ? `{"${escapedSub}"}` : sub}`;
-  const parsed = parseNotation(expr);
-  if (parsed.ok) {
-    return <NotationMathmlView key={key} expression={parsed.value} />;
-  }
-  return sub === undefined ? (
-    <mi key={key}>{base}</mi>
-  ) : (
-    <msub key={key}>
-      <mi>{base}</mi>
-      <mtext>{sub}</mtext>
-    </msub>
-  );
-};
-
-const ConstraintConditionView = ({
-  condition,
-}: {
-  readonly condition: string;
-}): ReactElement => {
-  const parts: ReactElement[] = [];
-  let partId = 0;
-  for (const chunk of condition.trim().split(/\s+/u)) {
-    if (!chunk) continue;
-    let mathNodes: ReactElement[] = [];
-    const flushMath = () => {
-      if (mathNodes.length === 0) return;
-      parts.push(
-        <math key={`m-${partId++}`} style={CONDITION_MATH_STYLE}>
-          {mathNodes}
-        </math>,
-      );
-      mathNodes = [];
-    };
-    let cursor = 0;
-    while (cursor < chunk.length) {
-      const rest = chunk.slice(cursor);
-      const kwMatch = CONDITION_KEYWORD_PATTERN.exec(rest);
-      if (kwMatch) {
-        flushMath();
-        parts.push(
-          <span key={`k-${partId++}`} className="cso-constraint-kw">
-            {kwMatch[1]}
-          </span>,
-        );
-        cursor += kwMatch[1].length;
-        continue;
-      }
-      const multiOp = MULTI_CHAR_OPS.get(rest.slice(0, 2));
-      if (multiOp !== undefined) {
-        mathNodes.push(<mo key={`o-${cursor}`}>{multiOp}</mo>);
-        cursor += 2;
-        continue;
-      }
-      const numMatch = CONDITION_NUMBER_PATTERN.exec(rest);
-      if (numMatch) {
-        const text = numMatch[0];
-        mathNodes.push(
-          renderScientificMathml(text, `n-${cursor}`) ?? (
-            <mn key={`n-${cursor}`}>{text}</mn>
-          ),
-        );
-        cursor += text.length;
-        continue;
-      }
-      const identMatch = CONDITION_IDENT_PATTERN.exec(rest);
-      if (identMatch) {
-        const ident = identMatch[0];
-        mathNodes.push(renderConditionVariable(ident, `v-${cursor}`));
-        cursor += ident.length;
-        continue;
-      }
-      const singleOp = SINGLE_CHAR_OPS.get(rest[0]);
-      if (singleOp !== undefined) {
-        mathNodes.push(<mo key={`o-${cursor}`}>{singleOp}</mo>);
-        cursor += 1;
-        continue;
-      }
-      const codePoint = chunk.codePointAt(cursor);
-      const glyph =
-        codePoint === undefined ? rest[0] : String.fromCodePoint(codePoint);
-      mathNodes.push(<mtext key={`t-${cursor}`}>{glyph}</mtext>);
-      cursor += glyph.length;
-    }
-    flushMath();
-  }
-  return <>{parts}</>;
-};
 
 const renderConstraintsStrip = (
   key: string,

@@ -29,33 +29,8 @@ export interface ReportPreviewProps {
   readonly scrollTarget?: ReportPreviewScrollTarget;
 }
 
-const previewStyles = `
+const searchHighlightStyles = `
   @media screen {
-    html, body { height: auto; min-height: 0; overflow: hidden; background: #fff; }
-    body.cso-standalone-report {
-      width: auto;
-      min-width: 0;
-      padding: 0;
-    }
-    body.cso-standalone-report [data-formula-sheet-print-root] {
-      box-sizing: border-box;
-      width: 100%;
-      min-height: 141.4286vw;
-      margin: 0;
-      padding: var(--cso-page-pad, 10mm) var(--cso-page-pad, 10mm) var(--cso-page-pad-bottom, 14mm);
-      border: 0;
-      box-shadow: none;
-      background: #fff;
-    }
-    body.cso-standalone-report [data-formula-sheet] {
-      box-sizing: border-box;
-      width: 100%;
-      min-width: 0;
-      padding: 0;
-      margin: 0;
-      border: 0;
-      box-shadow: none;
-    }
     mark[data-cso-search-hit] {
       background: #fef08a;
       color: inherit;
@@ -81,8 +56,16 @@ const previewStyles = `
   }
 `;
 
+function findPreviewRoot(doc: Document): Element | null {
+  return (
+    doc.querySelector(
+      '.cso-standalone-page, [data-formula-sheet-print-root]',
+    ) ?? doc.body
+  );
+}
+
 function measureFrameContentHeight(doc: Document): number | undefined {
-  const root = doc.querySelector('[data-formula-sheet-print-root]') ?? doc.body;
+  const root = findPreviewRoot(doc);
   if (!root) return undefined;
   const rectHeight = root.getBoundingClientRect().height;
   const scrollHeight = root.scrollHeight;
@@ -236,8 +219,10 @@ export function ReportPreview({
         // is laid out on frame 1 with zero post-load horizontal shift (which
         // triggers stale 512px compositor tiles in Safari/WebKit).
         const extracted = extractSheetOutline(doc);
+        doc.documentElement.setAttribute('data-cso-preview', 'embedded');
+        doc.body?.setAttribute('data-cso-preview', 'embedded');
         const style = doc.createElement('style');
-        style.textContent = previewStyles;
+        style.textContent = searchHighlightStyles;
         doc.head.append(style);
         if (!controller.signal.aborted) {
           outlineRef.current = extracted;
@@ -262,8 +247,7 @@ export function ReportPreview({
 
     syncFrameHeight();
     syncScrollSpy();
-    const root =
-      doc.querySelector('[data-formula-sheet-print-root]') ?? doc.body;
+    const root = findPreviewRoot(doc);
     const observer =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
@@ -382,7 +366,7 @@ export function ReportPreview({
       title="Formula sheet"
       sandbox="allow-same-origin"
       scrolling="no"
-      src={htmlUrl}
+      data-report-src={htmlUrl}
       srcDoc={html}
       onLoad={() => {
         syncFrameHeight();

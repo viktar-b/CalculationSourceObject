@@ -115,7 +115,8 @@ export async function exerciseBrowser(options: {
     await page.locator('[data-slot=sheet-content]').waitFor();
     assert.equal(await page.locator('[data-slot=sheet-overlay]').count(), 0);
     await page.locator('iframe#report').waitFor({ state: 'visible' });
-    assert(await page.locator('iframe#report').getAttribute('src'));
+    assert(await page.locator('iframe#report').getAttribute('data-report-src'));
+    assert.equal(await page.locator('iframe#report').getAttribute('src'), null);
     assert.equal(await page.locator('button#pdf').innerText(), 'PDF');
     assert.equal(await page.locator('#checks').isVisible(), true);
     const initialReportText = await page
@@ -145,7 +146,9 @@ export async function exerciseBrowser(options: {
       .locator('body')
       .innerText();
     assert(options.expectedText.every((value) => reportText.includes(value)));
-    const reportPath = await page.locator('iframe#report').getAttribute('src');
+    const reportPath = await page
+      .locator('iframe#report')
+      .getAttribute('data-report-src');
     const evidencePath = await page.locator('a#evidence').getAttribute('href');
     const reportMatch = new RegExp(
       `^/api/reports/${options.reportId}/runs/([\\da-f-]{36})/report\\.html$`,
@@ -251,7 +254,7 @@ export async function exerciseBrowser(options: {
       await page.locator('iframe#report').waitFor({ state: 'visible' });
       const signedReportPath = await page
         .locator('iframe#report')
-        .getAttribute('src');
+        .getAttribute('data-report-src');
       const signedRun = /\/runs\/([\da-f-]{36})\/report\.html$/.exec(
         signedReportPath ?? '',
       );

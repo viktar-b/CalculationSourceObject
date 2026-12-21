@@ -13,10 +13,24 @@ export interface OutlinePosition {
   readonly top: number;
 }
 
+const MAX_OUTLINE_DEPTH = 3;
+
+function clampOutlineDepth(depth: number): number {
+  return Math.min(MAX_OUTLINE_DEPTH, Math.max(0, depth));
+}
+
+function parseSectionDepth(raw: string | null): number | undefined {
+  if (raw === null) return undefined;
+  const trimmed = raw.trim();
+  if (!/^\d+$/u.test(trimmed)) return undefined;
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isSafeInteger(parsed) ? clampOutlineDepth(parsed) : undefined;
+}
+
 function outlineIndentDepth(sectionNumber: string | undefined): number {
   if (!sectionNumber) return 0;
   const parts = sectionNumber.split('.').filter((part) => part.length > 0);
-  return Math.min(3, Math.max(0, parts.length - 1));
+  return clampOutlineDepth(parts.length - 1);
 }
 
 function extractHeadingTitle(heading: Element): string {
@@ -48,12 +62,15 @@ export function extractSheetOutline(
     }
     const number =
       heading.getAttribute('data-section-number')?.trim() || undefined;
+    const explicitDepth = parseSectionDepth(
+      heading.getAttribute('data-section-depth'),
+    );
     sections.push({
       id,
       kind: 'section',
       title,
       number,
-      depth: outlineIndentDepth(number),
+      depth: explicitDepth ?? outlineIndentDepth(number),
     });
   }
 

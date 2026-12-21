@@ -8,12 +8,14 @@ export interface FormulaSheetItemProps {
   sheet: SheetDocument;
   item: SheetRenderableItem;
   sheetItemIndex: number;
+  sectionDepth?: number;
 }
 
 export const FormulaSheetItem = ({
   sheet,
   item,
   sheetItemIndex,
+  sectionDepth,
 }: FormulaSheetItemProps): ReactElement => {
   return (
     <div className="relative min-w-0">
@@ -22,6 +24,7 @@ export const FormulaSheetItem = ({
           sheet={sheet}
           sheetItemIndex={sheetItemIndex}
           item={item.section}
+          depth={sectionDepth}
         />
       )}
       {item.kind === 'symbol' && (

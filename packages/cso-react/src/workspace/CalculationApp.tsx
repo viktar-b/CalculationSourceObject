@@ -5,8 +5,6 @@ import {
   CalculationDefinitionSchema,
   CatalogReportListSchema,
   type CatalogReportSummary,
-  matchesInputBounds,
-  matchesInputChoice,
 } from '@cs-object/core';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
@@ -14,8 +12,6 @@ import {
   type ApiSnippetMode,
   buildApiSnippet,
   buildCalculationRequestBody,
-  inputJsonToken,
-  numericJson,
   reportApiPath,
   type ShellFragment,
 } from './api-snippets.ts';
@@ -24,6 +20,11 @@ import {
   WorkspaceInputs,
   WorkspaceReportMenu,
 } from './CalculationWorkspace.tsx';
+import {
+  canCalculateInputValues,
+  defaultInputValues,
+  mergeReloadedInputValues,
+} from './inputs.ts';
 import {
   formatGroupLabel,
   readReportIdFromHash,
@@ -176,77 +177,6 @@ async function readJson(response: Response): Promise<unknown> {
     throw new Error(`Request failed (${response.status})`);
   }
   return body;
-}
-
-function defaultInputValue(
-  input: CalculationDefinition['inputs'][number],
-): string {
-  if (input.default === undefined) return '';
-  return numericJson(
-    input.default,
-    input.choices
-      ? input.numericType
-      : (input.defaultNumericKind ?? input.numericType),
-  );
-}
-
-function defaultInputValues(
-  definition: CalculationDefinition,
-): Record<string, string> {
-  return Object.fromEntries(
-    definition.inputs.map((input) => [input.name, defaultInputValue(input)]),
-  );
-}
-
-function isPreservableInputValue(
-  raw: string,
-  input: CalculationDefinition['inputs'][number],
-): boolean {
-  try {
-    inputJsonToken(raw, input.name, input.numericType);
-  } catch {
-    return false;
-  }
-  const numeric = Number(raw.trim());
-  if (
-    input.choices &&
-    input.choices.length > 0 &&
-    !matchesInputChoice(numeric, input.choices)
-  ) {
-    return false;
-  }
-  if (input.bounds && !matchesInputBounds(numeric, input.bounds)) {
-    return false;
-  }
-  return true;
-}
-
-function mergeReloadedValues(
-  definition: CalculationDefinition,
-  previousValues: Readonly<Record<string, string>>,
-): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const input of definition.inputs) {
-    const previous = Object.hasOwn(previousValues, input.name)
-      ? previousValues[input.name]
-      : undefined;
-    if (previous !== undefined && isPreservableInputValue(previous, input)) {
-      next[input.name] = previous;
-    } else {
-      next[input.name] = defaultInputValue(input);
-    }
-  }
-  return next;
-}
-
-function canCalculateValues(
-  definition: CalculationDefinition,
-  values: Readonly<Record<string, string>>,
-): boolean {
-  return definition.inputs.every((input) => {
-    const raw = Object.hasOwn(values, input.name) ? values[input.name] : '';
-    return raw.trim().length > 0 && isPreservableInputValue(raw, input);
-  });
 }
 
 const syntaxColor = {
@@ -511,7 +441,7 @@ export function CalculationApp({
         );
         if (!active) return;
         setDefinition(parsed);
-        const defaults = defaultInputValues(parsed);
+        const defaults = defaultInputValues(parsed.inputs);
         setValues(defaults);
         setStatus('Enter inputs and calculate.');
         if (parsed.inputs.every((input) => input.default !== undefined)) {
@@ -564,11 +494,11 @@ export function CalculationApp({
         ),
       );
       if (selectedIdRef.current !== retained.id) return;
-      const merged = mergeReloadedValues(parsed, valuesRef.current);
+      const merged = mergeReloadedInputValues(parsed.inputs, valuesRef.current);
       setDefinition(parsed);
       setValues(merged);
       setProblem(undefined);
-      if (canCalculateValues(parsed, merged)) {
+      if (canCalculateInputValues(parsed.inputs, merged)) {
         void calculateRef.current(retained, parsed, merged);
       } else {
         revision.current += 1;
