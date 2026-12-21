@@ -24,13 +24,13 @@ const OPEN_PROFILE_MODULES = [
   },
   { source: 'steel/en1993/hot_rolled_i/compression.cso.py', composed: true },
   { source: 'steel/en1993/hot_rolled_i/summary.cso.py', composed: true },
-  { source: 'steel/en1993/pfc/properties.cso.py', composed: false },
+  { source: 'steel/en1993/pfc/properties.cso.py', composed: true },
   { source: 'steel/en1993/pfc/effective_compression.cso.py', composed: true },
   { source: 'steel/en1993/pfc/effective_bending.cso.py', composed: true },
   { source: 'steel/en1993/pfc/compression.cso.py', composed: true },
   {
     source: 'steel/en1993/tee_split_from_i/properties.cso.py',
-    composed: false,
+    composed: true,
   },
   {
     source: 'steel/en1993/tee_split_from_i/effective_compression.cso.py',
@@ -279,6 +279,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'pfc properties PNA inside web',
         source: 'steel/en1993/pfc/properties.cso.py',
+        composed: true,
         inputs: {
           section_depth: 430,
           section_width: 100,
@@ -290,6 +291,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'pfc properties PNA in flanges',
         source: 'steel/en1993/pfc/properties.cso.py',
+        composed: true,
         inputs: {
           section_depth: 150,
           section_width: 90,
@@ -336,6 +338,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'tee properties PNA in web',
         source: 'steel/en1993/tee_split_from_i/properties.cso.py',
+        composed: true,
         inputs: {
           section_breadth: 150,
           section_depth: 320,
@@ -347,6 +350,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'tee properties PNA in flange',
         source: 'steel/en1993/tee_split_from_i/properties.cso.py',
+        composed: true,
         inputs: {
           section_breadth: 253,
           section_depth: 220,
@@ -546,6 +550,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'pfc properties b <= t_w + r',
         source: 'steel/en1993/pfc/properties.cso.py',
+        composed: true,
         inputs: { section_width: 20, web_thickness: 10, root_radius: 12 },
       },
       {
@@ -557,6 +562,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'tee properties h <= t_f + r',
         source: 'steel/en1993/tee_split_from_i/properties.cso.py',
+        composed: true,
         inputs: { section_depth: 25, flange_thickness: 15, root_radius: 12 },
       },
       {
