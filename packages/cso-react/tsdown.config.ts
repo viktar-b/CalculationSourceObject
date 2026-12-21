@@ -1,17 +1,14 @@
 import { defineConfig } from 'tsdown';
 
-const sharedDeps = {
-  neverBundle: [
-    'react',
-    'react-dom',
-    'react/jsx-runtime',
-    'react/jsx-dev-runtime',
-    '@cs-object/core',
-    '@base-ui/react',
-    /^@base-ui\/react\/.*/,
-  ],
-  onlyBundle: false as const,
-};
+const sharedNeverBundle = [
+  'react',
+  'react-dom',
+  'react/jsx-runtime',
+  'react/jsx-dev-runtime',
+  '@cs-object/core',
+  '@base-ui/react',
+  /^@base-ui\/react\/.*/,
+];
 
 export default defineConfig([
   {
@@ -20,8 +17,8 @@ export default defineConfig([
     dts: true,
     clean: false,
     fixedExtension: false,
-    suppressWarnings: ['MODULE_LEVEL_DIRECTIVE'],
-    deps: sharedDeps,
+    checks: { moduleLevelDirective: false },
+    deps: { neverBundle: sharedNeverBundle, onlyBundle: false },
   },
   {
     entry: { workspace: 'src/workspace/index.ts' },
@@ -29,8 +26,8 @@ export default defineConfig([
     dts: true,
     clean: false,
     fixedExtension: false,
-    suppressWarnings: ['MODULE_LEVEL_DIRECTIVE'],
-    deps: sharedDeps,
+    checks: { moduleLevelDirective: false },
+    deps: { neverBundle: sharedNeverBundle, onlyBundle: false },
   },
   {
     entry: { print: 'src/print.ts' },
@@ -38,6 +35,6 @@ export default defineConfig([
     dts: true,
     clean: false,
     fixedExtension: false,
-    deps: sharedDeps,
+    deps: { neverBundle: sharedNeverBundle, onlyBundle: [] },
   },
 ]);

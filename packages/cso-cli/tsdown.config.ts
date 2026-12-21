@@ -17,7 +17,7 @@ export default defineConfig([
         'react-dom/server',
         'playwright',
       ],
-      onlyBundle: false,
+      onlyBundle: ['zod'],
     },
   },
   {
