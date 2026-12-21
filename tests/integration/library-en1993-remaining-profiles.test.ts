@@ -798,6 +798,7 @@ for d, wt in ((168.3, 6.3), (406.4, 4.0)):
 
     cc_cmp = chs_comp(outside_diameter=d, wall_thickness=wt, steel_grade=355, buckling_length=4000.0, buckling_length_t=4000.0)
     ec_cmp = ehs_comp(major_outer_diameter=d, minor_outer_diameter=d, wall_thickness=wt, steel_grade=355, buckling_length_y=4000.0, buckling_length_z=4000.0, buckling_length_t=4000.0)
+    assert math.isclose(ec_cmp["shell_buckling_resistance"], cc_cmp["shell_buckling_resistance"], rel_tol=1e-12)
     assert math.isclose(ec_cmp["compression_resistance"], cc_cmp["compression_resistance"], rel_tol=1e-12)
     assert math.isclose(ec_cmp["buckling_resistance"], cc_cmp["buckling_resistance"], rel_tol=1e-12)
     assert math.isclose(ec_cmp["governing_compression_resistance"], cc_cmp["governing_compression_resistance"], rel_tol=1e-12)
