@@ -174,6 +174,72 @@
       "target": "en1993-chs",
       "branch": "CHS with d_out = 200 mm, t = 10 mm",
       "inputs": { "outside_diameter": 200.0, "wall_thickness": 10.0 }
+    },
+    {
+      "id": "tee-fillet-zone-pna",
+      "target": "en1993-tee-split-from-i",
+      "branch": "Split tee whose y-y plastic neutral axis falls inside the root-fillet zone (b = 300, h = 385, tw = 14, tf = 18, r = 30)",
+      "inputs": {
+        "section_breadth": 300.0,
+        "section_depth": 385.0,
+        "web_thickness": 14.0,
+        "flange_thickness": 18.0,
+        "root_radius": 30.0
+      },
+      "checks": [
+        { "kind": "range", "output": "plastic_neutral_axis_y", "gt": 18.0, "lt": 48.0 },
+        { "kind": "bound", "left": "plastic_modulus_y", "op": ">=", "right": "elastic_modulus_y" },
+        { "kind": "bound", "left": "plastic_modulus_z", "op": ">=", "right": "elastic_modulus_z" }
+      ]
+    },
+    {
+      "id": "tee-sharp-corner-r0",
+      "target": "en1993-tee-split-from-i",
+      "branch": "Split tee sharp-corner degenerate limit r = 0",
+      "inputs": {
+        "section_breadth": 200.0,
+        "section_depth": 250.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 16.0,
+        "root_radius": 0.0
+      },
+      "checks": [
+        { "kind": "bound", "left": "plastic_modulus_y", "op": ">=", "right": "elastic_modulus_y" },
+        { "kind": "bound", "left": "plastic_modulus_z", "op": ">=", "right": "elastic_modulus_z" }
+      ]
+    },
+    {
+      "id": "pfc-fillet-zone-pna",
+      "target": "en1993-pfc",
+      "branch": "PFC whose minor-axis plastic neutral axis falls inside the root-fillet zone (h = 300, b = 95, tw = 10, tf = 16.5, r = 25)",
+      "inputs": {
+        "section_depth": 300.0,
+        "section_width": 95.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.5,
+        "root_radius": 25.0
+      },
+      "checks": [
+        { "kind": "range", "output": "plastic_neutral_axis_z", "gt": 10.0, "lt": 35.0 },
+        { "kind": "bound", "left": "plastic_modulus_z", "op": ">=", "right": "elastic_modulus_z" },
+        { "kind": "bound", "left": "plastic_modulus_y", "op": ">=", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
+      "id": "pfc-sharp-corner-r0",
+      "target": "en1993-pfc",
+      "branch": "PFC sharp-corner degenerate limit r = 0",
+      "inputs": {
+        "section_depth": 300.0,
+        "section_width": 100.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "root_radius": 0.0
+      },
+      "checks": [
+        { "kind": "bound", "left": "plastic_modulus_z", "op": ">=", "right": "elastic_modulus_z" },
+        { "kind": "bound", "left": "plastic_modulus_y", "op": ">=", "right": "elastic_modulus_y" }
+      ]
     }
   ],
   "rejections": [

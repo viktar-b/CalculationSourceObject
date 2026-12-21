@@ -12,6 +12,9 @@ from cso_python import (
     symbol,
     text,
 )
+from _cso_bindings.shared.geometry.primitives.fillet_pna import (
+    calculate as solve_fillet_pna,
+)
 
 from .inputs import (
     FlangeThickness,
@@ -78,9 +81,9 @@ def calculate(
         id="scope",
         content=(
             "- Hot-rolled parallel flange channels only; C_y is measured from the outer web back.\n"
-            "- Neglects fillet self-inertia and evaluates minor-axis PNA in web or flange zones.\n"
+            "- Neglects fillet self-inertia; evaluates minor-axis PNA across web, root-fillet, and flange zones.\n"
             "- Shear centre S lies on the -y side of C (outside the web) by Vlasov thin-walled theory.\n"
-            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f."
+            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f and r_t / t_f <= 1.0."
         ),
     )
 
@@ -349,6 +352,56 @@ def calculate(
             ),
         ] = major_axis_rectangular_plastic_modulus + major_axis_root_plastic_modulus
 
+        root_fillet_centroid_offset: Annotated[
+            float,
+            symbol(
+                id="c_r",
+                glyph="c_{r}",
+                description="Exact root-fillet centroid distance from inner web face",
+                unit="mm",
+            ),
+        ] = root_radius * (10.0 - 3.0 * math.pi) / (12.0 - 3.0 * math.pi)
+
+        flange_pair_thickness: Annotated[
+            float,
+            symbol(
+                id="t_fp",
+                glyph="t_{fp}",
+                description="Combined thickness of both flanges across minor-axis fillet zone",
+                unit="mm",
+            ),
+        ] = 2.0 * flange_thickness
+
+        fillet_zone_area: Annotated[
+            float,
+            symbol(
+                id="A_fz",
+                glyph="A_{fz}",
+                description="Combined flange and fillet area across root-fillet zone [t_w, t_w + r_t]",
+                unit="mm^2",
+            ),
+        ] = flange_pair_thickness * root_radius + fillets_area
+
+        fillet_zone_target_area: Annotated[
+            float,
+            symbol(
+                id="A_fz_req",
+                glyph="A_{fz,req}",
+                description="Area required inside root-fillet zone to reach half total area",
+                unit="mm^2",
+            ),
+        ] = max(0.0, min(0.5 * area - section_depth * web_thickness, fillet_zone_area))
+
+    fillet_pna = solve_fillet_pna(
+        stem_width=flange_pair_thickness,
+        fillet_radius=root_radius,
+        target_area=fillet_zone_target_area,
+    )
+
+    with document_section(
+        id="minor-axis-plastic",
+        title="Minor-axis plastic neutral axis and modulus",
+    ):
         minor_axis_pna_inside_web: Annotated[
             float,
             symbol(
@@ -358,6 +411,16 @@ def calculate(
                 unit="mm",
             ),
         ] = area / (2.0 * section_depth)
+
+        minor_axis_pna_in_fillet: Annotated[
+            float,
+            symbol(
+                id="y_pna_r",
+                glyph="y_{pna,r}",
+                description="Trial minor-axis plastic neutral axis from back of web (root-fillet zone)",
+                unit="mm",
+            ),
+        ] = web_thickness + fillet_pna["pna_offset"]
 
         minor_axis_pna_outside_web: Annotated[
             float,
@@ -369,7 +432,26 @@ def calculate(
             ),
         ] = web_thickness + (
             area / 2.0 - web_thickness * section_depth - fillets_area
-        ) / (2.0 * flange_thickness)
+        ) / flange_pair_thickness
+
+        plastic_neutral_axis_z: Annotated[
+            float,
+            symbol(
+                id="y_pna_z",
+                glyph="y_{pna,z}",
+                description="Distance from outer back of web to minor-axis plastic neutral axis",
+                unit="mm",
+                comment="Exact three-region PNA across web, root-fillet zone, and flanges",
+            ),
+        ] = (
+            minor_axis_pna_inside_web
+            if 0.5 * area <= section_depth * web_thickness
+            else (
+                minor_axis_pna_in_fillet
+                if 0.5 * area < section_depth * web_thickness + fillet_zone_area
+                else minor_axis_pna_outside_web
+            )
+        )
 
         first_moment_about_web_back: Annotated[
             float,
@@ -382,7 +464,31 @@ def calculate(
         ] = (
             section_depth * web_thickness**2 / 2.0
             + flange_thickness * (section_width**2 - web_thickness**2)
-            + fillets_area * (web_thickness + 0.2234 * root_radius)
+            + fillets_area * (web_thickness + root_fillet_centroid_offset)
+        )
+
+        minor_axis_left_q_web: Annotated[
+            float,
+            symbol(
+                id="Q_z_1",
+                glyph="Q_{z,1}",
+                description="First moment of area left of minor-axis PNA about back of web (web regime)",
+                unit="mm^3",
+            ),
+        ] = 0.5 * section_depth * minor_axis_pna_inside_web**2
+
+        minor_axis_left_q_fillet: Annotated[
+            float,
+            symbol(
+                id="Q_z_r",
+                glyph="Q_{z,r}",
+                description="First moment of area left of minor-axis PNA about back of web (root-fillet regime)",
+                unit="mm^3",
+            ),
+        ] = (
+            0.5 * section_depth * web_thickness**2
+            + web_thickness * (0.5 * area - section_depth * web_thickness)
+            + fillet_pna["first_moment_about_base"]
         )
 
         minor_axis_left_first_moment_outside_web: Annotated[
@@ -395,8 +501,26 @@ def calculate(
             ),
         ] = (
             section_depth * web_thickness**2 / 2.0
-            + fillets_area * (web_thickness + 0.2234 * root_radius)
+            + fillets_area * (web_thickness + root_fillet_centroid_offset)
             + flange_thickness * (minor_axis_pna_outside_web**2 - web_thickness**2)
+        )
+
+        minor_axis_left_first_moment: Annotated[
+            float,
+            symbol(
+                id="Q_z_left",
+                glyph="Q_{z,left}",
+                description="Governing first moment of half-section left of minor-axis PNA about back of web",
+                unit="mm^3",
+            ),
+        ] = (
+            minor_axis_left_q_web
+            if 0.5 * area <= section_depth * web_thickness
+            else (
+                minor_axis_left_q_fillet
+                if 0.5 * area < section_depth * web_thickness + fillet_zone_area
+                else minor_axis_left_first_moment_outside_web
+            )
         )
 
         plastic_modulus_z: Annotated[
@@ -407,12 +531,7 @@ def calculate(
                 description="Plastic section modulus about minor axis (z-z)",
                 unit="mm^3",
             ),
-        ] = (
-            first_moment_about_web_back - section_depth * minor_axis_pna_inside_web**2
-            if 0.5 * area <= section_depth * web_thickness
-            else first_moment_about_web_back
-            - 2.0 * minor_axis_left_first_moment_outside_web
-        )
+        ] = first_moment_about_web_back - 2.0 * minor_axis_left_first_moment
 
     with document_section(id="torsion", title="Shear centre, torsion and warping"):
         centreline_depth: Annotated[
@@ -546,6 +665,7 @@ def calculate(
         "elastic_modulus_y": elastic_modulus_y,
         "elastic_modulus_z": elastic_modulus_z,
         "plastic_modulus_y": plastic_modulus_y,
+        "plastic_neutral_axis_z": plastic_neutral_axis_z,
         "plastic_modulus_z": plastic_modulus_z,
         "torsional_constant": torsional_constant,
         "warping_constant": warping_constant,

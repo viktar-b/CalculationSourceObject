@@ -725,6 +725,21 @@
     ]
   },
   {
+    "id": "geometry-fillet-zone-pna",
+    "title": "Symmetric concave root-fillet zone plastic neutral axis",
+    "source": "calculations/shared/geometry/primitives/fillet_pna.cso.py",
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Pure 2D geometry solver for the plastic neutral axis offset u_pna and swept first moment Q_0 across a symmetric pair of concave quarter-circle root fillets flanking a constant stem width.",
+    "tags": [
+      "geometry",
+      "plastic-modulus",
+      "root-fillet",
+      "pna"
+    ]
+  },
+  {
     "id": "en1993-hot-formed-i-section",
     "title": "EN 1993: Hot-rolled I-section properties",
     "source": "calculations/steel/en1993/hot_rolled_i/properties.cso.py",
@@ -843,6 +858,7 @@
     "title": "EN 1993: Parallel flange channel properties",
     "source": "calculations/steel/en1993/pfc/properties.cso.py",
     "function": "calculate",
+    "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for hot-rolled parallel flange channels (PFC): area, mass per metre, centroid, shear centre, second moments of area, elastic/plastic moduli, torsion, warping, and shear area A_v,z.",
@@ -948,6 +964,7 @@
     "title": "EN 1993: Tee split from I- or H-section properties",
     "source": "calculations/steel/en1993/tee_split_from_i/properties.cso.py",
     "function": "calculate",
+    "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for structural tees split from rolled I- or H-sections: area, mass per metre, centroid, shear centre, elastic/plastic moduli, torsion, warping, and shear area A_v,z.",

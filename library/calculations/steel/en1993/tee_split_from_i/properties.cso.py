@@ -12,6 +12,9 @@ from cso_python import (
     symbol,
     text,
 )
+from _cso_bindings.shared.geometry.primitives.fillet_pna import (
+    calculate as solve_fillet_pna,
+)
 
 from .inputs import (
     FlangeThickness,
@@ -81,8 +84,8 @@ def calculate(
         id="scope",
         content=(
             "- Rolled structural tees split from I- or H-sections only (excludes welded tees).\n"
-            "- Uses exact fillet spandrel inertia I_r,0 and a two-regime PNA model for W_pl,y.\n"
-            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f.\n"
+            "- Uses exact fillet spandrel inertia I_r,0 and a three-region PNA model (flange, root-fillet zone, stem) for W_pl,y.\n"
+            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f and r_t / t_f <= 1.0.\n"
             "- Shear area A_v,z follows BS EN 1993-1-1:2005+A1:2014 Cl. 6.2.6(3)(c) for rolled T-sections."
         ),
     )
@@ -144,6 +147,16 @@ def calculate(
                 unit="",
             ),
         ] = section_depth / web_thickness
+
+        web_clear_slenderness_ratio: Annotated[
+            float,
+            symbol(
+                id="c_w_t_w",
+                glyph="c_{w}/t_{w}",
+                description="Clear flat stem outstand width-to-thickness ratio",
+                unit="",
+            ),
+        ] = (section_depth - flange_thickness - root_radius) / web_thickness
 
         flange_slenderness_ratio: Annotated[
             float,
@@ -360,20 +373,36 @@ def calculate(
             ),
         ] = second_moment_z / (section_breadth / 2.0)
 
+        fillet_zone_area: Annotated[
+            float,
+            symbol(
+                id="A_fz",
+                glyph="A_{fz}",
+                description="Combined stem and fillet area across root-fillet zone [t_f, t_f + r_t]",
+                unit="mm^2",
+            ),
+        ] = web_thickness * root_radius + 2.0 * root_fillet_area
+
+        fillet_zone_target_area: Annotated[
+            float,
+            symbol(
+                id="A_fz_req",
+                glyph="A_{fz,req}",
+                description="Area required inside root-fillet zone to reach half total area",
+                unit="mm^2",
+            ),
+        ] = max(0.0, min(0.5 * area - flange_area, fillet_zone_area))
+
+    fillet_pna = solve_fillet_pna(
+        stem_width=web_thickness,
+        fillet_radius=root_radius,
+        target_area=fillet_zone_target_area,
+    )
+
     with document_section(
         id="plastic-moduli",
         title="Plastic neutral axis and plastic section moduli",
     ):
-        pna_depth_in_web: Annotated[
-            float,
-            symbol(
-                id="y_pna_w",
-                glyph="y_{pna,w}",
-                description="Trial distance from outer flange face to PNA (web regime)",
-                unit="mm",
-            ),
-        ] = section_depth - area / (2.0 * web_thickness)
-
         pna_depth_in_flange: Annotated[
             float,
             symbol(
@@ -384,6 +413,26 @@ def calculate(
             ),
         ] = area / (2.0 * section_breadth)
 
+        pna_depth_in_fillet: Annotated[
+            float,
+            symbol(
+                id="y_pna_r",
+                glyph="y_{pna,r}",
+                description="Trial distance from outer flange face to PNA (root-fillet regime)",
+                unit="mm",
+            ),
+        ] = flange_thickness + fillet_pna["pna_offset"]
+
+        pna_depth_in_web: Annotated[
+            float,
+            symbol(
+                id="y_pna_w",
+                glyph="y_{pna,w}",
+                description="Trial distance from outer flange face to PNA (stem regime)",
+                unit="mm",
+            ),
+        ] = section_depth - area / (2.0 * web_thickness)
+
         plastic_neutral_axis_y: Annotated[
             float,
             symbol(
@@ -391,89 +440,83 @@ def calculate(
                 glyph="y_{pna}",
                 description="Distance from outer flange face to plastic neutral axis",
                 unit="mm",
-                comment="Clamped at t_f if true PNA falls inside root-fillet zone",
+                comment="Exact three-region PNA across flange, root-fillet zone, and stem",
             ),
         ] = (
-            max(flange_thickness, pna_depth_in_web)
-            if flange_thickness <= pna_depth_in_flange
-            else pna_depth_in_flange
-        )
-
-        plastic_modulus_y_flange_pna_rect: Annotated[
-            float,
-            symbol(
-                id="W_pl_y_fl1",
-                glyph="W_{pl,y,fl1}",
-                description="Trial flange and web plastic modulus about y-y (PNA in flange)",
-                unit="mm^3",
-            ),
-        ] = (
-            (0.5 * area) * pna_depth_in_flange / 2.0
-            + section_breadth * (flange_thickness - pna_depth_in_flange) ** 2 / 2.0
-            + web_area
-            * (
-                (flange_thickness - pna_depth_in_flange)
-                + (section_depth - flange_thickness) / 2.0
+            pna_depth_in_flange
+            if 0.5 * area <= flange_area
+            else (
+                pna_depth_in_fillet
+                if 0.5 * area < flange_area + fillet_zone_area
+                else pna_depth_in_web
             )
         )
 
-        plastic_modulus_y_flange_pna_roots: Annotated[
+        total_first_moment_about_flange: Annotated[
             float,
             symbol(
-                id="W_pl_y_fl2",
-                glyph="W_{pl,y,fl2}",
-                description="Trial root fillet plastic modulus about y-y (PNA in flange)",
+                id="Q_tot_y",
+                glyph="Q_{tot,y}",
+                description="First moment of total cross-section area about outer flange face",
                 unit="mm^3",
             ),
-        ] = (2.0 * root_fillet_area) * (
-            (flange_thickness - pna_depth_in_flange) + 0.2234 * root_radius
-        )
+        ] = area * centroid_from_flange
 
-        plastic_modulus_y_flange_pna: Annotated[
+        top_first_moment_flange: Annotated[
             float,
             symbol(
-                id="W_pl_y_fl",
-                glyph="W_{pl,y,fl}",
-                description="Trial plastic modulus about y-y (PNA in flange)",
+                id="Q_top_fl",
+                glyph="Q_{top,fl}",
+                description="First moment of area above PNA about outer flange face (flange regime)",
                 unit="mm^3",
             ),
-        ] = plastic_modulus_y_flange_pna_rect + plastic_modulus_y_flange_pna_roots
+        ] = 0.5 * section_breadth * pna_depth_in_flange**2
 
-        plastic_modulus_y_web_pna_rect: Annotated[
+        top_first_moment_fillet: Annotated[
             float,
             symbol(
-                id="W_pl_y_w1",
-                glyph="W_{pl,y,w1}",
-                description="Trial flange and web plastic modulus about y-y (PNA in web)",
+                id="Q_top_r",
+                glyph="Q_{top,r}",
+                description="First moment of area above PNA about outer flange face (root-fillet regime)",
                 unit="mm^3",
             ),
         ] = (
-            area * (section_depth - pna_depth_in_web) / 4.0
-            + flange_area * (pna_depth_in_web - flange_thickness / 2.0)
-            + (web_area - area / 2.0) * 0.5 * (pna_depth_in_web - flange_thickness)
+            flange_area * flange_centroid_distance
+            + flange_thickness * (0.5 * area - flange_area)
+            + fillet_pna["first_moment_about_base"]
         )
 
-        plastic_modulus_y_web_pna_roots: Annotated[
+        top_first_moment_web: Annotated[
             float,
             symbol(
-                id="W_pl_y_w2",
-                glyph="W_{pl,y,w2}",
-                description="Trial root fillet plastic modulus about y-y (PNA in web)",
+                id="Q_top_w",
+                glyph="Q_{top,w}",
+                description="First moment of area above PNA about outer flange face (stem regime)",
                 unit="mm^3",
             ),
-        ] = (2.0 * root_fillet_area) * (
-            (pna_depth_in_web - flange_thickness) - 0.2234 * root_radius
+        ] = (
+            flange_area * flange_centroid_distance
+            + 2.0 * root_fillet_area * root_fillet_centroid_distance
+            + 0.5 * web_thickness * (pna_depth_in_web**2 - flange_thickness**2)
         )
 
-        plastic_modulus_y_web_pna: Annotated[
+        top_first_moment_about_flange: Annotated[
             float,
             symbol(
-                id="W_pl_y_w",
-                glyph="W_{pl,y,w}",
-                description="Trial plastic modulus about y-y (PNA in web)",
+                id="Q_top",
+                glyph="Q_{top}",
+                description="Governing first moment of half-section above PNA about outer flange face",
                 unit="mm^3",
             ),
-        ] = plastic_modulus_y_web_pna_rect + plastic_modulus_y_web_pna_roots
+        ] = (
+            top_first_moment_flange
+            if 0.5 * area <= flange_area
+            else (
+                top_first_moment_fillet
+                if 0.5 * area < flange_area + fillet_zone_area
+                else top_first_moment_web
+            )
+        )
 
         plastic_modulus_y: Annotated[
             float,
@@ -483,11 +526,7 @@ def calculate(
                 description="Plastic section modulus about axis y-y",
                 unit="mm^3",
             ),
-        ] = (
-            plastic_modulus_y_web_pna
-            if flange_thickness <= pna_depth_in_flange
-            else plastic_modulus_y_flange_pna
-        )
+        ] = total_first_moment_about_flange - 2.0 * top_first_moment_about_flange
 
         plastic_modulus_z: Annotated[
             float,
@@ -500,7 +539,8 @@ def calculate(
         ] = 2.0 * (
             (flange_area / 2.0) * (section_breadth / 4.0)
             + (web_area / 2.0) * (web_thickness / 4.0)
-            + root_fillet_area * (web_thickness / 2.0 + 0.2234 * root_radius)
+            + root_fillet_area
+            * (web_thickness / 2.0 + root_fillet_centroid_distance - flange_thickness)
         )
 
     with document_section(
@@ -590,6 +630,7 @@ def calculate(
         "area": area,
         "mass_per_metre": mass_per_metre,
         "web_slenderness_ratio": web_slenderness_ratio,
+        "web_clear_slenderness_ratio": web_clear_slenderness_ratio,
         "flange_slenderness_ratio": flange_slenderness_ratio,
         "centroid_from_flange": centroid_from_flange,
         "centroid_from_toe": centroid_from_toe,
