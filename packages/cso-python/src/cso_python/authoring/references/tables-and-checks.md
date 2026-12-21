@@ -1,6 +1,6 @@
 # Tables, checks, applicability, and booleans
 
-Read this topic when comparing multiple calls of one reusable calculation (`method`, `table`) or recording pass/fail verdicts (`check`), validity limits (`applicable`), or true/false facts (`boolean`).
+Read this topic when recording pass/fail verdicts (`check`), validity limits (`applicable`), comparing multiple calls of one reusable calculation (`method`, `table`), or emitting true/false table facts (`boolean`).
 
 ## Explain one method and compare its cases
 
@@ -35,8 +35,8 @@ applicable(
 
 - `check(...)` records an engineering criterion and displays `Pass` or `Fail` beside the unchanged numeric result. Write `explanation` as the criterion, since it appears for both outcomes.
 - `applicable(...)` records when a result may be used. When `False`, dependent results show `Not applicable` with the originating explanation while retaining the computed number. Propagation follows only used dependencies, and a failed `check` does not make a value inapplicable.
-- Both `check(...)` and `applicable(...)` require a declared `method(...)` or one of its reusable helpers. Calling them outside any declared method fails before execution with `CHECK_REQUIRES_METHOD` or `APPLICABLE_REQUIRES_METHOD`. Unlike `boolean(...)`, ungrouped calls of a declared method retain their verified outcomes on their own section.
-- Nested helper outcomes identify their call path and remain visible even when their quantities are omitted from the table.
+- Both `check(...)` and `applicable(...)` work directly inside standalone calculations (including root entry `@calculation` functions, `document_section(...)` blocks, and child helpers) without requiring an enclosing `method(...)`, as well as inside declared `method(...)` definitions and comparison tables. Standalone declarations render their verified `Pass`/`Fail` or `Applicable`/`Not applicable` outcomes on their owning section, and propagate inapplicability to dependent quantities and checks across sections. Unlike `boolean(...)`, neither standalone calls nor ungrouped calls of a declared method require a `table(...)`.
+- Nested helper outcomes inside a `method(...)` / `table(...)` identify their call path and remain visible even when their quantities are omitted from the table.
 
 ## Boolean table rows
 

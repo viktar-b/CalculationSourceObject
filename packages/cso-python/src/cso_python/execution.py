@@ -28,6 +28,8 @@ from .comparison import (
     collect_branch_outcomes,
     collect_boolean_outcomes,
     collect_check_outcomes,
+    plan_standalone_conditions,
+    refresh_standalone_predicate_texts,
     validate_comparison_placements,
 )
 from .glyphs import qualify_glyphs
@@ -156,6 +158,7 @@ class Execution:
             self.planner.capture.entry, function, supplied=inputs, batch=batch
         )
         validate_comparison_placements(self.planner)
+        plan_standalone_conditions(self.planner)
         self.external_methods = _uses_external_methods(self.planner.methods)
         self.has_external = bool(self.planner.external_calls) or self.external_methods
         if self.has_external and not supports_external:
@@ -179,6 +182,7 @@ class Execution:
                 stage="source",
             )
         qualify_glyphs(self.planner.invocations)
+        refresh_standalone_predicate_texts(self.planner)
         self.code = {}
         for module in self.planner.capture.modules.values():
             try:
@@ -849,12 +853,12 @@ class Execution:
             outcomes = collect_branch_outcomes(self.planner)
             if outcomes:
                 execution["branchOutcomes"] = outcomes
-            check_outcomes = collect_check_outcomes(self.planner)
-            if check_outcomes:
-                execution["checkOutcomes"] = check_outcomes
-            applicability_outcomes = collect_applicability_outcomes(self.planner)
-            if applicability_outcomes:
-                execution["applicabilityOutcomes"] = applicability_outcomes
+        check_outcomes = collect_check_outcomes(self.planner)
+        if check_outcomes:
+            execution["checkOutcomes"] = check_outcomes
+        applicability_outcomes = collect_applicability_outcomes(self.planner)
+        if applicability_outcomes:
+            execution["applicabilityOutcomes"] = applicability_outcomes
         if self.has_external:
             protocol = "4"
             execution["cso"]["schemaVersion"] = "1.2.0"
@@ -935,12 +939,12 @@ class Execution:
             outcomes = collect_branch_outcomes(self.planner)
             if outcomes:
                 delta["branchOutcomes"] = outcomes
-            check_outcomes = collect_check_outcomes(self.planner)
-            if check_outcomes:
-                delta["checkOutcomes"] = check_outcomes
-            applicability_outcomes = collect_applicability_outcomes(self.planner)
-            if applicability_outcomes:
-                delta["applicabilityOutcomes"] = applicability_outcomes
+        check_outcomes = collect_check_outcomes(self.planner)
+        if check_outcomes:
+            delta["checkOutcomes"] = check_outcomes
+        applicability_outcomes = collect_applicability_outcomes(self.planner)
+        if applicability_outcomes:
+            delta["applicabilityOutcomes"] = applicability_outcomes
         if self.has_external:
             delta["runId"] = self.run_id
             delta["externalCalls"] = [

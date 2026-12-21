@@ -436,7 +436,8 @@ mover:has(> .cso-overbar-rule) {
 .cso-status-badge--pass { background: #ecfdf3; border-color: #abefc6; color: #067647; }
 .cso-status-badge--fail { background: #fef3f2; border-color: #fecdca; color: #b42318; }
 .cso-status-badge--na { background: #f2f4f7; border-color: #d0d5dd; color: #475467; }
-.cso-branch-note[data-check-result] { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.cso-status-badge--applicable { background: #eff8ff; border-color: #b2ddff; color: #175cd3; }
+.cso-branch-note[data-check-result], .cso-branch-note[data-applicability-result] { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .cso-method :is(h3, h4, h5, h6), .cso-comparison > :is(h3, h4, h5, h6) { font-size: 13px; font-weight: 650; margin: 0 0 2mm; }
 .cso-document :is(h3, h4, h5, h6) { break-after: avoid; }
 .cso-method-quantity, .cso-method-text, .cso-method-call, .cso-branch-note { margin: 1mm 0; }

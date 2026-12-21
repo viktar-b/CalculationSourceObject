@@ -321,10 +321,7 @@ def check(
     explanation: str,
     predicate: bool,
 ) -> None:
-    """Record an engineering criterion without changing the numeric result.
-
-    Requires a declared method(...) or one of its reusable helpers.
-    """
+    """Record an engineering criterion without changing the numeric result."""
 
 
 def boolean(*, id: str, description: str, predicate: bool) -> None:
@@ -338,10 +335,7 @@ def applicable(
     explanation: str,
     predicate: bool,
 ) -> None:
-    """Record when a result may be used, without changing the numeric result.
-
-    Requires a declared method(...) or one of its reusable helpers.
-    """
+    """Record when a result may be used, without changing the numeric result."""
 
 
 def table(

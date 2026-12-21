@@ -1,18 +1,20 @@
-"""check() and applicable() declarations require a declared method placement."""
+"""Standalone and method-bound check(), applicable(), and boolean() placements."""
 from __future__ import annotations
 
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from cso_python.bindings import generate
 from cso_python.execution import Execution, execute
-from cso_python.exporter import ExportError, convert_annotated_python
 
 CASES = (
-    ("check", "CHECK_REQUIRES_METHOD", "checkOutcomes"),
-    ("applicable", "APPLICABLE_REQUIRES_METHOD", "applicabilityOutcomes"),
+    ("check", "checks", "checkOutcomes", "checkId"),
+    ("applicable", "applicability", "applicabilityOutcomes", "applicabilityId"),
 )
 
 
@@ -100,36 +102,117 @@ class ComparisonPlacementTest(unittest.TestCase):
         )
         return wrapper
 
-    def test_standalone_check_and_applicable_rejected_before_execution_and_export(self) -> None:
-        for helper, code, _ in CASES:
+    def test_standalone_root_check_and_applicable_succeed_for_pass_fail_and_sections(self) -> None:
+        for helper, inv_field, outcome_key, id_field in CASES:
             for grouped in (False, True):
-                with self.subTest(helper=helper, grouped=grouped):
-                    source = self.root / "case.cso.py"
-                    source.write_text(_case_source(helper, grouped=grouped), encoding="utf-8")
-                    response = self.assert_rejected_before_execution(source, "case", code, {"width": -2.0})
-                    self.assertIn("declared method", response["diagnostics"][0]["message"])
-                    with self.assertRaisesRegex(ExportError, "declared method"):
-                        convert_annotated_python(source, function_name="case", inputs={"width": -2.0})
+                for width, expected in ((2.0, True), (-2.0, False)):
+                    with self.subTest(helper=helper, grouped=grouped, width=width):
+                        source = self.root / "case.cso.py"
+                        source.write_text(_case_source(helper, grouped=grouped), encoding="utf-8")
+                        response = execute(source, "case", {"width": width})
+                        self.assertTrue(response["ok"], response)
+                        self.assertEqual(response["protocolVersion"], "2")
+                        execution = response["execution"]
+                        self.assertEqual(execution["cso"]["schemaVersion"], "1.0.0")
+                        self.assertNotIn("methods", execution)
+                        self.assertNotIn("tables", execution)
+                        root_inv = execution["invocations"][0]
+                        self.assertEqual(len(root_inv[inv_field]), 1)
+                        decl = root_inv[inv_field][0]
+                        self.assertEqual(decl["id"], "positive")
+                        self.assertEqual(decl["targets"], ["result"])
+                        self.assertEqual(decl["predicateText"], "w_{case} > 0")
+                        expected_section_id = (
+                            '["section","root","checks"]'
+                            if grouped
+                            else execution["cso"]["rootSectionIds"][0]
+                        )
+                        self.assertEqual(decl["sectionId"], expected_section_id)
+                        outcomes = execution[outcome_key]
+                        self.assertEqual(len(outcomes), 1)
+                        self.assertNotIn("methodId", outcomes[0])
+                        self.assertEqual(outcomes[0]["invocationId"], "root")
+                        self.assertEqual(outcomes[0][id_field], "positive")
+                        self.assertIs(outcomes[0]["value"], expected)
 
-    def test_malformed_uncovered_calls_are_rejected_without_side_effects(self) -> None:
-        marker = self.root / "side-effect.txt"
-        statements = {
-            "check": 'check(id="bad", targets=("nonexistent",), explanation="e", predicate=[1, 2, 3])',
-            "applicable": f'applicable(id="bad", targets=("result",), explanation="e", predicate=open({str(marker)!r}, "w").write("ran"))',
-        }
-        for helper, code, _ in CASES:
-            with self.subTest(helper=helper):
-                source = self.root / "case.cso.py"
-                source.write_text(_case_source(helper, statements[helper]), encoding="utf-8")
-                self.assert_rejected_before_execution(source, "case", code)
-                self.assertFalse(marker.exists())
-        source = self.root / "case.cso.py"
+    def test_standalone_batch_emits_check_and_applicability_outcomes(self) -> None:
+        source = self.root / "batch_check.cso.py"
         source.write_text(
-            _case_source("check", f'check(predicate=open({str(marker)!r}, "w").write("ran"))'),
+            "from typing import Annotated, TypeAlias\n"
+            "from cso_python import applicable, calculation, check, section, symbol\n"
+            'Ratio: TypeAlias = Annotated[float, symbol(glyph="u_{util}", description="Utilization", unit="")]\n'
+            '@calculation(id="batch_check", title="Batch check")\n'
+            '@section(title="Batch check", root=True)\n'
+            "def batch_check(ratio: Ratio = 0.5):\n"
+            '    margin: Annotated[float, symbol(glyph="m_{res}", description="Margin", unit="")] = 1.0 - ratio\n'
+            '    applicable(id="nonneg", targets=("margin",), explanation="Ratio must be nonnegative", predicate=ratio >= 0)\n'
+            '    check(id="util", targets=("margin",), explanation="Utilization <= 1.0", predicate=ratio <= 1.0)\n'
+            '    return {"margin": margin}\n',
             encoding="utf-8",
         )
-        self.assert_rejected_before_execution(source, "case", "CHECK_REQUIRES_METHOD")
-        self.assertFalse(marker.exists())
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-X",
+                "utf8",
+                "-m",
+                "cso_python",
+                "execute-batch",
+                str(source),
+                "--function",
+                "batch_check",
+            ],
+            input=json.dumps(
+                {
+                    "rows": [
+                        {"row": 0, "inputs": {"ratio": 0.5}},
+                        {"row": 1, "inputs": {"ratio": 1.2}},
+                        {"row": 2, "inputs": {"ratio": -0.1}},
+                    ]
+                }
+            ),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        frames = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        self.assertEqual([f["kind"] for f in frames], ["header", "base", "delta", "delta", "done"])
+        base_exec = frames[1]["response"]["execution"]
+        self.assertEqual(frames[1]["response"]["protocolVersion"], "2")
+        self.assertIs(base_exec["checkOutcomes"][0]["value"], True)
+        self.assertIs(base_exec["applicabilityOutcomes"][0]["value"], True)
+        self.assertNotIn("methodId", base_exec["checkOutcomes"][0])
+        self.assertNotIn("methodId", base_exec["applicabilityOutcomes"][0])
+        delta_frames = [frame for frame in frames if frame["kind"] == "delta"]
+        self.assertEqual(
+            [row["delta"]["checkOutcomes"][0]["value"] for row in delta_frames],
+            [False, True],
+        )
+        self.assertEqual(
+            [row["delta"]["applicabilityOutcomes"][0]["value"] for row in delta_frames],
+            [True, False],
+        )
+        for row in delta_frames:
+            self.assertNotIn("methodId", row["delta"]["checkOutcomes"][0])
+            self.assertNotIn("methodId", row["delta"]["applicabilityOutcomes"][0])
+
+    def test_malformed_standalone_calls_are_rejected_without_side_effects(self) -> None:
+        marker = self.root / "side-effect.txt"
+        cases = [
+            ("check", 'check(id="bad", targets=("nonexistent",), explanation="e", predicate=[1, 2, 3])', "UNKNOWN_QUANTITY"),
+            ("applicable", f'applicable(id="bad", targets=("result",), explanation="e", predicate=open({str(marker)!r}, "w").write("ran"))', "UNSUPPORTED_SYNTAX"),
+            ("check", f'check(predicate=open({str(marker)!r}, "w").write("ran"))', "INVALID_METHOD"),
+            ("check", 'check(id="missing_ref", targets=("result",), explanation="e", predicate=unknown_var > 0)', "MISSING_REFERENCE"),
+            ("check", 'check(id="dup", targets=("result",), explanation="e", predicate=width > 0)\n    check(id="dup", targets=("result",), explanation="e2", predicate=width < 5)', "DUPLICATE_IDENTITY"),
+        ]
+        for helper, statement, expected_code in cases:
+            with self.subTest(helper=helper, expected_code=expected_code):
+                source = self.root / "case.cso.py"
+                source.write_text(_case_source(helper, statement), encoding="utf-8")
+                self.assert_rejected_before_execution(source, "case", expected_code)
+                self.assertFalse(marker.exists())
 
     def test_unimported_helpers_rejected_before_execution(self) -> None:
         for helper in ("check", "applicable", "boolean"):
@@ -159,7 +242,7 @@ class ComparisonPlacementTest(unittest.TestCase):
                 response = self.assert_rejected_before_execution(compare, "compare", "UNSUPPORTED_SYNTAX")
                 self.assertIn(f"Unimported helper {helper}", response["diagnostics"][0]["message"])
 
-    def test_uncovered_wrapper_and_unrelated_method_are_rejected(self) -> None:
+    def test_standalone_child_helper_and_mixed_root_with_unrelated_method_succeed(self) -> None:
         (self.root / "other.cso.py").write_text(
             "from typing import Annotated\n"
             "from cso_python import calculation, section, symbol\n"
@@ -170,20 +253,33 @@ class ComparisonPlacementTest(unittest.TestCase):
             '    return {"result": result}\n',
             encoding="utf-8",
         )
-        for helper, code, _ in CASES:
+        for helper, inv_field, outcome_key, id_field in CASES:
             with self.subTest(helper=helper, mode="wrapper"):
-                marker = self.root / f"adapter-{helper}.txt"
                 (self.root / "case.cso.py").write_text(_case_source(helper), encoding="utf-8")
-                wrapper = self.write_wrapper(marker=marker)
+                wrapper = self.write_wrapper()
                 generate(self.root)
-                response = self.assert_rejected_before_execution(wrapper, "wrapper", code, {"width": 2.0})
-                self.assertEqual(len(response["diagnostics"][0]["callChain"]), 1)
-                self.assertFalse(marker.exists())
-            with self.subTest(helper=helper, mode="unrelated-method"):
+                response = execute(wrapper, "wrapper", {"width": -2.0})
+                self.assertTrue(response["ok"], response)
+                execution = response["execution"]
+                child_inv = next(inv for inv in execution["invocations"] if inv["id"] == "root/child")
+                self.assertEqual(len(child_inv[inv_field]), 1)
+                self.assertEqual(
+                    execution[outcome_key],
+                    [
+                        {
+                            "invocationId": "root/child",
+                            id_field: "positive",
+                            "value": False,
+                            "usedKeys": execution[outcome_key][0]["usedKeys"],
+                        }
+                    ],
+                )
+            with self.subTest(helper=helper, mode="unrelated-method-and-root-check"):
                 (self.root / "case.cso.py").write_text(_case_source(helper), encoding="utf-8")
                 compare = self.root / "compare.cso.py"
                 compare.write_text(
-                    "from cso_python import calculation, method, section, table\n"
+                    "from typing import Annotated\n"
+                    f"from cso_python import calculation, {helper}, method, section, symbol, table\n"
                     "from _cso_bindings.other import other\n"
                     "from _cso_bindings.case import case\n"
                     '@calculation(id="compare", title="Compare")\n'
@@ -193,12 +289,22 @@ class ComparisonPlacementTest(unittest.TestCase):
                     "    first = other(width=2.0)\n"
                     "    uncovered = case(width=-1.0)\n"
                     '    table(id="cases", method="other", title="Cases", cases={"One": first})\n'
-                    '    return {"result": uncovered["result"]}\n',
+                    '    total: Annotated[float, symbol(glyph="t_{sum}", description="Total", unit="m")] = first["result"] + uncovered["result"]\n'
+                    f'    {helper}(id="root-limit", targets=("total",), explanation="Total nonnegative", predicate=total >= 0)\n'
+                    '    return {"total": total}\n',
                     encoding="utf-8",
                 )
                 generate(self.root)
-                response = self.assert_rejected_before_execution(compare, "compare", code)
-                self.assertEqual(response["diagnostics"][0]["location"]["moduleId"], "case.cso.py")
+                response = execute(compare, "compare", {})
+                self.assertTrue(response["ok"], response)
+                outcomes = {
+                    (item["invocationId"], item[id_field]): item["value"]
+                    for item in response["execution"][outcome_key]
+                }
+                self.assertEqual(
+                    outcomes,
+                    {("root", "root-limit"): True, ("root/uncovered", "positive"): False},
+                )
 
     def test_extra_call_with_check_and_boolean_still_rejects_boolean(self) -> None:
         (self.root / "case.cso.py").write_text(
@@ -231,7 +337,7 @@ class ComparisonPlacementTest(unittest.TestCase):
         self.assert_rejected_before_execution(compare, "compare", "BOOLEAN_REQUIRES_TABLE")
 
     def test_grouped_helper_method_only_and_empty_table_remain_supported(self) -> None:
-        for helper, _, outcome_key in CASES:
+        for helper, inv_field, outcome_key, _ in CASES:
             (self.root / "case.cso.py").write_text(_case_source(helper), encoding="utf-8")
             self.write_wrapper()
             for target_module, target_fn, invocation_id in (
@@ -256,8 +362,12 @@ class ComparisonPlacementTest(unittest.TestCase):
                     generate(self.root)
                     response = execute(compare, "compare", {})
                     self.assertTrue(response["ok"], response)
+                    # Method-covered invocations keep outcomes bound to methodId without duplicating standalone fields.
+                    for inv in response["execution"]["invocations"]:
+                        self.assertNotIn(inv_field, inv)
                     outcomes = {item["invocationId"]: item["value"] for item in response["execution"][outcome_key]}
                     self.assertIs(outcomes[invocation_id], False)
+                    self.assertTrue(all("methodId" in item for item in response["execution"][outcome_key]))
             with self.subTest(helper=helper, target="method-only"):
                 compare = self.root / "compare.cso.py"
                 compare.write_text(
@@ -276,6 +386,7 @@ class ComparisonPlacementTest(unittest.TestCase):
                 self.assertTrue(response["ok"], response)
                 outcomes = {item["invocationId"]: item["value"] for item in response["execution"][outcome_key]}
                 self.assertEqual(outcomes, {"root/single": False})
+                self.assertTrue(all("methodId" in item for item in response["execution"][outcome_key]))
             with self.subTest(helper=helper, target="empty-table"):
                 compare = self.root / "compare.cso.py"
                 compare.write_text(

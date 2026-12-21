@@ -51,9 +51,10 @@ in columns or rows.
 
 **Engineering check**:
 An authored criterion applied to a calculated result. A failed check can describe
-a valid numerical result that does not meet the criterion. Engineering checks are
-method-scoped and require a declared calculation method rather than membership in
-a comparison table.
+a valid numerical result that does not meet the criterion. Engineering checks can
+be used standalone in root or uncovered calculations (attaching to their declaring
+section) as well as inside declared calculation methods without requiring
+membership in a comparison table.
 
 **Boolean report value**:
 An authored True or False answer to a condition. It describes a fact about a
@@ -64,9 +65,10 @@ and require membership in a comparison table.
 **Applicability condition**:
 An authored condition identifying when a calculation result can be used within
 its stated assumptions and limits. An inapplicable result is distinct from a
-valid result that fails an engineering check. Applicability conditions are
-method-scoped and require a declared calculation method rather than membership in
-a comparison table.
+valid result that fails an engineering check. Applicability conditions can be
+used standalone in root or uncovered calculations (attaching to their declaring
+section) as well as inside declared calculation methods without requiring
+membership in a comparison table.
 
 **Inapplicable result**:
 A result outside its authored applicability conditions, or dependent on an

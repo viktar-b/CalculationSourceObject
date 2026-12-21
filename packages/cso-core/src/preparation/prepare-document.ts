@@ -34,17 +34,21 @@ import {
   executionBindingFrom,
 } from '../contracts/execution.ts';
 import { compactGlyphScope } from '../contracts/glyphs.ts';
-import { boundsImplies, type InputBounds } from '../contracts/input-parameter.ts';
+import {
+  boundsImplies,
+  type InputBounds,
+} from '../contracts/input-parameter.ts';
 import {
   type VerificationReport,
   VerificationReportSchema,
 } from '../contracts/reports.ts';
 import type { PreparedOutcomeRow } from '../contracts/table-outcomes.ts';
+import { deriveApplicability } from '../semantics/applicability.ts';
 import {
-  applicabilityConditionKey,
-  deriveApplicability,
-} from '../semantics/applicability.ts';
-import {
+  groupedInvocationIds,
+  invocationRootSectionIds,
+  replacesInvocation,
+  sectionOutcomeConditions,
   selectTableBranchOutcomes,
   tableApplicabilityNotes,
   tableEngineeringChecks,
@@ -459,71 +463,6 @@ const applicabilityField = (reasons: readonly string[] | undefined) =>
     : {};
 
 type Applicability = ReturnType<typeof deriveApplicability>;
-
-const sectionChecks = (
-  execution: ExecutionPayload,
-  invocationId: unknown,
-  derived: Applicability,
-) => {
-  if (typeof invocationId !== 'string') return {};
-  type CheckPlan = {
-    id: string;
-    checks?: readonly {
-      id: string;
-      explanation: string;
-      predicateText: string;
-    }[];
-    helpers: readonly CheckPlan[];
-  };
-  const plans = (execution.methods ?? []).flatMap(function walk(
-    plan: CheckPlan,
-  ): CheckPlan[] {
-    return [plan, ...plan.helpers.flatMap(walk)];
-  });
-  const engineeringChecks = plans.flatMap((plan) =>
-    (plan.checks ?? []).flatMap((check) => {
-      const outcome = (execution.checkOutcomes ?? []).find(
-        (item) =>
-          item.methodId === plan.id &&
-          item.invocationId === invocationId &&
-          item.checkId === check.id,
-      );
-      return outcome
-        ? [
-            {
-              id: check.id,
-              explanation: check.explanation,
-              predicateText: check.predicateText,
-              value: outcome.value,
-              ...(() => {
-                const reasons = derived.reasonsByCheck.get(
-                  applicabilityConditionKey(invocationId, check.id),
-                );
-                return reasons ? { reasons: [...reasons] } : {};
-              })(),
-            },
-          ]
-        : [];
-    }),
-  );
-  return engineeringChecks.length > 0 ? { engineeringChecks } : {};
-};
-
-const groupedInvocationIds = (execution: ExecutionPayload): Set<string> =>
-  new Set(
-    (execution.tables ?? []).flatMap((table) =>
-      table.cases.map((item) => item.invocationId),
-    ),
-  );
-
-const replacesInvocation = (
-  invocationId: string | undefined,
-  grouped: ReadonlySet<string>,
-): boolean =>
-  invocationId !== undefined &&
-  [...grouped].some(
-    (id) => invocationId === id || invocationId.startsWith(`${id}/`),
-  );
 
 const presentedCell = (
   execution: ExecutionPayload,
@@ -1136,6 +1075,7 @@ export const prepareExecutionDocument = (
       }
     }
   }
+  const rootSectionByInvocation = invocationRootSectionIds(execution);
   const shownBoundsBySymbol = new Map<string, InputBounds[]>();
   const sections = filteredSections.map((section) => {
     const sectionInvocationId =
@@ -1200,9 +1140,12 @@ export const prepareExecutionDocument = (
       location: section.metadata?.location,
       metadata: retainedMetadata(section.metadata, true),
       ...(inheritedBounds.length > 0 ? { inheritedBounds } : {}),
-      ...sectionChecks(
+      ...sectionOutcomeConditions(
         execution,
+        section.id,
         section.metadata?.invocationId,
+        sectionInvocationId !== undefined &&
+          rootSectionByInvocation.get(sectionInvocationId) === section.id,
         applicability,
       ),
       items: section.items.flatMap((item, index) => {

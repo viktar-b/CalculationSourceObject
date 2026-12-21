@@ -664,7 +664,7 @@ def _walk_steps(
                 )
                 continue
             if (
-                name in _COMPARISON_DECLARATIONS
+                name in _CONDITION_HELPER_NAMES
                 and name not in module.imported
             ):
                 planner.error(
@@ -1085,46 +1085,66 @@ def _overlaps(owned: set[str], invocation_id: str) -> bool:
     )
 
 
+_CONDITION_HELPER_NAMES = frozenset({"boolean", "check", "applicable"})
+
 _COMPARISON_DECLARATIONS = {
     "boolean": (
         "BOOLEAN_REQUIRES_TABLE",
         "Boolean report values require a grouped comparison case or its helpers; add this invocation to a table",
     ),
-    "check": (
-        "CHECK_REQUIRES_METHOD",
-        "Engineering checks require a declared method or its helpers; declare a method for this calculation",
-    ),
-    "applicable": (
-        "APPLICABLE_REQUIRES_METHOD",
-        "Applicability conditions require a declared method or its helpers; declare a method for this calculation",
-    ),
 }
 
 
-def validate_comparison_placements(planner) -> None:
-    """Do not execute comparison declarations that have no capturing placement."""
-    def declarations(steps):
-        for step in steps:
-            node = step.node
-            if (
-                isinstance(node, ast.Expr)
-                and isinstance(node.value, ast.Call)
-                and (name := authoring_name(node.value.func))
-                in _COMPARISON_DECLARATIONS
-            ):
-                yield name, node.value
-            yield from declarations(step.child_steps or [])
+def _invocation_glyphs(invocation) -> dict[str, str]:
+    glyphs = {
+        name: symbol.cso["glyph"]
+        for name, symbol in invocation.parameter_symbols.items()
+    }
+    for name, symbol in invocation.symbols.items():
+        glyphs[name] = symbol.cso["glyph"]
+    return glyphs
 
-    method_targets: set[tuple[str, str]] = set()
 
-    def collect_methods(plan: Json) -> None:
-        method_targets.add((plan["moduleId"], plan["function"]))
+def _condition_declarations(inv, steps, section_id: str):
+    for step in steps:
+        node = step.node
+        if isinstance(node, ast.With) and is_document_section_with(node):
+            config = kwargs(
+                node.items[0].context_expr,
+                inv.module.id,
+                {"id", "title", "metadata"},
+                {"id", "title"},
+            )
+            child_section_id = identity("section", inv.id, config["id"])
+            yield from _condition_declarations(
+                inv, step.child_steps or [], child_section_id
+            )
+            continue
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Call)
+            and (name := authoring_name(node.value.func))
+            in _CONDITION_HELPER_NAMES
+        ):
+            yield name, node.value, section_id
+        yield from _condition_declarations(inv, step.child_steps or [], section_id)
+
+
+def _method_targets(planner) -> set[tuple[str, str]]:
+    targets: set[tuple[str, str]] = set()
+
+    def collect(plan: Json) -> None:
+        targets.add((plan["moduleId"], plan["function"]))
         for helper in plan.get("helpers") or []:
-            collect_methods(helper)
+            collect(helper)
 
     for method in planner.methods:
-        collect_methods(method)
+        collect(method)
+    return targets
 
+
+def validate_comparison_placements(planner) -> None:
+    """Reject table-scoped declarations outside grouped comparison cases."""
     for invocation in planner.invocations:
         if invocation.external is not None:
             continue
@@ -1132,13 +1152,78 @@ def validate_comparison_placements(planner) -> None:
             invocation.id == case_id or invocation.id.startswith(case_id + "/")
             for case_id in planner.grouped_invocations
         )
-        in_method = (invocation.module.id, invocation.function.name) in method_targets
-        for name, declaration in declarations(invocation.source_plan.steps):
-            if (name == "boolean" and not in_table) or (
-                name in {"check", "applicable"} and not in_method
-            ):
+        if in_table:
+            continue
+        for name, declaration, _ in _condition_declarations(
+            invocation, invocation.source_plan.steps, invocation.section["id"]
+        ):
+            if name == "boolean":
                 code, message = _COMPARISON_DECLARATIONS[name]
                 planner.error(invocation, declaration, code, message)
+
+
+def plan_standalone_conditions(planner) -> None:
+    """Attach standalone check() and applicable() declarations to uncovered invocations."""
+    method_targets = _method_targets(planner)
+    for invocation in planner.invocations:
+        if invocation.external is not None:
+            continue
+        if (invocation.module.id, invocation.function.name) in method_targets:
+            continue
+        definition = planner.definitions.get(
+            invocation.module.path, invocation.function.name
+        )
+        glyphs = _invocation_glyphs(invocation)
+        names = set(invocation.parameter_symbols) | set(invocation.symbols)
+        standalone_checks: list[Json] = []
+        standalone_applicability: list[Json] = []
+        for name, declaration, section_id in _condition_declarations(
+            invocation, invocation.source_plan.steps, invocation.section["id"]
+        ):
+            if name not in {"check", "applicable"}:
+                continue
+            try:
+                declared = _check_declaration(
+                    planner,
+                    invocation,
+                    invocation.module,
+                    definition,
+                    glyphs,
+                    declaration,
+                    names,
+                    standalone_checks if name == "check" else standalone_applicability,
+                )
+                for node in declared["nodes"]:
+                    if node.get("mode") == "SYMBOL":
+                        planner.resolve_ref(
+                            invocation, node["ref"], node["location"]
+                        )
+            except SourceError as error:
+                if "callChain" not in error.diagnostic:
+                    call_chain = planner._call_chain(invocation)
+                    if call_chain:
+                        error.diagnostic["callChain"] = call_chain
+                raise
+            declared["sectionId"] = section_id
+            if name == "check":
+                standalone_checks.append(declared)
+            else:
+                standalone_applicability.append(declared)
+        if standalone_checks:
+            invocation.record["checks"] = standalone_checks
+        if standalone_applicability:
+            invocation.record["applicability"] = standalone_applicability
+
+
+def refresh_standalone_predicate_texts(planner) -> None:
+    """Update standalone check/applicability predicateText after glyph qualification."""
+    for invocation in planner.invocations:
+        if "checks" not in invocation.record and "applicability" not in invocation.record:
+            continue
+        glyphs = _invocation_glyphs(invocation)
+        for field in ("checks", "applicability"):
+            for condition in invocation.record.get(field) or []:
+                condition["predicateText"] = _formula_text(condition["nodes"], glyphs)
 
 
 def _boolean_declaration(
@@ -1296,6 +1381,20 @@ def _collect_condition_outcomes(planner, field: str, identity_field: str) -> lis
 
     for method in planner.methods:
         walk(method)
+    if field in {"checks", "applicability"}:
+        for invocation in planner.invocations:
+            for condition in invocation.record.get(field) or []:
+                value, used = _check_value(
+                    condition["nodes"], _predicate_values(invocation)
+                )
+                outcomes.append(
+                    {
+                        "invocationId": invocation.id,
+                        identity_field: condition["id"],
+                        "value": value,
+                        "usedKeys": sorted(used),
+                    }
+                )
     return outcomes
 
 
