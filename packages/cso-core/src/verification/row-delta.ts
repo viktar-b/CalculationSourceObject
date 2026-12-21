@@ -1069,6 +1069,26 @@ export const materializeRowExecution = (
                       },
               };
             }
+          } else if (
+            node.mode === 'FUNCTION' &&
+            Object.hasOwn(updated, 'result')
+          ) {
+            if (node.key === symbol.valueTree.rootKey && obs !== undefined) {
+              updated = {
+                ...updated,
+                result:
+                  obs.numericKind === undefined
+                    ? { kind: 'number', value: obs.value }
+                    : {
+                        kind: 'number',
+                        value: obs.value,
+                        numericKind: obs.numericKind,
+                      },
+              };
+            } else {
+              const { result: _droppedResult, ...withoutResult } = updated;
+              updated = withoutResult;
+            }
           }
           return updated;
         })

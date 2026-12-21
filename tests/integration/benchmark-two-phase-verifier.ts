@@ -106,6 +106,18 @@ function projectCompactDelta(
               : { numericKind: out.numericKind }),
           })),
         }),
+    ...(execution.branchOutcomes === undefined
+      ? {}
+      : { branchOutcomes: execution.branchOutcomes }),
+    ...(execution.booleanOutcomes === undefined
+      ? {}
+      : { booleanOutcomes: execution.booleanOutcomes }),
+    ...(execution.checkOutcomes === undefined
+      ? {}
+      : { checkOutcomes: execution.checkOutcomes }),
+    ...(execution.applicabilityOutcomes === undefined
+      ? {}
+      : { applicabilityOutcomes: execution.applicabilityOutcomes }),
   };
 }
 

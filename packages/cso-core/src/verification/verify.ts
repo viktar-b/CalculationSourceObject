@@ -1148,6 +1148,21 @@ const checkCaches = ({
           state,
         );
         continue;
+      } else if (
+        node.mode === 'FUNCTION' &&
+        nodeKey === rootKey &&
+        observation !== undefined
+      ) {
+        checkCachedNumber(
+          { symbolId, nodeKey },
+          observation.value,
+          observation.numericKind,
+          check,
+          evaluator,
+          graph,
+          state,
+        );
+        continue;
       } else {
         continue;
       }

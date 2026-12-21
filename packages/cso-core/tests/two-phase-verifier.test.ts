@@ -18,6 +18,11 @@ import {
   verifyExecution,
 } from '../src/index.ts';
 import { exactCaptureHash } from '../src/contracts/common.ts';
+import {
+  bindAndValidateRowDelta,
+  buildPreparedExecutionContext,
+  materializeRowExecution,
+} from '../src/verification/row-delta.ts';
 import chainCaptures from './fixtures/external-chain-executions.json';
 import externalFixture from './fixtures/external-execution.json';
 import helperChainCaptures from './fixtures/external-helper-chain-executions.json';
@@ -2737,41 +2742,79 @@ describe('two-phase core verifier', () => {
     });
     expect(actualTypeMismatch).toEqual(expectedTypeMismatch);
 
-    // 5. Stale per-node node.result caches on LITERAL, SYMBOL, and FUNCTION nodes do not cause false CACHE_MISMATCH on changed rows.
-    const cachedNodeBase = structuredClone(proto2Base);
-    for (const section of cachedNodeBase.cso.sections) {
-      for (const item of section.items) {
-        if (item.kind !== 'symbol') continue;
-        for (const node of item.symbol.valueTree.nodes) {
-          if (node.mode === 'LITERAL' && node.literal) {
-            node.result = node.literal;
-            if (node.literal.kind === 'number') {
-              node.draft = `${node.literal.value}.0`;
-            }
-          } else if (node.mode === 'SYMBOL' && node.symbol?.id) {
-            const refObs = cachedNodeBase.observations.find(
-              (o) => o.symbolId === node.symbol?.id,
-            );
-            if (refObs) {
+    // 5. Stale per-node node.result caches on LITERAL, SYMBOL, and root FUNCTION nodes match verifyExecution identically (including cacheCounts and materializeRowExecution).
+    const attachExporterCaches = (execution: ExecutionPayload): ExecutionPayload => {
+      const copy = structuredClone(execution);
+      for (const section of copy.cso.sections) {
+        for (const item of section.items) {
+          if (item.kind !== 'symbol') continue;
+          const symObs = copy.observations.find(
+            (o) => o.symbolId === item.symbol.id,
+          );
+          for (const node of item.symbol.valueTree.nodes) {
+            if (node.mode === 'LITERAL' && node.literal) {
+              node.result = node.literal;
+              if (node.literal.kind === 'number') {
+                node.draft = `${node.literal.value}.0`;
+              }
+            } else if (node.mode === 'SYMBOL' && node.symbol?.id) {
+              const refObs = copy.observations.find(
+                (o) => o.symbolId === node.symbol?.id,
+              );
+              if (refObs) {
+                node.result = {
+                  kind: 'number',
+                  value: refObs.value,
+                  numericKind: refObs.numericKind,
+                };
+              }
+            } else if (
+              node.mode === 'FUNCTION' &&
+              node.key === item.symbol.valueTree.rootKey &&
+              symObs
+            ) {
               node.result = {
                 kind: 'number',
-                value: refObs.value,
-                numericKind: refObs.numericKind,
+                value: symObs.value,
+                numericKind: symObs.numericKind,
               };
             }
-          } else if (node.mode === 'FUNCTION') {
-            node.result = { kind: 'number', value: 9.0, numericKind: 'float' };
           }
         }
       }
-    }
+      return copy;
+    };
+    const cachedNodeBase = attachExporterCaches(proto2Base);
+    const cachedNodeChanged = attachExporterCaches(
+      makeProtocol2Execution({ x: 7.0 }),
+    );
     const cachedVerifier = prepareExecutionVerifier(cachedNodeBase);
     expect(cachedVerifier.ok).toBe(true);
-    expect(cachedVerifier.verifyBase().ok).toBe(true);
-    const changedRowReport = cachedVerifier.verifyRow(
-      projectFullRowDelta(makeProtocol2Execution({ x: 7.0 })),
+    expect(cachedVerifier.verifyBase()).toEqual(
+      verifyExecution({ execution: cachedNodeBase }),
     );
+    const changedDelta = projectFullRowDelta(makeProtocol2Execution({ x: 7.0 }));
+    const changedRowReport = cachedVerifier.verifyRow(changedDelta);
+    const expectedChangedReport = verifyExecution({
+      execution: cachedNodeChanged,
+    });
     expect(changedRowReport.ok).toBe(true);
+    expect(changedRowReport).toEqual(expectedChangedReport);
+
+    const parsedCachedBase = ExecutionPayloadSchema.parse(cachedNodeBase);
+    const cachedCtx = buildPreparedExecutionContext(parsedCachedBase, []);
+    const boundChanged = bindAndValidateRowDelta(cachedCtx, changedDelta);
+    expect(boundChanged.ok).toBe(true);
+    if (boundChanged.ok) {
+      const materialized = materializeRowExecution(
+        cachedCtx,
+        boundChanged.rowState,
+      );
+      expect(ExecutionPayloadSchema.safeParse(materialized).success).toBe(true);
+      expect(verifyExecution({ execution: materialized })).toEqual(
+        expectedChangedReport,
+      );
+    }
 
     // 6. Stale base structuralFailures are cleared when a valid row replaces a non-numeric base literal.
     const badLitBase = structuredClone(proto2Base);
