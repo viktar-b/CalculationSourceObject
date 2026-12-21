@@ -5,7 +5,10 @@ import type {
   MethodQuantity,
 } from '../contracts/execution-schema.ts';
 import type { PreparedOutcomeRow } from '../contracts/table-outcomes.ts';
-import { deriveApplicability } from './applicability.ts';
+import {
+  applicabilityConditionKey,
+  deriveApplicability,
+} from './applicability.ts';
 import { methodInvocationBindings } from './method-bindings.ts';
 
 type Table = NonNullable<ExecutionPayload['tables']>[number];
@@ -166,7 +169,7 @@ export function tableEngineeringChecks(
           );
           if (!outcome) return [];
           const reasons = applicability.reasonsByCheck.get(
-            `${invocation.id}|${check.id}`,
+            applicabilityConditionKey(invocation.id, check.id),
           );
           return [
             {
@@ -322,25 +325,23 @@ export function tableOutcomeRows(
                           item.applicabilityId === declaration.id,
                       );
               if (!outcome) return [];
+              const conditionKey = applicabilityConditionKey(
+                invocation.id,
+                declaration.id,
+              );
               const reasonSources =
                 kind === 'check'
-                  ? applicability.reasonSourcesByCheck.get(
-                      `${invocation.id}|${declaration.id}`,
-                    )
+                  ? applicability.reasonSourcesByCheck.get(conditionKey)
                   : kind === 'applicability'
                     ? applicability.reasonSourcesByApplicability.get(
-                        `${invocation.id}|${declaration.id}`,
+                        conditionKey,
                       )
                     : undefined;
               const reasons =
                 kind === 'check'
-                  ? applicability.reasonsByCheck.get(
-                      `${invocation.id}|${declaration.id}`,
-                    )
+                  ? applicability.reasonsByCheck.get(conditionKey)
                   : kind === 'applicability'
-                    ? applicability.reasonsByApplicability.get(
-                        `${invocation.id}|${declaration.id}`,
-                      )
+                    ? applicability.reasonsByApplicability.get(conditionKey)
                     : undefined;
               return [
                 {

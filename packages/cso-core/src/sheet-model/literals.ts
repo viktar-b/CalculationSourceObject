@@ -46,7 +46,6 @@ export const sheetLiteralToDisplayString = (
 ): string => {
   switch (literal?.kind) {
     case undefined:
-    case null:
     case 'empty':
       return 'NaN';
     case 'boolean':

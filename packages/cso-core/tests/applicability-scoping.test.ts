@@ -4,7 +4,10 @@ import {
   type ExecutionPayload,
   ExecutionPayloadSchema,
 } from '../src/contracts/execution.ts';
-import { deriveApplicability } from '../src/semantics/applicability.ts';
+import {
+  applicabilityConditionKey,
+  deriveApplicability,
+} from '../src/semantics/applicability.ts';
 import { tableOutcomeRows } from '../src/semantics/table-outcomes.ts';
 import { verifyExecution } from '../src/verification/verify.ts';
 
@@ -756,8 +759,14 @@ test('ST-04: parameter-targeted helper applicability stays scoped to the failing
   expect(derived.reasonsBySymbolId.get(ownId)).toBeUndefined();
   expect(derived.reasonsBySymbolId.get(hbOutId)).toBeUndefined();
   expect(derived.reasonsBySymbolId.get(siblingExtOutId)).toBeUndefined();
-  expect(derived.reasonsByCheck.get('root/c/b|ck_b')).toBeUndefined();
-  expect(derived.reasonsByApplicability.get('root/c/b|lim_b')).toBeUndefined();
+  expect(
+    derived.reasonsByCheck.get(applicabilityConditionKey('root/c/b', 'ck_b')),
+  ).toBeUndefined();
+  expect(
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c/b', 'lim_b'),
+    ),
+  ).toBeUndefined();
 
   expect(derived.reasonsBySymbolId.get(haOutId)).toEqual([
     'HA requires x < 10',
@@ -769,15 +778,19 @@ test('ST-04: parameter-targeted helper applicability stays scoped to the failing
     'HA requires x < 10',
   ]);
   expect(derived.reasonsBySymbolId.get(depId)).toEqual(['HA requires x < 10']);
-  expect(derived.reasonsByCheck.get('root/c/a|ck_a')).toEqual([
-    'HA requires x < 10',
-  ]);
-  expect(derived.reasonsByCheck.get('root/c/a/sub|ck_c')).toEqual([
-    'HA requires x < 10',
-  ]);
-  expect(derived.reasonsByApplicability.get('root/c/a/sub|lim_c')).toEqual([
-    'HA requires x < 10',
-  ]);
+  expect(
+    derived.reasonsByCheck.get(applicabilityConditionKey('root/c/a', 'ck_a')),
+  ).toEqual(['HA requires x < 10']);
+  expect(
+    derived.reasonsByCheck.get(
+      applicabilityConditionKey('root/c/a/sub', 'ck_c'),
+    ),
+  ).toEqual(['HA requires x < 10']);
+  expect(
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c/a/sub', 'lim_c'),
+    ),
+  ).toEqual(['HA requires x < 10']);
 
   expect(derived.reasonsBySymbolId.get(literalXId)).toEqual([
     'HA requires x < 10',
@@ -1104,27 +1117,44 @@ test('ST-55A: passing sibling applicable rows stay applicable while upstream ina
     'Upper bound x < 10',
     'z < 20',
   ]);
-  expect(derived.reasonsByCheck.get('root/c|ck_z')).toEqual([
-    'Upper bound x < 10',
-    'z < 20',
-  ]);
-  expect(derived.reasonsByApplicability.get('root/c|a1')).toBeUndefined();
-  expect(derived.reasonsByApplicability.get('root/c|a2')).toBeUndefined();
   expect(
-    derived.reasonsByApplicability.get('root/c|self_pass'),
+    derived.reasonsByCheck.get(applicabilityConditionKey('root/c', 'ck_z')),
+  ).toEqual(['Upper bound x < 10', 'z < 20']);
+  expect(
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c', 'a1'),
+    ),
   ).toBeUndefined();
   expect(
-    derived.reasonsByApplicability.get('root/c|self_fail'),
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c', 'a2'),
+    ),
   ).toBeUndefined();
   expect(
-    derived.reasonsByApplicability.get('root/c/sub|domain'),
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c', 'self_pass'),
+    ),
   ).toBeUndefined();
   expect(
-    derived.reasonsByApplicability.get('root/c/sub|param_upper'),
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c', 'self_fail'),
+    ),
   ).toBeUndefined();
-  expect(derived.reasonsByApplicability.get('root/c/sub|ceiling')).toEqual([
-    'Width is nonnegative',
-  ]);
+  expect(
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c/sub', 'domain'),
+    ),
+  ).toBeUndefined();
+  expect(
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c/sub', 'param_upper'),
+    ),
+  ).toBeUndefined();
+  expect(
+    derived.reasonsByApplicability.get(
+      applicabilityConditionKey('root/c/sub', 'ceiling'),
+    ),
+  ).toEqual(['Width is nonnegative']);
 
   const rows = tableOutcomeRows(payload, {
     id: 't',
@@ -1179,4 +1209,124 @@ test('ST-08: verifyExecution rejects LITERAL and wrong-symbol roots for callerSy
         item.symbolId === symId('root/child', 'a'),
     ),
   ).toBe(true);
+});
+
+test('applicabilityConditionKey avoids delimiter collisions when IDs contain pipe characters', () => {
+  expect(applicabilityConditionKey('root/a', 'b|c')).not.toBe(
+    applicabilityConditionKey('root/a|b', 'c'),
+  );
+
+  const xA = symId('root/a', 'x');
+  const xAB = symId('root/a|b', 'x');
+  const payload = {
+    cso: {
+      schemaVersion: '1.3.0',
+      title: 'Pipe collision guard',
+      source: { id: 'pipe', metadata: {} },
+      rootSectionIds: ['s'],
+      sections: [
+        {
+          id: 's',
+          title: 'S',
+          items: [
+            symbolItem(xA, 20, [numNode('n0', 20)]),
+            symbolItem(xAB, 5, [numNode('n0', 5)]),
+          ],
+        },
+      ],
+    },
+    invocations: [
+      {
+        id: 'root',
+        moduleId: 'm.cso.py',
+        function: 'main',
+        resolvedInputs: {},
+        inputBindings: [],
+        symbols: [],
+      },
+      {
+        id: 'root/a',
+        parentInvocationId: 'root',
+        callBindingName: 'a',
+        moduleId: 'm.cso.py',
+        function: 'f_a',
+        resolvedInputs: { x: 20 },
+        resolvedInputKinds: { x: 'float' },
+        inputBindings: [literalBinding('x', 20)],
+        symbols: [inputDef('root/a', 'x')],
+      },
+      {
+        id: 'root/a|b',
+        parentInvocationId: 'root',
+        callBindingName: 'a|b',
+        moduleId: 'm.cso.py',
+        function: 'f_ab',
+        resolvedInputs: { x: 5 },
+        resolvedInputKinds: { x: 'float' },
+        inputBindings: [literalBinding('x', 5)],
+        symbols: [inputDef('root/a|b', 'x')],
+      },
+    ],
+    methods: [
+      {
+        id: 'm_a',
+        moduleId: 'm.cso.py',
+        function: 'f_a',
+        content: [],
+        checks: [
+          {
+            id: 'b|c',
+            targets: ['x'],
+            explanation: 'Check A',
+            predicateText: 'x < 50',
+            nodes: cmpPredicate('x', 'fg.lt', 50),
+          },
+        ],
+        applicability: [
+          {
+            id: 'lim_a',
+            targets: ['x'],
+            explanation: 'A requires x < 10',
+            predicateText: 'x < 10',
+            nodes: cmpPredicate('x', 'fg.lt', 10),
+          },
+        ],
+        helpers: [],
+      },
+      {
+        id: 'm_ab',
+        moduleId: 'm.cso.py',
+        function: 'f_ab',
+        content: [],
+        checks: [
+          {
+            id: 'c',
+            targets: ['x'],
+            explanation: 'Check AB',
+            predicateText: 'x < 50',
+            nodes: cmpPredicate('x', 'fg.lt', 50),
+          },
+        ],
+        applicability: [],
+        helpers: [],
+      },
+    ],
+    applicabilityOutcomes: [
+      {
+        methodId: 'm_a',
+        invocationId: 'root/a',
+        applicabilityId: 'lim_a',
+        value: false,
+        usedKeys: ['p0', 'p1', 'p2'],
+      },
+    ],
+  } as unknown as ExecutionPayload;
+
+  const derived = deriveApplicability(payload);
+  expect(
+    derived.reasonsByCheck.get(applicabilityConditionKey('root/a', 'b|c')),
+  ).toEqual(['A requires x < 10']);
+  expect(
+    derived.reasonsByCheck.get(applicabilityConditionKey('root/a|b', 'c')),
+  ).toBeUndefined();
 });
