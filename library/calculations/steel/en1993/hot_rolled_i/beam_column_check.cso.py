@@ -131,7 +131,7 @@ def calculate(
         "Section width must exceed web thickness plus twice the root radius"
     )
     assert section_depth <= 1.2 * section_width or flange_thickness <= 100.0, (
-        "EN 1993-1-1 Table 6.2 covers rolled I-sections with h/b > 1.2 only up to t_f <= 100 mm"
+        "BS EN 1993-1-1:2005 Table 6.2 does not cover rolled I-sections with h/b > 1.2 and t_f > 100 mm (2005 edition coverage boundary)"
     )
     assert en10025_part != 2 or steel_grade != 420, (
         "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"

@@ -77,8 +77,8 @@ def calculate(
         content=(
             "- Parallel-flange hot-rolled I- and H-sections only (excludes welded or tapered sections).\n"
             "- Neglects fillet self-inertia; uses exact thin-walled Vlasov warping constant I_w = t_f b_t^3 (h_t - t_f)^2 / 24.\n"
-            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f.\n"
-            "- Shear area A_v,z applies Cl. 6.2.6(3)(a) with conservative η = 1.0."
+            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f and r_t / t_f <= 1.0 (overpredicts I_T for larger r_t / t_f).\n"
+            "- Shear area A_{v,z} applies Cl. 6.2.6(3)(a) with conservative η = 1.0."
         ),
     )
 

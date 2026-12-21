@@ -84,9 +84,9 @@ def calculate(
         id="scope",
         content=(
             "- Rolled structural tees split from I- or H-sections only (excludes welded tees).\n"
-            "- Uses exact fillet spandrel inertia I_r,0 and a three-region PNA model (flange, root-fillet zone, stem) for W_pl,y.\n"
-            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f and r_t / t_f <= 1.0.\n"
-            "- Shear area A_v,z follows BS EN 1993-1-1:2005+A1:2014 Cl. 6.2.6(3)(c) for rolled T-sections."
+            "- Uses exact fillet spandrel inertia I_{r,0} and a three-region PNA model (flange, root-fillet zone, stem) for W_{pl,y}.\n"
+            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f and r_t / t_f <= 1.0 (overpredicts I_T for larger r_t / t_f).\n"
+            "- Shear area A_{v,z} follows BS EN 1993-1-1:2005+A1:2014 Cl. 6.2.6(3)(c) for rolled T-sections."
         ),
     )
 

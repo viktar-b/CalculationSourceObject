@@ -83,7 +83,7 @@ def calculate(
             "- Hot-rolled parallel flange channels only; C_y is measured from the outer web back.\n"
             "- Neglects fillet self-inertia; evaluates minor-axis PNA across web, root-fillet, and flange zones.\n"
             "- Shear centre S lies on the -y side of C (outside the web) by Vlasov thin-walled theory.\n"
-            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f and r_t / t_f <= 1.0."
+            "- El Darwish & Johnston (1965) α_1 torsion junction regression is calibrated for t_w <= t_f and r_t / t_f <= 1.0 (overpredicts I_T for larger r_t / t_f)."
         ),
     )
 
