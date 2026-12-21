@@ -1,11 +1,10 @@
-"""Effective section properties in pure bending for cold-formed square hollow sections (SHS)."""
+"""Effective section properties in pure bending for square hollow sections (SHS)."""
 
 import math
 from typing import Annotated
 
 from cso_python import (
     CalculationResults,
-    bounds,
     calculation,
     document_section,
     figure,
@@ -13,31 +12,36 @@ from cso_python import (
     symbol,
     text,
 )
-from _cso_bindings.shared.en1993.material.yield_strength import (
-    calculate as select_yield_strength,
+
+from _cso_bindings.shared.en1993.material.hollow_section_strength import (
+    calculate as hollow_section_strength,
 )
 from _cso_bindings.shared.en1993.plates.internal_element import (
     calculate as internal_plate_reduction,
 )
-from _cso_bindings.steel.en1993.sections.shs.calculate import (
-    calculate as section_properties,
+from _cso_bindings.steel.en1993.shs.properties import calculate as section_properties
+from shared.en1993.material.grades import (
+    HollowSteelDelivery,
+    ManufacturingProcess,
+    SteelGrade,
 )
-from shared.en1993.material.grades import En10025Part, SteelGrade
+
+from .inputs import SectionDepth, SteelDensity, WallThickness
 
 
 @calculation(
     id="en1993-shs-effective-bending",
-    title="EN 1993: Cold-formed square hollow section effective properties (pure bending)",
+    title="EN 1993: Square hollow section effective properties (pure bending)",
     metadata={
-        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006",
+        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
-            "cross_section_area",
+            "area",
             "yield_strength",
             "section_class",
             "effective_area",
             "neutral_axis_shift",
-            "effective_second_moment_of_area",
-            "effective_modulus",
+            "effective_second_moment_y",
+            "effective_modulus_y",
         ],
     },
 )
@@ -47,84 +51,44 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     root=True,
 )
 def calculate(
-    section_depth: Annotated[
-        float,
-        symbol(glyph="h_{t}", description="Section depth", unit="mm"),
-        bounds(gt=0),
-    ] = 200.0,
-    section_thickness: Annotated[
-        float,
-        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
-        bounds(gt=0, le=40.0, reason="BS EN 10219-1/-2:2006"),
-    ] = 12.5,
-    young_modulus: Annotated[
-        float,
-        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
-        bounds(gt=0),
-    ] = 210000.0,
-    poisson_ratio: Annotated[
-        float,
-        symbol(glyph="nu_{t}", description="Poisson's ratio", unit=""),
-        bounds(ge=0, lt=0.5),
-    ] = 0.3,
-    density: Annotated[
-        float,
-        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
-        bounds(gt=0),
-    ] = 7850.0,
+    section_depth: SectionDepth = 200.0,
+    wall_thickness: WallThickness = 10.0,
+    manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
-    en10025_part: En10025Part = 2,
+    delivery_condition: HollowSteelDelivery = 1,
+    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
-    assert (
-        (section_thickness <= 6.0 and section_depth > 4.0 * section_thickness)
-        or (
-            section_thickness > 6.0
-            and section_thickness <= 10.0
-            and section_depth > 5.0 * section_thickness
-        )
-        or (section_thickness > 10.0 and section_depth > 6.0 * section_thickness)
-    ), "Section depth must exceed twice the BS EN 10219-2 outer corner radius"
-    assert (
-        en10025_part != 2 or steel_grade != 420
-    ), "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"
-    assert (
-        en10025_part == 2 or steel_grade != 235
-    ), "S235 is only covered under EN 10025-2"
-
     figure(
         id="diagram",
         path="diagram.svg",
         media_type="image/svg+xml",
-        caption="Square hollow section with side h_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
+        caption="Square hollow section (SHS) with side h_t, wall thickness t_t, corner radii r_in and r_out, and EN 1993-1-1 axes y-y and z-z.",
         alt="Schematic square hollow section of outer width and depth h_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and orthogonal centroidal axes y and z.",
     )
     text(
         id="scope",
         content=(
-            "Covers cold-formed SHS class and effective bending properties "
-            "per BS EN 1993-1-1, BS EN 1993-1-5, and BS EN 10219.\n\n"
-            "- Applies for t_t ≤ 40 mm with BS EN 10219-2 radii, equal about "
-            "y-y and z-z.\n"
-            "- Reduces the compression flange, then both webs in one pass. "
-            "A_eff is for bending only.\n"
-            "- Verify yield strength against BS EN 10219-1. Use Z_t for Class "
-            "1 and 2 M_c,Rd.\n"
-            "- Excludes hot-finished BS EN 10210-2, resistance, shear, and "
-            "buckling."
+            "- Equal about y-y and z-z; Classes 1 to 3 return gross elastic properties "
+            "(use W_pl,y for Class 1 and 2 bending resistance).\n"
+            "- Follows the EN 1993-1-5 Cl. 4.3(4) single-pass procedure: reduces the "
+            "compression flange first, then determines the web stress ratio from the "
+            "effective flange and gross webs to reduce both webs in one pass.\n"
+            "- Positive e_N shifts toward the tension flange; A_eff is for pure bending only. "
+            "Excludes shear, torsion, and buckling."
         ),
     )
 
     profile = section_properties(
         section_depth=section_depth,
-        section_thickness=section_thickness,
-        young_modulus=young_modulus,
-        poisson_ratio=poisson_ratio,
+        wall_thickness=wall_thickness,
+        manufacturing_process=manufacturing_process,
         density=density,
     )
-    material = select_yield_strength(
-        thickness=section_thickness,
+    material = hollow_section_strength(
+        thickness=wall_thickness,
         steel_grade=steel_grade,
-        en10025_part=en10025_part,
+        manufacturing_process=manufacturing_process,
+        delivery_condition=delivery_condition,
     )
 
     with document_section(
@@ -137,9 +101,8 @@ def calculate(
                 glyph="c_{f}",
                 description="Flat width of compression flange per EN 1993-1-1 Table 5.2",
                 unit="mm",
-                comment="Conservative Table 5.2 width (vs h_t - 2 r_out for t_t > 6 mm)",
             ),
-        ] = section_depth - 3.0 * section_thickness
+        ] = section_depth - 3.0 * wall_thickness
 
         web_flat_height: Annotated[
             float,
@@ -148,7 +111,6 @@ def calculate(
                 glyph="c_{w}",
                 description="Flat height of web per EN 1993-1-1 Table 5.2",
                 unit="mm",
-                comment="Conservative Table 5.2 width (vs h_t - 2 r_out for t_t > 6 mm)",
             ),
         ] = flange_flat_width
 
@@ -156,41 +118,11 @@ def calculate(
             float,
             symbol(
                 id="epsilon_t",
-                glyph="epsilon_{t}",
+                glyph="ε_{t}",
                 description="Steel grade factor per EN 1993-1-1 Table 5.2",
                 unit="",
             ),
         ] = math.sqrt(235.0 / material["yield_strength"])
-
-        class_one_limit: Annotated[
-            float,
-            symbol(
-                id="lambda_c1",
-                glyph="lambda_{c1}",
-                description="Class 1 c/t limit for internal element in compression",
-                unit="",
-            ),
-        ] = 33.0 * epsilon
-
-        class_two_limit: Annotated[
-            float,
-            symbol(
-                id="lambda_c2",
-                glyph="lambda_{c2}",
-                description="Class 2 c/t limit for internal element in compression",
-                unit="",
-            ),
-        ] = 38.0 * epsilon
-
-        class_three_limit: Annotated[
-            float,
-            symbol(
-                id="lambda_c3",
-                glyph="lambda_{c3}",
-                description="Class 3 c/t limit for internal element in compression",
-                unit="",
-            ),
-        ] = 42.0 * epsilon
 
         section_class: Annotated[
             int,
@@ -199,69 +131,31 @@ def calculate(
                 glyph='C_{"sec"}',
                 description="Cross-section class in pure bending (1 to 4; compression flange governs)",
                 unit="",
+                comment="BS EN 1993-1-1 Table 5.2 (sheet 1 of 3)",
+                conditional="table",
             ),
         ] = (
             1
-            if profile["local_buckling_ratio"] <= class_one_limit
+            if profile["flange_slenderness_ratio"] <= 33.0 * epsilon
             else 2
-            if profile["local_buckling_ratio"] <= class_two_limit
+            if profile["flange_slenderness_ratio"] <= 38.0 * epsilon
             else 3
-            if profile["local_buckling_ratio"] <= class_three_limit
+            if profile["flange_slenderness_ratio"] <= 42.0 * epsilon
             else 4
         )
-
-        is_class_one: Annotated[
-            int,
-            symbol(
-                id="is_class_one",
-                glyph="δ_{c,1}",
-                description="Class 1 indicator flag (1 if Class 1, else 0)",
-                unit="",
-            ),
-        ] = 1 if section_class == 1 else 0
-
-        is_class_two: Annotated[
-            int,
-            symbol(
-                id="is_class_two",
-                glyph="δ_{c,2}",
-                description="Class 2 indicator flag (1 if Class 2, else 0)",
-                unit="",
-            ),
-        ] = 1 if section_class == 2 else 0
-
-        is_class_three: Annotated[
-            int,
-            symbol(
-                id="is_class_three",
-                glyph="δ_{c,3}",
-                description="Class 3 indicator flag (1 if Class 3, else 0)",
-                unit="",
-            ),
-        ] = 1 if section_class == 3 else 0
-
-        is_class_four: Annotated[
-            int,
-            symbol(
-                id="is_class_four",
-                glyph="δ_{c,4}",
-                description="Class 4 indicator flag (1 if Class 4, else 0)",
-                unit="",
-            ),
-        ] = 1 if section_class == 4 else 0
 
         flange_stress_ratio: Annotated[
             float,
             symbol(
                 id="psi_f",
-                glyph="psi_{t,f}",
+                glyph="ψ_{f}",
                 description="Edge stress ratio of compression flange in pure bending",
                 unit="",
             ),
         ] = 1.0
 
     flange_plate = internal_plate_reduction(
-        slenderness_ratio=profile["local_buckling_ratio"],
+        slenderness_ratio=profile["flange_slenderness_ratio"],
         yield_strength=material["yield_strength"],
         stress_ratio=flange_stress_ratio,
     )
@@ -270,6 +164,16 @@ def calculate(
         id="flange-reduction",
         title="Compression flange reduction and shifted neutral axis",
     ):
+        flange_reduction_factor: Annotated[
+            float,
+            symbol(
+                id="rho_f",
+                glyph="ρ_{f}",
+                description="Applied plate-buckling reduction factor for compression flange (1.0 for Class 1–3)",
+                unit="",
+            ),
+        ] = flange_plate["reduction_factor"] if section_class == 4 else 1.0
+
         flange_effective_width: Annotated[
             float,
             symbol(
@@ -277,13 +181,8 @@ def calculate(
                 glyph="b_{eff,f}",
                 description="Effective width of compression flange",
                 unit="mm",
-                comment="Reduced only for Class 4 sections per EN 1993-1-1 Cl. 5.5.2(1)",
             ),
-        ] = (
-            flange_plate["reduction_factor"] * flange_flat_width
-            if is_class_four == 1
-            else flange_flat_width
-        )
+        ] = flange_reduction_factor * flange_flat_width
 
         flange_lost_width: Annotated[
             float,
@@ -303,7 +202,7 @@ def calculate(
                 description="Ineffective area of compression flange",
                 unit="mm^2",
             ),
-        ] = flange_lost_width * section_thickness
+        ] = flange_lost_width * wall_thickness
 
         flange_lever_arm: Annotated[
             float,
@@ -313,7 +212,7 @@ def calculate(
                 description="Lever arm from gross centroidal axis to compression flange mid-plane",
                 unit="mm",
             ),
-        ] = section_depth / 2.0 - section_thickness / 2.0
+        ] = section_depth / 2.0 - wall_thickness / 2.0
 
         intermediate_effective_area: Annotated[
             float,
@@ -323,7 +222,7 @@ def calculate(
                 description="Section area after compression flange reduction only (gross webs)",
                 unit="mm^2",
             ),
-        ] = profile["cross_section_area"] - flange_lost_area
+        ] = profile["area"] - flange_lost_area
 
         intermediate_na_shift: Annotated[
             float,
@@ -336,7 +235,7 @@ def calculate(
             ),
         ] = (
             (flange_lost_area * flange_lever_arm) / intermediate_effective_area
-            if is_class_four == 1
+            if section_class == 4
             else 0.0
         )
 
@@ -344,7 +243,7 @@ def calculate(
             float,
             symbol(
                 id="psi_w",
-                glyph="psi_{t,w}",
+                glyph="ψ_{w}",
                 description="Web flat-width edge stress ratio from intermediate neutral axis",
                 unit="",
             ),
@@ -353,12 +252,22 @@ def calculate(
         )
 
     web_plate = internal_plate_reduction(
-        slenderness_ratio=profile["local_buckling_ratio"],
+        slenderness_ratio=profile["web_slenderness_ratio"],
         yield_strength=material["yield_strength"],
         stress_ratio=web_stress_ratio,
     )
 
     with document_section(id="web-reduction", title="Web reduction"):
+        web_reduction_factor: Annotated[
+            float,
+            symbol(
+                id="rho_w",
+                glyph="ρ_{w}",
+                description="Applied plate-buckling reduction factor for webs (1.0 for Class 1–3)",
+                unit="",
+            ),
+        ] = web_plate["reduction_factor"] if section_class == 4 else 1.0
+
         web_compression_depth: Annotated[
             float,
             symbol(
@@ -380,13 +289,8 @@ def calculate(
                 glyph="b_{eff,w}",
                 description="Effective width of one web compression zone",
                 unit="mm",
-                comment="Reduced only for Class 4 sections per EN 1993-1-1 Cl. 5.5.2(1)",
             ),
-        ] = (
-            web_plate["reduction_factor"] * web_compression_depth
-            if is_class_four == 1
-            else web_compression_depth
-        )
+        ] = web_reduction_factor * web_compression_depth
 
         web_effective_edge_one: Annotated[
             float,
@@ -397,16 +301,6 @@ def calculate(
                 unit="mm",
             ),
         ] = web_plate["edge_one_fraction"] * web_effective_width
-
-        web_effective_edge_two: Annotated[
-            float,
-            symbol(
-                id="b_e2_w",
-                glyph="b_{e2,w}",
-                description="Web effective strip adjacent to neutral axis or lower-compression edge",
-                unit="mm",
-            ),
-        ] = web_plate["edge_two_fraction"] * web_effective_width
 
         web_lost_width: Annotated[
             float,
@@ -426,7 +320,7 @@ def calculate(
                 description="Ineffective area of one web",
                 unit="mm^2",
             ),
-        ] = web_lost_width * section_thickness
+        ] = web_lost_width * wall_thickness
 
         web_lever_arm: Annotated[
             float,
@@ -435,7 +329,7 @@ def calculate(
                 glyph="d_{w}",
                 description="Lever arm from gross centroidal axis to web ineffective-strip centroid",
                 unit="mm",
-                comment="Unused when b_lost,w = 0 (Class 1-3 or unreduced web)",
+                comment="Unused when b_lost,w = 0 (Class 1–3 or unreduced web)",
             ),
         ] = web_flat_height / 2.0 - web_effective_edge_one - web_lost_width / 2.0
 
@@ -452,20 +346,20 @@ def calculate(
                 comment="Removes one compression flange strip and two web strips",
             ),
         ] = (
-            profile["cross_section_area"] - flange_lost_area - 2.0 * web_lost_area
-            if is_class_four == 1
-            else profile["cross_section_area"]
+            profile["area"] - flange_lost_area - 2.0 * web_lost_area
+            if section_class == 4
+            else profile["area"]
         )
 
         area_reduction_ratio: Annotated[
             float,
             symbol(
-                id="Delta_a_red",
-                glyph="Delta_{a,red}",
+                id="rho_A",
+                glyph="ρ_{A}",
                 description="Ratio of effective area in pure bending to gross area",
                 unit="",
             ),
-        ] = effective_area / profile["cross_section_area"]
+        ] = effective_area / profile["area"]
 
         neutral_axis_shift: Annotated[
             float,
@@ -478,7 +372,7 @@ def calculate(
         ] = (
             (flange_lost_area * flange_lever_arm + 2.0 * web_lost_area * web_lever_arm)
             / effective_area
-            if is_class_four == 1
+            if section_class == 4
             else 0.0
         )
 
@@ -491,7 +385,7 @@ def calculate(
                 unit="mm^4",
             ),
         ] = (
-            flange_lost_width * section_thickness**3
+            flange_lost_width * wall_thickness**3
         ) / 12.0 + flange_lost_area * flange_lever_arm**2
 
         web_lost_inertia: Annotated[
@@ -503,24 +397,24 @@ def calculate(
                 unit="mm^4",
             ),
         ] = (
-            section_thickness * web_lost_width**3
+            wall_thickness * web_lost_width**3
         ) / 12.0 + web_lost_area * web_lever_arm**2
 
-        effective_second_moment_of_area: Annotated[
+        effective_second_moment: Annotated[
             float,
             symbol(
-                id="I_eff",
-                glyph="I_{eff}",
-                description="Effective second moment of area about bending axis (y-y or z-z)",
+                id="I_eff_y",
+                glyph="I_{eff,y}",
+                description="Effective second moment of area about bending axis (y-y and z-z)",
                 unit="mm^4",
             ),
         ] = (
-            profile["second_moment_of_area_y"]
+            profile["second_moment_y"]
             - flange_lost_inertia
             - 2.0 * web_lost_inertia
             - effective_area * neutral_axis_shift**2
-            if is_class_four == 1
-            else profile["second_moment_of_area_y"]
+            if section_class == 4
+            else profile["second_moment_y"]
         )
 
         effective_modulus_compression: Annotated[
@@ -531,7 +425,7 @@ def calculate(
                 description="Effective elastic section modulus (compression fibre)",
                 unit="mm^3",
             ),
-        ] = effective_second_moment_of_area / (section_depth / 2.0 + neutral_axis_shift)
+        ] = effective_second_moment / (section_depth / 2.0 + neutral_axis_shift)
 
         effective_modulus_tension: Annotated[
             float,
@@ -541,66 +435,41 @@ def calculate(
                 description="Effective elastic section modulus (tension fibre)",
                 unit="mm^3",
             ),
-        ] = effective_second_moment_of_area / (section_depth / 2.0 - neutral_axis_shift)
+        ] = effective_second_moment / (section_depth / 2.0 - neutral_axis_shift)
 
         effective_modulus: Annotated[
             float,
             symbol(
-                id="W_eff",
-                glyph="W_{eff}",
-                description="Governing effective elastic section modulus (y-y or z-z)",
+                id="W_eff_y",
+                glyph="W_{eff,y}",
+                description="Governing effective elastic section modulus (y-y and z-z)",
                 unit="mm^3",
-                comment="Equals S_t for Class 1-3; use Z_t for Class 1-2 M_c,Rd",
+                comment="Equals W_el,y for Class 1–3; use W_pl,y for Class 1–2 M_c,Rd",
             ),
         ] = min(effective_modulus_compression, effective_modulus_tension)
 
     return {
-        "cross_section_area": profile["cross_section_area"],
-        "local_buckling_ratio": profile["local_buckling_ratio"],
-        "second_moment_of_area": profile["second_moment_of_area"],
-        "second_moment_of_area_y": profile["second_moment_of_area_y"],
-        "second_moment_of_area_z": profile["second_moment_of_area_z"],
-        "elastic_modulus": profile["elastic_modulus"],
+        "area": profile["area"],
+        "web_slenderness_ratio": profile["web_slenderness_ratio"],
+        "flange_slenderness_ratio": profile["flange_slenderness_ratio"],
+        "second_moment_y": profile["second_moment_y"],
+        "second_moment_z": profile["second_moment_z"],
         "elastic_modulus_y": profile["elastic_modulus_y"],
         "elastic_modulus_z": profile["elastic_modulus_z"],
+        "plastic_modulus_y": profile["plastic_modulus_y"],
+        "plastic_modulus_z": profile["plastic_modulus_z"],
         "yield_strength": material["yield_strength"],
+        "ultimate_strength": material["ultimate_strength"],
         "epsilon": epsilon,
-        "flange_flat_width": flange_flat_width,
-        "web_flat_height": web_flat_height,
         "section_class": section_class,
-        "is_class_one": is_class_one,
-        "is_class_two": is_class_two,
-        "is_class_three": is_class_three,
-        "is_class_four": is_class_four,
-        "flange_buckling_factor": flange_plate["buckling_factor"],
-        "flange_plate_slenderness": flange_plate["plate_slenderness"],
-        "flange_reduction_factor": flange_plate["reduction_factor"],
-        "flange_effective_width": flange_effective_width,
-        "flange_lost_width": flange_lost_width,
-        "flange_lost_area": flange_lost_area,
-        "intermediate_effective_area": intermediate_effective_area,
-        "intermediate_na_shift": intermediate_na_shift,
+        "flange_reduction_factor": flange_reduction_factor,
         "web_stress_ratio": web_stress_ratio,
-        "web_buckling_factor": web_plate["buckling_factor"],
-        "web_plate_slenderness": web_plate["plate_slenderness"],
-        "web_reduction_factor": web_plate["reduction_factor"],
-        "web_compression_depth": web_compression_depth,
-        "web_effective_width": web_effective_width,
-        "web_effective_edge_one": web_effective_edge_one,
-        "web_effective_edge_two": web_effective_edge_two,
-        "web_lost_width": web_lost_width,
-        "web_lost_area": web_lost_area,
+        "web_reduction_factor": web_reduction_factor,
         "effective_area": effective_area,
         "area_reduction_ratio": area_reduction_ratio,
         "neutral_axis_shift": neutral_axis_shift,
-        "flange_lost_inertia": flange_lost_inertia,
-        "web_lost_inertia": web_lost_inertia,
-        "effective_second_moment_of_area": effective_second_moment_of_area,
-        "effective_second_moment_of_area_y": effective_second_moment_of_area,
-        "effective_second_moment_of_area_z": effective_second_moment_of_area,
-        "effective_modulus_compression": effective_modulus_compression,
-        "effective_modulus_tension": effective_modulus_tension,
-        "effective_modulus": effective_modulus,
+        "effective_second_moment_y": effective_second_moment,
+        "effective_second_moment_z": effective_second_moment,
         "effective_modulus_y": effective_modulus,
         "effective_modulus_z": effective_modulus,
     }
