@@ -268,6 +268,7 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(appHtml).toContain('Blue Book');
     expect(appHtml).toContain('cso-workspace-sidebar');
     expect(appHtml).not.toContain('Search…');
+    expect(appHtml).toContain('data-slot="page-search"');
     expect(appHtml).toContain('id="page-search"');
     expect(appHtml).toContain('id="pdf"');
     expect(appHtml).toContain('id="checks"');
