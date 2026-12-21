@@ -14,9 +14,6 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -120,8 +117,6 @@ def calculate(
             "- Plastic shear verification requires unstiffened web slenderness h_{w,c}/t_{t} <= 72 ε/η_{v}; slenderer webs require EN 1993-1-5 Cl. 5 shear-buckling design."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
@@ -129,7 +124,6 @@ def calculate(
         manufacturing_process=manufacturing_process,
         steel_grade=steel_grade,
         delivery_condition=delivery_condition,
-        density=constants["density"],
     )
 
     with document_section(

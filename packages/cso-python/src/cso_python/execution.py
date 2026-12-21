@@ -133,12 +133,15 @@ class _InvocationRuntime:
     parameter_specs: tuple[_ParameterSpec, ...]
     literal_parameter_nodes: tuple[tuple[str, Json, int | float | None, str | None], ...]
     signature_input_names: tuple[str, ...]
+    hoisted_constants: tuple[tuple[str, Path, str], ...]
+    constant_namespace_checks: tuple[tuple[str, Path, str], ...]
     expected_output_keys: list[str]
     symbol_ids: tuple[str, ...]
     symbol_count: int
     obs_specs: dict[str, _SymbolObserveSpec]
     obs_fast_tuples: dict[str, tuple[int, bool, _SymbolObserveSpec]]
     sig_input_fast_slots: tuple[tuple[int, int, bool, _SymbolObserveSpec], ...]
+    hoisted_const_fast_slots: tuple[tuple[int, bool, Any, str, _SymbolObserveSpec], ...]
     output_specs: tuple[_OutputSpec, ...]
     external_record: Json | None
     fn: Any = None
@@ -207,6 +210,7 @@ class Execution:
         )
         validate_comparison_placements(self.planner)
         plan_standalone_conditions(self.planner)
+        self.planner.finalize_module_constants()
         self.external_methods = _uses_external_methods(self.planner.methods)
         self.has_external = bool(self.planner.external_calls) or self.external_methods
         if self.has_external and not supports_external:
@@ -393,6 +397,14 @@ class Execution:
                     for name in invocation.parameters
                     if name in invocation.signature_inputs
                 ),
+                hoisted_constants=tuple(
+                    (var_name, decl.declaring_path, decl.declared_name)
+                    for var_name, decl in invocation.hoisted_constants
+                ),
+                constant_namespace_checks=tuple(
+                    (local_name, decl.declaring_path, decl.declared_name)
+                    for local_name, (decl, _) in invocation.constant_refs.items()
+                ),
                 expected_output_keys=list(invocation.outputs),
                 symbol_ids=tuple(
                     symbol.cso["id"] for symbol in invocation.symbols.values()
@@ -401,6 +413,7 @@ class Execution:
                 obs_specs=obs_specs,
                 obs_fast_tuples={},
                 sig_input_fast_slots=(),
+                hoisted_const_fast_slots=(),
                 output_specs=tuple(output_specs_list),
                 external_record=external_calls_by_id.get(invocation.id),
             )
@@ -510,6 +523,14 @@ class Execution:
                 )
                 for name in runtime.signature_input_names
             )
+            hoisted_slots: list[tuple[int, bool, Any, str, _SymbolObserveSpec]] = []
+            for var_name, decl_path, declared_name in runtime.hoisted_constants:
+                decl_ns = self.load_module(self.planner.capture.modules[decl_path])
+                val = decl_ns[declared_name]
+                kind_char = "i" if type(val) is int else "f"
+                idx, is_int, spec = fast_map[var_name]
+                hoisted_slots.append((idx, is_int, val, kind_char, spec))
+            runtime.hoisted_const_fast_slots = tuple(hoisted_slots)
         self._packed_ready = True
         if not self.has_comparisons and not self.has_external:
             self._reset_run_state(fast_only=False)
@@ -985,6 +1006,24 @@ class Execution:
                 obs_values[obs_idx] = sval
                 obs_kinds[obs_idx] = skind
                 sig_count += 1
+            for obs_idx, is_int, cval, ckind, cspec in runtime.hoisted_const_fast_slots:
+                if obs_kinds[obs_idx] is not None:
+                    raise SourceError(
+                        "DUPLICATE_OBSERVATION",
+                        "An annotated assignment executed more than once",
+                        stage="execution",
+                    )
+                if is_int and ckind != "i":
+                    _declared_number(
+                        cval,
+                        "int",
+                        location=cspec.definition_location,
+                        code="SYMBOL_TYPE_MISMATCH",
+                        subject=f"Symbol {cspec.name!r}",
+                    )
+                obs_values[obs_idx] = cval
+                obs_kinds[obs_idx] = ckind
+                sig_count += 1
             self._active_obs_count = sig_count
             result = fn(**call_kwargs)
             if type(result) is not dict or list(result) != runtime.expected_output_keys:
@@ -1135,6 +1174,20 @@ class Execution:
                     ) from error
                 fn = namespace[invocation.function.name]
                 runtime.fn = fn
+            for var_name, decl_path, declared_name in runtime.hoisted_constants:
+                decl_ns = self.load_module(self.planner.capture.modules[decl_path])
+                self.observe(var_name, decl_ns[declared_name])
+            if runtime.constant_namespace_checks and module.path in self.modules:
+                inv_ns = self.modules[module.path]
+                for local_name, decl_path, declared_name in runtime.constant_namespace_checks:
+                    decl_ns = self.load_module(self.planner.capture.modules[decl_path])
+                    if local_name not in inv_ns or inv_ns[local_name] != decl_ns[declared_name] or type(inv_ns[local_name]) is not type(decl_ns[declared_name]):
+                        raise SourceError(
+                            "CONSTANT_MISMATCH",
+                            f"Imported constant {local_name!r} does not match its declared value",
+                            stage="execution",
+                            location=span(module.id, invocation.function),
+                        )
             for name in runtime.signature_input_names:
                 self.observe(name, resolved[name])
             result = (

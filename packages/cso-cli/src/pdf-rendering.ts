@@ -145,6 +145,7 @@ function presentationInput(preparedDocument: PreparedDocument) {
     ].map((symbol) => [symbol.id, symbol]),
   );
   return {
+    rootSectionIds: preparedDocument.rootSectionIds,
     sections: preparedDocument.sections.map((section) => ({
       id: section.id,
       title: section.title,
@@ -336,16 +337,24 @@ function inspectPreparedPresentationInPage(
       (element) =>
         element.dataset.sourcePlacement === section.sourcePlacementId,
     );
-    const headingTitle =
-      heading?.querySelector('.cso-section-title')?.textContent ??
-      heading?.textContent ??
-      '';
+    const isSingleRoot =
+      prepared.rootSectionIds.length === 1 &&
+      prepared.rootSectionIds[0] === section.id;
+    const isUnwrappedRoot =
+      isSingleRoot && heading?.dataset.unwrappedRoot === 'true';
+    const headingTitle = isUnwrappedRoot
+      ? (heading.dataset.unwrappedRootTitle ?? '')
+      : (heading?.querySelector('.cso-section-title')?.textContent ??
+        heading?.textContent ??
+        '');
     if (!heading || normalize(headingTitle) !== normalize(section.title))
       throw new Error(`Missing section ${section.id}`);
     const selector = `[data-source-placement=${JSON.stringify(section.sourcePlacementId)}]`;
     mappings.push({
       pointer: `${pointer}/title`,
-      role: 'section title',
+      role: isUnwrappedRoot
+        ? 'unwrapped single-root section container (represented by document title)'
+        : 'section title',
       selector,
     });
     for (const [itemIndex, item] of section.items.entries()) {

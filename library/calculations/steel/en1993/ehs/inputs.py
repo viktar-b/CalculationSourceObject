@@ -30,18 +30,6 @@ WallThickness: TypeAlias = Annotated[
     bounds(gt=0, le=65.0, reason="BS EN 10210-1/-2 (<= 65 mm)"),
 ]
 
-SteelDensity: TypeAlias = Annotated[
-    float,
-    symbol(glyph="ρ_{st}", description="Mass density of steel", unit="kg/m^3"),
-    bounds(gt=0),
-]
-
-YoungModulus: TypeAlias = Annotated[
-    float,
-    symbol(glyph="E_{st}", description="Modulus of elasticity", unit="N/mm^2"),
-    bounds(gt=0),
-]
-
 ShellLength: TypeAlias = Annotated[
     float,
     symbol(

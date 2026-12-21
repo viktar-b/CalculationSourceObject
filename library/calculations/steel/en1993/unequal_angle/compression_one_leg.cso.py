@@ -1,6 +1,6 @@
 """One-leg-connected compression buckling resistance for a hot-rolled unequal leg angle (EN 1993-1-1 Annex BB.1.2)."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -16,9 +16,6 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 )
 from _cso_bindings.shared.en1993.buckling.perry_robertson import (
     calculate as perry_robertson,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
@@ -115,8 +112,6 @@ def calculate(
             "- Uses buckling curve b (α_{b} = 0.34) with effective slendernesses λ̄_{eff,v} = 0.35 + 0.7 λ̄_{v}, λ̄_{eff,y} = 0.50 + 0.7 λ̄_{y}, and λ̄_{eff,z} = 0.50 + 0.7 λ̄_{z}."
         ),
     )
-
-    constants = elastic_constants()
     na_factors = national_annex_factors(national_annex=national_annex)
     effective_section = effective_compression(
         long_leg=long_leg,
@@ -124,7 +119,6 @@ def calculate(
         thickness=thickness,
         root_radius=root_radius,
         toe_radius=toe_radius,
-        density=constants["density"],
         steel_grade=steel_grade,
         en10025_part=en10025_part,
     )
@@ -147,7 +141,7 @@ def calculate(
             / (na_factors["gamma_m0"] * 1000.0)
         )
 
-        imperfection_factor: Annotated[
+        imperfection_factor: Final[Annotated[
             float,
             symbol(
                 id="alpha_b",
@@ -155,14 +149,13 @@ def calculate(
                 description="Imperfection factor for L-sections (buckling curve b, Tables 6.1 and 6.2)",
                 unit="",
             ),
-        ] = 0.34
+        ]] = 0.34
 
     base_v = flexural_buckling(
         effective_area=effective_section["effective_area"],
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_v"],
         buckling_length=buckling_length_v,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -172,7 +165,6 @@ def calculate(
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -182,7 +174,6 @@ def calculate(
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )

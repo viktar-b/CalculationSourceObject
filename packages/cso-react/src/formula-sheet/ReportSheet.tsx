@@ -40,16 +40,20 @@ export function ReportSection({
   anchorId,
   sectionNumber,
   title,
+  note,
   placement,
   depth = 0,
+  constantsBand = false,
   children,
 }: {
   id: string;
   anchorId?: string;
   sectionNumber?: string;
   title: string;
+  note?: string;
   placement?: string;
   depth?: number;
+  constantsBand?: boolean;
   children: ReactNode;
 }) {
   const normalizedDepth = Number.isFinite(depth)
@@ -57,22 +61,27 @@ export function ReportSection({
     : 0;
   const level = Math.min(6, 2 + normalizedDepth);
   const HeadingTag = `h${level}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+  const headingLabel = sectionNumber ? (
+    <>
+      <span className="cso-section-number">{sectionNumber}</span>{' '}
+      <span className="cso-section-title">{title}</span>
+    </>
+  ) : note ? (
+    <span className="cso-section-title">{title}</span>
+  ) : (
+    title
+  );
   return (
     <section id={anchorId} data-section-id={id} className="cso-section">
       <HeadingTag
         data-source-placement={placement}
         data-section-depth={normalizedDepth}
         data-section-number={sectionNumber}
+        data-constants-band={constantsBand || undefined}
         className="cso-section-heading"
       >
-        {sectionNumber ? (
-          <>
-            <span className="cso-section-number">{sectionNumber}</span>{' '}
-            <span className="cso-section-title">{title}</span>
-          </>
-        ) : (
-          title
-        )}
+        {headingLabel}
+        {note ? <span className="cso-section-note">{note}</span> : null}
       </HeadingTag>
       {children}
     </section>
@@ -175,7 +184,12 @@ export function ReportQuantity({
   ...rowProps
 }: Pick<
   FormulaSheetSymbolRowProps,
-  'sheet' | 'item' | 'sheetItemIndex' | 'compactBinding' | 'role'
+  | 'sheet'
+  | 'item'
+  | 'sheetItemIndex'
+  | 'compactBinding'
+  | 'role'
+  | 'showConstantBadge'
 > & {
   anchorId?: string;
   placement?: string;

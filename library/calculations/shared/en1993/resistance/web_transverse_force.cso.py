@@ -13,6 +13,8 @@ from cso_python import (
     text,
 )
 
+from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
+
 from .types import (
     EndClearDistance,
     StiffBearingLength,
@@ -89,11 +91,6 @@ def calculate(
         ),
         bounds(gt=0.0),
     ] = 355.0,
-    young_modulus: Annotated[
-        float,
-        symbol(glyph="E_{st}", description="Modulus of elasticity", unit="N/mm^2"),
-        bounds(gt=0.0),
-    ] = 210000.0,
     stiff_bearing_length: StiffBearingLength = 100.0,
     stiffener_spacing: StiffenerSpacing = 2000.0,
     end_distance: EndClearDistance = 50.0,
@@ -200,7 +197,7 @@ def calculate(
                 description="Elastic critical buckling force of web under transverse load (Cl. 6.4 Eq. (6.5))",
                 unit="N",
             ),
-        ] = 0.9 * buckling_coefficient * young_modulus * web_thickness**3 / web_depth
+        ] = 0.9 * buckling_coefficient * STEEL_YOUNG_MODULUS * web_thickness**3 / web_depth
 
     with document_section(
         id="effective-loaded-length",
@@ -238,7 +235,7 @@ def calculate(
             ),
         ] = min(
             buckling_coefficient_type_c
-            * young_modulus
+            * STEEL_YOUNG_MODULUS
             * web_thickness**2
             / (2.0 * web_yield_strength * web_depth),
             effective_stiff_bearing_length + end_distance,

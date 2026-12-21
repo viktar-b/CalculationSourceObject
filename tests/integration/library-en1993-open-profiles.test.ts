@@ -13,7 +13,7 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const OPEN_PROFILE_MODULES = [
-  { source: 'steel/en1993/hot_rolled_i/properties.cso.py', composed: false },
+  { source: 'steel/en1993/hot_rolled_i/properties.cso.py', composed: true },
   {
     source: 'steel/en1993/hot_rolled_i/effective_compression.cso.py',
     composed: true,
@@ -44,7 +44,7 @@ const OPEN_PROFILE_MODULES = [
     source: 'steel/en1993/tee_split_from_i/compression.cso.py',
     composed: true,
   },
-  { source: 'steel/en1993/equal_leg_angle/properties.cso.py', composed: false },
+  { source: 'steel/en1993/equal_leg_angle/properties.cso.py', composed: true },
   {
     source: 'steel/en1993/equal_leg_angle/effective_compression.cso.py',
     composed: true,
@@ -56,7 +56,7 @@ const OPEN_PROFILE_MODULES = [
   { source: 'steel/en1993/equal_leg_angle/compression.cso.py', composed: true },
   {
     source: 'steel/en1993/back_to_back_equal_angles/properties.cso.py',
-    composed: false,
+    composed: true,
   },
   {
     source:
@@ -88,13 +88,13 @@ function runCso(args: string[]) {
 function verifyCase(
   relSource: string,
   inputs: Record<string, number> = {},
-  composed = false,
+  _composed = true,
 ) {
   const inputArgs = Object.entries(inputs).flatMap(([key, value]) => [
     '--input',
     `${key}=${value}`,
   ]);
-  const rootArgs = composed ? ['--project-root', workCalcs] : [];
+  const rootArgs = ['--project-root', workCalcs];
   const res = runCso([
     'verify',
     join(workCalcs, relSource),

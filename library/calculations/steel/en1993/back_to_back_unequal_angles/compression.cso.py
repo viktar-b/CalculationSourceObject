@@ -1,6 +1,6 @@
 """Cross-section compression resistance and member buckling capacity for back-to-back unequal leg angles."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -16,9 +16,6 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 )
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_flexural_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
@@ -124,8 +121,6 @@ def calculate(
             "- Excludes Class 4 centroid-shift moment ΔM_{Ed,y} = N_{Ed} · e_{N,y} (Cl. 6.2.9.3(2) Eq. (6.44) and 6.3.3), interconnection shear, and bending."
         ),
     )
-
-    constants = elastic_constants()
     na_factors = national_annex_factors(national_annex=national_annex)
     effective_section = effective_compression_properties(
         long_leg=long_leg,
@@ -135,7 +130,6 @@ def calculate(
         toe_radius=toe_radius,
         angle_spacing=angle_spacing,
         angle_orientation=angle_orientation,
-        density=constants["density"],
         steel_grade=steel_grade,
         en10025_part=en10025_part,
     )
@@ -145,7 +139,6 @@ def calculate(
         thickness=thickness,
         root_radius=root_radius,
         toe_radius=toe_radius,
-        density=constants["density"],
     )
 
     with document_section(
@@ -166,7 +159,7 @@ def calculate(
             / (na_factors["gamma_m0"] * 1000.0)
         )
 
-        imperfection_factor: Annotated[
+        imperfection_factor: Final[Annotated[
             float,
             symbol(
                 id="alpha_c",
@@ -174,14 +167,13 @@ def calculate(
                 description="Imperfection factor (buckling curve c for compound back-to-back angles, Tables 6.1 and 6.2)",
                 unit="",
             ),
-        ] = 0.49
+        ]] = 0.49
 
     buckling_y = flexural_buckling(
         effective_area=effective_section["effective_area"],
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -191,7 +183,6 @@ def calculate(
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -206,8 +197,6 @@ def calculate(
         warping_constant=effective_section["warping_constant"],
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_z["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )

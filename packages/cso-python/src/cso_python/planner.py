@@ -21,6 +21,7 @@ from .source_plan import (
 from .source import (
     Capture,
     CapturedModule,
+    ConstantDeclaration,
     Invocation,
     Json,
     SourceError,
@@ -54,6 +55,7 @@ class Planner:
         self.method_index: dict[tuple[str, str], Json] = {}
         self.grouped_invocations: set[str] = set()
         self.external_calls: list[Json] = []
+        self._pending_constants: dict[tuple[str, str], tuple[ConstantDeclaration, Symbol]] = {}
 
     def unchanged(self) -> bool:
         if not self.capture.unchanged():
@@ -102,7 +104,13 @@ class Planner:
         }
 
     def validate_symbol_notation(
-        self, inv: Invocation, node: ast.AST, symbol_id: str, spec: Json
+        self,
+        inv: Invocation,
+        node: ast.AST | None,
+        symbol_id: str,
+        spec: Json,
+        *,
+        location: Json | None = None,
     ) -> None:
         for field in ("glyph", "unit"):
             source = spec[field]
@@ -111,9 +119,10 @@ class Planner:
             parsed = parse_notation(source)
             if not parsed.ok:
                 diagnostic = parsed.diagnostic
-                self.error(
+                loc = location if location is not None else span(inv.module.id, node)
+                self.error_at(
                     inv,
-                    node,
+                    loc,
                     "INVALID_NOTATION",
                     f"Invalid {field} notation ({diagnostic.code}) at offset "
                     f"{diagnostic.offset}: {diagnostic.message}",
@@ -665,6 +674,36 @@ class Planner:
                 return inv.symbols[name]
             if name in inv.parameter_symbols:
                 return inv.parameter_symbols[name]
+            if name in inv.module.constants:
+                decl, bind_loc = inv.module.constants[name]
+                inv.constant_refs[name] = (decl, bind_loc)
+                canon_key = (decl.declaring_module_id, decl.declared_name)
+                pending = self._pending_constants.get(canon_key)
+                if pending is None:
+                    pending_sid = (
+                        f"__cso_const_pending__:{decl.declaring_module_id}:{decl.declared_name}"
+                    )
+                    spec = decl.annotation.metadata
+                    pending_cso: Json = {
+                        "id": pending_sid,
+                        "glyph": spec["glyph"],
+                        "glyphPlaintext": spec["glyph"],
+                        "description": spec["description"],
+                        "unit": spec["unit"],
+                        "comment": spec.get("comment", ""),
+                        "valueTree": {"rootKey": "n1", "nodes": []},
+                    }
+                    pending_sym = Symbol(
+                        decl.declared_name,
+                        spec,
+                        None,
+                        {"symbolId": pending_sid, "kind": "constant"},
+                        pending_cso,
+                        decl.annotation.numeric_type,
+                    )
+                    self._pending_constants[canon_key] = (decl, pending_sym)
+                    pending = (decl, pending_sym)
+                return pending[1]
         elif ref["kind"] == "output":
             call_name = ref["call"]
             output_name = ref["output"]
@@ -806,6 +845,7 @@ class Planner:
             or binding in inv.calls
             or binding in inv.parameters
             or binding in inv.module.imported
+            or binding in inv.module.constants
         ):
             self.error(
                 inv,
@@ -933,15 +973,38 @@ class Planner:
                     or node.target.id in inv.parameter_symbols
                     or (node.target.id in inv.parameters and not same_parameter_given)
                     or node.target.id in inv.module.imported
+                    or node.target.id in inv.module.constants
                     or node.target.id.startswith("__cso_")
                 ):
                     self.error(
                         inv,
                         node,
                         "DUPLICATE_IDENTITY",
-                        "Symbols need unique simple names distinct from imports",
+                        "Symbols need unique simple names distinct from imports and constants",
                     )
                 declared = symbol_annotation(node, inv.module.id, inv.module.aliases)
+                if declared.is_final:
+                    if "Final" not in inv.module.imported:
+                        self.error(
+                            inv,
+                            node,
+                            "UNSUPPORTED_SYNTAX",
+                            "Import Final from typing for constant declarations",
+                        )
+                    if not numeric_literal(node.value):
+                        self.error(
+                            inv,
+                            node.value,
+                            "UNSUPPORTED_SYNTAX",
+                            "Final constants must be initialized with a finite numeric literal",
+                        )
+                    declared.value_type.validate_value(
+                        literal(node.value, inv.module.id),
+                        location=span(inv.module.id, node.value),
+                        stage="source",
+                        type_code="CONSTANT_TYPE_MISMATCH",
+                        subject=f"Constant {node.target.id!r}",
+                    )
                 spec = declared.metadata
                 name = node.target.id
                 local = spec.get("id", name)
@@ -1264,3 +1327,270 @@ class Planner:
                 "alt": data["alt"],
             }
         section["items"].append(item)
+
+    def finalize_module_constants(self) -> None:
+        """Materialize each referenced module-level Final constant once at its LCA invocation."""
+        if not self._pending_constants:
+            return
+
+        def is_replaced(inv_id: str) -> bool:
+            return any(
+                inv_id == case_id or inv_id.startswith(case_id + "/")
+                for case_id in self.grouped_invocations
+            )
+
+        def ancestry(inv: Invocation) -> list[Invocation]:
+            chain: list[Invocation] = []
+            cur: Invocation | None = inv
+            while cur is not None:
+                chain.append(cur)
+                cur = cur.parent
+            chain.reverse()
+            return chain
+
+        def lca(users: list[Invocation]) -> Invocation:
+            chains = [ancestry(u) for u in users]
+            owner = chains[0][0]
+            for depth in range(min(len(c) for c in chains)):
+                candidate = chains[0][depth]
+                if all(c[depth] is candidate for c in chains):
+                    owner = candidate
+                else:
+                    break
+            while owner.parent is not None and is_replaced(owner.id):
+                owner = owner.parent
+            return owner
+
+        ordered = sorted(
+            self._pending_constants.items(),
+            key=lambda pair: (
+                pair[1][0].declaring_module_id.encode("utf-8"),
+                pair[1][0].declaration_location["start"]["line"],
+                pair[1][0].declaration_location["start"]["column"],
+            ),
+        )
+
+        id_map: dict[str, str] = {}
+        final_by_pending_id: dict[str, Symbol] = {}
+        per_owner_defs: dict[str, list[Json]] = {}
+        per_owner_items: dict[str, list[Json]] = {}
+        hoist_counter = 0
+
+        for canon_key, (decl, pending_sym) in ordered:
+            users = [
+                inv
+                for inv in self.invocations
+                if any(
+                    (d.declaring_module_id, d.declared_name) == canon_key
+                    for d, _ in inv.constant_refs.values()
+                )
+            ]
+            if not users:
+                continue
+            owner = lca(users)
+            occupied = (
+                set(owner.symbols)
+                | set(owner.parameters)
+                | set(owner.calls)
+                | {d["localId"] for d in owner.record["symbols"]}
+            )
+            direct_local = next(
+                (
+                    lname
+                    for lname, (d, _) in owner.constant_refs.items()
+                    if (d.declaring_module_id, d.declared_name) == canon_key
+                ),
+                None,
+            )
+            if direct_local is not None and direct_local not in occupied:
+                var_name = direct_local
+                local_id = direct_local
+            elif decl.declared_name not in occupied and decl.declared_name not in owner.module.imported:
+                var_name = decl.declared_name
+                local_id = decl.declared_name
+            else:
+                hoist_counter += 1
+                var_name = f"__cso_const_{hoist_counter}_{decl.declared_name}"
+                while var_name in occupied:
+                    hoist_counter += 1
+                    var_name = f"__cso_const_{hoist_counter}_{decl.declared_name}"
+                local_id = var_name
+
+            spec = decl.annotation.metadata
+            final_sid = identity("symbol", owner.id, local_id)
+            self.validate_symbol_notation(
+                owner,
+                None,
+                final_sid,
+                spec,
+                location=decl.declaration_location,
+            )
+            definition: Json = {
+                "symbolId": final_sid,
+                "localId": local_id,
+                "variableName": var_name,
+                "definitionLocation": decl.declaration_location,
+                "kind": "constant",
+                "literal": {
+                    "value": decl.value,
+                    "numericKind": decl.numeric_kind,
+                    "location": decl.literal_location,
+                },
+            }
+            cso: Json = {
+                "id": final_sid,
+                **(
+                    {"notationScope": spec["notation_scope"]}
+                    if "notation_scope" in spec
+                    else {}
+                ),
+                "glyph": spec["glyph"],
+                "glyphPlaintext": spec["glyph"],
+                "description": spec["description"],
+                "unit": spec["unit"],
+                "comment": spec.get("comment", ""),
+                "valueTree": {
+                    "rootKey": "n1",
+                    "nodes": [
+                        {
+                            "key": "n1",
+                            "mode": "LITERAL",
+                            "draft": str(decl.value),
+                            "literal": {
+                                "kind": "number",
+                                "numericKind": decl.numeric_kind,
+                                "value": decl.value,
+                            },
+                            "metadata": {
+                                "invocationId": owner.id,
+                                "location": decl.literal_location,
+                            },
+                        }
+                    ],
+                },
+                "metadata": {
+                    "localId": local_id,
+                    "invocationId": owner.id,
+                    "location": decl.declaration_location,
+                },
+            }
+            final_symbol = Symbol(
+                var_name,
+                spec,
+                None,
+                definition,
+                cso,
+                decl.annotation.numeric_type,
+            )
+            owner.symbols[var_name] = final_symbol
+            owner.hoisted_constants.append((var_name, decl))
+            per_owner_defs.setdefault(owner.id, []).append(definition)
+            per_owner_items.setdefault(owner.id, []).append(
+                {"kind": "symbol", "symbol": cso}
+            )
+            pending_sid = pending_sym.cso["id"]
+            id_map[pending_sid] = final_sid
+            final_by_pending_id[pending_sid] = final_symbol
+
+            for user in users:
+                bindings_list = user.record.setdefault("constantBindings", [])
+                for lname, (d, bind_loc) in user.constant_refs.items():
+                    if (d.declaring_module_id, d.declared_name) == canon_key:
+                        user.constant_symbols[lname] = final_symbol
+                        bindings_list.append(
+                            {
+                                "localName": lname,
+                                "symbolId": final_sid,
+                                "bindingLocation": bind_loc,
+                            }
+                        )
+
+        # Insert definitions in canonical order at the front of each owner's record["symbols"]
+        # (cross-module first, then same-module top-level constants, before parameters & body).
+        for inv in self.invocations:
+            defs = per_owner_defs.get(inv.id)
+            if defs:
+                cross_module = [
+                    d
+                    for d in defs
+                    if d["definitionLocation"]["moduleId"] != inv.module.id
+                ]
+                same_module = [
+                    d
+                    for d in defs
+                    if d["definitionLocation"]["moduleId"] == inv.module.id
+                ]
+                inv.record["symbols"] = [*cross_module, *same_module, *inv.record["symbols"]]
+
+            items_to_insert = per_owner_items.get(inv.id)
+            if items_to_insert:
+                cross_items = [
+                    it
+                    for it in items_to_insert
+                    if it["symbol"]["metadata"]["location"]["moduleId"] != inv.module.id
+                ]
+                same_items = [
+                    it
+                    for it in items_to_insert
+                    if it["symbol"]["metadata"]["location"]["moduleId"] == inv.module.id
+                ]
+                ordered_items = [*cross_items, *same_items]
+                sec_items = inv.section["items"]
+                input_symbol_ids = {
+                    s.cso["id"]
+                    for s in inv.symbols.values()
+                    if s.definition["kind"] == "input"
+                }
+                insert_at = 0
+                while insert_at < len(sec_items):
+                    entry = sec_items[insert_at]
+                    if (
+                        entry.get("kind") == "symbol"
+                        and entry["symbol"]["id"] in input_symbol_ids
+                    ):
+                        insert_at += 1
+                        continue
+                    if (
+                        entry.get("kind") == "text"
+                        and isinstance(entry.get("metadata"), dict)
+                        and str(entry["metadata"].get("localId", "")).startswith(
+                            "input-precondition-"
+                        )
+                    ):
+                        insert_at += 1
+                        continue
+                    break
+                sec_items[insert_at:insert_at] = ordered_items
+
+        # Rewrite all pending placeholder symbol IDs to final canonical symbol IDs.
+        def rewrite_id(sid: str) -> str:
+            return id_map.get(sid, sid)
+
+        for section in self.sections:
+            for item in section["items"]:
+                if item.get("kind") == "symbol":
+                    for node in item["symbol"]["valueTree"]["nodes"]:
+                        if node.get("mode") == "SYMBOL" and "symbol" in node:
+                            node["symbol"]["id"] = rewrite_id(node["symbol"]["id"])
+        for inv in self.invocations:
+            for binding in inv.record["inputBindings"]:
+                if binding.get("kind") == "callerSymbol":
+                    binding["source"]["symbolId"] = rewrite_id(
+                        binding["source"]["symbolId"]
+                    )
+            for p in inv.parameters_v2:
+                p["symbolId"] = rewrite_id(p["symbolId"])
+                origin = p.get("origin")
+                if isinstance(origin, dict) and origin.get("kind") == "symbol":
+                    origin["symbolId"] = rewrite_id(origin["symbolId"])
+            for out in inv.output_records:
+                out["symbolId"] = rewrite_id(out["symbolId"])
+                src = out.get("source")
+                if isinstance(src, dict) and src.get("kind") == "symbol":
+                    src["symbolId"] = rewrite_id(src["symbolId"])
+            for k, sym in list(inv.outputs.items()):
+                if sym.cso["id"] in final_by_pending_id:
+                    inv.outputs[k] = final_by_pending_id[sym.cso["id"]]
+            for k, sym in list(inv.parameter_symbols.items()):
+                if sym.cso["id"] in final_by_pending_id:
+                    inv.parameter_symbols[k] = final_by_pending_id[sym.cso["id"]]

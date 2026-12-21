@@ -147,12 +147,46 @@ type SectionBlock =
     }
   | {
       readonly kind: 'quantities';
+      readonly band?: 'inputs' | 'constants' | 'calculations';
       readonly run: readonly QuantityItem[];
       readonly showHeader: boolean;
     }
   | {
       readonly kind: 'item';
       readonly item: PreparedDocumentItem;
+    };
+
+type RenderNode =
+  | {
+      readonly kind: 'promoted';
+      readonly id: string;
+      readonly role: 'inputs' | 'constants' | 'calculations';
+      readonly title: string;
+      readonly note?: string;
+      readonly anchorId: string;
+      readonly number: string;
+      readonly depth: number;
+      readonly sectionId: string;
+      readonly blocks: readonly SectionBlock[];
+      readonly heroFigure?: PreparedFigureItem;
+    }
+  | {
+      readonly kind: 'authored';
+      readonly section: PreparedDocumentSection;
+      readonly placementId?: string;
+      readonly placementContext?: PreparedDocumentItem['context'];
+      readonly anchorId: string;
+      readonly number?: string;
+      readonly depth: number;
+      readonly note?: string;
+      readonly constantsOnly: boolean;
+      readonly children: readonly RenderNode[];
+      readonly heroFigure?: PreparedFigureItem;
+    }
+  | {
+      readonly kind: 'block';
+      readonly sectionId: string;
+      readonly block: SectionBlock;
     };
 
 const renderConstraintsStrip = (
@@ -382,14 +416,6 @@ interface MethodRenderPlan {
   readonly stepIndices: ReadonlyMap<string, number>;
 }
 
-interface TocEntry {
-  readonly id: string;
-  readonly anchorId: string;
-  readonly number?: string;
-  readonly title: string;
-  readonly depth: number;
-}
-
 type FooterTarget =
   | {
       readonly kind: 'constraints';
@@ -410,13 +436,12 @@ interface PreparedDocumentRenderPlan {
   readonly outputSet: ReadonlySet<string>;
   readonly outputSymbols: readonly SheetSymbol[];
   readonly keyResultSymbols: readonly SheetSymbol[];
+  readonly keyResultsNumber: string | undefined;
   readonly inputSet: ReadonlySet<string>;
-  readonly sectionAnchors: ReadonlyMap<string, string>;
-  readonly sectionNumbers: ReadonlyMap<string, string>;
-  readonly tocEntries: readonly TocEntry[];
-  readonly firstRootSectionId: string | undefined;
-  readonly heroFigure: PreparedFigureItem | undefined;
-  readonly sectionBlocks: ReadonlyMap<string, readonly SectionBlock[]>;
+  readonly constantSet: ReadonlySet<string>;
+  readonly unwrapSingleRoot: boolean;
+  readonly singleRootSection: PreparedDocumentSection | undefined;
+  readonly rootNodes: readonly RenderNode[];
   readonly symbolStepIndex: ReadonlyMap<string, number>;
   readonly placementSteps: ReadonlyMap<string, StepPlacement>;
   readonly externalCallSteps: ReadonlyMap<string, ExternalCallStepPlan>;
@@ -489,6 +514,7 @@ const planPreparedDocumentRender = (
       : outputSymbols.length <= 12
         ? outputSymbols
         : outputSymbols.slice(-6);
+  const constantSet = new Set(document.constantSymbolIds ?? []);
   const inputSet = new Set<string>();
   if (document.source.kind === 'execution') {
     const rootInputNames = new Set(Object.keys(document.source.resolvedInputs));
@@ -511,67 +537,26 @@ const planPreparedDocumentRender = (
       }
     }
   }
-  const sectionAnchors = new Map<string, string>();
-  const sectionNumbers = new Map<string, string>();
-  const numberRootSections = document.rootSectionIds.length > 1;
-  const tocEntries: TocEntry[] = [];
-  const collectSections = (
-    sectionId: string,
-    depth: number,
-    prefix: readonly number[],
-    visited: Set<string>,
-  ): void => {
-    if (visited.has(sectionId)) return;
-    const section = sections.get(sectionId);
-    if (!section) return;
-    visited.add(sectionId);
-    const anchorId = `cso-section-${sectionAnchors.size + 1}`;
-    sectionAnchors.set(sectionId, anchorId);
-    const hasTitle = section.title.trim().length > 0;
-    const sectionNumber =
-      hasTitle && prefix.length > 0 ? prefix.join('.') : undefined;
-    if (sectionNumber !== undefined) {
-      sectionNumbers.set(sectionId, sectionNumber);
-    }
-    if (depth <= 1 && hasTitle) {
-      tocEntries.push({
-        id: sectionId,
-        anchorId,
-        number: sectionNumber,
-        title: section.title,
-        depth,
-      });
-    }
-    let childIndex = 0;
-    for (const item of section.items) {
-      if (item.kind !== 'section') continue;
-      const child = sections.get(item.id);
-      if (!child || visited.has(item.id)) continue;
-      const childHasTitle = child.title.trim().length > 0;
-      const nextPrefix = childHasTitle ? [...prefix, ++childIndex] : prefix;
-      collectSections(item.id, depth + 1, nextPrefix, visited);
-    }
-  };
-  const visitedSections = new Set<string>();
-  let rootIndex = 0;
-  for (const id of document.rootSectionIds) {
-    const root = sections.get(id);
-    const rootHasTitle = Boolean(root && root.title.trim().length > 0);
-    const initialPrefix =
-      numberRootSections && rootHasTitle ? [++rootIndex] : [];
-    collectSections(id, 0, initialPrefix, visitedSections);
-  }
-
   const isLeadingInputItem = (item: PreparedDocumentItem): boolean => {
     if (item.kind !== 'symbol' && item.kind !== 'symbolRef') return false;
-    const symbol = symbols.get(
-      item.kind === 'symbol' ? item.symbol.id : item.id,
-    );
+    const id = item.kind === 'symbol' ? item.symbol.id : item.id;
+    if (constantSet.has(id)) return false;
+    const symbol = symbols.get(id);
     if (!symbol) return false;
     return (
       getValueNodeByKey(symbol.valueTree, symbol.valueTree.rootKey).kind ===
       'literal'
     );
+  };
+  const isRootInputItem = (item: PreparedDocumentItem): boolean => {
+    if (item.kind !== 'symbol' && item.kind !== 'symbolRef') return false;
+    const id = item.kind === 'symbol' ? item.symbol.id : item.id;
+    if (constantSet.has(id)) return false;
+    if (document.source.kind === 'execution') {
+      return inputSet.has(id);
+    }
+    if (outputSet.has(id)) return false;
+    return isLeadingInputItem(item);
   };
   const findLeadingFigure = (
     section: PreparedDocumentSection,
@@ -623,6 +608,7 @@ const planPreparedDocumentRender = (
 
   const buildSectionBlocks = (
     section: PreparedDocumentSection,
+    splitLeadingInputs: boolean,
   ): SectionBlock[] => {
     const items =
       hoistedFigurePlacement !== undefined
@@ -646,7 +632,20 @@ const planPreparedDocumentRender = (
     }
     let inheritedEmitted = inheritedBounds.length === 0;
     let headerShownInSection = false;
+    let seenInputBandInSection = false;
+    let seenConstantInSection = false;
+    let seenFormulaInSection = false;
     const blocks: SectionBlock[] = [];
+    const itemSymbolId = (entry: QuantityItem): string =>
+      entry.kind === 'symbol' ? entry.symbol.id : entry.id;
+    const isFormulaQuantity = (entry: QuantityItem): boolean => {
+      const id = itemSymbolId(entry);
+      return (
+        !inputSet.has(id) &&
+        !constantSet.has(id) &&
+        !(splitLeadingInputs ? isRootInputItem(entry) : isLeadingInputItem(entry))
+      );
+    };
     for (let index = 0; index < items.length; ) {
       const item = items[index];
       const parsed = isPreconditionItem(item);
@@ -685,6 +684,20 @@ const planPreparedDocumentRender = (
         });
       }
       if (item.kind === 'symbol' || item.kind === 'symbolRef') {
+        const startIsLeadingInput =
+          splitLeadingInputs &&
+          !seenInputBandInSection &&
+          !seenConstantInSection &&
+          !seenFormulaInSection &&
+          isRootInputItem(item);
+        const startIsLeadingConstant =
+          !startIsLeadingInput &&
+          !seenFormulaInSection &&
+          constantSet.has(itemSymbolId(item));
+        let runHasFormula =
+          !startIsLeadingInput &&
+          !startIsLeadingConstant &&
+          isFormulaQuantity(item);
         const run: QuantityItem[] = [item];
         let next = index + 1;
         while (
@@ -695,17 +708,61 @@ const planPreparedDocumentRender = (
           if (candidate.kind !== 'symbol' && candidate.kind !== 'symbolRef') {
             break;
           }
+          const candidateIsConstant = constantSet.has(itemSymbolId(candidate));
+          if (startIsLeadingInput) {
+            if (!isRootInputItem(candidate)) break;
+          } else if (startIsLeadingConstant) {
+            if (!candidateIsConstant) break;
+          } else if (
+            !seenFormulaInSection &&
+            !runHasFormula &&
+            candidateIsConstant
+          ) {
+            break;
+          }
+          if (
+            !startIsLeadingInput &&
+            !startIsLeadingConstant &&
+            isFormulaQuantity(candidate)
+          ) {
+            runHasFormula = true;
+          }
           run.push(candidate);
           next += 1;
         }
-        blocks.push({
-          kind: 'quantities',
-          run,
-          showHeader: !headerShownInSection,
-        });
-        headerShownInSection = true;
+        if (startIsLeadingInput) {
+          seenInputBandInSection = true;
+          blocks.push({
+            kind: 'quantities',
+            band: 'inputs',
+            run,
+            showHeader: true,
+          });
+        } else if (startIsLeadingConstant) {
+          seenConstantInSection = true;
+          blocks.push({
+            kind: 'quantities',
+            band: 'constants',
+            run,
+            showHeader: false,
+          });
+        } else {
+          if (runHasFormula) {
+            seenFormulaInSection = true;
+          }
+          blocks.push({
+            kind: 'quantities',
+            ...(runHasFormula ? { band: 'calculations' as const } : {}),
+            run,
+            showHeader: !headerShownInSection,
+          });
+          headerShownInSection = true;
+        }
         index = next;
         continue;
+      }
+      if (item.kind === 'section') {
+        headerShownInSection = false;
       }
       blocks.push({ kind: 'item', item });
       index += 1;
@@ -721,9 +778,399 @@ const planPreparedDocumentRender = (
     return blocks;
   };
 
-  const sectionBlocks = new Map<string, readonly SectionBlock[]>();
-  for (const section of document.sections) {
-    sectionBlocks.set(section.id, buildSectionBlocks(section));
+  const singleRootSection =
+    document.rootSectionIds.length === 1
+      ? sections.get(document.rootSectionIds[0])
+      : undefined;
+  const singleRootBlocks = singleRootSection
+    ? buildSectionBlocks(singleRootSection, true)
+    : undefined;
+  const unwrapSingleRoot = Boolean(
+    singleRootSection &&
+      singleRootBlocks &&
+      singleRootBlocks.some(
+        (block) =>
+          block.kind === 'quantities' ||
+          (block.kind === 'item' && block.item.kind === 'section'),
+      ),
+  );
+
+  const sectionAnchors = new Map<string, string>();
+  const sectionNumbers = new Map<string, string>();
+  let nextAnchorCounter = 0;
+  const claimAnchor = (): string => `cso-section-${++nextAnchorCounter}`;
+  let topLevelCounter = 0;
+  const keyResultsNumber =
+    keyResultSymbols.length >= 1 ? String(++topLevelCounter) : undefined;
+
+  const isProseOrFigureBlock = (block: SectionBlock): boolean =>
+    block.kind === 'item' &&
+    (block.item.kind === 'text' || block.item.kind === 'figure');
+
+  const isSectionItemBlock = (
+    block: SectionBlock,
+  ): block is {
+    readonly kind: 'item';
+    readonly item: Extract<PreparedDocumentItem, { kind: 'section' }>;
+  } => block.kind === 'item' && block.item.kind === 'section';
+
+  const ensureFirstQuantityHeader = (
+    blocks: readonly SectionBlock[],
+  ): SectionBlock[] => {
+    let seen = false;
+    return blocks.map((block) => {
+      if (block.kind !== 'quantities' || block.band === 'constants') {
+        return block;
+      }
+      const showHeader = !seen;
+      seen = true;
+      return showHeader === block.showHeader ? block : { ...block, showHeader };
+    });
+  };
+
+  const visitedSections = new Set<string>();
+  let pendingHeroFigure: PreparedFigureItem | undefined = heroFigure;
+  const takePendingHero = (): PreparedFigureItem | undefined => {
+    const taken = pendingHeroFigure;
+    pendingHeroFigure = undefined;
+    return taken;
+  };
+
+  const buildAuthoredNode = (
+    section: PreparedDocumentSection,
+    depth: number,
+    prefix: readonly number[],
+    placement?: {
+      readonly placementId: string;
+      readonly context: PreparedDocumentItem['context'];
+    },
+  ): Extract<RenderNode, { kind: 'authored' }> => {
+    visitedSections.add(section.id);
+    const anchorId = claimAnchor();
+    sectionAnchors.set(section.id, anchorId);
+    const hasTitle = section.title.trim().length > 0;
+    const number = hasTitle && prefix.length > 0 ? prefix.join('.') : undefined;
+    if (number !== undefined) {
+      sectionNumbers.set(section.id, number);
+    }
+    const blocks = buildSectionBlocks(section, false);
+    const hasConstantsBand = blocks.some(
+      (block) => block.kind === 'quantities' && block.band === 'constants',
+    );
+    const hasNonConstantsContent = blocks.some(
+      (block) =>
+        (block.kind === 'quantities' && block.band !== 'constants') ||
+        (block.kind === 'item' &&
+          (block.item.kind === 'section' ||
+            block.item.kind === 'method' ||
+            block.item.kind === 'table' ||
+            block.item.kind === 'externalCall')),
+    );
+    const constantsOnly = hasConstantsBand && !hasNonConstantsContent;
+    const nodeHero = depth === 0 ? takePendingHero() : undefined;
+    const children: RenderNode[] = [];
+    let childCounter = 0;
+    const nextChildPrefix = (): readonly number[] => [...prefix, ++childCounter];
+    let promotedConstantsCount = 0;
+    let promotedCalculationsCount = 0;
+
+    if (hasConstantsBand && !constantsOnly) {
+      let index = 0;
+      let promotedConstantsEmitted = false;
+      while (index < blocks.length) {
+        const block = blocks[index];
+        if (isSectionItemBlock(block)) {
+          const child = sections.get(block.item.id);
+          if (child && !visitedSections.has(child.id)) {
+            const childHasTitle = child.title.trim().length > 0;
+            const childPrefix = childHasTitle ? nextChildPrefix() : prefix;
+            children.push(
+              buildAuthoredNode(child, depth + 1, childPrefix, {
+                placementId: block.item.sourcePlacementId,
+                context: block.item.context,
+              }),
+            );
+          }
+          index += 1;
+          continue;
+        }
+        if (block.kind === 'quantities' && block.band === 'constants') {
+          const slice: SectionBlock[] = [block];
+          let next = index + 1;
+          let probe = next;
+          while (probe < blocks.length && isProseOrFigureBlock(blocks[probe])) {
+            probe += 1;
+          }
+          if (probe === blocks.length || isSectionItemBlock(blocks[probe])) {
+            while (next < probe) {
+              slice.push(blocks[next]);
+              next += 1;
+            }
+          }
+          const childPrefix = nextChildPrefix();
+          const childNumber = childPrefix.join('.');
+          const childAnchor = claimAnchor();
+          const promotedId = `${section.id}::constants-${++promotedConstantsCount}`;
+          children.push({
+            kind: 'promoted',
+            id: promotedId,
+            role: 'constants',
+            title: 'Constants',
+            note: 'Fixed basis (non-input)',
+            anchorId: childAnchor,
+            number: childNumber,
+            depth: depth + 1,
+            sectionId: section.id,
+            blocks: slice,
+          });
+          promotedConstantsEmitted = true;
+          index = next;
+          continue;
+        }
+        if (promotedConstantsEmitted) {
+          const slice: SectionBlock[] = [];
+          let next = index;
+          while (next < blocks.length) {
+            const candidate = blocks[next];
+            if (
+              isSectionItemBlock(candidate) ||
+              (candidate.kind === 'quantities' &&
+                candidate.band === 'constants')
+            ) {
+              break;
+            }
+            slice.push(candidate);
+            next += 1;
+          }
+          const hasSubstantiveCalculation = slice.some(
+            (entry) =>
+              entry.kind === 'quantities' ||
+              (entry.kind === 'item' &&
+                (entry.item.kind === 'method' ||
+                  entry.item.kind === 'table' ||
+                  entry.item.kind === 'externalCall')),
+          );
+          if (hasSubstantiveCalculation) {
+            const childPrefix = nextChildPrefix();
+            const childNumber = childPrefix.join('.');
+            const childAnchor = claimAnchor();
+            const promotedId = `${section.id}::calculations-${++promotedCalculationsCount}`;
+            children.push({
+              kind: 'promoted',
+              id: promotedId,
+              role: 'calculations',
+              title: 'Calculations',
+              anchorId: childAnchor,
+              number: childNumber,
+              depth: depth + 1,
+              sectionId: section.id,
+              blocks: ensureFirstQuantityHeader(slice),
+            });
+          } else {
+            for (const entry of slice) {
+              children.push({ kind: 'block', sectionId: section.id, block: entry });
+            }
+          }
+          index = next;
+          continue;
+        }
+        children.push({ kind: 'block', sectionId: section.id, block });
+        index += 1;
+      }
+    } else {
+      for (const block of blocks) {
+        if (isSectionItemBlock(block)) {
+          const child = sections.get(block.item.id);
+          if (child && !visitedSections.has(child.id)) {
+            const childHasTitle = child.title.trim().length > 0;
+            const childPrefix = childHasTitle ? nextChildPrefix() : prefix;
+            children.push(
+              buildAuthoredNode(child, depth + 1, childPrefix, {
+                placementId: block.item.sourcePlacementId,
+                context: block.item.context,
+              }),
+            );
+          }
+        } else {
+          children.push({ kind: 'block', sectionId: section.id, block });
+        }
+      }
+    }
+
+    return {
+      kind: 'authored',
+      section,
+      ...(placement
+        ? {
+            placementId: placement.placementId,
+            placementContext: placement.context,
+          }
+        : {}),
+      anchorId,
+      number,
+      depth,
+      ...(constantsOnly ? { note: 'Fixed basis (non-input)' } : {}),
+      constantsOnly,
+      children,
+      ...(nodeHero ? { heroFigure: nodeHero } : {}),
+    };
+  };
+
+  const rootNodes: RenderNode[] = [];
+  if (unwrapSingleRoot && singleRootSection && singleRootBlocks) {
+    visitedSections.add(singleRootSection.id);
+    let promotedCount = 0;
+    let leadBuffer: SectionBlock[] = [];
+    let index = 0;
+    while (index < singleRootBlocks.length) {
+      const block = singleRootBlocks[index];
+      if (isProseOrFigureBlock(block)) {
+        leadBuffer.push(block);
+        index += 1;
+        continue;
+      }
+      if (block.kind === 'quantities' && block.band === 'inputs') {
+        const slice: SectionBlock[] = [...leadBuffer, block];
+        leadBuffer = [];
+        let next = index + 1;
+        if (next < singleRootBlocks.length && singleRootBlocks[next].kind === 'constraints') {
+          slice.push(singleRootBlocks[next]);
+          next += 1;
+        }
+        const number = String(++topLevelCounter);
+        const anchorId = claimAnchor();
+        const promotedId = `${singleRootSection.id}::inputs-${++promotedCount}`;
+        rootNodes.push({
+          kind: 'promoted',
+          id: promotedId,
+          role: 'inputs',
+          title: 'Inputs',
+          anchorId,
+          number,
+          depth: 0,
+          sectionId: singleRootSection.id,
+          blocks: ensureFirstQuantityHeader(slice),
+          heroFigure: takePendingHero(),
+        });
+        index = next;
+        continue;
+      }
+      if (block.kind === 'quantities' && block.band === 'constants') {
+        const slice: SectionBlock[] = [...leadBuffer, block];
+        leadBuffer = [];
+        let next = index + 1;
+        let probe = next;
+        while (
+          probe < singleRootBlocks.length &&
+          isProseOrFigureBlock(singleRootBlocks[probe])
+        ) {
+          probe += 1;
+        }
+        if (
+          probe === singleRootBlocks.length ||
+          isSectionItemBlock(singleRootBlocks[probe])
+        ) {
+          while (next < probe) {
+            slice.push(singleRootBlocks[next]);
+            next += 1;
+          }
+        }
+        const number = String(++topLevelCounter);
+        const anchorId = claimAnchor();
+        const promotedId = `${singleRootSection.id}::constants-${++promotedCount}`;
+        rootNodes.push({
+          kind: 'promoted',
+          id: promotedId,
+          role: 'constants',
+          title: 'Constants',
+          note: 'Fixed basis (non-input)',
+          anchorId,
+          number,
+          depth: 0,
+          sectionId: singleRootSection.id,
+          blocks: slice,
+          heroFigure: takePendingHero(),
+        });
+        index = next;
+        continue;
+      }
+      if (isSectionItemBlock(block)) {
+        if (leadBuffer.length > 0) {
+          for (const buffered of leadBuffer) {
+            rootNodes.push({
+              kind: 'block',
+              sectionId: singleRootSection.id,
+              block: buffered,
+            });
+          }
+          leadBuffer = [];
+        }
+        const child = sections.get(block.item.id);
+        if (child && !visitedSections.has(child.id)) {
+          const childHasTitle = child.title.trim().length > 0;
+          const prefix = childHasTitle ? [++topLevelCounter] : [];
+          rootNodes.push(
+            buildAuthoredNode(child, 0, prefix, {
+              placementId: block.item.sourcePlacementId,
+              context: block.item.context,
+            }),
+          );
+        }
+        index += 1;
+        continue;
+      }
+      const slice: SectionBlock[] = [...leadBuffer];
+      leadBuffer = [];
+      let next = index;
+      while (next < singleRootBlocks.length) {
+        const candidate = singleRootBlocks[next];
+        if (
+          isSectionItemBlock(candidate) ||
+          (candidate.kind === 'quantities' &&
+            (candidate.band === 'inputs' || candidate.band === 'constants'))
+        ) {
+          break;
+        }
+        slice.push(candidate);
+        next += 1;
+      }
+      const number = String(++topLevelCounter);
+      const anchorId = claimAnchor();
+      const promotedId = `${singleRootSection.id}::calculations-${++promotedCount}`;
+      rootNodes.push({
+        kind: 'promoted',
+        id: promotedId,
+        role: 'calculations',
+        title: 'Calculations',
+        anchorId,
+        number,
+        depth: 0,
+        sectionId: singleRootSection.id,
+        blocks: ensureFirstQuantityHeader(slice),
+        heroFigure: takePendingHero(),
+      });
+      index = next;
+    }
+    if (leadBuffer.length > 0) {
+      for (const buffered of leadBuffer) {
+        rootNodes.push({
+          kind: 'block',
+          sectionId: singleRootSection.id,
+          block: buffered,
+        });
+      }
+    }
+  } else {
+    for (const id of document.rootSectionIds) {
+      const root = sections.get(id);
+      if (!root) {
+        throw new Error(`Missing prepared root '${id}'`);
+      }
+      if (visitedSections.has(root.id)) continue;
+      const rootHasTitle = root.title.trim().length > 0;
+      const prefix = rootHasTitle ? [++topLevelCounter] : [];
+      rootNodes.push(buildAuthoredNode(root, 0, prefix));
+    }
   }
 
   let nextStepIndex = 1;
@@ -842,97 +1289,114 @@ const planPreparedDocumentRender = (
     };
   };
 
-  const planSectionSteps = (section: PreparedDocumentSection): void => {
-    const blocks = sectionBlocks.get(section.id) ?? [];
-    for (const block of blocks) {
-      if (block.kind === 'constraints') continue;
-      if (block.kind === 'quantities') {
-        for (const entry of block.run) {
-          const symbolId = entry.kind === 'symbol' ? entry.symbol.id : entry.id;
-          placementSteps.set(entry.sourcePlacementId, claimSymbolStep(symbolId));
-        }
-        continue;
+  const planBlockSteps = (block: SectionBlock): void => {
+    if (block.kind === 'constraints') return;
+    if (block.kind === 'quantities') {
+      for (const entry of block.run) {
+        const symbolId = entry.kind === 'symbol' ? entry.symbol.id : entry.id;
+        placementSteps.set(entry.sourcePlacementId, claimSymbolStep(symbolId));
       }
-      const { item } = block;
-      if (item.kind === 'externalCall') {
-        externalCallSteps.set(item.sourcePlacementId, {
-          inputs: item.call.inputs.map((quantity) =>
-            claimSymbolStep(quantity.symbolId),
-          ),
-          outputs: item.call.outputs.map((quantity) =>
-            claimSymbolStep(quantity.symbolId),
-          ),
+      return;
+    }
+    const { item } = block;
+    if (item.kind === 'externalCall') {
+      externalCallSteps.set(item.sourcePlacementId, {
+        inputs: item.call.inputs.map((quantity) =>
+          claimSymbolStep(quantity.symbolId),
+        ),
+        outputs: item.call.outputs.map((quantity) =>
+          claimSymbolStep(quantity.symbolId),
+        ),
+      });
+    } else if (item.kind === 'method') {
+      methodPlans.set(item.sourcePlacementId, planMethod(item));
+    } else if (item.kind === 'table') {
+      const rowIndices = new Map<string, number>();
+      for (const group of item.groups) {
+        for (const row of group.rows) {
+          rowIndices.set(`${group.role}:${row.quantity}`, nextStepIndex++);
+        }
+      }
+      for (const row of item.outcomeRows ?? []) {
+        rowIndices.set(row.id, nextStepIndex++);
+      }
+      tableRowIndices.set(item.sourcePlacementId, rowIndices);
+      if (item.symbols) {
+        const tableSheet = createSheetFromSourceSymbols({
+          id: item.id,
+          symbols: item.symbols,
         });
-      } else if (item.kind === 'section') {
-        planSectionSteps(requiredItem(sections, item.id));
-      } else if (item.kind === 'method') {
-        methodPlans.set(item.sourcePlacementId, planMethod(item));
-      } else if (item.kind === 'table') {
-        const rowIndices = new Map<string, number>();
-        for (const group of item.groups) {
-          for (const row of group.rows) {
-            rowIndices.set(`${group.role}:${row.quantity}`, nextStepIndex++);
-          }
-        }
-        for (const row of item.outcomeRows ?? []) {
-          rowIndices.set(row.id, nextStepIndex++);
-        }
-        tableRowIndices.set(item.sourcePlacementId, rowIndices);
-        if (item.symbols) {
-          const tableSheet = createSheetFromSourceSymbols({
-            id: item.id,
-            symbols: item.symbols,
-          });
-          tableNotations.set(
-            item.sourcePlacementId,
-            createNotationRenderer(tableSheet, item.symbols),
-          );
-        }
+        tableNotations.set(
+          item.sourcePlacementId,
+          createNotationRenderer(tableSheet, item.symbols),
+        );
       }
     }
   };
 
-  for (const id of document.rootSectionIds) {
-    const section = sections.get(id);
-    if (!section) {
-      throw new Error(`Missing prepared root '${id}'`);
+  const planNodeSteps = (node: RenderNode): void => {
+    if (node.kind === 'block') {
+      planBlockSteps(node.block);
+      return;
     }
-    planSectionSteps(section);
+    if (node.kind === 'promoted') {
+      for (const block of node.blocks) {
+        planBlockSteps(block);
+      }
+      return;
+    }
+    for (const child of node.children) {
+      planNodeSteps(child);
+    }
+  };
+
+  for (const node of rootNodes) {
+    planNodeSteps(node);
   }
 
   const hasFooter = Boolean(
     document.verification && document.verification.externalCoverage,
   );
-  const resolveFooterTarget = (sectionId: string): FooterTarget => {
-    const blocks = sectionBlocks.get(sectionId) ?? [];
-    const last = blocks[blocks.length - 1];
-    if (!last) return { kind: 'standalone' };
-    if (last.kind === 'constraints') {
-      return { kind: 'constraints', sectionId, blockKey: last.key };
+  const resolveBlockFooterTarget = (
+    sectionId: string,
+    block: SectionBlock,
+  ): FooterTarget => {
+    if (block.kind === 'constraints') {
+      return { kind: 'constraints', sectionId, blockKey: block.key };
     }
-    if (last.kind === 'quantities') {
-      const lastEntry = last.run[last.run.length - 1];
+    if (block.kind === 'quantities') {
+      const lastEntry = block.run[block.run.length - 1];
       return lastEntry
         ? { kind: 'item', sourcePlacementId: lastEntry.sourcePlacementId }
         : { kind: 'standalone' };
     }
-    if (last.item.kind === 'section') {
-      return resolveFooterTarget(last.item.id);
-    }
     if (
-      last.item.kind === 'text' ||
-      last.item.kind === 'figure' ||
-      last.item.kind === 'externalCall'
+      block.item.kind === 'text' ||
+      block.item.kind === 'figure' ||
+      block.item.kind === 'externalCall'
     ) {
-      return { kind: 'item', sourcePlacementId: last.item.sourcePlacementId };
+      return { kind: 'item', sourcePlacementId: block.item.sourcePlacementId };
     }
     return { kind: 'standalone' };
   };
-  const lastRootId = document.rootSectionIds[document.rootSectionIds.length - 1];
+  const resolveNodeFooterTarget = (node: RenderNode): FooterTarget => {
+    if (node.kind === 'block') {
+      return resolveBlockFooterTarget(node.sectionId, node.block);
+    }
+    if (node.kind === 'promoted') {
+      const last = node.blocks[node.blocks.length - 1];
+      return last
+        ? resolveBlockFooterTarget(node.sectionId, last)
+        : { kind: 'standalone' };
+    }
+    const last = node.children[node.children.length - 1];
+    return last ? resolveNodeFooterTarget(last) : { kind: 'standalone' };
+  };
+  const lastRootNode = rootNodes[rootNodes.length - 1];
   const footerTarget: FooterTarget =
-    !hasFooter || !lastRootId
+    !hasFooter || !lastRootNode
       ? { kind: 'none' }
-      : resolveFooterTarget(lastRootId);
+      : resolveNodeFooterTarget(lastRootNode);
 
   return {
     sheet,
@@ -944,13 +1408,12 @@ const planPreparedDocumentRender = (
     outputSet,
     outputSymbols,
     keyResultSymbols,
+    keyResultsNumber,
     inputSet,
-    sectionAnchors,
-    sectionNumbers,
-    tocEntries,
-    firstRootSectionId,
-    heroFigure,
-    sectionBlocks,
+    constantSet,
+    unwrapSingleRoot,
+    singleRootSection,
+    rootNodes,
     symbolStepIndex,
     placementSteps,
     externalCallSteps,
@@ -970,20 +1433,18 @@ export const PreparedFormulaSheet = ({
   const {
     sheet,
     procedures,
-    sections,
     assets,
     symbols,
     capturedSymbols,
     outputSet,
     outputSymbols,
     keyResultSymbols,
+    keyResultsNumber,
     inputSet,
-    sectionAnchors,
-    sectionNumbers,
-    tocEntries,
-    firstRootSectionId,
-    heroFigure,
-    sectionBlocks,
+    constantSet,
+    unwrapSingleRoot,
+    singleRootSection,
+    rootNodes,
     symbolStepIndex,
     placementSteps,
     externalCallSteps,
@@ -1289,6 +1750,7 @@ export const PreparedFormulaSheet = ({
   const renderSectionItem = (
     item: PreparedDocumentItem,
     depth: number,
+    inConstantsBand = false,
   ): ReactElement => {
     switch (item.kind) {
           case 'externalCall': {
@@ -1463,16 +1925,7 @@ export const PreparedFormulaSheet = ({
             );
           }
           case 'section': {
-            const child = requiredItem(sections, item.id);
-            return (
-              <div
-                key={item.sourcePlacementId}
-                data-source-placement={item.sourcePlacementId}
-              >
-                <EngineeringMetadata entries={item.context} />
-                {renderSection(child, depth + 1)}
-              </div>
-            );
+            return null as unknown as ReactElement;
           }
           case 'text': {
             return (
@@ -2145,13 +2598,15 @@ export const PreparedFormulaSheet = ({
               placementSteps,
               item.sourcePlacementId,
             );
-            const rowRole: 'input' | 'output' | undefined = outputSet.has(
-              symbolId,
-            )
-              ? 'output'
-              : inputSet.has(symbolId)
-                ? 'input'
-                : undefined;
+            const isConstant = constantSet.has(symbolId);
+            const rowRole: 'input' | 'constant' | 'output' | undefined =
+              outputSet.has(symbolId)
+                ? 'output'
+                : inputSet.has(symbolId)
+                  ? 'input'
+                  : isConstant
+                    ? 'constant'
+                    : undefined;
             return (
               <ReportQuantity
                 key={item.sourcePlacementId}
@@ -2162,6 +2617,7 @@ export const PreparedFormulaSheet = ({
                 sheetItemIndex={index}
                 compactBinding={shouldCompactSymbol(item, symbol)}
                 role={rowRole}
+                showConstantBadge={isConstant && !inConstantsBand}
               >
                 <EngineeringMetadata entries={item.context} />
                 {'applicability' in item && item.applicability ? (
@@ -2196,73 +2652,115 @@ export const PreparedFormulaSheet = ({
       }
     }
   };
-  const renderSection = (
-    section: PreparedDocumentSection,
-    depth = 0,
+  const renderSectionBlock = (
+    block: SectionBlock,
+    sectionId: string,
+    depth: number,
+    inConstantsSection: boolean,
   ): ReactElement => {
-    const blocks = sectionBlocks.get(section.id) ?? [];
-    const renderedItems = blocks.map((block) => {
-      if (block.kind === 'constraints') {
-        const strip = renderConstraintsStrip(
-          block.key,
-          block.inherited,
-          block.preconditions,
-        );
-        return footerNode &&
-          footerTarget.kind === 'constraints' &&
-          footerTarget.sectionId === section.id &&
-          footerTarget.blockKey === block.key
-          ? wrapWithFooter(strip, footerNode)
-          : strip;
-      }
-      if (block.kind === 'quantities') {
-        const firstEntry = block.run[0];
-        const lastEntry = block.run[block.run.length - 1];
-        const attachToLastEntry =
-          footerNode !== undefined &&
-          footerTarget.kind === 'item' &&
-          footerTarget.sourcePlacementId === lastEntry.sourcePlacementId;
-        return (
-          <div
-            key={`quantity-group-${firstEntry.sourcePlacementId}`}
-            className="cso-quantity-group"
-          >
-            {block.showHeader ? <ReportQuantityHeader /> : null}
-            {attachToLastEntry ? (
-              <>
-                {block.run
-                  .slice(0, -1)
-                  .map((entry) => renderSectionItem(entry, depth))}
-                {wrapWithFooter(
-                  renderSectionItem(lastEntry, depth),
-                  footerNode,
-                )}
-              </>
-            ) : (
-              block.run.map((entry) => renderSectionItem(entry, depth))
-            )}
-          </div>
-        );
-      }
-      const rendered = renderSectionItem(block.item, depth);
-      if (
-        footerNode &&
+    if (block.kind === 'constraints') {
+      const strip = renderConstraintsStrip(
+        block.key,
+        block.inherited,
+        block.preconditions,
+      );
+      return footerNode &&
+        footerTarget.kind === 'constraints' &&
+        footerTarget.sectionId === sectionId &&
+        footerTarget.blockKey === block.key
+        ? wrapWithFooter(strip, footerNode)
+        : strip;
+    }
+    if (block.kind === 'quantities') {
+      const firstEntry = block.run[0];
+      const lastEntry = block.run[block.run.length - 1];
+      const isConstantsBand =
+        inConstantsSection || block.band === 'constants';
+      const attachToLastEntry =
+        footerNode !== undefined &&
         footerTarget.kind === 'item' &&
-        footerTarget.sourcePlacementId === block.item.sourcePlacementId
-      ) {
-        return wrapWithFooter(rendered, footerNode);
-      }
-      return rendered;
-    });
-    return (
+        footerTarget.sourcePlacementId === lastEntry.sourcePlacementId;
+      const groupClasses = isConstantsBand
+        ? 'cso-quantity-group cso-quantity-group--constants'
+        : 'cso-quantity-group';
+      return (
+        <div
+          key={`quantity-group-${firstEntry.sourcePlacementId}`}
+          className={groupClasses}
+          data-constants-group={isConstantsBand || undefined}
+        >
+          {block.showHeader ? <ReportQuantityHeader /> : null}
+          {attachToLastEntry ? (
+            <>
+              {block.run
+                .slice(0, -1)
+                .map((entry) =>
+                  renderSectionItem(entry, depth, isConstantsBand),
+                )}
+              {wrapWithFooter(
+                renderSectionItem(lastEntry, depth, isConstantsBand),
+                footerNode,
+              )}
+            </>
+          ) : (
+            block.run.map((entry) =>
+              renderSectionItem(entry, depth, isConstantsBand),
+            )
+          )}
+        </div>
+      );
+    }
+    const rendered = renderSectionItem(block.item, depth);
+    if (
+      footerNode &&
+      footerTarget.kind === 'item' &&
+      footerTarget.sourcePlacementId === block.item.sourcePlacementId
+    ) {
+      return wrapWithFooter(rendered, footerNode);
+    }
+    return rendered;
+  };
+
+  const renderNode = (node: RenderNode): ReactElement => {
+    if (node.kind === 'block') {
+      return renderSectionBlock(node.block, node.sectionId, 0, false);
+    }
+    if (node.kind === 'promoted') {
+      const isConstants = node.role === 'constants';
+      return (
+        <ReportSection
+          key={node.id}
+          id={node.id}
+          anchorId={node.anchorId}
+          sectionNumber={node.number}
+          title={node.title}
+          note={node.note}
+          depth={node.depth}
+          constantsBand={isConstants}
+        >
+          {node.heroFigure ? (
+            <div className="cso-figure-hero">
+              {renderSectionItem(node.heroFigure, node.depth)}
+            </div>
+          ) : null}
+          {node.blocks.map((block) =>
+            renderSectionBlock(block, node.sectionId, node.depth, isConstants),
+          )}
+        </ReportSection>
+      );
+    }
+    const { section } = node;
+    const sectionElement = (
       <ReportSection
         key={section.id}
         id={section.id}
-        anchorId={sectionAnchors.get(section.id)}
-        sectionNumber={sectionNumbers.get(section.id)}
+        anchorId={node.anchorId}
+        sectionNumber={node.number}
         title={section.title}
+        note={node.note}
         placement={section.sourcePlacementId}
-        depth={depth}
+        depth={node.depth}
+        constantsBand={node.constantsOnly}
       >
         <EngineeringMetadata entries={section.context} />
         {section.engineeringChecks?.map((check) => (
@@ -2279,18 +2777,69 @@ export const PreparedFormulaSheet = ({
             condition={condition}
           />
         ))}
-        {depth === 0 && heroFigure && section.id === firstRootSectionId ? (
+        {node.heroFigure ? (
           <div className="cso-figure-hero">
-            {renderSectionItem(heroFigure, 0)}
+            {renderSectionItem(node.heroFigure, node.depth)}
           </div>
         ) : null}
-        {renderedItems}
+        {node.children.map((child) =>
+          child.kind === 'block'
+            ? renderSectionBlock(
+                child.block,
+                child.sectionId,
+                node.depth,
+                node.constantsOnly,
+              )
+            : renderNode(child),
+        )}
       </ReportSection>
     );
+    if (node.placementId !== undefined) {
+      return (
+        <div
+          key={node.placementId}
+          data-source-placement={node.placementId}
+          className="cso-section-placement"
+        >
+          {node.placementContext ? (
+            <EngineeringMetadata entries={node.placementContext} />
+          ) : null}
+          {sectionElement}
+        </div>
+      );
+    }
+    return sectionElement;
   };
-  const renderedRootSections = document.rootSectionIds.map((id) =>
-    renderSection(requiredItem(sections, id), 0),
-  );
+
+  const renderedBody =
+    unwrapSingleRoot && singleRootSection ? (
+      <div
+        className="cso-root-body"
+        data-section-id={singleRootSection.id}
+        data-source-placement={singleRootSection.sourcePlacementId}
+        data-unwrapped-root="true"
+        data-unwrapped-root-title={singleRootSection.title}
+      >
+        <EngineeringMetadata entries={singleRootSection.context} />
+        {singleRootSection.engineeringChecks?.map((check) => (
+          <SectionConditionNote
+            key={check.id}
+            kind="check"
+            condition={check}
+          />
+        ))}
+        {singleRootSection.applicabilityNotes?.map((condition) => (
+          <SectionConditionNote
+            key={condition.id}
+            kind="applicability"
+            condition={condition}
+          />
+        ))}
+        {rootNodes.map((node) => renderNode(node))}
+      </div>
+    ) : (
+      rootNodes.map((node) => renderNode(node))
+    );
   return (
     <ReportSheet
       title={document.title}
@@ -2308,16 +2857,33 @@ export const PreparedFormulaSheet = ({
               Boolean(symbol.unit?.trim()),
             );
             return (
-              <aside className="cso-key-results" aria-label="Key results">
-                <div className="cso-summary-head">
-                  <span>Key results</span>
+              <aside
+                id="cso-key-results"
+                className="cso-key-results"
+                aria-label="Key results"
+              >
+                <h2
+                  className="cso-summary-head"
+                  data-section-depth="0"
+                  data-section-number={keyResultsNumber}
+                >
+                  {keyResultsNumber ? (
+                    <>
+                      <span className="cso-section-number">
+                        {keyResultsNumber}
+                      </span>{' '}
+                      <span className="cso-section-title">Key results</span>
+                    </>
+                  ) : (
+                    <span className="cso-section-title">Key results</span>
+                  )}
                   {keyResultSymbols.length < outputSymbols.length ? (
                     <span className="cso-summary-note">
                       {keyResultSymbols.length} of {outputSymbols.length}{' '}
                       outputs
                     </span>
                   ) : null}
-                </div>
+                </h2>
                 <div
                   className={
                     keyResultsHaveUnits
@@ -2370,33 +2936,7 @@ export const PreparedFormulaSheet = ({
             );
           })()
         : null}
-      {tocEntries.length >= 5 ? (
-        <nav className="cso-toc" aria-label="Contents">
-          <div className="cso-summary-head">Contents</div>
-          <ol className="cso-toc-list">
-            {tocEntries.map((entry) => (
-              <li
-                key={entry.id}
-                className={
-                  entry.depth > 0
-                    ? 'cso-toc-item cso-toc-item--child'
-                    : 'cso-toc-item'
-                }
-              >
-                <a href={`#${entry.anchorId}`}>
-                  {entry.number ? (
-                    <>
-                      <span className="cso-toc-number">{entry.number}</span>{' '}
-                    </>
-                  ) : null}
-                  {entry.title}
-                </a>
-              </li>
-            ))}
-          </ol>
-        </nav>
-      ) : null}
-      {renderedRootSections}
+      {renderedBody}
       {footerTarget.kind === 'standalone' ? footerNode : null}
     </ReportSheet>
   );

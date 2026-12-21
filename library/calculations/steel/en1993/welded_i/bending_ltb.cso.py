@@ -18,9 +18,6 @@ from _cso_bindings.shared.en1993.buckling.elastic_critical_moment import (
 from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -127,8 +124,6 @@ def calculate(
             "- Under UK NA.2.17(b), welded LTB uses λ̄_{LT,0} = 0.2 and β_{LT} = 1.0, falling back to Cl. 6.3.2.2 for h_{t}/b_{t} > 3.1; CEN Cl. 6.3.2.3 uses 0.4 and 0.75."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
@@ -138,7 +133,6 @@ def calculate(
         weld_throat=weld_throat,
         steel_grade=steel_grade,
         en10025_part=en10025_part,
-        density=constants["density"],
     )
 
     with document_section(
@@ -195,8 +189,6 @@ def calculate(
         torsional_constant=effective["torsional_constant"],
         warping_constant=effective["warping_constant"],
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 

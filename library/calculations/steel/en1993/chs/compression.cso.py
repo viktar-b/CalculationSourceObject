@@ -18,9 +18,6 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_buckling,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -99,8 +96,6 @@ def calculate(
             "governs. Excludes bending, shear, torsion, and combined actions."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_compression(
         outside_diameter=outside_diameter,
@@ -111,8 +106,6 @@ def calculate(
         shell_length=buckling_length,
         fabrication_quality=fabrication_quality,
         boundary_condition_factor=boundary_condition_factor,
-        young_modulus=constants["young_modulus"],
-        density=constants["density"],
     )
 
     with document_section(
@@ -169,7 +162,6 @@ def calculate(
         yield_strength=effective["yield_strength"],
         second_moment_of_area=effective["second_moment_y"],
         buckling_length=buckling_length,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -184,8 +176,6 @@ def calculate(
         warping_constant=0.0,
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=flexural["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )

@@ -13,7 +13,9 @@ from cso_python import (
     text,
 )
 
-from .inputs import OutsideDiameter, SteelDensity, WallThickness
+from shared.en1993.material.constants import STEEL_DENSITY
+
+from .inputs import OutsideDiameter, WallThickness
 
 
 @calculation(
@@ -38,7 +40,6 @@ from .inputs import OutsideDiameter, SteelDensity, WallThickness
 def calculate(
     outside_diameter: OutsideDiameter = 168.3,
     wall_thickness: WallThickness = 6.3,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert (
         wall_thickness < outside_diameter / 2.0
@@ -84,7 +85,7 @@ def calculate(
                 unit="kg/m",
                 comment="Factor 10^6 converts mm² to m²",
             ),
-        ] = area * density / 10**6
+        ] = area * STEEL_DENSITY / 10**6
 
         surface_area_per_metre: Annotated[
             float,

@@ -1,7 +1,7 @@
 """Effective section properties for a hot-rolled PFC in pure major-axis bending."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -31,7 +31,6 @@ from .inputs import (
     RootRadius,
     SectionDepth,
     SectionWidth,
-    SteelDensity,
     WebThickness,
 )
 
@@ -66,7 +65,6 @@ def calculate(
     root_radius: RootRadius = 15.0,
     steel_grade: SteelGrade = 275,
     en10025_part: En10025Part = 2,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness + 2.0 * root_radius, (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -113,7 +111,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=density,
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -235,7 +232,7 @@ def calculate(
             ),
         ] = max(web_class, flange_class)
 
-        flange_stress_ratio: Annotated[
+        flange_stress_ratio: Final[Annotated[
             float,
             symbol(
                 id="psi_f",
@@ -243,7 +240,7 @@ def calculate(
                 description="Stress ratio across compression flange outstand (uniform compression)",
                 unit="",
             ),
-        ] = 1.0
+        ]] = 1.0
 
     flange_plate = outstand_plate_reduction(
         slenderness_ratio=profile["flange_slenderness_ratio"],

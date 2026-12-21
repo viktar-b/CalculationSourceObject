@@ -9,6 +9,7 @@ Read this topic when targeting a standalone offline HTML calculator built with `
   - `bounds(gt=/ge=/lt=/le=, reason=...)`
   - `typing.Literal[...]` with optional `symbol(labels={...})` (renders as `<select>`).
   - An input without a default starts blank in the UI.
+- Optional explicit constants declared with `typing.Final[Annotated[float | int, symbol(...)]] = <literal>` (at module scope, imported from a local `.py` module, or in the function body); constants are rendered as fixed quantities and never exposed as editable inputs.
 - Optional `text(id=..., content=...)` calls with unique IDs in reading order (add only for external assumptions not already visible in descriptions, bounds, or labels).
 - Annotated assignments using `+`, `-`, `*`, `/`, `**`, unary minus, parentheses, finite numeric literals, and earlier quantity names.
 - One final return dictionary mapping at least one unique key to a named quantity.

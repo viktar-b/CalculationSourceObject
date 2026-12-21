@@ -13,8 +13,8 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const HOLLOW_SECTION_MODULES = [
-  { source: 'steel/en1993/ehs/properties.cso.py', needsProjectRoot: false },
-  { source: 'steel/en1993/chs/properties.cso.py', needsProjectRoot: false },
+  { source: 'steel/en1993/ehs/properties.cso.py', needsProjectRoot: true },
+  { source: 'steel/en1993/chs/properties.cso.py', needsProjectRoot: true },
   {
     source: 'steel/en1993/chs/effective_compression.cso.py',
     needsProjectRoot: true,
@@ -61,13 +61,13 @@ function runCso(args: string[]) {
 function verifyCase(
   relSource: string,
   inputs: Record<string, number> = {},
-  needsProjectRoot = true,
+  _needsProjectRoot = true,
 ) {
   const inputArgs = Object.entries(inputs).flatMap(([key, value]) => [
     '--input',
     `${key}=${value}`,
   ]);
-  const rootArgs = needsProjectRoot ? ['--project-root', workCalcs] : [];
+  const rootArgs = ['--project-root', workCalcs];
   const res = runCso([
     'verify',
     join(workCalcs, relSource),

@@ -16,6 +16,10 @@ from cso_python import (
 from _cso_bindings.shared.en1993.buckling.perry_robertson import (
     calculate as perry_robertson,
 )
+from shared.en1993.material.constants import (
+    STEEL_POISSON_RATIO,
+    STEEL_YOUNG_MODULUS,
+)
 
 
 @calculation(
@@ -115,16 +119,6 @@ def calculate(
         ),
         bounds(gt=0),
     ] = 2.45e7,
-    young_modulus: Annotated[
-        float,
-        symbol(glyph="E_{st}", description="Modulus of elasticity", unit="N/mm^2"),
-        bounds(gt=0),
-    ] = 210000.0,
-    shear_modulus: Annotated[
-        float,
-        symbol(glyph="G_{st}", description="Elastic shear modulus", unit="N/mm^2"),
-        bounds(gt=0),
-    ] = 81000.0,
     imperfection_factor: Annotated[
         float,
         symbol(
@@ -176,6 +170,17 @@ def calculate(
             ),
         ] = math.sqrt(polar_radius_of_gyration_squared)
 
+        shear_modulus: Annotated[
+            float,
+            symbol(
+                id="G_st",
+                glyph="G_{st}",
+                description="Elastic shear modulus",
+                unit="N/mm^2",
+                comment="BS EN 1993-1-1 Cl. 3.2.6(1)",
+            ),
+        ] = STEEL_YOUNG_MODULUS / (2.0 * (1.0 + STEEL_POISSON_RATIO))
+
         elastic_critical_torsional_force: Annotated[
             float,
             symbol(
@@ -185,7 +190,7 @@ def calculate(
                 unit="N",
             ),
         ] = (
-            math.pi**2 * young_modulus * warping_constant / buckling_length_t**2
+            math.pi**2 * STEEL_YOUNG_MODULUS * warping_constant / buckling_length_t**2
             + shear_modulus * torsional_constant
         ) / polar_radius_of_gyration_squared
 

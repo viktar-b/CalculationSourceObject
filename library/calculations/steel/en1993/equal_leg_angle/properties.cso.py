@@ -13,11 +13,12 @@ from cso_python import (
     text,
 )
 
+from shared.en1993.material.constants import STEEL_DENSITY
+
 from .inputs import (
     LegThickness,
     RootRadius,
     SideLength,
-    SteelDensity,
     ToeRadius,
 )
 
@@ -46,7 +47,6 @@ def calculate(
     thickness: LegThickness = 24.0,
     root_radius: RootRadius = 18.0,
     toe_radius: ToeRadius = 9.0,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert thickness < side_length, "Leg thickness must be less than side length (t_t < h_t)."
     assert toe_radius <= thickness, "Toe radius must not exceed leg thickness (r_toe <= t_t)."
@@ -141,7 +141,7 @@ def calculate(
                 description="Mass per unit length",
                 unit="kg/m",
             ),
-        ] = area * density / 1.0e6
+        ] = area * STEEL_DENSITY / 1.0e6
 
         leg_slenderness_ratio: Annotated[
             float,

@@ -1293,7 +1293,16 @@ describe('visual polish contracts', () => {
     expect(fallbackHtml).not.toContain('cso-key-results-grid');
     expect(fallbackHtml).not.toContain('cso-quantity-cells--derived');
     expect(fallbackHtml).not.toContain('cso-quantity-group--no-notes');
-    expect(fallbackHtml.match(/class="cso-quantity-header\b/g)).toHaveLength(1);
+    expect(fallbackHtml.match(/class="cso-quantity-header\b/g)).toHaveLength(2);
+    expect(fallbackHtml).toContain(
+      'data-section-depth="0" data-section-number="1"',
+    );
+    expect(fallbackHtml).toContain(
+      'data-section-depth="0" data-section-number="2" class="cso-section-heading"><span class="cso-section-number">2</span> <span class="cso-section-title">Inputs</span></h2>',
+    );
+    expect(fallbackHtml).toContain(
+      'data-section-depth="0" data-section-number="3" class="cso-section-heading"><span class="cso-section-number">3</span> <span class="cso-section-title">Calculations</span></h2>',
+    );
     expect(fallbackHtml).toContain('Symbol = Value');
     expect(fallbackHtml.match(/class="cso-figure-hero"/g)).toHaveLength(1);
     expect(fallbackHtml.match(/data-source-placement="p-fig-1"/g)).toHaveLength(
@@ -1548,15 +1557,23 @@ describe('visual polish contracts', () => {
     expect(html).not.toContain('cso-key-result-unit');
     expect(html).toContain('href="#cso-step-2">Step 2</a>');
     expect(html).toContain('id="cso-step-2"');
-    expect(html.match(/class="cso-quantity-header\b/g)).toHaveLength(1);
+    expect(html.match(/class="cso-quantity-header\b/g)).toHaveLength(2);
     expect(html).toContain('justify-end overflow-visible border-r border-slate-200');
     expect(html).toContain('justify-start overflow-hidden border-r border-slate-200');
     expect(html).toContain('class="cso-quantity-eq" aria-hidden="true">=</span>');
     expect(html).not.toContain('cso-quantity-group--no-notes');
-    expect(html).not.toContain('cso-section-number');
+    expect(html).toContain(
+      'data-section-depth="0" data-section-number="1"',
+    );
+    expect(html).toContain(
+      'data-section-depth="0" data-section-number="2" class="cso-section-heading"><span class="cso-section-number">2</span> <span class="cso-section-title">Inputs</span></h2>',
+    );
+    expect(html).toContain(
+      'data-section-depth="0" data-section-number="3" class="cso-section-heading"><span class="cso-section-number">3</span> <span class="cso-section-title">Calculations</span></h2>',
+    );
   });
 
-  test('numbers nested section headings hierarchically (1, 1.1, 1.1.1) and mirrors numbers in TOC', () => {
+  test('numbers nested section headings hierarchically (1, 1.1, 1.1.1) without rendering an inline Contents block', () => {
     const hash = '1'.repeat(64);
     const moduleId = 'nested.cso.py';
     const loc = (line: number) => ({
@@ -1621,30 +1638,24 @@ describe('visual polish contracts', () => {
     const singleHtml = renderToStaticMarkup(
       createElement(PreparedFormulaSheet, { document: singleRootDoc }),
     );
+    expect(singleHtml).not.toContain('>Overview</h2>');
     expect(singleHtml).toContain(
-      'data-section-depth="0" class="cso-section-heading">Overview</h2>',
+      'data-section-depth="0" data-section-number="1" class="cso-section-heading"><span class="cso-section-number">1</span> <span class="cso-section-title">Section properties</span></h2>',
     );
     expect(singleHtml).toContain(
-      'data-section-depth="1" data-section-number="1" class="cso-section-heading"><span class="cso-section-number">1</span> <span class="cso-section-title">Section properties</span></h3>',
+      'data-section-depth="1" data-section-number="1.1" class="cso-section-heading"><span class="cso-section-number">1.1</span> <span class="cso-section-title">Material properties</span></h3>',
     );
     expect(singleHtml).toContain(
-      'data-section-depth="2" data-section-number="1.1" class="cso-section-heading"><span class="cso-section-number">1.1</span> <span class="cso-section-title">Material properties</span></h4>',
+      'data-section-depth="2" data-section-number="1.1.1" class="cso-section-heading"><span class="cso-section-number">1.1.1</span> <span class="cso-section-title">Modulus details</span></h4>',
     );
     expect(singleHtml).toContain(
-      'data-section-depth="3" data-section-number="1.1.1" class="cso-section-heading"><span class="cso-section-number">1.1.1</span> <span class="cso-section-title">Modulus details</span></h5>',
+      'data-section-depth="1" data-section-number="1.2" class="cso-section-heading"><span class="cso-section-number">1.2</span> <span class="cso-section-title">Geometry</span></h3>',
     );
     expect(singleHtml).toContain(
-      'data-section-depth="2" data-section-number="1.2" class="cso-section-heading"><span class="cso-section-number">1.2</span> <span class="cso-section-title">Geometry</span></h4>',
+      'data-section-depth="0" data-section-number="4" class="cso-section-heading"><span class="cso-section-number">4</span> <span class="cso-section-title">Governing resistance</span></h2>',
     );
-    expect(singleHtml).toContain(
-      'data-section-depth="1" data-section-number="4" class="cso-section-heading"><span class="cso-section-number">4</span> <span class="cso-section-title">Governing resistance</span></h3>',
-    );
-    expect(singleHtml).toContain(
-      '<span class="cso-toc-number">1</span> Section properties</a>',
-    );
-    expect(singleHtml).toContain(
-      '<span class="cso-toc-number">4</span> Governing resistance</a>',
-    );
+    expect(singleHtml).not.toContain('cso-toc');
+    expect(singleHtml).not.toContain('aria-label="Contents"');
 
     const multiRootDoc = PreparedDocumentSchema.parse({
       ...singleRootDoc,

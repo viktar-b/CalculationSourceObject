@@ -18,6 +18,7 @@ from .source import (
     extract_string_subscript,
     is_safe_relative_path,
     literal,
+    numeric_literal,
     parameter_defaults,
     span,
 )
@@ -149,6 +150,13 @@ class Definitions:
                 "Parameter names must be unique",
                 location=span(module.id, fn),
             )
+        if nodes.keys() & module.constants.keys():
+            shadowed = sorted(nodes.keys() & module.constants.keys())
+            raise SourceError(
+                "UNSUPPORTED_SIGNATURE",
+                f"Parameters cannot shadow module constants: {shadowed}",
+                location=span(module.id, fn),
+            )
         if nodes.keys() & module.imported or any(
             name.startswith("__cso_") for name in nodes
         ):
@@ -196,7 +204,10 @@ class Definitions:
             )
         legacy_signature = all(p.declared.metadata is None for p in parameters.values())
         documented_names: list[str] = []
-        known = {name: p.declared for name, p in parameters.items()}
+        known = {
+            **{name: decl.annotation for name, (decl, _) in module.constants.items()},
+            **{name: p.declared for name, p in parameters.items()},
+        }
         children: dict[str, dict[str, Annotation]] = {}
         forwarded: dict[str, dict[str, str]] = {}
         assigned: set[str] = set()
@@ -298,15 +309,35 @@ class Definitions:
                             "Annotated symbols require an assigned value",
                             location=span(module.id, node),
                         )
-                    if node.target.id in assigned:
+                    if node.target.id in assigned or node.target.id in module.constants:
                         raise SourceError(
                             "DUPLICATE_IDENTITY",
-                            "Symbols need unique simple names",
+                            "Symbols need unique simple names distinct from module constants",
                             location=span(module.id, node),
                         )
                     assigned.add(node.target.id)
                     documented_names.append(node.target.id)
                     declared = symbol_annotation(node, module.id, module.aliases)
+                    if declared.is_final:
+                        if "Final" not in module.imported:
+                            raise SourceError(
+                                "UNSUPPORTED_SYNTAX",
+                                "Import Final from typing for constant declarations",
+                                location=span(module.id, node),
+                            )
+                        if not numeric_literal(node.value):
+                            raise SourceError(
+                                "UNSUPPORTED_SYNTAX",
+                                "Final constants must be initialized with a finite numeric literal",
+                                location=span(module.id, node.value),
+                            )
+                        declared.value_type.validate_value(
+                            literal(node.value, module.id),
+                            location=span(module.id, node.value),
+                            stage="source",
+                            type_code="CONSTANT_TYPE_MISMATCH",
+                            subject=f"Constant {node.target.id!r}",
+                        )
                     if (
                         declared.metadata is not None
                         and declared.metadata.get("conditional") == "table"

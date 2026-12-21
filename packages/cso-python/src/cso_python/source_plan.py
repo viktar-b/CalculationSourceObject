@@ -102,6 +102,7 @@ class SourcePlan:
     quantities: list[Json]
     calls: list[Json]
     content: list[Json] = field(default_factory=list)
+    constants: list[str] = field(default_factory=list)
 
     def public(self) -> Json:
         return {
@@ -182,12 +183,14 @@ def compile_source_plan(
                 condition=True,
             )
             if any(
-                isinstance(part, ast.Name) and part.id not in parameter_names
+                isinstance(part, ast.Name)
+                and part.id not in parameter_names
+                and part.id not in module.constants
                 for part in ast.walk(node.test)
             ):
                 raise SourceError(
                     "UNSUPPORTED_SYNTAX",
-                    "Input assertions may reference only parameters",
+                    "Input assertions may reference only parameters and constants",
                     location=span(module.id, node),
                 )
             step.nodes = nodes
@@ -203,7 +206,32 @@ def compile_source_plan(
         )
         for name, output in definition.outputs.items()
     }
+    referenced_constants = _collect_referenced_constants(
+        module, steps, output_expressions
+    )
     quantities: list[Json] = []
+    for const_name in referenced_constants:
+        decl, _ = module.constants[const_name]
+        quantities.append(
+            {
+                "variableName": const_name,
+                "localId": const_name,
+                "kind": "constant",
+                "nodes": [
+                    {
+                        "key": "n1",
+                        "location": decl.literal_location,
+                        "mode": "LITERAL",
+                        "draft": str(decl.value),
+                        "literal": {
+                            "kind": "number",
+                            "numericKind": decl.numeric_kind,
+                            "value": decl.value,
+                        },
+                    }
+                ],
+            }
+        )
     calls: list[Json] = []
     content: list[Json] = []
     labels = parameter_symbol_labels(definition)
@@ -220,7 +248,55 @@ def compile_source_plan(
         quantities=quantities,
         calls=calls,
         content=content,
+        constants=referenced_constants,
     )
+
+
+def _collect_referenced_constants(
+    module: CapturedModule,
+    steps: list[PlanStep],
+    output_expressions: dict[str, list[Json]],
+) -> list[str]:
+    if not module.constants:
+        return []
+    used: set[str] = set()
+
+    def scan_nodes(nodes: list[Json] | None) -> None:
+        if not nodes:
+            return
+        for item in nodes:
+            if item.get("mode") == "SYMBOL":
+                ref = item.get("ref") or {}
+                if ref.get("kind") == "name" and ref.get("name") in module.constants:
+                    used.add(ref["name"])
+
+    def scan_expr(expr: ast.AST) -> None:
+        for part in ast.walk(expr):
+            if isinstance(part, ast.Name) and part.id in module.constants:
+                used.add(part.id)
+
+    def walk(plan_steps: list[PlanStep]) -> None:
+        for step in plan_steps:
+            scan_nodes(step.nodes)
+            if step.call is not None:
+                for arg in step.call.arguments.values():
+                    scan_expr(arg)
+            elif (
+                isinstance(step.node, ast.Expr)
+                and isinstance(step.node.value, ast.Call)
+                and authoring_name(step.node.value.func)
+                in {"check", "applicable", "boolean"}
+            ):
+                for kw in step.node.value.keywords:
+                    if kw.arg == "predicate":
+                        scan_expr(kw.value)
+            if step.child_steps:
+                walk(step.child_steps)
+
+    walk(steps)
+    for nodes in output_expressions.values():
+        scan_nodes(nodes)
+    return [name for name in module.constants if name in used]
 
 
 def _statements(
@@ -594,6 +670,7 @@ def lower_expression(
                 or name in module.imported
                 or name in module.functions
                 or name in module.aliases
+                or name in module.constants
                 or name in module.handles
                 or any(
                     isinstance(bound, ast.Name)
@@ -732,8 +809,13 @@ def plain_notation(glyph: str) -> str:
 
 
 def parameter_symbol_labels(definition: Definition) -> dict[str, str]:
-    """Map parameters declaring a symbol glyph to readable plain-text labels."""
+    """Map parameters and constants declaring a symbol glyph to readable plain-text labels."""
     labels: dict[str, str] = {}
+    for name, (decl, _) in definition.module.constants.items():
+        metadata = decl.annotation.metadata
+        glyph = metadata.get("glyph") if metadata is not None else None
+        if isinstance(glyph, str):
+            labels[name] = plain_notation(glyph)
     for name, parameter in definition.parameters.items():
         metadata = parameter.declared.metadata or parameter.documented.metadata
         glyph = metadata.get("glyph") if metadata is not None else None

@@ -181,6 +181,72 @@ describe('sheet outline extraction and scrollspy', () => {
     ]);
   });
 
+  test('extracts section number from numbered Key results heading when present', () => {
+    const s2 = fakeElement({ tag: 'section', id: 'cso-section-1' });
+    const s3 = fakeElement({ tag: 'section', id: 'cso-section-2' });
+    const keyResultsEl = {
+      querySelector(selector: string) {
+        if (selector === '[data-section-number]') {
+          return {
+            getAttribute(name: string) {
+              return name === 'data-section-number' ? '1' : null;
+            },
+          };
+        }
+        return null;
+      },
+    };
+    const doc = {
+      querySelectorAll(selector: string) {
+        return selector === '.cso-section-heading'
+          ? [
+              fakeElement({
+                tag: 'h2',
+                text: '2 Constants',
+                titleChild: 'Constants',
+                attrs: { 'data-section-depth': '0', 'data-section-number': '2' },
+                parentSection: s2,
+              }),
+              fakeElement({
+                tag: 'h2',
+                text: '3 Calculations',
+                titleChild: 'Calculations',
+                attrs: { 'data-section-depth': '0', 'data-section-number': '3' },
+                parentSection: s3,
+              }),
+            ]
+          : [];
+      },
+      querySelector(selector: string) {
+        return selector === '.cso-key-results' ? keyResultsEl : null;
+      },
+    } as unknown as Document;
+
+    expect(extractSheetOutline(doc)).toEqual([
+      {
+        id: KEY_RESULTS_OUTLINE_ID,
+        kind: 'key-results',
+        number: '1',
+        title: 'Key results',
+        depth: 0,
+      },
+      {
+        id: 'cso-section-1',
+        kind: 'section',
+        number: '2',
+        title: 'Constants',
+        depth: 0,
+      },
+      {
+        id: 'cso-section-2',
+        kind: 'section',
+        number: '3',
+        title: 'Calculations',
+        depth: 0,
+      },
+    ]);
+  });
+
   test('falls back to section number depth for legacy sheets lacking valid data-section-depth', () => {
     const s1 = fakeElement({ tag: 'section', id: 'legacy-1' });
     const s11 = fakeElement({ tag: 'section', id: 'legacy-2' });

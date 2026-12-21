@@ -1,7 +1,7 @@
 """Combined axial compression and biaxial bending interaction for square hollow sections (SHS)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -15,9 +15,6 @@ from cso_python import (
 
 from _cso_bindings.shared.en1993.buckling.flexural_member import (
     calculate as flexural_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.material.hollow_section_strength import (
     calculate as hollow_section_strength,
@@ -126,14 +123,11 @@ def calculate(
             "- Uses basic yield f_{yb} for cold-formed tubes, Table 6.2 curves a0/a (hot-finished) or c (cold-formed), and excludes high-shear reduction and torsion."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
         wall_thickness=wall_thickness,
         manufacturing_process=manufacturing_process,
-        density=constants["density"],
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -220,7 +214,7 @@ def calculate(
             ),
         ] = governing_modulus_y * material["yield_strength"] / (annex["gamma_m1"] * 1.0e6)
 
-        ltb_reduction_factor: Annotated[
+        ltb_reduction_factor: Final[Annotated[
             float,
             symbol(
                 id="chi_LT_gov",
@@ -228,7 +222,7 @@ def calculate(
                 description="LTB reduction factor (1.0 for closed SHS per Cl. 6.3.2.1(2))",
                 unit="",
             ),
-        ] = 1.0
+        ]] = 1.0
 
         wall_area_ratio: Annotated[
             float,
@@ -265,7 +259,6 @@ def calculate(
         yield_strength=material["yield_strength"],
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -275,7 +268,6 @@ def calculate(
         yield_strength=material["yield_strength"],
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )

@@ -29,7 +29,6 @@ from .inputs import (
     FlangeThickness,
     SectionDepth,
     SectionWidth,
-    SteelDensity,
     WebThickness,
     WeldThroat,
 )
@@ -62,7 +61,6 @@ def calculate(
     web_thickness: WebThickness = 10.0,
     flange_thickness: FlangeThickness = 20.0,
     weld_throat: WeldThroat = 6.0,
-    density: SteelDensity = 7850.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
@@ -116,7 +114,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         weld_throat=weld_throat,
-        density=density,
     )
     web_material = select_yield_strength(
         thickness=web_thickness,

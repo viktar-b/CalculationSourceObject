@@ -264,6 +264,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       invocationId?: string,
       localId?: string,
       definitionLocation?: Span,
+      locationModuleId?: string,
     ): void => {
       if (!metadata) {
         return;
@@ -316,9 +317,10 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       location(
         parsed.data,
         [...path, 'location'],
-        invocationId === undefined
-          ? undefined
-          : invocations.get(invocationId)?.moduleId,
+        locationModuleId ??
+          (invocationId === undefined
+            ? undefined
+            : invocations.get(invocationId)?.moduleId),
       );
       if (definitionLocation && !sameSpan(parsed.data, definitionLocation)) {
         issue(
@@ -528,6 +530,27 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       string,
       { definition: SymbolDefinition; invocation: Invocation }
     >();
+    const crossModuleConstants = new Map<
+      string,
+      { invocationId: string; path: Path }
+    >();
+    const compareCrossModuleOrder = (left: Span, right: Span): number => {
+      if (left.moduleId !== right.moduleId) {
+        const leftBytes = new TextEncoder().encode(left.moduleId);
+        const rightBytes = new TextEncoder().encode(right.moduleId);
+        const len = Math.min(leftBytes.length, rightBytes.length);
+        for (let i = 0; i < len; i += 1) {
+          if (leftBytes[i] !== rightBytes[i]) {
+            return (leftBytes[i] ?? 0) - (rightBytes[i] ?? 0);
+          }
+        }
+        return leftBytes.length - rightBytes.length;
+      }
+      if (left.start.line !== right.start.line) {
+        return left.start.line - right.start.line;
+      }
+      return left.start.column - right.start.column;
+    };
     for (const [
       invocationIndex,
       invocation,
@@ -578,8 +601,19 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       const variableNames = new Set<string>();
       const localIds = new Set<string>();
       let previous: SymbolDefinition | undefined;
+      let previousCrossModule: SymbolDefinition | undefined;
+      let seenLocalSymbol = false;
       for (const [symbolIndex, definition] of invocation.symbols.entries()) {
         const symbolPath = [...path, 'symbols', symbolIndex];
+        const isCrossModuleConstant =
+          definition.kind === 'constant' &&
+          definition.definitionLocation.moduleId !== invocation.moduleId;
+        if (isCrossModuleConstant) {
+          crossModuleConstants.set(definition.symbolId, {
+            invocationId: invocation.id,
+            path: symbolPath,
+          });
+        }
         if (variableNames.has(definition.variableName)) {
           issue(
             'DUPLICATE_VARIABLE_NAME',
@@ -625,6 +659,9 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         }
         const csoSymbol = csoSymbols.get(definition.symbolId);
         const csoSymbolPath = csoSymbolPaths.get(definition.symbolId);
+        const expectedLocModule = isCrossModuleConstant
+          ? definition.definitionLocation.moduleId
+          : invocation.moduleId;
         if (csoSymbol && csoSymbolPath) {
           if (csoSymbol.conditional !== undefined) {
             if (
@@ -653,6 +690,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
             invocation.id,
             definition.localId,
             definition.definitionLocation,
+            expectedLocModule,
           );
           checkMetadata(
             csoSymbol.valueTree.metadata,
@@ -664,33 +702,60 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
               node.metadata,
               [...csoSymbolPath, 'valueTree', 'nodes', nodeIndex, 'metadata'],
               invocation.id,
+              undefined,
+              undefined,
+              isCrossModuleConstant ? expectedLocModule : undefined,
             );
           }
         }
         location(
           definition.definitionLocation,
           [...symbolPath, 'definitionLocation'],
-          invocation.moduleId,
+          isCrossModuleConstant ? undefined : invocation.moduleId,
         );
-        if (
-          previous &&
-          !(
-            definition.kind === 'externalResult' &&
-            execution.externalCalls?.some(
-              (call) =>
-                call.id === invocation.id &&
-                call.id === definition.externalCallId,
-            )
-          ) &&
-          !precedes(previous.definitionLocation, definition.definitionLocation)
-        ) {
-          issue(
-            'SYMBOL_DEFINITION_ORDER',
-            symbolPath,
-            'Symbol definitions must follow annotated assignment source order',
-          );
+        if (isCrossModuleConstant) {
+          if (seenLocalSymbol) {
+            issue(
+              'SYMBOL_DEFINITION_ORDER',
+              symbolPath,
+              'Cross-module constant definitions must precede local invocation symbols',
+            );
+          } else if (
+            previousCrossModule &&
+            compareCrossModuleOrder(
+              previousCrossModule.definitionLocation,
+              definition.definitionLocation,
+            ) >= 0
+          ) {
+            issue(
+              'SYMBOL_DEFINITION_ORDER',
+              symbolPath,
+              'Cross-module constant definitions must follow canonical source order',
+            );
+          }
+          previousCrossModule = definition;
+        } else {
+          seenLocalSymbol = true;
+          if (
+            previous &&
+            !(
+              definition.kind === 'externalResult' &&
+              execution.externalCalls?.some(
+                (call) =>
+                  call.id === invocation.id &&
+                  call.id === definition.externalCallId,
+              )
+            ) &&
+            !precedes(previous.definitionLocation, definition.definitionLocation)
+          ) {
+            issue(
+              'SYMBOL_DEFINITION_ORDER',
+              symbolPath,
+              'Symbol definitions must follow annotated assignment source order',
+            );
+          }
+          previous = definition;
         }
-        previous = definition;
         if (definition.kind === 'input') {
           if (definition.givenSource.kind === 'parameter') {
             if (
@@ -717,7 +782,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
           location(
             definition.literal.location,
             [...symbolPath, 'literal', 'location'],
-            invocation.moduleId,
+            expectedLocModule,
           );
         }
       }
@@ -786,6 +851,93 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
           'MISSING_SYMBOL_DEFINITION',
           ['invocations'],
           `CSO symbol '${symbolId}' has no definition`,
+          { symbolId },
+        );
+      }
+    }
+
+    const isSameOrDescendant = (
+      ancestorId: string,
+      candidateId: string,
+    ): boolean =>
+      candidateId === ancestorId ||
+      candidateId.startsWith(`${ancestorId}/`);
+    const boundConstantsByInvocation = new Map<string, Map<string, Span>>();
+    const referencedCrossModuleConstants = new Set<string>();
+    for (const [
+      invocationIndex,
+      invocation,
+    ] of execution.invocations.entries()) {
+      const bindings = invocation.constantBindings;
+      if (!bindings) continue;
+      const path: Path = ['invocations', invocationIndex, 'constantBindings'];
+      const seenLocalNames = new Set<string>();
+      const boundSymbols = new Map<string, Span>();
+      const paramNames = new Set(
+        invocation.inputBindings.map((binding) => binding.parameterName),
+      );
+      const localSymbolByVar = new Map(
+        invocation.symbols.map((sym) => [sym.variableName, sym.symbolId]),
+      );
+      for (const [bindingIndex, binding] of bindings.entries()) {
+        const entryPath = [...path, bindingIndex];
+        location(
+          binding.bindingLocation,
+          [...entryPath, 'bindingLocation'],
+          invocation.moduleId,
+        );
+        if (seenLocalNames.has(binding.localName)) {
+          issue(
+            'INVALID_CONSTANT_BINDING',
+            [...entryPath, 'localName'],
+            'Constant binding local names must be unique per invocation',
+          );
+        }
+        seenLocalNames.add(binding.localName);
+        if (paramNames.has(binding.localName)) {
+          issue(
+            'INVALID_CONSTANT_BINDING',
+            [...entryPath, 'localName'],
+            'Constant binding cannot collide with a parameter name',
+          );
+        }
+        const existingLocalSymId = localSymbolByVar.get(binding.localName);
+        if (
+          existingLocalSymId !== undefined &&
+          existingLocalSymId !== binding.symbolId
+        ) {
+          issue(
+            'INVALID_CONSTANT_BINDING',
+            [...entryPath, 'localName'],
+            'Constant binding cannot collide with a distinct local symbol',
+          );
+        }
+        const target = definitions.get(binding.symbolId);
+        if (
+          !target ||
+          target.definition.kind !== 'constant' ||
+          !isSameOrDescendant(target.invocation.id, invocation.id)
+        ) {
+          issue(
+            'INVALID_CONSTANT_BINDING',
+            [...entryPath, 'symbolId'],
+            'Constant binding must resolve to a constant symbol owned by this invocation or an ancestor',
+          );
+        } else {
+          boundSymbols.set(binding.symbolId, binding.bindingLocation);
+          if (crossModuleConstants.has(binding.symbolId)) {
+            referencedCrossModuleConstants.add(binding.symbolId);
+          }
+        }
+      }
+      boundConstantsByInvocation.set(invocation.id, boundSymbols);
+    }
+    for (const [symbolId, meta] of crossModuleConstants.entries()) {
+      if (!referencedCrossModuleConstants.has(symbolId)) {
+        issue(
+          'UNREFERENCED_HOISTED_CONSTANT',
+          meta.path,
+          'Cross-module constant definition must be referenced by at least one constant binding',
           { symbolId },
         );
       }
@@ -883,6 +1035,12 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
             p.origin.kind !== 'local' &&
             p.symbolId === binding.source.symbolId,
         );
+        const parentConstantBindingLocation = boundConstantsByInvocation
+          .get(invocation.parentInvocationId)
+          ?.get(binding.source.symbolId);
+        const callerBoundConstant =
+          parentConstantBindingLocation !== undefined &&
+          precedes(parentConstantBindingLocation, invocation.callSite);
         if (
           earlierChild &&
           execution.authoring &&
@@ -898,7 +1056,14 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
             'Caller bindings can only use public child outputs',
           );
         }
-        if (!(earlierParentSymbol || earlierChild || inheritedParameter)) {
+        if (
+          !(
+            earlierParentSymbol ||
+            earlierChild ||
+            inheritedParameter ||
+            callerBoundConstant
+          )
+        ) {
           issue(
             'INVALID_CALLER_SYMBOL_SOURCE',
             sourcePath,
@@ -969,15 +1134,37 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
             : 'parentInvocationId' in owner
               ? owner.parentInvocationId
               : undefined;
-          if (!definition || definition.invocation.id !== expectedOwner)
-            return undefined;
+          if (!definition || expectedOwner === undefined) return undefined;
+          if (definition.invocation.id === expectedOwner) {
+            if (
+              !output &&
+              'callSite' in owner &&
+              !precedes(
+                definition.definition.definitionLocation,
+                owner.callSite,
+              )
+            ) {
+              const boundLoc = boundConstantsByInvocation
+                .get(expectedOwner)
+                ?.get(source.symbolId);
+              if (!boundLoc || !precedes(boundLoc, owner.callSite))
+                return undefined;
+            }
+            return source.symbolId;
+          }
+          const boundLoc = boundConstantsByInvocation
+            .get(expectedOwner)
+            ?.get(source.symbolId);
           if (
-            !output &&
-            'callSite' in owner &&
-            !precedes(definition.definition.definitionLocation, owner.callSite)
-          )
-            return undefined;
-          return source.symbolId;
+            definition.definition.kind === 'constant' &&
+            boundLoc !== undefined &&
+            (output ||
+              !('callSite' in owner) ||
+              precedes(boundLoc, owner.callSite))
+          ) {
+            return source.symbolId;
+          }
+          return undefined;
         }
         if (source.kind === 'parameter') {
           const expectedOwner = output
@@ -1207,7 +1394,11 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
               node.metadata?.parameterName === undefined
             ) {
               const definition = definitions.get(symbol.id)?.definition;
-              if (definition?.kind !== 'input')
+              const isBoundConstant =
+                ownerId !== undefined &&
+                boundConstantsByInvocation.get(ownerId)?.has(node.symbol.id) ===
+                  true;
+              if (definition?.kind !== 'input' && !isBoundConstant)
                 issue(
                   'MISSING_REFERENCE_PROVENANCE',
                   ['authoring'],

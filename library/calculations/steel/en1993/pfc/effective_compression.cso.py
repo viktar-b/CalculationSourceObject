@@ -30,7 +30,6 @@ from .inputs import (
     RootRadius,
     SectionDepth,
     SectionWidth,
-    SteelDensity,
     WebThickness,
 )
 
@@ -63,7 +62,6 @@ def calculate(
     web_thickness: WebThickness = 11.0,
     flange_thickness: FlangeThickness = 19.0,
     root_radius: RootRadius = 15.0,
-    density: SteelDensity = 7850.0,
     steel_grade: SteelGrade = 275,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
@@ -112,7 +110,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=density,
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -308,12 +305,15 @@ def calculate(
     return {
         "area": profile["area"],
         "mass_per_metre": profile["mass_per_metre"],
+        "depth_between_fillets": profile["depth_between_fillets"],
         "centroid_y": profile["centroid_y"],
         "shear_centre_offset_y": profile["shear_centre_offset_y"],
         "second_moment_y": profile["second_moment_y"],
         "second_moment_z": profile["second_moment_z"],
         "radius_of_gyration_y": profile["radius_of_gyration_y"],
         "radius_of_gyration_z": profile["radius_of_gyration_z"],
+        "elastic_modulus_z": profile["elastic_modulus_z"],
+        "plastic_modulus_z": profile["plastic_modulus_z"],
         "torsional_constant": profile["torsional_constant"],
         "warping_constant": profile["warping_constant"],
         "web_slenderness_ratio": profile["web_slenderness_ratio"],

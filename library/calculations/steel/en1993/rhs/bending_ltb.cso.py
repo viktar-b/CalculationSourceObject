@@ -19,9 +19,6 @@ from _cso_bindings.shared.en1993.buckling.elastic_critical_moment import (
 from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -38,6 +35,10 @@ from shared.en1993.buckling.ltb_types import (
     MomentFactorC1,
     MomentModificationKc,
     ShearReductionFactor,
+)
+from shared.en1993.material.constants import (
+    STEEL_POISSON_RATIO,
+    STEEL_YOUNG_MODULUS,
 )
 from shared.en1993.material.grades import (
     HollowSteelDelivery,
@@ -105,7 +106,6 @@ def calculate(
         ),
     )
 
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
@@ -114,7 +114,6 @@ def calculate(
         manufacturing_process=manufacturing_process,
         steel_grade=steel_grade,
         delivery_condition=delivery_condition,
-        density=constants["density"],
     )
 
     bending = cross_section_bending(
@@ -133,8 +132,6 @@ def calculate(
         torsional_constant=effective["torsional_constant"],
         warping_constant=0.0,
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 
@@ -219,6 +216,17 @@ def calculate(
             ),
         ] = annex["lambda_lt_0"] if effective_ltb_method == 1 else 0.2
 
+        shear_modulus: Annotated[
+            float,
+            symbol(
+                id="G_st",
+                glyph="G_{st}",
+                description="Elastic shear modulus",
+                unit="N/mm^2",
+                comment="BS EN 1993-1-1 Cl. 3.2.6(1)",
+            ),
+        ] = STEEL_YOUNG_MODULUS / (2.0 * (1.0 + STEEL_POISSON_RATIO))
+
         ltb_limiting_length: Annotated[
             float,
             symbol(
@@ -232,9 +240,9 @@ def calculate(
             * moment_factor_c1
             * math.pi
             * math.sqrt(
-                constants["young_modulus"]
+                STEEL_YOUNG_MODULUS
                 * effective["second_moment_z"]
-                * constants["shear_modulus"]
+                * shear_modulus
                 * effective["torsional_constant"]
             )
             / (bending["governing_section_modulus"] * effective["yield_strength"])

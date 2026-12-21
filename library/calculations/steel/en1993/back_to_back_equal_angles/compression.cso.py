@@ -1,6 +1,6 @@
 """Cross-section compression resistance and member buckling capacity for back-to-back equal leg angles."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -16,9 +16,6 @@ from _cso_bindings.shared.en1993.buckling.flexural_member import (
 )
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_flexural_buckling,
-)
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
 )
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
@@ -120,8 +117,6 @@ def calculate(
             "- Excludes Class 4 centroid-shift moment ΔM_Ed,y = N_Ed · e_N,y (Cl. 6.2.9.3(2) Eq. (6.44) and 6.3.3), interconnection shear, and bending."
         ),
     )
-
-    constants = elastic_constants()
     na_factors = national_annex_factors(national_annex=national_annex)
     effective_section = effective_compression_properties(
         side_length=side_length,
@@ -129,7 +124,6 @@ def calculate(
         root_radius=root_radius,
         toe_radius=toe_radius,
         angle_spacing=angle_spacing,
-        density=constants["density"],
         steel_grade=steel_grade,
         en10025_part=en10025_part,
     )
@@ -138,7 +132,6 @@ def calculate(
         thickness=thickness,
         root_radius=root_radius,
         toe_radius=toe_radius,
-        density=constants["density"],
     )
 
     with document_section(
@@ -159,7 +152,7 @@ def calculate(
             / (na_factors["gamma_m0"] * 1000.0)
         )
 
-        imperfection_factor: Annotated[
+        imperfection_factor: Final[Annotated[
             float,
             symbol(
                 id="alpha_c",
@@ -167,7 +160,7 @@ def calculate(
                 description="Imperfection factor (buckling curve c for compound back-to-back angles, Tables 6.1 and 6.2)",
                 unit="",
             ),
-        ] = 0.49
+        ]] = 0.49
 
         pair_torsional_constant: Annotated[
             float,
@@ -179,7 +172,7 @@ def calculate(
             ),
         ] = 2.0 * single_angle["torsional_constant"]
 
-        warping_constant: Annotated[
+        warping_constant: Final[Annotated[
             float,
             symbol(
                 id="I_w",
@@ -187,7 +180,7 @@ def calculate(
                 description="Warping constant (conservatively neglected as zero)",
                 unit="mm^6",
             ),
-        ] = 0.0
+        ]] = 0.0
 
         centroid_from_flange_back: Annotated[
             float,
@@ -215,7 +208,6 @@ def calculate(
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -225,7 +217,6 @@ def calculate(
         yield_strength=effective_section["governing_yield_strength"],
         second_moment_of_area=effective_section["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )
@@ -240,8 +231,6 @@ def calculate(
         warping_constant=warping_constant,
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_z["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=na_factors["gamma_m1"],
     )

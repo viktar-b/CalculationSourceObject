@@ -13,9 +13,6 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.material.hollow_section_strength import (
     calculate as hollow_section_strength,
 )
@@ -28,6 +25,7 @@ from _cso_bindings.shared.en1993.resistance.bending import (
 from _cso_bindings.steel.en1993.ehs.properties import calculate as section_properties
 from shared.en1993.annexes import NationalAnnex
 from shared.en1993.buckling.ltb_types import ShearReductionFactor
+from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
 from shared.en1993.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -106,13 +104,11 @@ def calculate(
         ),
     )
 
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         major_outer_diameter=major_outer_diameter,
         minor_outer_diameter=minor_outer_diameter,
         wall_thickness=wall_thickness,
-        density=constants["density"],
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -299,7 +295,7 @@ def calculate(
             ),
         ] = (
             0.605
-            * constants["young_modulus"]
+            * STEEL_YOUNG_MODULUS
             * buckling_stress_factor
             * (wall_thickness / mid_surface_radius)
         )

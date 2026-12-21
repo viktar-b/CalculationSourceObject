@@ -11,9 +11,6 @@ from cso_python import (
     symbol,
     text,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.material.yield_strength import (
     calculate as select_yield_strength,
 )
@@ -99,8 +96,6 @@ def calculate(
             "- Excludes cross-section classification, Class 4 effective areas, and member buckling."
         ),
     )
-
-    constants = elastic_constants()
     na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
@@ -108,7 +103,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
-        density=constants["density"],
     )
     web_material = select_yield_strength(
         thickness=web_thickness,

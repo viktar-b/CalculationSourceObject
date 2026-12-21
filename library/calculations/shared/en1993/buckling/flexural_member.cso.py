@@ -8,6 +8,7 @@ from cso_python import CalculationResults, bounds, calculation, section, symbol,
 from _cso_bindings.shared.en1993.buckling.perry_robertson import (
     calculate as perry_robertson,
 )
+from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
 
 
 @calculation(
@@ -57,11 +58,6 @@ def calculate(
         ),
         bounds(gt=0),
     ] = 4000.0,
-    young_modulus: Annotated[
-        float,
-        symbol(glyph="E_{st}", description="Modulus of elasticity", unit="N/mm^2"),
-        bounds(gt=0),
-    ] = 210000.0,
     imperfection_factor: Annotated[
         float,
         symbol(
@@ -98,7 +94,7 @@ def calculate(
             description="Elastic critical flexural buckling force (Euler load)",
             unit="N",
         ),
-    ] = math.pi**2 * young_modulus * second_moment_of_area / buckling_length**2
+    ] = math.pi**2 * STEEL_YOUNG_MODULUS * second_moment_of_area / buckling_length**2
 
     slenderness: Annotated[
         float,

@@ -30,7 +30,6 @@ from .inputs import (
     LongLegLength,
     RootRadius,
     ShortLegLength,
-    SteelDensity,
     ToeRadius,
 )
 
@@ -62,7 +61,6 @@ def calculate(
     thickness: LegThickness = 10.0,
     root_radius: RootRadius = 12.0,
     toe_radius: ToeRadius = 6.0,
-    density: SteelDensity = 7850.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
 ) -> CalculationResults:
@@ -112,7 +110,6 @@ def calculate(
         thickness=thickness,
         root_radius=root_radius,
         toe_radius=toe_radius,
-        density=density,
     )
     material = select_yield_strength(
         thickness=thickness,

@@ -1,7 +1,7 @@
 """Effective section properties for circular hollow sections (CHS) in pure compression."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -23,14 +23,14 @@ from shared.en1993.material.grades import (
     SteelGrade,
 )
 
+from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
+
 from .inputs import (
     BoundaryConditionFactor,
     FabricationQuality,
     OutsideDiameter,
     ShellLength,
-    SteelDensity,
     WallThickness,
-    YoungModulus,
 )
 
 
@@ -64,8 +64,6 @@ def calculate(
     shell_length: ShellLength = 3000.0,
     fabrication_quality: FabricationQuality = 16,
     boundary_condition_factor: BoundaryConditionFactor = 1,
-    young_modulus: YoungModulus = 210000.0,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -89,7 +87,6 @@ def calculate(
     profile = section_properties(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
-        density=density,
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -215,7 +212,7 @@ def calculate(
             ),
         ] = (
             0.605
-            * young_modulus
+            * STEEL_YOUNG_MODULUS
             * buckling_stress_factor
             * (wall_thickness / mid_surface_radius)
         )
@@ -259,7 +256,7 @@ def calculate(
             1.0 + 1.91 * (imperfection_amplitude / wall_thickness) ** 1.44
         )
 
-        squash_limit_slenderness: Annotated[
+        squash_limit_slenderness: Final[Annotated[
             float,
             symbol(
                 id="lambda_x0",
@@ -268,9 +265,9 @@ def calculate(
                 unit="",
                 comment="BS EN 1993-1-6:2007 Annex D.1.2.2",
             ),
-        ] = 0.2
+        ]] = 0.2
 
-        plastic_range_factor: Annotated[
+        plastic_range_factor: Final[Annotated[
             float,
             symbol(
                 id="beta_x",
@@ -279,7 +276,7 @@ def calculate(
                 unit="",
                 comment="BS EN 1993-1-6:2007 Annex D.1.2.2",
             ),
-        ] = 0.6
+        ]] = 0.6
 
         plastic_limit_slenderness: Annotated[
             float,

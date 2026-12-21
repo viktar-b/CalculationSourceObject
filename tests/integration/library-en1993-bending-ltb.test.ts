@@ -15,7 +15,7 @@ const python = resolvePython(repoRoot);
 const BENDING_LTB_MODULES = [
   {
     source: 'shared/en1993/buckling/elastic_critical_moment.cso.py',
-    needsProjectRoot: false,
+    needsProjectRoot: true,
   },
   {
     source: 'shared/en1993/buckling/lateral_torsional.cso.py',
@@ -66,13 +66,13 @@ function runCso(args: string[]) {
 function verifyCase(
   relSource: string,
   inputs: Record<string, number> = {},
-  needsProjectRoot = true,
+  _needsProjectRoot = true,
 ) {
   const inputArgs = Object.entries(inputs).flatMap(([key, value]) => [
     '--input',
     `${key}=${value}`,
   ]);
-  const rootArgs = needsProjectRoot ? ['--project-root', workCalcs] : [];
+  const rootArgs = ['--project-root', workCalcs];
   const res = runCso([
     'verify',
     join(workCalcs, relSource),

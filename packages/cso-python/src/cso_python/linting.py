@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import argparse
 import ast
+from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
 import sys
 from typing import Any
 import xml.etree.ElementTree as ET
 
-from .catalog import binding_imports, discover_sources
+from .annotations import uses_final
+from .catalog import PRUNED_DIRS, binding_imports, discover_sources
 from .definitions import Definition, Definitions
 from .source import (
     Capture,
@@ -44,6 +47,120 @@ ORDERED_OPS = (ast.Lt, ast.LtE, ast.Gt, ast.GtE)
 
 MAX_TEXT_CHARS = 600
 MAX_TEXT_BULLETS = 6
+
+_GREEK_LATEX: dict[str, str] = {
+    r"\alpha": "α",
+    r"\beta": "β",
+    r"\gamma": "γ",
+    r"\delta": "δ",
+    r"\epsilon": "ε",
+    r"\zeta": "ζ",
+    r"\eta": "η",
+    r"\theta": "θ",
+    r"\lambda": "λ",
+    r"\mu": "μ",
+    r"\nu": "ν",
+    r"\xi": "ξ",
+    r"\pi": "π",
+    r"\rho": "ρ",
+    r"\sigma": "σ",
+    r"\tau": "τ",
+    r"\phi": "φ",
+    r"\chi": "χ",
+    r"\psi": "ψ",
+    r"\omega": "ω",
+    r"\Gamma": "Γ",
+    r"\Delta": "Δ",
+    r"\Theta": "Θ",
+    r"\Lambda": "Λ",
+    r"\Pi": "Π",
+    r"\Sigma": "Σ",
+    r"\Phi": "Φ",
+    r"\Psi": "Ψ",
+    r"\Omega": "Ω",
+}
+_LATEX_MACRO_RE = re.compile(r"\\[A-Za-z]+")
+
+
+@dataclass(frozen=True)
+class _ProjectConstant:
+    name: str
+    glyph: str
+    norm_glyph: str
+    value: int | float
+    rel_path: str
+
+
+def _normalize_glyph(glyph: str) -> str:
+    replaced = _LATEX_MACRO_RE.sub(
+        lambda match: _GREEK_LATEX.get(match.group(0), match.group(0)), glyph
+    )
+    return re.sub(r'[\s{}"]', "", replaced)
+
+
+def _extract_annotation_glyph(annotation: ast.expr) -> str:
+    for node in ast.walk(annotation):
+        if isinstance(node, ast.Call) and authoring_name(node.func) == "symbol":
+            for kw in node.keywords:
+                if kw.arg == "glyph":
+                    try:
+                        val = ast.literal_eval(kw.value)
+                    except (ValueError, TypeError):
+                        return ""
+                    return val if isinstance(val, str) else ""
+    return ""
+
+
+def _discover_project_constants(root: Path) -> list[_ProjectConstant]:
+    constants: list[_ProjectConstant] = []
+    seen: set[tuple[str, str]] = set()
+    for current, dirs, filenames in os.walk(root):
+        current_path = Path(current)
+        dirs[:] = sorted(
+            name
+            for name in dirs
+            if name not in PRUNED_DIRS
+            and not name.startswith(".")
+            and not (current_path / name / "pyvenv.cfg").is_file()
+        )
+        for filename in sorted(filenames):
+            if not filename.endswith(".py"):
+                continue
+            candidate = current_path / filename
+            try:
+                tree = ast.parse(
+                    candidate.read_text(encoding="utf-8"), filename=str(candidate)
+                )
+            except (OSError, SyntaxError, UnicodeDecodeError):
+                continue
+            rel_path = candidate.relative_to(root).as_posix()
+            for stmt in tree.body:
+                if not (
+                    isinstance(stmt, ast.AnnAssign)
+                    and isinstance(stmt.target, ast.Name)
+                    and stmt.value is not None
+                    and uses_final(stmt.annotation)
+                ):
+                    continue
+                val = numeric_literal_value(stmt.value)
+                if val is None:
+                    continue
+                glyph = _extract_annotation_glyph(stmt.annotation)
+                norm = _normalize_glyph(glyph) if glyph else ""
+                key = (rel_path, stmt.target.id)
+                if key in seen:
+                    continue
+                seen.add(key)
+                constants.append(
+                    _ProjectConstant(
+                        name=stmt.target.id,
+                        glyph=glyph,
+                        norm_glyph=norm,
+                        value=val,
+                        rel_path=rel_path,
+                    )
+                )
+    return constants
 
 
 def _finding(
@@ -263,6 +380,7 @@ def _lint_file(
     root: Path,
     callee_cache: dict[Path, set[str]],
     definitions: Definitions,
+    project_constants: list[_ProjectConstant],
 ) -> list[dict[str, Any]]:
     rel = source.relative_to(root).as_posix()
     findings: list[dict[str, Any]] = []
@@ -283,12 +401,12 @@ def _lint_file(
         return findings
 
     callee_texts = _callee_text_set(tree, root, callee_cache)
-    module_loaded = False
+    captured_module = None
     try:
-        definitions.capture.load(source)
-        module_loaded = True
+        captured_module = definitions.capture.load(source)
     except SourceError:
-        module_loaded = False
+        captured_module = None
+    module_loaded = captured_module is not None
 
     for node in tree.body:
         if not isinstance(node, ast.FunctionDef):
@@ -396,6 +514,47 @@ def _lint_file(
                         )
                 if vt.bounds is not None:
                     bounds_info.append((pname, vt.bounds, unit))
+                pglyph = pmeta.get("glyph", "") if isinstance(pmeta, dict) else ""
+                pnorm = _normalize_glyph(pglyph) if isinstance(pglyph, str) and pglyph else ""
+                for const in project_constants:
+                    if (pnorm and const.norm_glyph and pnorm == const.norm_glyph) or (
+                        pname.lower() == const.name.lower()
+                    ):
+                        glyph_note = (
+                            f"{const.glyph} = {_format_bound_num(const.value)}"
+                            if const.glyph
+                            else _format_bound_num(const.value)
+                        )
+                        findings.append(
+                            _finding(
+                                rel,
+                                pdef.node.lineno,
+                                "warning",
+                                "CONSTANT_EXPOSED_AS_INPUT",
+                                f"Parameter {pname!r} duplicates declared Final constant {const.name} ({glyph_note}) from {const.rel_path}.",
+                                f"Import {const.name} from {const.rel_path} instead of exposing a fixed constant as a mutable input parameter.",
+                            )
+                        )
+                        break
+
+        for stmt in ast.walk(node):
+            if (
+                isinstance(stmt, ast.AnnAssign)
+                and isinstance(stmt.target, ast.Name)
+                and stmt.value is not None
+                and numeric_literal_value(stmt.value) is not None
+                and not uses_final(stmt.annotation)
+            ):
+                findings.append(
+                    _finding(
+                        rel,
+                        stmt.lineno,
+                        "warning",
+                        "UNMARKED_CONSTANT_LITERAL",
+                        f"Body literal {stmt.target.id!r} assigns a fixed numeric value without Final[...].",
+                        "Wrap the annotation in Final[...] (or import a shared module-level Final constant) to mark it as an explicit constant.",
+                    )
+                )
 
         sym_calls = _extract_symbol_calls(node)
         all_glyphs = [s["glyph"] for s in sym_calls]
@@ -404,6 +563,12 @@ def _lint_file(
                 pmeta = pdef.documented.metadata or {}
                 if isinstance(pmeta, dict) and isinstance(pmeta.get("glyph"), str):
                     all_glyphs.append(pmeta["glyph"])
+        if captured_module is not None:
+            for cdecl, _ in captured_module.constants.values():
+                cmeta = cdecl.annotation.metadata or {}
+                cglyph = cmeta.get("glyph") if isinstance(cmeta, dict) else None
+                if isinstance(cglyph, str):
+                    all_glyphs.append(cglyph)
 
         qualifier_descs: dict[str, list[str]] = {}
         for s in sym_calls:
@@ -532,10 +697,13 @@ def lint_target(
     root, sources = discover_sources(target, project_root=project_root)
     capture = Capture.for_root(root, for_bindings=True)
     definitions = Definitions(capture)
+    project_constants = _discover_project_constants(root)
     callee_cache: dict[Path, set[str]] = {}
     findings: list[dict[str, Any]] = []
     for source in sources:
-        findings.extend(_lint_file(source, root, callee_cache, definitions))
+        findings.extend(
+            _lint_file(source, root, callee_cache, definitions, project_constants)
+        )
     counts = {"error": 0, "warning": 0, "info": 0}
     for item in findings:
         sev = item["severity"]

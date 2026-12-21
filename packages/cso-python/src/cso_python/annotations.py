@@ -321,10 +321,31 @@ class ValueType:
 class Annotation:
     value_type: ValueType
     metadata: Json | None = None
+    is_final: bool = False
 
     @property
     def numeric_type(self) -> str:
         return self.value_type.kind
+
+
+def uses_final(node: ast.AST) -> bool:
+    return any(
+        (isinstance(child, ast.Subscript) and authoring_name(child.value) == "Final")
+        or (isinstance(child, ast.Name) and child.id == "Final")
+        for child in ast.walk(node)
+    )
+
+
+def unwrap_final(node: ast.expr, module: str) -> tuple[bool, ast.expr]:
+    if isinstance(node, ast.Name) and node.id == "Final":
+        raise SourceError(
+            "UNSUPPORTED_SYNTAX",
+            "Final requires a subscripted Annotated numeric type",
+            location=span(module, node),
+        )
+    if isinstance(node, ast.Subscript) and authoring_name(node.value) == "Final":
+        return True, node.slice
+    return False, node
 
 
 def uses_annotated(node: ast.AST) -> bool:
@@ -456,6 +477,14 @@ def _literal_value_type(node: ast.Subscript, module: str) -> ValueType:
 def annotation(
     node: ast.expr, module: str, aliases: dict[str, Annotation]
 ) -> Annotation:
+    if (
+        isinstance(node, ast.Subscript) and authoring_name(node.value) == "Final"
+    ) or (isinstance(node, ast.Name) and node.id == "Final"):
+        raise SourceError(
+            "UNSUPPORTED_SYNTAX",
+            "Final must wrap Annotated[...] (write Final[Annotated[...]])",
+            location=span(module, node),
+        )
     if isinstance(node, ast.Name):
         if node.id in ("float", "int"):
             return Annotation(ValueType(node.id))
@@ -521,8 +550,9 @@ def annotation(
 def symbol_annotation(
     node: ast.AnnAssign, module: str, aliases: dict[str, Annotation]
 ) -> Annotation:
+    is_final, inner = unwrap_final(node.annotation, module)
     try:
-        declared = annotation(node.annotation, module, aliases)
+        declared = annotation(inner, module, aliases)
     except SourceError as error:
         if error.diagnostic["code"] != "UNSUPPORTED_SIGNATURE":
             raise
@@ -549,4 +579,12 @@ def symbol_annotation(
             "Annotated calculations require symbol metadata",
             location=span(module, node),
         )
+    if is_final and "conditional" in declared.metadata:
+        raise SourceError(
+            "INVALID_METADATA",
+            "conditional is not supported on Final constants",
+            location=span(module, node),
+        )
+    if is_final:
+        return replace(declared, is_final=True)
     return declared

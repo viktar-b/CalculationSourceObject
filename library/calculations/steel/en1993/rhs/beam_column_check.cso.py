@@ -27,9 +27,6 @@ from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
 from _cso_bindings.shared.en1993.buckling.torsional_flexural import (
     calculate as torsional_buckling,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.material.hollow_section_strength import (
     calculate as hollow_section_strength,
 )
@@ -191,15 +188,12 @@ def calculate(
             "- Plastic shear verification requires h_{w,c}/t_{t} <= 72 ε/η_{v}; when h_{t} <= b_{t}, LTB is not governing (Table B.1)."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
         section_width=section_width,
         wall_thickness=wall_thickness,
         manufacturing_process=manufacturing_process,
-        density=constants["density"],
     )
     material = hollow_section_strength(
         thickness=wall_thickness,
@@ -476,7 +470,6 @@ def calculate(
         yield_strength=material["yield_strength"],
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -486,7 +479,6 @@ def calculate(
         yield_strength=material["yield_strength"],
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
-        young_modulus=constants["young_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -501,8 +493,6 @@ def calculate(
         warping_constant=0.0,
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_z["elastic_critical_force"],
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         imperfection_factor=imperfection_factor,
         gamma_m1=annex["gamma_m1"],
     )
@@ -512,8 +502,6 @@ def calculate(
         torsional_constant=profile["torsional_constant"],
         warping_constant=0.0,
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 

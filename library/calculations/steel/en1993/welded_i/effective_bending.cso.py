@@ -1,7 +1,7 @@
 """Effective section properties for a welded I-section in pure major-axis bending."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -30,7 +30,6 @@ from .inputs import (
     FlangeThickness,
     SectionDepth,
     SectionWidth,
-    SteelDensity,
     WebThickness,
     WeldThroat,
 )
@@ -66,7 +65,6 @@ def calculate(
     weld_throat: WeldThroat = 6.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness, (
         "Section depth must exceed twice the flange thickness"
@@ -118,7 +116,6 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         weld_throat=weld_throat,
-        density=density,
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -174,7 +171,7 @@ def calculate(
             ),
         ] = profile["web_clear_depth"]
 
-        flange_stress_ratio: Annotated[
+        flange_stress_ratio: Final[Annotated[
             float,
             symbol(
                 id="psi_f",
@@ -182,7 +179,7 @@ def calculate(
                 description="Compression flange edge stress ratio in pure major-axis bending",
                 unit="",
             ),
-        ] = 1.0
+        ]] = 1.0
 
     flange_reduction = outstand_plate_reduction(
         slenderness_ratio=profile["flange_slenderness_ratio"],

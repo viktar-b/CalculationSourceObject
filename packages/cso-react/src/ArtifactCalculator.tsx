@@ -11,7 +11,10 @@ import {
   evaluateArtifactPlan,
 } from '@cs-object/core';
 import { type ReactElement, useMemo, useState } from 'react';
+import { GlyphMathBlock } from './mathml/GlyphMathBlock.tsx';
+import { UnitMathBlock } from './mathml/UnitMathBlock.tsx';
 import { isTrivialAlias } from './formula-sheet/FormulaSheetSymbolRow.tsx';
+import { NumericalValue } from './formula-sheet/NumericalValue.tsx';
 import {
   ReportQuantity,
   ReportQuantityHeader,
@@ -124,6 +127,14 @@ function ArtifactReport({
     }
   >();
   const inputNames = new Set(plan.inputs.map((input) => input.name));
+  const constantNames = new Set<string>();
+  for (const item of plan.items) {
+    if (item.kind !== 'formula') continue;
+    const root = item.nodes.find((node) => node.key === item.rootKey);
+    if (root?.mode === 'LITERAL') {
+      constantNames.add(item.name);
+    }
+  }
   for (const [index, symbol] of sheet.symbols.entries()) {
     rows.set(symbol.id, { symbol, index: index + 1, outputNames: [] });
   }
@@ -135,28 +146,37 @@ function ArtifactReport({
     return !inputNames.has(name) && isTrivialAlias(sheet, symbol);
   }
 
-  function quantityRow(name: string, formula?: string) {
+  function quantityRow(
+    name: string,
+    formula?: string,
+    inConstantsSection = false,
+  ) {
     const row = rows.get(name);
     const value = values.get(name);
     if (!row || value === undefined)
       throw Error(`Missing report quantity ${name}`);
     const aliases = row.outputNames.filter((output) => output !== name);
     const compactBinding = isCompactQuantity(name, row.symbol);
-    const role: 'input' | 'output' | undefined =
+    const isConstant = constantNames.has(name);
+    const role: 'input' | 'constant' | 'output' | undefined =
       row.outputNames.length > 0
         ? 'output'
         : inputNames.has(name)
           ? 'input'
-          : undefined;
+          : isConstant
+            ? 'constant'
+            : undefined;
     return (
       <ReportQuantity
         key={name}
+        anchorId={`cso-step-${row.index}`}
         sheet={sheet}
         item={row.symbol}
         sheetItemIndex={row.index}
         formula={formula}
         compactBinding={compactBinding}
         role={role}
+        showConstantBadge={isConstant && !inConstantsSection}
       >
         {aliases.length > 0 && (
           <small className="cso-artifact-alias">
@@ -188,56 +208,225 @@ function ArtifactReport({
         readonly content: string;
         readonly index: number;
       };
-  const sequence: SequenceEntry[] = [
-    ...plan.inputs.map((input) => ({
-      kind: 'quantity' as const,
-      name: input.name,
-    })),
-    ...plan.items.map((item, index) =>
-      item.kind === 'text'
-        ? { kind: 'text' as const, content: item.content, index }
-        : { kind: 'quantity' as const, name: item.name, formula: item.name },
-    ),
-  ];
-  const renderedItems: ReactElement[] = [];
-  let headerShown = false;
-  for (let index = 0; index < sequence.length; ) {
-    const entry = sequence[index];
-    if (entry.kind === 'text') {
-      renderedItems.push(
-        <ReportText key={`text-${entry.index}`} text={entry.content} />,
+  const renderSequence = (
+    entries: readonly SequenceEntry[],
+    inConstantsSection = false,
+  ): ReactElement[] => {
+    const rendered: ReactElement[] = [];
+    let headerShown = inConstantsSection;
+    for (let index = 0; index < entries.length; ) {
+      const entry = entries[index];
+      if (entry.kind === 'text') {
+        rendered.push(
+          <ReportText key={`text-${entry.index}`} text={entry.content} />,
+        );
+        index += 1;
+        continue;
+      }
+      const run: Extract<SequenceEntry, { kind: 'quantity' }>[] = [entry];
+      let next = index + 1;
+      while (next < entries.length && entries[next].kind === 'quantity') {
+        run.push(
+          entries[next] as Extract<SequenceEntry, { kind: 'quantity' }>,
+        );
+        next += 1;
+      }
+      const showHeader = !headerShown;
+      headerShown = true;
+      rendered.push(
+        <div
+          key={`quantity-group-${entry.name}`}
+          className={
+            inConstantsSection
+              ? 'cso-quantity-group cso-quantity-group--constants'
+              : 'cso-quantity-group'
+          }
+          data-constants-group={inConstantsSection || undefined}
+        >
+          {showHeader ? <ReportQuantityHeader /> : null}
+          {run.map((item) =>
+            quantityRow(item.name, item.formula, inConstantsSection),
+          )}
+        </div>,
       );
-      index += 1;
-      continue;
+      index = next;
     }
-    const run: Extract<SequenceEntry, { kind: 'quantity' }>[] = [entry];
-    let next = index + 1;
-    while (next < sequence.length && sequence[next].kind === 'quantity') {
-      run.push(
-        sequence[next] as Extract<SequenceEntry, { kind: 'quantity' }>,
-      );
-      next += 1;
-    }
-    const showHeader = !headerShown;
-    headerShown = true;
-    renderedItems.push(
-      <div
-        key={`quantity-group-${entry.name}`}
-        className="cso-quantity-group"
-      >
-        {showHeader ? <ReportQuantityHeader /> : null}
-        {run.map((item) => quantityRow(item.name, item.formula))}
-      </div>,
-    );
-    index = next;
+    return rendered;
+  };
+
+  const seenKeyResultIds = new Set<string>();
+  const keyResultRows: {
+    readonly symbol: SheetSymbol;
+    readonly index: number;
+  }[] = [];
+  for (const output of plan.outputs) {
+    if (seenKeyResultIds.has(output.symbol)) continue;
+    const row = rows.get(output.symbol);
+    if (!row || row.symbol.valueTree.result.kind !== 'number') continue;
+    seenKeyResultIds.add(output.symbol);
+    keyResultRows.push({ symbol: row.symbol, index: row.index });
   }
+  const keyResultsHaveUnits = keyResultRows.some(({ symbol }) =>
+    Boolean(symbol.unit?.trim()),
+  );
+  let nextSectionNumber = 1;
+  const keyResultsNumber =
+    keyResultRows.length >= 1 ? String(nextSectionNumber++) : undefined;
+  const inputEntries: SequenceEntry[] = plan.inputs.map((input) => ({
+    kind: 'quantity' as const,
+    name: input.name,
+  }));
+  const itemEntries: SequenceEntry[] = plan.items.map((item, index) =>
+    item.kind === 'text'
+      ? { kind: 'text' as const, content: item.content, index }
+      : { kind: 'quantity' as const, name: item.name, formula: item.name },
+  );
+  let constantEntries: SequenceEntry[] = [];
+  let calculationEntries: SequenceEntry[] = itemEntries;
+  let firstQtyIdx = 0;
+  while (
+    firstQtyIdx < itemEntries.length &&
+    itemEntries[firstQtyIdx].kind === 'text'
+  ) {
+    firstQtyIdx += 1;
+  }
+  const firstQty = itemEntries[firstQtyIdx];
+  if (
+    firstQty &&
+    firstQty.kind === 'quantity' &&
+    constantNames.has(firstQty.name)
+  ) {
+    let endIdx = firstQtyIdx + 1;
+    while (endIdx < itemEntries.length) {
+      const candidate = itemEntries[endIdx];
+      if (candidate.kind !== 'quantity' || !constantNames.has(candidate.name)) {
+        break;
+      }
+      endIdx += 1;
+    }
+    constantEntries = itemEntries.slice(0, endIdx);
+    calculationEntries = itemEntries.slice(endIdx);
+  }
+  const inputsSectionNumber =
+    inputEntries.length > 0 ? String(nextSectionNumber++) : undefined;
+  const constantsSectionNumber =
+    constantEntries.length > 0 ? String(nextSectionNumber++) : undefined;
+  const calculationsSectionNumber =
+    calculationEntries.length > 0 ? String(nextSectionNumber++) : undefined;
+  const fallbackSectionNumber =
+    inputEntries.length === 0 &&
+    constantEntries.length === 0 &&
+    calculationEntries.length === 0
+      ? String(nextSectionNumber++)
+      : undefined;
 
   return (
     <div className="cso-workspace-paper cso-artifact-report">
       <ReportSheet title={plan.title}>
-        <ReportSection id="root" title={plan.sectionTitle}>
-          {renderedItems}
-        </ReportSection>
+        {keyResultsNumber !== undefined ? (
+          <aside
+            id="cso-key-results"
+            className="cso-key-results"
+            aria-label="Key results"
+          >
+            <h2
+              className="cso-summary-head"
+              data-section-depth="0"
+              data-section-number={keyResultsNumber}
+            >
+              <span className="cso-section-number">{keyResultsNumber}</span>{' '}
+              <span className="cso-section-title">Key results</span>
+            </h2>
+            <div
+              className={
+                keyResultsHaveUnits
+                  ? 'cso-key-results-ledger cso-key-results-ledger--with-units'
+                  : 'cso-key-results-ledger'
+              }
+            >
+              {keyResultRows.map(({ symbol, index }) => {
+                const result = symbol.valueTree.result;
+                if (result.kind !== 'number') return null;
+                const unit = symbol.unit?.trim() ?? '';
+                return (
+                  <div key={symbol.id} className="cso-key-result-row">
+                    <div className="cso-key-result-label">
+                      {symbol.description}
+                    </div>
+                    <div className="cso-key-result-sv">
+                      <span className="cso-key-result-glyph">
+                        <GlyphMathBlock glyph={symbol.glyph} />
+                      </span>
+                      <span className="cso-key-result-eq" aria-hidden="true">
+                        =
+                      </span>
+                      <span className="cso-font-value cso-key-result-num">
+                        <NumericalValue
+                          value={result.value}
+                          numericKind={result.numericKind}
+                        />
+                      </span>
+                    </div>
+                    {keyResultsHaveUnits ? (
+                      <div className="cso-key-result-unit">
+                        {unit ? <UnitMathBlock unit={unit} /> : null}
+                      </div>
+                    ) : null}
+                    <div className="cso-key-result-step">
+                      <a href={`#cso-step-${index}`}>Step {index}</a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
+        ) : null}
+        {inputsSectionNumber !== undefined ? (
+          <ReportSection
+            id="inputs"
+            anchorId="cso-section-inputs"
+            sectionNumber={inputsSectionNumber}
+            title="Inputs"
+            depth={0}
+          >
+            {renderSequence(inputEntries)}
+          </ReportSection>
+        ) : null}
+        {constantsSectionNumber !== undefined ? (
+          <ReportSection
+            id="constants"
+            anchorId="cso-section-constants"
+            sectionNumber={constantsSectionNumber}
+            title="Constants"
+            note="Fixed basis (non-input)"
+            depth={0}
+            constantsBand={true}
+          >
+            {renderSequence(constantEntries, true)}
+          </ReportSection>
+        ) : null}
+        {calculationsSectionNumber !== undefined ? (
+          <ReportSection
+            id="calculations"
+            anchorId="cso-section-calculations"
+            sectionNumber={calculationsSectionNumber}
+            title="Calculations"
+            depth={0}
+          >
+            {renderSequence(calculationEntries, false)}
+          </ReportSection>
+        ) : null}
+        {fallbackSectionNumber !== undefined ? (
+          <ReportSection
+            id="root"
+            anchorId="cso-section-root"
+            sectionNumber={fallbackSectionNumber}
+            title={plan.sectionTitle}
+            depth={0}
+          >
+            {null}
+          </ReportSection>
+        ) : null}
         <footer className="cso-evidence-note">
           <p>Calculated in browser.</p>
         </footer>

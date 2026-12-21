@@ -20,9 +20,6 @@ from _cso_bindings.shared.en1993.buckling.elastic_critical_moment import (
 from _cso_bindings.shared.en1993.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.shared.en1993.material.elastic_constants import (
-    calculate as elastic_constants,
-)
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
@@ -154,8 +151,6 @@ def calculate(
             "- Plastic shear verification requires unstiffened web slenderness h_{w,c}/t_{t} <= 72 ε/η_{v}; warping constant I_{w} is neglected for closed RHS."
         ),
     )
-
-    constants = elastic_constants()
     annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
@@ -164,7 +159,6 @@ def calculate(
         manufacturing_process=manufacturing_process,
         steel_grade=steel_grade,
         delivery_condition=delivery_condition,
-        density=constants["density"],
     )
 
     with document_section(
@@ -283,8 +277,6 @@ def calculate(
         torsional_constant=effective["torsional_constant"],
         warping_constant=0.0,
         buckling_length_lt=buckling_length_lt,
-        young_modulus=constants["young_modulus"],
-        shear_modulus=constants["shear_modulus"],
         moment_factor_c1=moment_factor_c1,
     )
 

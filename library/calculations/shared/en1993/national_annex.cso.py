@@ -1,6 +1,6 @@
 """EN 1993 National Annex partial safety factors and lateral-torsional buckling parameters."""
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import CalculationResults, calculation, section, symbol, text
 
@@ -31,7 +31,7 @@ def calculate(
         ),
     )
 
-    gamma_m0: Annotated[
+    gamma_m0: Final[Annotated[
         float,
         symbol(
             id="gamma_M0",
@@ -40,9 +40,9 @@ def calculate(
             unit="",
             comment="EN 1993-1-1 Cl. 6.1(1) / UK NA.2.15",
         ),
-    ] = 1.0
+    ]] = 1.0
 
-    gamma_m1: Annotated[
+    gamma_m1: Final[Annotated[
         float,
         symbol(
             id="gamma_M1",
@@ -51,7 +51,7 @@ def calculate(
             unit="",
             comment="EN 1993-1-1 Cl. 6.1(1) / UK NA.2.15",
         ),
-    ] = 1.0
+    ]] = 1.0
 
     gamma_m2: Annotated[
         float,
@@ -65,7 +65,7 @@ def calculate(
         ),
     ] = 1.1 if national_annex == 1 else 1.25
 
-    lambda_lt_0: Annotated[
+    lambda_lt_0: Final[Annotated[
         float,
         symbol(
             id="lambda_LT_0",
@@ -74,9 +74,9 @@ def calculate(
             unit="",
             comment="EN 1993-1-1 Cl. 6.3.2.3(1) / UK NA.2.17",
         ),
-    ] = 0.4
+    ]] = 0.4
 
-    beta_lt: Annotated[
+    beta_lt: Final[Annotated[
         float,
         symbol(
             id="beta_LT",
@@ -85,9 +85,9 @@ def calculate(
             unit="",
             comment="EN 1993-1-1 Cl. 6.3.2.3(1) / UK NA.2.17",
         ),
-    ] = 0.75
+    ]] = 0.75
 
-    gamma_m1_shell: Annotated[
+    gamma_m1_shell: Final[Annotated[
         float,
         symbol(
             id="gamma_M1_sh",
@@ -96,9 +96,9 @@ def calculate(
             unit="",
             comment="EN 1993-1-6 Cl. 8.5.2(2) minimum recommended",
         ),
-    ] = 1.1
+    ]] = 1.1
 
-    gamma_m2_connections: Annotated[
+    gamma_m2_connections: Final[Annotated[
         float,
         symbol(
             id="gamma_M2_conn",
@@ -107,9 +107,9 @@ def calculate(
             unit="",
             comment="EN 1993-1-8 Table 2.1 / UK NA Table NA.1",
         ),
-    ] = 1.25
+    ]] = 1.25
 
-    gamma_m3: Annotated[
+    gamma_m3: Final[Annotated[
         float,
         symbol(
             id="gamma_M3",
@@ -118,9 +118,9 @@ def calculate(
             unit="",
             comment="EN 1993-1-8 Table 2.1 / UK NA Table NA.1",
         ),
-    ] = 1.25
+    ]] = 1.25
 
-    gamma_m3_ser: Annotated[
+    gamma_m3_ser: Final[Annotated[
         float,
         symbol(
             id="gamma_M3_ser",
@@ -129,7 +129,7 @@ def calculate(
             unit="",
             comment="EN 1993-1-8 Table 2.1 / UK NA Table NA.1",
         ),
-    ] = 1.1
+    ]] = 1.1
 
     return {
         "gamma_m0": gamma_m0,
