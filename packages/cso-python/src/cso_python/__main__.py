@@ -3,8 +3,6 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .exporter import add_export_arguments, export_from_args
-
 
 def main(argv: list[str] | None = None) -> int:
     arguments = sys.argv[1:] if argv is None else argv
@@ -22,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
         return lint_from_argv(arguments[1:])
     if arguments and arguments[0] == "bindings":
         from .bindings import bindings_from_argv
+
         return bindings_from_argv(arguments[1:])
     if arguments and arguments[0] == "execute":
         from .execution import execute_from_argv
@@ -35,6 +34,8 @@ def main(argv: list[str] | None = None) -> int:
         from .artifact_plan import artifact_plan_from_argv
 
         return artifact_plan_from_argv(arguments[1:])
+    from .exporter import add_export_arguments, export_from_args
+
     parser = argparse.ArgumentParser(
         prog="python -m cso_python",
         description="Author and export constrained Python calculations. Export is not numerical verification.",

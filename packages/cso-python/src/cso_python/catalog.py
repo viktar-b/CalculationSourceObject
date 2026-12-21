@@ -13,7 +13,7 @@ from typing import Any
 from .definitions import Definitions
 from .describe import describe_input
 from .guidance import GENERATED_PREFIX_PY
-from .source import Capture, SourceError, authoring_name
+from .source import Capture, SourceError, find_decorator
 
 PRUNED_DIRS = frozenset(
     {
@@ -92,23 +92,25 @@ def binding_imports(tree: ast.Module) -> dict[str, list[str]]:
 
 
 def _calc_decorator_info(fn: ast.FunctionDef) -> dict[str, Any] | None:
-    for decorator in fn.decorator_list:
-        if isinstance(decorator, ast.Call) and authoring_name(decorator.func) == "calculation":
-            info: dict[str, Any] = {}
-            for kw in decorator.keywords:
-                if kw.arg in {"id", "title", "metadata"}:
-                    try:
-                        info[kw.arg] = ast.literal_eval(kw.value)
-                    except (ValueError, TypeError):
-                        pass
-            return info
-    return None
+    decorator = find_decorator(fn, "calculation")
+    if decorator is None:
+        return None
+    info: dict[str, Any] = {}
+    for kw in decorator.keywords:
+        if kw.arg in {"id", "title", "metadata"}:
+            try:
+                info[kw.arg] = ast.literal_eval(kw.value)
+            except (ValueError, TypeError):
+                pass
+    return info
 
 
 def list_calculations(
     target: Path, *, project_root: Path | None = None
 ) -> dict[str, Any]:
     root, sources = discover_sources(target, project_root=project_root)
+    capture = Capture.for_root(root, for_bindings=True)
+    definitions = Definitions(capture)
     entries: list[dict[str, Any]] = []
     for source in sources:
         rel = source.relative_to(root).as_posix()
@@ -120,12 +122,22 @@ def list_calculations(
             continue
         imports = binding_imports(tree)
         mod_name = module_name_for(source, root)
+        calc_functions: list[tuple[ast.FunctionDef, dict[str, Any]]] = []
         for node in tree.body:
             if not isinstance(node, ast.FunctionDef):
                 continue
             info = _calc_decorator_info(node)
-            if info is None:
-                continue
+            if info is not None:
+                calc_functions.append((node, info))
+        if not calc_functions:
+            continue
+        module = None
+        load_error: SourceError | None = None
+        try:
+            module = capture.load(source)
+        except SourceError as error:
+            load_error = error
+        for node, info in calc_functions:
             entry: dict[str, Any] = {
                 "path": rel,
                 "module": mod_name,
@@ -134,20 +146,22 @@ def list_calculations(
                 "title": info.get("title", ""),
                 "imports": list(imports.keys()),
             }
-            try:
-                capture = Capture(source, root=root)
-                capture.for_bindings = True
-                module = capture.load(source)
-                definition = Definitions(capture).get(source, node.name)
-                entry["fingerprint"] = definition.fingerprint
-                entry["inputs"] = [
-                    describe_input(name, param, module.id)
-                    for name, param in definition.parameters.items()
-                ]
-                entry["outputs"] = list(definition.outputs.keys())
-            except SourceError as error:
-                entry["error"] = error.diagnostic.get("message", str(error))
-                entry["errorCode"] = error.diagnostic.get("code", "SOURCE_ERROR")
+            if load_error is not None:
+                entry["error"] = load_error.diagnostic.get("message", str(load_error))
+                entry["errorCode"] = load_error.diagnostic.get("code", "SOURCE_ERROR")
+            else:
+                assert module is not None
+                try:
+                    definition = definitions.get(source, node.name)
+                    entry["fingerprint"] = definition.fingerprint
+                    entry["inputs"] = [
+                        describe_input(name, param, module.id)
+                        for name, param in definition.parameters.items()
+                    ]
+                    entry["outputs"] = list(definition.outputs.keys())
+                except SourceError as error:
+                    entry["error"] = error.diagnostic.get("message", str(error))
+                    entry["errorCode"] = error.diagnostic.get("code", "SOURCE_ERROR")
             entries.append(entry)
     return {"ok": True, "root": str(root), "calculations": entries}
 
@@ -222,6 +236,11 @@ def catalog_from_argv(argv: list[str]) -> int:
             payload = list_calculations(args.target, project_root=args.project_root)
         else:
             payload = find_callers(args.target, project_root=args.project_root)
+    except SourceError as error:
+        sys.stdout.write(
+            json.dumps({"ok": False, "diagnostics": [error.diagnostic]}) + "\n"
+        )
+        return 2 if error.diagnostic.get("stage") == "usage" else 1
     except (FileNotFoundError, ValueError, OSError) as error:
         sys.stdout.write(
             json.dumps(

@@ -257,3 +257,109 @@ def calculate(
             self.assertEqual(
                 json.loads(broken.stdout)["findings"][0]["code"], "SOURCE_PARSE_ERROR"
             )
+
+    def test_catalog_and_lint_reuse_root_capture_across_functions_and_files(self) -> None:
+        from unittest.mock import patch
+        from cso_python.catalog import list_calculations
+        from cso_python.linting import lint_target
+        from cso_python.source import Capture
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root / "shared.py",
+                """
+from typing import Annotated, TypeAlias
+from cso_python import symbol
+
+Length: TypeAlias = Annotated[float, symbol(glyph="l_{el}", description="Length", unit="m")]
+Area: TypeAlias = Annotated[float, symbol(glyph="A_{el}", description="Area", unit="m^2")]
+""".lstrip(),
+            )
+            _write(
+                root / "multi.cso.py",
+                """
+from cso_python import CalculationResults, calculation, section
+from shared import Area, Length
+
+@calculation(id="one", title="One")
+@section(id="one", title="One", root=True)
+def first(length: Length = 2.0) -> CalculationResults:
+    area: Area = length * length
+    return {"area": area}
+
+@calculation(id="two", title="Two")
+@section(id="two", title="Two", root=True)
+def second(length: Length = 3.0) -> CalculationResults:
+    area: Area = length * 2.0
+    return {"area": area}
+""".lstrip(),
+            )
+            _write(
+                root / "other.cso.py",
+                """
+from cso_python import CalculationResults, calculation, section
+from shared import Area, Length
+
+@calculation(id="three", title="Three")
+@section(id="three", title="Three", root=True)
+def third(length: Length = 4.0) -> CalculationResults:
+    area: Area = length * 3.0
+    return {"area": area}
+""".lstrip(),
+            )
+
+            original_uncached = Capture._load_uncached
+            loaded_paths: list[Path] = []
+
+            def spy(capture_self, path: Path, location):
+                loaded_paths.append(path)
+                return original_uncached(capture_self, path, location)
+
+            with patch.object(Capture, "_load_uncached", spy):
+                listed = list_calculations(root, project_root=root)
+            self.assertTrue(listed["ok"])
+            self.assertEqual(len(listed["calculations"]), 3)
+            # Each file (shared.py, multi.cso.py, other.cso.py) is parsed once across all functions.
+            self.assertEqual(len(loaded_paths), 3)
+
+            loaded_paths.clear()
+            with patch.object(Capture, "_load_uncached", spy):
+                linted = lint_target(root, project_root=root)
+            self.assertTrue(linted["ok"])
+            self.assertEqual(len(loaded_paths), 3)
+
+    def test_catalog_and_lint_cli_return_json_error_for_file_project_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            not_a_dir = root / "not_a_dir.txt"
+            _write(not_a_dir, "plain file\n")
+            calc = root / "calc.cso.py"
+            _write(
+                calc,
+                """
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+
+@calculation(id="sample", title="Sample")
+@section(id="sample", title="Sample", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")] = 1.0,
+) -> CalculationResults:
+    return {"x": x}
+""".lstrip(),
+            )
+
+            list_res = _run_cli("catalog", "list", str(root), "--project-root", str(not_a_dir))
+            self.assertEqual(list_res.returncode, 2, list_res.stderr)
+            self.assertEqual(list_res.stderr, "")
+            list_payload = json.loads(list_res.stdout)
+            self.assertFalse(list_payload["ok"])
+            self.assertEqual(list_payload["diagnostics"][0]["code"], "INVALID_PROJECT_ROOT")
+
+            lint_res = _run_cli("lint", str(calc), "--project-root", str(not_a_dir))
+            self.assertEqual(lint_res.returncode, 2, lint_res.stderr)
+            self.assertEqual(lint_res.stderr, "")
+            lint_payload = json.loads(lint_res.stdout)
+            self.assertFalse(lint_payload["ok"])
+            self.assertEqual(lint_payload["diagnostics"][0]["code"], "INVALID_PROJECT_ROOT")

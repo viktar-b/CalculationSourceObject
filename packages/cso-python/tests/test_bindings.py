@@ -135,6 +135,114 @@ def calculate(width: Annotated[float, symbol(glyph="w_{pan}", description="Width
             }
             self.assertEqual(current, saved)
 
+    def test_external_module_package_and_init_collisions_raise_conflict(self):
+        adapter = self.root / "adapter.py"
+        adapter.write_text("def op(*, x):\n    return {'y': x * 2}\n", encoding="utf-8")
+        decl_template = """\
+from typing import Annotated, TypeAlias
+from cso_python import external_function, symbol
+
+X: TypeAlias = Annotated[float, symbol(glyph="x_{{in}}", description="Input", unit="m")]
+Y: TypeAlias = Annotated[float, symbol(glyph="y_{{out}}", description="Output", unit="m")]
+{name} = external_function(
+    path="{adapter_path}",
+    function="op",
+    inputs={{"x": X}},
+    outputs={{"y": Y}},
+    description="Double x.",
+)
+"""
+        calc_template = """\
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+{imports}
+
+@calculation(id="{calc_id}", title="External caller")
+@section(id="{calc_id}", title="Caller", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x_{{in}}", description="Input", unit="m")] = 2.0,
+) -> CalculationResults:
+    res = {call_name}(x=x)
+    out: Annotated[float, symbol(glyph="y_{{res}}", description="Result", unit="m")] = res["y"]
+    return {{"out": out}}
+"""
+        # 1. External module vs package collision: extpkg.py and extpkg/sub.py.
+        (self.root / "extpkg.py").write_text(
+            decl_template.format(name="op_a", adapter_path="adapter.py"),
+            encoding="utf-8",
+        )
+        (self.root / "extpkg").mkdir()
+        (self.root / "extpkg" / "sub.py").write_text(
+            decl_template.format(name="op_b", adapter_path="../adapter.py"),
+            encoding="utf-8",
+        )
+        caller_a = self.root / "caller_a.cso.py"
+        caller_b = self.root / "caller_b.cso.py"
+        caller_a.write_text(
+            calc_template.format(
+                imports="from _cso_bindings._external.extpkg import op_a",
+                calc_id="ca",
+                call_name="op_a",
+            ),
+            encoding="utf-8",
+        )
+        caller_b.write_text(
+            calc_template.format(
+                imports="from _cso_bindings._external.extpkg.sub import op_b",
+                calc_id="cb",
+                call_name="op_b",
+            ),
+            encoding="utf-8",
+        )
+        for check in (False, True):
+            with self.assertRaises(SourceError) as raised:
+                generate(self.root, check=check)
+            self.assertEqual(raised.exception.diagnostic["code"], "BINDING_OUTPUT_CONFLICT")
+            self.assertFalse((self.root / "_cso_bindings").exists())
+
+        # 2. External module vs package __init__.py collision: extpkg.py and extpkg/__init__.py.
+        (self.root / "extpkg" / "sub.py").unlink()
+        (self.root / "extpkg" / "__init__.py").write_text(
+            decl_template.format(name="op_init", adapter_path="../adapter.py"),
+            encoding="utf-8",
+        )
+        caller_b.write_text(
+            calc_template.format(
+                imports="from _cso_bindings._external.extpkg.__init__ import op_init",
+                calc_id="cb",
+                call_name="op_init",
+            ),
+            encoding="utf-8",
+        )
+        for check in (False, True):
+            with self.assertRaises(SourceError) as raised:
+                generate(self.root, check=check)
+            self.assertEqual(raised.exception.diagnostic["code"], "BINDING_OUTPUT_CONFLICT")
+            self.assertFalse((self.root / "_cso_bindings").exists())
+
+        # 3. Root __init__.py declaring externals collides with _external/__init__.py.
+        (self.root / "extpkg.py").unlink()
+        (self.root / "extpkg" / "__init__.py").unlink()
+        (self.root / "extpkg").rmdir()
+        caller_b.unlink()
+        (self.root / "__init__.py").write_text(
+            decl_template.format(name="op_root", adapter_path="adapter.py"),
+            encoding="utf-8",
+        )
+        caller_a.write_text(
+            calc_template.format(
+                imports="from _cso_bindings._external.__init__ import op_root",
+                calc_id="ca",
+                call_name="op_root",
+            ),
+            encoding="utf-8",
+        )
+        for check in (False, True):
+            with self.assertRaises(SourceError) as raised:
+                generate(self.root, check=check)
+            self.assertEqual(raised.exception.diagnostic["code"], "BINDING_OUTPUT_CONFLICT")
+            self.assertFalse((self.root / "_cso_bindings").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

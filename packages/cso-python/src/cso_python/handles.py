@@ -79,7 +79,11 @@ class CalculationHandle:
         frame = sys._getframe(1)
         if ACTIVE.get() is not None or frame.f_code.co_filename.endswith(".cso.py"):
             return invoke(
-                str(self.path), function=self.function, inputs=inputs, frame=frame
+                str(self.path),
+                function=self.function,
+                inputs=inputs,
+                frame=frame,
+                fingerprint=self.fingerprint,
             )
         input_names = frozenset(inputs)
         with self._lock:

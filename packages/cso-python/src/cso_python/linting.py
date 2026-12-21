@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import math
 from pathlib import Path
 import re
 import sys
@@ -14,7 +13,15 @@ import xml.etree.ElementTree as ET
 
 from .catalog import binding_imports, discover_sources
 from .definitions import Definition, Definitions
-from .source import Capture, SourceError, authoring_name
+from .source import (
+    Capture,
+    SourceError,
+    all_parameter_nodes,
+    authoring_name,
+    find_decorator,
+    is_docstring_stmt,
+    numeric_literal_value,
+)
 
 ALLOWED_SVG_URLS = frozenset(
     {
@@ -57,24 +64,6 @@ def _finding(
     }
 
 
-def _numeric_literal(node: ast.AST) -> int | float | None:
-    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-        if isinstance(node.value, float) and not math.isfinite(node.value):
-            return None
-        return node.value
-    if (
-        isinstance(node, ast.UnaryOp)
-        and isinstance(node.op, ast.USub)
-        and isinstance(node.operand, ast.Constant)
-        and type(node.operand.value) in (int, float)
-    ):
-        value = -node.operand.value
-        if isinstance(value, float) and not math.isfinite(value):
-            return None
-        return value
-    return None
-
-
 def _is_single_param_bound(test: ast.expr, params: set[str]) -> str | None:
     if not isinstance(test, ast.Compare):
         return None
@@ -87,7 +76,7 @@ def _is_single_param_bound(test: ast.expr, params: set[str]) -> str | None:
             if operand.id not in params:
                 return None
             names.add(operand.id)
-        elif _numeric_literal(operand) is None:
+        elif numeric_literal_value(operand) is None:
             return None
     if len(names) == 1:
         return next(iter(names))
@@ -273,6 +262,7 @@ def _lint_file(
     source: Path,
     root: Path,
     callee_cache: dict[Path, set[str]],
+    definitions: Definitions,
 ) -> list[dict[str, Any]]:
     rel = source.relative_to(root).as_posix()
     findings: list[dict[str, Any]] = []
@@ -293,28 +283,26 @@ def _lint_file(
         return findings
 
     callee_texts = _callee_text_set(tree, root, callee_cache)
+    module_loaded = False
+    try:
+        definitions.capture.load(source)
+        module_loaded = True
+    except SourceError:
+        module_loaded = False
 
     for node in tree.body:
         if not isinstance(node, ast.FunctionDef):
             continue
-        calc_dec = next(
-            (
-                dec
-                for dec in node.decorator_list
-                if isinstance(dec, ast.Call) and authoring_name(dec.func) == "calculation"
-            ),
-            None,
-        )
+        calc_dec = find_decorator(node, "calculation")
         if calc_dec is None:
             continue
 
         definition: Definition | None = None
-        try:
-            capture = Capture(source, root=root)
-            capture.for_bindings = True
-            definition = Definitions(capture).get(source, node.name)
-        except SourceError:
-            definition = None
+        if module_loaded:
+            try:
+                definition = definitions.get(source, node.name)
+            except SourceError:
+                definition = None
 
         return_keys = (
             set(definition.outputs.keys())
@@ -356,14 +344,7 @@ def _lint_file(
                                     )
                                 )
 
-        param_names = {
-            arg.arg
-            for arg in (
-                *node.args.posonlyargs,
-                *node.args.args,
-                *node.args.kwonlyargs,
-            )
-        }
+        param_names = {arg.arg for arg in all_parameter_nodes(node)}
         for stmt in node.body:
             if isinstance(stmt, ast.Assert):
                 param = _is_single_param_bound(stmt.test, param_names)
@@ -379,11 +360,7 @@ def _lint_file(
                         )
                     )
                 continue
-            if (
-                isinstance(stmt, ast.Expr)
-                and isinstance(stmt.value, ast.Constant)
-                and isinstance(stmt.value.value, str)
-            ):
+            if is_docstring_stmt(stmt):
                 continue
             break
 
@@ -553,10 +530,12 @@ def lint_target(
     target: Path, *, project_root: Path | None = None
 ) -> dict[str, Any]:
     root, sources = discover_sources(target, project_root=project_root)
+    capture = Capture.for_root(root, for_bindings=True)
+    definitions = Definitions(capture)
     callee_cache: dict[Path, set[str]] = {}
     findings: list[dict[str, Any]] = []
     for source in sources:
-        findings.extend(_lint_file(source, root, callee_cache))
+        findings.extend(_lint_file(source, root, callee_cache, definitions))
     counts = {"error": 0, "warning": 0, "info": 0}
     for item in findings:
         sev = item["severity"]
@@ -586,6 +565,11 @@ def lint_from_argv(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         result = lint_target(args.target, project_root=args.project_root)
+    except SourceError as error:
+        sys.stdout.write(
+            json.dumps({"ok": False, "diagnostics": [error.diagnostic]}) + "\n"
+        )
+        return 2 if error.diagnostic.get("stage") == "usage" else 1
     except (FileNotFoundError, ValueError, OSError) as error:
         sys.stdout.write(
             json.dumps(
