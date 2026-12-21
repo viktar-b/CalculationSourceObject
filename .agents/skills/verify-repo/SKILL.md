@@ -22,10 +22,12 @@ You can run the full sequenced pass with `npm run repo -- check` (or `npm run re
    - `npm run repo -- rebuild-wheel`
    - Do not pass `--no-build-isolation` to `pip wheel` because `setuptools.build_meta` is not installed in `.venv`.
    - Confirm the printed path resolves inside `.venv`, not the source checkout.
+   - In a git worktree, use a worktree-local `.venv` (default `rebuild-wheel` refuses interpreters outside the active checkout unless `--allow-external-python` is passed).
 2. Run Python 3.11 AST check on changed `.py` files if needed, then `PYTHON="$PWD/.venv/bin/python" npm run test:python`.
 3. Run workspace builds and unit suites in sequence (this can run in parallel with step 2):
    - `PYTHON="$PWD/.venv/bin/python" bash -c 'npm run typecheck && npm run lint && npm run test:projects && npm run build:cli && npm run build --workspace create-cs-object && npm run build:demo'`
    - Always invoke package tests via `npm run test --workspace <pkg>` so relative Vitest globs select the right suite.
+   - Keep Playwright/Chromium tests in `tests/integration/` (never under `packages/*/tests/`, because `test:isolation` runs package tests without Chromium).
 
 ### Phase B (read-only consumers, safe to parallelize after Phase A)
 

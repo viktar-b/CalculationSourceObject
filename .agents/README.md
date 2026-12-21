@@ -12,6 +12,8 @@ Read the matching skill or workflow when the task reaches that part of the calcu
 | [add-function](skills/add-function/SKILL.md) | Add a math function or operator, or change numerical semantics |
 | [verify-repo](skills/verify-repo/SKILL.md) | Rebuild the wheel and run sequenced, `dist/`-safe workspace checks |
 
+Repo-only [audit-calc](skills/audit-calc/SKILL.md) uses workspace `npm run lib` commands; downstream projects receive the wheel-exported [review-calc](../packages/cso-python/src/cso_python/authoring/skills/review-calc/SKILL.md) skill using installed `cso` CLI commands.
+
 ## Workflows
 
 | Task | Workflow |

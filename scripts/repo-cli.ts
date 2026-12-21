@@ -6,11 +6,12 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -62,8 +63,10 @@ Exit codes: 0 success, 1 failure, 2 invalid usage.
 const repoHelp = `Usage: npm run repo -- <rebuild-wheel|check> [arguments]
 
 Repository maintenance commands:
-  rebuild-wheel     Build and force-reinstall cs-object from packages/cso-python into .venv.
-  check [--quick]   Run sequenced, dist-safe workspace checks (--quick skips Phase C).
+  rebuild-wheel [--allow-external-python]
+      Build and force-reinstall cs-object from packages/cso-python into this checkout's .venv.
+  check [--quick] [--allow-external-python]
+      Run sequenced, dist-safe workspace checks (--quick skips Phase C).
 Exit codes: 0 success, 1 failure, 2 invalid usage.
 `;
 
@@ -985,8 +988,28 @@ function libCommand(args: readonly string[]): number {
   throw new UsageError(`Unknown lib subcommand '${sub}'`);
 }
 
-function repoRebuildWheel(): number {
+function isInsideCheckout(filePath: string): boolean {
+  if (!filePath.includes('/') && !filePath.includes('\\')) return false;
+  const dir = dirname(resolve(filePath));
+  if (!existsSync(dir)) return false;
+  const realRoot = realpathSync(root);
+  const realDir = realpathSync(dir);
+  const rel = relative(realRoot, realDir);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function repoRebuildWheel(args: readonly string[] = []): number {
+  let allowExternalPython = false;
+  for (const arg of args) {
+    if (arg === '--allow-external-python') allowExternalPython = true;
+    else throw new UsageError(`Unknown option ${arg}`);
+  }
   const py = ensurePython();
+  if (!allowExternalPython && !isInsideCheckout(py)) {
+    throw new Error(
+      `Refusing to reinstall cs-object into Python outside this checkout (${py}). Create a checkout-local .venv (for example, python3 -m venv .venv) or pass --allow-external-python if mutating that interpreter is intentional.`,
+    );
+  }
   const wheelDir = mkdtempSync(join(tmpdir(), 'cso-wheel-'));
   try {
     const buildStatus = runInherited(py, [
@@ -1026,11 +1049,15 @@ function repoRebuildWheel(): number {
 
 function repoCheck(args: readonly string[]): number {
   let quick = false;
+  let allowExternalPython = false;
   for (const arg of args) {
     if (arg === '--quick') quick = true;
+    else if (arg === '--allow-external-python') allowExternalPython = true;
     else throw new UsageError(`Unknown option ${arg}`);
   }
-  const wheelStatus = repoRebuildWheel();
+  const wheelStatus = repoRebuildWheel(
+    allowExternalPython ? ['--allow-external-python'] : [],
+  );
   if (wheelStatus !== 0) return wheelStatus;
   // Build each workspace once (typecheck builds core + react; CLI and initializer build
   // next) and skip pretest rebuilds inside test:projects to match CI sequencing.
@@ -1097,7 +1124,7 @@ function repoCommand(args: readonly string[]): number {
     process.stdout.write(repoHelp);
     return 0;
   }
-  if (sub === 'rebuild-wheel') return repoRebuildWheel();
+  if (sub === 'rebuild-wheel') return repoRebuildWheel(rest);
   if (sub === 'check') return repoCheck(rest);
   throw new UsageError(`Unknown repo subcommand '${sub}'`);
 }

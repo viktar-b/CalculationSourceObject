@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 from contextlib import redirect_stderr
 from importlib.metadata import version
 from importlib.resources import files
@@ -13,6 +14,7 @@ import tempfile
 import unittest
 
 import cso_python.catalog as catalog
+import cso_python.function_calls as function_calls
 import cso_python.guidance as guidance
 
 FENCE_RE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
@@ -536,12 +538,153 @@ class InstalledGuidanceTest(unittest.TestCase):
                     guidance.sync_export(out_dir, force=False)
                 self.assertIn("--force", str(refused.exception))
 
-                # --force restores exact bytes and missing asset is reported in check.
+                # --force restores exact bytes, CRLF on UTF-8 text assets stays valid, and binary PNGs stay byte-exact.
                 guidance.sync_export(out_dir, force=True)
                 self.assertTrue(guidance.check_export(out_dir)["ok"])
+
+                notes_path = out_dir / ".agents/skills/demo-skill/assets/notes.txt"
+                notes_path.write_bytes(b"line1\r\nline2\r\n")
+                self.assertTrue(guidance.check_export(out_dir)["ok"])
+                self.assertIn(
+                    ".agents/skills/demo-skill/assets/notes.txt",
+                    guidance.sync_export(out_dir, force=False)["written"],
+                )
+                self.assertEqual(notes_path.read_bytes(), b"line1\nline2\n")
+
+                icon_path = out_dir / ".agents/skills/demo-skill/assets/icon.png"
+                icon_path.write_bytes(png_bytes.replace(b"\r\n", b"\n"))
+                binary_drift = guidance.check_export(out_dir)
+                self.assertFalse(binary_drift["ok"])
+                self.assertEqual(
+                    binary_drift["stale"], [".agents/skills/demo-skill/assets/icon.png"]
+                )
+                icon_path.write_bytes(png_bytes)
+                self.assertTrue(guidance.check_export(out_dir)["ok"])
+
                 config_path.unlink()
                 missing = guidance.check_export(out_dir)
                 self.assertFalse(missing["ok"])
                 self.assertEqual(
                     missing["missing"], [".agents/skills/demo-skill/assets/config.json"]
                 )
+
+    def test_guidance_module_hygiene_and_help_text(self) -> None:
+        self.assertFalse(hasattr(guidance, "_atomic_write_text"))
+        help_res = self.run_guide("--help")
+        self.assertEqual(help_res.returncode, 0, help_res.stderr)
+        self.assertIn("raw bytes for binary assets", help_res.stdout)
+
+    def test_authoring_contract_topics_and_functions_match_package(self) -> None:
+        canonical = files("cso_python").joinpath("authoring.md").read_text(encoding="utf-8")
+
+        # 1. Optional reference topics and exemplars map 1:1 to packaged files.
+        section_match = re.search(
+            r"^## Optional reference topics\n([\s\S]*?)(?=^## |\Z)",
+            canonical,
+            re.MULTILINE,
+        )
+        self.assertIsNotNone(section_match, "Missing Optional reference topics section")
+        assert section_match is not None
+        linked = set(LINK_RE.findall(_strip_fences(section_match.group(1))))
+        topics = guidance.list_topics()
+        expected_refs = {item["source"] for item in topics if item["kind"] == "reference"}
+        expected_examples = {item["source"] for item in topics if item["kind"] == "example"}
+        self.assertEqual(
+            {target for target in linked if target.startswith("authoring/references/")},
+            expected_refs,
+        )
+        self.assertEqual(
+            {target for target in linked if target.startswith("authoring/examples/")},
+            expected_examples,
+        )
+
+        # 2. Supported function list and count match FUNCTION_CALLS.
+        formulas_match = re.search(
+            r"^## Formulas and document items\n([\s\S]*?)(?=^## |\Z)",
+            canonical,
+            re.MULTILINE,
+        )
+        self.assertIsNotNone(formulas_match, "Missing Formulas and document items section")
+        assert formulas_match is not None
+        formulas_body = formulas_match.group(1)
+        count_match = re.search(r"the\s+(\d+)\s+calls\s+below", formulas_body)
+        self.assertIsNotNone(count_match, "Missing documented call count")
+        assert count_match is not None
+        list_line = next(
+            (
+                line
+                for line in formulas_body.splitlines()
+                if line.startswith("`abs`,")
+            ),
+            "",
+        )
+        self.assertTrue(list_line, "Missing documented function call list line")
+        documented_names = re.findall(r"`([a-z0-9_]+)`", list_line)
+        expected_names = [call.name for call in function_calls.FUNCTION_CALLS]
+        self.assertEqual(int(count_match.group(1)), len(expected_names))
+        self.assertEqual(set(documented_names), set(expected_names))
+        self.assertEqual(len(documented_names), len(expected_names))
+
+    def test_packaged_exemplars_lint_strict_and_execute_cleanly(self) -> None:
+        examples = [item for item in guidance.list_topics() if item["kind"] == "example"]
+        self.assertGreaterEqual(len(examples), 3)
+        pkg_root = files("cso_python")
+        with tempfile.TemporaryDirectory() as directory:
+            for item in examples:
+                src = pkg_root.joinpath(*item["source"].split("/"))
+                dest = Path(directory) / Path(item["source"]).name
+                dest.write_bytes(src.read_bytes())
+
+                lint_res = subprocess.run(
+                    [sys.executable, "-I", "-X", "utf8", "-m", "cso_python", "lint", str(dest), "--strict"],
+                    text=True,
+                    encoding="utf-8",
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(lint_res.returncode, 0, (item["source"], lint_res.stdout, lint_res.stderr))
+                lint_payload = json.loads(lint_res.stdout)
+                self.assertTrue(lint_payload["ok"], (item["source"], lint_payload))
+                self.assertEqual(lint_payload["counts"]["error"], 0, item["source"])
+                self.assertEqual(lint_payload["counts"]["warning"], 0, item["source"])
+
+                cat_res = subprocess.run(
+                    [sys.executable, "-I", "-X", "utf8", "-m", "cso_python", "catalog", "list", str(dest)],
+                    text=True,
+                    encoding="utf-8",
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(cat_res.returncode, 0, (item["source"], cat_res.stderr))
+                calcs = json.loads(cat_res.stdout)["calculations"]
+                self.assertEqual(len(calcs), 1, (item["source"], calcs))
+                fn_name = calcs[0]["function"]
+
+                exec_res = subprocess.run(
+                    [sys.executable, "-I", "-X", "utf8", "-m", "cso_python", "execute", str(dest), "--function", fn_name],
+                    text=True,
+                    encoding="utf-8",
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(exec_res.returncode, 0, (item["source"], exec_res.stderr))
+                exec_payload = json.loads(exec_res.stdout)
+                self.assertTrue(exec_payload["ok"], (item["source"], exec_payload))
+                self.assertEqual(exec_payload["diagnostics"], [], item["source"])
+
+    def test_authoring_markdown_python_snippets_parse_as_valid_python(self) -> None:
+        pkg_root = files("cso_python")
+        md_topics = [
+            item for item in guidance.list_topics() if item["kind"] in ("contract", "reference")
+        ]
+        py_fence_re = re.compile(r"^```python[ \t]*\n([\s\S]*?)^```", re.MULTILINE)
+        block_count = 0
+        for item in md_topics:
+            text = pkg_root.joinpath(*item["source"].split("/")).read_text(encoding="utf-8")
+            for index, match in enumerate(py_fence_re.finditer(text), start=1):
+                block_count += 1
+                try:
+                    ast.parse(match.group(1))
+                except SyntaxError as error:
+                    self.fail(f"Invalid Python syntax in {item['source']} block #{index}: {error}")
+        self.assertGreaterEqual(block_count, 8)
