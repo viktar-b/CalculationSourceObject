@@ -1,0 +1,743 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-member-checks",
+  "description": "Multi-branch compilation, high-shear Cl. 6.2.8 coupling, guard rejections, and non-duplicative utilization monotonicity/dominance/symmetry invariants for EN 1993 composed ULS beam and beam-column design checks.",
+  "cases": [
+    {
+      "id": "i-beam-safe",
+      "target": "en1993-hot-formed-i-beam-check",
+      "branch": "Hot-rolled I-section beam safe ULS actions (low shear, Pass)",
+      "inputs": {
+        "applied_moment_y": 250.0,
+        "applied_shear": 180.0,
+        "applied_transverse_force": 120.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        },
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "ge": 0.0,
+          "lt": 0.0001
+        }
+      ]
+    },
+    {
+      "id": "i-beam-high-shear",
+      "target": "en1993-hot-formed-i-beam-check",
+      "branch": "Hot-rolled I-section beam high-shear Cl. 6.2.8 trigger (0.5 V_pl,Rd < V_Ed < V_pl,Rd)",
+      "inputs": {
+        "applied_moment_y": 250.0,
+        "applied_shear": 700.0,
+        "applied_transverse_force": 120.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        },
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "i-beam-overload",
+      "target": "en1993-hot-formed-i-beam-check",
+      "branch": "Hot-rolled I-section beam overloaded moment & shear (Fail, finite shear-overload guard)",
+      "inputs": {
+        "applied_moment_y": 650.0,
+        "applied_shear": 950.0,
+        "applied_transverse_force": 500.0
+      },
+      "checks": [
+        { "kind": "range", "output": "governing_utilization", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "i-beam-slender-web-na",
+      "target": "en1993-hot-formed-i-beam-check",
+      "branch": "Hot-rolled I-section slender web exceeding 72 epsilon / eta (Not applicable shear exemption)",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 200.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 12.0,
+        "root_radius": 12.0,
+        "applied_moment_y": 250.0,
+        "applied_shear": 150.0,
+        "applied_transverse_force": 80.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "web_slenderness_ratio",
+          "op": ">",
+          "right": "shear_buckling_slenderness_limit"
+        }
+      ]
+    },
+    {
+      "id": "pfc-beam-safe",
+      "target": "en1993-pfc-beam-check",
+      "branch": "PFC beam safe ULS actions (UK NA, Pass)",
+      "inputs": {
+        "applied_moment_y": 55.0,
+        "applied_shear": 100.0,
+        "applied_transverse_force": 80.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "pfc-beam-high-shear-cen",
+      "target": "en1993-pfc-beam-check",
+      "branch": "PFC beam high-shear Cl. 6.2.8 trigger under CEN NA",
+      "inputs": {
+        "national_annex": 2,
+        "applied_moment_y": 55.0,
+        "applied_shear": 450.0,
+        "applied_transverse_force": 80.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        }
+      ]
+    },
+    {
+      "id": "pfc-beam-slender-web-na",
+      "target": "en1993-pfc-beam-check",
+      "branch": "PFC slender web exceeding 72 epsilon / eta (Not applicable shear exemption)",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 120.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 14.0,
+        "root_radius": 10.0,
+        "applied_moment_y": 80.0,
+        "applied_shear": 100.0,
+        "applied_transverse_force": 50.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "web_slenderness_ratio",
+          "op": ">",
+          "right": "shear_buckling_slenderness_limit"
+        }
+      ]
+    },
+    {
+      "id": "chs-beam-safe",
+      "target": "en1993-chs-beam-check",
+      "branch": "CHS beam Class 1 safe ULS actions (Pass)",
+      "inputs": {
+        "applied_moment_y": 30.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "chs-beam-class4-na",
+      "target": "en1993-chs-beam-check",
+      "branch": "CHS beam Class 4 cylindrical shell (Not applicable shell shear exemption)",
+      "inputs": {
+        "outside_diameter": 508.0,
+        "wall_thickness": 5.0,
+        "applied_moment_y": 100.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "shs-beam-safe",
+      "target": "en1993-shs-beam-check",
+      "branch": "SHS beam Class 1 safe ULS actions (Pass)",
+      "inputs": {
+        "section_depth": 200.0,
+        "wall_thickness": 10.0,
+        "applied_moment_y": 110.0,
+        "applied_shear": 180.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "shs-beam-high-shear",
+      "target": "en1993-shs-beam-check",
+      "branch": "SHS beam high-shear Cl. 6.2.8 reduction trigger",
+      "inputs": {
+        "section_depth": 200.0,
+        "wall_thickness": 10.0,
+        "applied_moment_y": 110.0,
+        "applied_shear": 600.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        }
+      ]
+    },
+    {
+      "id": "shs-beam-slender-web-na",
+      "target": "en1993-shs-beam-check",
+      "branch": "SHS slender wall exceeding 72 epsilon / eta (Not applicable shear exemption)",
+      "inputs": {
+        "section_depth": 400.0,
+        "wall_thickness": 6.0,
+        "applied_moment_y": 150.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "web_slenderness_ratio",
+          "op": ">",
+          "right": "shear_buckling_slenderness_limit"
+        }
+      ]
+    },
+    {
+      "id": "rhs-beam-safe",
+      "target": "en1993-rhs-beam-check",
+      "branch": "RHS beam Class 1 safe ULS actions (Pass)",
+      "inputs": {
+        "applied_moment_y": 75.0,
+        "applied_shear": 160.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "rhs-beam-square-degenerate",
+      "target": "en1993-rhs-beam-check",
+      "branch": "RHS beam degenerate square h_t == b_t matching SHS beam (LTB inactive)",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 200.0,
+        "wall_thickness": 10.0,
+        "applied_moment_y": 110.0,
+        "applied_shear": 180.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "ltb_utilization",
+          "op": "==",
+          "right": "bending_utilization"
+        }
+      ]
+    },
+    {
+      "id": "rhs-beam-cold-formed-slender-na",
+      "target": "en1993-rhs-beam-check",
+      "branch": "RHS cold-formed slender web exceeding 72 epsilon / eta",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 200.0,
+        "wall_thickness": 6.0,
+        "manufacturing_process": 2,
+        "applied_moment_y": 120.0,
+        "applied_shear": 150.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "web_slenderness_ratio",
+          "op": ">",
+          "right": "shear_buckling_slenderness_limit"
+        }
+      ]
+    },
+    {
+      "id": "i-bc-zero-actions",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section beam-column all-zero actions (0.0) cleanly yield zero utilizations",
+      "inputs": {
+        "applied_axial_force": 0.0,
+        "applied_moment_y": 0.0,
+        "applied_moment_z": 0.0,
+        "applied_shear": 0.0
+      },
+      "checks": [
+        {
+          "kind": "branchFlag",
+          "output": "compression_utilization",
+          "value": 0
+        },
+        { "kind": "branchFlag", "output": "shear_utilization", "value": 0 },
+        { "kind": "branchFlag", "output": "bending_utilization", "value": 0 },
+        {
+          "kind": "branchFlag",
+          "output": "cross_section_interaction_utilization",
+          "value": 0
+        },
+        {
+          "kind": "branchFlag",
+          "output": "member_interaction_utilization_6_61",
+          "value": 0
+        },
+        {
+          "kind": "branchFlag",
+          "output": "member_interaction_utilization_6_62",
+          "value": 0
+        },
+        { "kind": "branchFlag", "output": "governing_utilization", "value": 0 }
+      ]
+    },
+    {
+      "id": "i-bc-low-load",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section beam-column low actions (Pass, Applicable)",
+      "inputs": {
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 70.0,
+        "applied_moment_z": 15.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "i-bc-mid-load",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section beam-column moderate actions (Pass, Applicable)",
+      "inputs": {
+        "applied_axial_force": 650.0,
+        "applied_moment_y": 110.0,
+        "applied_moment_z": 25.0,
+        "applied_shear": 150.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "i-bc-high-load-fail",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section beam-column overloaded actions (Fail)",
+      "inputs": {
+        "applied_axial_force": 1400.0,
+        "applied_moment_y": 240.0,
+        "applied_moment_z": 70.0,
+        "applied_shear": 150.0
+      },
+      "checks": [
+        { "kind": "range", "output": "governing_utilization", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "i-bc-high-shear-na",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "inputs": {
+        "applied_axial_force": 600.0,
+        "applied_moment_y": 100.0,
+        "applied_moment_z": 25.0,
+        "applied_shear": 450.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "pfc-bc-safe",
+      "target": "en1993-pfc-beam-column-check",
+      "branch": "PFC beam-column safe ULS actions (Pass, Applicable)",
+      "inputs": {
+        "applied_axial_force": 140.0,
+        "applied_moment_y": 35.0,
+        "applied_moment_z": 5.0,
+        "applied_shear": 90.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "pfc-bc-high-shear-na",
+      "target": "en1993-pfc-beam-column-check",
+      "branch": "PFC beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "inputs": {
+        "applied_axial_force": 140.0,
+        "applied_moment_y": 35.0,
+        "applied_moment_z": 5.0,
+        "applied_shear": 400.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "chs-bc-safe",
+      "target": "en1993-chs-beam-column-check",
+      "branch": "CHS beam-column safe ULS actions (Pass, Applicable)",
+      "inputs": {
+        "applied_axial_force": 220.0,
+        "applied_moment_y": 16.0,
+        "applied_moment_z": 6.0,
+        "applied_shear": 80.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "chs-bc-high-shear-na",
+      "target": "en1993-chs-beam-column-check",
+      "branch": "CHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "inputs": {
+        "applied_axial_force": 220.0,
+        "applied_moment_y": 16.0,
+        "applied_moment_z": 6.0,
+        "applied_shear": 300.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "shs-bc-safe",
+      "target": "en1993-shs-beam-column-check",
+      "branch": "SHS beam-column safe ULS actions (Pass, Applicable)",
+      "inputs": {
+        "applied_axial_force": 450.0,
+        "applied_moment_y": 45.0,
+        "applied_moment_z": 20.0,
+        "applied_shear": 140.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "shs-bc-high-shear-na",
+      "target": "en1993-shs-beam-column-check",
+      "branch": "SHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "inputs": {
+        "applied_axial_force": 450.0,
+        "applied_moment_y": 45.0,
+        "applied_moment_z": 20.0,
+        "applied_shear": 500.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "rhs-bc-safe-table-b2",
+      "target": "en1993-rhs-beam-column-check",
+      "branch": "RHS beam-column Class 1 Table B.2 unrestrained (Pass, Applicable)",
+      "inputs": {
+        "torsional_susceptibility": 2,
+        "applied_axial_force": 300.0,
+        "applied_moment_y": 40.0,
+        "applied_moment_z": 10.0,
+        "applied_shear": 120.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "rhs-bc-high-shear-na",
+      "target": "en1993-rhs-beam-column-check",
+      "branch": "RHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "inputs": {
+        "applied_axial_force": 300.0,
+        "applied_moment_y": 40.0,
+        "applied_moment_z": 10.0,
+        "applied_shear": 500.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    }
+  ],
+  "rejections": [
+    {
+      "id": "i-beam-reject-negative-moment",
+      "target": "en1993-hot-formed-i-beam-check",
+      "guard": "bounds",
+      "reason": "Applied design moment magnitude must be non-negative",
+      "inputs": { "applied_moment_y": -10.0 }
+    },
+    {
+      "id": "i-beam-reject-bearing-gt-stiffener",
+      "target": "en1993-hot-formed-i-beam-check",
+      "guard": "assert",
+      "reason": "Stiff bearing length s_s must not exceed transverse stiffener spacing a_st",
+      "inputs": { "stiff_bearing_length": 2500.0, "stiffener_spacing": 2000.0 },
+      "messageIncludes": "Stiff bearing length"
+    },
+    {
+      "id": "pfc-beam-reject-s420-part2",
+      "target": "en1993-pfc-beam-check",
+      "guard": "assert",
+      "reason": "S420 is not covered in EN 10025-2",
+      "inputs": { "steel_grade": 420, "en10025_part": 2 },
+      "messageIncludes": "S420"
+    },
+    {
+      "id": "chs-beam-reject-thick-wall",
+      "target": "en1993-chs-beam-check",
+      "guard": "assert",
+      "reason": "Wall thickness must be less than half the outside diameter",
+      "inputs": { "outside_diameter": 100.0, "wall_thickness": 50.0 },
+      "messageIncludes": "Wall thickness"
+    },
+    {
+      "id": "i-bc-reject-class4",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "guard": "choice",
+      "reason": "Class 4 hot-rolled I-section rejected by Cl. 6.2.9/6.3.3 scope guard",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 190.0,
+        "web_thickness": 9.0,
+        "flange_thickness": 14.0,
+        "root_radius": 10.0
+      }
+    },
+    {
+      "id": "pfc-bc-reject-class4",
+      "target": "en1993-pfc-beam-column-check",
+      "guard": "choice",
+      "reason": "Class 4 slender PFC section rejected by Cl. 6.2.9/6.3.3 scope guard",
+      "inputs": {
+        "section_depth": 430.0,
+        "section_width": 100.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 14.0,
+        "root_radius": 10.0
+      }
+    },
+    {
+      "id": "chs-bc-reject-class4",
+      "target": "en1993-chs-beam-column-check",
+      "guard": "choice",
+      "reason": "Class 4 slender CHS tube rejected by Cl. 6.2.9/6.3.3 scope guard",
+      "inputs": {
+        "outside_diameter": 508.0,
+        "wall_thickness": 5.0
+      }
+    },
+    {
+      "id": "shs-bc-reject-class4",
+      "target": "en1993-shs-beam-column-check",
+      "guard": "choice",
+      "reason": "Class 4 slender SHS tube rejected by Cl. 6.2.9/6.3.3 scope guard",
+      "inputs": {
+        "section_depth": 320.0,
+        "wall_thickness": 5.0
+      }
+    },
+    {
+      "id": "rhs-bc-reject-class4",
+      "target": "en1993-rhs-beam-column-check",
+      "guard": "choice",
+      "reason": "Class 4 slender RHS tube rejected by Cl. 6.2.9/6.3.3 scope guard",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 260.0,
+        "wall_thickness": 5.0
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "id": "beam-governing-ge-shear",
+      "kind": "bound",
+      "description": "Governing beam utilization is at least plastic shear utilization",
+      "cases": [
+        "i-beam-safe",
+        "i-beam-high-shear",
+        "i-beam-overload",
+        "pfc-beam-safe",
+        "chs-beam-safe",
+        "shs-beam-safe",
+        "rhs-beam-safe"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "shear_utilization"
+    },
+    {
+      "id": "beam-governing-ge-bending",
+      "kind": "bound",
+      "description": "Governing beam utilization is at least cross-section bending utilization",
+      "cases": [
+        "i-beam-safe",
+        "i-beam-high-shear",
+        "i-beam-overload",
+        "pfc-beam-safe",
+        "chs-beam-safe",
+        "shs-beam-safe",
+        "rhs-beam-safe"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "bending_utilization"
+    },
+    {
+      "id": "bc-governing-ge-compression-and-interaction",
+      "kind": "bound",
+      "description": "Governing beam-column utilization is at least axial compression utilization",
+      "cases": [
+        "i-bc-low-load",
+        "i-bc-mid-load",
+        "i-bc-high-load-fail",
+        "pfc-bc-safe",
+        "chs-bc-safe",
+        "shs-bc-safe",
+        "rhs-bc-safe-table-b2"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "compression_utilization"
+    },
+    {
+      "id": "bc-governing-ge-member-6-61",
+      "kind": "bound",
+      "description": "Governing beam-column utilization is at least Eq. (6.61) member interaction utilization",
+      "cases": [
+        "i-bc-low-load",
+        "i-bc-mid-load",
+        "i-bc-high-load-fail",
+        "pfc-bc-safe",
+        "chs-bc-safe",
+        "shs-bc-safe",
+        "rhs-bc-safe-table-b2"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "member_interaction_utilization_6_61"
+    },
+    {
+      "id": "bc-governing-ge-member-6-62",
+      "kind": "bound",
+      "description": "Governing beam-column utilization is at least Eq. (6.62) member interaction utilization",
+      "cases": [
+        "i-bc-low-load",
+        "i-bc-mid-load",
+        "i-bc-high-load-fail",
+        "pfc-bc-safe",
+        "chs-bc-safe",
+        "shs-bc-safe",
+        "rhs-bc-safe-table-b2"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "member_interaction_utilization_6_62"
+    },
+    {
+      "id": "i-beam-high-shear-reduces-bending-resistance",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly reduces cross-section bending resistance M_c,Rd via Cl. 6.2.8",
+      "output": "bending_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["i-beam-safe", "i-beam-high-shear"]
+    },
+    {
+      "id": "shs-beam-high-shear-increases-bending-utilization",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly increases SHS bending utilization at fixed moment",
+      "output": "bending_utilization",
+      "direction": "strictly-increasing",
+      "cases": ["shs-beam-safe", "shs-beam-high-shear"]
+    },
+    {
+      "id": "i-bc-utilization-monotonic-in-actions",
+      "kind": "monotonicity",
+      "description": "Beam-column governing utilization is strictly increasing as applied actions grow",
+      "output": "governing_utilization",
+      "direction": "strictly-increasing",
+      "cases": ["i-bc-low-load", "i-bc-mid-load", "i-bc-high-load-fail"]
+    },
+    {
+      "id": "rhs-square-beam-matches-shs-beam",
+      "kind": "identity",
+      "description": "Degenerate square RHS (h_t == b_t) beam check matches SHS beam check across shear, bending, and governing utilization",
+      "leftCase": "rhs-beam-square-degenerate",
+      "rightCase": "shs-beam-safe",
+      "pairs": [
+        ["plastic_shear_resistance", "plastic_shear_resistance"],
+        ["bending_resistance", "bending_resistance"],
+        ["shear_utilization", "shear_utilization"],
+        ["bending_utilization", "bending_utilization"],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    }
+  ]
+}
