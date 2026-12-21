@@ -1,0 +1,1490 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-welded-i",
+  "description": "Multi-branch compilation, Table 6.2/6.4/6.5 welded curves, Class 1-4 effective properties, guard rejections, and non-duplicative physics invariants for the EN 1993 welded I-section profile suite.",
+  "cases": [
+    {
+      "id": "props-zero-weld",
+      "target": "en1993-welded-i-properties",
+      "branch": "Welded I-section properties with a_w = 0 mm (zero fillet deduction)",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 0.0
+      }
+    },
+    {
+      "id": "props-small-weld",
+      "target": "en1993-welded-i-properties",
+      "branch": "Welded I-section properties with a_w = 6 mm fillet weld",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0
+      }
+    },
+    {
+      "id": "props-large-weld",
+      "target": "en1993-welded-i-properties",
+      "branch": "Welded I-section properties with a_w = 12 mm fillet weld",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 12.0
+      }
+    },
+    {
+      "id": "props-thick-flange",
+      "target": "en1993-welded-i-properties",
+      "branch": "Heavy welded plate girder with t_f > 40 mm",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 400.0,
+        "web_thickness": 16.0,
+        "flange_thickness": 50.0,
+        "weld_throat": 10.0
+      }
+    },
+    {
+      "id": "eff-comp-class1",
+      "target": "en1993-welded-i-effective-compression",
+      "branch": "Welded I-section Class 1 in pure compression",
+      "inputs": {
+        "section_depth": 260.0,
+        "section_width": 200.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "eff-comp-class2",
+      "target": "en1993-welded-i-effective-compression",
+      "branch": "Welded I-section Class 2 web in pure compression",
+      "inputs": {
+        "section_depth": 380.0,
+        "section_width": 200.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "eff-comp-class3",
+      "target": "en1993-welded-i-effective-compression",
+      "branch": "Welded I-section Class 3 web in pure compression",
+      "inputs": {
+        "section_depth": 440.0,
+        "section_width": 200.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "eff-comp-class4",
+      "target": "en1993-welded-i-effective-compression",
+      "branch": "Welded I-section Class 4 slender web and flange in pure compression",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 320.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 12.0,
+        "weld_throat": 5.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<",
+          "right": "area"
+        },
+        {
+          "kind": "range",
+          "output": "area_reduction_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        }
+      ]
+    },
+    {
+      "id": "eff-bend-class1",
+      "target": "en1993-welded-i-effective-bending",
+      "branch": "Welded I-section Class 1 in pure major-axis bending",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "bound",
+          "left": "effective_modulus_y",
+          "op": "==",
+          "right": "elastic_modulus_y"
+        }
+      ]
+    },
+    {
+      "id": "eff-bend-class2",
+      "target": "en1993-welded-i-effective-bending",
+      "branch": "Welded I-section Class 2 compression flange in pure bending",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 15.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        {
+          "kind": "bound",
+          "left": "effective_modulus_y",
+          "op": "==",
+          "right": "elastic_modulus_y"
+        }
+      ]
+    },
+    {
+      "id": "eff-bend-class3",
+      "target": "en1993-welded-i-effective-bending",
+      "branch": "Welded I-section Class 3 compression flange in pure bending",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 12.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 },
+        {
+          "kind": "bound",
+          "left": "effective_modulus_y",
+          "op": "==",
+          "right": "elastic_modulus_y"
+        }
+      ]
+    },
+    {
+      "id": "eff-bend-class4",
+      "target": "en1993-welded-i-effective-bending",
+      "branch": "Welded plate girder Class 4 in pure major-axis bending (EN 1993-1-5 Cl. 4.3(4))",
+      "inputs": {
+        "section_depth": 1200.0,
+        "section_width": 360.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 12.0,
+        "weld_throat": 5.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<",
+          "right": "area"
+        },
+        {
+          "kind": "bound",
+          "left": "effective_modulus_y",
+          "op": "<",
+          "right": "elastic_modulus_y"
+        },
+        { "kind": "range", "output": "neutral_axis_shift", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "comp-tf-le40-short",
+      "target": "en1993-welded-i-compression",
+      "branch": "Welded I-section compression with t_f <= 40 mm (Table 6.2 curves b/c) at short length",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 250.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 25.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355,
+        "national_annex": 1,
+        "buckling_length_y": 3000.0,
+        "buckling_length_z": 3000.0,
+        "buckling_length_t": 3000.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "imperfection_factor_y",
+          "gt": 0.3,
+          "lt": 0.4
+        },
+        {
+          "kind": "range",
+          "output": "imperfection_factor_z",
+          "gt": 0.45,
+          "lt": 0.55
+        }
+      ]
+    },
+    {
+      "id": "comp-tf-le40-long",
+      "target": "en1993-welded-i-compression",
+      "branch": "Welded I-section compression with t_f <= 40 mm at longer buckling length",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 250.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 25.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355,
+        "national_annex": 1,
+        "buckling_length_y": 7000.0,
+        "buckling_length_z": 7000.0,
+        "buckling_length_t": 7000.0
+      }
+    },
+    {
+      "id": "comp-tf-gt40-s460",
+      "target": "en1993-welded-i-compression",
+      "branch": "Welded I-section compression with t_f > 40 mm and S460 (Table 6.2 curves c/d, no S460 upgrade)",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 350.0,
+        "web_thickness": 20.0,
+        "flange_thickness": 50.0,
+        "weld_throat": 10.0,
+        "steel_grade": 460,
+        "en10025_part": 3,
+        "national_annex": 1,
+        "buckling_length_y": 5000.0,
+        "buckling_length_z": 5000.0,
+        "buckling_length_t": 5000.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "imperfection_factor_y",
+          "gt": 0.45,
+          "lt": 0.55
+        },
+        {
+          "kind": "range",
+          "output": "imperfection_factor_z",
+          "gt": 0.7,
+          "lt": 0.8
+        }
+      ]
+    },
+    {
+      "id": "comp-class4-cen",
+      "target": "en1993-welded-i-compression",
+      "branch": "Welded I-section Class 4 compression under CEN NA",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 300.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 14.0,
+        "weld_throat": 5.0,
+        "national_annex": 2,
+        "buckling_length_y": 5000.0,
+        "buckling_length_z": 5000.0,
+        "buckling_length_t": 5000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "bend-hb-le2-short",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with h_t/b_t <= 2.0 (curve c) Cl. 6.3.2.3 at short length",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 1,
+        "buckling_length_lt": 3000.0,
+        "moment_factor_c1": 1.0,
+        "ltb_method": 1
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "imperfection_factor_lt",
+          "gt": 0.45,
+          "lt": 0.55
+        }
+      ]
+    },
+    {
+      "id": "bend-hb-le2-long",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with h_t/b_t <= 2.0 at long unrestrained length (UK NA.2.17(b): 0.2 / 1.0)",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 1,
+        "buckling_length_lt": 7000.0,
+        "moment_factor_c1": 1.0,
+        "ltb_method": 1
+      }
+    },
+    {
+      "id": "bend-hb-le2-long-cen",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with h_t/b_t <= 2.0 at long unrestrained length (CEN Cl. 6.3.2.3: 0.4 / 0.75)",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 2,
+        "buckling_length_lt": 7000.0,
+        "moment_factor_c1": 1.0,
+        "ltb_method": 1
+      }
+    },
+    {
+      "id": "bend-hb-le2-long-c1-high",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with higher C_1 moment factor",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 1,
+        "buckling_length_lt": 7000.0,
+        "moment_factor_c1": 1.77,
+        "ltb_method": 1
+      }
+    },
+    {
+      "id": "bend-hb-24-uk-kc",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with 2.0 < h_t/b_t <= 3.1 under UK NA.2.17(b) and k_c < 1.0 (f_LT active)",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 1,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.35,
+        "ltb_method": 1,
+        "moment_modification_kc": 0.75
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "imperfection_factor_lt",
+          "gt": 0.7,
+          "lt": 0.8
+        },
+        {
+          "kind": "range",
+          "output": "moment_modification_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        }
+      ]
+    },
+    {
+      "id": "bend-hb-gt31-uk-fallback",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with h_t/b_t > 3.1 under UK NA.2.17(b) and k_c < 1.0 (Cl. 6.3.2.2 fallback, f_LT = 1.0)",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 240.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 1,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.35,
+        "ltb_method": 1,
+        "moment_modification_kc": 0.75
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "imperfection_factor_lt",
+          "gt": 0.7,
+          "lt": 0.8
+        },
+        {
+          "kind": "range",
+          "output": "moment_modification_factor",
+          "gt": 0.9999,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "bend-hb-gt31-uk-method2",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with h_t/b_t > 3.1 under explicit Cl. 6.3.2.2 general case (ltb_method = 2)",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 240.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 1,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.35,
+        "ltb_method": 2,
+        "moment_modification_kc": 0.75
+      }
+    },
+    {
+      "id": "bend-hb-gt31-cen-method1",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with h_t/b_t > 3.1 under CEN Cl. 6.3.2.3 and k_c < 1.0 (f_LT active)",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 240.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 2,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.35,
+        "ltb_method": 1,
+        "moment_modification_kc": 0.75
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_modification_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        }
+      ]
+    },
+    {
+      "id": "bend-hb-gt2-general-cen",
+      "target": "en1993-welded-i-bending-ltb",
+      "branch": "Welded I-section bending LTB with h_t/b_t > 2.0 (curve d), Cl. 6.3.2.2 general case, high shear, CEN NA",
+      "inputs": {
+        "section_depth": 700.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "national_annex": 2,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.0,
+        "ltb_method": 2,
+        "rho_v": 0.25
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "imperfection_factor_lt",
+          "gt": 0.7,
+          "lt": 0.8
+        },
+        {
+          "kind": "bound",
+          "left": "bending_resistance",
+          "op": "<",
+          "right": "unreduced_bending_resistance"
+        }
+      ]
+    },
+    {
+      "id": "shear-eta-1-0",
+      "target": "en1993-welded-i-shear-web",
+      "branch": "Welded I-section shear and web force with eta = 1.0 (UK NA, Type (a))",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "weld_throat": 6.0,
+        "eta": 1.0,
+        "applied_shear": 250.0,
+        "load_type": 1
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "ge": 0.0,
+          "lt": 0.0001
+        }
+      ]
+    },
+    {
+      "id": "shear-eta-1-2",
+      "target": "en1993-welded-i-shear-web",
+      "branch": "Welded I-section shear and web force with eta = 1.2 (CEN, Type (b))",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "weld_throat": 6.0,
+        "national_annex": 2,
+        "eta": 1.2,
+        "applied_shear": 250.0,
+        "load_type": 2
+      }
+    },
+    {
+      "id": "shear-type-c-high-shear",
+      "target": "en1993-welded-i-shear-web",
+      "branch": "Welded I-section high-shear Cl. 6.2.8 trigger with Type (c) end load",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "weld_throat": 6.0,
+        "eta": 1.0,
+        "applied_shear": 700.0,
+        "load_type": 3,
+        "end_distance": 80.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        }
+      ]
+    },
+    {
+      "id": "tension-gross-uk",
+      "target": "en1993-welded-i-tension",
+      "branch": "Welded I-section gross tension resistance under UK NA",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "weld_throat": 6.0,
+        "national_annex": 1,
+        "net_area_ratio": 1.0
+      },
+      "checks": [
+        { "kind": "bound", "left": "net_area", "op": "==", "right": "area" }
+      ]
+    },
+    {
+      "id": "tension-net-cen",
+      "target": "en1993-welded-i-tension",
+      "branch": "Welded I-section net-section tension resistance under CEN NA",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "weld_throat": 6.0,
+        "national_annex": 2,
+        "net_area_ratio": 0.75
+      },
+      "checks": [
+        { "kind": "bound", "left": "net_area", "op": "<", "right": "area" }
+      ]
+    },
+    {
+      "id": "int-class1-table-b2",
+      "target": "en1993-welded-i-interaction",
+      "branch": "Welded I-section Class 1 interaction under Annex B Table B.2 (unrestrained, UK NA.2.17(b))",
+      "inputs": {
+        "national_annex": 1,
+        "torsional_susceptibility": 2
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "int-class1-table-b2-cen",
+      "target": "en1993-welded-i-interaction",
+      "branch": "Welded I-section Class 1 interaction under Annex B Table B.2 (unrestrained, CEN Cl. 6.3.2.3)",
+      "inputs": {
+        "national_annex": 2,
+        "torsional_susceptibility": 2
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "int-class1-table-b1",
+      "target": "en1993-welded-i-interaction",
+      "branch": "Welded I-section Class 1 interaction under Annex B Table B.1 (laterally restrained)",
+      "inputs": {
+        "torsional_susceptibility": 1
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "int-class3-thick",
+      "target": "en1993-welded-i-interaction",
+      "branch": "Welded I-section Class 3 interaction with t_f > 40 mm (Table 6.2 curves c/d)",
+      "inputs": {
+        "section_depth": 490.0,
+        "section_width": 260.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 45.0,
+        "weld_throat": 8.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 }
+      ]
+    },
+    {
+      "id": "beam-zero-actions",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded I-section beam with all-zero ULS actions",
+      "inputs": {
+        "applied_moment_y": 0.0,
+        "applied_shear": 0.0,
+        "applied_transverse_force": 0.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "shear_utilization",
+          "ge": 0.0,
+          "lt": 0.0001
+        },
+        {
+          "kind": "range",
+          "output": "bending_utilization",
+          "ge": 0.0,
+          "lt": 0.0001
+        },
+        {
+          "kind": "range",
+          "output": "ltb_utilization",
+          "ge": 0.0,
+          "lt": 0.0001
+        },
+        {
+          "kind": "range",
+          "output": "web_transverse_force_utilization",
+          "ge": 0.0,
+          "lt": 0.0001
+        },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "ge": 0.0,
+          "lt": 0.0001
+        }
+      ]
+    },
+    {
+      "id": "beam-safe",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded I-section beam safe ULS actions (low shear, UK NA.2.17(b), Pass)",
+      "inputs": {
+        "national_annex": 1,
+        "applied_moment_y": 250.0,
+        "applied_shear": 180.0,
+        "applied_transverse_force": 120.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        },
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "ge": 0.0,
+          "lt": 0.0001
+        }
+      ]
+    },
+    {
+      "id": "beam-safe-cen",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded I-section beam safe ULS actions (low shear, CEN Cl. 6.3.2.3, Pass)",
+      "inputs": {
+        "national_annex": 2,
+        "applied_moment_y": 250.0,
+        "applied_shear": 180.0,
+        "applied_transverse_force": 120.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "beam-high-shear",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded I-section beam high-shear Cl. 6.2.8 coupling (0.5 V_pl,Rd < V_Ed < V_pl,Rd)",
+      "inputs": {
+        "applied_moment_y": 250.0,
+        "applied_shear": 720.0,
+        "applied_transverse_force": 120.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "high_shear_reduction_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        },
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "beam-overload",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded I-section beam overloaded moment and shear (Fail)",
+      "inputs": {
+        "applied_moment_y": 800.0,
+        "applied_shear": 1050.0,
+        "applied_transverse_force": 500.0
+      },
+      "checks": [
+        { "kind": "range", "output": "governing_utilization", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "beam-class3-shear-overload",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded I-section Class 3 beam shear overload V_Ed >= V_pl,Rd triggering bending_resistance == 0.0 finite overload guard",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 12.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355,
+        "applied_moment_y": 300.0,
+        "applied_shear": 1500.0,
+        "applied_transverse_force": 120.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 },
+        {
+          "kind": "range",
+          "output": "bending_resistance",
+          "ge": 0.0,
+          "lt": 0.0001
+        },
+        { "kind": "range", "output": "shear_utilization", "gt": 1.0 },
+        { "kind": "range", "output": "bending_utilization", "gt": 1.0 },
+        { "kind": "range", "output": "governing_utilization", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "beam-class3-shear-overload-zero-moment",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded I-section Class 3 beam shear overload with zero applied moment (bending_resistance == 0.0, u_My == 0.0)",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 12.0,
+        "weld_throat": 6.0,
+        "steel_grade": 355,
+        "applied_moment_y": 0.0,
+        "applied_shear": 1500.0,
+        "applied_transverse_force": 120.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 },
+        {
+          "kind": "range",
+          "output": "bending_resistance",
+          "ge": 0.0,
+          "lt": 0.0001
+        },
+        {
+          "kind": "range",
+          "output": "bending_utilization",
+          "ge": 0.0,
+          "lt": 0.0001
+        },
+        { "kind": "range", "output": "shear_utilization", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "beam-slender-web-na",
+      "target": "en1993-welded-i-beam-check",
+      "branch": "Welded plate girder slender web exceeding 72 epsilon / eta (Not applicable shear exemption)",
+      "inputs": {
+        "section_depth": 700.0,
+        "section_width": 220.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 14.0,
+        "weld_throat": 5.0,
+        "applied_moment_y": 250.0,
+        "applied_shear": 150.0,
+        "applied_transverse_force": 80.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "web_slenderness_ratio",
+          "op": ">",
+          "right": "shear_buckling_slenderness_limit"
+        }
+      ]
+    },
+    {
+      "id": "bc-zero-actions",
+      "target": "en1993-welded-i-beam-column-check",
+      "branch": "Welded I-section beam-column with all-zero actions",
+      "inputs": {
+        "applied_axial_force": 0.0,
+        "applied_moment_y": 0.0,
+        "applied_moment_z": 0.0,
+        "applied_shear": 0.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "ge": 0.0,
+          "lt": 0.0001
+        }
+      ]
+    },
+    {
+      "id": "bc-low-load",
+      "target": "en1993-welded-i-beam-column-check",
+      "branch": "Welded I-section beam-column low safe actions (Pass)",
+      "inputs": {
+        "applied_axial_force": 350.0,
+        "applied_moment_y": 60.0,
+        "applied_moment_z": 15.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "bc-mid-load",
+      "target": "en1993-welded-i-beam-column-check",
+      "branch": "Welded I-section beam-column medium safe actions (UK NA.2.17(b), Pass)",
+      "inputs": {
+        "national_annex": 1,
+        "applied_axial_force": 700.0,
+        "applied_moment_y": 120.0,
+        "applied_moment_z": 30.0,
+        "applied_shear": 150.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "bc-mid-load-cen",
+      "target": "en1993-welded-i-beam-column-check",
+      "branch": "Welded I-section beam-column medium safe actions (CEN Cl. 6.3.2.3, Pass)",
+      "inputs": {
+        "national_annex": 2,
+        "applied_axial_force": 700.0,
+        "applied_moment_y": 120.0,
+        "applied_moment_z": 30.0,
+        "applied_shear": 150.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "bc-high-load-fail",
+      "target": "en1993-welded-i-beam-column-check",
+      "branch": "Welded I-section beam-column overloaded actions (Fail)",
+      "inputs": {
+        "applied_axial_force": 2000.0,
+        "applied_moment_y": 320.0,
+        "applied_moment_z": 90.0,
+        "applied_shear": 150.0
+      },
+      "checks": [
+        { "kind": "range", "output": "governing_utilization", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "bc-high-shear-na",
+      "target": "en1993-welded-i-beam-column-check",
+      "branch": "Welded I-section beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable low-shear interaction)",
+      "inputs": {
+        "applied_axial_force": 500.0,
+        "applied_moment_y": 85.0,
+        "applied_moment_z": 20.0,
+        "applied_shear": 450.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    }
+  ],
+  "rejections": [
+    {
+      "id": "reject-oversized-weld-web",
+      "target": "en1993-welded-i-properties",
+      "guard": "assert",
+      "reason": "Weld throat violating (h_t - 2 t_f)^2 > 8 a_w^2 rejected cleanly",
+      "inputs": {
+        "section_depth": 100.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 40.0,
+        "weld_throat": 8.0
+      }
+    },
+    {
+      "id": "reject-oversized-weld-flange",
+      "target": "en1993-welded-i-properties",
+      "guard": "assert",
+      "reason": "Weld throat violating (b_t - t_w)^2 > 8 a_w^2 rejected cleanly",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 40.0,
+        "web_thickness": 20.0,
+        "flange_thickness": 15.0,
+        "weld_throat": 8.0
+      }
+    },
+    {
+      "id": "reject-depth-le-2tf",
+      "target": "en1993-welded-i-properties",
+      "guard": "assert",
+      "reason": "Section depth not exceeding 2 t_f rejected cleanly",
+      "inputs": {
+        "section_depth": 40.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 0.0
+      }
+    },
+    {
+      "id": "reject-negative-weld-throat",
+      "target": "en1993-welded-i-properties",
+      "guard": "bounds",
+      "reason": "Negative fillet weld throat a_w rejected by bounds(ge=0.0)",
+      "inputs": {
+        "weld_throat": -1.0
+      }
+    },
+    {
+      "id": "reject-s420-part2",
+      "target": "en1993-welded-i-compression",
+      "guard": "assert",
+      "reason": "S420 under EN 10025-2 rejected cleanly",
+      "inputs": {
+        "steel_grade": 420,
+        "en10025_part": 2
+      }
+    },
+    {
+      "id": "reject-s235-part3",
+      "target": "en1993-welded-i-bending-ltb",
+      "guard": "assert",
+      "reason": "S235 under EN 10025-3 rejected cleanly",
+      "inputs": {
+        "steel_grade": 235,
+        "en10025_part": 3
+      }
+    },
+    {
+      "id": "reject-bearing-gt-stiffener",
+      "target": "en1993-welded-i-shear-web",
+      "guard": "assert",
+      "reason": "Stiff bearing length s_s exceeding stiffener spacing a_st rejected cleanly",
+      "inputs": {
+        "stiff_bearing_length": 2500.0,
+        "stiffener_spacing": 2000.0
+      }
+    },
+    {
+      "id": "reject-interaction-class4",
+      "target": "en1993-welded-i-interaction",
+      "guard": "choice",
+      "reason": "Class 4 slender welded I-section rejected by Cl. 6.2.9/6.3.3 scope guard",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 250.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 14.0,
+        "weld_throat": 5.0
+      }
+    },
+    {
+      "id": "reject-bc-class4",
+      "target": "en1993-welded-i-beam-column-check",
+      "guard": "choice",
+      "reason": "Class 4 slender welded I-section rejected by beam-column Cl. 6.2.9/6.3.3 scope guard",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 250.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 14.0,
+        "weld_throat": 5.0
+      }
+    }
+  ],
+  "invariants": [
+    {
+      "id": "welded-wpl-ge-wel-y",
+      "kind": "bound",
+      "description": "Major-axis plastic section modulus W_pl,y is at least elastic modulus W_el,y",
+      "cases": [
+        "props-zero-weld",
+        "props-small-weld",
+        "props-large-weld",
+        "props-thick-flange"
+      ],
+      "left": "plastic_modulus_y",
+      "op": ">=",
+      "right": "elastic_modulus_y"
+    },
+    {
+      "id": "welded-wpl-ge-wel-z",
+      "kind": "bound",
+      "description": "Minor-axis plastic section modulus W_pl,z is at least elastic modulus W_el,z",
+      "cases": [
+        "props-zero-weld",
+        "props-small-weld",
+        "props-large-weld",
+        "props-thick-flange"
+      ],
+      "left": "plastic_modulus_z",
+      "op": ">=",
+      "right": "elastic_modulus_z"
+    },
+    {
+      "id": "welded-larger-weld-reduces-cw-tw",
+      "kind": "monotonicity",
+      "description": "Larger fillet weld throat a_w strictly reduces flat web slenderness c_w / t_w",
+      "output": "web_slenderness_ratio",
+      "direction": "strictly-decreasing",
+      "cases": ["props-zero-weld", "props-small-weld", "props-large-weld"]
+    },
+    {
+      "id": "welded-larger-weld-reduces-cf-tf",
+      "kind": "monotonicity",
+      "description": "Larger fillet weld throat a_w strictly reduces flat flange slenderness c_f / t_f",
+      "output": "flange_slenderness_ratio",
+      "direction": "strictly-decreasing",
+      "cases": ["props-zero-weld", "props-small-weld", "props-large-weld"]
+    },
+    {
+      "id": "welded-aeff-le-area-comp",
+      "kind": "bound",
+      "description": "Effective compression area A_eff never exceeds gross area A across Class 1-4",
+      "cases": [
+        "eff-comp-class1",
+        "eff-comp-class2",
+        "eff-comp-class3",
+        "eff-comp-class4"
+      ],
+      "left": "effective_area",
+      "op": "<=",
+      "right": "area"
+    },
+    {
+      "id": "welded-weff-le-wel-bend",
+      "kind": "bound",
+      "description": "Effective bending modulus W_eff,y never exceeds gross elastic modulus W_el,y across Class 1-4",
+      "cases": [
+        "eff-bend-class1",
+        "eff-bend-class2",
+        "eff-bend-class3",
+        "eff-bend-class4"
+      ],
+      "left": "effective_modulus_y",
+      "op": "<=",
+      "right": "elastic_modulus_y"
+    },
+    {
+      "id": "welded-aeff-le-area-bend",
+      "kind": "bound",
+      "description": "Effective bending area A_eff never exceeds gross area A across Class 1-4",
+      "cases": [
+        "eff-bend-class1",
+        "eff-bend-class2",
+        "eff-bend-class3",
+        "eff-bend-class4"
+      ],
+      "left": "effective_area",
+      "op": "<=",
+      "right": "area"
+    },
+    {
+      "id": "welded-nb-le-nc",
+      "kind": "bound",
+      "description": "Governing buckling resistance N_b,Rd never exceeds cross-section compression resistance N_c,Rd",
+      "cases": [
+        "comp-tf-le40-short",
+        "comp-tf-le40-long",
+        "comp-tf-gt40-s460",
+        "comp-class4-cen"
+      ],
+      "left": "governing_buckling_resistance",
+      "op": "<=",
+      "right": "compression_resistance"
+    },
+    {
+      "id": "welded-nb-monotonic-in-length",
+      "kind": "monotonicity",
+      "description": "Buckling resistance N_b,Rd strictly decreases as buckling length increases",
+      "output": "governing_buckling_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["comp-tf-le40-short", "comp-tf-le40-long"]
+    },
+    {
+      "id": "welded-mb-le-mc",
+      "kind": "bound",
+      "description": "LTB resistance M_b,Rd never exceeds unreduced cross-section bending resistance M_c,0,Rd",
+      "cases": [
+        "bend-hb-le2-short",
+        "bend-hb-le2-long",
+        "bend-hb-le2-long-cen",
+        "bend-hb-le2-long-c1-high",
+        "bend-hb-24-uk-kc",
+        "bend-hb-gt31-uk-fallback",
+        "bend-hb-gt31-uk-method2",
+        "bend-hb-gt31-cen-method1",
+        "bend-hb-gt2-general-cen"
+      ],
+      "left": "buckling_moment_resistance",
+      "op": "<=",
+      "right": "unreduced_bending_resistance"
+    },
+    {
+      "id": "welded-mb-uk-na-le-cen",
+      "kind": "monotonicity",
+      "description": "UK NA.2.17(b) welded LTB resistance (0.2 / 1.0) does not exceed CEN Cl. 6.3.2.3 (0.4 / 0.75) for identical section and span",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-increasing",
+      "cases": ["bend-hb-le2-long", "bend-hb-le2-long-cen"]
+    },
+    {
+      "id": "welded-mb-gt31-uk-fallback-matches-method2",
+      "kind": "identity",
+      "description": "UK NA.2.17(b) welded LTB with h_t/b_t > 3.1 falls back to Cl. 6.3.2.2 general case (f_LT = 1.0), matching ltb_method = 2 identically",
+      "leftCase": "bend-hb-gt31-uk-fallback",
+      "rightCase": "bend-hb-gt31-uk-method2",
+      "pairs": [
+        ["moment_modification_factor", "moment_modification_factor"],
+        ["ltb_reduction_factor", "ltb_reduction_factor"],
+        ["modified_ltb_reduction_factor", "modified_ltb_reduction_factor"],
+        ["buckling_moment_resistance", "buckling_moment_resistance"]
+      ]
+    },
+    {
+      "id": "welded-mb-gt31-uk-fallback-le-cen",
+      "kind": "monotonicity",
+      "description": "For h_t/b_t > 3.1 with k_c < 1.0, UK NA.2.17(b) Cl. 6.3.2.2 fallback yields strictly lower M_b,Rd than CEN Cl. 6.3.2.3",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-increasing",
+      "cases": ["bend-hb-gt31-uk-fallback", "bend-hb-gt31-cen-method1"]
+    },
+    {
+      "id": "welded-int-mb-uk-na-le-cen",
+      "kind": "monotonicity",
+      "description": "Interaction module UK NA.2.17(b) welded LTB resistance is strictly lower than CEN Cl. 6.3.2.3",
+      "output": "buckling_moment_resistance_y",
+      "direction": "strictly-increasing",
+      "cases": ["int-class1-table-b2", "int-class1-table-b2-cen"]
+    },
+    {
+      "id": "welded-beam-mb-uk-na-le-cen",
+      "kind": "monotonicity",
+      "description": "Beam check UK NA.2.17(b) welded LTB resistance is strictly lower than CEN Cl. 6.3.2.3",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-increasing",
+      "cases": ["beam-safe", "beam-safe-cen"]
+    },
+    {
+      "id": "welded-bc-mrd-uk-na-le-cen",
+      "kind": "monotonicity",
+      "description": "Beam-column check UK NA.2.17(b) active bending resistance is strictly lower than CEN Cl. 6.3.2.3",
+      "output": "active_bending_resistance",
+      "direction": "strictly-increasing",
+      "cases": ["bc-mid-load", "bc-mid-load-cen"]
+    },
+    {
+      "id": "welded-mb-monotonic-in-length",
+      "kind": "monotonicity",
+      "description": "LTB resistance M_b,Rd strictly decreases as unrestrained length grows",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["bend-hb-le2-short", "bend-hb-le2-long"]
+    },
+    {
+      "id": "welded-mb-monotonic-in-c1",
+      "kind": "monotonicity",
+      "description": "LTB resistance M_b,Rd strictly increases with higher moment factor C_1",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-increasing",
+      "cases": ["bend-hb-le2-long", "bend-hb-le2-long-c1-high"]
+    },
+    {
+      "id": "welded-eta-scales-shear-area",
+      "kind": "monotonicity",
+      "description": "Increasing eta from 1.0 to 1.2 strictly increases Cl. 6.2.6(3)(c) welded shear area A_v,z",
+      "output": "shear_area_z",
+      "direction": "strictly-increasing",
+      "cases": ["shear-eta-1-0", "shear-eta-1-2"]
+    },
+    {
+      "id": "welded-eta-scales-plastic-shear",
+      "kind": "monotonicity",
+      "description": "Increasing eta from 1.0 to 1.2 strictly increases welded plastic shear resistance V_pl,Rd",
+      "output": "plastic_shear_resistance",
+      "direction": "strictly-increasing",
+      "cases": ["shear-eta-1-0", "shear-eta-1-2"]
+    },
+    {
+      "id": "welded-eta-tightens-slenderness-limit",
+      "kind": "monotonicity",
+      "description": "Increasing eta from 1.0 to 1.2 strictly tightens shear-buckling slenderness exemption limit 72 epsilon / eta",
+      "output": "shear_buckling_slenderness_limit",
+      "direction": "strictly-decreasing",
+      "cases": ["shear-eta-1-0", "shear-eta-1-2"]
+    },
+    {
+      "id": "welded-net-area-reduces-tension",
+      "kind": "monotonicity",
+      "description": "Reducing net area ratio and raising gamma_M2 strictly lowers design tension resistance N_t,Rd",
+      "output": "tension_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["tension-gross-uk", "tension-net-cen"]
+    },
+    {
+      "id": "welded-beam-high-shear-reduces-bending",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly reduces beam bending resistance M_c,Rd via Cl. 6.2.8",
+      "output": "bending_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["beam-safe", "beam-high-shear"]
+    },
+    {
+      "id": "welded-beam-governing-ge-shear",
+      "kind": "bound",
+      "description": "Beam governing utilization is at least plastic shear utilization",
+      "cases": [
+        "beam-zero-actions",
+        "beam-safe",
+        "beam-safe-cen",
+        "beam-high-shear",
+        "beam-overload",
+        "beam-class3-shear-overload",
+        "beam-class3-shear-overload-zero-moment"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "shear_utilization"
+    },
+    {
+      "id": "welded-beam-governing-ge-bending",
+      "kind": "bound",
+      "description": "Beam governing utilization is at least cross-section bending utilization",
+      "cases": [
+        "beam-zero-actions",
+        "beam-safe",
+        "beam-safe-cen",
+        "beam-high-shear",
+        "beam-overload",
+        "beam-class3-shear-overload",
+        "beam-class3-shear-overload-zero-moment"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "bending_utilization"
+    },
+    {
+      "id": "welded-beam-governing-ge-ltb",
+      "kind": "bound",
+      "description": "Beam governing utilization is at least LTB utilization",
+      "cases": [
+        "beam-zero-actions",
+        "beam-safe",
+        "beam-safe-cen",
+        "beam-high-shear",
+        "beam-overload",
+        "beam-class3-shear-overload",
+        "beam-class3-shear-overload-zero-moment"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "ltb_utilization"
+    },
+    {
+      "id": "welded-beam-governing-ge-web-force",
+      "kind": "bound",
+      "description": "Beam governing utilization is at least web transverse force utilization",
+      "cases": [
+        "beam-zero-actions",
+        "beam-safe",
+        "beam-safe-cen",
+        "beam-high-shear",
+        "beam-overload",
+        "beam-class3-shear-overload",
+        "beam-class3-shear-overload-zero-moment"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "web_transverse_force_utilization"
+    },
+    {
+      "id": "welded-bc-governing-ge-compression",
+      "kind": "bound",
+      "description": "Beam-column governing utilization is at least compression utilization",
+      "cases": [
+        "bc-zero-actions",
+        "bc-low-load",
+        "bc-mid-load",
+        "bc-high-load-fail"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "compression_utilization"
+    },
+    {
+      "id": "welded-bc-governing-ge-6-61",
+      "kind": "bound",
+      "description": "Beam-column governing utilization is at least Eq. (6.61) interaction utilization",
+      "cases": [
+        "bc-zero-actions",
+        "bc-low-load",
+        "bc-mid-load",
+        "bc-high-load-fail"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "member_interaction_utilization_6_61"
+    },
+    {
+      "id": "welded-bc-governing-ge-6-62",
+      "kind": "bound",
+      "description": "Beam-column governing utilization is at least Eq. (6.62) interaction utilization",
+      "cases": [
+        "bc-zero-actions",
+        "bc-low-load",
+        "bc-mid-load",
+        "bc-high-load-fail"
+      ],
+      "left": "governing_utilization",
+      "op": ">=",
+      "right": "member_interaction_utilization_6_62"
+    },
+    {
+      "id": "welded-bc-monotonic-in-actions",
+      "kind": "monotonicity",
+      "description": "Beam-column governing utilization strictly increases as applied actions grow",
+      "output": "governing_utilization",
+      "direction": "strictly-increasing",
+      "cases": [
+        "bc-zero-actions",
+        "bc-low-load",
+        "bc-mid-load",
+        "bc-high-load-fail"
+      ]
+    }
+  ]
+}
