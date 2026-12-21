@@ -6,20 +6,27 @@ alongside (and outside) `packages/`. Nothing in `packages/` or `apps/demo` may
 import directly from `library/` (see
 [ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md)).
 
+> **Legal, non-affiliation, and provenance:** Read [LEGAL.md](LEGAL.md) before
+> using or contributing to `@cs-object/library`. All calculations are provided
+> under [Apache-2.0](../LICENSE) ("AS IS", no warranty), require qualified
+> structural engineer sign-off, and must be authored clean-room without copying
+> third-party publications or scraping third-party databases.
+
 ## Organization: shared vs. themed components
 
 The library is structured to scale from the initial 52 section-property and
-Eurocode 3 templates to a full replacement for the **Steel for Life Blue Book
-(SCI P363)** without duplicating formulas across profiles.
+Eurocode 3 (EN 1993) templates into a modular open-source Eurocode 3 steelwork
+calculation suite without duplicating formulas across profiles.
 
 ```text
 library/
 ├── README.md                  # This guide
+├── LEGAL.md                   # License, engineering responsibility, non-affiliation, and clean-room provenance
 ├── reports.json               # Single-source ReportManifestSchema manifest (runtime + catalog metadata)
 ├── fixtures/og-cso/           # 52 frozen, 100% schema-valid OG CSO JSON baselines + frozen-hashes.json
 ├── scripts/
 │   ├── freeze-og-cso.mjs      # Reproducible processor: raw OG assets -> fixtures/og-cso/
-│   └── verify-library.mjs     # Local verifier (hashes, schema, replay, bindings, cso verify/html)
+│   └── verify-library.mjs     # Local verifier (hashes, schema, replay, branding guardrail, bindings, cso verify/html)
 └── calculations/              # Binding generation root: `cso bindings library/calculations`
     ├── shared/                # Reusable, cross-theme leaf building blocks (zero upward imports)
     │   ├── geometry/
@@ -29,8 +36,8 @@ library/
     │       ├── plates/        # epsilon, k_sigma, lambda_p, rho, b_e1/b_e2 (EN 1993-1-5)
     │       └── buckling/      # Perry-Robertson Phi/chi + curve alias (EN 1993-1-1)
     └── steel/
-        └── blue_book/         # Themed Steel for Life Blue Book (SCI P363) modules
-            ├── sections/      # 8 gross profiles (I, CHS, SHS, RHS, PFC, L, 2L, T)
+        └── en1993/            # Eurocode 3 (EN 1993) structural steelwork calculation modules
+            ├── sections/      # 8 gross profiles (I, CHS, SHS, RHS, PFC, L, 2L, T) + torsional stability helpers
             ├── summaries/     # Composed cross-cutting summaries (run with --project-root calculations)
             ├── effective_compression/  # Class 4 axial effective properties (8 profiles)
             ├── effective_bending/      # Class 4 bending effective properties (8 profiles)
@@ -45,10 +52,11 @@ library/
    themes or profiles reuse it without knowing the caller's code family (e.g.
    2D section geometry under `shared/geometry/sections/`, `yield_strength` under
    `shared/en1993/material/`). Put code-and-profile-specific sheets under a theme
-   folder (`steel/blue_book/`).
+   folder (`steel/en1993/`).
 2. **Python-identifier paths:** Keep every folder and `.cso.py` filename under
-   `library/calculations/` a valid Python identifier (`blue_book`, not
-   `blue-book`) per the [binding path rule](../packages/cso-python/src/cso_python/authoring.md#bindings-composition-and-repeated-symbols).
+   `library/calculations/` a valid Python identifier (`effective_compression`,
+   not `effective-compression`) per the
+   [binding path rule](../packages/cso-python/src/cso_python/authoring.md#bindings-composition-and-repeated-symbols).
 3. **Composed entrypoints use `--project-root calculations`:** Pass
    `--project-root library/calculations` (or set `"projectRoot": "calculations"`
    in `reports.json`) whenever a nested calculation imports `_cso_bindings.*`
@@ -59,19 +67,19 @@ library/
    `calculate.cso.py` so both standalone and composed runs satisfy asset
    containment, following the passive SVG and palette rules in
    [metadata-and-layout.md](../packages/cso-python/src/cso_python/authoring/references/metadata-and-layout.md#diagrams-passive-svg).
-5. **Blue Book boolean flags:** The 24 EC3 templates contain 108 boolean results
-   (`isClassOne..Four`). Until CSO adds standalone `bool` symbol annotations,
-   encode classification as `int` (`0`/`1` flags or `section_class` in `1..4`)
-   rather than table-scoped `boolean()`.
+5. **Eurocode 3 classification flags:** The 24 EC3 templates contain 108 boolean
+   results (`isClassOne..Four`). Until CSO adds standalone `bool` symbol
+   annotations, encode classification as `int` (`0`/`1` flags or `section_class`
+   in `1..4`) rather than table-scoped `boolean()`.
 
-## Steel for Life Blue Book (SCI P363) roadmap
+## Eurocode 3 (EN 1993) steelwork roadmap
 
 - **Wave 0 (scaffold — done):** 52 frozen OG CSO fixtures, `reports.json`,
   `square`, `circle`, shared `en1993/material/yield_strength`,
-  `hot_formed_i_section`, and composed `steel/blue_book/summaries/hot_formed_i_summary.cso.py`.
+  `hot_formed_i_section`, and composed `steel/en1993/summaries/hot_formed_i_summary.cso.py`.
 - **Wave 1 (25 `basic-section-properties` — done):** 18 standalone shapes
   under `shared/geometry/sections/` + 7 remaining gross profiles under
-  `steel/blue_book/sections/`, each with a fresh passive SVG and independent
+  `steel/en1993/sections/`, each with a fresh passive SVG and independent
   geometric check (all 28/28 section-property templates implemented).
 - **Wave 2 (shared EC3 primitives — done):** `en1993/plates` (`internal_element`,
   `outstand_element`, `modes.py`) and `en1993/buckling` (`perry_robertson`,
@@ -81,8 +89,9 @@ library/
   reports composed against Wave 1 + Wave 2 (all 52/52 frozen baseline templates
   implemented; 57 runnable reports total in `reports.json`).
 - **Wave 4 (beyond the initial 52):** Shear, bending (`M_c,Rd`), LTB (`M_b,Rd`),
-  tension, combined `N + M_y + M_z`, web bearing/buckling, and UK steel section
-  catalogues (UB, UC, UBP, PFC, RHS, SHS, CHS, EHS, L, 2L, T).
+  tension, combined `N + M_y + M_z`, web bearing/buckling, and provenance-tracked
+  steel section dimension catalogs (UB, UC, UBP, PFC, RHS, SHS, CHS, EHS, L, 2L, T)
+  in a dedicated data layer compliant with [LEGAL.md](LEGAL.md).
 
 ## Local verification (no GitHub Actions required)
 
@@ -99,7 +108,9 @@ inner-loop edits, or `--json` for structured machine-readable output. The verifi
    on all 2,616 reachable symbols via `@cs-object/core`'s `compareNumbers`.
 3. `reports.json` against `ReportManifestSchema`, report source/root path
    existence, and 52/52 `frozen-hashes.json` `reportId` linkage.
-4. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
+4. Branding and IP-provenance guardrail across `reports.json`, `README.md`, and
+   `calculations/**/*.cso.py` (excluding immutable `fixtures/og-cso/`).
+5. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
    `--skip-layout`) `cso html --check-layout` on every report in `reports.json`.
 
 ## Interactive workspace (`create-cs-object`)

@@ -41,9 +41,9 @@ const sampleCatalog: readonly WorkspaceReportItem[] = [
     kind: 'shared',
   },
   {
-    id: 'blue-book-hot-formed-i-summary',
-    title: 'Blue Book: Hot-formed I-section summary',
-    group: 'steel/blue_book',
+    id: 'en1993-hot-formed-i-summary',
+    title: 'EN 1993: Hot-formed I-section summary',
+    group: 'steel/hot_rolled',
     standards: ['BS EN 1993-1-1', 'BS EN 10025-2'],
     tags: ['section', 'i-beam', 'composed'],
     description: 'Gross properties combined with thickness-dependent yield.',
@@ -126,7 +126,7 @@ describe('adaptive navigation mode selection', () => {
     expect(resolveNavigationMode(ungrouped(6), 'auto')).toBe('sidebar');
     expect(
       resolveNavigationMode(
-        [{ id: 'single-grouped', title: 'Single', group: 'steel/blue_book' }],
+        [{ id: 'single-grouped', title: 'Single', group: 'steel/hot_rolled' }],
         'auto',
       ),
     ).toBe('sidebar');
@@ -145,7 +145,7 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     expect(formatGroupLabel('shared/en1993/plates')).toBe(
       'Shared / EN1993 / Plates',
     );
-    expect(formatGroupLabel('steel/blue_book')).toBe('Steel / Blue Book');
+    expect(formatGroupLabel('steel/hot_rolled')).toBe('Steel / Hot Rolled');
     expect(formatGroupLabel('Eurocode 3 — Buckling')).toBe(
       'Eurocode 3 — Buckling',
     );
@@ -184,7 +184,7 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     expect(allGroups.map((group) => group.value)).toEqual([
       'shared/en1993/material',
       'shared/en1993/plates',
-      'steel/blue_book',
+      'steel/hot_rolled',
       'shared/geometry/sections',
       DEFAULT_GROUP_ID,
     ]);
@@ -199,22 +199,22 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     });
     expect(
       reportsOnly.flatMap((group) => group.items.map((r) => r.id)),
-    ).toEqual(['blue-book-hot-formed-i-summary', 'square-section-properties']);
+    ).toEqual(['en1993-hot-formed-i-summary', 'square-section-properties']);
 
     const standardSearch = filterAndGroupReports(sampleCatalog, {
       query: '10025-2',
     });
     expect(
       standardSearch.flatMap((group) => group.items.map((r) => r.id)),
-    ).toEqual(['en1993-yield-strength', 'blue-book-hot-formed-i-summary']);
+    ).toEqual(['en1993-yield-strength', 'en1993-hot-formed-i-summary']);
   });
 
   test('round-trips URL hashes safely', () => {
-    expect(reportHashHref('blue-book-hot-formed-i-summary')).toBe(
-      '#blue-book-hot-formed-i-summary',
+    expect(reportHashHref('en1993-hot-formed-i-summary')).toBe(
+      '#en1993-hot-formed-i-summary',
     );
-    expect(readReportIdFromHash('#blue-book-hot-formed-i-summary')).toBe(
-      'blue-book-hot-formed-i-summary',
+    expect(readReportIdFromHash('#en1993-hot-formed-i-summary')).toBe(
+      'en1993-hot-formed-i-summary',
     );
     expect(readReportIdFromHash('')).toBeUndefined();
     expect(readReportIdFromHash('#')).toBeUndefined();
@@ -249,8 +249,8 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(html).toContain('cso-workspace-sidebar');
     expect(html).toContain('Filter calculations...');
     expect(html).toContain('4 calculations');
-    expect(html).toContain('Steel / Blue Book');
-    expect(html).toContain('href="#blue-book-hot-formed-i-summary"');
+    expect(html).toContain('Steel / Hot Rolled');
+    expect(html).toContain('href="#en1993-hot-formed-i-summary"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('BS EN 1993-1-1');
     expect(html).toContain('Reports');
@@ -261,11 +261,11 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
   test('renders CalculationApp safely during SSR', () => {
     const appHtml = renderToStaticMarkup(
       createElement(CalculationApp, {
-        brand: 'Blue Book',
+        brand: 'Structural Library',
         navigation: 'sidebar',
       }),
     );
-    expect(appHtml).toContain('Blue Book');
+    expect(appHtml).toContain('Structural Library');
     expect(appHtml).toContain('cso-workspace-sidebar');
     expect(appHtml).not.toContain('Search…');
     expect(appHtml).toContain('data-slot="page-search"');

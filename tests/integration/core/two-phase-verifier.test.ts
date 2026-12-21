@@ -20,7 +20,7 @@ const hasCsoPython =
     stdio: 'ignore',
   }).status === 0;
 
-function executeBlueBook(
+function executeEn1993Calc(
   projectRoot: string,
   inputs: Record<string, number>,
 ): ExecutionPayload {
@@ -35,7 +35,7 @@ function executeBlueBook(
       'execute',
       join(
         projectRoot,
-        'steel/blue_book/effective_bending/hot_formed_i_section/calculate.cso.py',
+        'steel/en1993/effective_bending/hot_formed_i_section/calculate.cso.py',
       ),
       '--function',
       'calculate',
@@ -60,7 +60,7 @@ function executeBlueBook(
   }
   const parsed = parseExecutionResponse(JSON.parse(result.stdout));
   if (!parsed.success || !parsed.data.ok) {
-    throw new Error('Unexpected failed execution response for Blue Book calc');
+    throw new Error('Unexpected failed execution response for EN 1993 calc');
   }
   return parsed.data.execution;
 }
@@ -122,7 +122,7 @@ function projectCompactDelta(
 
 describe('two-phase Core verifier real calculation parity and benchmark', () => {
   test.skipIf(!hasCsoPython)(
-    'matches verifyExecution on distinct Blue Book I-section rows and verifies 1,000 rows >10x faster than full verifyExecution',
+    'matches verifyExecution on distinct EN 1993 I-section rows and verifies 1,000 rows >10x faster than full verifyExecution',
     () => {
       const workDir = mkdtempSync(join(tmpdir(), 'cso-two-phase-bench-'));
       try {
@@ -143,8 +143,8 @@ describe('two-phase Core verifier real calculation parity and benchmark', () => 
           );
         }
 
-        const baseExecution = executeBlueBook(projectRoot, {});
-        const secondExecution = executeBlueBook(projectRoot, {
+        const baseExecution = executeEn1993Calc(projectRoot, {});
+        const secondExecution = executeEn1993Calc(projectRoot, {
           section_depth: 914.0,
           section_width: 305.0,
           web_thickness: 17.3,
