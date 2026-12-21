@@ -304,6 +304,28 @@ export {
   type ScaleAwareNumericPolicy,
   type VerificationReport,
 } from './contracts/reports.ts';
+export {
+  BatchRowDeltaSchema,
+  BatchRowEntryDeltaSchema,
+  BatchRowExternalCallDeltaSchema,
+  BatchRowExternalQuantityDeltaSchema,
+  BatchRowInvocationDeltaSchema,
+  BatchRowNodeResultDeltaSchema,
+  BatchRowObservationDeltaSchema,
+  BatchRowOutputDeltaSchema,
+  BatchRowSymbolLiteralDeltaSchema,
+  BatchRowSymbolResultDeltaSchema,
+  type BatchRowDelta,
+  type BatchRowEntryDelta,
+  type BatchRowExternalCallDelta,
+  type BatchRowExternalQuantityDelta,
+  type BatchRowInvocationDelta,
+  type BatchRowNodeResultDelta,
+  type BatchRowObservationDelta,
+  type BatchRowOutputDelta,
+  type BatchRowSymbolLiteralDelta,
+  type BatchRowSymbolResultDelta,
+} from './contracts/batch.ts';
 
 export {
   PreparedOutcomeRowSchema,
@@ -419,7 +441,10 @@ export { tableOutcomeRows } from './semantics/table-outcomes.ts';
 
 export {
   parseExecutionResponse,
+  prepareExecutionVerifier,
   verifyExecution,
+  type PrepareExecutionVerifierOptions,
+  type PreparedExecutionVerifier,
 } from './verification/verify.ts';
 
 export {

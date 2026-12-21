@@ -1,10 +1,11 @@
-import type { NumericKind } from '../contracts/numbers.ts';
 import { z } from 'zod';
 import {
   type CalculationSourceLiteral,
   CalculationSourceObjectSchema,
+  type CalculationSourceValueNode,
   collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
+import { type BatchRowDelta, BatchRowDeltaSchema } from '../contracts/batch.ts';
 import {
   type CheckName,
   type Comparison,
@@ -16,7 +17,6 @@ import {
   resolvedInputKind,
 } from '../contracts/common.ts';
 import {
-  executionBindingFrom,
   type ExecutionPayload,
   ExecutionPayloadSchema,
   ExecutionResponseSchema,
@@ -27,45 +27,65 @@ import {
   type SymbolObservation,
 } from '../contracts/execution.ts';
 import {
-  type InputBounds,
   formatInputBounds,
   matchesInputBounds,
 } from '../contracts/input-parameter.ts';
+import type { NumericKind } from '../contracts/numbers.ts';
 import {
-  BoundReferenceCaseSchema,
+  type ExternalOutputReferenceCase,
   ExternalReferenceBindingSchema,
+  type LegacyReferenceCase,
   ReferenceBindingSchema,
+  type ReferenceCase,
+  type VerifyExecution,
   referenceBindingKey,
   referenceSourceBindingFrom,
   safeExternalReferenceBindingFrom,
-  type ExternalOutputReferenceCase,
-  type LegacyReferenceCase,
-  type ReferenceCase,
-  referenceMatchesExecution,
-  ReferenceCasesSchema,
-  type VerifyExecution,
 } from '../contracts/reference.ts';
 import {
   type Check,
   type VerificationReport,
   VerificationReportSchema,
 } from '../contracts/reports.ts';
-import {
-  type EvaluationResult,
-  type FormulaEvaluator,
-  type FormulaGraph,
-  createFormulaEvaluator,
+import type {
+  EvaluationResult,
+  FormulaEvaluator,
+  FormulaGraph,
 } from './evaluate.ts';
 import {
   compareNumbers,
   numericPolicy,
   validateNumber,
 } from '../semantics/numeric.ts';
+import {
+  type ParameterBound,
+  type PreparedExecutionContext,
+  type PreparedRowState,
+  type RowInvocationState,
+  bindAndValidateRowDelta,
+  buildBaseRowState,
+  buildPreparedExecutionContext,
+  buildRowExternalReferenceBinding,
+  legacyReferenceKeyForRow,
+  materializeRowExecution,
+  rowExecutionBinding,
+} from './row-delta.ts';
 
 const VerificationBoundarySchema = z.strictObject({
   execution: z.unknown(),
   referenceCases: z.unknown().optional(),
 });
+
+export interface PrepareExecutionVerifierOptions {
+  readonly referenceCases?: readonly ReferenceCase[];
+}
+
+export interface PreparedExecutionVerifier {
+  readonly ok: boolean;
+  readonly invalidReport?: VerificationReport;
+  verifyBase(): VerificationReport;
+  verifyRow(rowDelta: BatchRowDelta): VerificationReport;
+}
 
 type ConsistencyCheckName =
   | 'inputConsistency'
@@ -96,21 +116,25 @@ const validatedEvaluation = (
   numericKind?: NumericKind,
 ): EvaluationResult => {
   const validated = validateNumber(value, numericKind);
-  return validated.ok
-    ? { ...validated, exact: true }
-    : {
-        ok: false,
-        diagnostics: [
-          {
-            code: validated.code,
-            message: validated.message,
-            stage: 'verification',
-            ...(validated.valueDisplay === undefined
-              ? {}
-              : { valueDisplay: validated.valueDisplay }),
-          },
-        ],
-      };
+  if (validated.ok) {
+    return validated.numericKind === undefined
+      ? { ok: true, value: validated.value, exact: true }
+      : {
+          ok: true,
+          value: validated.value,
+          numericKind: validated.numericKind,
+          exact: true,
+        };
+  }
+  const diag: Diagnostic = {
+    code: validated.code,
+    message: validated.message,
+    stage: 'verification',
+  };
+  if (validated.valueDisplay !== undefined) {
+    diag.valueDisplay = validated.valueDisplay;
+  }
+  return { ok: false, diagnostics: [diag] };
 };
 
 const emptyCounts = (): Counts => ({ checked: 0, passed: 0, failed: 0 });
@@ -478,13 +502,17 @@ const issueContext = (
   issue: z.core.$ZodIssue,
   input: unknown,
   referenceExecution?: ExecutionPayload,
+  definitionSource?: ExecutionPayload,
 ): IssueDiagnosticContext => {
   const context: IssueDiagnosticContext = {};
   const issueSymbolId = diagnosticSymbolId(
     issue.code === 'custom' ? issue.params?.symbolId : undefined,
   );
   if (issueSymbolId !== undefined) {
-    Object.assign(context, definitionContext(input, issueSymbolId));
+    Object.assign(
+      context,
+      definitionContext(definitionSource ?? input, issueSymbolId),
+    );
   }
   applyReferenceIssueContext(context, issue, input, referenceExecution);
   applyInvocationIssueContext(context, issue, input);
@@ -541,8 +569,14 @@ const expandMissingBindingContexts = (
   issue: z.core.$ZodIssue,
   input: unknown,
   referenceExecution?: ExecutionPayload,
+  definitionSource?: ExecutionPayload,
 ): readonly ReturnType<typeof issueContext>[] => {
-  const context = issueContext(issue, input, referenceExecution);
+  const context = issueContext(
+    issue,
+    input,
+    referenceExecution,
+    definitionSource,
+  );
   if (
     issue.code !== 'custom' ||
     issue.params?.diagnosticCode !== 'MISSING_INPUT_BINDING' ||
@@ -552,7 +586,18 @@ const expandMissingBindingContexts = (
   ) {
     return [context];
   }
-  const symbols = valueAtPath(input, ['invocations', issue.path[1], 'symbols']);
+  const lookupRoot = definitionSource ?? input;
+  const invocationId =
+    stringProperty(valueAtPath(input, ['invocations', issue.path[1]]), 'id') ??
+    undefined;
+  const lookupInvocations = valueAtPath(lookupRoot, ['invocations']);
+  const matchedInvocation =
+    invocationId !== undefined && Array.isArray(lookupInvocations)
+      ? lookupInvocations.find(
+          (inv: unknown) => stringProperty(inv, 'id') === invocationId,
+        )
+      : valueAtPath(lookupRoot, ['invocations', issue.path[1]]);
+  const symbols = valueAtPath(matchedInvocation, ['symbols']);
   const consumers = Array.isArray(symbols)
     ? symbols.flatMap((definition: unknown) => {
         const source = valueAtPath(definition, ['givenSource']);
@@ -572,33 +617,38 @@ const expandMissingBindingContexts = (
     ? [context]
     : consumers.map((symbolId) => ({
         ...context,
-        ...definitionContext(input, symbolId),
+        ...definitionContext(lookupRoot, symbolId),
       }));
 };
 
 const issuesToDiagnostics = ({
   check,
+  definitionSource,
   input,
   issues,
   referenceExecution,
   stage,
 }: {
   readonly check: CheckName;
+  readonly definitionSource?: ExecutionPayload;
   readonly input: unknown;
   readonly issues: readonly z.core.$ZodIssue[];
   readonly referenceExecution?: ExecutionPayload;
   readonly stage: Diagnostic['stage'];
 }): Diagnostic[] =>
   issues.flatMap((issue) =>
-    expandMissingBindingContexts(issue, input, referenceExecution).map(
-      (context) => ({
-        code: issueCode(issue, input),
-        message: `${issue.path.map(String).join('.') || '$'}: ${issue.message}`,
-        stage,
-        check,
-        ...context,
-      }),
-    ),
+    expandMissingBindingContexts(
+      issue,
+      input,
+      referenceExecution,
+      definitionSource,
+    ).map((context) => ({
+      code: issueCode(issue, input),
+      message: `${issue.path.map(String).join('.') || '$'}: ${issue.message}`,
+      stage,
+      check,
+      ...context,
+    })),
   );
 
 const callChainFields = (
@@ -756,26 +806,20 @@ const bindingLocations = (
   return [];
 };
 
-interface ParameterBound {
-  readonly bounds: InputBounds;
-  readonly unit: string;
-  readonly parameterName: string;
-  readonly symbolId: string;
-}
-
 const checkBinding = ({
   binding,
   entry,
   evaluator,
-  invocation,
+  invocationState,
   parameterBound,
 }: {
   readonly binding: InputBinding;
   readonly entry: ExecutionPayload['entry'];
   readonly evaluator: FormulaEvaluator;
-  readonly invocation: Invocation;
+  readonly invocationState: RowInvocationState;
   readonly parameterBound?: ParameterBound;
 }): BindingCheck => {
+  const invocationId = invocationState.id;
   const expected =
     binding.kind === 'callerSymbol'
       ? evaluator.evaluateSymbol(binding.source.symbolId)
@@ -792,9 +836,9 @@ const checkBinding = ({
           message: `Could not evaluate the independent source for parameter '${binding.parameterName}'.`,
           stage: 'verification',
           check: 'inputConsistency',
-          invocationId: invocation.id,
+          invocationId,
           location: binding.parameterLocation,
-          ...callChainFields(evaluator, invocation.id),
+          ...callChainFields(evaluator, invocationId),
           ...(bindingLocations(binding).length > 0
             ? { relatedLocations: [...bindingLocations(binding)] }
             : {}),
@@ -803,9 +847,12 @@ const checkBinding = ({
     };
   }
 
-  const capturedKind = resolvedInputKind(invocation, binding.parameterName);
+  const capturedKind = resolvedInputKind(
+    invocationState,
+    binding.parameterName,
+  );
   const entryKind =
-    invocation.id === 'root'
+    invocationId === 'root'
       ? resolvedInputKind(entry, binding.parameterName)
       : undefined;
   if (
@@ -823,9 +870,9 @@ const checkBinding = ({
           message: `Resolved input '${binding.parameterName}' differs from its authoritative numeric kind.`,
           stage: 'verification',
           check: 'inputConsistency',
-          invocationId: invocation.id,
+          invocationId,
           location: binding.parameterLocation,
-          ...callChainFields(evaluator, invocation.id),
+          ...callChainFields(evaluator, invocationId),
           ...(bindingLocations(binding).length > 0
             ? { relatedLocations: [...bindingLocations(binding)] }
             : {}),
@@ -833,7 +880,7 @@ const checkBinding = ({
       ],
     };
   }
-  const resolved = invocation.resolvedInputs[binding.parameterName];
+  const resolved = invocationState.resolvedInputs[binding.parameterName];
   const actualKind = capturedKind ?? entryKind;
   const comparison = compareNumbers(resolved, expected.value, {
     purpose: captureComparisonPurpose(expected, actualKind),
@@ -860,9 +907,9 @@ const checkBinding = ({
       stage: 'verification' as const,
       check: 'inputConsistency' as const,
       symbolId: parameterBound.symbolId,
-      invocationId: invocation.id,
+      invocationId,
       location: binding.parameterLocation,
-      ...callChainFields(evaluator, invocation.id),
+      ...callChainFields(evaluator, invocationId),
       ...(bindingLocations(binding).length > 0
         ? { relatedLocations: [...bindingLocations(binding)] }
         : {}),
@@ -898,10 +945,10 @@ const checkBinding = ({
               message: `Resolved input '${binding.parameterName}' differs from its independent binding.`,
               stage: 'verification' as const,
               check: 'inputConsistency' as const,
-              invocationId: invocation.id,
+              invocationId,
               location: binding.parameterLocation,
               comparison: comparison.comparison,
-              ...callChainFields(evaluator, invocation.id),
+              ...callChainFields(evaluator, invocationId),
               ...(bindingLocations(binding).length > 0
                 ? { relatedLocations: [...bindingLocations(binding)] }
                 : {}),
@@ -949,48 +996,28 @@ const numericLiteral = (
       };
 };
 
-const checkCachedValue = ({
-  address,
-  cached,
-  check,
-  evaluator,
-  graph,
-  state,
-}: {
-  readonly address: { readonly symbolId: string; readonly nodeKey: string };
-  readonly cached: CalculationSourceLiteral | null | undefined;
-  readonly check: ConsistencyCheckName;
-  readonly evaluator: FormulaEvaluator;
-  readonly graph: FormulaGraph;
-  readonly state: CategoryState;
-}): void => {
-  const cachedValue = numericLiteral(cached);
+const checkCachedNumber = (
+  address: { readonly symbolId: string; readonly nodeKey: string },
+  value: number,
+  numericKind: NumericKind | undefined,
+  check: ConsistencyCheckName,
+  evaluator: FormulaEvaluator,
+  graph: FormulaGraph,
+  state: CategoryState,
+): void => {
   const evaluated = evaluator.evaluate(address);
-  if (!cachedValue.ok || !evaluated.ok) {
+  if (!evaluated.ok) {
     record(state.cacheCounts, false);
-    state.diagnostics.push(
-      ...checkedDiagnostics(
-        cachedValue.ok ? [] : cachedValue.diagnostics,
-        check,
-      ).map((diagnostic) => ({
-        ...diagnostic,
-        symbolId: graph.symbol.id,
-        nodeKey: address.nodeKey,
-        invocationId: graph.invocation.id,
-        location: evaluator.location(address),
-        ...callChainFields(evaluator, graph.invocation.id),
-      })),
-      ...checkedDiagnostics(evaluated.ok ? [] : evaluated.diagnostics, check),
-    );
+    state.diagnostics.push(...checkedDiagnostics(evaluated.diagnostics, check));
     return;
   }
-  if (hasCapturedKindMismatch(cachedValue.numericKind, evaluated.numericKind)) {
+  if (hasCapturedKindMismatch(numericKind, evaluated.numericKind)) {
     record(state.cacheCounts, false);
     state.diagnostics.push({
       ...definitionDiagnostic({
         check,
         code: 'NUMERIC_KIND_MISMATCH',
-        message: `Stored result at node '${address.nodeKey}' has numeric kind '${cachedValue.numericKind}' instead of '${evaluated.numericKind}'.`,
+        message: `Stored result at node '${address.nodeKey}' has numeric kind '${numericKind}' instead of '${evaluated.numericKind}'.`,
         definition: graph.definition,
         evaluator,
         invocation: graph.invocation,
@@ -1000,9 +1027,9 @@ const checkCachedValue = ({
     });
     return;
   }
-  const compared = compareNumbers(cachedValue.value, evaluated.value, {
-    purpose: captureComparisonPurpose(evaluated, cachedValue.numericKind),
-    actualKind: cachedValue.numericKind,
+  const compared = compareNumbers(value, evaluated.value, {
+    purpose: captureComparisonPurpose(evaluated, numericKind),
+    actualKind: numericKind,
     expectedKind: evaluated.numericKind,
     additiveScale: evaluated.additiveScale,
   });
@@ -1024,42 +1051,197 @@ const checkCachedValue = ({
   }
 };
 
-const checkCaches = ({
+const checkCachedValue = ({
+  address,
+  cached,
   check,
   evaluator,
   graph,
   state,
 }: {
+  readonly address: { readonly symbolId: string; readonly nodeKey: string };
+  readonly cached: CalculationSourceLiteral | null | undefined;
   readonly check: ConsistencyCheckName;
   readonly evaluator: FormulaEvaluator;
   readonly graph: FormulaGraph;
   readonly state: CategoryState;
 }): void => {
-  for (const node of graph.symbol.valueTree.nodes) {
-    if (!Object.hasOwn(node, 'result')) {
-      continue;
-    }
-    checkCachedValue({
-      address: { symbolId: graph.symbol.id, nodeKey: node.key },
-      cached: node.result,
-      check,
-      evaluator,
-      graph,
-      state,
-    });
+  const cachedValue = numericLiteral(cached);
+  if (!cachedValue.ok) {
+    const evaluated = evaluator.evaluate(address);
+    record(state.cacheCounts, false);
+    state.diagnostics.push(
+      ...checkedDiagnostics(cachedValue.diagnostics, check).map(
+        (diagnostic) => ({
+          ...diagnostic,
+          symbolId: graph.symbol.id,
+          nodeKey: address.nodeKey,
+          invocationId: graph.invocation.id,
+          location: evaluator.location(address),
+          ...callChainFields(evaluator, graph.invocation.id),
+        }),
+      ),
+      ...checkedDiagnostics(evaluated.ok ? [] : evaluated.diagnostics, check),
+    );
+    return;
   }
-  if (Object.hasOwn(graph.symbol.valueTree, 'result')) {
-    checkCachedValue({
-      address: {
-        symbolId: graph.symbol.id,
-        nodeKey: graph.symbol.valueTree.rootKey,
-      },
-      cached: graph.symbol.valueTree.result,
-      check,
-      evaluator,
-      graph,
-      state,
-    });
+  checkCachedNumber(
+    address,
+    cachedValue.value,
+    cachedValue.numericKind,
+    check,
+    evaluator,
+    graph,
+    state,
+  );
+};
+
+const checkCaches = ({
+  cachedNodes,
+  check,
+  evaluator,
+  graph,
+  hasSymbolResult,
+  observation,
+  rowState,
+  state,
+}: {
+  readonly cachedNodes: readonly CalculationSourceValueNode[];
+  readonly check: ConsistencyCheckName;
+  readonly evaluator: FormulaEvaluator;
+  readonly graph: FormulaGraph;
+  readonly hasSymbolResult: boolean;
+  readonly observation: SymbolObservation | undefined;
+  readonly rowState: PreparedRowState;
+  readonly state: CategoryState;
+}): void => {
+  const symbolId = graph.symbol.id;
+  const nodeOverrides = rowState.nodeResultsOverride?.get(symbolId);
+  if (cachedNodes.length > 0 || nodeOverrides !== undefined) {
+    const trackChecked = !rowState.isBase && nodeOverrides !== undefined;
+    const checkedKeys = trackChecked ? new Set<string>() : undefined;
+    const rootKey = graph.symbol.valueTree.rootKey;
+    for (let i = 0; i < cachedNodes.length; i++) {
+      const node = cachedNodes[i];
+      const nodeKey = node.key;
+      if (checkedKeys !== undefined) checkedKeys.add(nodeKey);
+      let cached: CalculationSourceLiteral | null | undefined;
+      if (rowState.isBase) {
+        cached = node.result;
+      } else if (nodeOverrides?.has(nodeKey)) {
+        cached = nodeOverrides.get(nodeKey);
+      } else if (node.mode === 'LITERAL') {
+        cached =
+          nodeKey === rootKey && rowState.rootLiteralOverrides?.has(symbolId)
+            ? rowState.rootLiteralOverrides.get(symbolId)
+            : node.result;
+      } else if (node.mode === 'SYMBOL' && node.symbol?.id) {
+        const refObs = rowState.observationsBySymbolId.get(node.symbol.id);
+        if (refObs === undefined) continue;
+        checkCachedNumber(
+          { symbolId, nodeKey },
+          refObs.value,
+          refObs.numericKind,
+          check,
+          evaluator,
+          graph,
+          state,
+        );
+        continue;
+      } else if (
+        node.mode === 'FUNCTION' &&
+        nodeKey === rootKey &&
+        observation !== undefined
+      ) {
+        checkCachedNumber(
+          { symbolId, nodeKey },
+          observation.value,
+          observation.numericKind,
+          check,
+          evaluator,
+          graph,
+          state,
+        );
+        continue;
+      } else {
+        continue;
+      }
+      checkCachedValue({
+        address: { symbolId, nodeKey },
+        cached,
+        check,
+        evaluator,
+        graph,
+        state,
+      });
+    }
+    if (trackChecked && nodeOverrides !== undefined) {
+      for (const [nodeKey, cached] of nodeOverrides) {
+        if (checkedKeys?.has(nodeKey)) continue;
+        checkCachedValue({
+          address: { symbolId, nodeKey },
+          cached,
+          check,
+          evaluator,
+          graph,
+          state,
+        });
+      }
+    }
+  }
+  const hasOverrideResult =
+    !rowState.isBase && rowState.symbolResultsOverride?.has(symbolId) === true;
+  if (hasSymbolResult || hasOverrideResult) {
+    if (rowState.isBase) {
+      checkCachedValue({
+        address: {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        cached: graph.symbol.valueTree.result,
+        check,
+        evaluator,
+        graph,
+        state,
+      });
+    } else if (hasOverrideResult) {
+      checkCachedValue({
+        address: {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        cached: rowState.symbolResultsOverride?.get(symbolId),
+        check,
+        evaluator,
+        graph,
+        state,
+      });
+    } else if (observation !== undefined) {
+      checkCachedNumber(
+        {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        observation.value,
+        observation.numericKind,
+        check,
+        evaluator,
+        graph,
+        state,
+      );
+    } else {
+      checkCachedValue({
+        address: {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        cached: undefined,
+        check,
+        evaluator,
+        graph,
+        state,
+      });
+    }
   }
 };
 
@@ -1147,37 +1329,6 @@ const checkOperationObservations = ({
   return { passed, diagnostics };
 };
 
-const indexObservations = (
-  execution: ExecutionPayload,
-): ReadonlyMap<string, SymbolObservation> => {
-  const bySymbolId = new Map<string, SymbolObservation>();
-  for (const observation of execution.observations) {
-    if (!bySymbolId.has(observation.symbolId)) {
-      bySymbolId.set(observation.symbolId, observation);
-    }
-  }
-  return bySymbolId;
-};
-
-const indexOperationObservations = (
-  execution: ExecutionPayload,
-): ReadonlyMap<string, OperationObservation[]> | undefined => {
-  const items = execution.operationObservations;
-  if (!items || items.length === 0) {
-    return undefined;
-  }
-  const bySymbolId = new Map<string, OperationObservation[]>();
-  for (const observation of items) {
-    const existing = bySymbolId.get(observation.address.symbolId);
-    if (existing) {
-      existing.push(observation);
-    } else {
-      bySymbolId.set(observation.address.symbolId, [observation]);
-    }
-  }
-  return bySymbolId;
-};
-
 interface DefinitionCheckContext {
   readonly check: ConsistencyCheckName;
   readonly evaluator: FormulaEvaluator;
@@ -1197,16 +1348,19 @@ const resolveDefinitionSourceValue = ({
   evaluator,
   check,
   state,
-  bindingChecks,
-  usedBindings,
+  bindingChecksByInvocation,
+  usedBindingsByInvocation,
 }: {
   readonly definition: SourceValueDefinition;
   readonly invocation: Invocation;
   readonly evaluator: FormulaEvaluator;
   readonly check: ConsistencyCheckName;
   readonly state: CategoryState;
-  readonly bindingChecks: ReadonlyMap<string, BindingCheck>;
-  readonly usedBindings: Set<string>;
+  readonly bindingChecksByInvocation: ReadonlyMap<
+    string,
+    ReadonlyMap<string, BindingCheck>
+  >;
+  readonly usedBindingsByInvocation: Map<string, Set<string>>;
 }): { expected: EvaluationResult; passed: boolean } => {
   let passed = true;
   let expected: EvaluationResult;
@@ -1221,12 +1375,16 @@ const resolveDefinitionSourceValue = ({
       definition.givenSource.numericKind,
     );
   } else {
-    const key = JSON.stringify([
-      invocation.id,
-      definition.givenSource.parameterName,
-    ]);
-    usedBindings.add(key);
-    const binding = bindingChecks.get(key);
+    const paramName = definition.givenSource.parameterName;
+    let usedForInv = usedBindingsByInvocation.get(invocation.id);
+    if (!usedForInv) {
+      usedForInv = new Set();
+      usedBindingsByInvocation.set(invocation.id, usedForInv);
+    }
+    usedForInv.add(paramName);
+    const binding = bindingChecksByInvocation
+      .get(invocation.id)
+      ?.get(paramName);
     if (binding === undefined) {
       expected = {
         ok: false,
@@ -1234,7 +1392,7 @@ const resolveDefinitionSourceValue = ({
           definitionDiagnostic({
             check,
             code: 'MISSING_INPUT_BINDING',
-            message: `Input '${definition.givenSource.parameterName}' has no binding.`,
+            message: `Input '${paramName}' has no binding.`,
             definition,
             evaluator,
             invocation,
@@ -1317,13 +1475,18 @@ const verifySourceValueDefinition = ({
   observation,
   evaluated,
   state,
-  bindingChecks,
-  usedBindings,
+  bindingChecksByInvocation,
+  usedBindingsByInvocation,
+  invocationState,
   requireCallerSymbolReference,
 }: DefinitionCheckContext & {
   readonly definition: SourceValueDefinition;
-  readonly bindingChecks: ReadonlyMap<string, BindingCheck>;
-  readonly usedBindings: Set<string>;
+  readonly bindingChecksByInvocation: ReadonlyMap<
+    string,
+    ReadonlyMap<string, BindingCheck>
+  >;
+  readonly usedBindingsByInvocation: Map<string, Set<string>>;
+  readonly invocationState: RowInvocationState | undefined;
   readonly requireCallerSymbolReference: boolean;
 }): boolean => {
   const invocation = graph.invocation;
@@ -1333,9 +1496,7 @@ const verifySourceValueDefinition = ({
     definition.kind === 'input' ? definition.givenSource : undefined;
   const sourceBinding =
     source?.kind === 'parameter'
-      ? invocation.inputBindings.find(
-          (binding) => binding.parameterName === source.parameterName,
-        )
+      ? invocationState?.bindingsByName.get(source.parameterName)
       : undefined;
   const matchesCallerReference =
     root?.mode === 'SYMBOL' &&
@@ -1368,8 +1529,8 @@ const verifySourceValueDefinition = ({
     evaluator,
     check,
     state,
-    bindingChecks,
-    usedBindings,
+    bindingChecksByInvocation,
+    usedBindingsByInvocation,
   });
   const expected = sourceValue.expected;
   passed &&= sourceValue.passed;
@@ -1431,62 +1592,54 @@ const verifySourceValueDefinition = ({
   return passed;
 };
 
-const verifyDefinitions = ({
-  evaluator,
-  execution,
-  observationsBySymbolId,
-}: {
-  readonly evaluator: FormulaEvaluator;
-  readonly execution: ExecutionPayload;
-  readonly observationsBySymbolId: ReadonlyMap<string, SymbolObservation>;
-}): {
+const verifyDefinitions = (
+  ctx: PreparedExecutionContext,
+  rowState: PreparedRowState,
+): {
   readonly checks: Record<ConsistencyCheckName, Check>;
   readonly diagnostics: readonly Diagnostic[];
 } => {
-  const operationObservationsBySymbolId = indexOperationObservations(execution);
+  const { evaluator } = ctx;
   const categories = {
     inputConsistency: createCategoryState(),
     constantConsistency: createCategoryState(),
     formulaConsistency: createCategoryState(),
     externalResultConsistency: createCategoryState(),
   };
-  const bindingChecks = new Map<string, BindingCheck>();
-  const usedBindings = new Set<string>();
-  const parameterBounds = new Map<string, ParameterBound>();
-  for (const parameter of execution.authoring?.parameters ?? []) {
-    if (parameter.bounds !== undefined) {
-      parameterBounds.set(
-        JSON.stringify([parameter.invocationId, parameter.parameterName]),
-        {
-          bounds: parameter.bounds,
-          unit: parameter.unit,
-          parameterName: parameter.parameterName,
-          symbolId: parameter.symbolId,
-        },
-      );
-    }
-  }
+  const bindingChecksByInvocation = new Map<
+    string,
+    Map<string, BindingCheck>
+  >();
+  const usedBindingsByInvocation = new Map<string, Set<string>>();
 
-  for (const invocation of execution.invocations) {
-    for (const binding of invocation.inputBindings) {
-      const key = JSON.stringify([invocation.id, binding.parameterName]);
-      bindingChecks.set(
-        key,
+  for (const invocationState of rowState.invocations) {
+    const boundsForInv = ctx.parameterBoundsByInvocation.get(
+      invocationState.id,
+    );
+    const checksForInv = new Map<string, BindingCheck>();
+    for (const binding of invocationState.inputBindings) {
+      checksForInv.set(
+        binding.parameterName,
         checkBinding({
           binding,
-          entry: execution.entry,
+          entry: rowState.entry,
           evaluator,
-          invocation,
-          parameterBound: parameterBounds.get(key),
+          invocationState,
+          parameterBound: boundsForInv?.get(binding.parameterName),
         }),
       );
     }
+    bindingChecksByInvocation.set(invocationState.id, checksForInv);
   }
 
+  const requireCallerSymbolReference = ctx.execution.authoring !== undefined;
   for (const graph of evaluator.graphs.values()) {
     const definition = graph.definition;
     const invocation = graph.invocation;
-    const observation = observationsBySymbolId.get(definition.symbolId);
+    const defInfo = ctx.definitionsBySymbolId.get(definition.symbolId);
+    const observation = rowState.observationsBySymbolId.get(
+      definition.symbolId,
+    );
     const address = {
       symbolId: graph.symbol.id,
       nodeKey: graph.symbol.valueTree.rootKey,
@@ -1542,9 +1695,10 @@ const verifyDefinitions = ({
         observation,
         evaluated,
         state,
-        bindingChecks,
-        usedBindings,
-        requireCallerSymbolReference: execution.authoring !== undefined,
+        bindingChecksByInvocation,
+        usedBindingsByInvocation,
+        invocationState: rowState.invocationsById.get(invocation.id),
+        requireCallerSymbolReference,
       });
     }
 
@@ -1566,22 +1720,36 @@ const verifyDefinitions = ({
       check,
       evaluator,
       graph,
-      operationObservations: operationObservationsBySymbolId?.get(
+      operationObservations: rowState.operationObservationsBySymbolId?.get(
         graph.symbol.id,
       ),
     });
     passed &&= operationChecks.passed;
     state.diagnostics.push(...operationChecks.diagnostics);
     record(state.counts, passed);
-    checkCaches({ check, evaluator, graph, state });
+    checkCaches({
+      cachedNodes: defInfo?.cachedNodes ?? [],
+      check,
+      evaluator,
+      graph,
+      hasSymbolResult:
+        defInfo?.hasSymbolResult ??
+        Object.hasOwn(graph.symbol.valueTree, 'result'),
+      observation,
+      rowState,
+      state,
+    });
   }
 
-  for (const [key, binding] of bindingChecks) {
-    if (usedBindings.has(key) || binding.passed) {
-      continue;
+  for (const [invocationId, checksForInv] of bindingChecksByInvocation) {
+    const usedForInv = usedBindingsByInvocation.get(invocationId);
+    for (const [paramName, binding] of checksForInv) {
+      if (usedForInv?.has(paramName) || binding.passed) {
+        continue;
+      }
+      record(categories.inputConsistency.counts, false);
+      categories.inputConsistency.diagnostics.push(...binding.diagnostics);
     }
-    record(categories.inputConsistency.counts, false);
-    categories.inputConsistency.diagnostics.push(...binding.diagnostics);
   }
 
   return {
@@ -1617,63 +1785,85 @@ const referenceComparison = (
   referenceRevision: revision,
 });
 
-const verifyLegacyReferences = ({
-  evaluator,
-  execution,
-  observationsBySymbolId,
-  referenceCases,
-}: {
-  readonly evaluator: FormulaEvaluator;
-  readonly execution: ExecutionPayload;
-  readonly observationsBySymbolId: ReadonlyMap<string, SymbolObservation>;
-  readonly referenceCases: unknown;
-}): { readonly check: Check; readonly diagnostics: readonly Diagnostic[] } => {
-  if (referenceCases === undefined) {
-    return {
-      check: { status: 'not_applicable', counts: emptyCounts() },
-      diagnostics: [],
-    };
-  }
-  const parsed = ReferenceCasesSchema.safeParse(referenceCases);
-  if (!parsed.success) {
-    return {
-      check: { status: 'failed' },
-      diagnostics: issuesToDiagnostics({
-        check: 'independentReferenceAgreement',
-        input: referenceCases,
-        issues: parsed.error.issues,
-        referenceExecution: execution,
-        stage: 'reference',
-      }),
-    };
-  }
-  const reference = parsed.data
-    .filter(
-      (candidate): candidate is LegacyReferenceCase => !('kind' in candidate),
-    )
-    .find((candidate) => referenceMatchesExecution(candidate, execution));
-  if (reference === undefined) {
-    return {
-      check: { status: 'not_applicable', counts: emptyCounts() },
-      diagnostics: [],
-    };
-  }
-  const bound = BoundReferenceCaseSchema.safeParse({
-    execution,
-    referenceCase: reference,
-  });
-  if (!bound.success) {
-    return {
-      check: { status: 'failed' },
-      diagnostics: issuesToDiagnostics({
-        check: 'independentReferenceAgreement',
-        input: { execution, referenceCase: reference },
-        issues: bound.error.issues,
-        stage: 'reference',
-      }),
-    };
+const isExternalOutputReferenceCase = (
+  reference: ReferenceCase,
+): reference is ExternalOutputReferenceCase =>
+  'kind' in reference && reference.kind === 'externalOutputs';
+
+const staticBoundReferenceIssues = (
+  ctx: PreparedExecutionContext,
+  referenceCase: ReferenceCase,
+): readonly z.core.$ZodIssue[] => {
+  const issues: z.core.$ZodIssue[] = [];
+  if (isExternalOutputReferenceCase(referenceCase)) {
+    for (const [index, expected] of referenceCase.expected.entries()) {
+      const slot = ctx.externalOutputSlotMap
+        .get(expected.externalCallId)
+        ?.get(expected.outputName);
+      if (!slot) {
+        issues.push({
+          code: 'custom',
+          message:
+            'Expected external output must select a captured call and declared output',
+          path: ['referenceCase', 'expected', index],
+          params: { diagnosticCode: 'UNKNOWN_REFERENCE_SYMBOL' },
+        });
+      } else if (ctx.symbolUnitsById.get(slot.symbolId) !== expected.unit) {
+        issues.push({
+          code: 'custom',
+          message: 'Reference unit differs from documented unit',
+          path: ['referenceCase', 'expected', index, 'unit'],
+          params: {
+            diagnosticCode: 'REFERENCE_UNIT_MISMATCH',
+            symbolId: slot.symbolId,
+          },
+        });
+      }
+    }
+    return issues;
   }
 
+  const expectedIds = new Set(
+    referenceCase.expected.map((item) => item.symbolId),
+  );
+  for (const symbolId of ctx.calculatedSymbolIds) {
+    if (!expectedIds.has(symbolId)) {
+      issues.push({
+        code: 'custom',
+        message: `Missing calculated symbol ${symbolId}`,
+        path: ['referenceCase', 'expected'],
+        params: { diagnosticCode: 'MISSING_REFERENCE_SYMBOL', symbolId },
+      });
+    }
+  }
+  for (const [index, expected] of referenceCase.expected.entries()) {
+    if (!ctx.calculatedSymbolIds.has(expected.symbolId)) {
+      issues.push({
+        code: 'custom',
+        message: 'Expected symbol is not a calculated definition',
+        path: ['referenceCase', 'expected', index, 'symbolId'],
+        params: { diagnosticCode: 'UNKNOWN_REFERENCE_SYMBOL' },
+      });
+    } else if (
+      (ctx.symbolUnitsById.get(expected.symbolId) ?? '') !== expected.unit
+    ) {
+      issues.push({
+        code: 'custom',
+        message: 'Reference unit differs from documented unit',
+        path: ['referenceCase', 'expected', index, 'unit'],
+        params: { diagnosticCode: 'REFERENCE_UNIT_MISMATCH' },
+      });
+    }
+  }
+  return issues;
+};
+
+const verifyMatchedLegacyReference = (
+  ctx: PreparedExecutionContext,
+  rowState: PreparedRowState,
+  reference: LegacyReferenceCase,
+): { readonly check: Check; readonly diagnostics: readonly Diagnostic[] } => {
+  const { evaluator } = ctx;
   const counts = emptyCounts();
   const diagnostics: Diagnostic[] = [];
   for (const expected of reference.expected) {
@@ -1689,7 +1879,7 @@ const verifyLegacyReferences = ({
       });
       continue;
     }
-    const observation = observationsBySymbolId.get(expected.symbolId);
+    const observation = rowState.observationsBySymbolId.get(expected.symbolId);
     const root = graph.nodes.get(graph.symbol.valueTree.rootKey);
     const formula = evaluator.evaluate({
       symbolId: graph.symbol.id,
@@ -1833,26 +2023,18 @@ type ReferenceVerification = {
   readonly diagnostics: readonly Diagnostic[];
   readonly externalReferenceCoverage?: ExternalReferenceCoverage;
 };
-const externalReferenceSlots = (
-  execution: ExecutionPayload,
-): ExternalReferenceCoverage['checked'] =>
-  (execution.externalCalls ?? []).flatMap((call) =>
-    call.outputs.map((output) => ({
-      externalCallId: call.id,
-      outputName: output.name,
-      symbolId: output.symbolId,
-    })),
-  );
+
 const slotKey = (slot: {
-  externalCallId: string;
-  outputName: string;
+  readonly externalCallId: string;
+  readonly outputName: string;
 }): string => JSON.stringify([slot.externalCallId, slot.outputName]);
+
 const referenceCoverage = (
-  execution: ExecutionPayload,
+  ctx: PreparedExecutionContext,
   checked: ReadonlySet<string>,
 ): ExternalReferenceCoverage | undefined => {
-  if (execution.externalCalls === undefined) return undefined;
-  const slots = externalReferenceSlots(execution);
+  if (!ctx.hasExternal) return undefined;
+  const slots = ctx.externalReferenceSlots;
   const selected = slots.filter((slot) => checked.has(slotKey(slot)));
   const uncovered = slots.filter((slot) => !checked.has(slotKey(slot)));
   return {
@@ -1868,20 +2050,17 @@ const referenceCoverage = (
     uncovered,
   };
 };
-const verifyExternalReference = (
-  execution: ExecutionPayload,
+
+const verifyMatchedExternalReference = (
+  rowState: PreparedRowState,
   reference: ExternalOutputReferenceCase,
-): { check: Check; diagnostics: Diagnostic[] } => {
+): { readonly check: Check; readonly diagnostics: Diagnostic[] } => {
   const counts = emptyCounts();
   const diagnostics: Diagnostic[] = [];
   for (const expected of reference.expected) {
-    const call = execution.externalCalls?.find(
-      (call) => call.id === expected.externalCallId,
-    );
-    const output = call?.outputs.find(
-      (output) => output.name === expected.outputName,
-    );
-    if (!call || !output) {
+    const callState = rowState.externalCallsById?.get(expected.externalCallId);
+    const output = callState?.outputsByName.get(expected.outputName);
+    if (!callState || !output) {
       record(counts, false);
       diagnostics.push({
         code: 'UNKNOWN_REFERENCE_SYMBOL',
@@ -1905,10 +2084,13 @@ const verifyExternalReference = (
         stage: 'reference',
         check: 'independentReferenceAgreement',
         message: `Captured external output '${expected.outputName}' differs from the independent reference value.`,
-        invocationId: call.id,
+        invocationId: callState.staticInfo.call.id,
         symbolId: output.symbolId,
-        location: call.callSite,
-        comparison: referenceComparison(compared.comparison, reference.revision),
+        location: callState.staticInfo.call.callSite,
+        comparison: referenceComparison(
+          compared.comparison,
+          reference.revision,
+        ),
       });
   }
   return {
@@ -1916,56 +2098,84 @@ const verifyExternalReference = (
     diagnostics,
   };
 };
-const verifyReferences = ({
-  evaluator,
-  execution,
-  observationsBySymbolId,
-  referenceCases,
-}: {
-  readonly evaluator: FormulaEvaluator;
-  readonly execution: ExecutionPayload;
-  readonly observationsBySymbolId: ReadonlyMap<string, SymbolObservation>;
-  readonly referenceCases: unknown;
-}): ReferenceVerification => {
+
+const verifyReferences = (
+  ctx: PreparedExecutionContext,
+  rowState: PreparedRowState,
+): ReferenceVerification => {
+  const refIndex = ctx.referenceIndex;
   const checked = new Set<string>();
-  const coverage = () => referenceCoverage(execution, checked);
-  if (referenceCases === undefined)
+  const coverage = () => referenceCoverage(ctx, checked);
+
+  if (refIndex.kind === 'none') {
     return {
       check: { status: 'not_applicable', counts: emptyCounts() },
       diagnostics: [],
       externalReferenceCoverage: coverage(),
     };
-  const parsed = ReferenceCasesSchema.safeParse(referenceCases);
-  if (!parsed.success)
+  }
+  if (refIndex.kind === 'invalid') {
     return {
       check: { status: 'failed' },
       diagnostics: issuesToDiagnostics({
         check: 'independentReferenceAgreement',
-        input: referenceCases,
-        issues: parsed.error.issues,
-        referenceExecution: execution,
+        input: refIndex.raw,
+        issues: refIndex.issues,
+        referenceExecution: rowState.isBase
+          ? ctx.execution
+          : materializeRowExecution(ctx, rowState),
         stage: 'reference',
       }),
       externalReferenceCoverage: coverage(),
     };
-  const matched = parsed.data.filter((reference) =>
-    referenceMatchesExecution(reference, execution),
-  );
+  }
+
+  const matchedEntries: {
+    readonly index: number;
+    readonly reference: ReferenceCase;
+  }[] = [];
+  if (refIndex.hasLegacyCases) {
+    const legacyKey = legacyReferenceKeyForRow(ctx, rowState.entry);
+    const legacyMatches = refIndex.byKey.get(legacyKey);
+    if (legacyMatches) {
+      for (const entry of legacyMatches) {
+        matchedEntries.push(entry);
+      }
+    }
+  }
+  if (refIndex.hasExternalCases && ctx.hasExternal) {
+    const extBinding = buildRowExternalReferenceBinding(ctx, rowState);
+    if (extBinding !== undefined) {
+      const extKey = referenceBindingKey(extBinding);
+      const extMatches = refIndex.byKey.get(extKey);
+      if (extMatches) {
+        for (const entry of extMatches) {
+          matchedEntries.push(entry);
+        }
+      }
+    }
+  }
+  if (matchedEntries.length > 1) {
+    matchedEntries.sort((left, right) => left.index - right.index);
+  }
+
   const counts = emptyCounts();
   const diagnostics: Diagnostic[] = [];
   let invalid = false;
-  for (const reference of matched) {
-    const bound = BoundReferenceCaseSchema.safeParse({
-      execution,
-      referenceCase: reference,
-    });
-    if (!bound.success) {
+
+  for (const { reference } of matchedEntries) {
+    let boundIssues = refIndex.boundIssuesCache.get(reference);
+    if (boundIssues === undefined) {
+      boundIssues = staticBoundReferenceIssues(ctx, reference);
+      refIndex.boundIssuesCache.set(reference, boundIssues);
+    }
+    if (boundIssues.length > 0) {
       invalid = true;
       diagnostics.push(
         ...issuesToDiagnostics({
           check: 'independentReferenceAgreement',
-          input: { execution, referenceCase: reference },
-          issues: bound.error.issues,
+          input: { execution: ctx.execution, referenceCase: reference },
+          issues: boundIssues,
           stage: 'reference',
         }),
       );
@@ -1973,17 +2183,14 @@ const verifyReferences = ({
     }
     const result =
       'kind' in reference
-        ? verifyExternalReference(execution, reference)
-        : verifyLegacyReferences({
-            evaluator,
-            execution,
-            observationsBySymbolId,
-            referenceCases: [reference],
-          });
-    if ('kind' in reference)
+        ? verifyMatchedExternalReference(rowState, reference)
+        : verifyMatchedLegacyReference(ctx, rowState, reference);
+    if ('kind' in reference) {
       for (const expected of reference.expected) checked.add(slotKey(expected));
-    if (result.check.status === 'failed' && result.check.counts === undefined)
+    }
+    if (result.check.status === 'failed' && result.check.counts === undefined) {
       invalid = true;
+    }
     if (result.check.counts) {
       counts.checked += result.check.counts.checked;
       counts.passed += result.check.counts.passed;
@@ -1991,6 +2198,7 @@ const verifyReferences = ({
     }
     diagnostics.push(...result.diagnostics);
   }
+
   return {
     check: invalid
       ? { status: 'failed' }
@@ -2014,6 +2222,9 @@ const comparePropertyKey = (left: string, right: string): number =>
 const uniqueDiagnostics = (
   diagnostics: readonly Diagnostic[],
 ): Diagnostic[] => {
+  if (diagnostics.length <= 1) {
+    return [...diagnostics];
+  }
   const encoded = new WeakMap<object, string>();
   const intern = new Map<string, string>();
   const internObject = (item: object, body: string): string => {
@@ -2055,12 +2266,12 @@ const uniqueDiagnostics = (
 };
 
 const verifyOutputs = (
-  execution: ExecutionPayload,
+  rowState: PreparedRowState,
   evaluator: FormulaEvaluator,
 ): { check: Check; diagnostics: Diagnostic[] } => {
   const counts = emptyCounts();
   const diagnostics: Diagnostic[] = [];
-  for (const output of execution.authoring?.outputs ?? []) {
+  for (const output of rowState.outputs) {
     const expected = evaluator.evaluateSymbol(output.symbolId);
     if (
       expected.ok &&
@@ -2167,64 +2378,127 @@ export const parseExecutionResponse = (raw: unknown) => {
   return parsed;
 };
 
-const verifyExecutionCore = (
-  execution: ExecutionPayload,
-  referenceCases: unknown,
+const verifyBoundRow = (
+  ctx: PreparedExecutionContext,
+  rowState: PreparedRowState,
 ): VerificationReport => {
-  const observationsBySymbolId = indexObservations(execution);
-  const evaluator = createFormulaEvaluator(execution);
-  const source = verifyDefinitions({
-    evaluator,
-    execution,
-    observationsBySymbolId,
-  });
-  const outputs = verifyOutputs(execution, evaluator);
-  const reference = verifyReferences({
-    evaluator,
-    execution,
-    observationsBySymbolId,
-    referenceCases,
-  });
-  const sourcePassed =
-    Object.values(source.checks).every((check) => check.status !== 'failed') &&
-    outputs.check.status !== 'failed';
-  const diagnostics = uniqueDiagnostics([
-    ...source.diagnostics,
-    ...outputs.diagnostics,
-    ...reference.diagnostics,
-  ]);
-  const { externalResultConsistency, ...sourceChecks } = source.checks;
+  const { evaluator } = ctx;
+  evaluator.bindRow(rowState.overlay);
+  try {
+    const source = verifyDefinitions(ctx, rowState);
+    const outputs = verifyOutputs(rowState, evaluator);
+    const reference = verifyReferences(ctx, rowState);
+    const sourcePassed =
+      Object.values(source.checks).every(
+        (check) => check.status !== 'failed',
+      ) && outputs.check.status !== 'failed';
+    const diagnostics = uniqueDiagnostics([
+      ...source.diagnostics,
+      ...outputs.diagnostics,
+      ...reference.diagnostics,
+    ]);
+    const { externalResultConsistency, ...sourceChecks } = source.checks;
 
-  return VerificationReportSchema.parse({
-    ok: sourcePassed && reference.check.status !== 'failed',
-    ...(execution.externalCalls === undefined
-      ? {}
-      : {
-          verificationVersion: '2',
-          executionBinding: executionBindingFrom(execution),
-          externalCoverage: {
-            calls: execution.externalCalls.length,
-            results: execution.externalCalls.reduce(
-              (total, call) => total + call.outputs.length,
-              0,
-            ),
-            algorithmVerification: 'excluded',
-          },
-          externalReferenceCoverage: reference.externalReferenceCoverage,
-        }),
-    numericPolicy,
-    checks: {
-      executionValidity: { status: 'passed' },
-      ...sourceChecks,
-      ...(execution.externalCalls ? { externalResultConsistency } : {}),
-      outputConsistency: outputs.check,
-      sourceToDocumentConsistency: {
-        status: sourcePassed ? 'passed' : 'failed',
+    return VerificationReportSchema.parse({
+      ok: sourcePassed && reference.check.status !== 'failed',
+      ...(!ctx.hasExternal
+        ? {}
+        : {
+            verificationVersion: '2',
+            executionBinding: rowExecutionBinding(ctx, rowState),
+            externalCoverage: {
+              calls: ctx.externalCallsList.length,
+              results: ctx.externalReferenceSlots.length,
+              algorithmVerification: 'excluded',
+            },
+            externalReferenceCoverage: reference.externalReferenceCoverage,
+          }),
+      numericPolicy,
+      checks: {
+        executionValidity: { status: 'passed' },
+        ...sourceChecks,
+        ...(ctx.hasExternal ? { externalResultConsistency } : {}),
+        outputConsistency: outputs.check,
+        sourceToDocumentConsistency: {
+          status: sourcePassed ? 'passed' : 'failed',
+        },
+        independentReferenceAgreement: reference.check,
       },
-      independentReferenceAgreement: reference.check,
+      diagnostics,
+    });
+  } finally {
+    evaluator.resetRow();
+  }
+};
+
+export const prepareExecutionVerifier = (
+  baseExecution: ExecutionPayload,
+  options?: PrepareExecutionVerifierOptions,
+): PreparedExecutionVerifier => {
+  let validatedExecution: ExecutionPayload;
+  if (
+    typeof baseExecution === 'object' &&
+    baseExecution !== null &&
+    validatedFrozenExecutions.has(baseExecution)
+  ) {
+    validatedExecution = baseExecution;
+  } else {
+    const parsedExecution = ExecutionPayloadSchema.safeParse(baseExecution);
+    if (!parsedExecution.success) {
+      const invalidReport = reportForInvalidExecution(
+        issuesToDiagnostics({
+          check: 'executionValidity',
+          input: baseExecution,
+          issues: parsedExecution.error.issues,
+          stage: 'contract',
+        }),
+      );
+      return {
+        ok: false,
+        invalidReport: structuredClone(invalidReport),
+        verifyBase: () => structuredClone(invalidReport),
+        verifyRow: () => structuredClone(invalidReport),
+      };
+    }
+    validatedExecution = parsedExecution.data;
+  }
+
+  const ctx = buildPreparedExecutionContext(
+    validatedExecution,
+    options?.referenceCases,
+  );
+
+  return {
+    ok: true,
+    verifyBase: () => verifyBoundRow(ctx, buildBaseRowState(ctx)),
+    verifyRow: (rowDelta: BatchRowDelta): VerificationReport => {
+      const parsed = BatchRowDeltaSchema.safeParse(rowDelta);
+      if (!parsed.success) {
+        return reportForInvalidExecution(
+          issuesToDiagnostics({
+            check: 'executionValidity',
+            definitionSource: ctx.execution,
+            input: rowDelta,
+            issues: parsed.error.issues,
+            stage: 'contract',
+          }),
+        );
+      }
+      const bound = bindAndValidateRowDelta(ctx, parsed.data);
+      if (!bound.ok) {
+        return reportForInvalidExecution(
+          issuesToDiagnostics({
+            check: 'executionValidity',
+            definitionSource: ctx.execution,
+            input: parsed.data,
+            issues: bound.issues,
+            stage: 'contract',
+          }),
+        );
+      }
+      return verifyBoundRow(ctx, bound.rowState);
     },
-    diagnostics,
-  });
+  };
 };
 
 export const verifyExecution: VerifyExecution = (input): VerificationReport => {
@@ -2239,33 +2513,16 @@ export const verifyExecution: VerifyExecution = (input): VerificationReport => {
       }),
     );
   }
-  const candidate = boundary.data.execution;
-  if (
-    typeof candidate === 'object' &&
-    candidate !== null &&
-    validatedFrozenExecutions.has(candidate as ExecutionPayload)
-  ) {
-    return verifyExecutionCore(
-      candidate as ExecutionPayload,
-      boundary.data.referenceCases,
-    );
-  }
-  const parsedExecution = ExecutionPayloadSchema.safeParse(candidate);
-  if (!parsedExecution.success) {
-    return reportForInvalidExecution(
-      issuesToDiagnostics({
-        check: 'executionValidity',
-        input: candidate,
-        issues: parsedExecution.error.issues,
-        stage: 'contract',
-      }),
-    );
-  }
-
-  return verifyExecutionCore(
-    parsedExecution.data,
-    boundary.data.referenceCases,
+  const verifier = prepareExecutionVerifier(
+    boundary.data.execution as ExecutionPayload,
+    boundary.data.referenceCases === undefined
+      ? undefined
+      : {
+          referenceCases: boundary.data
+            .referenceCases as readonly ReferenceCase[],
+        },
   );
+  return verifier.verifyBase();
 };
 
 export type { ReferenceCase };

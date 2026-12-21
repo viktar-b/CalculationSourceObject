@@ -437,7 +437,7 @@ const LogicalTableSchema = z.strictObject({
   cells: z.array(BoundCellSchema),
   location: SourceSpanSchema,
 });
-const BranchOutcomeSchema = z.strictObject({
+export const BranchOutcomeSchema = z.strictObject({
   invocationId: IdentityStringSchema,
   symbolId: IdentityStringSchema,
   nodeKey: NonemptyStringSchema,
@@ -452,14 +452,14 @@ export const BooleanOutcomeSchema = z.strictObject({
   value: z.boolean(),
   usedKeys: z.array(NonemptyStringSchema),
 });
-const CheckOutcomeSchema = z.strictObject({
+export const CheckOutcomeSchema = z.strictObject({
   methodId: IdentityStringSchema,
   invocationId: IdentityStringSchema,
   checkId: NonemptyStringSchema,
   value: z.boolean(),
   usedKeys: z.array(NonemptyStringSchema).min(1),
 });
-const ApplicabilityOutcomeSchema = z.strictObject({
+export const ApplicabilityOutcomeSchema = z.strictObject({
   methodId: IdentityStringSchema,
   invocationId: IdentityStringSchema,
   applicabilityId: NonemptyStringSchema,

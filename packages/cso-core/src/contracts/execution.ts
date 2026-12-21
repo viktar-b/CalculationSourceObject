@@ -50,7 +50,12 @@ import {
 } from './numbers.ts';
 
 export {
+  ApplicabilityOutcomeSchema,
+  BooleanOutcomeSchema,
+  BranchOutcomeSchema,
+  CheckOutcomeSchema,
   GivenSourceSchema,
+  IdentityStringSchema,
   InputBindingSchema,
   InvocationSchema,
   OperationObservationSchema,
@@ -95,7 +100,7 @@ type Span = SourceSpan;
 type Address = NodeAddress;
 type Path = (string | number)[];
 
-const sameSpan = (left: Span, right: Span): boolean =>
+export const sameSpan = (left: Span, right: Span): boolean =>
   left.moduleId === right.moduleId &&
   left.start.line === right.start.line &&
   left.start.column === right.start.column &&
@@ -111,12 +116,12 @@ const sameStringSet = (
   }
   return true;
 };
-const precedes = (left: Span, right: Span): boolean =>
+export const precedes = (left: Span, right: Span): boolean =>
   left.moduleId === right.moduleId &&
   (left.end.line < right.start.line ||
     (left.end.line === right.start.line &&
       left.end.column <= right.start.column));
-const equalInputs = (
+export const equalInputs = (
   left: Payload['entry']['resolvedInputs'],
   right: Payload['entry']['resolvedInputs'],
 ): boolean =>

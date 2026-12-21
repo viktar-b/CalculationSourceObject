@@ -11,11 +11,16 @@ prepared engineering document. Parse unknown data at these boundaries.
 `verifyExecution` evaluates documented formulas from a captured execution and
 compares them with observations, caches and public outputs. `parseExecutionResponse`
 validates a raw Python execution response and deeply freezes its `execution` payload
-so `verifyExecution` can verify it without re-running schema validation. Independent
-references are optional and checked separately. `prepareExecutionDocument` and
-`prepareLegacyDocument` prepare ordered engineering documents bound to captured
-executions or legacy CSO inputs without React or filesystem dependencies (throwing
-`DocumentPreparationError` on contract violations). See [verification](src/verification/verify.ts),
+so `verifyExecution` and `prepareExecutionVerifier` can verify it without re-running
+schema validation. `prepareExecutionVerifier` runs static graph validation, indexing
+and O(1) reference-case indexing once on a base `ExecutionPayload` and returns a
+reusable verifier whose `verifyBase()` and `verifyRow(rowDelta)` (validated against
+`BatchRowDeltaSchema`) execute the same verification engine per row without mutating
+the base payload. Independent references are optional and checked separately.
+`prepareExecutionDocument` and `prepareLegacyDocument` prepare ordered engineering
+documents bound to captured executions or legacy CSO inputs without React or filesystem
+dependencies (throwing `DocumentPreparationError` on contract violations). See
+[verification](src/verification/verify.ts), [batch contracts](src/contracts/batch.ts),
 [numeric policy](src/semantics/numeric.ts), [document preparation](src/preparation/prepare-document.ts)
 and [CLI semantics](../../packages/cso-cli/README.md).
 

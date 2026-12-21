@@ -76,11 +76,10 @@ export function validateNumber(
       issue.code === 'NUMERIC_KIND_MISMATCH' ? undefined : numberDisplay(value),
     );
   }
-  return {
-    ok: true,
-    value,
-    ...(numericKind === undefined ? {} : { numericKind }),
-  };
+  if (numericKind === undefined) {
+    return { ok: true, value };
+  }
+  return { ok: true, value, numericKind };
 }
 
 function unsafeInteger(value: bigint): NumericResult {
@@ -256,7 +255,7 @@ type Operation = (
 const withKind = (result: NumericResult, kind: NumericKind): NumericResult =>
   result.ok
     ? {
-        ...result,
+        ok: true,
         value: kind === 'int' && result.value === 0 ? 0 : result.value,
         numericKind: kind,
       }
@@ -605,7 +604,7 @@ const operations = new Map<string, Operation>([
   ],
 ]);
 
-type ResolvedOperation =
+export type ResolvedOperation =
   | { readonly ok: true; readonly operation: Operation }
   | NumericFailure;
 export function resolveOperation(
@@ -697,26 +696,26 @@ export function evaluateComparison(
     );
   return resolved.operation.compare(left, right);
 }
-export function evaluateOperation(
+export function evaluateResolvedOperation(
   functionId: string,
+  operation: Operation,
   operands: readonly number[],
   numericKinds?: readonly (NumericKind | undefined)[],
 ): NumericResult {
-  const resolved = resolveOperation(functionId, operands.length);
-  if (!resolved.ok) return resolved;
-  for (const [index, operand] of operands.entries()) {
-    const validated = validateNumber(operand, numericKinds?.[index]);
+  for (let index = 0; index < operands.length; index++) {
+    const operand = operands[index];
+    const kind = numericKinds?.[index];
+    const validated = validateNumber(operand, kind);
     if (!validated.ok) return validated;
     if (
-      resolved.operation.operands[index] === 'integer' &&
-      (!Number.isSafeInteger(operand) || numericKinds?.[index] === 'float')
+      operation.operands[index] === 'integer' &&
+      (!Number.isSafeInteger(operand) || kind === 'float')
     )
       return failure(
         'INVALID_INTEGER_OPERAND',
         `${functionId} operand ${index + 1} requires a safe Python integer.`,
       );
   }
-  const operation = resolved.operation;
   switch (operation.kind) {
     case 'comparison':
       return failure(
@@ -730,21 +729,48 @@ export function evaluateOperation(
         'Conditional evaluation requires a formula graph.',
       );
     case 'numeric': {
-      const normalizedOperands = operands.map((operand, index) =>
-        numericKinds?.[index] === 'int' && operand === 0 ? 0 : operand,
-      );
-      const kinds = numericKinds?.filter(
-        (kind): kind is NumericKind => kind !== undefined,
-      );
-      return kinds !== undefined && kinds.length === operands.length
-        ? operation.typed(normalizedOperands, kinds)
-        : operation.evaluateValues
-          ? operation.evaluateValues(normalizedOperands)
-          : operation.evaluate(...normalizedOperands);
+      let hasNormalizedZero = false;
+      let allTyped = numericKinds !== undefined;
+      for (let index = 0; index < operands.length; index++) {
+        const kind = numericKinds?.[index];
+        if (kind === undefined) {
+          allTyped = false;
+        } else if (kind === 'int' && Object.is(operands[index], -0)) {
+          hasNormalizedZero = true;
+        }
+      }
+      const normalizedOperands = hasNormalizedZero
+        ? operands.map((operand, index) =>
+            numericKinds?.[index] === 'int' && operand === 0 ? 0 : operand,
+          )
+        : operands;
+      if (allTyped && numericKinds !== undefined) {
+        return operation.typed(
+          normalizedOperands,
+          numericKinds as readonly NumericKind[],
+        );
+      }
+      return operation.evaluateValues
+        ? operation.evaluateValues(normalizedOperands)
+        : operation.evaluate(...normalizedOperands);
     }
     default:
       return assertNever(operation);
   }
+}
+export function evaluateOperation(
+  functionId: string,
+  operands: readonly number[],
+  numericKinds?: readonly (NumericKind | undefined)[],
+): NumericResult {
+  const resolved = resolveOperation(functionId, operands.length);
+  if (!resolved.ok) return resolved;
+  return evaluateResolvedOperation(
+    functionId,
+    resolved.operation,
+    operands,
+    numericKinds,
+  );
 }
 
 export interface CompareNumbersOptions {
@@ -776,14 +802,8 @@ export function compareNumbers(
     options.actualKind === 'int' && options.expectedKind === 'int';
   const referenceTolerance =
     purpose === 'reference-agreement' ? options.tolerance : undefined;
-  const kindFields = {
-    ...(options.actualKind === undefined
-      ? {}
-      : { actualKind: options.actualKind }),
-    ...(options.expectedKind === undefined
-      ? {}
-      : { expectedKind: options.expectedKind }),
-  };
+  const actualKind = options.actualKind;
+  const expectedKind = options.expectedKind;
 
   const buildResult = ({
     matches,
@@ -801,22 +821,36 @@ export function compareNumbers(
     readonly relativeTolerance: number;
     readonly scale: number;
     readonly effectiveTolerance: number | 'overflow';
-  }): CompareNumbersResult => ({
-    matches,
-    comparison: {
+  }): CompareNumbersResult => {
+    const comparison: {
+      policy: typeof NUMERIC_POLICY_ID;
+      purpose: ComparisonPurpose;
+      rule: ComparisonRule;
+      actual: number;
+      expected: number;
+      actualKind?: NumericKind;
+      expectedKind?: NumericKind;
+      absoluteError: number | 'overflow';
+      absoluteTolerance: number;
+      relativeTolerance: number;
+      scale: number;
+      effectiveTolerance: number | 'overflow';
+    } = {
       policy: NUMERIC_POLICY_ID,
       purpose,
       rule,
       actual,
       expected,
-      ...kindFields,
       absoluteError,
       absoluteTolerance,
       relativeTolerance,
       scale,
       effectiveTolerance,
-    },
-  });
+    };
+    if (actualKind !== undefined) comparison.actualKind = actualKind;
+    if (expectedKind !== undefined) comparison.expectedKind = expectedKind;
+    return { matches, comparison };
+  };
 
   const baseRule = (): ComparisonRule =>
     purpose === 'exact-copy'
