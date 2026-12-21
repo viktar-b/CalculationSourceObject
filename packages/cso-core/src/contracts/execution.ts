@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { collectCsoSymbols } from '../calculation-source/object-schema.ts';
 import {
   branchLabel,
+  legacyBranchLabel,
   reproduceBranches,
   reproducePredicate,
 } from '../semantics/branches.ts';
@@ -1346,7 +1347,9 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       issue(
         'INCOMPATIBLE_CONTRACT',
         ['cso', 'schemaVersion'],
-        'Comparison evidence uses calculation schema 1.1.0',
+        comparisonRecords
+          ? `Comparison evidence (methods or tables) requires calculation schema 1.1.0 (or 1.2.0/1.3.0 with external or Boolean evidence), received ${execution.cso.schemaVersion}`
+          : 'Calculation schema 1.1.0 requires method or table evidence',
       );
     }
     if (comparisonRecords && execution.authoring === undefined) {
@@ -1666,6 +1669,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       value: boolean;
       usedKeys: readonly string[];
       label: string;
+      legacyLabel: string;
     }[] = [];
     let branchesReproduced = true;
     for (const table of execution.tables ?? []) {
@@ -1707,7 +1711,12 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
                 glyphs,
                 branch.selectedKey,
               );
-              if (!label) {
+              const legacyLabel = legacyBranchLabel(
+                quantity.nodes,
+                glyphs,
+                branch.selectedKey,
+              );
+              if (!label || !legacyLabel) {
                 branchesReproduced = false;
                 continue;
               }
@@ -1718,6 +1727,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
                 value: branch.value,
                 usedKeys: branch.usedKeys,
                 label,
+                legacyLabel,
               });
             }
           }
@@ -1725,13 +1735,12 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       }
     }
     const recordedBranches = execution.branchOutcomes ?? [];
-    const branchIdentity = (item: {
+    const branchKey = (item: {
       invocationId: string;
       symbolId: string;
       nodeKey: string;
       value: boolean;
       usedKeys: readonly string[];
-      label: string;
     }) =>
       JSON.stringify([
         item.invocationId,
@@ -1739,17 +1748,48 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
         item.nodeKey,
         item.value,
         item.usedKeys,
-        item.label,
       ]);
-    const recordedIdentities = recordedBranches.map(branchIdentity).sort();
-    const expectedIdentities = expectedBranches.map(branchIdentity).sort();
-    if (
-      !branchesReproduced ||
-      recordedIdentities.length !== expectedIdentities.length ||
-      recordedIdentities.some(
-        (item, index) => item !== expectedIdentities[index],
-      )
-    ) {
+    const remainingBranches = new Map<
+      string,
+      { label: string; legacyLabel: string; count: number }[]
+    >();
+    for (const item of expectedBranches) {
+      const key = branchKey(item);
+      const bucket = remainingBranches.get(key) ?? [];
+      const existing = bucket.find(
+        (entry) =>
+          entry.label === item.label && entry.legacyLabel === item.legacyLabel,
+      );
+      if (existing) {
+        existing.count += 1;
+      } else {
+        bucket.push({
+          label: item.label,
+          legacyLabel: item.legacyLabel,
+          count: 1,
+        });
+      }
+      remainingBranches.set(key, bucket);
+    }
+    let branchesMatched =
+      branchesReproduced && recordedBranches.length === expectedBranches.length;
+    if (branchesMatched) {
+      for (const recorded of recordedBranches) {
+        const bucket = remainingBranches.get(branchKey(recorded));
+        const match = bucket?.find(
+          (entry) =>
+            entry.count > 0 &&
+            (recorded.label === entry.label ||
+              recorded.label === entry.legacyLabel),
+        );
+        if (!match) {
+          branchesMatched = false;
+          break;
+        }
+        match.count -= 1;
+      }
+    }
+    if (!branchesMatched) {
       issue(
         'BRANCH_OUTCOME_MISMATCH',
         ['branchOutcomes'],
@@ -1968,7 +2008,9 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       issue(
         'INCOMPATIBLE_CONTRACT',
         ['cso', 'schemaVersion'],
-        'Boolean declarations require calculation schema 1.3.0',
+        hasBooleanDeclarations
+          ? `Boolean declarations require calculation schema 1.3.0, received ${execution.cso.schemaVersion}`
+          : 'Calculation schema 1.3.0 requires Boolean table declarations',
       );
     }
     const recordedChecks = execution.checkOutcomes ?? [];
@@ -2194,21 +2236,40 @@ export const ExecutionResponseSchema = z
     if ((response.protocolVersion !== '1') !== authoring) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Protocol version must match authoring evidence',
+        message: authoring
+          ? 'Protocol version "1" is for legacy captures without authoring evidence'
+          : `Protocol version "${response.protocolVersion}" requires authoring evidence (use protocol version "1" for legacy captures without authoring)`,
         path: ['protocolVersion'],
       });
     }
     const external = response.execution.externalCalls !== undefined;
-    if (
-      (response.protocolVersion === '5') !==
-        (response.execution.cso.schemaVersion === '1.3.0') ||
-      (response.protocolVersion !== '5' &&
-        ((response.protocolVersion === '4') !== external ||
-          (!external && (response.protocolVersion === '3') !== comparison)))
-    ) {
+    const hasBoolean = response.execution.cso.schemaVersion === '1.3.0';
+    let protocolMismatch: string | undefined;
+    if (hasBoolean) {
+      if (response.protocolVersion !== '5') {
+        protocolMismatch = `Boolean table captures (CSO 1.3.0) require execution protocol version "5", received "${response.protocolVersion}"`;
+      }
+    } else if (response.protocolVersion === '5') {
+      protocolMismatch = `Execution protocol version "5" requires Boolean table declarations (CSO 1.3.0), received CSO ${response.execution.cso.schemaVersion}`;
+    } else if (external) {
+      if (response.protocolVersion !== '4') {
+        protocolMismatch = `External-call captures require execution protocol version "4" (or "5" with Boolean declarations), received "${response.protocolVersion}"`;
+      }
+    } else if (response.protocolVersion === '4') {
+      protocolMismatch =
+        'Execution protocol version "4" requires external-call evidence';
+    } else if (comparison) {
+      if (response.protocolVersion !== '3') {
+        protocolMismatch = `Comparison captures (methods or tables) require execution protocol version "3" (or "4"/"5" with external or Boolean evidence), received "${response.protocolVersion}"`;
+      }
+    } else if (response.protocolVersion === '3') {
+      protocolMismatch =
+        'Execution protocol version "3" requires method or table comparison evidence';
+    }
+    if (protocolMismatch !== undefined) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Protocol version must match comparison evidence',
+        message: protocolMismatch,
         path: ['protocolVersion'],
         params: { diagnosticCode: 'INCOMPATIBLE_CONTRACT' },
       });

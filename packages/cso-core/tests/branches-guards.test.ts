@@ -10,9 +10,13 @@ import {
 } from '../src/contracts/execution.ts';
 import { scopedGlyph } from '../src/contracts/glyphs.ts';
 import type { NumericKind } from '../src/contracts/numbers.ts';
-import { deriveApplicability } from '../src/semantics/applicability.ts';
+import {
+  applicabilityConditionKey,
+  deriveApplicability,
+} from '../src/semantics/applicability.ts';
 import {
   branchLabel,
+  referencedReferenceNames,
   reproduceBranches,
   reproducePredicate,
   usedReferenceNames,
@@ -909,7 +913,9 @@ test('ST-03: deriveApplicability preserves downstream inapplicability on large f
   expect(derived.reasonsBySymbolId.get(unselectedId)).toBeUndefined();
   expect(derived.reasonsBySymbolId.get(fallbackId)).toEqual(['prod > 0']);
   expect(derived.reasonsBySymbolId.get(okId)).toBeUndefined();
-  expect(derived.reasonsByCheck.get('root/a|c')).toEqual(['prod > 0']);
+  expect(
+    derived.reasonsByCheck.get(applicabilityConditionKey('root/a', 'c')),
+  ).toEqual(['prod > 0']);
 });
 
 test('ST-11: cyclic formula graphs return structured failures without throwing', () => {
@@ -1028,4 +1034,240 @@ test('ST-13: Object.prototype operator names return structured failures without 
       report.diagnostics.some((d) => d.code === 'INVALID_METHOD_FORMULA'),
     ).toBe(true);
   }
+});
+
+test('unified branch evaluator validates arity and handles GIVEN_PARAMETER consistently', () => {
+  const num = (key: string, value: number) => ({
+    key,
+    mode: 'LITERAL',
+    literal: { kind: 'number', numericKind: 'int', value },
+  });
+  const cmp = (key: string, op: string, args: string[]) => ({
+    key,
+    mode: 'FUNCTION',
+    funcSpec: { id: op },
+    funcArgs: args.map((argKey) => ({ key: argKey })),
+  });
+
+  // Invalid arity for comparisons, logical operators, and conditionals returns undefined.
+  expect(
+    reproducePredicate([cmp('r', 'fg.lt', ['a']), num('a', 1)], 'r', new Map()),
+  ).toBeUndefined();
+  expect(
+    reproducePredicate(
+      [
+        cmp('r', 'fg.lt', ['a', 'b', 'c']),
+        num('a', 1),
+        num('b', 2),
+        num('c', 3),
+      ],
+      'r',
+      new Map(),
+    ),
+  ).toBeUndefined();
+  expect(
+    reproducePredicate(
+      [
+        cmp('r', 'fg.and', ['c1']),
+        cmp('c1', 'fg.lt', ['a', 'b']),
+        num('a', 1),
+        num('b', 2),
+      ],
+      'r',
+      new Map(),
+    ),
+  ).toBeUndefined();
+  expect(
+    reproducePredicate(
+      [
+        cmp('r', 'fg.not', ['c1', 'c2']),
+        cmp('c1', 'fg.lt', ['a', 'b']),
+        cmp('c2', 'fg.gt', ['b', 'a']),
+        num('a', 1),
+        num('b', 2),
+      ],
+      'r',
+      new Map(),
+    ),
+  ).toBeUndefined();
+  expect(
+    reproducePredicate(
+      [
+        cmp('r', 'fg.xor', ['c1']),
+        cmp('c1', 'fg.lt', ['a', 'b']),
+        num('a', 1),
+        num('b', 2),
+      ],
+      'r',
+      new Map(),
+    ),
+  ).toBeUndefined();
+  expect(
+    reproduceBranches(
+      [
+        cmp('r', 'fg.cnd', ['c1', 'a']),
+        cmp('c1', 'fg.lt', ['a', 'b']),
+        num('a', 1),
+        num('b', 2),
+      ],
+      'r',
+      new Map(),
+    ),
+  ).toBeUndefined();
+  expect(
+    usedReferenceNames([cmp('r', 'fg.lt', ['a']), num('a', 1)], 'r', new Map()),
+  ).toBeUndefined();
+
+  // GIVEN_PARAMETER evaluates and records dependencies consistently across reference helpers.
+  const givenNodes = [
+    cmp('r', 'fg.gt', ['p', 'z']),
+    { key: 'p', mode: 'GIVEN_PARAMETER', parameter: 'width' },
+    num('z', 0),
+  ];
+  expect(
+    reproducePredicate(
+      givenNodes,
+      'r',
+      new Map([['width', 5]]),
+      new Map([['width', 'int']]),
+    ),
+  ).toEqual({ value: true, usedKeys: ['p', 'r', 'z'] });
+  expect(
+    usedReferenceNames(
+      givenNodes,
+      'r',
+      new Map([['width', 5]]),
+      new Map([['width', 'int']]),
+    ),
+  ).toEqual(['width']);
+  expect(referencedReferenceNames(givenNodes, 'r')).toEqual(['width']);
+  // CSO symbol-ID evaluators reject GIVEN_PARAMETER nodes (matching evaluate.ts).
+  expect(usedSymbolIds(givenNodes, 'r', new Map())).toBeUndefined();
+  expect(
+    reproduceBranches(
+      [{ key: 'p', mode: 'GIVEN_PARAMETER', parameter: 'width' }],
+      'p',
+      new Map(),
+    ),
+  ).toBeUndefined();
+});
+
+test('branchLabel renders function calls cleanly without leaking fg. prefixes and ExecutionPayloadSchema accepts both clean and legacy labels', () => {
+  const glyphs = new Map([
+    ['x', 'x_{in}'],
+    ['a', 'a_{1}'],
+    ['b', 'b_{2}'],
+  ]);
+  const nodes = [
+    {
+      key: 'sqrt',
+      mode: 'FUNCTION',
+      funcSpec: { id: 'fg.sqrt' },
+      funcArgs: [{ key: 'x' }],
+    },
+    {
+      key: 'abs',
+      mode: 'FUNCTION',
+      funcSpec: { id: 'fg.abs' },
+      funcArgs: [{ key: 'x' }],
+    },
+    {
+      key: 'min',
+      mode: 'FUNCTION',
+      funcSpec: { id: 'fg.min' },
+      funcArgs: [{ key: 'a' }, { key: 'b' }],
+    },
+    {
+      key: 'pi',
+      mode: 'FUNCTION',
+      funcSpec: { id: 'fg.pi' },
+      funcArgs: [],
+    },
+    {
+      key: 'nested',
+      mode: 'FUNCTION',
+      funcSpec: { id: 'fg.add' },
+      funcArgs: [{ key: 'sqrt' }, { key: 'min' }],
+    },
+    {
+      key: 'custom',
+      mode: 'FUNCTION',
+      funcSpec: { id: 'fg.custom' },
+      funcArgs: [{ key: 'x' }],
+    },
+    { key: 'x', mode: 'SYMBOL', ref: { kind: 'name', name: 'x' } },
+    { key: 'a', mode: 'GIVEN_PARAMETER', parameter: 'a' },
+    { key: 'b', mode: 'SYMBOL', ref: { kind: 'name', name: 'b' } },
+  ];
+
+  expect(branchLabel(nodes, glyphs, 'sqrt')).toBe('sqrt(x_{in})');
+  expect(branchLabel(nodes, glyphs, 'abs')).toBe('abs(x_{in})');
+  expect(branchLabel(nodes, glyphs, 'min')).toBe('min(a_{1}, b_{2})');
+  expect(branchLabel(nodes, glyphs, 'pi')).toBe('pi');
+  expect(branchLabel(nodes, glyphs, 'nested')).toBe(
+    '(sqrt(x_{in}) + min(a_{1}, b_{2}))',
+  );
+  expect(branchLabel(nodes, glyphs, 'custom')).toBe('custom(x_{in})');
+
+  // Verify ExecutionPayloadSchema accepts both clean (`sqrt(...)`) and legacy Python (`fg.sqrt(...)`) labels,
+  // while still rejecting tampered labels.
+  const { payload, loc } = makeMethodExecution();
+  const sqrtNodeSymbolic = {
+    key: 'sq',
+    location: loc,
+    mode: 'FUNCTION' as const,
+    funcSpec: { id: 'fg.sqrt' },
+    funcArgs: [{ key: 'p2' }],
+  };
+  const sqrtNodeCaptured = {
+    key: 'sq',
+    mode: 'FUNCTION' as const,
+    funcSpec: { id: 'fg.sqrt' },
+    funcArgs: [{ key: 'p2' }],
+    result: {
+      kind: 'number' as const,
+      numericKind: 'float' as const,
+      value: Math.sqrt(2e11),
+    },
+  };
+  const outQty = payload.methods[0].quantities[1];
+  const outQtyRoot = outQty.nodes[0];
+  if (!outQtyRoot || !('funcArgs' in outQtyRoot) || !outQtyRoot.funcArgs) {
+    throw new Error('missing out quantity root funcArgs');
+  }
+  outQtyRoot.funcArgs[1].key = 'sq';
+  outQty.nodes.push(sqrtNodeSymbolic as never);
+  const outSym = payload.cso.sections[1].items[1];
+  if (outSym?.kind !== 'symbol') throw new Error('missing out symbol');
+  const outSymRoot = outSym.symbol.valueTree.nodes[0];
+  if (!outSymRoot || !('funcArgs' in outSymRoot) || !outSymRoot.funcArgs) {
+    throw new Error('missing out symbol root funcArgs');
+  }
+  outSymRoot.funcArgs[1].key = 'sq';
+  outSym.symbol.valueTree.nodes.push(sqrtNodeCaptured as never);
+  outSym.symbol.valueTree.result.value = Math.sqrt(2e11);
+  payload.observations[1].value = Math.sqrt(2e11);
+  payload.authoring.outputs[1].value = Math.sqrt(2e11);
+  payload.branchOutcomes[0].usedKeys = [
+    'o0',
+    'p0',
+    'p1',
+    'p2',
+    'p3',
+    'p4',
+    'sq',
+  ];
+
+  const withCleanLabel = structuredClone(payload);
+  withCleanLabel.branchOutcomes[0].label = 'sqrt(v_{in})';
+  expect(ExecutionPayloadSchema.safeParse(withCleanLabel).success).toBe(true);
+
+  const withLegacyLabel = structuredClone(payload);
+  withLegacyLabel.branchOutcomes[0].label = 'fg.sqrt(v_{in})';
+  expect(ExecutionPayloadSchema.safeParse(withLegacyLabel).success).toBe(true);
+
+  const withTamperedLabel = structuredClone(payload);
+  withTamperedLabel.branchOutcomes[0].label = 'abs(v_{in})';
+  const tamperedResult = ExecutionPayloadSchema.safeParse(withTamperedLabel);
+  expect(tamperedResult.success).toBe(false);
 });

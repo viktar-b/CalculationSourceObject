@@ -41,6 +41,7 @@ import {
 } from '../contracts/reference.ts';
 import {
   branchLabel,
+  legacyBranchLabel,
   reproduceBranches,
   reproducePredicate,
 } from '../semantics/branches.ts';
@@ -2495,15 +2496,22 @@ const validateRowOutcomes = (
   }
 
   // 1. Branch outcomes.
-  const expectedBranches: string[] = [];
-  let branchesReproduced = true;
-  const branchIdentity = (item: {
+  const expectedBranches: {
     readonly invocationId: string;
     readonly symbolId: string;
     readonly nodeKey: string;
     readonly value: boolean;
     readonly usedKeys: readonly string[];
     readonly label: string;
+    readonly legacyLabel: string;
+  }[] = [];
+  let branchesReproduced = true;
+  const branchKey = (item: {
+    readonly invocationId: string;
+    readonly symbolId: string;
+    readonly nodeKey: string;
+    readonly value: boolean;
+    readonly usedKeys: readonly string[];
   }) =>
     JSON.stringify([
       item.invocationId,
@@ -2511,7 +2519,6 @@ const validateRowOutcomes = (
       item.nodeKey,
       item.value,
       item.usedKeys,
-      item.label,
     ]);
 
   for (const spec of ctx.tableBranchSpecs) {
@@ -2531,33 +2538,68 @@ const validateRowOutcomes = (
         spec.glyphs,
         branch.selectedKey,
       );
-      if (!label) {
+      const legacyLabel = legacyBranchLabel(
+        spec.quantityNodes,
+        spec.glyphs,
+        branch.selectedKey,
+      );
+      if (!label || !legacyLabel) {
         branchesReproduced = false;
         continue;
       }
-      expectedBranches.push(
-        branchIdentity({
-          invocationId: spec.invocationId,
-          symbolId: spec.symbolId,
-          nodeKey: branch.nodeKey,
-          value: branch.value,
-          usedKeys: branch.usedKeys,
-          label,
-        }),
-      );
+      expectedBranches.push({
+        invocationId: spec.invocationId,
+        symbolId: spec.symbolId,
+        nodeKey: branch.nodeKey,
+        value: branch.value,
+        usedKeys: branch.usedKeys,
+        label,
+        legacyLabel,
+      });
     }
   }
-  const recordedBranchIdentities = (delta.branchOutcomes ?? [])
-    .map(branchIdentity)
-    .sort();
-  expectedBranches.sort();
-  if (
-    !branchesReproduced ||
-    recordedBranchIdentities.length !== expectedBranches.length ||
-    recordedBranchIdentities.some(
-      (item, index) => item !== expectedBranches[index],
-    )
-  ) {
+  const recordedBranches = delta.branchOutcomes ?? [];
+  const remainingBranches = new Map<
+    string,
+    { label: string; legacyLabel: string; count: number }[]
+  >();
+  for (const item of expectedBranches) {
+    const key = branchKey(item);
+    const bucket = remainingBranches.get(key) ?? [];
+    const existing = bucket.find(
+      (entry) =>
+        entry.label === item.label && entry.legacyLabel === item.legacyLabel,
+    );
+    if (existing) {
+      existing.count += 1;
+    } else {
+      bucket.push({
+        label: item.label,
+        legacyLabel: item.legacyLabel,
+        count: 1,
+      });
+    }
+    remainingBranches.set(key, bucket);
+  }
+  let branchesMatched =
+    branchesReproduced && recordedBranches.length === expectedBranches.length;
+  if (branchesMatched) {
+    for (const recorded of recordedBranches) {
+      const bucket = remainingBranches.get(branchKey(recorded));
+      const match = bucket?.find(
+        (entry) =>
+          entry.count > 0 &&
+          (recorded.label === entry.label ||
+            recorded.label === entry.legacyLabel),
+      );
+      if (!match) {
+        branchesMatched = false;
+        break;
+      }
+      match.count -= 1;
+    }
+  }
+  if (!branchesMatched) {
     issues.push(
       customIssue(
         'BRANCH_OUTCOME_MISMATCH',

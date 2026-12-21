@@ -40,7 +40,10 @@ import {
   VerificationReportSchema,
 } from '../contracts/reports.ts';
 import type { PreparedOutcomeRow } from '../contracts/table-outcomes.ts';
-import { deriveApplicability } from '../semantics/applicability.ts';
+import {
+  applicabilityConditionKey,
+  deriveApplicability,
+} from '../semantics/applicability.ts';
 import {
   selectTableBranchOutcomes,
   tableApplicabilityNotes,
@@ -494,7 +497,7 @@ const sectionChecks = (
               value: outcome.value,
               ...(() => {
                 const reasons = derived.reasonsByCheck.get(
-                  `${invocationId}|${check.id}`,
+                  applicabilityConditionKey(invocationId, check.id),
                 );
                 return reasons ? { reasons: [...reasons] } : {};
               })(),

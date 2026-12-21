@@ -1,4 +1,6 @@
-// biome-ignore lint/performance/noBarrelFile: Public package entrypoint.
+// ---------------------------------------------------------------------------
+// Sheet model
+// ---------------------------------------------------------------------------
 export {
   SheetDocumentSchema,
   SheetLiteralSchema,
@@ -33,53 +35,47 @@ export {
 export {
   formatPlaintextNumber,
   formatValueTreePlaintext,
-  PlaintextPrecedence,
   type PlaintextFormatOptions,
 } from './sheet-model/plaintext.ts';
 
 export { deriveGlyphCodeName } from './sheet-model/glyphCodeName.ts';
 
 export {
-  ValueTreeJsonValidationError,
-  parseValueTreeJson,
-  safeParseValueTreeJson,
-  type SafeParseValueTreeJsonResult,
-} from './value-tree-json/parse.ts';
+  getRootSectionItems,
+  getSymbolById,
+  getValueNodeByKey,
+  getValueNodeByKeyOrUndefined,
+  type SheetRenderableItem,
+} from './sheet-model/selectors.ts';
 
 export {
-  createCalculationFromValueTreeDocument,
-  createCalculationFromValueTreeJson,
-  createSheetFromValueTreeDocument,
-  createSheetFromValueTreeJson,
-  type Calculation,
-  type CalculationOptions,
-  type ValueTreeSheet,
-  type ValueTreeSheetDiagnostics,
-  type ValueTreeSheetOptions,
-} from './value-tree-json/to-sheet.ts';
+  emptyLiteral,
+  isSheetLiteralEmpty,
+  sheetLiteralToDisplayString,
+} from './sheet-model/literals.ts';
 
-export {
-  createPythonFromCalculation,
-  createPythonFromSheetDocument,
-  createPythonFromValueTreeJson,
-  type PythonExportOptions,
-  type PythonFromValueTreeJsonOptions,
-} from './python/to-python.ts';
+// ---------------------------------------------------------------------------
+// Notation
+// ---------------------------------------------------------------------------
+export { notationIdentity } from './notation/identity.ts';
+export { parseNotation } from './notation/parse.ts';
+export type {
+  NotationDiagnostic,
+  NotationExpression,
+  NotationNode,
+  NotationParseDiagnosticCode,
+  NotationParseResult,
+} from './notation/types.ts';
 
+// ---------------------------------------------------------------------------
+// Calculation source (CSO)
+// ---------------------------------------------------------------------------
 export {
-  ValueTreeJsonDocumentSchema,
-  ValueTreeJsonLiteralSchema,
-  ValueTreeJsonNodeSchema,
-  ValueTreeJsonSectionSchema,
-  ValueTreeJsonSymbolSchema,
-} from './value-tree-json/schema.ts';
-
-export {
-  CalculationSourceObjectSchema,
   CalculationSourceDetachedItemSchema,
   CalculationSourceFunctionArgSchema,
   CalculationSourceFunctionSpecSchema,
   CalculationSourceLiteralSchema,
+  CalculationSourceObjectSchema,
   CalculationSourcePreservedEntitySchema,
   CalculationSourceRootNodeSchema,
   CalculationSourceSectionItemSchema,
@@ -91,8 +87,8 @@ export {
   type CalculationSourceDetachedItem,
   type CalculationSourceFunctionArg,
   type CalculationSourceFunctionSpec,
-  type CalculationSourceObject,
   type CalculationSourceLiteral,
+  type CalculationSourceObject,
   type CalculationSourceSection,
   type CalculationSourceSectionItem,
   type CalculationSourceSymbol,
@@ -108,9 +104,39 @@ export {
 } from './calculation-source/parse.ts';
 
 export {
-  createSheetFromCalculationSourceObject,
   createSheetFromCalculationSourceJson,
+  createSheetFromCalculationSourceObject,
 } from './calculation-source/to-sheet.ts';
+
+// ---------------------------------------------------------------------------
+// Value-tree JSON
+// ---------------------------------------------------------------------------
+export {
+  ValueTreeJsonValidationError,
+  parseValueTreeJson,
+  safeParseValueTreeJson,
+  type SafeParseValueTreeJsonResult,
+} from './value-tree-json/parse.ts';
+
+export {
+  ValueTreeJsonDocumentSchema,
+  ValueTreeJsonLiteralSchema,
+  ValueTreeJsonNodeSchema,
+  ValueTreeJsonSectionSchema,
+  ValueTreeJsonSymbolSchema,
+} from './value-tree-json/schema.ts';
+
+export {
+  createCalculationFromValueTreeDocument,
+  createCalculationFromValueTreeJson,
+  createSheetFromValueTreeDocument,
+  createSheetFromValueTreeJson,
+  type Calculation,
+  type CalculationOptions,
+  type ValueTreeSheet,
+  type ValueTreeSheetDiagnostics,
+  type ValueTreeSheetOptions,
+} from './value-tree-json/to-sheet.ts';
 
 export type {
   ValueTreeJsonDocument,
@@ -121,21 +147,22 @@ export type {
   ValueTreeJsonSymbol,
 } from './value-tree-json/types.ts';
 
+// ---------------------------------------------------------------------------
+// Python export
+// ---------------------------------------------------------------------------
 export {
-  getRootSectionItems,
-  getValueNodeByKey,
-  getValueNodeByKeyOrUndefined,
-  getSymbolById,
-  type SheetRenderableItem,
-} from './sheet-model/selectors.ts';
-export {
-  emptyLiteral,
-  isSheetLiteralEmpty,
-  sheetLiteralToDisplayString,
-} from './sheet-model/literals.ts';
-export { assertNever } from './shared/assertNever.ts';
-export { formatNumerical, groupThousands } from './shared/formatNumerical.ts';
+  createPythonFromCalculation,
+  createPythonFromSheetDocument,
+  createPythonFromValueTreeJson,
+  type PythonExportOptions,
+  type PythonFromValueTreeJsonOptions,
+} from './python/to-python.ts';
+
+// ---------------------------------------------------------------------------
+// Contracts
+// ---------------------------------------------------------------------------
 export type { NumericKind } from './contracts/numbers.ts';
+
 export {
   InputBoundsSchema,
   InputChoiceSchema,
@@ -158,28 +185,8 @@ export {
   symbolDisplayIdentity,
   type ConditionalDisplay,
 } from './contracts/glyphs.ts';
-export { notationIdentity } from './notation/identity.ts';
-export { parseNotation } from './notation/parse.ts';
-export type {
-  NotationDiagnostic,
-  NotationExpression,
-  NotationNode,
-  NotationParseDiagnosticCode,
-  NotationParseResult,
-} from './notation/types.ts';
 
 export {
-  NUMERIC_POLICY_ID,
-  type Comparison,
-  type ComparisonPurpose,
-  type ComparisonRule,
-  type ScaleAwareComparison,
-  type DiagnosticStage,
-  type CheckName,
-  type SourceManifest,
-  ExecutionBindingSchema,
-  executionBindingKey,
-  type ExecutionBinding,
   AssetRecordSchema,
   CheckNameSchema,
   ComparisonPurposeSchema,
@@ -187,8 +194,10 @@ export {
   ComparisonSchema,
   DiagnosticSchema,
   DiagnosticStageSchema,
+  ExecutionBindingSchema,
   HashSchema,
   ModuleIdSchema,
+  NUMERIC_POLICY_ID,
   NodeAddressSchema,
   ProvenanceSchema,
   PythonIdentifierSchema,
@@ -199,20 +208,41 @@ export {
   SupportedNumberSchema,
   VersionsSchema,
   contractIssuesToDiagnostics,
+  executionBindingKey,
   namespacedId,
   serializeSourceManifest,
   sourceClosureHash,
   type AssetRecord,
+  type CheckName,
+  type Comparison,
+  type ComparisonPurpose,
+  type ComparisonRule,
   type Diagnostic,
+  type DiagnosticStage,
+  type ExecutionBinding,
   type NodeAddress,
   type Provenance,
   type ResolvedInputs,
+  type ScaleAwareComparison,
+  type SourceManifest,
   type SourceManifestEntry,
   type SourceSpan,
   type Versions,
 } from './contracts/common.ts';
+
 export {
-  executionBindingFrom,
+  AuthoringEvidenceSchema,
+  type AuthoringEvidence,
+} from './contracts/authoring.ts';
+
+export {
+  CalculationDefinitionResponseSchema,
+  CalculationDefinitionSchema,
+  type CalculationDefinition,
+  type CalculationDefinitionResponse,
+} from './contracts/definition.ts';
+
+export {
   ExecutionPayloadSchema,
   ExecutionResponseSchema,
   GivenSourceSchema,
@@ -221,43 +251,46 @@ export {
   OperationObservationSchema,
   SymbolDefinitionSchema,
   SymbolObservationSchema,
+  executionBindingFrom,
+  type EngineeringCheck,
   type ExecutionPayload,
   type ExecutionResponse,
-  type EngineeringCheck,
-  type MethodContentItem,
-  type MethodHelperRecord,
   type GivenSource,
   type InputBinding,
   type Invocation,
+  type MethodContentItem,
+  type MethodHelperRecord,
   type OperationObservation,
   type SymbolDefinition,
   type SymbolObservation,
 } from './contracts/execution.ts';
+
 export {
   BoundReferenceCaseSchema,
-  ReferenceBindingSchema,
-  ExternalReferenceBindingSchema,
   ExternalOutputReferenceCaseSchema,
+  ExternalReferenceBindingSchema,
   LegacyReferenceCaseSchema,
+  ReferenceBindingSchema,
   ReferenceCaseSchema,
   ReferenceCasesSchema,
   ReferenceFileSchema,
   ReferenceToleranceSchema,
   VerifyExecutionInputSchema,
-  referenceBindingKey,
-  referenceSourceBindingFrom,
   externalReferenceBindingFrom,
+  referenceBindingKey,
   referenceMatchesExecution,
+  referenceSourceBindingFrom,
   type BoundReferenceCase,
-  type ReferenceBinding,
-  type ExternalReferenceBinding,
   type ExternalOutputReferenceCase,
+  type ExternalReferenceBinding,
+  type ReferenceBinding,
   type ReferenceCase,
   type ReferenceFile,
   type ReferenceTolerance,
   type VerifyExecution,
   type VerifyExecutionInput,
 } from './contracts/reference.ts';
+
 export {
   CheckSchema,
   CommandReportSchema,
@@ -271,33 +304,6 @@ export {
   type ScaleAwareNumericPolicy,
   type VerificationReport,
 } from './contracts/reports.ts';
-export {
-  BoundPreparedDocumentSchema,
-  type BoundPreparedDocument,
-  HistoricalReviewSchema,
-  LegacyAssetManifestSchema,
-  PreparedContextValueSchema,
-  PreparedContextFieldSchema,
-  type PreparedContextValue,
-  type PreparedContextField,
-  PreparedDocumentItemSchema,
-  PreparedDocumentSchema,
-  PreparedFunctionIdentitySchema,
-  functionIdentityFrom,
-  type PreparedFunctionIdentity,
-  PreparedDocumentSectionSchema,
-  PreparedInheritedBoundSchema,
-  ResolvedAssetSchema,
-  type HistoricalReview,
-  type LegacyAssetManifest,
-  type PreparedDocument,
-  type PreparedDocumentItem,
-  type PreparedInheritedBound,
-  type PreparedMethodContent,
-  type PreparedMethodHelper,
-  type PreparedDocumentSection,
-  type ResolvedAsset,
-} from './contracts/document.ts';
 export {
   BatchRowDeltaSchema,
   BatchRowEntryDeltaSchema,
@@ -320,66 +326,39 @@ export {
   type BatchRowSymbolLiteralDelta,
   type BatchRowSymbolResultDelta,
 } from './contracts/batch.ts';
-export {
-  parseExecutionResponse,
-  prepareExecutionVerifier,
-  verifyExecution,
-  type PrepareExecutionVerifierOptions,
-  type PreparedExecutionVerifier,
-} from './verification/verify.ts';
-export {
-  collectSheetSymbolDependencies,
-  referencedSymbolIds,
-  reproduceBranches,
-  reproduceSheetBranches,
-  usedSymbolIds,
-  type FormulaNode,
-  type ReproducedBranch,
-  type SheetSymbolDependencies,
-} from './semantics/branches.ts';
-export {
-  deriveApplicability,
-  type ApplicabilityReason,
-} from './semantics/applicability.ts';
-export {
-  compareNumbers,
-  numericPolicy,
-  type CompareNumbersOptions,
-  type CompareNumbersResult,
-} from './semantics/numeric.ts';
 
-export {
-  AuthoringEvidenceSchema,
-  type AuthoringEvidence,
-} from './contracts/authoring.ts';
-export {
-  CalculationDefinitionSchema,
-  CalculationDefinitionResponseSchema,
-  type CalculationDefinition,
-  type CalculationDefinitionResponse,
-} from './contracts/definition.ts';
-
-export { methodInvocationBindings } from './semantics/method-bindings.ts';
-
-export { tableOutcomeRows } from './semantics/table-outcomes.ts';
 export {
   PreparedOutcomeRowSchema,
   type PreparedOutcomeRow,
 } from './contracts/table-outcomes.ts';
 
 export {
-  DocumentPreparationError,
-  prepareExecutionDocument,
-  prepareLegacyDocument,
-  type PrepareExecutionDocumentOptions,
-  type PrepareLegacyDocumentOptions,
-} from './preparation/prepare-document.ts';
-export { tableCaseQualifier } from './preparation/table-case-notation.ts';
-export {
-  createSheetFromPreparedDocument,
-  createSheetFromSourceSymbols,
-  type CreateSheetFromSourceSymbolsOptions,
-} from './preparation/sheet-builder.ts';
+  BoundPreparedDocumentSchema,
+  HistoricalReviewSchema,
+  LegacyAssetManifestSchema,
+  PreparedContextFieldSchema,
+  PreparedContextValueSchema,
+  PreparedDocumentItemSchema,
+  PreparedDocumentSchema,
+  PreparedDocumentSectionSchema,
+  PreparedFunctionIdentitySchema,
+  PreparedInheritedBoundSchema,
+  ResolvedAssetSchema,
+  functionIdentityFrom,
+  type BoundPreparedDocument,
+  type HistoricalReview,
+  type LegacyAssetManifest,
+  type PreparedContextField,
+  type PreparedContextValue,
+  type PreparedDocument,
+  type PreparedDocumentItem,
+  type PreparedDocumentSection,
+  type PreparedFunctionIdentity,
+  type PreparedInheritedBound,
+  type PreparedMethodContent,
+  type PreparedMethodHelper,
+  type ResolvedAsset,
+} from './contracts/document.ts';
 
 export {
   CatalogReportListSchema,
@@ -389,27 +368,24 @@ export {
   ReportManifestEntrySchema,
   ReportManifestSchema,
   toCatalogReportSummary,
-  uniqueReportIds,
   type CatalogReportList,
   type CatalogReportSummary,
   type ReportKind,
   type ReportManifest,
   type ReportManifestEntry,
 } from './contracts/project-manifest.ts';
+
 export {
-  ArtifactPlanSchema,
-  ArtifactManifestSchema,
-  ArtifactReportSchema,
   ArtifactCollectionSchema,
-  type ArtifactPlan,
-  type ArtifactReport,
+  ArtifactManifestSchema,
+  ArtifactPlanSchema,
+  ArtifactReportSchema,
   type ArtifactCollection,
   type ArtifactFormula,
+  type ArtifactPlan,
+  type ArtifactReport,
 } from './contracts/artifact.ts';
-export {
-  evaluateArtifactPlan,
-  type ArtifactEvaluation,
-} from './verification/artifact.ts';
+
 export {
   RunStepApplicabilitySchema,
   RunStepCheckSchema,
@@ -432,7 +408,76 @@ export {
   type RunSteps,
   type RunStepsChecks,
 } from './contracts/run-steps.ts';
+
+// ---------------------------------------------------------------------------
+// Semantics & verification
+// ---------------------------------------------------------------------------
+export {
+  compareNumbers,
+  numericPolicy,
+  type CompareNumbersOptions,
+  type CompareNumbersResult,
+} from './semantics/numeric.ts';
+
+export {
+  collectSheetSymbolDependencies,
+  referencedSymbolIds,
+  reproduceBranches,
+  reproduceSheetBranches,
+  usedSymbolIds,
+  type FormulaNode,
+  type ReproducedBranch,
+  type SheetSymbolDependencies,
+} from './semantics/branches.ts';
+
+export {
+  applicabilityConditionKey,
+  deriveApplicability,
+  type ApplicabilityReason,
+} from './semantics/applicability.ts';
+
+export { methodInvocationBindings } from './semantics/method-bindings.ts';
+export { tableOutcomeRows } from './semantics/table-outcomes.ts';
+
+export {
+  parseExecutionResponse,
+  prepareExecutionVerifier,
+  verifyExecution,
+  type PrepareExecutionVerifierOptions,
+  type PreparedExecutionVerifier,
+} from './verification/verify.ts';
+
+export {
+  evaluateArtifactPlan,
+  type ArtifactEvaluation,
+} from './verification/artifact.ts';
+
 export {
   projectRunSteps,
   type ProjectRunStepsOptions,
 } from './verification/run-steps.ts';
+
+// ---------------------------------------------------------------------------
+// Document preparation
+// ---------------------------------------------------------------------------
+export {
+  DocumentPreparationError,
+  prepareExecutionDocument,
+  prepareLegacyDocument,
+  type PrepareExecutionDocumentOptions,
+  type PrepareLegacyDocumentOptions,
+} from './preparation/prepare-document.ts';
+
+export { tableCaseQualifier } from './preparation/table-case-notation.ts';
+
+export {
+  createSheetFromPreparedDocument,
+  createSheetFromSourceSymbols,
+  type CreateSheetFromSourceSymbolsOptions,
+} from './preparation/sheet-builder.ts';
+
+// ---------------------------------------------------------------------------
+// Shared utilities
+// ---------------------------------------------------------------------------
+export { assertNever } from './shared/assertNever.ts';
+export { formatNumerical, groupThousands } from './shared/formatNumerical.ts';

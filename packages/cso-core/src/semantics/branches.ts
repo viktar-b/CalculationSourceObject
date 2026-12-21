@@ -1,6 +1,18 @@
 import type { NumericKind } from '../contracts/numbers.ts';
+import {
+  getFunctionSpec,
+  getValueFunctionGlyph,
+  SheetOperatorPriority,
+} from '../sheet-model/functions.ts';
 import type { SheetSymbol, SheetValueNode } from '../sheet-model/schema.ts';
-import { evaluateOperation, validateNumber } from './numeric.ts';
+import {
+  evaluateComparison,
+  evaluateLogical,
+  evaluateOperation,
+  isPredicateOperation,
+  resolveOperation,
+  validateNumber,
+} from './numeric.ts';
 
 export type FormulaNode = {
   readonly key: string;
@@ -14,20 +26,22 @@ export type FormulaNode = {
   readonly funcArgs?: unknown;
 };
 
-const argumentKeys = (node: FormulaNode): string[] =>
-  Array.isArray(node.funcArgs)
-    ? node.funcArgs.flatMap((argument) => {
-        if (
-          argument &&
-          typeof argument === 'object' &&
-          'key' in argument &&
-          typeof argument.key === 'string'
-        ) {
-          return [argument.key];
-        }
-        return [];
-      })
-    : [];
+const argumentKeys = (node: FormulaNode): string[] | undefined => {
+  if (!Array.isArray(node.funcArgs)) return undefined;
+  const keys: string[] = [];
+  for (const argument of node.funcArgs) {
+    if (
+      !argument ||
+      typeof argument !== 'object' ||
+      !('key' in argument) ||
+      typeof argument.key !== 'string'
+    ) {
+      return undefined;
+    }
+    keys.push(argument.key);
+  }
+  return keys;
+};
 
 const functionId = (node: FormulaNode): string | undefined => {
   const spec = node.funcSpec;
@@ -55,6 +69,11 @@ const symbolId = (node: FormulaNode): string | undefined => {
   return undefined;
 };
 
+const parameterName = (node: FormulaNode): string | undefined =>
+  typeof node.parameter === 'string' && node.parameter.length > 0
+    ? node.parameter
+    : undefined;
+
 const reference = (
   node: FormulaNode,
 ): { kind?: string; name?: string; call?: string; output?: string } => {
@@ -71,6 +90,9 @@ const reference = (
 
 /** Keep names distinct from call bindings and their public output names. */
 const referenceKey = (node: FormulaNode): string | undefined => {
+  if (node.mode === 'GIVEN_PARAMETER') {
+    return parameterName(node);
+  }
   const ref = reference(node);
   return ref.kind === 'output' && ref.call && ref.output
     ? JSON.stringify([ref.call, ref.output])
@@ -155,32 +177,6 @@ export type ReproducedBranch = {
   readonly selectedKey: string;
 };
 
-const comparisons = new Map<string, (left: number, right: number) => boolean>([
-  ['fg.lt', (left, right) => left < right],
-  ['fg.le', (left, right) => left <= right],
-  ['fg.gt', (left, right) => left > right],
-  ['fg.ge', (left, right) => left >= right],
-  ['fg.eq', (left, right) => left === right],
-  ['fg.ne', (left, right) => left !== right],
-]);
-
-const comparisonLabels = new Map<string, string>([
-  ['fg.lt', '<'],
-  ['fg.le', '<='],
-  ['fg.gt', '>'],
-  ['fg.ge', '>='],
-  ['fg.eq', '=='],
-  ['fg.ne', '!='],
-]);
-
-const operatorLabels = new Map<string, string>([
-  ['fg.add', '+'],
-  ['fg.subtract', '-'],
-  ['fg.multiply', '*'],
-  ['fg.divide', '/'],
-  ['fg.pow', '^'],
-]);
-
 const createPredicateEvaluator = (
   byKey: ReadonlyMap<string, FormulaNode>,
   visiting: Set<string>,
@@ -189,42 +185,25 @@ const createPredicateEvaluator = (
   const predicate = (key: string, used?: Set<string>): boolean | undefined =>
     withVisiting(visiting, key, undefined, () => {
       const node = byKey.get(key);
-      const operation = node ? functionId(node) : undefined;
-      const keys = node ? argumentKeys(node) : [];
-      if (!operation || keys.length === 0) return undefined;
+      if (node?.mode !== 'FUNCTION') return undefined;
+      const operation = functionId(node);
+      const keys = argumentKeys(node);
+      if (!operation || !keys) return undefined;
+      const resolved = resolveOperation(operation, keys.length);
+      if (!resolved.ok) return undefined;
       used?.add(key);
-      if (operation === 'fg.and') {
-        for (const argument of keys) {
-          const value = predicate(argument, used);
-          if (value === undefined) return undefined;
-          if (!value) return false;
-        }
-        return true;
+      if (resolved.operation.kind === 'logical') {
+        return evaluateLogical(resolved.operation.operator, keys, (argument) =>
+          predicate(argument, used),
+        );
       }
-      if (operation === 'fg.or') {
-        for (const argument of keys) {
-          const value = predicate(argument, used);
-          if (value === undefined) return undefined;
-          if (value) return true;
-        }
-        return false;
-      }
-      if (operation === 'fg.not') {
-        const value = predicate(keys[0] ?? '', used);
-        return value === undefined ? undefined : !value;
-      }
-      if (operation === 'fg.xor') {
-        const left = predicate(keys[0] ?? '', used);
-        if (left === undefined) return undefined;
-        const right = predicate(keys[1] ?? '', used);
-        return right === undefined ? undefined : left !== right;
-      }
-      const compare = comparisons.get(operation);
-      if (!compare) return undefined;
-      const left = numberValue(keys[0] ?? '', used);
-      const right = numberValue(keys[1] ?? '', used);
-      if (left === undefined || right === undefined) return undefined;
-      return compare(left.value, right.value);
+      if (resolved.operation.kind !== 'comparison') return undefined;
+      const left = numberValue(keys[0], used);
+      if (left === undefined) return undefined;
+      const right = numberValue(keys[1], used);
+      if (right === undefined) return undefined;
+      const compared = evaluateComparison(operation, left.value, right.value);
+      return typeof compared === 'boolean' ? compared : undefined;
     });
 
   const numberValue = (
@@ -241,30 +220,33 @@ const createPredicateEvaluator = (
           ? validatedNumber(literal.value, literal.numericKind)
           : undefined;
       }
-      if (node.mode === 'SYMBOL') {
+      if (node.mode === 'SYMBOL' || node.mode === 'GIVEN_PARAMETER') {
         const resolved = resolveSymbol(node);
         return resolved
           ? validatedNumber(resolved.value, resolved.numericKind)
           : undefined;
       }
+      if (node.mode !== 'FUNCTION') return undefined;
       const operation = functionId(node);
       const keys = argumentKeys(node);
-      if (operation === 'fg.cnd') {
-        const selected = predicate(keys[0] ?? '', used);
+      if (!operation || !keys) return undefined;
+      const resolved = resolveOperation(operation, keys.length);
+      if (!resolved.ok) return undefined;
+      if (resolved.operation.kind === 'conditional') {
+        const selected = predicate(keys[0], used);
         if (selected === undefined) return undefined;
-        return numberValue(keys[selected ? 1 : 2] ?? '', used);
+        return numberValue(keys[selected ? 1 : 2], used);
       }
-      if (!operation) return undefined;
-      const operands = keys.map((argument) => numberValue(argument, used));
-      const resolved = operands.filter(
-        (operand): operand is TypedNumber => operand !== undefined,
-      );
-      if (resolved.length !== operands.length) return undefined;
-      const result = evaluateOperation(
-        operation,
-        resolved.map((operand) => operand.value),
-        resolved.map((operand) => operand.numericKind),
-      );
+      if (resolved.operation.kind !== 'numeric') return undefined;
+      const values: number[] = [];
+      const kinds: (NumericKind | undefined)[] = [];
+      for (const argument of keys) {
+        const operand = numberValue(argument, used);
+        if (operand === undefined) return undefined;
+        values.push(operand.value);
+        kinds.push(operand.numericKind);
+      }
+      const result = evaluateOperation(operation, values, kinds);
       return result.ok
         ? {
             value: result.value,
@@ -293,15 +275,18 @@ export function reproduceBranches(
   const visit = (key: string): boolean =>
     withVisiting(visiting, key, false, () => {
       const node = byKey.get(key);
-      if (!node) return false;
-      if (node.mode !== 'FUNCTION') return true;
+      if (!node?.mode) return false;
+      if (node.mode === 'LITERAL' || node.mode === 'SYMBOL') return true;
+      if (node.mode !== 'FUNCTION') return false;
       const operation = functionId(node);
       const keys = argumentKeys(node);
+      if (!keys) return false;
       if (operation === 'fg.cnd') {
+        if (!resolveOperation(operation, keys.length).ok) return false;
         const used = new Set<string>();
-        const selected = predicate(keys[0] ?? '', used);
+        const selected = predicate(keys[0], used);
         if (selected === undefined) return false;
-        const chosen = keys[selected ? 1 : 2] ?? '';
+        const chosen = keys[selected ? 1 : 2];
         if (!markEvaluated(chosen, used)) return false;
         used.add(key);
         branches.push({
@@ -317,13 +302,20 @@ export function reproduceBranches(
   const markEvaluated = (key: string, used: Set<string>): boolean =>
     withVisiting(visiting, key, false, () => {
       const node = byKey.get(key);
-      if (!node) return false;
-      if (node.mode === 'FUNCTION' && functionId(node) === 'fg.cnd') {
+      if (!node?.mode) return false;
+      if (node.mode === 'LITERAL' || node.mode === 'SYMBOL') {
+        used.add(key);
+        return true;
+      }
+      if (node.mode !== 'FUNCTION') return false;
+      const keys = argumentKeys(node);
+      if (!keys) return false;
+      if (functionId(node) === 'fg.cnd') {
+        if (!resolveOperation('fg.cnd', keys.length).ok) return false;
         const nested = new Set<string>();
-        const keys = argumentKeys(node);
-        const selected = predicate(keys[0] ?? '', nested);
+        const selected = predicate(keys[0], nested);
         if (selected === undefined) return false;
-        const chosen = keys[selected ? 1 : 2] ?? '';
+        const chosen = keys[selected ? 1 : 2];
         if (!markEvaluated(chosen, nested)) return false;
         nested.add(key);
         branches.push({
@@ -336,9 +328,7 @@ export function reproduceBranches(
         return true;
       }
       used.add(key);
-      return argumentKeys(node).every((argument) =>
-        markEvaluated(argument, used),
-      );
+      return keys.every((argument) => markEvaluated(argument, used));
     });
   return visit(rootKey) ? branches : undefined;
 }
@@ -466,30 +456,26 @@ const usedDependencies = (
     if (visiting.has(key)) return false;
     const node = byKey.get(key);
     if (!node?.mode) return false;
-    if (node.mode === 'LITERAL' || node.mode === 'GIVEN_PARAMETER') return true;
-    if (node.mode === 'SYMBOL') {
+    if (node.mode === 'LITERAL') return true;
+    if (node.mode === 'SYMBOL' || node.mode === 'GIVEN_PARAMETER') {
       const identity = identify(node);
       if (identity === undefined) return false;
       dependencies.add(identity);
       return true;
     }
+    if (node.mode !== 'FUNCTION') return false;
     const operation = functionId(node);
     const keys = argumentKeys(node);
-    if (
-      operation &&
-      (operation === 'fg.and' ||
-        operation === 'fg.or' ||
-        operation === 'fg.not' ||
-        operation === 'fg.xor' ||
-        comparisons.has(operation))
-    ) {
+    if (!keys) return false;
+    if (operation && isPredicateOperation(operation)) {
       return predicate(key) !== undefined;
     }
     return withVisiting(visiting, key, false, () => {
       if (operation === 'fg.cnd') {
-        const selected = predicate(keys[0] ?? '');
+        if (!resolveOperation(operation, keys.length).ok) return false;
+        const selected = predicate(keys[0]);
         if (selected === undefined) return false;
-        return visit(keys[selected ? 1 : 2] ?? '');
+        return visit(keys[selected ? 1 : 2]);
       }
       return keys.every((argument) => visit(argument));
     });
@@ -512,12 +498,14 @@ const referencedDependencies = (
     seen.add(key);
     const node = byKey.get(key);
     if (!node) continue;
-    if (node.mode === 'SYMBOL') {
+    if (node.mode === 'SYMBOL' || node.mode === 'GIVEN_PARAMETER') {
       const identity = identify(node);
       if (identity !== undefined) dependencies.add(identity);
       continue;
     }
-    for (const argument of argumentKeys(node)) stack.push(argument);
+    if (node.mode === 'FUNCTION') {
+      for (const argument of argumentKeys(node) ?? []) stack.push(argument);
+    }
   }
   return [...dependencies];
 };
@@ -558,11 +546,12 @@ export function referencedReferenceNames(
   return referencedDependencies(nodes, rootKey, referenceKey);
 }
 
-export function branchLabel(
+const formatBranchLabel = (
   nodes: readonly FormulaNode[],
   glyphs: ReadonlyMap<string, string>,
   key: string,
-): string | undefined {
+  preserveRawFunctionIds: boolean,
+): string | undefined => {
   const byKey = new Map(nodes.map((node) => [node.key, node]));
   const visiting = new Set<string>();
   const walk = (nodeKey: string): string | undefined =>
@@ -582,29 +571,83 @@ export function branchLabel(
         return name ? (glyphs.get(name) ?? name) : undefined;
       }
       if (node.mode === 'GIVEN_PARAMETER') {
-        return typeof node.parameter === 'string'
-          ? (glyphs.get(node.parameter) ?? node.parameter)
-          : undefined;
+        const name = parameterName(node);
+        return name ? (glyphs.get(name) ?? name) : undefined;
       }
+      if (node.mode !== 'FUNCTION') return undefined;
       const operation = functionId(node);
       const keys = argumentKeys(node);
+      if (!operation || !keys) return undefined;
       const rendered = keys.map((argument) => walk(argument));
       if (rendered.some((item) => item === undefined)) return undefined;
       const text = rendered as string[];
       if (operation === 'fg.cnd') {
-        return `(${text[1]} if ${text[0]} else ${text[2]})`;
+        return text.length === 3
+          ? `(${text[1]} if ${text[0]} else ${text[2]})`
+          : undefined;
       }
       if (operation === 'fg.and' || operation === 'fg.or') {
-        return `(${text.join(operation === 'fg.and' ? ' and ' : ' or ')})`;
+        return text.length >= 2
+          ? `(${text.join(operation === 'fg.and' ? ' and ' : ' or ')})`
+          : undefined;
       }
-      if (operation === 'fg.not') return `not (${text[0]})`;
-      if (operation === 'fg.xor') return `((${text[0]}) xor (${text[1]}))`;
-      const comparison = comparisonLabels.get(operation ?? '');
-      if (comparison) return `${text[0]} ${comparison} ${text[1]}`;
-      if (operation === 'fg.uminus') return `-${text[0]}`;
-      const operator = operatorLabels.get(operation ?? '');
-      if (operator) return `(${text[0]} ${operator} ${text[1]})`;
-      return `${operation}(${text.join(', ')})`;
+      if (operation === 'fg.not') {
+        return text.length === 1 ? `not (${text[0]})` : undefined;
+      }
+      if (operation === 'fg.xor') {
+        return text.length === 2
+          ? `((${text[0]}) xor (${text[1]}))`
+          : undefined;
+      }
+      if (operation === 'fg.uminus') {
+        return text.length === 1 ? `-${text[0]}` : undefined;
+      }
+      const spec = getFunctionSpec(operation);
+      if (spec?.operator && !spec.operator.nary) {
+        if (text.length !== 2) return undefined;
+        if (
+          spec.operator.priority === SheetOperatorPriority.Compare ||
+          spec.operator.priority === SheetOperatorPriority.Equality
+        ) {
+          return `${text[0]} ${spec.operator.glyphPlaintext} ${text[1]}`;
+        }
+        const operatorGlyph =
+          operation === 'fg.pow' ? '^' : spec.operator.glyphPlaintext;
+        return `(${text[0]} ${operatorGlyph} ${text[1]})`;
+      }
+      if (preserveRawFunctionIds) {
+        return `${operation}(${text.join(', ')})`;
+      }
+      if (spec?.plaintextKind === 'constant' && text.length === 0) {
+        return spec.glyph;
+      }
+      if (spec?.plaintextKind === 'passthrough') {
+        if (text.length === 0) return '';
+        if (text.length === 1) return text[0];
+        return `(${text.join(', ')})`;
+      }
+      return `${getValueFunctionGlyph(operation)}(${text.join(', ')})`;
     });
   return walk(key);
+};
+
+export function branchLabel(
+  nodes: readonly FormulaNode[],
+  glyphs: ReadonlyMap<string, string>,
+  key: string,
+): string | undefined {
+  return formatBranchLabel(nodes, glyphs, key, false);
+}
+
+/**
+ * Legacy branch-label format matching Python `_formula_text`, retained solely
+ * so `ExecutionPayloadSchema` accepts captures written with raw `fg.*(...)`
+ * function IDs alongside clean `branchLabel` strings.
+ */
+export function legacyBranchLabel(
+  nodes: readonly FormulaNode[],
+  glyphs: ReadonlyMap<string, string>,
+  key: string,
+): string | undefined {
+  return formatBranchLabel(nodes, glyphs, key, true);
 }

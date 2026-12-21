@@ -33,6 +33,12 @@ export type ApplicabilityReason = {
   readonly label: string;
 };
 
+/** Collision-safe composite key for invocation-scoped checks and applicability conditions. */
+export const applicabilityConditionKey = (
+  invocationId: string,
+  conditionId: string,
+): string => JSON.stringify([invocationId, conditionId]);
+
 const appendReason = (
   current: readonly ApplicabilityReason[],
   entry: ApplicabilityReason,
@@ -195,46 +201,63 @@ export function deriveApplicability(execution: ExecutionPayload): {
     }
     return collected;
   };
+  const externalCallInputsById = new Map<string, readonly string[]>(
+    (execution.externalCalls ?? []).map((call) => [
+      call.id,
+      call.inputs.map((input) => input.symbolId),
+    ]),
+  );
+  const symbolDependencies: {
+    readonly invocationId: string;
+    readonly symbolId: string;
+    readonly dependencies: readonly string[];
+  }[] = [];
+  for (const invocation of execution.invocations) {
+    for (const definition of invocation.symbols) {
+      const symbol = symbolsById.get(definition.symbolId);
+      if (!symbol) continue;
+      const used =
+        definition.kind === 'externalResult'
+          ? externalCallInputsById.get(definition.externalCallId)
+          : (usedSymbolIds(
+              symbol.valueTree.nodes,
+              symbol.valueTree.rootKey,
+              valuesBySymbol,
+              kindsBySymbol,
+            ) ??
+            referencedSymbolIds(
+              symbol.valueTree.nodes,
+              symbol.valueTree.rootKey,
+            ));
+      if (!used || used.length === 0) continue;
+      const dependencies = used.filter((id) => id !== definition.symbolId);
+      if (dependencies.length === 0) continue;
+      symbolDependencies.push({
+        invocationId: invocation.id,
+        symbolId: definition.symbolId,
+        dependencies,
+      });
+    }
+  }
   let changed = true;
   while (changed) {
     changed = false;
-    for (const invocation of execution.invocations) {
-      for (const definition of invocation.symbols) {
-        const symbol = symbolsById.get(definition.symbolId);
-        if (!symbol) continue;
-        const used =
-          definition.kind === 'externalResult'
-            ? execution.externalCalls
-                ?.find((call) => call.id === definition.externalCallId)
-                ?.inputs.map((input) => input.symbolId)
-            : (usedSymbolIds(
-                symbol.valueTree.nodes,
-                symbol.valueTree.rootKey,
-                valuesBySymbol,
-                kindsBySymbol,
-              ) ??
-              referencedSymbolIds(
-                symbol.valueTree.nodes,
-                symbol.valueTree.rootKey,
-              ));
-        if (!used) continue;
-        let next = reasons.get(definition.symbolId) ?? [];
-        let nextPropagated = propagatedReasons.get(definition.symbolId) ?? [];
-        for (const usedId of used) {
-          if (usedId === definition.symbolId) continue;
-          for (const reason of reasonsForSymbol(invocation.id, usedId)) {
-            const appended = appendReason(next, reason);
-            if (appended.length !== next.length) {
-              next = appended;
-              changed = true;
-            }
-            nextPropagated = appendReason(nextPropagated, reason);
+    for (const { invocationId, symbolId, dependencies } of symbolDependencies) {
+      let next = reasons.get(symbolId) ?? [];
+      let nextPropagated = propagatedReasons.get(symbolId) ?? [];
+      for (const usedId of dependencies) {
+        for (const reason of reasonsForSymbol(invocationId, usedId)) {
+          const appended = appendReason(next, reason);
+          if (appended.length !== next.length) {
+            next = appended;
+            changed = true;
           }
+          nextPropagated = appendReason(nextPropagated, reason);
         }
-        if (next.length > 0) reasons.set(definition.symbolId, next);
-        if (nextPropagated.length > 0) {
-          propagatedReasons.set(definition.symbolId, nextPropagated);
-        }
+      }
+      if (next.length > 0) reasons.set(symbolId, next);
+      if (nextPropagated.length > 0) {
+        propagatedReasons.set(symbolId, nextPropagated);
       }
     }
   }
@@ -287,7 +310,7 @@ export function deriveApplicability(execution: ExecutionPayload): {
         absorb(reasonsForSymbol(invocationId, symbolId));
       }
       if (collected.length > 0) {
-        into.set(`${invocationId}|${check.id}`, collected);
+        into.set(applicabilityConditionKey(invocationId, check.id), collected);
       }
     }
   };

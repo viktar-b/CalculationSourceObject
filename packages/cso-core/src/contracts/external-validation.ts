@@ -44,8 +44,9 @@ export function validateExternalCalls(
     ctx.addIssue({
       code: 'custom',
       path: ['externalCalls'],
-      message:
-        'External evidence requires calculation schema 1.2.0, run identity and environment',
+      message: external
+        ? 'External evidence requires calculation schema 1.2.0 (or 1.3.0 with Boolean declarations), externalCalls, runId, environment, and matching externalMethods marker'
+        : 'External contract fields (schema 1.2.0, externalCalls, runId, environment, externalMethods) require external-call or external-method evidence',
       params: { diagnosticCode: 'INCOMPATIBLE_CONTRACT' },
     });
   }

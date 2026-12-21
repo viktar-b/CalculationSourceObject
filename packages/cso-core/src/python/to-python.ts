@@ -607,7 +607,6 @@ const renderSymbolExpression = (
 };
 
 const collectReachableSymbolIds = (
-  tree: SheetValueTree,
   node: SheetValueNode,
   nodeLookup: ReadonlyMap<string, SheetValueNode>,
   visitedNodeKeys: Set<string>,
@@ -638,7 +637,6 @@ const collectReachableSymbolIds = (
     }
 
     for (const symbolId of collectReachableSymbolIds(
-      tree,
       argNode,
       nodeLookup,
       visitedNodeKeys,
@@ -662,18 +660,12 @@ const collectSymbolDependencies = (
     );
   }
 
-  return collectReachableSymbolIds(
-    symbol.valueTree,
-    rootNode,
-    lookup,
-    new Set(),
-  );
+  return collectReachableSymbolIds(rootNode, lookup, new Set());
 };
 
 const orderSymbolsForPython = (
   symbols: readonly SheetSymbol[],
 ): readonly SheetSymbol[] => {
-  const symbolById = new Map(symbols.map((symbol) => [symbol.id, symbol]));
   const dependenciesBySymbolId = new Map(
     symbols.map((symbol) => [symbol.id, collectSymbolDependencies(symbol)]),
   );
@@ -713,15 +705,7 @@ const orderSymbolsForPython = (
     }
   }
 
-  return orderedSymbols.map((symbol) => {
-    const resolvedSymbol = symbolById.get(symbol.id);
-
-    if (!resolvedSymbol) {
-      throw new Error(`Symbol '${symbol.id}' does not resolve`);
-    }
-
-    return resolvedSymbol;
-  });
+  return orderedSymbols;
 };
 
 const sanitizeCommentLine = (value: string): string =>

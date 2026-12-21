@@ -15,6 +15,10 @@ import { findValueTreeCycleEdges } from '../shared/valueTreeCycles.ts';
 import { supportedValueFunctionIds } from '../sheet-model/functions.ts';
 
 const IdSchema = z.string().min(1);
+// Preserves Zod's native `invalid_type` record issue (including custom error
+// maps and original `issue.input`) and allows `unknown` values so deferred
+// document-preparation checks can report `NON_JSON_DOCUMENT_FIELD`, while
+// still copying own entries via `Object.fromEntries` to keep `__proto__` safe.
 const LegacyJsonObjectSchema = z.record(z.string(), z.unknown());
 const JsonObjectSchema: z.ZodType<Record<string, unknown>> = z
   .unknown()
@@ -422,17 +426,33 @@ export const CalculationSourceObjectSchema = z
       document.sections.some(
         (section) => typeof section.metadata?.externalCallId === 'string',
       );
-    if (
-      document.schemaVersion === '1.3.0'
-        ? !comparison
-        : (document.schemaVersion === '1.2.0') !== external ||
-          (!external && (document.schemaVersion === '1.1.0') !== comparison)
-    ) {
+    let versionMismatch: string | undefined;
+    if (document.schemaVersion === '1.3.0') {
+      if (!comparison) {
+        versionMismatch =
+          'Boolean comparison documents using schema 1.3.0 must place method or table items';
+      }
+    } else if (document.schemaVersion === '1.2.0') {
+      if (!external) {
+        versionMismatch =
+          'Schema 1.2.0 requires external-call or external-method evidence';
+      }
+    } else if (external) {
+      versionMismatch = `External-call documents require schema 1.2.0 (or 1.3.0 with Boolean comparison declarations), received ${document.schemaVersion}`;
+    } else if (document.schemaVersion === '1.1.0') {
+      if (!comparison) {
+        versionMismatch =
+          'Schema 1.1.0 comparison documents must place method or table items';
+      }
+    } else if (comparison) {
+      versionMismatch =
+        'Documents with method or table items require schema 1.1.0 (or 1.2.0/1.3.0 with external or Boolean evidence), received 1.0.0';
+    }
+    if (versionMismatch !== undefined) {
       ctx.addIssue({
         code: 'custom',
         path: ['schemaVersion'],
-        message:
-          'Comparison documents use schema 1.1.0 and place method or table items',
+        message: versionMismatch,
         params: { diagnosticCode: 'INCOMPATIBLE_CONTRACT' },
       });
     }

@@ -20,11 +20,13 @@ import type { NumericKind } from '../contracts/numbers.ts';
 import {
   type NumericResult,
   type ResolvedOperation,
+  evaluateLogical,
   evaluateResolvedOperation,
   resolveOperation,
-  validateNumber,
   type ValueRole,
+  validateNumber,
 } from '../semantics/numeric.ts';
+import { assertNever } from '../shared/assertNever.ts';
 
 export type EvaluationResult =
   | {
@@ -103,6 +105,7 @@ interface CompiledNode {
   readonly scratchScales: (number | undefined)[] | undefined;
   readonly scratchDeterministic: boolean[] | undefined;
   readonly scratchKinds: (NumericKind | undefined)[] | undefined;
+  readonly argKeys: readonly string[] | undefined;
   argNodes: readonly (CompiledNode | undefined)[] | undefined;
   targetGraph: CompiledGraph | undefined;
 }
@@ -377,6 +380,10 @@ export const createFormulaEvaluator = (
         scratchKinds:
           argCount >= 0
             ? new Array<NumericKind | undefined>(argCount)
+            : undefined,
+        argKeys:
+          node.mode === 'FUNCTION' && node.funcArgs !== undefined
+            ? node.funcArgs.map((arg) => arg.key)
             : undefined,
         argNodes: undefined,
         targetGraph: undefined,
@@ -705,10 +712,8 @@ export const createFormulaEvaluator = (
                 : 'number',
           };
         }
-        default: {
-          const exhaustive: never = node.mode;
-          return exhaustive;
-        }
+        default:
+          return assertNever(node.mode);
       }
     }
 
@@ -905,44 +910,11 @@ export const createFormulaEvaluator = (
     const op = shape.operation;
     const argNodes = compiledTest.argNodes;
     if (op.kind === 'logical') {
-      const operator = op.operator;
-      const left = evaluatePredicate(
-        graph,
-        test.funcArgs[0].key,
-        argNodes?.[0],
+      const argKeys =
+        compiledTest.argKeys ?? test.funcArgs.map((argument) => argument.key);
+      return evaluateLogical(op.operator, argKeys, (argumentKey) =>
+        evaluatePredicate(graph, argumentKey),
       );
-      if (typeof left !== 'boolean') return left;
-      switch (operator) {
-        case 'not':
-          return !left;
-        case 'xor': {
-          const right = evaluatePredicate(
-            graph,
-            test.funcArgs[1].key,
-            argNodes?.[1],
-          );
-          return typeof right === 'boolean' ? left !== right : right;
-        }
-        case 'and':
-        case 'or': {
-          const isAnd = operator === 'and';
-          if (left !== isAnd) return left;
-          for (let index = 1; index < test.funcArgs.length; index++) {
-            const selected = evaluatePredicate(
-              graph,
-              test.funcArgs[index].key,
-              argNodes?.[index],
-            );
-            if (typeof selected !== 'boolean') return selected;
-            if (selected !== isAnd) return selected;
-          }
-          return isAnd;
-        }
-        default: {
-          const exhaustive: never = operator;
-          return exhaustive;
-        }
-      }
     }
     if (op.kind !== 'comparison')
       return failure(
@@ -1025,10 +997,8 @@ export const createFormulaEvaluator = (
       case 'FUNCTION':
         result = evaluateFunction(graph, compiledNode);
         break;
-      default: {
-        const exhaustive: never = node.mode;
-        result = exhaustive;
-      }
+      default:
+        result = assertNever(node.mode);
     }
     activeStack.pop();
     nodeStates[nodeIndex] = result;
@@ -1236,10 +1206,8 @@ export const createFormulaEvaluator = (
           }),
         );
         break;
-      default: {
-        const exhaustive: never = definition;
-        result = exhaustive;
-      }
+      default:
+        result = assertNever(definition);
     }
     activeStack.pop();
     symbolStates[symbolIndex] = result;
