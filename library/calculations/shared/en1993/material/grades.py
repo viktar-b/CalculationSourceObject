@@ -1,4 +1,4 @@
-"""Shared EN 10025 steel grade and product-standard choice input aliases."""
+"""Shared EN 10025, EN 10210-1, and EN 10219-1 steel grade and product-standard choice input aliases."""
 
 from typing import Annotated, Literal, TypeAlias
 
@@ -30,6 +30,33 @@ En10025Part: TypeAlias = Annotated[
             2: "EN 10025-2 (non-alloy)",
             3: "EN 10025-3 (normalized, N/NL)",
             4: "EN 10025-4 (TMCP, M/ML)",
+        },
+    ),
+]
+
+ManufacturingProcess: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="p_{mfg}",
+        description="Hollow section manufacturing process",
+        unit="",
+        labels={
+            1: "Hot-finished (EN 10210)",
+            2: "Cold-formed (EN 10219)",
+        },
+    ),
+]
+
+HollowSteelDelivery: TypeAlias = Annotated[
+    Literal[1, 2, 3],
+    symbol(
+        glyph="c_{del}",
+        description="Hollow section steel delivery condition",
+        unit="",
+        labels={
+            1: "Non-alloy (JRH/J0H/J2H/K2H)",
+            2: "Normalized fine grain (NH/NLH)",
+            3: "Thermomechanical fine grain (MH/MLH)",
         },
     ),
 ]

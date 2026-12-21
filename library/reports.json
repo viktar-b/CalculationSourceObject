@@ -1,12 +1,50 @@
 [
   {
+    "id": "en1993-elastic-constants",
+    "title": "EN 1993-1-1 structural steel elastic constants",
+    "source": "calculations/shared/en1993/material/elastic_constants.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Structural steel modulus of elasticity E, Poisson's ratio nu, shear modulus G, density rho, and thermal expansion coefficient per BS EN 1993-1-1 Cl. 3.2.6.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1991-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "material",
+      "constants",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-national-annex",
+    "title": "EN 1993 National Annex parameters",
+    "source": "calculations/shared/en1993/national_annex.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Nationally Determined Parameters for UK National Annex (default) and CEN Recommended: partial factors gamma_M0, gamma_M1, gamma_M2, gamma_M1,sh, and LTB parameters lambda_LT,0 and beta_LT.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6"
+    ],
+    "tags": [
+      "ec3",
+      "national-annex",
+      "partial-factors",
+      "constants"
+    ]
+  },
+  {
     "id": "en1993-yield-strength",
-    "title": "EN 10025-2/-3/-4 nominal yield strength",
+    "title": "EN 10025-2/-3/-4 nominal yield and ultimate strength",
     "source": "calculations/shared/en1993/material/yield_strength.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Thickness-stepped nominal minimum yield strength R_eH for S235, S275, S355, S420, and S460 across EN 10025-2, -3 (N/NL), and -4 (M/ML).",
+    "description": "Thickness-stepped nominal minimum yield strength R_eH (f_y) and tensile strength R_m (f_u) for S235, S275, S355, S420, and S460 across EN 10025-2, -3 (N/NL), and -4 (M/ML).",
     "standards": [
       "BS EN 10025-2",
       "BS EN 10025-3",
@@ -17,6 +55,29 @@
       "ec3",
       "material",
       "yield-strength",
+      "ultimate-strength",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-hollow-section-strength",
+    "title": "EN 10210-1 / EN 10219-1 hollow section material strength",
+    "source": "calculations/shared/en1993/material/hollow_section_strength.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Thickness-stepped nominal minimum yield strength f_y and ultimate tensile strength f_u for hot-finished (BS EN 10210-1) and cold-formed (BS EN 10219-1) structural hollow sections.",
+    "standards": [
+      "BS EN 10210-1",
+      "BS EN 10219-1",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "material",
+      "hollow-sections",
+      "yield-strength",
+      "ultimate-strength",
       "steel"
     ]
   },
@@ -63,7 +124,7 @@
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Auxiliary parameter Phi and buckling reduction factor chi per BS EN 1993-1-1 Cl. 6.3.1.2 eq. (6.49) with Table 6.1 curve choice alias.",
+    "description": "Auxiliary parameter Phi and buckling reduction factor chi per BS EN 1993-1-1 Cl. 6.3.1.2 eq. (6.49).",
     "standards": [
       "BS EN 1993-1-1"
     ],
@@ -71,6 +132,45 @@
       "ec3",
       "buckling",
       "perry-robertson",
+      "compression"
+    ]
+  },
+  {
+    "id": "en1993-flexural-buckling-member",
+    "title": "EN 1993-1-1 flexural buckling resistance",
+    "source": "calculations/shared/en1993/buckling/flexural_member.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic flexural buckling resistance N_b,Rd (Euler load N_cr, slenderness lambda_bar, Perry-Robertson chi) per BS EN 1993-1-1 Cl. 6.3.1.1-6.3.1.3.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "buckling",
+      "flexural-buckling",
+      "compression"
+    ]
+  },
+  {
+    "id": "en1993-torsional-flexural-buckling",
+    "title": "EN 1993-1-1 torsional and torsional-flexural buckling resistance",
+    "source": "calculations/shared/en1993/buckling/torsional_flexural.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic pure torsional and coupled monosymmetric torsional-flexural buckling resistance (i_0^2, N_cr,T, N_cr,TF, chi, N_b,T,Rd, N_b,TF,Rd) per BS EN 1993-1-1 Cl. 6.3.1.4.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "buckling",
+      "torsional-buckling",
+      "torsional-flexural",
       "compression"
     ]
   },

@@ -36,9 +36,10 @@ library/
     │   ├── geometry/
     │   │   └── sections/      # Pure 2D profiles independent of any design code (20 shapes + primitives)
     │   └── en1993/            # Shared Eurocode 3 primitives reused across steel themes
-    │       ├── material/      # EN 10025-2/-3/-4 yield strength f_y(t, grade, part) + shared choice aliases
+    │       ├── national_annex.cso.py  # UK NA (default) and CEN recommended factors
+    │       ├── material/      # EN 1993-1-1 elastic constants + EN 10025/10210/10219 f_y & f_u
     │       ├── plates/        # epsilon, k_sigma, lambda_p, rho, b_e1/b_e2 (EN 1993-1-5)
-    │       └── buckling/      # Perry-Robertson Phi/chi + curve alias (EN 1993-1-1)
+    │       └── buckling/      # Perry-Robertson, flexural, and torsional-flexural buckling (EN 1993-1-1)
     └── steel/
         └── en1993/            # Eurocode 3 (EN 1993) structural steelwork calculation modules
             ├── sections/      # 8 gross profiles (I, CHS, SHS, RHS, PFC, L, 2L, T) + torsional stability helpers
@@ -85,9 +86,11 @@ library/
   under `shared/geometry/sections/` + 7 remaining gross profiles under
   `steel/en1993/sections/`, each with a fresh passive SVG and independent
   geometric check (all 28/28 section-property templates implemented).
-- **Wave 2 (shared EC3 primitives — done):** `en1993/plates` (`internal_element`,
-  `outstand_element`, `modes.py`) and `en1993/buckling` (`perry_robertson`,
-  `curves.py`).
+- **Wave 2 (shared EC3 primitives — done):** `en1993/national_annex`,
+  `en1993/material` (`elastic_constants`, `yield_strength`,
+  `hollow_section_strength`, `grades.py`), `en1993/plates` (`internal_element`,
+  `outstand_element`, `modes.py`), and `en1993/buckling` (`perry_robertson`,
+  `flexural_member`, `torsional_flexural`).
 - **Wave 3 (24 EC3 templates — done):** 8 compression-effective (`#29–#36`),
   8 compression-capacity (`#37–#44`), and 8 bending-effective (`#45–#52`)
   reports composed against Wave 1 + Wave 2 (all 52/52 initial templates
