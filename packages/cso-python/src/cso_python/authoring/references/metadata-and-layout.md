@@ -16,6 +16,9 @@ Use `@calculation(metadata={...})` with these three keys (all JSON-native; omit 
         "keyOutputs": ["moment_max", "utilization"],
     },
 )
+@section(id="beam-bending", title="Bending check", root=True)
+def calculate():
+    ...
 ```
 
 - **`standard`** and **`reference`** render in the document header strip below the title. Do not repeat them as the first sentence of a `text()` block.

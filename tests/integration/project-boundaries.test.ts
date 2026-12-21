@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
@@ -43,9 +43,7 @@ test('projects do not import workspace source or fixture files', () => {
           violations.push(`${relative(repository, path)} -> ${imported}`);
       }
       if (
-        /(?:examples\/two-panel|tests\/fixtures\/contract-cases)/.test(
-          source,
-        )
+        /(?:examples\/two-panel|tests\/fixtures\/contract-cases)/.test(source)
       ) {
         violations.push(
           `${relative(repository, path)} hardcodes workspace data`,
@@ -64,5 +62,55 @@ test('projects do not import workspace source or fixture files', () => {
       expect(manifest, `${project} scripts`).not.toContain('--workspace');
     }
   }
+  expect(violations).toEqual([]);
+});
+
+test('package tests do not import playwright or invoke Chromium helpers unmocked', () => {
+  const packageProjects = projects.filter((project) =>
+    project.startsWith('packages/'),
+  );
+  const playwrightImportRe =
+    /(?:from\s+|import\s*\(|require\s*\()\s*['"]playwright(?:-core)?(?:\/[^'"]*)?['"]/;
+  const browserHelpers = [
+    'inspectPreparedHtml',
+    'renderPreparedPdf',
+    'renderPdfFromHtml',
+    'renderAnnotatedPythonPdf',
+  ] as const;
+  const violations: string[] = [];
+
+  for (const project of packageProjects) {
+    const testsDir = resolve(repository, project, 'tests');
+    if (!existsSync(testsDir)) continue;
+    for (const path of files(testsDir)) {
+      if (
+        !['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'].includes(
+          extname(path),
+        )
+      ) {
+        continue;
+      }
+      const source = readFileSync(path, 'utf8');
+      const rel = relative(repository, path);
+      if (playwrightImportRe.test(source)) {
+        violations.push(
+          `${rel} imports playwright (move Chromium browser tests to tests/integration/ so CI isolation passes without Chromium)`,
+        );
+      }
+      for (const helper of browserHelpers) {
+        const directCallRe = new RegExp(`(?<!\\w)${helper}\\s*\\(`);
+        if (!directCallRe.test(source)) continue;
+        const mockedRe = new RegExp(
+          `vi\\.(?:spyOn\\([^)]*['"]${helper}['"]|mock\\()`,
+        );
+        if (!mockedRe.test(source)) {
+          violations.push(
+            `${rel} invokes Chromium helper ${helper}() directly without mocking (move browser tests to tests/integration/)`,
+          );
+        }
+      }
+    }
+  }
+
   expect(violations).toEqual([]);
 });

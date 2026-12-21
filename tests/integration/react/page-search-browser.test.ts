@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { type PreparedDocument, PreparedDocumentSchema } from '@cs-object/core';
+import {
+  CalculationDefinitionSchema,
+  type PreparedDocument,
+  PreparedDocumentSchema,
+  sourceClosureHash,
+} from '@cs-object/core';
 import { PreparedFormulaSheet } from '@cs-object/react';
 import type {
   applyPageSearchHighlights,
@@ -45,6 +50,34 @@ const pageSearchBundle = (): string => {
   });
   const text = bundled.outputFiles[0]?.text;
   if (!text) throw new Error('Missing page-search browser bundle');
+  return text;
+};
+
+const pageSearchAppBundle = (): string => {
+  const workspaceEntry = fileURLToPath(
+    new URL(import.meta.resolve('@cs-object/react/workspace')),
+  );
+  const bundled = esbuild.buildSync({
+    stdin: {
+      contents: `
+        import { createElement } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { CalculationApp } from ${JSON.stringify(workspaceEntry)};
+        const root = document.getElementById('root');
+        if (!root) throw new Error('Missing #root');
+        createRoot(root).render(createElement(CalculationApp, { navigation: 'dropdown' }));
+      `,
+      resolveDir: fileURLToPath(new URL('../../..', import.meta.url)),
+      loader: 'js',
+    },
+    bundle: true,
+    write: false,
+    format: 'iife',
+    platform: 'browser',
+    define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  const text = bundled.outputFiles[0]?.text;
+  if (!text) throw new Error('Missing CalculationApp browser bundle');
   return text;
 };
 
@@ -340,6 +373,304 @@ describe('page search DOM highlighting', () => {
         proseChildNodes: 1,
       });
       expect(result.repeatCount).toBe(2);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe('CalculationApp page search layout stability', () => {
+  test('keeps the search box, input left edge, nav buttons, and outline menu stationary across 0-to-4-digit match counts', async () => {
+    const appBundle = pageSearchAppBundle();
+    const workspaceCss = readFileSync(
+      new URL(import.meta.resolve('@cs-object/react/workspace.css')),
+      'utf8',
+    );
+    const entryHash = 'a'.repeat(64);
+    const manifest = [{ moduleId: 'layout_fixture', sha256: entryHash }];
+    const definition = CalculationDefinitionSchema.parse({
+      version: '1',
+      function: 'layout_fixture',
+      fingerprint: 'b'.repeat(64),
+      entryModuleId: 'layout_fixture',
+      entrySourceHash: entryHash,
+      sourceManifest: manifest,
+      sourceClosureHash: sourceClosureHash(manifest),
+      inputs: [
+        {
+          name: 'span',
+          numericType: 'float',
+          glyph: 'L',
+          description: 'Span',
+          unit: 'm',
+          default: 6,
+        },
+      ],
+      outputs: [
+        {
+          name: 'moment',
+          numericType: 'float',
+          glyph: 'M',
+          description: 'Moment',
+          unit: 'kNm',
+        },
+      ],
+    });
+    const runId = '00000000-0000-4000-8000-000000000001';
+    const reportHtml = `<!doctype html>
+<html lang="en">
+  <body>
+    <div class="cso-standalone-page">
+      <section id="sec-1">
+        <h2 class="cso-section-heading" data-section-number="1">
+          <span class="cso-section-title">Inputs</span>
+        </h2>
+        <p>${'onehit '.repeat(7)}</p>
+        <p>${'twohit '.repeat(42)}</p>
+      </section>
+      <section id="sec-2">
+        <h2 class="cso-section-heading" data-section-number="2">
+          <span class="cso-section-title">Checks</span>
+        </h2>
+        <p>${'threehit '.repeat(370)}</p>
+        <p>${'fourhit '.repeat(1050)}</p>
+      </section>
+    </div>
+  </body>
+</html>`;
+
+    const page = await browser.newPage({
+      viewport: { width: 960, height: 900 },
+    });
+    try {
+      await page.route('http://cso.test/**', async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/') {
+          await route.fulfill({
+            status: 200,
+            contentType: 'text/html; charset=utf-8',
+            body: `<!doctype html><html lang="en"><head><style>${workspaceCss}</style></head><body><div id="root"></div><script>${appBundle}</script></body></html>`,
+          });
+          return;
+        }
+        if (url.pathname === '/api/reports') {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify([
+              { id: 'layout-fixture', title: 'Layout Fixture' },
+            ]),
+          });
+          return;
+        }
+        if (url.pathname === '/api/reports/layout-fixture/definition') {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(definition),
+          });
+          return;
+        }
+        if (
+          url.pathname === '/api/reports/layout-fixture/runs' &&
+          route.request().method() === 'POST'
+        ) {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              id: runId,
+              outputs: { moment: 12 },
+              checks: {
+                sourceToDocumentConsistency: { status: 'passed' },
+                rendering: { status: 'not_applicable' },
+              },
+              html: `/api/reports/layout-fixture/runs/${runId}/report.html`,
+              pdf: `/api/reports/layout-fixture/runs/${runId}/report.pdf`,
+              evidence: `/api/reports/layout-fixture/runs/${runId}/evidence.json`,
+            }),
+          });
+          return;
+        }
+        if (
+          url.pathname ===
+          `/api/reports/layout-fixture/runs/${runId}/report.html`
+        ) {
+          await route.fulfill({
+            status: 200,
+            contentType: 'text/html; charset=utf-8',
+            body: reportHtml,
+          });
+          return;
+        }
+        if (url.pathname === '/api/events') {
+          await route.fulfill({ status: 204, body: '' });
+          return;
+        }
+        await route.fulfill({ status: 404, body: 'Not found' });
+      });
+
+      await page.goto('http://cso.test/', { waitUntil: 'domcontentloaded' });
+      await page.locator('#page-search:enabled').waitFor({ state: 'visible' });
+      await page
+        .locator('#sheet-outline-trigger')
+        .waitFor({ state: 'visible' });
+
+      const readGeometry = () =>
+        page.evaluate(() => {
+          const box = document.querySelector('[data-slot="page-search"]');
+          const input = document.getElementById('page-search');
+          const outline = document.getElementById('sheet-outline-trigger');
+          const count = document.getElementById('page-search-count');
+          const prev = document.querySelector(
+            'button[aria-label="Previous match"]',
+          );
+          const next = document.querySelector(
+            'button[aria-label="Next match"]',
+          );
+          if (!box || !input || !outline) {
+            throw new Error('Missing expected search or outline elements');
+          }
+          const toRect = (el: Element | null) => {
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return {
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              width: r.width,
+              height: r.height,
+            };
+          };
+          return {
+            box: toRect(box),
+            input: toRect(input),
+            outline: toRect(outline),
+            count: toRect(count),
+            countText: count?.textContent ?? null,
+            prev: toRect(prev),
+            next: toRect(next),
+          };
+        });
+
+      const baseline = await readGeometry();
+      expect(baseline.count).toBeNull();
+      if (!baseline.box || !baseline.input || !baseline.outline) {
+        throw new Error('Missing baseline geometry');
+      }
+      const baseBox = baseline.box;
+      const baseInput = baseline.input;
+      const baseOutline = baseline.outline;
+
+      const waitForCountText = async (expected: string) => {
+        await page.waitForFunction(
+          (target) =>
+            document.getElementById('page-search-count')?.textContent ===
+            target,
+          expected,
+        );
+      };
+
+      const assertStationary = (
+        current: Awaited<ReturnType<typeof readGeometry>>,
+      ) => {
+        if (!current.box || !current.input || !current.outline) {
+          throw new Error('Missing current geometry');
+        }
+        expect(current.box.left).toBeCloseTo(baseBox.left, 1);
+        expect(current.box.right).toBeCloseTo(baseBox.right, 1);
+        expect(current.box.top).toBeCloseTo(baseBox.top, 1);
+        expect(current.box.width).toBeCloseTo(baseBox.width, 1);
+        expect(current.input.left).toBeCloseTo(baseInput.left, 1);
+        expect(current.input.top).toBeCloseTo(baseInput.top, 1);
+        expect(current.outline.left).toBeCloseTo(baseOutline.left, 1);
+        expect(current.outline.right).toBeCloseTo(baseOutline.right, 1);
+        expect(current.outline.top).toBeCloseTo(baseOutline.top, 1);
+        if (current.count) {
+          expect(current.input.right).toBeLessThanOrEqual(
+            current.count.left + 0.5,
+          );
+          expect(current.count.right).toBeLessThanOrEqual(
+            current.box.right + 0.5,
+          );
+        }
+      };
+
+      const searchInput = page.locator('#page-search');
+      let firstActiveArrows: { prevLeft: number; nextLeft: number } | undefined;
+
+      for (const [query, expectedCount] of [
+        ['nomatch', '0/0'],
+        ['onehit', '1/7'],
+        ['twohit', '1/42'],
+        ['threehit', '1/370'],
+        ['fourhit', '1/1050'],
+      ] as const) {
+        await searchInput.fill(query);
+        await waitForCountText(expectedCount);
+        const geo = await readGeometry();
+        assertStationary(geo);
+        if (!geo.prev || !geo.next) {
+          throw new Error('Missing search navigation buttons');
+        }
+        if (!firstActiveArrows) {
+          firstActiveArrows = {
+            prevLeft: geo.prev.left,
+            nextLeft: geo.next.left,
+          };
+        } else {
+          expect(geo.prev.left).toBeCloseTo(firstActiveArrows.prevLeft, 1);
+          expect(geo.next.left).toBeCloseTo(firstActiveArrows.nextLeft, 1);
+        }
+      }
+
+      if (!firstActiveArrows) {
+        throw new Error('Missing active arrow coordinates');
+      }
+
+      // Step from 1/370 -> 10/370 -> 100/370 via Next match / Enter without shifting layout.
+      await searchInput.fill('threehit');
+      await waitForCountText('1/370');
+      const nextButton = page.getByRole('button', { name: 'Next match' });
+      for (let step = 0; step < 9; step += 1) {
+        await nextButton.click();
+      }
+      await waitForCountText('10/370');
+      const atTen = await readGeometry();
+      assertStationary(atTen);
+      expect(atTen.next?.left).toBeCloseTo(firstActiveArrows.nextLeft, 1);
+
+      await searchInput.focus();
+      for (let step = 0; step < 90; step += 1) {
+        await page.keyboard.press('Enter');
+      }
+      await waitForCountText('100/370');
+      const atHundred = await readGeometry();
+      assertStationary(atHundred);
+      expect(atHundred.next?.left).toBeCloseTo(firstActiveArrows.nextLeft, 1);
+
+      // Clearing search returns to idle with zero horizontal shift.
+      await page.getByRole('button', { name: 'Clear page search' }).click();
+      await page.waitForFunction(
+        () => document.getElementById('page-search-count') === null,
+      );
+      const afterClear = await readGeometry();
+      assertStationary(afterClear);
+
+      // Phone-width viewport (320px) stays free of horizontal overflow both idle and with 4-digit counts.
+      await page.setViewportSize({ width: 320, height: 700 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+      await searchInput.fill('fourhit');
+      await waitForCountText('1/1050');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
     } finally {
       await page.close();
     }

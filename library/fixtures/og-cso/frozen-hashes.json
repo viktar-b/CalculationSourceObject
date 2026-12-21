@@ -474,7 +474,7 @@
     },
     {
       "file": "20-basic-section-properties-hot-formed-I-sections-wsw755a0a50.json",
-      "reportId": "blue-book-hot-formed-i-section",
+      "reportId": "en1993-hot-formed-i-section",
       "originalSha256": "8b6a28533b64c70ced53d7c419f4d51a80fa872ad65afb599e6fe17633d65c8f",
       "workspaceSha256": "9e4651b9c592a8ac4a22a7343c1d3e590a989ac9c47d0b8a4930d9882ca22df7",
       "frozenSha256": "5f4436a6d504f5ba548673c078850456aedfec6dd9d22a2408f40a2f765f4dc3",
@@ -500,7 +500,7 @@
     },
     {
       "file": "21-basic-section-properties-cold-and-hot-formed-circular-hollow-sections-wsw5d170d5f.json",
-      "reportId": "blue-book-chs",
+      "reportId": "en1993-chs",
       "originalSha256": "d0851d5d7de8151af3844717d7d082c5cd3835dcf042e811c631ea4523b0fce2",
       "workspaceSha256": "54f1852bcfb338e353c0f7b02134dc1d5172dc257d84d6258667b94dd4819d15",
       "frozenSha256": "139d85148b7567e91061d9836b4a0c52770d9152adf7018e1824238617b775b8",
@@ -524,7 +524,7 @@
     },
     {
       "file": "22-basic-section-properties-cold-and-hot-formed-square-hollow-sections-wsw7bfe10b7.json",
-      "reportId": "blue-book-shs",
+      "reportId": "en1993-shs",
       "originalSha256": "26616108a413fd64966a1f083a3497bf5547c29afd17d6dcda90f70e755913c5",
       "workspaceSha256": "fe14875a489a03db8df92597eff8b74c463f545d05d02831449812789cb6aaa8",
       "frozenSha256": "168efaf45169e094fa58d2dafe78873616ce4c0d2645acaad82e8f3835871b54",
@@ -548,7 +548,7 @@
     },
     {
       "file": "23-basic-section-properties-cold-and-hot-formed-rectangular-hollow-sections-wsw857e4637.json",
-      "reportId": "blue-book-rhs",
+      "reportId": "en1993-rhs",
       "originalSha256": "faddb908ca7e7e95a40af9545c51c48e8d27aef88429fbf22aee6f8f027cf953",
       "workspaceSha256": "3ac1b278b7f0013fa1e6fac760f0b91690e498243c34c619c396b1dc1b57fc8f",
       "frozenSha256": "74582672d4cf92fa11a225330f121cbb53114e794f920943c9e99177a156aaa2",
@@ -597,7 +597,7 @@
     },
     {
       "file": "25-basic-section-properties-parallel-flange-channels-wsw85bf4be7.json",
-      "reportId": "blue-book-pfc",
+      "reportId": "en1993-pfc",
       "originalSha256": "91db7f02fa224fd07f634f5534001890c474b22f68a9ec078056e8430c4118c3",
       "workspaceSha256": "715d69465d6e94d020e5760c30b0fe0fc4d386c1fbb1d15eac62bdae4d58d62a",
       "frozenSha256": "a6a7d11b074821a0f891d48d5d6c3fcf735e34a51c4fc4aa9ce43d910c23499d",
@@ -622,7 +622,7 @@
     },
     {
       "file": "26-basic-section-properties-equal-leg-angles-wsw7b44ffe6.json",
-      "reportId": "blue-book-equal-leg-angle",
+      "reportId": "en1993-equal-leg-angle",
       "originalSha256": "a99c5d058eb67390fa6796a40f167da4fd6db344aa39028182ddc2e2fdaf2ef0",
       "workspaceSha256": "c510fc791066ca71dd0a7659021f3c228fa834ea6146afb56883c52f01d13b3f",
       "frozenSha256": "a236742f9acbdbe2bf04188b796a4d3bcf1c0c8360247ecb68405cb0d690cf52",
@@ -646,7 +646,7 @@
     },
     {
       "file": "27-basic-section-properties-back-to-back-equal-angles-wsw6216df5d.json",
-      "reportId": "blue-book-back-to-back-equal-angles",
+      "reportId": "en1993-back-to-back-equal-angles",
       "originalSha256": "3f7ea95e3048374f0d1ee2b5177dd5ab13a8f16ec0fb7f6fe19c54e8531a42fd",
       "workspaceSha256": "f22a5782d2a29340107f2f30ddb9124b35b1b7ad00ccb4e95b2d11a5036a8df8",
       "frozenSha256": "aca381ca51ab363be3656edf6c0889e0d860f538b4f151601793bea879485684",
@@ -671,7 +671,7 @@
     },
     {
       "file": "28-basic-section-properties-tees-split-from-I-section-wsw95c79ef3.json",
-      "reportId": "blue-book-tee-split-from-i",
+      "reportId": "en1993-tee-split-from-i",
       "originalSha256": "6344d83692a33447de29afc4a5f2c53e3492d2fe4da4929bf4ba884d78637adf",
       "workspaceSha256": "852a7bbb2422e306d4c9073a54d1aae9f4c7c63167cb19b52b6d4e10a5bc9b48",
       "frozenSha256": "a11c618d5fd2db0e70cb60d7036d34c0473c0c4fa1435ab0540cb1e0608c0e03",
@@ -695,7 +695,7 @@
     },
     {
       "file": "29-pure-compression-effective-section-properties-hot-formed-I-sections-wsw97c4d10e.json",
-      "reportId": "blue-book-hot-formed-i-effective-compression",
+      "reportId": "en1993-hot-formed-i-effective-compression",
       "originalSha256": "8fbcc0999ce7f227cfc6e01a633f6b890164ad44e6f8a9171d968fb9c40d0cf9",
       "workspaceSha256": "151060325776d90fa0328cf0196ceab7538b48a3e65464b8c994e9560c2ce507",
       "frozenSha256": "d3c40cc1ae06235e13bc728e6fafaedde1fab83c639a1f37f9e70fe939fc5635",
@@ -721,7 +721,7 @@
     },
     {
       "file": "30-pure-compression-effective-section-properties-hot-formed-square-hollow-sections-wsw18d572f5.json",
-      "reportId": "blue-book-shs-effective-compression",
+      "reportId": "en1993-shs-effective-compression",
       "originalSha256": "73c81a9652933c6f36119caa4e0b89d2ed52c256d5adb53f4e0543e8608ddd31",
       "workspaceSha256": "16620bba312684446cb200a9ad0f2a2c6e80431fbe332adf715c103e9a2d2f18",
       "frozenSha256": "4a2f219e078c7a957007e5e2634054fb6597b27a6a51c66a37092b0f4f3b624b",
@@ -745,7 +745,7 @@
     },
     {
       "file": "31-pure-compression-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw8b2bf41b.json",
-      "reportId": "blue-book-rhs-effective-compression",
+      "reportId": "en1993-rhs-effective-compression",
       "originalSha256": "0f28a9ac22552627dafc1fa10d139a29ecf50e907909996c9ba22e9761e69dc9",
       "workspaceSha256": "7f63cd7b1749b58717c47a58c8f00511a70678253817f44deb4cf684fa155206",
       "frozenSha256": "540a970250a23a6feb1d5c096b030e8c563ed2d739f7004668b29a0eaf9b8cce",
@@ -770,7 +770,7 @@
     },
     {
       "file": "32-pure-compression-effective-section-properties-hot-formed-circular-hollow-sections-wsw3ec2300e.json",
-      "reportId": "blue-book-chs-effective-compression",
+      "reportId": "en1993-chs-effective-compression",
       "originalSha256": "c42eccf9bdd7b470d23760e686b7503a68fc9152438ed1682f3907d26a55e3c0",
       "workspaceSha256": "ab69d58aab8657d2c7d72d40d1b841856e4fa59c67e50d5e3e2093d50cab3de7",
       "frozenSha256": "6384369c256535f70a09969660bb0d21d13e1a4073680f873fcb9b92c01aa4bc",
@@ -794,7 +794,7 @@
     },
     {
       "file": "33-pure-compression-effective-section-properties-hot-formed-parallel-flange-channels-wsw813d25ef.json",
-      "reportId": "blue-book-pfc-effective-compression",
+      "reportId": "en1993-pfc-effective-compression",
       "originalSha256": "6f29935ef8ef66ef2f86ff3f40e617634fa50d632adf885231a4f400c00cb05c",
       "workspaceSha256": "ea736127458fe145e20fc86d1e4f45483e81b41b2f5ea238a14f7d1fea9d963f",
       "frozenSha256": "a6505e3d01e271fc67e541f24bac687be5a80409190a5def68c8ba1b14960be2",
@@ -819,7 +819,7 @@
     },
     {
       "file": "34-pure-compression-effective-section-properties-hot-formed-equal-leg-angles-wsw747a0751.json",
-      "reportId": "blue-book-equal-leg-angle-effective-compression",
+      "reportId": "en1993-equal-leg-angle-effective-compression",
       "originalSha256": "79eca46143f95ec20004465e4f52adda764cbc9c8f7db36466e5ca46147de3e9",
       "workspaceSha256": "0b972c57b305b1a88b95ebb37c03bc70bb433c9461cb8c3d6672d0b65fa9b264",
       "frozenSha256": "e4fae55b54912dfcc1b10c476255dc339f29c2f4a48921cebbfa72f9b2c31f23",
@@ -843,7 +843,7 @@
     },
     {
       "file": "35-pure-compression-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw7de957c3.json",
-      "reportId": "blue-book-back-to-back-equal-angles-effective-compression",
+      "reportId": "en1993-back-to-back-equal-angles-effective-compression",
       "originalSha256": "ae4ac70c421a37a26b992ea51524d984a9e85617885a93059156e949ebaccd65",
       "workspaceSha256": "6f4ea7d2c352bce68afb10233fd485a3b89a3365d48755dbfe781a3e5dff19d4",
       "frozenSha256": "1f24690323edcf2b1e9f363160cec7ca675d8866ac2048f148dce12da01639d3",
@@ -868,7 +868,7 @@
     },
     {
       "file": "36-pure-compression-effective-section-properties-hot-formed-tees-split-from-I-section-wsw4cfbd74c.json",
-      "reportId": "blue-book-tee-split-from-i-effective-compression",
+      "reportId": "en1993-tee-split-from-i-effective-compression",
       "originalSha256": "c6e9263d006369a45ae90e4316a306b2b8da3a033bbcb2f0b592e85f09fa2fbc",
       "workspaceSha256": "732b495a09866a37cfc3d17278151a37feeb30c30c71c73dbc782c33b8f51beb",
       "frozenSha256": "fdb9c295fd38bfa7dbf41a425f8e2e125b52c6545723ab9fb3de20789a567fa8",
@@ -893,7 +893,7 @@
     },
     {
       "file": "37-pure-compression-section-capacity-hot-formed-I-sections-wsw597dca95.json",
-      "reportId": "blue-book-hot-formed-i-capacity-compression",
+      "reportId": "en1993-hot-formed-i-capacity-compression",
       "originalSha256": "e567bbf2e680c4e4396408c34534c60920651d9ff365a2f7aa5bd599946bfd3a",
       "workspaceSha256": "1218a0dbb2ccf65732a8ea8ea497c81aea140f8f856b68bd07b68d8b5a7a9b91",
       "frozenSha256": "d84734d8585b95e4a4ce3560b33a20ebb448d492d7f016641f9f0717e92d1848",
@@ -919,7 +919,7 @@
     },
     {
       "file": "38-pure-compression-section-capacity-hot-formed-square-hollow-sections-wsw2bc7311b.json",
-      "reportId": "blue-book-shs-capacity-compression",
+      "reportId": "en1993-shs-capacity-compression",
       "originalSha256": "0d9c0c74008d8ab937432327603784a6adcacd7bb840386db534ceeab56df139",
       "workspaceSha256": "3d6d1ed392b2422e3582e8f104951b547512d335cdc062b4005f802caeabc4e6",
       "frozenSha256": "17fdc67bf16a83ca8fb81a59baf6c011ae9e4d03cfe686713f1ad5eddc56751a",
@@ -944,7 +944,7 @@
     },
     {
       "file": "39-pure-compression-section-capacity-hot-formed-rectangular-hollow-sections-wsw4b0e25bd.json",
-      "reportId": "blue-book-rhs-capacity-compression",
+      "reportId": "en1993-rhs-capacity-compression",
       "originalSha256": "c88c3e848c42433b5c52c25b010e34fe03ec142ced2ff095058fbd64fed3384c",
       "workspaceSha256": "fec7456f7a6b60a9f6943f6df68926f8503ac0defb0932869cd01598204bd7a5",
       "frozenSha256": "6079fb74d5916aa095dc26ce2a7ff6868e8cae8e326fe4c94f67cc53e1a11cad",
@@ -969,7 +969,7 @@
     },
     {
       "file": "40-pure-compression-section-capacity-hot-formed-circular-hollow-sections-wsw6b6127de.json",
-      "reportId": "blue-book-chs-capacity-compression",
+      "reportId": "en1993-chs-capacity-compression",
       "originalSha256": "260f513fa6dc5bbf53aac8ab7e73f917d04f6f023f81e33a35ab5d103ae93ff9",
       "workspaceSha256": "43af2b8c133ff579e5ae963c6fa8c5775989bf03133fd2793c1f84f88034b746",
       "frozenSha256": "12a4051e08321c0f55fa208e484b2121a2a04fdf254550fdbbe5aef655401f8a",
@@ -993,7 +993,7 @@
     },
     {
       "file": "41-pure-compression-section-capacity-hot-formed-parallel-flange-channels-wsw2f2c7798.json",
-      "reportId": "blue-book-pfc-capacity-compression",
+      "reportId": "en1993-pfc-capacity-compression",
       "originalSha256": "73d649f87018c3226694bef5c0a489bd602618480dbf9fec0b47334a68065583",
       "workspaceSha256": "0061e3f83693449c04ad50d2a2dd583267146468b92d16d2e7a334f9148196be",
       "frozenSha256": "7f619258670c242d0c961d7bc9c880b117cf00438c01ca14c5b37f9152da3c8d",
@@ -1018,7 +1018,7 @@
     },
     {
       "file": "42-pure-compression-section-capacity-hot-formed-equal-leg-angles-wsw464a1fa7.json",
-      "reportId": "blue-book-equal-leg-angle-capacity-compression",
+      "reportId": "en1993-equal-leg-angle-capacity-compression",
       "originalSha256": "ba110ac1199a4057671f4734ae03ec6a83692ed4c501ef94219cb1c9afac1d66",
       "workspaceSha256": "5fc7828760daca5021d1e4c0c3edfb601980f387080bcc00585f804cc68c6b89",
       "frozenSha256": "20fba7c8e1be5008eded1f1f28761af37fa4f5300a35de583511b0656b9c38ca",
@@ -1042,7 +1042,7 @@
     },
     {
       "file": "43-pure-compression-section-capacity-hot-formed-tees-split-from-I-section-wsw425c0d04.json",
-      "reportId": "blue-book-tee-split-from-i-capacity-compression",
+      "reportId": "en1993-tee-split-from-i-capacity-compression",
       "originalSha256": "aad671f4209a04adeeae5cd6a18ebb9320b585b37c1fb74aac89412b77af0ade",
       "workspaceSha256": "a9eccd5a658096936b560eb4f22ee6a2b07bba8df5aa6454cfd146b388aaa7ea",
       "frozenSha256": "09bed44ad9689e7ff9d769838ff6af104519bd98a2288bb12e152b9e06958d4d",
@@ -1066,7 +1066,7 @@
     },
     {
       "file": "44-pure-compression-section-capacity-hot-formed-back-to-back-equal-angles-wsw52579a78.json",
-      "reportId": "blue-book-back-to-back-equal-angles-capacity-compression",
+      "reportId": "en1993-back-to-back-equal-angles-capacity-compression",
       "originalSha256": "c07f2e269a4ac81186931991526ac7bb0062219e108dba667f7d8c264fb061fc",
       "workspaceSha256": "d2acb59ad76cb53428e5708ee8bd59706352e8f6ae12fe52035903372a11df6d",
       "frozenSha256": "0d8345aa711bd429dce0847e5676d551b26cefb23ffb15216983c46e3fbf0ac4",
@@ -1091,7 +1091,7 @@
     },
     {
       "file": "45-pure-bending-effective-section-properties-hot-formed-I-sections-wsw2e0f7600.json",
-      "reportId": "blue-book-hot-formed-i-effective-bending",
+      "reportId": "en1993-hot-formed-i-effective-bending",
       "originalSha256": "3e8ddf17490138d8906b9fd3b22a5ca38989fee22befbc601137d229b54b713a",
       "workspaceSha256": "15180887cac40ca5329d483bde18476948ee839b195cdf95cedeefce50e60ca4",
       "frozenSha256": "f79be7d6fb2997630ae2e9f3375718d10881a60f44aec2a2d57f76fca9070ef1",
@@ -1119,7 +1119,7 @@
     },
     {
       "file": "46-pure-bending-effective-section-properties-hot-formed-square-hollow-sections-wsw8935cfd3.json",
-      "reportId": "blue-book-shs-effective-bending",
+      "reportId": "en1993-shs-effective-bending",
       "originalSha256": "95950d987752373516957899ba7076a1e4fa39d3adb2208beb2e2ccd1d5425d7",
       "workspaceSha256": "99384f7f3aeaed8b41fc33d27d14a9e41c64cb089fbf800d5d123b9cb81f3c02",
       "frozenSha256": "bcf48fb9dce27e932dbb180c252783e8c474fad4178dc4f2de729f72ec435f4b",
@@ -1143,7 +1143,7 @@
     },
     {
       "file": "47-pure-bending-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw66830f36.json",
-      "reportId": "blue-book-rhs-effective-bending",
+      "reportId": "en1993-rhs-effective-bending",
       "originalSha256": "389805f392c27d4740f83db1963d591f335755c90c0170254ffdb4f1cf9b7e25",
       "workspaceSha256": "0d4641b5c0db8be29e5a7dba6ecaa4f6954b03e9a16be37744dc23e43b538462",
       "frozenSha256": "a36b6240b62d94adbd5d4cd4e428c720c883d4d3683a7f0fd19ec115c2d83dcd",
@@ -1168,7 +1168,7 @@
     },
     {
       "file": "48-pure-bending-effective-section-properties-hot-formed-circular-hollow-sections-wsw330c01b4.json",
-      "reportId": "blue-book-chs-effective-bending",
+      "reportId": "en1993-chs-effective-bending",
       "originalSha256": "32af6fa443fb98dfe3fb703a14ff6d6e1f5a27098b8ccdbd5043ff5f7a2c10b7",
       "workspaceSha256": "26f4ee971b9efb77cb97755f6f97b6e7e02f329ac7f96dc5b71d4f624bfa6e9b",
       "frozenSha256": "7b6a89942c39cbd709141b7ac15b46da6da3f05e3b755427ebf1e99e3ff08bca",
@@ -1192,7 +1192,7 @@
     },
     {
       "file": "49-pure-bending-effective-section-properties-hot-formed-parallel-flange-channels-wsw8c8b5ccb.json",
-      "reportId": "blue-book-pfc-effective-bending",
+      "reportId": "en1993-pfc-effective-bending",
       "originalSha256": "e84ddc2a3ba0f82ed8597b208a87f2ec82af779ea852b45db1f63aa2124f9c8b",
       "workspaceSha256": "f453bcf84b21148eab8ac8f3facfe6c2ddd8c2701061f5eed31b6c369f371338",
       "frozenSha256": "92bd499a4a1db5d047fa3b42ef5ccadbae4ec614fafbf2b5db64a1062f98a3d7",
@@ -1217,7 +1217,7 @@
     },
     {
       "file": "50-pure-bending-effective-section-properties-hot-formed-equal-leg-angles-wsw168a1987.json",
-      "reportId": "blue-book-equal-leg-angle-effective-bending",
+      "reportId": "en1993-equal-leg-angle-effective-bending",
       "originalSha256": "1100129f7c3632387edbea433ef217174a875ee39c5fb2b07a65b083337be455",
       "workspaceSha256": "74acbb54a7fc8e80c273d41ba97648d6bdbdd1b1af7b12074e4cd8d2d267fd02",
       "frozenSha256": "f38ac457f77254c7fc6a91901edc702f71ee078216b2eb1e1d433027f3d710a0",
@@ -1241,7 +1241,7 @@
     },
     {
       "file": "51-pure-bending-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw83cae5b5.json",
-      "reportId": "blue-book-back-to-back-equal-angles-effective-bending",
+      "reportId": "en1993-back-to-back-equal-angles-effective-bending",
       "originalSha256": "1bfcd7c6d35ffb6fe574c448b5a18bdf0307127f3ef680663149b1b0b975928a",
       "workspaceSha256": "ccf91079be635a390f0a79109072b92bdb2b6a2e67a6e652114d3a8ea0d49807",
       "frozenSha256": "9ff34781e2acec031e2f83fb5290d06cb1b550080518424b14681ce64bafe1f5",
@@ -1266,7 +1266,7 @@
     },
     {
       "file": "52-pure-bending-effective-section-properties-hot-formed-tees-split-from-I-section-wsw2533a7de.json",
-      "reportId": "blue-book-tee-split-from-i-effective-bending",
+      "reportId": "en1993-tee-split-from-i-effective-bending",
       "originalSha256": "9464a1caf33e7939a548a3f8ce1865882df9528da366ef2b027cca6aa02b9aff",
       "workspaceSha256": "0667324dc6d0d2c59c7be58a5543a719317fb53f49029022c305b3d847386163",
       "frozenSha256": "8eebe9caf22070dadbe60edd3a425d8d68915ac03663f9dbd183c3e85aa7926b",

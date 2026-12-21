@@ -155,8 +155,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CalculationSourceObjectSchema, createSheetFromCalculationSourceObject } from '@cs-object/core';
 import * as esm from '@cs-object/react';
+import * as printEsm from '@cs-object/react/print';
 const require = createRequire(import.meta.url);
 const cjs = require('@cs-object/react');
+const printCjs = require('@cs-object/react/print');
 const source = CalculationSourceObjectSchema.parse(JSON.parse(readFileSync('synthetic.json', 'utf8')).execution.cso);
 const { sheet } = createSheetFromCalculationSourceObject(source, { id: 'synthetic', label: 'Synthetic calculation' });
 for (const api of [esm, cjs]) {
@@ -165,7 +167,13 @@ for (const api of [esm, cjs]) {
   assert(html.includes('>8<'), 'FormulaSheet renders the synthetic area');
   assert.equal(api.printFormulaSheet(), false, 'Browser print helper is safe during SSR');
 }
-for (const dependency of ['next', 'playwright']) {
+for (const printApi of [printEsm, printCjs]) {
+  assert.equal(printApi.printFormulaSheet(), false, '@cs-object/react/print helper is safe during SSR');
+  for (const helper of ['measureComparisons', 'partitionColumnAxis', 'partitionRowAxis', 'planComparisonParts', 'renderComparisonParts']) {
+    assert.equal(typeof printApi[helper], 'function', '@cs-object/react/print exports ' + helper);
+  }
+}
+for (const dependency of ['@base-ui/react', 'next', 'playwright']) {
   assert.throws(() => require.resolve(dependency), dependency + ' is absent from the React consumer');
 }
 const css = readFileSync(require.resolve('@cs-object/react/style.css'), 'utf8');
@@ -200,8 +208,24 @@ const checkSignature = (input: VerifyExecutionInput): VerificationReport => veri
 void checkSignature;
 
 import { FormulaSheet } from '@cs-object/react';
+import {
+  measureComparisons,
+  partitionColumnAxis,
+  partitionRowAxis,
+  planComparisonParts,
+  printFormulaSheet,
+  renderComparisonParts,
+} from '@cs-object/react/print';
 import type { SheetDocument } from '@cs-object/core';
 export const render = (sheet: SheetDocument) => FormulaSheet({ sheet });
+export const printHelpers = {
+  measureComparisons,
+  partitionColumnAxis,
+  partitionRowAxis,
+  planComparisonParts,
+  printFormulaSheet,
+  renderComparisonParts,
+};
 `;
 write(reactDirectory, 'consumer.mts', nodeConsumer);
 write(reactDirectory, 'consumer.cts', nodeConsumer);

@@ -1,10 +1,28 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  SheetDocumentSchema,
   createSheetFromValueTreeJson,
   parseValueTreeJson,
+  SheetDocumentSchema,
   safeParseValueTreeJson,
 } from '@cs-object/core';
 import { describe, expect, test } from 'vitest';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const python =
+  process.env.PYTHON ??
+  join(
+    root,
+    '.venv',
+    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+  );
+
+interface PublicApiSurface {
+  readonly packageExports: Record<string, string[]>;
+  readonly runtimeExports: Record<string, string[]>;
+}
 
 const minimalValueTreeDocument = {
   title: 'Minimal API sheet',
@@ -24,6 +42,30 @@ const minimalValueTreeDocument = {
     },
   ],
 };
+
+function diffSortedLists(
+  label: string,
+  expected: readonly string[],
+  actual: readonly string[],
+): string | null {
+  const expectedSet = new Set(expected);
+  const actualSet = new Set(actual);
+  const removed = expected.filter((item) => !actualSet.has(item));
+  const added = actual.filter((item) => !expectedSet.has(item));
+  if (removed.length === 0 && added.length === 0) return null;
+  const parts: string[] = [];
+  if (removed.length > 0) {
+    parts.push(
+      `REMOVED (breaking under CONTRIBUTING.md — requires major version or CHANGELOG waiver): ${removed.join(', ')}`,
+    );
+  }
+  if (added.length > 0) {
+    parts.push(
+      `ADDED (update tests/integration/public-api-surface.json if intentional): ${added.join(', ')}`,
+    );
+  }
+  return `${label}: ${parts.join('; ')}`;
+}
 
 describe('public API', () => {
   test('converts value-tree JSON into a FormulaSheet render contract', () => {
@@ -60,5 +102,77 @@ describe('public API', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+
+  test('published package export maps and runtime API surfaces match public-api-surface.json', async () => {
+    const baseline = JSON.parse(
+      readFileSync(
+        join(root, 'tests/integration/public-api-surface.json'),
+        'utf8',
+      ),
+    ) as PublicApiSurface;
+    const diffs: string[] = [];
+
+    const packageManifests: Record<string, string> = {
+      '@cs-object/core': 'packages/cso-core/package.json',
+      '@cs-object/react': 'packages/cso-react/package.json',
+      '@cs-object/cli': 'packages/cso-cli/package.json',
+    };
+    for (const [pkgName, relManifest] of Object.entries(packageManifests)) {
+      const manifest = JSON.parse(
+        readFileSync(join(root, relManifest), 'utf8'),
+      ) as { exports?: Record<string, unknown> };
+      const actualKeys = Object.keys(manifest.exports ?? {}).sort();
+      const expectedKeys = [...(baseline.packageExports[pkgName] ?? [])].sort();
+      const diff = diffSortedLists(
+        `${pkgName} package.json exports`,
+        expectedKeys,
+        actualKeys,
+      );
+      if (diff) diffs.push(diff);
+    }
+
+    const entrypoints: Record<string, string> = {
+      '@cs-object/core': 'packages/cso-core/dist/index.js',
+      '@cs-object/react': 'packages/cso-react/dist/index.js',
+      '@cs-object/react/print': 'packages/cso-react/dist/print.js',
+      '@cs-object/react/artifact': 'packages/cso-react/dist/artifact.js',
+      '@cs-object/react/workspace': 'packages/cso-react/dist/workspace.js',
+      '@cs-object/cli': 'packages/cso-cli/dist/development.js',
+      '@cs-object/cli/artifact': 'packages/cso-cli/dist/artifact.js',
+    };
+    for (const [specifier, relDist] of Object.entries(entrypoints)) {
+      const mod = (await import(
+        pathToFileURL(join(root, relDist)).href
+      )) as Record<string, unknown>;
+      const actualNames = Object.keys(mod)
+        .filter((name) => name !== 'default' && name !== '__esModule')
+        .sort();
+      const expectedNames = [
+        ...(baseline.runtimeExports[specifier] ?? []),
+      ].sort();
+      const diff = diffSortedLists(specifier, expectedNames, actualNames);
+      if (diff) diffs.push(diff);
+    }
+
+    const pyResult = spawnSync(
+      python,
+      [
+        '-I',
+        '-c',
+        'import json, cso_python; print(json.dumps(sorted(cso_python.__all__)))',
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(pyResult.status, pyResult.stderr).toBe(0);
+    const actualPyExports = JSON.parse(pyResult.stdout) as string[];
+    const pyDiff = diffSortedLists(
+      'cso_python.__all__',
+      [...(baseline.runtimeExports.cso_python ?? [])].sort(),
+      actualPyExports,
+    );
+    if (pyDiff) diffs.push(pyDiff);
+
+    expect(diffs).toEqual([]);
   });
 });
