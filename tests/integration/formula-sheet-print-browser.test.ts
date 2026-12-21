@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { printFormulaSheet } from '../../packages/cso-react/src/formula-sheet/print';
@@ -38,7 +39,7 @@ const setup = async (): Promise<Page> => {
     import.meta.url,
   );
   const bundled = esbuild.buildSync({
-    entryPoints: [source.pathname],
+    entryPoints: [fileURLToPath(source)],
     bundle: true,
     write: false,
     format: 'iife',
@@ -211,7 +212,7 @@ test('printFormulaSheet works on a standalone report DOM without falsely detecti
     import.meta.url,
   );
   const bundled = esbuild.buildSync({
-    entryPoints: [source.pathname],
+    entryPoints: [fileURLToPath(source)],
     bundle: true,
     write: false,
     format: 'iife',

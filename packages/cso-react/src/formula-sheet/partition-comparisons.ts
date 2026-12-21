@@ -158,7 +158,7 @@ export function planComparisonParts(
 }
 
 export function measureComparisons(
-  root?: ParentNode,
+  root?: ParentNode | void,
 ): ComparisonMeasurement[] {
   const scope = root ?? document;
   const measurements: ComparisonMeasurement[] = [];

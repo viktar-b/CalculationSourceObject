@@ -1,12 +1,10 @@
 import {
   measureComparisons,
-  partitionRowAxis,
   renderComparisonParts,
 } from '@cs-object/react/print';
 
 export interface CsoPrintHelper {
   readonly measureComparisons: typeof measureComparisons;
-  readonly partitionRowAxis: typeof partitionRowAxis;
   readonly renderComparisonParts: typeof renderComparisonParts;
 }
 
@@ -18,7 +16,6 @@ declare global {
 
 const helper: CsoPrintHelper = {
   measureComparisons,
-  partitionRowAxis,
   renderComparisonParts,
 };
 

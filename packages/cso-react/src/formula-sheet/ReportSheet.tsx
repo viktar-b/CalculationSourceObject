@@ -52,7 +52,9 @@ export function ReportSection({
   depth?: number;
   children: ReactNode;
 }) {
-  const normalizedDepth = Math.max(0, Math.floor(depth));
+  const normalizedDepth = Number.isFinite(depth)
+    ? Math.max(0, Math.floor(depth))
+    : 0;
   const level = Math.min(6, 2 + normalizedDepth);
   const HeadingTag = `h${level}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
   return (

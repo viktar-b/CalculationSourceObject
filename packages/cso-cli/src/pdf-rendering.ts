@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Diagnostic, PreparedDocument } from '@cs-object/core';
-import { planComparisonParts } from '@cs-object/react';
+import { planComparisonParts } from '@cs-object/react/print';
 import { chromium, type Page } from 'playwright';
 import type { PresentationMapping } from './evidence.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
@@ -585,7 +585,7 @@ async function withPreparedPage<T>(
   signal?.addEventListener('abort', abort, { once: true });
   try {
     signal?.throwIfAborted();
-    const page = await browser.newPage({ bypassCSP: true });
+    const page = await browser.newPage();
     page.setDefaultTimeout(15_000);
     const requests: string[] = [];
     await page.route('**/*', (route) => {
@@ -593,13 +593,12 @@ async function withPreparedPage<T>(
       return route.abort();
     });
     await page.evaluate(assertPassiveSvgAssetsInPage, document.assets);
-    await page.setContent(html, { waitUntil: 'load', timeout: 15_000 });
-    const printHelperTag = await page.addScriptTag({
+    // Inject the bundled print helper into the blank page before setContent(html)
+    // so window.__csoPrintHelper persists without disabling the document's strict CSP.
+    await page.addScriptTag({
       content: loadPrintHelperScript(),
     });
-    await printHelperTag.evaluate((node) => {
-      if (node instanceof Element) node.remove();
-    });
+    await page.setContent(html, { waitUntil: 'load', timeout: 15_000 });
     const diagnostics: Diagnostic[] = [];
     let comparisonPlans: ReturnType<typeof planComparisonParts> = [];
     for (const media of ['screen', 'print'] satisfies Array<

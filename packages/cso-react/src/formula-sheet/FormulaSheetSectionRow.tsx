@@ -13,7 +13,9 @@ export const FormulaSheetSectionRow = ({
   item: section,
   depth = 0,
 }: FormulaSheetSectionRowProps): ReactElement => {
-  const normalizedDepth = Math.max(0, Math.floor(depth));
+  const normalizedDepth = Number.isFinite(depth)
+    ? Math.max(0, Math.floor(depth))
+    : 0;
   return (
     <div className="flex flex-col">
       <div
