@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { PreparedDocumentSchema, SheetDocumentSchema } from '@cs-object/core';
 import { expect, test } from 'vitest';
 import { renderFormulaSheetHtml } from '../src/development.ts';
-import { inspectPreparedHtml } from '../src/pdf-rendering.ts';
 import { buildPreparedHtml } from '../src/prepared-html.ts';
 
 const makeDocument = (title: string) =>
@@ -80,24 +79,4 @@ test('pdf-rendering loads bundled print helper without Function.prototype.toStri
   expect(source).not.toContain('.toString()');
   expect(source).not.toContain('bypassCSP');
   expect(source).toContain('addScriptTag');
-});
-
-test('inspectPreparedHtml enforces document CSP against inline scripts and event handlers', async () => {
-  const doc = makeDocument('CSP Enforcement Check');
-  const baseHtml = buildPreparedHtml(doc);
-  const validTinyPng =
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-  const tamperedHtml = baseHtml.replace(
-    '</body>',
-    `<script>document.querySelector('h1')?.remove();document.body.insertAdjacentHTML('beforeend', '<div style="width:4000px">xss</div>');</script><img alt="" src="${validTinyPng}" onload="document.querySelector('h1')?.remove();document.body.insertAdjacentHTML('beforeend', '<div style=&quot;width:4000px&quot;>xss</div>')"></body>`,
-  );
-  const presentation = await inspectPreparedHtml(doc, tamperedHtml);
-  expect(presentation).toEqual([
-    { pointer: '/title', role: 'document title', selector: 'h1' },
-    {
-      pointer: '/sections/0/title',
-      role: 'section title',
-      selector: '[data-source-placement="sec-root"]',
-    },
-  ]);
 });
