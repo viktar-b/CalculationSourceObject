@@ -37,7 +37,7 @@ Place each fact in the narrowest typed field below instead of repeating it in pr
 | Standard, reference URL, summary selection | `@calculation(metadata={"standard": ..., "reference": ..., "keyOutputs": [...]})` |
 | Horizontal `if`/`else` lookup table | `symbol(..., conditional="table")` on a body `if`/`else` |
 | External assumption affecting this calculation | `text(id=..., content=...)` |
-| Reusable comparison, pass/fail, applicability | `method`, `table`, `check`, `applicable`, `boolean` |
+| Pass/fail check, applicability, or case comparison | `check`, `applicable` (standalone or inside `method`), `method`, `table`, `boolean` |
 
 When an external assumption applies (upstream idealization, sign convention, exclusion, or code caveat), state it once in `text()` as one short sentence or bullet. Check existing calculations with `cso calc list --json` before creating a new one.
 

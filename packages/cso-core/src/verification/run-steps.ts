@@ -71,6 +71,9 @@ type PreparedTableItem = Extract<
 type TableCondition = NonNullable<
   PreparedTableItem['engineeringChecks']
 >[number];
+type SectionCondition = NonNullable<
+  PreparedDocument['sections'][number]['engineeringChecks']
+>[number];
 
 interface ProjectionContext {
   readonly symbolById: ReadonlyMap<string, CalculationSourceSymbol>;
@@ -277,6 +280,17 @@ const projectTableConditions = (conditions: readonly TableCondition[]) =>
       value: result.value,
       ...(result.reasons !== undefined ? { reasons: [...result.reasons] } : {}),
     })),
+  }));
+
+const projectSectionConditions = (conditions: readonly SectionCondition[]) =>
+  conditions.map((condition) => ({
+    id: condition.id,
+    explanation: condition.explanation,
+    predicateText: condition.predicateText,
+    value: condition.value,
+    ...(condition.reasons !== undefined
+      ? { reasons: [...condition.reasons] }
+      : {}),
   }));
 
 const externalSlotKey = (
@@ -708,7 +722,9 @@ const projectItem = (
         assetId: item.figure.assetId,
         caption: item.figure.caption,
         alt: item.figure.alt,
-        ...(item.figure.width !== undefined ? { width: item.figure.width } : {}),
+        ...(item.figure.width !== undefined
+          ? { width: item.figure.width }
+          : {}),
         ...(asset !== undefined
           ? {
               asset: {
@@ -1141,15 +1157,16 @@ export function projectRunSteps(
       : {}),
     ...(section.engineeringChecks && section.engineeringChecks.length > 0
       ? {
-          engineeringChecks: section.engineeringChecks.map((check) => ({
-            id: check.id,
-            explanation: check.explanation,
-            predicateText: check.predicateText,
-            value: check.value,
-            ...(check.reasons !== undefined
-              ? { reasons: [...check.reasons] }
-              : {}),
-          })),
+          engineeringChecks: projectSectionConditions(
+            section.engineeringChecks,
+          ),
+        }
+      : {}),
+    ...(section.applicabilityNotes && section.applicabilityNotes.length > 0
+      ? {
+          applicabilityNotes: projectSectionConditions(
+            section.applicabilityNotes,
+          ),
         }
       : {}),
     items: section.items.map((item) => projectItem(item, ctx)),

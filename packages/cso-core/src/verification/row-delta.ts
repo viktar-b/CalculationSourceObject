@@ -14,6 +14,7 @@ import {
   resolvedInputKind,
   type SourceSpan,
 } from '../contracts/common.ts';
+import type { EngineeringCheck } from '../contracts/execution-schema.ts';
 import {
   equalInputs,
   type ExecutionPayload,
@@ -135,7 +136,10 @@ interface TableBranchSpec {
 }
 
 interface PlanOutcomeSpec {
-  readonly plan: MethodHelperRecord;
+  readonly methodId?: string;
+  readonly booleans?: MethodHelperRecord['booleans'];
+  readonly checks?: readonly EngineeringCheck[];
+  readonly applicability?: readonly EngineeringCheck[];
   readonly matchingInvocationIds: readonly string[];
 }
 
@@ -199,7 +203,7 @@ export interface PreparedExecutionContext {
     ReadonlyMap<string, ExternalReferenceSlot>
   >;
   readonly externalReferenceSlots: readonly ExternalReferenceSlot[];
-  readonly hasMethodsOrTables: boolean;
+  readonly hasStructuredOutcomes: boolean;
   readonly tableBranchSpecs: readonly TableBranchSpec[];
   readonly planOutcomeSpecs: readonly PlanOutcomeSpec[];
   readonly childInvocationsByParent: ReadonlyMap<string, readonly Invocation[]>;
@@ -260,7 +264,10 @@ export interface PreparedRowState {
   readonly operationObservations?: readonly OperationObservation[];
 }
 
-const formatNumericDraft = (value: number, numericKind?: NumericKind): string => {
+const formatNumericDraft = (
+  value: number,
+  numericKind?: NumericKind,
+): string => {
   if (Object.is(value, -0)) {
     return numericKind === 'int' ? '0' : '-0.0';
   }
@@ -402,13 +409,31 @@ export const buildPreparedExecutionContext = (
         matchingInvocationIds.push(invocation.id);
       }
     }
-    planOutcomeSpecs.push({ plan, matchingInvocationIds });
+    planOutcomeSpecs.push({
+      methodId: plan.id,
+      booleans: plan.booleans,
+      checks: plan.checks,
+      applicability: plan.applicability,
+      matchingInvocationIds,
+    });
     for (const helper of plan.helpers) {
       collectPlanSpecs(helper);
     }
   };
   for (const method of execution.methods ?? []) {
     collectPlanSpecs(method);
+  }
+  for (const invocation of execution.invocations) {
+    if (
+      (invocation.checks?.length ?? 0) > 0 ||
+      (invocation.applicability?.length ?? 0) > 0
+    ) {
+      planOutcomeSpecs.push({
+        checks: invocation.checks,
+        applicability: invocation.applicability,
+        matchingInvocationIds: [invocation.id],
+      });
+    }
   }
 
   const childInvocationsByParent = new Map<string, Invocation[]>();
@@ -662,9 +687,10 @@ export const buildPreparedExecutionContext = (
     externalCallsList,
     externalOutputSlotMap,
     externalReferenceSlots,
-    hasMethodsOrTables:
+    hasStructuredOutcomes:
       (execution.methods?.length ?? 0) > 0 ||
-      (execution.tables?.length ?? 0) > 0,
+      (execution.tables?.length ?? 0) > 0 ||
+      planOutcomeSpecs.length > 0,
     tableBranchSpecs,
     planOutcomeSpecs,
     childInvocationsByParent,
@@ -1043,7 +1069,10 @@ export const materializeRowExecution = (
                 updated = withoutDraft;
               }
             }
-            if (Object.hasOwn(updated, 'result') && !nodeOverrides?.has(node.key)) {
+            if (
+              Object.hasOwn(updated, 'result') &&
+              !nodeOverrides?.has(node.key)
+            ) {
               updated = { ...updated, result: literal };
             }
           }
@@ -1288,7 +1317,13 @@ export const bindAndValidateRowDelta = (
         issues.push(
           customIssue(
             'UNKNOWN_INPUT_PARAMETER',
-            [...invPath, 'symbols', def.symbolIndex, 'givenSource', 'parameterName'],
+            [
+              ...invPath,
+              'symbols',
+              def.symbolIndex,
+              'givenSource',
+              'parameterName',
+            ],
             'Given parameter does not resolve to an invocation input',
           ),
         );
@@ -1990,8 +2025,8 @@ export const bindAndValidateRowDelta = (
         const value = invState.resolvedInputs[entry.parameterName];
         const kind = resolvedInputKind(invState, entry.parameterName);
         if (invState.staticInfo.isTableInvocation) {
-          const baseLit = ctx.definitionsBySymbolId.get(entry.symbolId)?.rootNode
-            ?.literal;
+          const baseLit = ctx.definitionsBySymbolId.get(entry.symbolId)
+            ?.rootNode?.literal;
           if (
             baseLit?.kind !== 'number' ||
             !Object.is(baseLit.value, value) ||
@@ -2448,7 +2483,7 @@ const validateRowOutcomes = (
     | undefined,
   issues: z.core.$ZodIssue[],
 ): void => {
-  if (!ctx.hasMethodsOrTables) {
+  if (!ctx.hasStructuredOutcomes) {
     if ((delta.branchOutcomes?.length ?? 0) > 0) {
       issues.push(
         customIssue(
@@ -2687,8 +2722,9 @@ const validateRowOutcomes = (
   let checksReproduced = true;
   let applicabilityReproduced = true;
 
-  for (const { plan, matchingInvocationIds } of ctx.planOutcomeSpecs) {
-    for (const condition of plan.booleans ?? []) {
+  for (const spec of ctx.planOutcomeSpecs) {
+    const { matchingInvocationIds } = spec;
+    for (const condition of spec.booleans ?? []) {
       for (const invocationId of matchingInvocationIds) {
         let reproduced:
           | { readonly value: boolean; readonly usedKeys: readonly string[] }
@@ -2710,7 +2746,7 @@ const validateRowOutcomes = (
         }
         expectedBooleans.push(
           JSON.stringify([
-            plan.id,
+            spec.methodId,
             invocationId,
             condition.id,
             reproduced.value,
@@ -2719,7 +2755,7 @@ const validateRowOutcomes = (
         );
       }
     }
-    for (const check of plan.checks ?? []) {
+    for (const check of spec.checks ?? []) {
       for (const invocationId of matchingInvocationIds) {
         const { values, kinds } = namedValuesFor(invocationId);
         const reproduced = reproducePredicate(
@@ -2734,7 +2770,7 @@ const validateRowOutcomes = (
         }
         expectedChecks.push(
           JSON.stringify([
-            plan.id,
+            spec.methodId ?? null,
             invocationId,
             check.id,
             reproduced.value,
@@ -2743,7 +2779,7 @@ const validateRowOutcomes = (
         );
       }
     }
-    for (const condition of plan.applicability ?? []) {
+    for (const condition of spec.applicability ?? []) {
       for (const invocationId of matchingInvocationIds) {
         const { values, kinds } = namedValuesFor(invocationId);
         const reproduced = reproducePredicate(
@@ -2758,7 +2794,7 @@ const validateRowOutcomes = (
         }
         expectedApplicability.push(
           JSON.stringify([
-            plan.id,
+            spec.methodId ?? null,
             invocationId,
             condition.id,
             reproduced.value,
@@ -2798,7 +2834,7 @@ const validateRowOutcomes = (
   const recordedChecks = (delta.checkOutcomes ?? [])
     .map((item) =>
       JSON.stringify([
-        item.methodId,
+        item.methodId ?? null,
         item.invocationId,
         item.checkId,
         item.value,
@@ -2824,7 +2860,7 @@ const validateRowOutcomes = (
   const recordedApplicability = (delta.applicabilityOutcomes ?? [])
     .map((item) =>
       JSON.stringify([
-        item.methodId,
+        item.methodId ?? null,
         item.invocationId,
         item.applicabilityId,
         item.value,

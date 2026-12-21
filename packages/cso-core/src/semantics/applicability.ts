@@ -47,9 +47,7 @@ const appendReason = (
     ? [...current]
     : [...current, entry];
 
-const uniqueLabels = (
-  entries: readonly ApplicabilityReason[],
-): string[] => {
+const uniqueLabels = (entries: readonly ApplicabilityReason[]): string[] => {
   const labels: string[] = [];
   for (const entry of entries) {
     if (!labels.includes(entry.label)) labels.push(entry.label);
@@ -142,6 +140,9 @@ export function deriveApplicability(execution: ExecutionPayload): {
     kindsByName.set(invocation.id, kinds);
   }
   const plansByMethod = new Map<string, ApplicabilityPlan>();
+  const invocationsById = new Map(
+    execution.invocations.map((invocation) => [invocation.id, invocation]),
+  );
   const visit = (plan: ApplicabilityPlan): void => {
     plansByMethod.set(plan.id, plan);
     for (const helper of plan.helpers) visit(helper);
@@ -149,14 +150,21 @@ export function deriveApplicability(execution: ExecutionPayload): {
   for (const plan of plans) visit(plan);
   for (const outcome of execution.applicabilityOutcomes ?? []) {
     if (outcome.value) continue;
-    const condition = plansByMethod
-      .get(outcome.methodId)
-      ?.applicability?.find((item) => item.id === outcome.applicabilityId);
+    const condition =
+      outcome.methodId !== undefined
+        ? plansByMethod
+            .get(outcome.methodId)
+            ?.applicability?.find((item) => item.id === outcome.applicabilityId)
+        : invocationsById
+            .get(outcome.invocationId)
+            ?.applicability?.find(
+              (item) => item.id === outcome.applicabilityId,
+            );
     const explanation = condition?.explanation;
     if (!explanation) continue;
     const entry: ApplicabilityReason = {
       id: JSON.stringify([
-        outcome.methodId,
+        outcome.methodId ?? outcome.invocationId,
         'applicability',
         outcome.applicabilityId,
       ]),
@@ -325,6 +333,19 @@ export function deriveApplicability(execution: ExecutionPayload): {
       for (const helper of plan.helpers) walkPlans(helper);
     };
     for (const plan of plans) walkPlans(plan);
+    if (invocation.checks || invocation.applicability) {
+      recordCheck(
+        {
+          id: invocation.id,
+          function: invocation.function,
+          moduleId: invocation.moduleId,
+          checks: invocation.checks,
+          applicability: invocation.applicability,
+          helpers: [],
+        },
+        invocation.id,
+      );
+    }
   }
   const toLabelMap = (
     source: ReadonlyMap<string, readonly ApplicabilityReason[]>,

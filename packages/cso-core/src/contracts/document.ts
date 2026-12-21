@@ -3,9 +3,16 @@ import {
   CalculationSourceSymbolSchema,
   collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
-import { deriveApplicability } from '../semantics/applicability.ts';
+import {
+  applicabilityConditionKey,
+  deriveApplicability,
+} from '../semantics/applicability.ts';
 import { methodExternalCalls } from '../semantics/method-bindings.ts';
 import {
+  groupedInvocationIds,
+  invocationRootSectionIds,
+  replacesInvocation,
+  sectionOutcomeConditions,
   tableApplicabilityNotes,
   tableBranchEvidenceKeys,
   tableEngineeringChecks,
@@ -572,22 +579,20 @@ export const PreparedInheritedBoundSchema = z.strictObject({
   value: z.number().optional(),
 });
 
+const PreparedSectionConditionSchema = z.strictObject({
+  id: NonemptyStringSchema,
+  explanation: NonemptyStringSchema,
+  predicateText: NonemptyStringSchema,
+  value: z.boolean(),
+  reasons: z.array(NonemptyStringSchema).min(1).optional(),
+});
+
 export const PreparedDocumentSectionSchema = z.strictObject({
   id: NonemptyStringSchema,
   title: z.string(),
   metadata: PlainJsonObjectSchema.optional(),
-  engineeringChecks: z
-    .array(
-      z.strictObject({
-        id: NonemptyStringSchema,
-        explanation: NonemptyStringSchema,
-        predicateText: NonemptyStringSchema,
-        value: z.boolean(),
-        reasons: z.array(NonemptyStringSchema).min(1).optional(),
-      }),
-    )
-    .min(1)
-    .optional(),
+  engineeringChecks: z.array(PreparedSectionConditionSchema).min(1).optional(),
+  applicabilityNotes: z.array(PreparedSectionConditionSchema).min(1).optional(),
   inheritedBounds: z.array(PreparedInheritedBoundSchema).min(1).optional(),
   items: z.array(PreparedDocumentItemSchema),
   ...placementFields,
@@ -982,7 +987,54 @@ export const BoundPreparedDocumentSchema = z
         ['document', 'verification'],
       );
     }
+    const rootSectionByInvocation = invocationRootSectionIds(execution);
+    const renderedCheckKeys = new Set<string>();
+    const renderedApplicabilityKeys = new Set<string>();
     for (const [sectionIndex, section] of document.sections.entries()) {
+      const isInvocationRoot =
+        section.invocationId !== undefined &&
+        rootSectionByInvocation.get(section.invocationId) === section.id;
+      const expectedSectionOutcomes = sectionOutcomeConditions(
+        execution,
+        section.id,
+        section.invocationId,
+        isInvocationRoot,
+        applicability,
+      );
+      if (section.invocationId !== undefined) {
+        for (const check of section.engineeringChecks ?? []) {
+          renderedCheckKeys.add(
+            applicabilityConditionKey(section.invocationId, check.id),
+          );
+        }
+        for (const note of section.applicabilityNotes ?? []) {
+          renderedApplicabilityKeys.add(
+            applicabilityConditionKey(section.invocationId, note.id),
+          );
+        }
+      }
+      if (
+        exactCaptureHash(section.engineeringChecks ?? []) !==
+        exactCaptureHash(expectedSectionOutcomes.engineeringChecks ?? [])
+      ) {
+        addIssue(
+          ctx,
+          'DOCUMENT_OUTCOME_MISMATCH',
+          'Section engineering checks must match the captured check outcomes',
+          ['document', 'sections', sectionIndex, 'engineeringChecks'],
+        );
+      }
+      if (
+        exactCaptureHash(section.applicabilityNotes ?? []) !==
+        exactCaptureHash(expectedSectionOutcomes.applicabilityNotes ?? [])
+      ) {
+        addIssue(
+          ctx,
+          'DOCUMENT_OUTCOME_MISMATCH',
+          'Section applicability notes must match the captured applicability outcomes',
+          ['document', 'sections', sectionIndex, 'applicabilityNotes'],
+        );
+      }
       for (const [itemIndex, item] of section.items.entries()) {
         if (item.kind === 'table') {
           const table = execution.tables?.find((table) => table.id === item.id);
@@ -1361,6 +1413,42 @@ export const BoundPreparedDocumentSchema = z
             ['document', 'sections', sectionIndex, 'items', itemIndex, 'id'],
           );
         }
+      }
+    }
+    const grouped = groupedInvocationIds(execution);
+    for (const outcome of execution.checkOutcomes ?? []) {
+      if (
+        outcome.methodId === undefined &&
+        !replacesInvocation(outcome.invocationId, grouped) &&
+        !renderedCheckKeys.has(
+          applicabilityConditionKey(outcome.invocationId, outcome.checkId),
+        )
+      ) {
+        addIssue(
+          ctx,
+          'DOCUMENT_OUTCOME_MISMATCH',
+          'Every standalone engineering check outcome must be rendered in a prepared section',
+          ['document', 'sections'],
+        );
+      }
+    }
+    for (const outcome of execution.applicabilityOutcomes ?? []) {
+      if (
+        outcome.methodId === undefined &&
+        !replacesInvocation(outcome.invocationId, grouped) &&
+        !renderedApplicabilityKeys.has(
+          applicabilityConditionKey(
+            outcome.invocationId,
+            outcome.applicabilityId,
+          ),
+        )
+      ) {
+        addIssue(
+          ctx,
+          'DOCUMENT_OUTCOME_MISMATCH',
+          'Every standalone applicability outcome must be rendered in a prepared section',
+          ['document', 'sections'],
+        );
       }
     }
     if (externalIds.size !== (execution.externalCalls?.length ?? 0))
