@@ -1,24 +1,30 @@
 import { randomUUID } from 'node:crypto';
+import {
+  BATCH_MAX_BODY_BYTES,
+  buildApiDirectory,
+  buildTargetLinks,
+  HttpError,
+  parseDevBatchRequest,
+  parseDevInputRequest,
+  reportTargetBasePath,
+  TARGET_ROUTE_SEGMENTS,
+} from '@cs-object/cli/server';
 import type {
   CalculationDefinition,
   ReportManifestEntry,
 } from '@cs-object/core';
+import {
+  assertJsonContentType,
+  errorResponse,
+  jsonResponse,
+  readUtf8Body,
+} from './_lib/http.ts';
 import {
   getCatalog,
   getCatalogEntry,
   getDefinition,
   getManifestEntry,
 } from './_lib/manifest.ts';
-import {
-  assertJsonContentType,
-  BATCH_MAX_BODY_BYTES,
-  errorResponse,
-  HttpError,
-  jsonResponse,
-  parseBatchRequest,
-  parseInputRequest,
-  readUtf8Body,
-} from './_lib/request-parsing.ts';
 import {
   readPdfStatusCookie,
   signRunToken,
@@ -70,18 +76,14 @@ function getCachedRun(reportId: string, runId: string): CachedRun | undefined {
   return entry;
 }
 
-function reportBasePath(reportId: string): string {
-  return `/api/reports/${encodeURIComponent(reportId)}`;
-}
-
 function buildRunLinks(reportId: string, runId: string, token?: string) {
-  const base = `${reportBasePath(reportId)}/runs/${runId}`;
+  const base = `${reportTargetBasePath(reportId)}/${TARGET_ROUTE_SEGMENTS.runs}/${runId}`;
   const suffix = token ? `?t=${encodeURIComponent(token)}` : '';
   return {
-    html: `${base}/report.html${suffix}`,
-    pdf: `${base}/report.pdf${suffix}`,
-    evidence: `${base}/evidence.json${suffix}`,
-    steps: `${base}/steps.json${suffix}`,
+    html: `${base}/${TARGET_ROUTE_SEGMENTS.reportHtml}${suffix}`,
+    pdf: `${base}/${TARGET_ROUTE_SEGMENTS.reportPdf}${suffix}`,
+    evidence: `${base}/${TARGET_ROUTE_SEGMENTS.evidence}${suffix}`,
+    steps: `${base}/${TARGET_ROUTE_SEGMENTS.steps}${suffix}`,
   };
 }
 
@@ -174,33 +176,12 @@ async function handleRequest(request: Request): Promise<Response> {
   const { route, url } = resolveApiRoute(request);
 
   if (method === 'GET' && route === '/') {
-    return jsonResponse(
-      {
-        mode: 'manifest',
-        apiVersion: 1,
-        routes: {
-          api: '/api',
-          reports: '/api/reports',
-          report: '/api/reports/:id',
-          events: '/api/events',
-          definition: '/api/reports/:id/definition',
-          calculate: '/api/reports/:id/calculate',
-          calculateBatch: '/api/reports/:id/calculate/batch',
-          runs: '/api/reports/:id/runs',
-          run: '/api/reports/:id/runs/:runId',
-          reportHtml: '/api/reports/:id/runs/:runId/report.html',
-          reportPdf: '/api/reports/:id/runs/:runId/report.pdf',
-          evidence: '/api/reports/:id/runs/:runId/evidence.json',
-          steps: '/api/reports/:id/runs/:runId/steps.json',
-        },
-      },
-      200,
-      { 'Cache-Control': 'public, max-age=300, s-maxage=3600' },
-    );
+    return jsonResponse(buildApiDirectory('manifest'), 200, {
+      'Cache-Control': 'public, max-age=300, s-maxage=3600',
+    });
   }
 
   if (method === 'GET' && route === '/events') {
-    // 204 tells browsers not to reconnect EventSource in serverless production.
     return new Response(null, {
       status: 204,
       headers: {
@@ -227,16 +208,10 @@ async function handleRequest(request: Request): Promise<Response> {
   if (method === 'GET' && subpath === '') {
     const summary = getCatalogEntry(reportId);
     if (!summary) throw new HttpError(404, `Unknown report ${reportId}`);
-    const base = reportBasePath(reportId);
     return jsonResponse(
       {
         ...summary,
-        links: {
-          definition: `${base}/definition`,
-          calculate: `${base}/calculate`,
-          calculateBatch: `${base}/calculate/batch`,
-          runs: `${base}/runs`,
-        },
+        links: buildTargetLinks(reportTargetBasePath(reportId)),
       },
       200,
       { 'Cache-Control': 'public, max-age=300, s-maxage=86400' },
@@ -245,16 +220,16 @@ async function handleRequest(request: Request): Promise<Response> {
 
   const { entry, definition } = requireReport(reportId);
 
-  if (method === 'GET' && subpath === 'definition') {
+  if (method === 'GET' && subpath === TARGET_ROUTE_SEGMENTS.definition) {
     return jsonResponse(definition, 200, {
       'Cache-Control': 'public, max-age=300, s-maxage=86400',
     });
   }
 
-  if (method === 'POST' && subpath === 'calculate') {
+  if (method === 'POST' && subpath === TARGET_ROUTE_SEGMENTS.calculate) {
     assertJsonContentType(request);
     const body = await readUtf8Body(request);
-    const { inputs, inputTokens } = parseInputRequest(body, definition);
+    const { inputs, inputTokens } = parseDevInputRequest(body, definition);
     const verified = await executeAndVerify(
       entry,
       definition,
@@ -264,18 +239,18 @@ async function handleRequest(request: Request): Promise<Response> {
     return jsonResponse(verified.outputs, 200);
   }
 
-  if (method === 'POST' && subpath === 'calculate/batch') {
+  if (method === 'POST' && subpath === TARGET_ROUTE_SEGMENTS.calculateBatch) {
     assertJsonContentType(request);
     const body = await readUtf8Body(request, BATCH_MAX_BODY_BYTES);
-    const parsedBatch = parseBatchRequest(body, definition);
+    const parsedBatch = parseDevBatchRequest(body, definition);
     const result = await executeBatchVerified(entry, definition, parsedBatch);
     return jsonResponse(result, 200);
   }
 
-  if (method === 'POST' && subpath === 'runs') {
+  if (method === 'POST' && subpath === TARGET_ROUTE_SEGMENTS.runs) {
     assertJsonContentType(request);
     const body = await readUtf8Body(request);
-    const { inputs, inputTokens } = parseInputRequest(body, definition);
+    const { inputs, inputTokens } = parseDevInputRequest(body, definition);
     const artifacts = await prepareRunArtifacts(
       entry,
       definition,
@@ -308,7 +283,11 @@ async function handleRequest(request: Request): Promise<Response> {
     );
   }
 
-  if (method === 'GET' && segments[2] === 'runs' && segments.length >= 4) {
+  if (
+    method === 'GET' &&
+    segments[2] === TARGET_ROUTE_SEGMENTS.runs &&
+    segments.length >= 4
+  ) {
     const runId = segments[3];
     if (!UUID_PATTERN.test(runId)) {
       throw new HttpError(404, 'Not found');
@@ -374,7 +353,10 @@ async function handleRequest(request: Request): Promise<Response> {
       );
     }
 
-    if (segments.length === 5 && artifact === 'report.html') {
+    if (
+      segments.length === 5 &&
+      artifact === TARGET_ROUTE_SEGMENTS.reportHtml
+    ) {
       const artifacts = await resolveRunArtifacts(
         entry,
         definition,
@@ -391,7 +373,7 @@ async function handleRequest(request: Request): Promise<Response> {
       });
     }
 
-    if (segments.length === 5 && artifact === 'evidence.json') {
+    if (segments.length === 5 && artifact === TARGET_ROUTE_SEGMENTS.evidence) {
       const artifacts = await resolveRunArtifacts(
         entry,
         definition,
@@ -412,7 +394,7 @@ async function handleRequest(request: Request): Promise<Response> {
       });
     }
 
-    if (segments.length === 5 && artifact === 'steps.json') {
+    if (segments.length === 5 && artifact === TARGET_ROUTE_SEGMENTS.steps) {
       const artifacts = await resolveRunArtifacts(
         entry,
         definition,

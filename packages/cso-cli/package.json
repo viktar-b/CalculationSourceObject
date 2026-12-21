@@ -10,6 +10,14 @@
   "exports": {
     ".": "./dist/development.js",
     "./artifact": "./dist/artifact.js",
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./pdf": {
+      "types": "./dist/pdf-api.d.ts",
+      "import": "./dist/pdf-api.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

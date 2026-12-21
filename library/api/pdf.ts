@@ -1,6 +1,7 @@
+import { HttpError } from '@cs-object/cli/server';
+import { errorResponse } from './_lib/http.ts';
 import { getDefinition, getManifestEntry } from './_lib/manifest.ts';
 import { renderVerifiedPdf } from './_lib/pdf-renderer.ts';
-import { errorResponse, HttpError } from './_lib/request-parsing.ts';
 import {
   buildPdfStatusCookieHeader,
   verifyRunToken,

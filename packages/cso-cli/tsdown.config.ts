@@ -21,6 +21,25 @@ export default defineConfig([
     },
   },
   {
+    entry: ['src/server.ts', 'src/pdf-api.ts'],
+    format: ['esm'],
+    platform: 'node',
+    target: 'node20',
+    dts: true,
+    clean: false,
+    fixedExtension: false,
+    deps: {
+      neverBundle: [
+        '@cs-object/core',
+        '@cs-object/react',
+        'react',
+        'react-dom/server',
+        'playwright',
+      ],
+      onlyBundle: ['zod'],
+    },
+  },
+  {
     entry: { 'print-helper': 'src/print-helper.ts' },
     format: ['iife'],
     platform: 'browser',

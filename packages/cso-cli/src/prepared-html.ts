@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import type { PreparedDocument } from '@cs-object/core';
+import { PreparedFormulaSheet } from '@cs-object/react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PreparedFormulaSheet } from '@cs-object/react';
-import type { PreparedDocument } from '@cs-object/core';
 
 function cssStringLiteral(value: string): string {
   let escaped = '"';
@@ -31,11 +31,20 @@ function cssStringLiteral(value: string): string {
   return `${escaped}"`;
 }
 
-export function buildPreparedHtml(preparedDocument: PreparedDocument): string {
-  const css = readFileSync(
-    createRequire(import.meta.url).resolve('@cs-object/react/style.css'),
-    'utf8',
-  );
+export interface BuildPreparedHtmlOptions {
+  readonly css?: string;
+}
+
+export function buildPreparedHtml(
+  preparedDocument: PreparedDocument,
+  options?: BuildPreparedHtmlOptions,
+): string {
+  const css =
+    options?.css ??
+    readFileSync(
+      createRequire(import.meta.url).resolve('@cs-object/react/style.css'),
+      'utf8',
+    );
   const title = preparedDocument.title.trim();
   const runningTitleCss =
     title.length > 0

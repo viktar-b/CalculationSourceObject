@@ -17,11 +17,10 @@ if str(VENDOR_DIR) not in sys.path:
     sys.path.insert(0, str(VENDOR_DIR))
 
 from cso_python.execution import (  # noqa: E402
-    Execution,
-    _is_collectable_batch_row_error,
     _parse_raw_numeric_token,
     _reject_json_constant,
     execute,
+    iter_batch_frames,
 )
 from cso_python.source import SourceError, number  # noqa: E402
 
@@ -34,12 +33,11 @@ _JSON_ENCODER = json.JSONEncoder(
 def _load_reports() -> dict[str, dict[str, Any]]:
     manifest_path = LIBRARY_ROOT / "reports.json"
     entries = json.loads(manifest_path.read_text("utf-8"))
-    by_id: dict[str, dict[str, Any]] = {}
-    for entry in entries:
-        report_id = entry.get("id")
-        if isinstance(report_id, str):
-            by_id[report_id] = entry
-    return by_id
+    return {
+        entry["id"]: entry
+        for entry in entries
+        if isinstance(entry.get("id"), str)
+    }
 
 
 REPORTS_BY_ID = _load_reports()
@@ -145,131 +143,26 @@ def _run_batch(payload: dict[str, Any]) -> tuple[int, str, bytes]:
             "application/json; charset=utf-8",
             _JSON_ENCODER({"error": "Unknown report"}).encode("utf-8"),
         )
-
-    lines: list[str] = []
-
-    def emit(frame: dict[str, Any]) -> None:
-        lines.append(_JSON_ENCODER(frame))
-
-    try:
-        raw_rows = payload.get("rows")
-        if not isinstance(raw_rows, list):
-            raise SourceError("INVALID_INPUTS", "rows must be an array", stage="usage")
-        on_error = payload.get("onError", "collect")
-        if on_error not in ("collect", "fail-fast"):
-            raise SourceError(
-                "INVALID_INPUTS",
-                'onError must be "collect" or "fail-fast"',
-                stage="usage",
-            )
-        parsed_rows: list[tuple[int, dict[str, int | float]]] = []
-        for idx, item in enumerate(raw_rows):
-            if not isinstance(item, dict):
-                raise SourceError(
-                    "INVALID_INPUTS", f"Row {idx} must be an object", stage="usage"
-                )
-            row_index = item.get("row")
-            if type(row_index) is not int or row_index < 0:
-                raise SourceError(
-                    "INVALID_INPUTS",
-                    f"Row {idx} must include a non-negative integer row index",
-                    stage="usage",
-                )
-            row_inputs = _parse_inputs(
-                item.get("inputs", {}), item.get("inputTokens")
-            )
-            parsed_rows.append((row_index, row_inputs))
-
-        with contextlib.redirect_stdout(sys.stderr):
-            engine = Execution(
+    batch_json = payload.get("batchJson")
+    if not isinstance(batch_json, str):
+        return (
+            400,
+            "application/json; charset=utf-8",
+            _JSON_ENCODER({"error": "batchJson must be a JSON string"}).encode("utf-8"),
+        )
+    with contextlib.redirect_stdout(sys.stderr):
+        lines = [
+            _JSON_ENCODER(frame)
+            for frame in iter_batch_frames(
                 source,
                 function_name,
-                {},
+                batch_json,
                 supports_external=True,
                 supports_booleans=True,
                 root=project_root,
-                batch=True,
+                delta_format="packed",
             )
-            emit(
-                {
-                    "kind": "header",
-                    "sourceClosureHash": engine.planner.capture.closure_hash(),
-                }
-            )
-            can_fast_packed = not engine.has_comparisons and not engine.has_external
-            base_emitted = False
-            base_supplied_keys: frozenset[str] = frozenset()
-            for row_index, row_inputs in parsed_rows:
-                row_supplied_keys = frozenset(row_inputs.keys())
-                fast_row = base_emitted and can_fast_packed
-                try:
-                    engine.run_batch_row(row_inputs, fast_packed=fast_row)
-                    if not base_emitted:
-                        row_frame: dict[str, Any] = {
-                            "kind": "base",
-                            "row": row_index,
-                            "response": engine.build_response(),
-                        }
-                    else:
-                        row_frame = {
-                            "kind": "packed_delta",
-                            "row": row_index,
-                            "delta": engine.build_packed_row_delta(
-                                row_supplied_keys, base_supplied_keys
-                            ),
-                        }
-                except SourceError as error:
-                    engine._reset_run_state(fast_only=fast_row)
-                    diagnostics = [error.diagnostic, *error.additional_diagnostics]
-                    if _is_collectable_batch_row_error(error):
-                        emit(
-                            {
-                                "kind": "row_error",
-                                "row": row_index,
-                                "diagnostics": diagnostics,
-                            }
-                        )
-                        if on_error == "fail-fast":
-                            break
-                        continue
-                    emit(
-                        {
-                            "kind": "error",
-                            "row": row_index,
-                            "diagnostics": diagnostics,
-                        }
-                    )
-                    return (
-                        200,
-                        "application/x-ndjson; charset=utf-8",
-                        ("\n".join(lines) + "\n").encode("utf-8"),
-                    )
-                emit(row_frame)
-                if not base_emitted:
-                    base_emitted = True
-                    base_supplied_keys = row_supplied_keys
-                    engine.prepare_packed_layout()
-            emit({"kind": "done", "unchanged": engine.unchanged()})
-    except (SourceError, OSError, ValueError, UnicodeError, RuntimeError) as error:
-        diagnostic = (
-            error.diagnostic
-            if isinstance(error, SourceError)
-            else {
-                "code": "SOURCE_READ_FAILED",
-                "message": str(error),
-                "stage": "source",
-            }
-        )
-        diagnostics = [
-            diagnostic,
-            *(
-                error.additional_diagnostics
-                if isinstance(error, SourceError)
-                else []
-            ),
         ]
-        emit({"kind": "error", "diagnostics": diagnostics})
-
     return (
         200,
         "application/x-ndjson; charset=utf-8",

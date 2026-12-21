@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { HttpError } from './request-parsing.ts';
+import { HttpError } from '@cs-object/cli/server';
 
 export interface SignedRunPayload {
   readonly v: 1;

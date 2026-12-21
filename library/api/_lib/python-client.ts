@@ -1,9 +1,4 @@
-import {
-  type BatchOnError,
-  type BatchRowInput,
-  HttpError,
-} from './request-parsing.ts';
-import { stringifyInputJson } from './strict-json.ts';
+import { HttpError, stringifyInputJson } from '@cs-object/cli/server';
 
 function resolvePythonExecutorUrl(): string {
   const explicit = process.env.CSO_PYTHON_INTERNAL_URL?.trim();
@@ -68,22 +63,26 @@ export async function invokePythonExecute(
   return bytes;
 }
 
-export async function invokePythonBatch(
+export async function invokePythonBatchPayload(
   reportId: string,
-  rows: readonly BatchRowInput[],
-  onError: BatchOnError,
+  batchJson: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   const url = resolvePythonExecutorUrl();
-  const serializedRows = rows.map(
-    (item) =>
-      `{"row":${item.row},"inputs":${stringifyInputJson(item.inputs, item.inputTokens)},"inputTokens":${JSON.stringify(item.inputTokens)}}`,
-  );
-  const payload = `{"mode":"batch","reportId":${JSON.stringify(reportId)},"rows":[${serializedRows.join(',')}],"onError":${JSON.stringify(onError)}}`;
+  const payload = JSON.stringify({
+    mode: 'batch',
+    reportId,
+    batchJson,
+  });
+  const timeoutSignal = AbortSignal.timeout(28_000);
+  const combinedSignal = signal
+    ? AbortSignal.any([signal, timeoutSignal])
+    : timeoutSignal;
   const response = await fetch(url, {
     method: 'POST',
     headers: buildInternalHeaders(),
     body: payload,
-    signal: AbortSignal.timeout(28_000),
+    signal: combinedSignal,
   });
   const text = await response.text();
   if (!response.ok) {
