@@ -750,9 +750,15 @@ export function CalculationApp({
                 onSelect={jumpToOutlineSection}
               />
             )}
-            <div className="flex min-w-0 max-w-full items-center gap-1.5">
-            <div className="relative min-w-0">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <div
+              data-slot="page-search"
+              className={cn(
+                'flex h-7 w-72 max-w-full shrink-0 items-center gap-1 rounded-none border border-input bg-background pl-2 pr-0.5 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50 dark:bg-input/30 sm:w-80',
+                !run &&
+                  'cursor-not-allowed bg-input/50 opacity-50 dark:bg-input/80',
+              )}
+            >
+              <SearchIcon className="pointer-events-none size-3.5 shrink-0 text-muted-foreground" />
               <Input
                 id="page-search"
                 type="search"
@@ -774,8 +780,22 @@ export function CalculationApp({
                 }}
                 placeholder="Find text or glyph…"
                 aria-label="Find keyword or glyph on page"
-                className="h-7 w-52 max-w-full bg-background pl-7 pr-6 text-xs sm:w-56 [&::-webkit-search-cancel-button]:hidden"
+                className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 py-0 text-xs focus-visible:border-transparent focus-visible:ring-0 disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent [&::-webkit-search-cancel-button]:hidden"
               />
+              {hasPageSearch && (
+                <span
+                  id="page-search-count"
+                  aria-live="polite"
+                  className={cn(
+                    'shrink-0 px-0.5 font-mono text-[11px] whitespace-nowrap tabular-nums',
+                    pageSearchMatchCount > 0
+                      ? 'text-muted-foreground'
+                      : 'text-destructive',
+                  )}
+                >
+                  {displayMatchNumber}/{pageSearchMatchCount}
+                </span>
+              )}
               {pageSearchQuery && (
                 <button
                   type="button"
@@ -784,47 +804,41 @@ export function CalculationApp({
                     setPageSearchQuery('');
                     setPageSearchActiveIndex(0);
                   }}
-                  className="absolute top-1/2 right-1 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                  className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <CloseIcon className="size-3" />
                 </button>
               )}
-            </div>
-            {hasPageSearch && (
-              <div className="flex shrink-0 items-center gap-0.5 font-mono text-[11px] tabular-nums">
-                <span
-                  id="page-search-count"
-                  aria-live="polite"
-                  className={
-                    pageSearchMatchCount > 0
-                      ? 'px-1 text-muted-foreground'
-                      : 'px-1 text-destructive'
-                  }
-                >
-                  {displayMatchNumber}/{pageSearchMatchCount}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Previous match"
-                  disabled={pageSearchMatchCount === 0}
-                  onClick={() => stepPageSearchMatch(-1)}
-                >
-                  <ChevronUpIcon className="size-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Next match"
-                  disabled={pageSearchMatchCount === 0}
-                  onClick={() => stepPageSearchMatch(1)}
-                >
-                  <ChevronDownIcon className="size-3.5" />
-                </Button>
-              </div>
-            )}
+              {hasPageSearch && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-3.5 w-px shrink-0 bg-border"
+                  />
+                  <div className="flex shrink-0 items-center">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Previous match"
+                      disabled={pageSearchMatchCount === 0}
+                      onClick={() => stepPageSearchMatch(-1)}
+                    >
+                      <ChevronUpIcon className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Next match"
+                      disabled={pageSearchMatchCount === 0}
+                      onClick={() => stepPageSearchMatch(1)}
+                    >
+                      <ChevronDownIcon className="size-3.5" />
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
