@@ -880,6 +880,27 @@
     ]
   },
   {
+    "id": "en1993-unequal-leg-angle",
+    "title": "EN 1993: Unequal leg angle properties",
+    "source": "calculations/steel/en1993/unequal_angle/properties.cso.py",
+    "function": "calculate",
+    "group": "EN 1993 · Sections",
+    "kind": "report",
+    "description": "Gross section properties for hot-rolled unequal leg angles (L): area, mass per metre, centroid, rotated principal axes (alpha, I_u, I_v, i_u, i_v, W_el,u, W_el,v), shear centre, torsional constant I_T, warping constant I_w, and shear area A_v,z.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10056-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "section-properties"
+    ]
+  },
+  {
     "id": "en1993-back-to-back-equal-angles",
     "title": "EN 1993: Back-to-back equal angle properties",
     "source": "calculations/steel/en1993/back_to_back_equal_angles/properties.cso.py",
@@ -896,6 +917,28 @@
       "steel",
       "ec3",
       "angle",
+      "double-angle",
+      "section-properties"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-unequal-angles",
+    "title": "EN 1993: Back-to-back unequal angle properties",
+    "source": "calculations/steel/en1993/back_to_back_unequal_angles/properties.cso.py",
+    "function": "calculate",
+    "group": "EN 1993 · Sections",
+    "kind": "report",
+    "description": "Gross section properties for back-to-back unequal leg angles (long or short legs back-to-back with optional gusset spacing): area, mass per metre, centroid, EN 1993-1-1 y-y/z-z second moments, radii of gyration, elastic moduli, shear centre, and torsional constant.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10056-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
       "double-angle",
       "section-properties"
     ]
@@ -1020,6 +1063,32 @@
     ]
   },
   {
+    "id": "en1993-ehs-effective-compression",
+    "title": "EN 1993: Elliptical hollow section effective properties (pure compression)",
+    "source": "calculations/steel/en1993/ehs/effective_compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Effective Compression",
+    "kind": "report",
+    "description": "Equivalent-diameter (D_e = h^2/b) cross-section classification, BS EN 1993-1-6:2007 meridional shell buckling, and effective area in pure compression for elliptical hollow sections (EHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210-1",
+      "BS EN 10219-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "compression",
+      "class-4",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
     "id": "en1993-pfc-effective-compression",
     "title": "EN 1993: Parallel flange channel effective properties (pure compression)",
     "source": "calculations/steel/en1993/pfc/effective_compression.cso.py",
@@ -1064,6 +1133,29 @@
     ]
   },
   {
+    "id": "en1993-unequal-leg-angle-effective-compression",
+    "title": "EN 1993: Unequal leg angle effective properties (pure compression)",
+    "source": "calculations/steel/en1993/unequal_angle/effective_compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Effective Compression",
+    "kind": "report",
+    "description": "Table 5.2 leg slenderness classification and EN 1993-1-5 Cl. 4.4 Class 4 effective compression area (both legs reduced independently) for hot-rolled unequal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "compression",
+      "class-4"
+    ]
+  },
+  {
     "id": "en1993-back-to-back-equal-angles-effective-compression",
     "title": "EN 1993: Back-to-back equal angles effective properties (pure compression)",
     "source": "calculations/steel/en1993/back_to_back_equal_angles/effective_compression.cso.py",
@@ -1082,6 +1174,31 @@
       "steel",
       "ec3",
       "angle",
+      "compression",
+      "class-4"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-unequal-angles-effective-compression",
+    "title": "EN 1993: Back-to-back unequal angles effective properties (pure compression)",
+    "source": "calculations/steel/en1993/back_to_back_unequal_angles/effective_compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Effective Compression",
+    "kind": "report",
+    "description": "Table 5.2 classification, Class 4 effective area, and centroid shift in pure compression for back-to-back unequal leg angles (long or short legs back-to-back).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10056-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "double-angle",
       "compression",
       "class-4"
     ]
@@ -1209,6 +1326,32 @@
     ]
   },
   {
+    "id": "en1993-ehs-capacity-compression",
+    "title": "EN 1993: Elliptical hollow section compression capacity",
+    "source": "calculations/steel/en1993/ehs/compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance (equivalent-diameter Class 4 shell buckling) and major/minor-axis flexural and torsional member buckling capacity for elliptical hollow sections (EHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "compression",
+      "buckling",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
     "id": "en1993-pfc-capacity-compression",
     "title": "EN 1993: Parallel flange channel compression capacity",
     "source": "calculations/steel/en1993/pfc/compression.cso.py",
@@ -1231,6 +1374,30 @@
     ]
   },
   {
+    "id": "en1993-pfc-compression-web-connected",
+    "title": "EN 1993: Parallel flange channel web-connected compression capacity",
+    "source": "calculations/steel/en1993/pfc/compression_web_connected.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Compression Capacity",
+    "kind": "report",
+    "description": "Closed-form eccentric buckling resistance for web-connected parallel flange channel (PFC) struts loaded at web mid-thickness eccentricity per BS EN 1993-1-1 Cl. 6.3.3 Annex B.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "channel",
+      "compression",
+      "buckling",
+      "eccentric"
+    ]
+  },
+  {
     "id": "en1993-equal-leg-angle-capacity-compression",
     "title": "EN 1993: Equal leg angle compression capacity",
     "source": "calculations/steel/en1993/equal_leg_angle/compression.cso.py",
@@ -1250,6 +1417,76 @@
       "angle",
       "compression",
       "buckling"
+    ]
+  },
+  {
+    "id": "en1993-equal-leg-angle-compression-one-leg",
+    "title": "EN 1993: Equal leg angle one-leg-connected compression (Annex BB.1.2)",
+    "source": "calculations/steel/en1993/equal_leg_angle/compression_one_leg.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Compression Capacity",
+    "kind": "report",
+    "description": "Effective-slenderness compression buckling resistance for equal leg angle web members connected through one leg (welded or >= 2 bolts) per BS EN 1993-1-1 Annex BB.1.2.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "compression",
+      "buckling",
+      "annex-bb"
+    ]
+  },
+  {
+    "id": "en1993-unequal-leg-angle-capacity-compression",
+    "title": "EN 1993: Unequal leg angle compression capacity",
+    "source": "calculations/steel/en1993/unequal_angle/compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance, principal-axis (u-u, v-v) flexural buckling, and exact asymmetric Vlasov cubic torsional-flexural buckling capacities for hot-rolled unequal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "compression",
+      "buckling"
+    ]
+  },
+  {
+    "id": "en1993-unequal-leg-angle-compression-one-leg",
+    "title": "EN 1993: Unequal leg angle one-leg-connected compression (Annex BB.1.2)",
+    "source": "calculations/steel/en1993/unequal_angle/compression_one_leg.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Compression Capacity",
+    "kind": "report",
+    "description": "Effective-slenderness compression buckling resistance for unequal leg angle web members connected through one leg (welded or >= 2 bolts) per BS EN 1993-1-1 Annex BB.1.2.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "compression",
+      "buckling",
+      "annex-bb"
     ]
   },
   {
@@ -1292,6 +1529,30 @@
       "steel",
       "ec3",
       "angle",
+      "compression",
+      "buckling"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-unequal-angles-capacity-compression",
+    "title": "EN 1993: Back-to-back unequal angles compression capacity",
+    "source": "calculations/steel/en1993/back_to_back_unequal_angles/compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance, flexural (y-y, z-z) and torsional-flexural buckling capacities, and built-up detailing checks for back-to-back unequal leg angles (long or short legs back-to-back).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "double-angle",
       "compression",
       "buckling"
     ]
@@ -1352,7 +1613,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification and Class 4 effective major-axis section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Cross-section classification and Class 4 effective major-axis (y-y) or minor-axis (z-z) section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
@@ -1602,6 +1863,31 @@
       "rhs",
       "bending",
       "ltb",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-ehs-bending",
+    "title": "EN 1993: Elliptical hollow section bending resistance",
+    "source": "calculations/steel/en1993/ehs/bending.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Equivalent-diameter (Chan & Gardner) classification, Class 4 effective bending modulus, and cross-section bending resistance M_c,Rd about major (y-y) or minor (z-z) axis for elliptical hollow sections (EHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "bending",
       "hot-finished",
       "cold-formed"
     ]
@@ -1866,6 +2152,53 @@
       "tension",
       "hot-finished",
       "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-equal-leg-angle-tension",
+    "title": "EN 1993: Equal leg angle single-leg tension resistance",
+    "source": "calculations/steel/en1993/equal_leg_angle/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Gross plastic tension resistance (EN 1993-1-1 Cl. 6.2.3) and bolted single-leg eccentric net-section ultimate resistance (1, 2, or >= 3 bolts with beta_2/beta_3 factors per EN 1993-1-8 Cl. 3.10.3) for equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-8",
+      "BS EN 10056-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "tension",
+      "connections"
+    ]
+  },
+  {
+    "id": "en1993-unequal-leg-angle-tension",
+    "title": "EN 1993: Unequal leg angle single-leg tension resistance",
+    "source": "calculations/steel/en1993/unequal_angle/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Gross plastic tension resistance (EN 1993-1-1 Cl. 6.2.3) and bolted single-leg eccentric net-section ultimate resistance (long or short leg connected; 1, 2, or >= 3 bolts with beta_2/beta_3 per EN 1993-1-8 Cl. 3.10.3) for unequal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-8",
+      "BS EN 10056-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "tension",
+      "connections"
     ]
   },
   {

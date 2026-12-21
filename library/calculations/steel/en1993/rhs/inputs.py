@@ -1,6 +1,6 @@
 """Shared input aliases for EN 1993 rectangular hollow section (RHS) calculations."""
 
-from typing import Annotated, TypeAlias
+from typing import Annotated, Literal, TypeAlias
 
 from cso_python import bounds, symbol
 
@@ -56,4 +56,17 @@ BucklingLengthTorsion: TypeAlias = Annotated[
         unit="mm",
     ),
     bounds(gt=0),
+]
+
+BendingAxis: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="a_{bend}",
+        description="Bending axis",
+        unit="",
+        labels={
+            1: "Major axis (y-y)",
+            2: "Minor axis (z-z)",
+        },
+    ),
 ]
