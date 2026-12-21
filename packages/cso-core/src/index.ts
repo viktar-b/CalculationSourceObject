@@ -26,8 +26,16 @@ export {
   SheetOperatorAssociativity,
   SheetOperatorPriority,
   type SheetBinaryOperator,
+  type SheetFunctionPlaintextKind,
   type SheetFunctionSpec,
 } from './sheet-model/functions.ts';
+
+export {
+  formatPlaintextNumber,
+  formatValueTreePlaintext,
+  PlaintextPrecedence,
+  type PlaintextFormatOptions,
+} from './sheet-model/plaintext.ts';
 
 export { deriveGlyphCodeName } from './sheet-model/glyphCodeName.ts';
 
@@ -328,17 +336,17 @@ export {
   type FormulaNode,
   type ReproducedBranch,
   type SheetSymbolDependencies,
-} from './verification/branches.ts';
+} from './semantics/branches.ts';
 export {
   deriveApplicability,
   type ApplicabilityReason,
-} from './verification/applicability.ts';
+} from './semantics/applicability.ts';
 export {
   compareNumbers,
   numericPolicy,
   type CompareNumbersOptions,
   type CompareNumbersResult,
-} from './verification/numeric.ts';
+} from './semantics/numeric.ts';
 
 export {
   AuthoringEvidenceSchema,
@@ -351,13 +359,27 @@ export {
   type CalculationDefinitionResponse,
 } from './contracts/definition.ts';
 
-export { methodInvocationBindings } from './verification/method-bindings.ts';
+export { methodInvocationBindings } from './semantics/method-bindings.ts';
 
-export { tableOutcomeRows } from './verification/table-outcomes.ts';
+export { tableOutcomeRows } from './semantics/table-outcomes.ts';
 export {
   PreparedOutcomeRowSchema,
   type PreparedOutcomeRow,
 } from './contracts/table-outcomes.ts';
+
+export {
+  DocumentPreparationError,
+  prepareExecutionDocument,
+  prepareLegacyDocument,
+  type PrepareExecutionDocumentOptions,
+  type PrepareLegacyDocumentOptions,
+} from './preparation/prepare-document.ts';
+export { tableCaseQualifier } from './preparation/table-case-notation.ts';
+export {
+  createSheetFromPreparedDocument,
+  createSheetFromSourceSymbols,
+  type CreateSheetFromSourceSymbolsOptions,
+} from './preparation/sheet-builder.ts';
 
 export {
   CatalogReportListSchema,
@@ -388,3 +410,29 @@ export {
   evaluateArtifactPlan,
   type ArtifactEvaluation,
 } from './verification/artifact.ts';
+export {
+  RunStepApplicabilitySchema,
+  RunStepCheckSchema,
+  RunStepEngineeringCheckSchema,
+  RunStepInputSchema,
+  RunStepItemSchema,
+  RunStepOutputSchema,
+  RunStepSectionSchema,
+  RunStepsChecksSchema,
+  RunStepsSchema,
+  type RunStepApplicability,
+  type RunStepCheck,
+  type RunStepEngineeringCheck,
+  type RunStepInput,
+  type RunStepItem,
+  type RunStepMethodContent,
+  type RunStepMethodHelper,
+  type RunStepOutput,
+  type RunStepSection,
+  type RunSteps,
+  type RunStepsChecks,
+} from './contracts/run-steps.ts';
+export {
+  projectRunSteps,
+  type ProjectRunStepsOptions,
+} from './verification/run-steps.ts';

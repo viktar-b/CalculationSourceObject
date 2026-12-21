@@ -1,13 +1,13 @@
 import type { z } from 'zod';
-import type {
-  CalculationSourceLiteral,
-  CalculationSourceSymbol,
-  CalculationSourceValueNode,
+import {
+  type CalculationSourceLiteral,
+  type CalculationSourceSymbol,
+  type CalculationSourceValueNode,
+  collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
 import type { AuthoringEvidence } from '../contracts/authoring.ts';
 import type { BatchRowDelta } from '../contracts/batch.ts';
 import {
-  collectCsoSymbols,
   compareUtf8,
   exactCaptureHash,
   hasCompleteResolvedInputKinds,
@@ -43,7 +43,12 @@ import {
   branchLabel,
   reproduceBranches,
   reproducePredicate,
-} from './branches.ts';
+} from '../semantics/branches.ts';
+import {
+  methodExternalCalls,
+  methodInvocationBindings,
+  validateMethodBindings,
+} from '../semantics/method-bindings.ts';
 import {
   createFormulaEvaluator,
   type EvaluationFailure,
@@ -52,10 +57,6 @@ import {
   type FormulaGraph,
   type FormulaRowOverlay,
 } from './evaluate.ts';
-import {
-  methodInvocationBindings,
-  validateMethodBindings,
-} from './method-bindings.ts';
 
 type Path = (string | number)[];
 type AuthoringParameter = AuthoringEvidence['parameters'][number];
@@ -75,6 +76,7 @@ export interface StaticInvocationInfo {
   readonly invocation: Invocation;
   readonly bindingsByName: ReadonlyMap<string, InputBinding>;
   readonly parameterInputDefinitions: readonly {
+    readonly symbolIndex: number;
     readonly symbolId: string;
     readonly parameterName: string;
   }[];
@@ -92,7 +94,7 @@ export interface StaticDefinitionInfo {
   readonly symbol: CalculationSourceSymbol;
   readonly rootNode: CalculationSourceValueNode | undefined;
   readonly hasSymbolResult: boolean;
-  readonly cachedNodeKeys: readonly string[];
+  readonly cachedNodes: readonly CalculationSourceValueNode[];
 }
 
 export interface StaticExternalCallInfo {
@@ -255,8 +257,56 @@ export interface PreparedRowState {
   readonly checkOutcomes?: ExecutionPayload['checkOutcomes'];
   readonly applicabilityOutcomes?: ExecutionPayload['applicabilityOutcomes'];
   readonly operationObservations?: readonly OperationObservation[];
-  readonly overlayHasInputBindingChanges: boolean;
 }
+
+const formatNumericDraft = (value: number, numericKind?: NumericKind): string => {
+  if (Object.is(value, -0)) {
+    return numericKind === 'int' ? '0' : '-0.0';
+  }
+  const text = String(value);
+  return numericKind === 'float' && !/[.eE]/.test(text) ? `${text}.0` : text;
+};
+
+const equalInputBinding = (
+  left: InputBinding,
+  right: InputBinding,
+): boolean => {
+  if (
+    left.kind !== right.kind ||
+    left.parameterName !== right.parameterName ||
+    !sameSpan(left.parameterLocation, right.parameterLocation)
+  ) {
+    return false;
+  }
+  if (left.kind === 'entrySupplied' && right.kind === 'entrySupplied') {
+    return (
+      Object.is(left.value, right.value) &&
+      left.numericKind === right.numericKind
+    );
+  }
+  if (left.kind === 'parsedDefault' && right.kind === 'parsedDefault') {
+    return (
+      Object.is(left.value, right.value) &&
+      left.numericKind === right.numericKind &&
+      sameSpan(left.defaultLocation, right.defaultLocation)
+    );
+  }
+  if (left.kind === 'callerLiteral' && right.kind === 'callerLiteral') {
+    return (
+      Object.is(left.value, right.value) &&
+      left.numericKind === right.numericKind &&
+      sameSpan(left.callerLocation, right.callerLocation)
+    );
+  }
+  if (left.kind === 'callerSymbol' && right.kind === 'callerSymbol') {
+    return (
+      left.source.symbolId === right.source.symbolId &&
+      left.source.nodeKey === right.source.nodeKey &&
+      sameSpan(left.callerLocation, right.callerLocation)
+    );
+  }
+  return false;
+};
 
 const customIssue = (
   diagnosticCode: string,
@@ -303,6 +353,17 @@ export const buildPreparedExecutionContext = (
         caseItem.invocationId,
       )) {
         tableInvocationIds.add(invocation.id);
+        for (const extCall of methodExternalCalls(plan.content)) {
+          const child = execution.invocations.find(
+            (item) =>
+              'parentInvocationId' in item &&
+              item.parentInvocationId === invocation.id &&
+              item.callBindingName === extCall.binding,
+          );
+          if (child) {
+            tableInvocationIds.add(child.id);
+          }
+        }
         const glyphs = new Map<string, string>();
         for (const quantity of plan.quantities) {
           glyphs.set(quantity.variableName, quantity.glyph);
@@ -375,6 +436,7 @@ export const buildPreparedExecutionContext = (
       }
     }
     const parameterInputDefinitions: {
+      readonly symbolIndex: number;
       readonly symbolId: string;
       readonly parameterName: string;
     }[] = [];
@@ -382,7 +444,7 @@ export const buildPreparedExecutionContext = (
       readonly symbolId: string;
       readonly parameterName: string;
     }[] = [];
-    for (const definition of invocation.symbols) {
+    for (const [symbolIndex, definition] of invocation.symbols.entries()) {
       if (definition.kind === 'formula' || definition.kind === 'unsupported') {
         calculatedSymbolIds.add(definition.symbolId);
       }
@@ -390,10 +452,10 @@ export const buildPreparedExecutionContext = (
       const symbol = csoSymbolsById.get(definition.symbolId);
       if (graph && symbol) {
         const rootNode = graph.nodes.get(symbol.valueTree.rootKey);
-        const cachedNodeKeys: string[] = [];
+        const cachedNodes: CalculationSourceValueNode[] = [];
         for (const node of symbol.valueTree.nodes) {
           if (Object.hasOwn(node, 'result')) {
-            cachedNodeKeys.push(node.key);
+            cachedNodes.push(node);
           }
         }
         definitionsBySymbolId.set(definition.symbolId, {
@@ -403,13 +465,14 @@ export const buildPreparedExecutionContext = (
           symbol,
           rootNode,
           hasSymbolResult: Object.hasOwn(symbol.valueTree, 'result'),
-          cachedNodeKeys,
+          cachedNodes,
         });
         if (
           definition.kind === 'input' &&
           definition.givenSource.kind === 'parameter'
         ) {
           parameterInputDefinitions.push({
+            symbolIndex,
             symbolId: definition.symbolId,
             parameterName: definition.givenSource.parameterName,
           });
@@ -768,7 +831,6 @@ export const buildBaseRowState = (
     checkOutcomes?: ExecutionPayload['checkOutcomes'];
     applicabilityOutcomes?: ExecutionPayload['applicabilityOutcomes'];
     operationObservations?: readonly OperationObservation[];
-    overlayHasInputBindingChanges: boolean;
   } = {
     isBase: true,
     entry: execution.entry,
@@ -783,7 +845,6 @@ export const buildBaseRowState = (
       externalOutputValues === undefined
         ? { inputBindingsByInvocation }
         : { inputBindingsByInvocation, externalOutputValues },
-    overlayHasInputBindingChanges: false,
   };
   if (externalCalls !== undefined) {
     baseRowState.externalCalls = externalCalls;
@@ -948,20 +1009,65 @@ export const materializeRowExecution = (
         : undefined;
     const hasLiteralOverride = rowState.rootLiteralOverrides?.has(symbol.id);
     const nodeOverrides = rowState.nodeResultsOverride?.get(symbol.id);
-    const needsNodeUpdate = hasLiteralOverride || nodeOverrides !== undefined;
+    const needsNodeUpdate =
+      hasLiteralOverride ||
+      nodeOverrides !== undefined ||
+      defInfo.cachedNodes.length > 0;
     if (!needsNodeUpdate && !defInfo.hasSymbolResult && !hasResultOverride) {
       return symbol;
     }
     const nextNodes = needsNodeUpdate
       ? symbol.valueTree.nodes.map((node) => {
           let updated = node;
-          if (hasLiteralOverride && node.key === symbol.valueTree.rootKey) {
+          if (
+            hasLiteralOverride &&
+            node.mode === 'LITERAL' &&
+            node.key === symbol.valueTree.rootKey
+          ) {
             const literal = rowState.rootLiteralOverrides?.get(symbol.id);
             updated = { ...updated, literal };
+            if (updated.draft !== undefined) {
+              if (literal?.kind === 'number') {
+                if (!isMatchingNumericDraft(updated.draft, literal.value)) {
+                  updated = {
+                    ...updated,
+                    draft: formatNumericDraft(
+                      literal.value,
+                      literal.numericKind,
+                    ),
+                  };
+                }
+              } else {
+                const { draft: _droppedDraft, ...withoutDraft } = updated;
+                updated = withoutDraft;
+              }
+            }
+            if (Object.hasOwn(updated, 'result') && !nodeOverrides?.has(node.key)) {
+              updated = { ...updated, result: literal };
+            }
           }
           if (nodeOverrides?.has(node.key)) {
             const result = nodeOverrides.get(node.key);
             updated = { ...updated, result };
+          } else if (
+            node.mode === 'SYMBOL' &&
+            node.symbol?.id &&
+            Object.hasOwn(updated, 'result')
+          ) {
+            const refObs = rowState.observationsBySymbolId.get(node.symbol.id);
+            if (refObs !== undefined) {
+              updated = {
+                ...updated,
+                result:
+                  refObs.numericKind === undefined
+                    ? { kind: 'number', value: refObs.value }
+                    : {
+                        kind: 'number',
+                        value: refObs.value,
+                        numericKind: refObs.numericKind,
+                      },
+              };
+            }
           }
           return updated;
         })
@@ -1146,7 +1252,6 @@ export const bindAndValidateRowDelta = (
     string,
     ReadonlyMap<string, InputBinding>
   >();
-  let overlayHasInputBindingChanges = false;
   let tableInvocationInputChanged = false;
 
   for (const staticInfo of ctx.invocationsList) {
@@ -1162,19 +1267,39 @@ export const bindAndValidateRowDelta = (
         issues.push(
           customIssue(
             'UNKNOWN_INPUT_PARAMETER',
-            [...invPath, 'resolvedInputs'],
+            [...invPath, 'symbols', def.symbolIndex, 'givenSource', 'parameterName'],
             'Given parameter does not resolve to an invocation input',
-            { symbolId: def.symbolId },
           ),
         );
       }
     }
 
     const bindingsOverridden = invDelta.inputBindings !== undefined;
-    if (bindingsOverridden) {
-      overlayHasInputBindingChanges = true;
-      if (staticInfo.isTableInvocation) {
-        tableInvocationInputChanged = true;
+    if (bindingsOverridden && staticInfo.isTableInvocation) {
+      tableInvocationInputChanged = true;
+    }
+    if (!isRoot && invDelta.inputBindings !== undefined) {
+      const seenChildBindingNames = new Set<string>();
+      const matchesBase =
+        invDelta.inputBindings.length === baseInv.inputBindings.length &&
+        invDelta.inputBindings.every((binding) => {
+          if (seenChildBindingNames.has(binding.parameterName)) return false;
+          seenChildBindingNames.add(binding.parameterName);
+          const baseBinding = staticInfo.bindingsByName.get(
+            binding.parameterName,
+          );
+          return (
+            baseBinding !== undefined && equalInputBinding(binding, baseBinding)
+          );
+        });
+      if (!matchesBase) {
+        issues.push(
+          customIssue(
+            'INVALID_INPUT_BINDING',
+            [...invPath, 'inputBindings'],
+            'Child invocation inputBindings are static and cannot change across batch rows',
+          ),
+        );
       }
     }
     const effectiveBindings: readonly InputBinding[] =
@@ -1259,6 +1384,23 @@ export const bindAndValidateRowDelta = (
             [...bindingPath, 'defaultLocation'],
             baseInv.moduleId,
           );
+          if (isRoot) {
+            const baseBinding = staticInfo.bindingsByName.get(
+              binding.parameterName,
+            );
+            if (
+              baseBinding?.kind === 'parsedDefault' &&
+              !equalInputBinding(binding, baseBinding)
+            ) {
+              issues.push(
+                customIssue(
+                  'INVALID_INPUT_BINDING',
+                  bindingPath,
+                  'Root parsedDefault binding must match the base default value and location',
+                ),
+              );
+            }
+          }
         }
         if (
           binding.kind === 'callerLiteral' ||
@@ -1517,7 +1659,6 @@ export const bindAndValidateRowDelta = (
           'DUPLICATE_OBSERVATION',
           [...path, 'symbolId'],
           'A documented symbol must have exactly one runtime observation',
-          { symbolId: obsDelta.symbolId },
         ),
       );
       continue;
@@ -1529,7 +1670,6 @@ export const bindAndValidateRowDelta = (
           'ORPHAN_OBSERVATION',
           [...path, 'symbolId'],
           'Runtime observation has no symbol definition',
-          { symbolId: obsDelta.symbolId },
         ),
       );
       continue;
@@ -1581,7 +1721,6 @@ export const bindAndValidateRowDelta = (
           'INPUT_TYPE_MISMATCH',
           ['authoring', 'parameters', param.index],
           'Integer parameter received a non-integer value',
-          { symbolId: param.symbolId },
         ),
       );
     }
@@ -1679,7 +1818,7 @@ export const bindAndValidateRowDelta = (
         );
       }
     }
-  } else if (delta.outputs !== undefined && delta.outputs.length > 0) {
+  } else if (delta.outputs !== undefined) {
     issues.push(
       customIssue(
         'INCOMPATIBLE_CONTRACT',
@@ -1829,6 +1968,17 @@ export const bindAndValidateRowDelta = (
       if (Object.hasOwn(invState.resolvedInputs, entry.parameterName)) {
         const value = invState.resolvedInputs[entry.parameterName];
         const kind = resolvedInputKind(invState, entry.parameterName);
+        if (invState.staticInfo.isTableInvocation) {
+          const baseLit = ctx.definitionsBySymbolId.get(entry.symbolId)?.rootNode
+            ?.literal;
+          if (
+            baseLit?.kind !== 'number' ||
+            !Object.is(baseLit.value, value) ||
+            baseLit.numericKind !== kind
+          ) {
+            tableInvocationInputChanged = true;
+          }
+        }
         rootLiteralOverrides.set(
           entry.symbolId,
           kind === undefined
@@ -1869,8 +2019,18 @@ export const bindAndValidateRowDelta = (
         );
         continue;
       }
+      if (defInfo.rootNode?.mode !== 'LITERAL') {
+        issues.push(
+          customIssue(
+            'INVALID_NODE_PAYLOAD',
+            ['symbolLiterals', index, 'symbolId'],
+            'Symbol literal override requires a LITERAL root node',
+            { symbolId: item.symbolId },
+          ),
+        );
+        continue;
+      }
       if (
-        defInfo.rootNode?.mode === 'LITERAL' &&
         defInfo.rootNode.draft !== undefined &&
         item.literal?.kind === 'number' &&
         !isMatchingNumericDraft(defInfo.rootNode.draft, item.literal.value)
@@ -2008,6 +2168,7 @@ export const bindAndValidateRowDelta = (
           if (role === 'input') {
             if (
               !invState ||
+              !Object.hasOwn(invState.resolvedInputs, quantity.name) ||
               !Object.is(
                 invState.resolvedInputs[quantity.name],
                 quantity.value,
@@ -2153,7 +2314,12 @@ export const bindAndValidateRowDelta = (
     baseOverlay.externalOutputValues = externalOutputValues;
   }
 
-  if (needsDynamicStructureCheck && issues.length === 0) {
+  if (
+    (needsDynamicStructureCheck ||
+      (rootLiteralOverrides.size > 0 &&
+        ctx.evaluator.hasBaseStructuralFailures)) &&
+    issues.length === 0
+  ) {
     ctx.evaluator.bindRow(baseOverlay);
     try {
       baseOverlay.structuralFailuresOverride =
@@ -2191,7 +2357,6 @@ export const bindAndValidateRowDelta = (
     checkOutcomes?: ExecutionPayload['checkOutcomes'];
     applicabilityOutcomes?: ExecutionPayload['applicabilityOutcomes'];
     operationObservations?: readonly OperationObservation[];
-    overlayHasInputBindingChanges: boolean;
   } = {
     isBase: false,
     entry: effectiveEntry,
@@ -2203,7 +2368,6 @@ export const bindAndValidateRowDelta = (
     ),
     outputs: rowOutputs,
     overlay: baseOverlay,
-    overlayHasInputBindingChanges,
   };
   if (rowExternalCalls !== undefined) {
     rowState.externalCalls = rowExternalCalls;
@@ -2670,7 +2834,13 @@ export const legacyReferenceKeyForRow = (
   entry: ExecutionPayload['entry'],
 ): string => {
   const inputs = entry.resolvedInputs;
-  const keys = ctx.sortedEntryParameterNames;
+  const baseKeys = ctx.sortedEntryParameterNames;
+  const inputKeys = Object.keys(inputs);
+  const keys =
+    inputKeys.length === baseKeys.length &&
+    baseKeys.every((name) => Object.hasOwn(inputs, name))
+      ? baseKeys
+      : inputKeys.sort(compareUtf8);
   const pairs: [string, number | '-0'][] = new Array(keys.length);
   for (let index = 0; index < keys.length; index++) {
     const name = keys[index];

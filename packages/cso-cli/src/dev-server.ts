@@ -1,9 +1,8 @@
-import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { PythonIdentifierSchema } from '@cs-object/core';
 import { executionTimeout, UsageError } from './arguments.ts';
 import { HttpError } from './dev-errors.ts';
-import { assertSameOriginRequest, send, sendHttpError } from './dev-http.ts';
+import { send, startLocalDevHttpServer } from './dev-http.ts';
 import {
   type ManifestDevOptions,
   startManifestDevServer,
@@ -154,82 +153,59 @@ export async function startDevServer(
     getRuntime: () => runtime,
     lookupRuntime: () => runtime,
   };
-  let origin = '';
-  let stopping = false;
-  const server = createServer(async (request, response) => {
-    try {
-      const url = assertSameOriginRequest(request, origin, stopping);
-      if (request.method === 'GET' && url.pathname === '/') {
-        response.setHeader(
-          'Content-Security-Policy',
-          "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; object-src 'none'; base-uri 'none'",
-        );
-        return send(
-          response,
-          200,
-          Buffer.from(devPage.html),
-          'text/html; charset=utf-8',
-        );
-      }
-      if (request.method === 'GET' && url.pathname === '/app.js')
-        return send(
-          response,
-          200,
-          Buffer.from(devPage.script),
-          'text/javascript; charset=utf-8',
-        );
-      if (request.method === 'GET' && url.pathname === '/api')
-        return send(
-          response,
-          200,
-          jsonBytes(buildApiDirectory('single')),
-          'application/json',
-        );
-      if (
-        url.pathname.startsWith('/api/') &&
-        (await handleDevTargetRoute(
-          request,
-          response,
-          url.pathname.slice('/api/'.length),
-          targetRouteContext,
-        ))
-      ) {
-        return;
-      }
-      throw new HttpError(404, 'Not found');
-    } catch (error) {
-      sendHttpError(response, error);
-    }
-  });
-  server.requestTimeout = 15_000;
-  server.headersTimeout = 10_000;
-  server.maxConnections = 16;
-  server.keepAliveTimeout = 5_000;
   try {
-    await new Promise<void>((success, failure) => {
-      server.once('error', failure);
-      server.listen(options.port, '127.0.0.1', () => {
-        server.off('error', failure);
-        success();
-      });
+    await runtime.definition();
+    return await startLocalDevHttpServer({
+      port: options.port,
+      maxConnections: 16,
+      onRequest: async (request, response, url) => {
+        if (request.method === 'GET' && url.pathname === '/') {
+          response.setHeader(
+            'Content-Security-Policy',
+            "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; object-src 'none'; base-uri 'none'",
+          );
+          return send(
+            response,
+            200,
+            Buffer.from(devPage.html),
+            'text/html; charset=utf-8',
+          );
+        }
+        if (request.method === 'GET' && url.pathname === '/app.js') {
+          return send(
+            response,
+            200,
+            Buffer.from(devPage.script),
+            'text/javascript; charset=utf-8',
+          );
+        }
+        if (request.method === 'GET' && url.pathname === '/api') {
+          return send(
+            response,
+            200,
+            jsonBytes(buildApiDirectory('single')),
+            'application/json',
+          );
+        }
+        if (
+          url.pathname.startsWith('/api/') &&
+          (await handleDevTargetRoute(
+            request,
+            response,
+            url.pathname.slice('/api/'.length),
+            targetRouteContext,
+          ))
+        ) {
+          return;
+        }
+        throw new HttpError(404, 'Not found');
+      },
+      onAfterClose: () => runtime.close(),
     });
   } catch (error) {
     await runtime.close();
     throw error;
   }
-  const address = server.address();
-  if (!address || typeof address === 'string')
-    throw new Error('Missing localhost address');
-  origin = `http://127.0.0.1:${address.port}`;
-  return {
-    origin,
-    close: async () => {
-      stopping = true;
-      const closed = new Promise<void>((done) => server.close(() => done()));
-      server.closeAllConnections();
-      await Promise.allSettled([closed, runtime.close()]);
-    },
-  };
 }
 
 export async function devCommand(args: string[]) {

@@ -1,4 +1,8 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
 import {
   type CalculationDefinition,
   formatInputBounds,
@@ -175,4 +179,63 @@ export function sendHttpError(response: ServerResponse, error: unknown): void {
     jsonBytes({ error: failure.message, diagnostics: failure.diagnostics }),
     'application/json',
   );
+}
+
+export interface LocalDevHttpServerOptions {
+  readonly port: number;
+  readonly maxConnections: number;
+  readonly onRequest: (
+    request: IncomingMessage,
+    response: ServerResponse,
+    url: URL,
+  ) => Promise<void> | void;
+  readonly onBeforeClose?: () => void;
+  readonly onAfterClose?: () => Promise<void> | void;
+}
+
+export interface LocalDevHttpServer {
+  readonly origin: string;
+  readonly close: () => Promise<void>;
+}
+
+export async function startLocalDevHttpServer(
+  options: LocalDevHttpServerOptions,
+): Promise<LocalDevHttpServer> {
+  let origin = '';
+  let stopping = false;
+  const server = createServer(async (request, response) => {
+    try {
+      const url = assertSameOriginRequest(request, origin, stopping);
+      await options.onRequest(request, response, url);
+    } catch (error) {
+      sendHttpError(response, error);
+    }
+  });
+  server.requestTimeout = 15_000;
+  server.headersTimeout = 10_000;
+  server.maxConnections = options.maxConnections;
+  server.keepAliveTimeout = 5_000;
+  await new Promise<void>((success, failure) => {
+    server.once('error', failure);
+    server.listen(options.port, '127.0.0.1', () => {
+      server.off('error', failure);
+      success();
+    });
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    server.close();
+    throw new Error('Missing localhost address');
+  }
+  origin = `http://127.0.0.1:${address.port}`;
+  return {
+    origin,
+    close: async () => {
+      stopping = true;
+      options.onBeforeClose?.();
+      const closed = new Promise<void>((done) => server.close(() => done()));
+      server.closeAllConnections();
+      await Promise.allSettled([closed, options.onAfterClose?.()]);
+    },
+  };
 }

@@ -26,9 +26,9 @@ from .comparison import (
     collect_check_outcomes,
     validate_comparison_placements,
 )
-from .exporter import authored_output_to_stderr
 from .glyphs import qualify_glyphs
 from .planner import Planner
+from .runtime_support import authored_output_to_stderr, package_version
 from .source import (
     numeric_kind,
     Invocation,
@@ -67,6 +67,7 @@ class _ParameterSpec:
 
 @dataclass(frozen=True, slots=True)
 class _InvocationRuntime:
+    fingerprint: str
     parsed_defaults: tuple[tuple[str, int | float], ...]
     parameter_specs: tuple[_ParameterSpec, ...]
     entry_supplied_bindings: tuple[tuple[str, Json], ...]
@@ -197,7 +198,7 @@ class Execution:
             definition = self.planner.definitions.get(
                 invocation.module.path, invocation.function.name
             )
-            local_symbol_ids = {id(s) for s in invocation.symbols.values()}
+            local_symbol_ids = {s.cso["id"] for s in invocation.symbols.values()}
             parameter_specs = []
             for name, param in invocation.parameters.items():
                 param_def = definition.parameters[name]
@@ -227,7 +228,7 @@ class Execution:
                     entry_supplied_bindings.append((name, binding))
                 symbol = invocation.parameter_symbols[name]
                 if (
-                    id(symbol) in local_symbol_ids
+                    symbol.cso["id"] in local_symbol_ids
                     and symbol.cso["valueTree"]["nodes"][0]["mode"] == "LITERAL"
                 ):
                     literal_parameter_nodes.append(
@@ -239,6 +240,7 @@ class Execution:
                         )
                     )
             self._runtime[invocation.id] = _InvocationRuntime(
+                fingerprint=definition.fingerprint,
                 parsed_defaults=tuple(parsed_defaults),
                 parameter_specs=tuple(parameter_specs),
                 entry_supplied_bindings=tuple(entry_supplied_bindings),
@@ -267,15 +269,9 @@ class Execution:
                 if symbol.definition["kind"] == "externalResult":
                     external_result_nodes.append(symbol.cso["valueTree"]["nodes"][0])
             for child in invocation.calls.values():
-                if (
-                    child.call_node is not None
-                    and isinstance(child.call_node.value, ast.Call)
-                    and child.call_node.value.args
-                    and isinstance(child.call_node.value.args[0], ast.Constant)
-                    and isinstance(child.call_node.value.args[0].value, str)
-                ):
+                if child.call_path is not None:
                     self._resolved_call_paths[
-                        (invocation.module.path, child.call_node.value.args[0].value)
+                        (invocation.module.path, child.call_path)
                     ] = child.module.path
         self._external_result_nodes: tuple[Json, ...] = tuple(external_result_nodes)
 
@@ -793,10 +789,8 @@ class Execution:
 
 
 def versions() -> Json:
-    from importlib.metadata import version
-
     return {
-        "pythonPackage": version("cs-object"),
+        "pythonPackage": package_version(),
         "pythonInterpreter": sys.executable,
         "pythonVersion": platform.python_version(),
     }
@@ -869,7 +863,14 @@ def calculation_call(path: str, *, function: str, inputs: Json) -> Json:
     return invoke(path, function=function, inputs=inputs, frame=sys._getframe(1))
 
 
-def invoke(path: str, *, function: str, inputs: Json, frame: Any) -> Json:
+def invoke(
+    path: str,
+    *,
+    function: str,
+    inputs: Json,
+    frame: Any,
+    fingerprint: str | None = None,
+) -> Json:
     active = ACTIVE.get()
     if active is None:
         # Direct Python authoring: preflight the containing calculation closure,
@@ -895,6 +896,14 @@ def invoke(path: str, *, function: str, inputs: Json, frame: Any) -> Json:
             raise SourceError(
                 "INVALID_CALL", "Cannot identify a unique static call site"
             )
+        if (
+            fingerprint is not None
+            and fingerprint != engine._runtime[children[0].id].fingerprint
+        ):
+            raise SourceError(
+                "STALE_BINDINGS",
+                "Run cso bindings to refresh the changed public interface",
+            )
         return engine.run(children[0], inputs)
     engine, parent, children = active
     child = next(children, None)
@@ -906,6 +915,15 @@ def invoke(path: str, *, function: str, inputs: Json, frame: Any) -> Json:
         raise SourceError(
             "INVALID_CALL",
             "Runtime call differs from preflighted call",
+            stage="execution",
+        )
+    if (
+        fingerprint is not None
+        and fingerprint != engine._runtime[child.id].fingerprint
+    ):
+        raise SourceError(
+            "STALE_BINDINGS",
+            "Run cso bindings to refresh the changed public interface",
             stage="execution",
         )
     return engine.run(child, inputs)

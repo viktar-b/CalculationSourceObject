@@ -1,26 +1,29 @@
 import {
-  type CalculationSourceSectionItem,
   type CalculationSourceSymbol,
-  createSheetFromCalculationSourceObject,
+  createSheetFromPreparedDocument,
+  createSheetFromSourceSymbols,
   getValueNodeByKey,
   parseNotation,
   type PreparedDocument,
   PreparedDocumentSchema,
   type PreparedDocumentItem,
   type PreparedDocumentSection,
+  type PreparedFunctionIdentity,
   type PreparedInheritedBound,
   type PreparedMethodContent,
   type PreparedMethodHelper,
-  type PreparedFunctionIdentity,
   type PreparedOutcomeRow,
+  type ResolvedAsset,
   type SheetDocument,
   type SheetSymbol,
+  tableCaseQualifier,
 } from '@cs-object/core';
 import {
   Fragment,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
+  useMemo,
 } from 'react';
 import { NotationMathmlView } from './ascii-math/NotationMathmlView.tsx';
 import { EngineeringMetadata } from './EngineeringMetadata.tsx';
@@ -47,50 +50,11 @@ import {
 import { GlyphMathBlock } from './mathml/GlyphMathBlock.tsx';
 import { InlineFormulaMath } from './mathml/InlineFormulaMath.tsx';
 import { UnitMathBlock } from './mathml/UnitMathBlock.tsx';
-import { tableCaseQualifier } from './table-case-notation.ts';
 
 export interface PreparedFormulaSheetProps {
   readonly document: PreparedDocument;
   readonly showSourceDetails?: boolean;
 }
-
-// SheetDocument supplies only the existing mathematical notation renderer.
-// PreparedDocument remains the sole content and placement authority.
-const mathSheet = (document: PreparedDocument): SheetDocument =>
-  createSheetFromCalculationSourceObject(
-    {
-      schemaVersion: '1.0.0',
-      title: document.title,
-      source: { id: 'prepared-math', metadata: {} },
-      rootSectionIds: document.rootSectionIds,
-      sections: document.sections.map((section) => ({
-        id: section.id,
-        title: section.title,
-        items: section.items.flatMap((item): CalculationSourceSectionItem[] => {
-          if (item.kind === 'externalCall') {
-            return [...item.call.inputs, ...item.call.outputs].map(
-              (quantity) => ({ kind: 'symbolRef', id: quantity.symbolId }),
-            );
-          }
-          if (item.kind === 'section') {
-            return [{ kind: 'section', id: item.id }];
-          }
-          if (item.kind === 'symbol') {
-            return [{ kind: 'symbol', symbol: item.symbol }];
-          }
-          if (item.kind === 'symbolRef') {
-            return [{ kind: 'symbolRef', id: item.id }];
-          }
-          return [];
-        }),
-      })),
-      detachedItems: document.detachedSymbols.map((symbol) => ({
-        kind: 'symbol',
-        symbol,
-      })),
-    },
-    { id: 'prepared-math', label: document.title },
-  ).sheet;
 
 const requiredItem = <T,>(items: ReadonlyMap<string, T>, id: string): T => {
   const item = items.get(id);
@@ -100,27 +64,10 @@ const requiredItem = <T,>(items: ReadonlyMap<string, T>, id: string): T => {
   return item;
 };
 
-const notationSheet = (
-  id: string,
+const createNotationRenderer = (
+  sheet: SheetDocument,
   symbols: readonly CalculationSourceSymbol[],
 ) => {
-  const sheet = createSheetFromCalculationSourceObject(
-    {
-      schemaVersion: '1.0.0',
-      title: id,
-      source: { id, metadata: {} },
-      rootSectionIds: [id],
-      sections: [
-        {
-          id,
-          title: id,
-          items: symbols.map((symbol) => ({ kind: 'symbol', symbol })),
-        },
-      ],
-      detachedItems: [],
-    },
-    { id, label: id },
-  ).sheet;
   const byId = new Map(sheet.symbols.map((symbol) => [symbol.id, symbol]));
   const forwarded = new Set(
     symbols
@@ -171,7 +118,7 @@ const notationSheet = (
     ),
   };
 };
-type Notation = ReturnType<typeof notationSheet>;
+type Notation = ReturnType<typeof createNotationRenderer>;
 
 const readableName = (name: string): string =>
   name
@@ -183,8 +130,8 @@ const readableName = (name: string): string =>
     )
     .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 
-const PRECONDITION_TEXT_PATTERN =
-  /^Input requirement:\s*([\s\S]*?)\s*Condition:\s*([\s\S]+)$/u;
+const PRECONDITION_PREFIX = 'Input requirement:';
+const PRECONDITION_CONDITION_MARKER = 'Condition:';
 const CONDITION_KEYWORD_PATTERN = /^(and|or|not)(?![\p{L}\p{M}\p{N}_])/u;
 const CONDITION_NUMBER_PATTERN = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/u;
 const CONDITION_IDENT_PATTERN =
@@ -234,6 +181,7 @@ type SectionBlock =
   | {
       readonly kind: 'quantities';
       readonly run: readonly QuantityItem[];
+      readonly showHeader: boolean;
     }
   | {
       readonly kind: 'item';
@@ -257,15 +205,29 @@ const isPreconditionId = (id: string): boolean => {
   }
 };
 
+const parsePreconditionText = (
+  content: string,
+): ParsedPrecondition | undefined => {
+  if (!content.startsWith(PRECONDITION_PREFIX)) return undefined;
+  const markerIndex = content.indexOf(
+    PRECONDITION_CONDITION_MARKER,
+    PRECONDITION_PREFIX.length,
+  );
+  if (markerIndex < 0) return undefined;
+  const message = content
+    .slice(PRECONDITION_PREFIX.length, markerIndex)
+    .trim();
+  const condition = content
+    .slice(markerIndex + PRECONDITION_CONDITION_MARKER.length)
+    .trim();
+  return condition ? { message, condition } : undefined;
+};
+
 const isPreconditionItem = (
   item: PreparedDocumentItem,
 ): ParsedPrecondition | undefined => {
   if (item.kind !== 'text' || !isPreconditionId(item.id)) return undefined;
-  const match = PRECONDITION_TEXT_PATTERN.exec(item.text.content);
-  if (!match) return undefined;
-  const message = match[1]?.trim() ?? '';
-  const condition = match[2]?.trim() ?? '';
-  return condition ? { message, condition } : undefined;
+  return parsePreconditionText(item.text.content);
 };
 
 const renderConditionVariable = (token: string, key: string): ReactElement => {
@@ -503,11 +465,89 @@ const Procedure = ({
   </table>
 );
 
-export const PreparedFormulaSheet = ({
-  document: input,
-  showSourceDetails = true,
-}: PreparedFormulaSheetProps): ReactElement => {
-  const document = PreparedDocumentSchema.parse(input);
+interface StepPlacement {
+  readonly index: number;
+  readonly isFirstOccurrence: boolean;
+}
+
+interface ExternalCallStepPlan {
+  readonly inputs: readonly StepPlacement[];
+  readonly outputs: readonly StepPlacement[];
+}
+
+interface MethodRenderPlan {
+  readonly notation: Notation;
+  readonly helperById: ReadonlyMap<string, PreparedMethodHelper>;
+  readonly origins: ReadonlyMap<
+    string,
+    readonly { readonly path: string; readonly symbolId: string }[]
+  >;
+  readonly expandedCalls: ReadonlySet<string>;
+  readonly stepIndices: ReadonlyMap<string, number>;
+}
+
+interface TocEntry {
+  readonly id: string;
+  readonly anchorId: string;
+  readonly number?: string;
+  readonly title: string;
+  readonly depth: number;
+}
+
+type FooterTarget =
+  | {
+      readonly kind: 'constraints';
+      readonly sectionId: string;
+      readonly blockKey: string;
+    }
+  | { readonly kind: 'item'; readonly sourcePlacementId: string }
+  | { readonly kind: 'standalone' }
+  | { readonly kind: 'none' };
+
+interface PreparedDocumentRenderPlan {
+  readonly sheet: SheetDocument;
+  readonly procedures: ReadonlyMap<string, string>;
+  readonly sections: ReadonlyMap<string, PreparedDocumentSection>;
+  readonly assets: ReadonlyMap<string, ResolvedAsset>;
+  readonly symbols: ReadonlyMap<string, SheetSymbol>;
+  readonly capturedSymbols: readonly CalculationSourceSymbol[];
+  readonly outputSet: ReadonlySet<string>;
+  readonly outputSymbols: readonly SheetSymbol[];
+  readonly keyResultSymbols: readonly SheetSymbol[];
+  readonly inputSet: ReadonlySet<string>;
+  readonly sectionAnchors: ReadonlyMap<string, string>;
+  readonly sectionNumbers: ReadonlyMap<string, string>;
+  readonly tocEntries: readonly TocEntry[];
+  readonly firstRootSectionId: string | undefined;
+  readonly heroFigure: PreparedFigureItem | undefined;
+  readonly sectionBlocks: ReadonlyMap<string, readonly SectionBlock[]>;
+  readonly symbolStepIndex: ReadonlyMap<string, number>;
+  readonly placementSteps: ReadonlyMap<string, StepPlacement>;
+  readonly externalCallSteps: ReadonlyMap<string, ExternalCallStepPlan>;
+  readonly tableRowIndices: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  readonly tableNotations: ReadonlyMap<string, Notation>;
+  readonly methodPlans: ReadonlyMap<string, MethodRenderPlan>;
+  readonly footerTarget: FooterTarget;
+}
+
+const methodInputRows = (
+  items: readonly PreparedMethodContent[],
+): Extract<PreparedMethodContent, { kind: 'quantity' }>[] =>
+  items.flatMap((item) =>
+    item.kind === 'quantity' && item.role === 'input'
+      ? [item]
+      : item.kind === 'section'
+        ? methodInputRows(item.content)
+        : [],
+  );
+
+/**
+ * Pure pre-pass computing sheet notation, section blocks, step numbering,
+ * helper expansion, and footer attachment before JSX rendering.
+ */
+const planPreparedDocumentRender = (
+  document: PreparedDocument,
+): PreparedDocumentRenderPlan => {
   const procedures = new Map(
     document.sections
       .flatMap((section) =>
@@ -515,7 +555,7 @@ export const PreparedFormulaSheet = ({
       )
       .map((method, index) => [method.id, `P${index + 1}`]),
   );
-  const sheet = mathSheet(document);
+  const sheet = createSheetFromPreparedDocument(document);
   const sections = new Map(
     document.sections.map((section) => [section.id, section]),
   );
@@ -578,13 +618,7 @@ export const PreparedFormulaSheet = ({
   const sectionAnchors = new Map<string, string>();
   const sectionNumbers = new Map<string, string>();
   const numberRootSections = document.rootSectionIds.length > 1;
-  const tocEntries: {
-    readonly id: string;
-    readonly anchorId: string;
-    readonly number?: string;
-    readonly title: string;
-    readonly depth: number;
-  }[] = [];
+  const tocEntries: TocEntry[] = [];
   const collectSections = (
     sectionId: string,
     depth: number,
@@ -631,309 +665,7 @@ export const PreparedFormulaSheet = ({
       numberRootSections && rootHasTitle ? [++rootIndex] : [];
     collectSections(id, 0, initialPrefix, visitedSections);
   }
-  const shouldCompactSymbol = (
-    item: Extract<PreparedDocumentItem, { kind: 'symbol' | 'symbolRef' }>,
-    symbol: SheetSymbol,
-  ): boolean =>
-    !('applicability' in item && item.applicability) &&
-    !inputSet.has(symbol.id) &&
-    isTrivialAlias(sheet, symbol);
-  let symbolIndex = 1;
-  const symbolStepIndex = new Map<string, number>();
-  const renderMethodContent = (
-    content: readonly PreparedMethodContent[],
-    helpers: readonly PreparedMethodHelper[],
-    notation: Notation,
-    shown: Set<string>,
-    baseHeadingLevel: number,
-  ): ReactElement[] => {
-    const helperById = new Map<string, PreparedMethodHelper>();
-    const indexHelpers = (records: readonly PreparedMethodHelper[]): void => {
-      for (const helper of records) {
-        helperById.set(helper.id, helper);
-        indexHelpers(helper.helpers);
-      }
-    };
-    indexHelpers(helpers);
-    const origins = new Map<string, { path: string; symbolId: string }[]>();
-    const inputRows = (
-      items: readonly PreparedMethodContent[],
-    ): Extract<PreparedMethodContent, { kind: 'quantity' }>[] =>
-      items.flatMap((item) =>
-        item.kind === 'quantity' && item.role === 'input'
-          ? [item]
-          : item.kind === 'section'
-            ? inputRows(item.content)
-            : [],
-      );
-    const collectOrigins = (
-      items: readonly PreparedMethodContent[],
-      path: string[] = [],
-      active: ReadonlySet<string> = new Set(),
-    ): void => {
-      for (const item of items) {
-        if (item.kind === 'section') collectOrigins(item.content, path, active);
-        if (item.kind !== 'call') continue;
-        const helper = requiredItem(helperById, item.helperId);
-        if (active.has(helper.id))
-          throw new Error(`Cyclic helper '${helper.id}'`);
-        const callPath = [...path, item.binding];
-        for (const input of item.inputs) {
-          const quantity = inputRows(helper.content).find(
-            (row) => row.selectionName === input.name,
-          );
-          if (!quantity)
-            throw new Error(`Missing helper input '${input.name}'`);
-          const bindings = origins.get(quantity.symbolId) ?? [];
-          bindings.push({
-            path: callPath.join(' / '),
-            symbolId: input.symbolId,
-          });
-          origins.set(quantity.symbolId, bindings);
-        }
-        collectOrigins(
-          helper.content,
-          callPath,
-          new Set([...active, helper.id]),
-        );
-      }
-    };
-    collectOrigins(content);
-    const renderItems = (
-      items: readonly PreparedMethodContent[],
-      currentLevel: number,
-    ): ReactElement[] =>
-      items.map((item, index) => {
-        if (item.kind === 'external') {
-          const ExternalHeading = subHeadingTag(currentLevel + 1);
-          return (
-            <section
-              key={`external-${item.binding}`}
-              className="cso-method-external cso-external-call"
-              data-method-external={item.binding}
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th colSpan={2}>
-                      <div className="cso-procedure-head">
-                        <ExternalHeading>
-                          {readableName(item.binding)}
-                        </ExternalHeading>
-                        <span className="cso-procedure-badge">
-                          External solver · formulas not checked by CSO
-                        </span>
-                      </div>
-                      <SymbolicValueNote />
-                      <p>
-                        External source: {item.adapter.moduleId},{' '}
-                        {item.adapter.function}
-                      </p>
-                      <p>
-                        CSO does not check the formulas inside this external
-                        calculation.
-                      </p>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="cso-external-quantities">
-                  <tr>
-                    <th colSpan={2}>Inputs</th>
-                  </tr>
-                  {item.inputs.map((input) => (
-                    <tr
-                      key={input.name}
-                      data-external-method-input={input.name}
-                    >
-                      <td colSpan={2} className="cso-external-quantity-cell">
-                        {notation.row(input.symbolId, symbolIndex++, {
-                          compactBinding: true,
-                        })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tbody>
-                  <tr>
-                    <th colSpan={2}>Calculation procedure</th>
-                  </tr>
-                  {item.declaration.interface.description
-                    .replace(/\r\n?/g, '\n')
-                    .split(/\n\s*\n/u)
-                    .map((paragraph, paragraphIndex) => (
-                      <tr key={`paragraph-${paragraphIndex}`}>
-                        <td colSpan={2}>{paragraph}</td>
-                      </tr>
-                    ))}
-                </tbody>
-                <tbody className="cso-external-quantities">
-                  <tr>
-                    <th colSpan={2}>Outputs</th>
-                  </tr>
-                  {item.outputs.map((output) => (
-                    <tr
-                      key={output.name}
-                      data-external-method-output={output.name}
-                    >
-                      <td colSpan={2} className="cso-external-quantity-cell">
-                        {notation.row(output.symbolId, symbolIndex++)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          );
-        }
-        if (item.kind === 'boolean') {
-          return (
-            <p
-              key={`boolean-${item.localId}-${index}`}
-              className="cso-branch-note"
-              data-boolean={item.localId}
-              data-formula={item.predicateText}
-            >
-              {item.description.replace(/[.!?:]$/u, '')}:{' '}
-              {item.predicateSymbolId
-                ? notation.formula(item.predicateSymbolId, false)
-                : item.predicateText}
-            </p>
-          );
-        }
-        if (item.kind === 'check' || item.kind === 'applicability') {
-          return (
-            <p
-              key={`${item.kind}-${item.localId}-${index}`}
-              className="cso-branch-note"
-              data-check={item.kind === 'check' ? item.localId : undefined}
-              data-applicability={
-                item.kind === 'applicability' ? item.localId : undefined
-              }
-              data-formula={item.predicateText}
-            >
-              {item.explanation.replace(/[.!?:]$/u, '')}:{' '}
-              {notation.formula(item.predicateSymbolId, false)}
-            </p>
-          );
-        }
-        if (item.kind === 'quantity') {
-          return (
-            <div
-              key={`quantity-${item.selectionName}-${index}`}
-              className="cso-method-quantity"
-              data-quantity={item.selectionName}
-              data-formula={item.formulaText || undefined}
-            >
-              {notation.row(item.symbolId, symbolIndex++, {
-                bindingOrigin: origins
-                  .get(item.symbolId)
-                  ?.map((origin) => (
-                    <div key={origin.path}>
-                      {notation.origin(
-                        origin.symbolId,
-                        readableName(origin.path),
-                      )}
-                    </div>
-                  )),
-              })}
-            </div>
-          );
-        }
-        if (item.kind === 'text') {
-          return (
-            <p
-              key={`text-${item.localId}`}
-              className="cso-method-text"
-              data-method-text={item.localId}
-            >
-              {item.content}
-            </p>
-          );
-        }
-        if (item.kind === 'figure') {
-          const asset = assets.get(item.assetId);
-          if (!asset) {
-            throw new Error(`Missing method asset '${item.assetId}'`);
-          }
-          return (
-            <ReportFigure
-              key={`figure-${item.localId}`}
-              methodFigure={item.localId}
-              src={asset.dataUrl}
-              alt={item.alt}
-              caption={item.caption}
-            />
-          );
-        }
-        if (item.kind === 'section') {
-          const MethodSectionHeading = subHeadingTag(currentLevel + 1);
-          return (
-            <section
-              key={`section-${item.localId}`}
-              className="cso-method-section"
-              data-method-section={item.localId}
-            >
-              <MethodSectionHeading>{item.title}</MethodSectionHeading>
-              <EngineeringMetadata entries={item.context ?? []} />
-              {renderItems(item.content, currentLevel + 1)}
-            </section>
-          );
-        }
-        const helper = helperById.get(item.helperId);
-        let explanation: ReactElement | null = null;
-        if (helper && !shown.has(helper.id)) {
-          shown.add(helper.id);
-          explanation = (
-            <div className="cso-method-helper" data-helper={helper.function}>
-              <Procedure
-                title={readableName(helper.function)}
-                badge="Helper procedure"
-                heading={subHeadingTag(currentLevel + 1)}
-                functionIdentity={helper.functionIdentity}
-              >
-                {[
-                  <EngineeringMetadata
-                    key="context"
-                    entries={helper.context ?? []}
-                  />,
-                  ...renderItems(helper.content, currentLevel + 1),
-                ]}
-              </Procedure>
-            </div>
-          );
-        }
-        const calculations = item.inputs.filter(
-          (input) => !notation.isConnection(input.symbolId),
-        );
-        return (
-          <div
-            key={`call-${item.binding}`}
-            className={
-              explanation || calculations.length ? 'cso-method-call' : undefined
-            }
-            data-call={item.binding}
-          >
-            {explanation}
-            {calculations.length ? (
-              <div className="cso-formula-terms">
-                {calculations.map((input, index) => (
-                  <Fragment key={input.name}>
-                    {index > 0 && <wbr />}
-                    <span
-                      data-formula={input.formulaText}
-                      className="cso-formula-term"
-                    >
-                      {notation.formula(input.symbolId)}
-                    </span>
-                  </Fragment>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        );
-      });
-    return renderItems(content, baseHeadingLevel);
-  };
+
   const isLeadingInputItem = (item: PreparedDocumentItem): boolean => {
     if (item.kind !== 'symbol' && item.kind !== 'symbolRef') return false;
     const symbol = symbols.get(
@@ -992,14 +724,683 @@ export const PreparedFormulaSheet = ({
     }
   }
   const hoistedFigurePlacement = heroFigure?.sourcePlacementId;
+
+  const buildSectionBlocks = (
+    section: PreparedDocumentSection,
+  ): SectionBlock[] => {
+    const items =
+      hoistedFigurePlacement !== undefined
+        ? section.items.filter(
+            (item) =>
+              !(
+                item.kind === 'figure' &&
+                item.sourcePlacementId === hoistedFigurePlacement
+              ),
+          )
+        : section.items;
+    const inheritedBounds = section.inheritedBounds ?? [];
+    let inheritedInsertIndex = 0;
+    if (inheritedBounds.length > 0) {
+      while (
+        inheritedInsertIndex < items.length &&
+        isLeadingInputItem(items[inheritedInsertIndex])
+      ) {
+        inheritedInsertIndex += 1;
+      }
+    }
+    let inheritedEmitted = inheritedBounds.length === 0;
+    let headerShownInSection = false;
+    const blocks: SectionBlock[] = [];
+    for (let index = 0; index < items.length; ) {
+      const item = items[index];
+      const parsed = isPreconditionItem(item);
+      if (parsed && item.kind === 'text') {
+        const run: {
+          readonly item: PreparedTextItem;
+          readonly parsed: ParsedPrecondition;
+        }[] = [{ item, parsed }];
+        let next = index + 1;
+        while (next < items.length) {
+          const candidate = items[next];
+          const candidateParsed = isPreconditionItem(candidate);
+          if (!candidateParsed || candidate.kind !== 'text') break;
+          run.push({ item: candidate, parsed: candidateParsed });
+          next += 1;
+        }
+        const attachInherited =
+          !inheritedEmitted && index === inheritedInsertIndex;
+        if (attachInherited) inheritedEmitted = true;
+        blocks.push({
+          kind: 'constraints',
+          key: `constraints-${item.sourcePlacementId}`,
+          inherited: attachInherited ? inheritedBounds : [],
+          preconditions: run,
+        });
+        index = next;
+        continue;
+      }
+      if (!inheritedEmitted && index === inheritedInsertIndex) {
+        inheritedEmitted = true;
+        blocks.push({
+          kind: 'constraints',
+          key: `constraints-${section.id}-inherited`,
+          inherited: inheritedBounds,
+          preconditions: [],
+        });
+      }
+      if (item.kind === 'symbol' || item.kind === 'symbolRef') {
+        const run: QuantityItem[] = [item];
+        let next = index + 1;
+        while (
+          next < items.length &&
+          (inheritedEmitted || next !== inheritedInsertIndex)
+        ) {
+          const candidate = items[next];
+          if (candidate.kind !== 'symbol' && candidate.kind !== 'symbolRef') {
+            break;
+          }
+          run.push(candidate);
+          next += 1;
+        }
+        blocks.push({
+          kind: 'quantities',
+          run,
+          showHeader: !headerShownInSection,
+        });
+        headerShownInSection = true;
+        index = next;
+        continue;
+      }
+      blocks.push({ kind: 'item', item });
+      index += 1;
+    }
+    if (!inheritedEmitted) {
+      blocks.push({
+        kind: 'constraints',
+        key: `constraints-${section.id}-inherited`,
+        inherited: inheritedBounds,
+        preconditions: [],
+      });
+    }
+    return blocks;
+  };
+
+  const sectionBlocks = new Map<string, readonly SectionBlock[]>();
+  for (const section of document.sections) {
+    sectionBlocks.set(section.id, buildSectionBlocks(section));
+  }
+
+  let nextStepIndex = 1;
+  const symbolStepIndex = new Map<string, number>();
+  const placementSteps = new Map<string, StepPlacement>();
+  const externalCallSteps = new Map<string, ExternalCallStepPlan>();
+  const tableRowIndices = new Map<string, ReadonlyMap<string, number>>();
+  const tableNotations = new Map<string, Notation>();
+  const methodPlans = new Map<string, MethodRenderPlan>();
+
+  const claimSymbolStep = (symbolId: string): StepPlacement => {
+    const index = nextStepIndex++;
+    const isFirstOccurrence = !symbolStepIndex.has(symbolId);
+    if (isFirstOccurrence) {
+      symbolStepIndex.set(symbolId, index);
+    }
+    return { index, isFirstOccurrence };
+  };
+
+  const planMethod = (
+    item: Extract<PreparedDocumentItem, { kind: 'method' }>,
+  ): MethodRenderPlan => {
+    const helperById = new Map<string, PreparedMethodHelper>();
+    const indexHelpers = (records: readonly PreparedMethodHelper[]): void => {
+      for (const helper of records) {
+        helperById.set(helper.id, helper);
+        indexHelpers(helper.helpers);
+      }
+    };
+    indexHelpers(item.helpers);
+    const origins = new Map<string, { path: string; symbolId: string }[]>();
+    const collectOrigins = (
+      items: readonly PreparedMethodContent[],
+      path: string[] = [],
+      active: ReadonlySet<string> = new Set(),
+    ): void => {
+      for (const entry of items) {
+        if (entry.kind === 'section') {
+          collectOrigins(entry.content, path, active);
+        }
+        if (entry.kind !== 'call') continue;
+        const helper = requiredItem(helperById, entry.helperId);
+        if (active.has(helper.id)) {
+          throw new Error(`Cyclic helper '${helper.id}'`);
+        }
+        const callPath = [...path, entry.binding];
+        for (const input of entry.inputs) {
+          const quantity = methodInputRows(helper.content).find(
+            (row) => row.selectionName === input.name,
+          );
+          if (!quantity) {
+            throw new Error(`Missing helper input '${input.name}'`);
+          }
+          const bindings = origins.get(quantity.symbolId) ?? [];
+          bindings.push({
+            path: callPath.join(' / '),
+            symbolId: input.symbolId,
+          });
+          origins.set(quantity.symbolId, bindings);
+        }
+        collectOrigins(
+          helper.content,
+          callPath,
+          new Set([...active, helper.id]),
+        );
+      }
+    };
+    collectOrigins(item.content);
+
+    const shown = new Set<string>();
+    const expandedCalls = new Set<string>();
+    const stepIndices = new Map<string, number>();
+    const walkItems = (
+      items: readonly PreparedMethodContent[],
+      pathPrefix: string,
+    ): void => {
+      for (const [index, entry] of items.entries()) {
+        const entryPath = `${pathPrefix}/${index}`;
+        if (entry.kind === 'external') {
+          for (let inputIndex = 0; inputIndex < entry.inputs.length; inputIndex++) {
+            stepIndices.set(`${entryPath}/in/${inputIndex}`, nextStepIndex++);
+          }
+          for (
+            let outputIndex = 0;
+            outputIndex < entry.outputs.length;
+            outputIndex++
+          ) {
+            stepIndices.set(`${entryPath}/out/${outputIndex}`, nextStepIndex++);
+          }
+        } else if (entry.kind === 'quantity') {
+          stepIndices.set(`${entryPath}/qty`, nextStepIndex++);
+        } else if (entry.kind === 'section') {
+          walkItems(entry.content, `${entryPath}/sec`);
+        } else if (entry.kind === 'call') {
+          const helper = helperById.get(entry.helperId);
+          if (helper && !shown.has(helper.id)) {
+            shown.add(helper.id);
+            expandedCalls.add(entryPath);
+            walkItems(helper.content, `${entryPath}/helper`);
+          }
+        }
+      }
+    };
+    walkItems(item.content, '');
+
+    const methodSheet = createSheetFromSourceSymbols({
+      id: item.id,
+      symbols: item.symbols,
+    });
+    return {
+      notation: createNotationRenderer(methodSheet, item.symbols),
+      helperById,
+      origins,
+      expandedCalls,
+      stepIndices,
+    };
+  };
+
+  const planSectionSteps = (section: PreparedDocumentSection): void => {
+    const blocks = sectionBlocks.get(section.id) ?? [];
+    for (const block of blocks) {
+      if (block.kind === 'constraints') continue;
+      if (block.kind === 'quantities') {
+        for (const entry of block.run) {
+          const symbolId = entry.kind === 'symbol' ? entry.symbol.id : entry.id;
+          placementSteps.set(entry.sourcePlacementId, claimSymbolStep(symbolId));
+        }
+        continue;
+      }
+      const { item } = block;
+      if (item.kind === 'externalCall') {
+        externalCallSteps.set(item.sourcePlacementId, {
+          inputs: item.call.inputs.map((quantity) =>
+            claimSymbolStep(quantity.symbolId),
+          ),
+          outputs: item.call.outputs.map((quantity) =>
+            claimSymbolStep(quantity.symbolId),
+          ),
+        });
+      } else if (item.kind === 'section') {
+        planSectionSteps(requiredItem(sections, item.id));
+      } else if (item.kind === 'method') {
+        methodPlans.set(item.sourcePlacementId, planMethod(item));
+      } else if (item.kind === 'table') {
+        const rowIndices = new Map<string, number>();
+        for (const group of item.groups) {
+          for (const row of group.rows) {
+            rowIndices.set(`${group.role}:${row.quantity}`, nextStepIndex++);
+          }
+        }
+        for (const row of item.outcomeRows ?? []) {
+          rowIndices.set(row.id, nextStepIndex++);
+        }
+        tableRowIndices.set(item.sourcePlacementId, rowIndices);
+        if (item.symbols) {
+          const tableSheet = createSheetFromSourceSymbols({
+            id: item.id,
+            symbols: item.symbols,
+          });
+          tableNotations.set(
+            item.sourcePlacementId,
+            createNotationRenderer(tableSheet, item.symbols),
+          );
+        }
+      }
+    }
+  };
+
+  for (const id of document.rootSectionIds) {
+    const section = sections.get(id);
+    if (!section) {
+      throw new Error(`Missing prepared root '${id}'`);
+    }
+    planSectionSteps(section);
+  }
+
+  const hasFooter = Boolean(
+    document.verification && document.verification.externalCoverage,
+  );
+  const resolveFooterTarget = (sectionId: string): FooterTarget => {
+    const blocks = sectionBlocks.get(sectionId) ?? [];
+    const last = blocks[blocks.length - 1];
+    if (!last) return { kind: 'standalone' };
+    if (last.kind === 'constraints') {
+      return { kind: 'constraints', sectionId, blockKey: last.key };
+    }
+    if (last.kind === 'quantities') {
+      const lastEntry = last.run[last.run.length - 1];
+      return lastEntry
+        ? { kind: 'item', sourcePlacementId: lastEntry.sourcePlacementId }
+        : { kind: 'standalone' };
+    }
+    if (last.item.kind === 'section') {
+      return resolveFooterTarget(last.item.id);
+    }
+    if (
+      last.item.kind === 'text' ||
+      last.item.kind === 'figure' ||
+      last.item.kind === 'externalCall'
+    ) {
+      return { kind: 'item', sourcePlacementId: last.item.sourcePlacementId };
+    }
+    return { kind: 'standalone' };
+  };
+  const lastRootId = document.rootSectionIds[document.rootSectionIds.length - 1];
+  const footerTarget: FooterTarget =
+    !hasFooter || !lastRootId
+      ? { kind: 'none' }
+      : resolveFooterTarget(lastRootId);
+
+  return {
+    sheet,
+    procedures,
+    sections,
+    assets,
+    symbols,
+    capturedSymbols,
+    outputSet,
+    outputSymbols,
+    keyResultSymbols,
+    inputSet,
+    sectionAnchors,
+    sectionNumbers,
+    tocEntries,
+    firstRootSectionId,
+    heroFigure,
+    sectionBlocks,
+    symbolStepIndex,
+    placementSteps,
+    externalCallSteps,
+    tableRowIndices,
+    tableNotations,
+    methodPlans,
+    footerTarget,
+  };
+};
+
+export const PreparedFormulaSheet = ({
+  document: input,
+  showSourceDetails = true,
+}: PreparedFormulaSheetProps): ReactElement => {
+  const document = useMemo(() => PreparedDocumentSchema.parse(input), [input]);
+  const plan = useMemo(() => planPreparedDocumentRender(document), [document]);
+  const {
+    sheet,
+    procedures,
+    sections,
+    assets,
+    symbols,
+    capturedSymbols,
+    outputSet,
+    outputSymbols,
+    keyResultSymbols,
+    inputSet,
+    sectionAnchors,
+    sectionNumbers,
+    tocEntries,
+    firstRootSectionId,
+    heroFigure,
+    sectionBlocks,
+    symbolStepIndex,
+    placementSteps,
+    externalCallSteps,
+    tableRowIndices,
+    tableNotations,
+    methodPlans,
+    footerTarget,
+  } = plan;
+  const shouldCompactSymbol = (
+    item: Extract<PreparedDocumentItem, { kind: 'symbol' | 'symbolRef' }>,
+    symbol: SheetSymbol,
+  ): boolean =>
+    !('applicability' in item && item.applicability) &&
+    !inputSet.has(symbol.id) &&
+    isTrivialAlias(sheet, symbol);
+  const renderMethodContent = (
+    content: readonly PreparedMethodContent[],
+    methodPlan: MethodRenderPlan,
+    baseHeadingLevel: number,
+  ): ReactElement[] => {
+    const { notation, helperById, origins, expandedCalls, stepIndices } =
+      methodPlan;
+    const renderItems = (
+      items: readonly PreparedMethodContent[],
+      currentLevel: number,
+      pathPrefix: string,
+    ): ReactElement[] =>
+      items.map((item, index) => {
+        const entryPath = `${pathPrefix}/${index}`;
+        if (item.kind === 'external') {
+          const ExternalHeading = subHeadingTag(currentLevel + 1);
+          return (
+            <section
+              key={`external-${item.binding}`}
+              className="cso-method-external cso-external-call"
+              data-method-external={item.binding}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th colSpan={2}>
+                      <div className="cso-procedure-head">
+                        <ExternalHeading>
+                          {readableName(item.binding)}
+                        </ExternalHeading>
+                        <span className="cso-procedure-badge">
+                          External solver · formulas not checked by CSO
+                        </span>
+                      </div>
+                      <SymbolicValueNote />
+                      <p>
+                        External source: {item.adapter.moduleId},{' '}
+                        {item.adapter.function}
+                      </p>
+                      <p>
+                        CSO does not check the formulas inside this external
+                        calculation.
+                      </p>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="cso-external-quantities">
+                  <tr>
+                    <th colSpan={2}>Inputs</th>
+                  </tr>
+                  {item.inputs.map((input, inputIndex) => (
+                    <tr
+                      key={input.name}
+                      data-external-method-input={input.name}
+                    >
+                      <td colSpan={2} className="cso-external-quantity-cell">
+                        {notation.row(
+                          input.symbolId,
+                          requiredItem(
+                            stepIndices,
+                            `${entryPath}/in/${inputIndex}`,
+                          ),
+                          {
+                            compactBinding: true,
+                          },
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tbody>
+                  <tr>
+                    <th colSpan={2}>Calculation procedure</th>
+                  </tr>
+                  {item.declaration.interface.description
+                    .replace(/\r\n?/g, '\n')
+                    .split(/\n\s*\n/u)
+                    .map((paragraph, paragraphIndex) => (
+                      <tr key={`paragraph-${paragraphIndex}`}>
+                        <td colSpan={2}>{paragraph}</td>
+                      </tr>
+                    ))}
+                </tbody>
+                <tbody className="cso-external-quantities">
+                  <tr>
+                    <th colSpan={2}>Outputs</th>
+                  </tr>
+                  {item.outputs.map((output, outputIndex) => (
+                    <tr
+                      key={output.name}
+                      data-external-method-output={output.name}
+                    >
+                      <td colSpan={2} className="cso-external-quantity-cell">
+                        {notation.row(
+                          output.symbolId,
+                          requiredItem(
+                            stepIndices,
+                            `${entryPath}/out/${outputIndex}`,
+                          ),
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          );
+        }
+        if (item.kind === 'boolean') {
+          return (
+            <p
+              key={`boolean-${item.localId}-${index}`}
+              className="cso-branch-note"
+              data-boolean={item.localId}
+              data-formula={item.predicateText}
+            >
+              {item.description.replace(/[.!?:]$/u, '')}:{' '}
+              {item.predicateSymbolId
+                ? notation.formula(item.predicateSymbolId, false)
+                : item.predicateText}
+            </p>
+          );
+        }
+        if (item.kind === 'check' || item.kind === 'applicability') {
+          return (
+            <p
+              key={`${item.kind}-${item.localId}-${index}`}
+              className="cso-branch-note"
+              data-check={item.kind === 'check' ? item.localId : undefined}
+              data-applicability={
+                item.kind === 'applicability' ? item.localId : undefined
+              }
+              data-formula={item.predicateText}
+            >
+              {item.explanation.replace(/[.!?:]$/u, '')}:{' '}
+              {notation.formula(item.predicateSymbolId, false)}
+            </p>
+          );
+        }
+        if (item.kind === 'quantity') {
+          return (
+            <div
+              key={`quantity-${item.selectionName}-${index}`}
+              className="cso-method-quantity"
+              data-quantity={item.selectionName}
+              data-formula={item.formulaText || undefined}
+            >
+              {notation.row(
+                item.symbolId,
+                requiredItem(stepIndices, `${entryPath}/qty`),
+                {
+                  bindingOrigin: origins
+                    .get(item.symbolId)
+                    ?.map((origin) => (
+                      <div key={origin.path}>
+                        {notation.origin(
+                          origin.symbolId,
+                          readableName(origin.path),
+                        )}
+                      </div>
+                    )),
+                },
+              )}
+            </div>
+          );
+        }
+        if (item.kind === 'text') {
+          return (
+            <p
+              key={`text-${item.localId}`}
+              className="cso-method-text"
+              data-method-text={item.localId}
+            >
+              {item.content}
+            </p>
+          );
+        }
+        if (item.kind === 'figure') {
+          const asset = assets.get(item.assetId);
+          if (!asset) {
+            throw new Error(`Missing method asset '${item.assetId}'`);
+          }
+          return (
+            <ReportFigure
+              key={`figure-${item.localId}`}
+              methodFigure={item.localId}
+              src={asset.dataUrl}
+              alt={item.alt}
+              caption={item.caption}
+            />
+          );
+        }
+        if (item.kind === 'section') {
+          const MethodSectionHeading = subHeadingTag(currentLevel + 1);
+          return (
+            <section
+              key={`section-${item.localId}`}
+              className="cso-method-section"
+              data-method-section={item.localId}
+            >
+              <MethodSectionHeading>{item.title}</MethodSectionHeading>
+              <EngineeringMetadata entries={item.context ?? []} />
+              {renderItems(item.content, currentLevel + 1, `${entryPath}/sec`)}
+            </section>
+          );
+        }
+        const helper = helperById.get(item.helperId);
+        let explanation: ReactElement | null = null;
+        if (helper && expandedCalls.has(entryPath)) {
+          explanation = (
+            <div className="cso-method-helper" data-helper={helper.function}>
+              <Procedure
+                title={readableName(helper.function)}
+                badge="Helper procedure"
+                heading={subHeadingTag(currentLevel + 1)}
+                functionIdentity={helper.functionIdentity}
+              >
+                {[
+                  <EngineeringMetadata
+                    key="context"
+                    entries={helper.context ?? []}
+                  />,
+                  ...renderItems(
+                    helper.content,
+                    currentLevel + 1,
+                    `${entryPath}/helper`,
+                  ),
+                ]}
+              </Procedure>
+            </div>
+          );
+        }
+        const calculations = item.inputs.filter(
+          (input) => !notation.isConnection(input.symbolId),
+        );
+        return (
+          <div
+            key={`call-${item.binding}`}
+            className={
+              explanation || calculations.length ? 'cso-method-call' : undefined
+            }
+            data-call={item.binding}
+          >
+            {explanation}
+            {calculations.length ? (
+              <div className="cso-formula-terms">
+                {calculations.map((input, inputIndex) => (
+                  <Fragment key={input.name}>
+                    {inputIndex > 0 && <wbr />}
+                    <span
+                      data-formula={input.formulaText}
+                      className="cso-formula-term"
+                    >
+                      {notation.formula(input.symbolId)}
+                    </span>
+                  </Fragment>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      });
+    return renderItems(content, baseHeadingLevel, '');
+  };
+  const verification = document.verification;
+  const externalCoverage = verification?.externalCoverage;
+  const footerNode =
+    verification && externalCoverage ? (
+      <footer className="cso-evidence-note">
+        <p>
+          External-result consistency:{' '}
+          {verification.checks.externalResultConsistency?.status}. Formula
+          checks: {verification.checks.formulaConsistency.counts?.checked ?? 0}.
+          Captured external calls: {externalCoverage.calls}. External results:{' '}
+          {externalCoverage.results}.
+        </p>
+      </footer>
+    ) : undefined;
+  const wrapWithFooter = (
+    content: ReactElement,
+    footer: ReactElement,
+  ): ReactElement => (
+    <div key="keep-with-footer" className="cso-keep-with-footer">
+      {content}
+      {footer}
+    </div>
+  );
   const renderSectionItem = (
     item: PreparedDocumentItem,
     depth: number,
-    attachFooter?: ReactElement,
   ): ReactElement => {
     switch (item.kind) {
           case 'externalCall': {
             const ExternalHeading = subHeadingTag(depth + 3);
+            const callSteps = requiredItem(
+              externalCallSteps,
+              item.sourcePlacementId,
+            );
             const outputLabel = (name: string): string => {
               const output = item.call.outputs.find(
                 (quantity) => quantity.name === name,
@@ -1010,22 +1411,30 @@ export const PreparedFormulaSheet = ({
             };
             const quantityRow = (
               quantity: (typeof item.call.outputs)[number],
-              role: string,
+              role: 'input' | 'output',
               index: number,
             ) => {
               const symbol = requiredItem(symbols, quantity.symbolId);
               const qualification = item.qualifications?.find(
                 (note) => note.symbolId === quantity.symbolId,
               );
-              const stepIndex = symbolIndex++;
-              const isFirstOccurrence = !symbolStepIndex.has(quantity.symbolId);
-              if (isFirstOccurrence) {
-                symbolStepIndex.set(quantity.symbolId, stepIndex);
+              const step =
+                (role === 'input' ? callSteps.inputs : callSteps.outputs)[
+                  index
+                ];
+              if (!step) {
+                throw new Error(
+                  `Missing external step placement for '${quantity.symbolId}'`,
+                );
               }
               return (
                 <tr
                   key={`${role}-${quantity.name}`}
-                  id={isFirstOccurrence ? `cso-step-${stepIndex}` : undefined}
+                  id={
+                    step.isFirstOccurrence
+                      ? `cso-step-${step.index}`
+                      : undefined
+                  }
                   data-external-quantity={quantity.name}
                   data-external-role={role}
                   data-external-index={index}
@@ -1043,7 +1452,7 @@ export const PreparedFormulaSheet = ({
                     <FormulaSheetSymbolRow
                       sheet={sheet}
                       item={symbol}
-                      sheetItemIndex={stepIndex}
+                      sheetItemIndex={step.index}
                       showFormula={false}
                       numericKind={quantity.numericKind}
                     />
@@ -1165,7 +1574,7 @@ export const PreparedFormulaSheet = ({
                 data-source-placement={item.sourcePlacementId}
               >
                 <EngineeringMetadata entries={item.context} />
-                {renderSection(child, depth + 1, attachFooter)}
+                {renderSection(child, depth + 1)}
               </div>
             );
           }
@@ -1198,6 +1607,10 @@ export const PreparedFormulaSheet = ({
           }
           case 'method': {
             const methodHeadingLevel = depth + 3;
+            const methodPlan = requiredItem(
+              methodPlans,
+              item.sourcePlacementId,
+            );
             return (
               <section
                 key={item.sourcePlacementId}
@@ -1219,9 +1632,7 @@ export const PreparedFormulaSheet = ({
                     />,
                     ...renderMethodContent(
                       item.content,
-                      item.helpers,
-                      notationSheet(item.id, item.symbols),
-                      new Set(),
+                      methodPlan,
                       methodHeadingLevel,
                     ),
                   ]}
@@ -1251,12 +1662,10 @@ export const PreparedFormulaSheet = ({
               );
             };
             const outcomeRows = item.outcomeRows ?? [];
-            const rowIndices = new Map<string, number>();
-            for (const group of item.groups)
-              for (const row of group.rows)
-                rowIndices.set(`${group.role}:${row.quantity}`, symbolIndex++);
-            for (const row of outcomeRows)
-              rowIndices.set(row.id, symbolIndex++);
+            const rowIndices = requiredItem(
+              tableRowIndices,
+              item.sourcePlacementId,
+            );
             const quantityHeading = (
               quantity: (typeof item.groups)[number]['rows'][number],
             ) => (
@@ -1302,9 +1711,7 @@ export const PreparedFormulaSheet = ({
                   numericKind={cell.numericKind}
                 />
               );
-            const notation = item.symbols
-              ? notationSheet(item.id, item.symbols)
-              : undefined;
+            const notation = tableNotations.get(item.sourcePlacementId);
             const outcomeHeading = (row: PreparedOutcomeRow) => {
               const predicate =
                 row.predicateSymbolId ??
@@ -1838,11 +2245,10 @@ export const PreparedFormulaSheet = ({
           case 'symbolRef': {
             const symbolId = item.kind === 'symbol' ? item.symbol.id : item.id;
             const symbol = requiredItem(symbols, symbolId);
-            const index = symbolIndex++;
-            const isFirstOccurrence = !symbolStepIndex.has(symbolId);
-            if (isFirstOccurrence) {
-              symbolStepIndex.set(symbolId, index);
-            }
+            const { index, isFirstOccurrence } = requiredItem(
+              placementSteps,
+              item.sourcePlacementId,
+            );
             const rowRole: 'input' | 'output' | undefined = outputSet.has(
               symbolId,
             )
@@ -1894,145 +2300,46 @@ export const PreparedFormulaSheet = ({
       }
     }
   };
-  let footerAttached = false;
-  const wrapWithFooter = (
-    content: ReactElement,
-    footer: ReactElement,
-  ): ReactElement => {
-    footerAttached = true;
-    return (
-      <div key="keep-with-footer" className="cso-keep-with-footer">
-        {content}
-        {footer}
-      </div>
-    );
-  };
   const renderSection = (
     section: PreparedDocumentSection,
     depth = 0,
-    attachFooter?: ReactElement,
   ): ReactElement => {
-    const items =
-      hoistedFigurePlacement !== undefined
-        ? section.items.filter(
-            (item) =>
-              !(
-                item.kind === 'figure' &&
-                item.sourcePlacementId === hoistedFigurePlacement
-              ),
-          )
-        : section.items;
-    const inheritedBounds = section.inheritedBounds ?? [];
-    let inheritedInsertIndex = 0;
-    if (inheritedBounds.length > 0) {
-      while (
-        inheritedInsertIndex < items.length &&
-        isLeadingInputItem(items[inheritedInsertIndex])
-      ) {
-        inheritedInsertIndex += 1;
-      }
-    }
-    let inheritedEmitted = inheritedBounds.length === 0;
-    const blocks: SectionBlock[] = [];
-    for (let index = 0; index < items.length; ) {
-      const item = items[index];
-      const parsed = isPreconditionItem(item);
-      if (parsed && item.kind === 'text') {
-        const run: {
-          readonly item: PreparedTextItem;
-          readonly parsed: ParsedPrecondition;
-        }[] = [{ item, parsed }];
-        let next = index + 1;
-        while (next < items.length) {
-          const candidate = items[next];
-          const candidateParsed = isPreconditionItem(candidate);
-          if (!candidateParsed || candidate.kind !== 'text') break;
-          run.push({ item: candidate, parsed: candidateParsed });
-          next += 1;
-        }
-        const attachInherited =
-          !inheritedEmitted && index === inheritedInsertIndex;
-        if (attachInherited) inheritedEmitted = true;
-        blocks.push({
-          kind: 'constraints',
-          key: `constraints-${item.sourcePlacementId}`,
-          inherited: attachInherited ? inheritedBounds : [],
-          preconditions: run,
-        });
-        index = next;
-        continue;
-      }
-      if (!inheritedEmitted && index === inheritedInsertIndex) {
-        inheritedEmitted = true;
-        blocks.push({
-          kind: 'constraints',
-          key: `constraints-${section.id}-inherited`,
-          inherited: inheritedBounds,
-          preconditions: [],
-        });
-      }
-      if (item.kind === 'symbol' || item.kind === 'symbolRef') {
-        const run: QuantityItem[] = [item];
-        let next = index + 1;
-        while (
-          next < items.length &&
-          (inheritedEmitted || next !== inheritedInsertIndex)
-        ) {
-          const candidate = items[next];
-          if (candidate.kind !== 'symbol' && candidate.kind !== 'symbolRef') {
-            break;
-          }
-          run.push(candidate);
-          next += 1;
-        }
-        blocks.push({ kind: 'quantities', run });
-        index = next;
-        continue;
-      }
-      blocks.push({ kind: 'item', item });
-      index += 1;
-    }
-    if (!inheritedEmitted) {
-      blocks.push({
-        kind: 'constraints',
-        key: `constraints-${section.id}-inherited`,
-        inherited: inheritedBounds,
-        preconditions: [],
-      });
-    }
-    let headerShownInSection = false;
-    const renderedItems = blocks.map((block, blockIndex) => {
-      const trailingFooter =
-        attachFooter && !footerAttached && blockIndex === blocks.length - 1
-          ? attachFooter
-          : undefined;
+    const blocks = sectionBlocks.get(section.id) ?? [];
+    const renderedItems = blocks.map((block) => {
       if (block.kind === 'constraints') {
         const strip = renderConstraintsStrip(
           block.key,
           block.inherited,
           block.preconditions,
         );
-        return trailingFooter ? wrapWithFooter(strip, trailingFooter) : strip;
+        return footerNode &&
+          footerTarget.kind === 'constraints' &&
+          footerTarget.sectionId === section.id &&
+          footerTarget.blockKey === block.key
+          ? wrapWithFooter(strip, footerNode)
+          : strip;
       }
       if (block.kind === 'quantities') {
-        const showHeader = !headerShownInSection;
-        headerShownInSection = true;
         const firstEntry = block.run[0];
         const lastEntry = block.run[block.run.length - 1];
+        const attachToLastEntry =
+          footerNode !== undefined &&
+          footerTarget.kind === 'item' &&
+          footerTarget.sourcePlacementId === lastEntry.sourcePlacementId;
         return (
           <div
             key={`quantity-group-${firstEntry.sourcePlacementId}`}
             className="cso-quantity-group"
           >
-            {showHeader ? <ReportQuantityHeader /> : null}
-            {trailingFooter ? (
+            {block.showHeader ? <ReportQuantityHeader /> : null}
+            {attachToLastEntry ? (
               <>
                 {block.run
                   .slice(0, -1)
                   .map((entry) => renderSectionItem(entry, depth))}
                 {wrapWithFooter(
                   renderSectionItem(lastEntry, depth),
-                  trailingFooter,
+                  footerNode,
                 )}
               </>
             ) : (
@@ -2041,17 +2348,13 @@ export const PreparedFormulaSheet = ({
           </div>
         );
       }
-      if (block.item.kind === 'section') {
-        return renderSectionItem(block.item, depth, trailingFooter);
-      }
       const rendered = renderSectionItem(block.item, depth);
       if (
-        trailingFooter &&
-        (block.item.kind === 'text' ||
-          block.item.kind === 'figure' ||
-          block.item.kind === 'externalCall')
+        footerNode &&
+        footerTarget.kind === 'item' &&
+        footerTarget.sourcePlacementId === block.item.sourcePlacementId
       ) {
-        return wrapWithFooter(rendered, trailingFooter);
+        return wrapWithFooter(rendered, footerNode);
       }
       return rendered;
     });
@@ -2104,31 +2407,9 @@ export const PreparedFormulaSheet = ({
       </ReportSection>
     );
   };
-  const verification = document.verification;
-  const externalCoverage = verification?.externalCoverage;
-  const footerNode =
-    verification && externalCoverage ? (
-      <footer className="cso-evidence-note">
-        <p>
-          External-result consistency:{' '}
-          {verification.checks.externalResultConsistency?.status}. Formula
-          checks: {verification.checks.formulaConsistency.counts?.checked ?? 0}.
-          Captured external calls: {externalCoverage.calls}. External results:{' '}
-          {externalCoverage.results}.
-        </p>
-      </footer>
-    ) : undefined;
-  const renderedRootSections = document.rootSectionIds.map((id, rootIndex) => {
-    const section = sections.get(id);
-    if (!section) {
-      throw new Error(`Missing prepared root '${id}'`);
-    }
-    return renderSection(
-      section,
-      0,
-      rootIndex === document.rootSectionIds.length - 1 ? footerNode : undefined,
-    );
-  });
+  const renderedRootSections = document.rootSectionIds.map((id) =>
+    renderSection(requiredItem(sections, id), 0),
+  );
   return (
     <ReportSheet
       title={document.title}
@@ -2235,7 +2516,7 @@ export const PreparedFormulaSheet = ({
         </nav>
       ) : null}
       {renderedRootSections}
-      {footerAttached ? null : footerNode}
+      {footerTarget.kind === 'standalone' ? footerNode : null}
     </ReportSheet>
   );
 };

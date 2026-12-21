@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import ast
-import copy
 import hashlib
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NoReturn
+from typing import Literal, NoReturn
 
 from .annotations import symbol_annotation
 from .definitions import Definition, Definitions
@@ -35,6 +34,9 @@ from .source import (
     SourceError,
     authoring_name,
     compact,
+    extract_string_subscript,
+    is_docstring_stmt,
+    is_safe_relative_path,
     literal,
     number,
     numeric_kind,
@@ -60,10 +62,32 @@ COMPARISONS = {
 }
 
 
+@dataclass(frozen=True)
+class PlannedCall:
+    kind: Literal["calculation", "external"]
+    binding: str
+    path: str
+    target_path: Path
+    function: str
+    arguments: dict[str, ast.expr]
+    is_handle: bool
+
+    def public_record(self) -> Json:
+        return {
+            **({"kind": "external"} if self.kind == "external" else {}),
+            "binding": self.binding,
+            "path": self.path,
+            "function": self.function,
+            "inputNames": list(self.arguments),
+        }
+
+
 @dataclass
 class PlanStep:
     node: ast.stmt
     child_steps: list[PlanStep] | None = None
+    nodes: list[Json] | None = None
+    call: PlannedCall | None = None
 
 
 @dataclass
@@ -74,7 +98,7 @@ class SourcePlan:
     fingerprint: str
     revision: str
     steps: list[PlanStep]
-    expressions: dict[int, list[Json]]
+    output_expressions: dict[str, list[Json]]
     quantities: list[Json]
     calls: list[Json]
     content: list[Json] = field(default_factory=list)
@@ -125,14 +149,10 @@ def compile_source_plan(
 ) -> SourcePlan:
     definition = definitions.get(module.path, function)
     parameter_names = set(definition.parameters)
-    expressions: dict[int, list[Json]] = {}
 
-    def register(expr: ast.expr, *, given: bool) -> None:
-        expressions[id(expr)] = lower_expression(
-            module, definition.function, parameter_names, expr, given=given
-        )
-
-    steps = _statements(module, definition.function.body, False, register)
+    steps = _statements(
+        module, definition.function, parameter_names, definition.function.body, False
+    )
     preconditions_open = True
     for step in steps:
         node = step.node
@@ -170,27 +190,24 @@ def compile_source_plan(
                     "Input assertions may reference only parameters",
                     location=span(module.id, node),
                 )
-            expressions[id(node.test)] = nodes
+            step.nodes = nodes
         else:
             preconditions_open = False
-    for output in definition.outputs.values():
-        register(output.selection, given=False)
+    output_expressions: dict[str, list[Json]] = {
+        name: lower_expression(
+            module,
+            definition.function,
+            parameter_names,
+            output.selection,
+            given=False,
+        )
+        for name, output in definition.outputs.items()
+    }
     quantities: list[Json] = []
     calls: list[Json] = []
     content: list[Json] = []
     labels = parameter_symbol_labels(definition)
-    _collect(module, steps, expressions, quantities, calls, content, labels)
-    for call in calls:
-        if call.get("kind") != "external":
-            continue
-        declaration_module = definitions.capture.load(module.path.parent / call["path"])
-        declaration = declaration_module.externals[call["function"]]
-        adapter = definitions.capture.modules[declaration.path]
-        call["declarationFingerprint"] = declaration.fingerprint
-        call["declarationSourceHash"] = hashlib.sha256(
-            declaration_module.data
-        ).hexdigest()
-        call["adapterSourceHash"] = hashlib.sha256(adapter.data).hexdigest()
+    _collect(definitions, module, steps, quantities, calls, content, labels)
     payload = {"quantities": quantities, "calls": calls, "content": content}
     return SourcePlan(
         function=function,
@@ -199,7 +216,7 @@ def compile_source_plan(
         fingerprint=definition.fingerprint,
         revision=hashlib.sha256(compact(payload).encode()).hexdigest(),
         steps=steps,
-        expressions=expressions,
+        output_expressions=output_expressions,
         quantities=quantities,
         calls=calls,
         content=content,
@@ -208,21 +225,15 @@ def compile_source_plan(
 
 def _statements(
     module: CapturedModule,
+    function: ast.FunctionDef,
+    parameter_names: set[str],
     statements: list[ast.stmt],
     grouped: bool,
-    register,
 ) -> list[PlanStep]:
     steps: list[PlanStep] = []
-    for index, original in enumerate(statements):
-        if (
-            not grouped
-            and index == 0
-            and isinstance(original, ast.Expr)
-            and isinstance(original.value, ast.Constant)
-            and isinstance(original.value.value, str)
-        ):
+    for index, node in enumerate(statements):
+        if not grouped and index == 0 and is_docstring_stmt(node):
             continue
-        node = _prepare_statement(module, original)
         if grouped and isinstance(node, ast.Assert):
             raise SourceError(
                 "UNSUPPORTED_SYNTAX",
@@ -231,7 +242,11 @@ def _statements(
             )
         child_steps = None
         if isinstance(node, ast.With):
-            child_steps = _statements(module, node.body, True, register)
+            child_steps = _statements(
+                module, function, parameter_names, node.body, True
+            )
+        nodes: list[Json] | None = None
+        planned_call: PlannedCall | None = None
         if isinstance(node, ast.AnnAssign):
             if node.value is None:
                 raise SourceError(
@@ -239,77 +254,90 @@ def _statements(
                     "Annotated symbols require an assigned value",
                     location=span(module.id, node),
                 )
-            register(node.value, given=True)
-        steps.append(PlanStep(node, child_steps))
+            nodes = lower_expression(
+                module, function, parameter_names, node.value, given=True
+            )
+        elif isinstance(node, ast.Assign):
+            planned_call = _parse_planned_call(module, node)
+        steps.append(PlanStep(node, child_steps, nodes=nodes, call=planned_call))
     return steps
 
 
-def _prepare_statement(module: CapturedModule, node: ast.stmt) -> ast.stmt:
-    if not (
-        isinstance(node, ast.Assign)
-        and isinstance(node.value, ast.Call)
-        and authoring_name(node.value.func) in module.handles
-    ):
-        return node
-    if node.value.args or any(keyword.arg is None for keyword in node.value.keywords):
-        raise SourceError(
-            "INVALID_CALL_INPUTS",
-            "Calculation handles use explicit named arguments",
-            location=span(module.id, node),
+def _parse_planned_call(module: CapturedModule, node: ast.Assign) -> PlannedCall | None:
+    if not isinstance(node.value, ast.Call):
+        return None
+    call = node.value
+    name = authoring_name(call.func)
+    if name in module.handles:
+        if call.args or any(keyword.arg is None for keyword in call.keywords):
+            raise SourceError(
+                "INVALID_CALL_INPUTS",
+                "Calculation handles use explicit named arguments",
+                location=span(module.id, node),
+            )
+        if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            return None
+        handle = module.handles[name]
+        return PlannedCall(
+            kind="external" if handle.get("kind") == "external" else "calculation",
+            binding=node.targets[0].id,
+            path=Path(os.path.relpath(handle["path"], module.path.parent)).as_posix(),
+            target_path=handle["path"],
+            function=handle["function"],
+            arguments={
+                keyword.arg: keyword.value
+                for keyword in call.keywords
+                if keyword.arg is not None
+            },
+            is_handle=True,
         )
-    original = node.value
-    handle = module.handles[authoring_name(original.func)]
-    rewritten = copy.deepcopy(node)
-    rewritten.value = ast.copy_location(
-        ast.Call(
-            func=ast.Name(
-                id=(
-                    "external_call"
-                    if handle.get("kind") == "external"
-                    else "calculation_call"
-                ),
-                ctx=ast.Load(),
-            ),
-            args=[
-                ast.copy_location(
-                    ast.Constant(os.path.relpath(handle["path"], module.path.parent)),
-                    original,
-                )
-            ],
-            keywords=[
-                ast.keyword(
-                    arg="function",
-                    value=ast.copy_location(
-                        ast.Constant(handle["function"]),
-                        original,
-                    ),
-                ),
-                ast.keyword(
-                    arg="inputs",
-                    value=ast.copy_location(
-                        ast.Dict(
-                            keys=[
-                                ast.copy_location(
-                                    ast.Constant(keyword.arg), keyword.value
-                                )
-                                for keyword in original.keywords
-                            ],
-                            values=[keyword.value for keyword in original.keywords],
-                        ),
-                        original,
-                    ),
-                ),
-            ],
-        ),
-        original,
-    )
-    return rewritten
+    if (
+        name == "calculation_call"
+        and "calculation_call" in module.imported
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and len(call.args) == 1
+        and isinstance(call.args[0], ast.Constant)
+        and isinstance(call.args[0].value, str)
+        and len(call.keywords) == 2
+        and {kw.arg for kw in call.keywords} == {"function", "inputs"}
+    ):
+        kw = {keyword.arg: keyword.value for keyword in call.keywords}
+        path_str = call.args[0].value
+        function_node = kw["function"]
+        inputs_node = kw["inputs"]
+        if (
+            is_safe_relative_path(path_str)
+            and isinstance(function_node, ast.Constant)
+            and isinstance(function_node.value, str)
+            and function_node.value.isidentifier()
+            and isinstance(inputs_node, ast.Dict)
+        ):
+            arguments: dict[str, ast.expr] = {}
+            for key, value in zip(inputs_node.keys, inputs_node.values):
+                if (
+                    not isinstance(key, ast.Constant)
+                    or not isinstance(key.value, str)
+                    or key.value in arguments
+                ):
+                    return None
+                arguments[key.value] = value
+            return PlannedCall(
+                kind="calculation",
+                binding=node.targets[0].id,
+                path=path_str,
+                target_path=module.path.parent / path_str,
+                function=function_node.value,
+                arguments=arguments,
+                is_handle=False,
+            )
+    return None
 
 
 def _collect(
+    definitions: Definitions,
     module: CapturedModule,
     steps: list[PlanStep],
-    expressions: dict[int, list[Json]],
     quantities: list[Json],
     calls: list[Json],
     content: list[Json],
@@ -336,12 +364,13 @@ def _collect(
                     location=span(module.id, node),
                 )
             name = node.target.id
+            assert step.nodes is not None
             quantities.append(
                 {
                     "variableName": name,
                     "localId": spec.get("id", name),
                     "kind": _quantity_kind(node.value),
-                    "nodes": _project(expressions[id(node.value)]),
+                    "nodes": step.nodes,
                 }
             )
         else:
@@ -352,9 +381,20 @@ def _collect(
                         "content": input_precondition_text(node, labels),
                     }
                 )
-            described = _describe_call(node)
-            if described is not None:
-                calls.append(described)
+            if step.call is not None:
+                call_record = step.call.public_record()
+                if step.call.kind == "external":
+                    declaration_module = definitions.capture.load(step.call.target_path)
+                    declaration = declaration_module.externals[step.call.function]
+                    adapter = definitions.capture.modules[declaration.path]
+                    call_record["declarationFingerprint"] = declaration.fingerprint
+                    call_record["declarationSourceHash"] = hashlib.sha256(
+                        declaration_module.data
+                    ).hexdigest()
+                    call_record["adapterSourceHash"] = hashlib.sha256(
+                        adapter.data
+                    ).hexdigest()
+                calls.append(call_record)
             elif (
                 isinstance(node, ast.Expr)
                 and isinstance(node.value, ast.Call)
@@ -363,47 +403,14 @@ def _collect(
                 content.append({"kind": authoring_name(node.value.func)})
         if step.child_steps:
             _collect(
-                module, step.child_steps, expressions, quantities, calls, content, labels
+                definitions,
+                module,
+                step.child_steps,
+                quantities,
+                calls,
+                content,
+                labels,
             )
-
-
-def _describe_call(node: ast.stmt) -> Json | None:
-    if not (
-        isinstance(node, ast.Assign)
-        and len(node.targets) == 1
-        and isinstance(node.targets[0], ast.Name)
-        and isinstance(node.value, ast.Call)
-        and authoring_name(node.value.func) in {"calculation_call", "external_call"}
-        and len(node.value.args) == 1
-        and isinstance(node.value.args[0], ast.Constant)
-        and isinstance(node.value.args[0].value, str)
-    ):
-        return None
-    keywords = {keyword.arg: keyword.value for keyword in node.value.keywords}
-    function = keywords.get("function")
-    inputs = keywords.get("inputs")
-    if not (
-        isinstance(function, ast.Constant)
-        and isinstance(function.value, str)
-        and isinstance(inputs, ast.Dict)
-    ):
-        return None
-    names = [
-        key.value
-        for key in inputs.keys
-        if isinstance(key, ast.Constant) and isinstance(key.value, str)
-    ]
-    return {
-        **(
-            {"kind": "external"}
-            if authoring_name(node.value.func) == "external_call"
-            else {}
-        ),
-        "binding": node.targets[0].id,
-        "path": node.value.args[0].value,
-        "function": function.value,
-        "inputNames": names,
-    }
 
 
 def _quantity_kind(expr: ast.expr | None) -> str:
@@ -414,12 +421,6 @@ def _quantity_kind(expr: ast.expr | None) -> str:
     if isinstance(expr, ast.Call) and authoring_name(expr.func) == "documented_result":
         return "unsupported"
     return "formula"
-
-
-def _project(nodes: list[Json]) -> list[Json]:
-    return [
-        {key: value for key, value in node.items() if key != "_ast"} for node in nodes
-    ]
 
 
 def lower_expression(
@@ -543,28 +544,25 @@ def lower_expression(
                     mode="FUNCTION", funcSpec={"id": "fg.and"}, funcArgs=comparisons
                 )
         elif isinstance(node, (ast.Name, ast.Subscript)):
-            item["_ast"] = node
             if isinstance(node, ast.Name):
                 item.update(mode="SYMBOL", ref={"kind": "name", "name": node.id})
                 if node.id in parameters:
                     item["parameterName"] = node.id
             else:
-                if not (
-                    isinstance(node.value, ast.Name)
-                    and isinstance(node.slice, ast.Constant)
-                    and isinstance(node.slice.value, str)
-                ):
+                subscript = extract_string_subscript(node)
+                if subscript is None:
                     fail(
                         node,
                         "UNSUPPORTED_SYNTAX",
                         "Subscripts must reference a named call output with a string key",
                     )
+                call_name, output_name = subscript
                 item.update(
                     mode="SYMBOL",
                     ref={
                         "kind": "output",
-                        "call": node.value.id,
-                        "output": node.slice.value,
+                        "call": call_name,
+                        "output": output_name,
                     },
                 )
         elif isinstance(node, ast.BinOp) and type(node.op) in OPS:

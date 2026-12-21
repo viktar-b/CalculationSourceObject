@@ -1,14 +1,14 @@
-import type {
-  CalculationSourceLiteral,
-  CalculationSourceSymbol,
-  CalculationSourceValueNode,
+import {
+  type CalculationSourceLiteral,
+  type CalculationSourceSymbol,
+  type CalculationSourceValueNode,
+  collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
 import {
   DEFAULT_RELATIVE_TOLERANCE,
   type Diagnostic,
   type NodeAddress,
   SourceSpanSchema,
-  collectCsoSymbols,
 } from '../contracts/common.ts';
 import type {
   ExecutionPayload,
@@ -24,7 +24,7 @@ import {
   resolveOperation,
   validateNumber,
   type ValueRole,
-} from './numeric.ts';
+} from '../semantics/numeric.ts';
 
 export type EvaluationResult =
   | {
@@ -77,6 +77,7 @@ export interface FormulaEvaluator {
   ): readonly NonNullable<Diagnostic['location']>[];
   bindRow(overlay: FormulaRowOverlay): void;
   resetRow(): void;
+  readonly hasBaseStructuralFailures: boolean;
   computeStructuralFailuresForCurrentRow(): ReadonlyMap<
     string,
     EvaluationFailure
@@ -98,6 +99,10 @@ interface CompiledNode {
   readonly location: NonNullable<Diagnostic['location']>;
   readonly resolvedOp: ResolvedOperation | undefined;
   readonly isDeterministicOp: boolean;
+  readonly scratchOperands: number[] | undefined;
+  readonly scratchScales: (number | undefined)[] | undefined;
+  readonly scratchDeterministic: boolean[] | undefined;
+  readonly scratchKinds: (NumericKind | undefined)[] | undefined;
   argNodes: readonly (CompiledNode | undefined)[] | undefined;
   targetGraph: CompiledGraph | undefined;
 }
@@ -351,6 +356,10 @@ export const createFormulaEvaluator = (
         node.funcArgs !== undefined
           ? resolveOperation(node.funcSpec.id, node.funcArgs.length)
           : undefined;
+      const argCount =
+        node.mode === 'FUNCTION' && node.funcArgs !== undefined
+          ? node.funcArgs.length
+          : -1;
       const compiledNode: CompiledNode = {
         node,
         index: nodeIndex,
@@ -360,6 +369,15 @@ export const createFormulaEvaluator = (
         isDeterministicOp:
           node.funcSpec != null &&
           deterministicOperations.has(node.funcSpec.id),
+        scratchOperands: argCount >= 0 ? new Array<number>(argCount) : undefined,
+        scratchScales:
+          argCount >= 0 ? new Array<number | undefined>(argCount) : undefined,
+        scratchDeterministic:
+          argCount >= 0 ? new Array<boolean>(argCount) : undefined,
+        scratchKinds:
+          argCount >= 0
+            ? new Array<NumericKind | undefined>(argCount)
+            : undefined,
         argNodes: undefined,
         targetGraph: undefined,
       };
@@ -757,34 +775,28 @@ export const createFormulaEvaluator = (
         }),
       );
     }
-    const shape = compiledNode.resolvedOp;
-    if (shape === undefined || !shape.ok) {
-      const resolved =
-        shape ?? resolveOperation(node.funcSpec.id, node.funcArgs.length);
-      if (!resolved.ok) {
-        return numericEvaluation(
-          { symbolId: graph.symbol.id, nodeKey: node.key },
-          resolved,
-        );
-      }
+    const resolved =
+      compiledNode.resolvedOp ??
+      resolveOperation(node.funcSpec.id, node.funcArgs.length);
+    if (!resolved.ok) {
+      return numericEvaluation(
+        { symbolId: graph.symbol.id, nodeKey: node.key },
+        resolved,
+      );
     }
-    const op = shape?.ok
-      ? shape.operation
-      : (
-          resolveOperation(node.funcSpec.id, node.funcArgs.length) as Extract<
-            ResolvedOperation,
-            { readonly ok: true }
-          >
-        ).operation;
+    const op = resolved.operation;
     if (op.kind === 'conditional') {
       return evaluateConditional(graph, compiledNode);
     }
     const argCount = node.funcArgs.length;
     const argNodes = compiledNode.argNodes;
-    const operands: number[] = new Array(argCount);
-    const operandScales: (number | undefined)[] = new Array(argCount);
-    const operandDeterministic: boolean[] = new Array(argCount);
-    const operandKinds: (NumericKind | undefined)[] = new Array(argCount);
+    const operands = compiledNode.scratchOperands ?? new Array<number>(argCount);
+    const operandScales =
+      compiledNode.scratchScales ?? new Array<number | undefined>(argCount);
+    const operandDeterministic =
+      compiledNode.scratchDeterministic ?? new Array<boolean>(argCount);
+    const operandKinds =
+      compiledNode.scratchKinds ?? new Array<NumericKind | undefined>(argCount);
     let diagnostics: Diagnostic[] | undefined;
     let allDeterministic = true;
     for (let index = 0; index < argCount; index++) {
@@ -1292,6 +1304,7 @@ export const createFormulaEvaluator = (
       invocationCallChain(invocationId, invocations),
     bindRow,
     resetRow,
+    hasBaseStructuralFailures: structuralFailures.size > 0,
     computeStructuralFailuresForCurrentRow: computeStructuralFailures,
   };
 };

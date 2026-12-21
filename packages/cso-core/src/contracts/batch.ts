@@ -9,7 +9,7 @@ import {
   IdentityStringSchema,
   InputBindingSchema,
   OperationObservationSchema,
-} from './execution.ts';
+} from './execution-schema.ts';
 import { NumericKindSchema, NumericValueSchema } from './numbers.ts';
 
 export const BatchRowEntryDeltaSchema = ResolvedInputEvidenceSchema;

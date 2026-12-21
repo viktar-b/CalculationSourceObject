@@ -93,6 +93,20 @@ describe('@cs-object/react/workspace exports', () => {
     expect(themeCss).toContain('.cso-workspace-paper');
     expect(themeCss).toContain('.cso-workspace-sidebar');
   });
+
+  test('compiles workspace.css from the canonical workspace-theme.css source', () => {
+    const compiledCss = readFileSync(
+      new URL('../dist/workspace.css', import.meta.url),
+      'utf8',
+    );
+    expect(compiledCss).toContain(':where(:root)');
+    expect(compiledCss).toContain(':where(.dark)');
+    expect(compiledCss).toContain('.cso-workspace-paper');
+    expect(compiledCss).toContain('.cso-workspace-sidebar');
+    expect(compiledCss).toContain('data-open');
+    expect(compiledCss).toContain('data-highlighted');
+    expect(compiledCss).toContain('@media print');
+  });
 });
 
 describe('adaptive navigation mode selection', () => {

@@ -1,4 +1,4 @@
-import { floatTokenPattern } from './json.ts';
+import { NumericTokenError, parseNumericToken } from './numeric-tokens.ts';
 
 export const DEFAULT_MAX_JSON_DEPTH = 512;
 
@@ -454,25 +454,22 @@ export function validateJsonInputNumber(
   if (rawToken === undefined) {
     return { ok: false, message: 'inputs must be an object of JSON numbers' };
   }
-  const isFloatToken = floatTokenPattern.test(rawToken);
-  if (numericType === 'int' && isFloatToken) {
+  let parsed: { readonly value: number; readonly token: string };
+  try {
+    parsed = parseNumericToken(rawToken, { numericType, name });
+  } catch (error) {
+    if (error instanceof NumericTokenError) {
+      return { ok: false, message: error.message };
+    }
+    throw error;
+  }
+  const expectedValue =
+    numericType === 'int' && Object.is(value, -0) ? 0 : value;
+  if (!Object.is(parsed.value, expectedValue)) {
     return {
       ok: false,
-      message: `${name} requires an integer token without a decimal or exponent`,
+      message: `${name} requires a finite ${numericType === 'int' ? 'safe integer' : 'number'}`,
     };
   }
-  if (!isFloatToken && !Number.isSafeInteger(value)) {
-    return {
-      ok: false,
-      message:
-        'Integer tokens must be within the safe integer range; use a decimal or exponent for floats',
-    };
-  }
-  const normalized = numericType === 'int' && Object.is(value, -0) ? 0 : value;
-  const token = Object.is(value, -0)
-    ? numericType === 'int'
-      ? '0'
-      : '-0.0'
-    : rawToken;
-  return { ok: true, value: normalized, token };
+  return { ok: true, value: parsed.value, token: parsed.token };
 }

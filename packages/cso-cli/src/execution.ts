@@ -6,10 +6,15 @@ import {
   type Diagnostic,
 } from '@cs-object/core';
 import { parseStrictJson } from './strict-json.ts';
-import { runPythonProcess } from './python-process.ts';
+import {
+  runPythonProcess,
+  runPythonProcessAsync,
+  type PythonProcessRequest,
+  type PythonProcessResult,
+} from './python-process.ts';
 import type { VerifiedOptions } from './verified-arguments.ts';
 
-type ExecutionAttempt =
+export type ExecutionAttempt =
   | {
       kind: 'response';
       response: ExecutionResponse;
@@ -20,11 +25,11 @@ type ExecutionAttempt =
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-export function runPythonExecution(
+function executionProcessRequest(
   options: VerifiedOptions,
   timeoutMs?: number,
-): ExecutionAttempt {
-  const result = runPythonProcess({
+): Omit<PythonProcessRequest, 'signal'> {
+  return {
     command: 'execute',
     args: [
       options.sourcePath,
@@ -41,8 +46,11 @@ export function runPythonExecution(
     maxBuffer: 64 * 1024 * 1024,
     timeout: timeoutMs ?? options.executionTimeoutMs,
     killSignal: 'SIGKILL',
-  });
-  if (result.stderr) {
+  };
+}
+
+function parseExecutionResult(result: PythonProcessResult): ExecutionAttempt {
+  if (result.stderr.length > 0) {
     process.stderr.write(result.stderr);
   }
   if (result.error || result.signal) {
@@ -89,4 +97,26 @@ export function runPythonExecution(
     bytes: result.stdout,
     exitCode: result.status,
   };
+}
+
+export function runPythonExecution(
+  options: VerifiedOptions,
+  timeoutMs?: number,
+): ExecutionAttempt {
+  return parseExecutionResult(
+    runPythonProcess(executionProcessRequest(options, timeoutMs)),
+  );
+}
+
+export async function runPythonExecutionAsync(
+  options: VerifiedOptions,
+  timeoutMs?: number,
+  signal?: AbortSignal,
+): Promise<ExecutionAttempt> {
+  return parseExecutionResult(
+    await runPythonProcessAsync({
+      ...executionProcessRequest(options, timeoutMs),
+      signal,
+    }),
+  );
 }

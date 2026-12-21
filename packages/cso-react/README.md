@@ -8,9 +8,12 @@ For several reports, pass a validated `ArtifactCollection` as the `collection`
 prop. The toolbar lists the reports in collection order. Each report keeps its
 inputs while the reader switches between them.
 Import both `@cs-object/react/style.css` and `@cs-object/react/workspace.css`
-for the report page and its controls. The calculator displays valid defaults
-on load. Open **Inputs**, edit the values and choose **Calculate** to update
-the report in the browser. The standalone CLI export embeds both stylesheets.
+for the report page and its controls. Both `@cs-object/react/artifact` and
+`@cs-object/react/workspace` require installing the optional peer dependency
+`@base-ui/react` (`>=1.8.0 <2`); the root `@cs-object/react` entry does not.
+The calculator displays valid defaults on load. Open **Inputs**, edit the values
+and choose **Calculate** to update the report in the browser. The standalone CLI
+export embeds both stylesheets.
 
 Import the stylesheet once. For a validated mathematical sheet:
 
@@ -27,8 +30,10 @@ export function CalculationSheet({ source }: { source: unknown }) {
 The stylesheet uses Tailwind CSS 4 and requires Safari 16.4+, Chrome 111+,
 or Firefox 128+. These are the [Tailwind browser requirements](https://tailwindcss.com/docs/upgrade-guide#browser-requirements).
 
-For prose, figures and ordered content, use `prepareExecutionDocument` followed
-by `PreparedFormulaSheet`. Supply the execution and captured `ResolvedAsset`
+For prose, figures and ordered content, prepare the document with
+`prepareExecutionDocument` (exported from `@cs-object/core` and re-exported
+from `@cs-object/react` for compatibility) and render it with
+`PreparedFormulaSheet`. Supply the execution and captured `ResolvedAsset`
 records. Preparation validates their binding without filesystem access or
 calculation execution. It can throw `DocumentPreparationError` with diagnostics.
 

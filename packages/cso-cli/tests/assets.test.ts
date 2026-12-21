@@ -18,6 +18,10 @@ import {
 } from '@cs-object/core';
 import { afterEach, expect, test } from 'vitest';
 import { captureAssets, resolveProjectRoot } from '../src/assets.ts';
+import {
+  assertContainedPath,
+  isPathContained,
+} from '../src/path-containment.ts';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 const dataUrl =
@@ -227,5 +231,19 @@ test('resolves assets inside an explicit projectRoot and rejects escapes or non-
       },
       innerProject,
     ),
+  ).toThrow('Asset resolves outside the project root');
+});
+
+test('path containment distinguishes nested paths from sibling prefixes and parent traversal', () => {
+  const root = join(tmpdir(), 'cso-contain-root');
+  expect(isPathContained(root, root)).toBe(true);
+  expect(isPathContained(root, join(root, 'nested', 'file.py'))).toBe(true);
+  expect(isPathContained(root, `${root}-sibling`)).toBe(false);
+  expect(isPathContained(root, dirname(root))).toBe(false);
+  expect(() => assertContainedPath(root, `${root}-sibling`, 'Source')).toThrow(
+    'Source resolves outside the project directory',
+  );
+  expect(() =>
+    assertContainedPath(root, dirname(root), 'Asset', 'the project root'),
   ).toThrow('Asset resolves outside the project root');
 });

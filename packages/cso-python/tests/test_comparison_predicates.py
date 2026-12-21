@@ -5,7 +5,13 @@ import tempfile
 import unittest
 
 from cso_python.bindings import generate
-from cso_python.comparison import _check_value, _compare
+from cso_python.comparison import (
+    _BRANCH_EVAL_POLICY,
+    _CHECK_EVAL_POLICY,
+    _ValueTreeEvaluator,
+    _check_value,
+    _compare,
+)
 from cso_python.execution import execute
 from cso_python.source import SourceError
 
@@ -176,6 +182,62 @@ def child(angle: Annotated[float, symbol(glyph="a_{in}", description="Angle", un
                 with self.assertRaises(SourceError) as raised:
                     _check_value(nodes, {})
                 self.assertEqual(raised.exception.diagnostic["code"], "INVALID_CHECK")
+
+    def test_unified_evaluator_applies_distinct_check_and_branch_policies(self):
+        location = {"moduleId": "child.cso.py", "start": {"line": 1, "column": 0}, "end": {"line": 1, "column": 5}}
+        check_nodes = {
+            "n1": {
+                "key": "n1",
+                "mode": "FUNCTION",
+                "funcSpec": {"id": "fg.gt"},
+                "funcArgs": [{"key": "n2"}, {"key": "n3"}],
+                "location": location,
+            },
+            "n2": {
+                "key": "n2",
+                "mode": "SYMBOL",
+                "ref": {"kind": "name", "name": "missing"},
+                "location": location,
+            },
+            "n3": {"key": "n3", "mode": "LITERAL", "literal": {"value": 0}, "location": location},
+        }
+        with self.assertRaises(SourceError) as check_err:
+            _ValueTreeEvaluator(check_nodes, {}, _CHECK_EVAL_POLICY).evaluate_predicate("n1")
+        self.assertEqual(check_err.exception.diagnostic["code"], "INVALID_CHECK")
+        self.assertEqual(check_err.exception.diagnostic["location"], location)
+
+        branch_nodes = {
+            "n1": {
+                "key": "n1",
+                "mode": "FUNCTION",
+                "funcSpec": {"id": "fg.gt"},
+                "funcArgs": [{"key": "n2"}, {"key": "n3"}],
+                "metadata": {"location": location},
+            },
+            "n2": {
+                "key": "n2",
+                "mode": "SYMBOL",
+                "symbol": {"id": "sym-missing"},
+                "metadata": {"location": location},
+            },
+            "n3": {
+                "key": "n3",
+                "mode": "LITERAL",
+                "literal": {"value": 0},
+                "metadata": {"location": location},
+            },
+        }
+        with self.assertRaises(SourceError) as branch_err:
+            _ValueTreeEvaluator(branch_nodes, {}, _BRANCH_EVAL_POLICY).evaluate_predicate("n1")
+        self.assertEqual(branch_err.exception.diagnostic["code"], "INVALID_CONDITIONAL")
+        self.assertEqual(branch_err.exception.diagnostic["location"], location)
+
+        # Bound symbol evaluation succeeds through the same interpreter.
+        evaluator = _ValueTreeEvaluator(
+            branch_nodes, {"sym-missing": 5.0}, _BRANCH_EVAL_POLICY
+        )
+        self.assertTrue(evaluator.evaluate_predicate("n1"))
+        self.assertEqual(evaluator.used, {"n1", "n2", "n3"})
 
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from importlib.metadata import PackageNotFoundError, version
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 import json
@@ -13,6 +12,8 @@ import re
 import sys
 import tempfile
 from typing import Literal, TypedDict
+
+from .runtime_support import package_version
 
 GENERATED_PREFIX_PY = "# Generated from cs-object "
 GENERATED_PREFIX_MD = "<!-- Generated from cs-object "
@@ -52,10 +53,11 @@ class SyncExportResult(TypedDict):
 
 
 def _package_version() -> str:
-    try:
-        return version("cs-object")
-    except PackageNotFoundError:
-        return "bundled"
+    return package_version()
+
+
+def _supports_stamp(relative: str) -> bool:
+    return relative.endswith((".py", ".md"))
 
 
 def _normalize_text(raw: str) -> str:
@@ -74,24 +76,39 @@ def _split_frontmatter(raw: str) -> tuple[str, str]:
     return frontmatter, normalized[match.end() :]
 
 
-def _header_line(relative: str) -> str:
+def _header_line(relative: str) -> str | None:
     ver = _package_version()
     if relative.endswith(".py"):
         return f"{GENERATED_PREFIX_PY}{ver}; do not edit this copy."
     if relative.endswith(".md"):
         return f"{GENERATED_PREFIX_MD}{ver}; do not edit this copy. -->"
-    raise ValueError(f"Unsupported generated guidance file extension: {relative}")
+    return None
 
 
 def _stamp_content(raw: str, relative: str) -> str:
     normalized = _normalize_text(raw)
     marker = _header_line(relative)
+    if marker is None:
+        return normalized
     if relative.endswith(".md"):
         frontmatter, body = _split_frontmatter(normalized)
         if frontmatter:
             trimmed = body.lstrip("\n")
             return f"{frontmatter}\n{marker}\n\n{trimmed}"
     return f"{marker}\n\n{normalized}"
+
+
+def _expected_export_bytes(root: Traversable, item: TopicEntry) -> bytes:
+    rel = item["export"]
+    entry = root.joinpath(*item["source"].split("/"))
+    if _supports_stamp(rel):
+        return _stamp_content(entry.read_text(encoding="utf-8"), rel).encode("utf-8")
+    raw_bytes = entry.read_bytes()
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw_bytes
+    return _normalize_text(text).encode("utf-8")
 
 
 def _is_generated_copy(content: str, relative: str) -> bool:
@@ -221,38 +238,50 @@ def list_topics() -> list[TopicEntry]:
                 rel_posix = "/".join(rel_parts)
                 is_primary = rel_parts == ("SKILL.md",)
                 is_md = entry.name.endswith(".md")
+                is_py = entry.name.endswith(".py")
                 topic_name = (
                     f"skills/{skill_dir.name}"
                     if is_primary
                     else f"skills/{skill_dir.name}/{rel_posix}"
                 )
                 kind: TopicKind = "skill" if is_primary else "skill-asset"
+                summary = ""
+                if is_md or is_py:
+                    try:
+                        summary = _first_summary(
+                            entry.read_text(encoding="utf-8"), is_markdown=is_md
+                        )
+                    except UnicodeDecodeError:
+                        summary = ""
                 topics.append(
                     {
                         "topic": topic_name,
                         "kind": kind,
                         "source": f"authoring/skills/{skill_dir.name}/{rel_posix}",
                         "export": f".agents/skills/{skill_dir.name}/{rel_posix}",
-                        "summary": _first_summary(
-                            entry.read_text(encoding="utf-8"), is_markdown=is_md
-                        ),
+                        "summary": summary,
                     }
                 )
     return topics
 
 
-def read_topic(topic: str) -> str:
+def read_topic_bytes(topic: str) -> bytes:
     entries = {item["topic"]: item for item in list_topics()}
     selected = entries.get(topic)
     if selected is None:
         known = ", ".join(entries)
         raise KeyError(f"Unknown authoring topic {topic!r}. Available: {known}")
-    raw = (
-        files("cso_python")
-        .joinpath(*selected["source"].split("/"))
-        .read_text(encoding="utf-8")
-    )
-    return _stamp_content(raw, selected["export"])
+    return _expected_export_bytes(files("cso_python"), selected)
+
+
+def read_topic(topic: str) -> str:
+    data = read_topic_bytes(topic)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            f"Authoring topic {topic!r} is a binary skill asset; pass --out to write raw bytes"
+        ) from error
 
 
 def _has_symlink_component(directory: Path, rel: str) -> Path | None:
@@ -313,9 +342,8 @@ def _prune_empty_managed_dirs(directory: Path, removed_rel: str) -> None:
         break
 
 
-def _atomic_write_text(target: Path, content: str) -> None:
+def _atomic_write_bytes(target: Path, data: bytes) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    data = content.encode("utf-8")
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -337,6 +365,10 @@ def _atomic_write_text(target: Path, content: str) -> None:
         raise
 
 
+def _atomic_write_text(target: Path, content: str) -> None:
+    _atomic_write_bytes(target, content.encode("utf-8"))
+
+
 def sync_export(directory: Path, *, force: bool = False) -> SyncExportResult:
     if directory.is_symlink():
         raise OSError(f"Refusing to traverse symlink directory {directory}")
@@ -345,7 +377,7 @@ def sync_export(directory: Path, *, force: bool = False) -> SyncExportResult:
 
     root = files("cso_python")
     topics = list_topics()
-    planned: list[tuple[str, Path, str]] = []
+    planned: list[tuple[str, Path, bytes]] = []
 
     # Preflight all targets and managed roots before writing or deleting anything.
     for parts in _MANAGED_SUBDIRS:
@@ -359,29 +391,34 @@ def sync_export(directory: Path, *, force: bool = False) -> SyncExportResult:
         if symlink is not None:
             raise OSError(f"Refusing to traverse or overwrite symlink {symlink}")
         target = directory.joinpath(*rel.split("/"))
+        expected_bytes = _expected_export_bytes(root, item)
         if target.exists():
             if not target.is_file():
                 raise OSError(f"Refusing to overwrite non-file {target}")
             if not force:
-                try:
-                    existing = target.read_text(encoding="utf-8")
-                except UnicodeDecodeError as error:
-                    raise OSError(
-                        f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
-                    ) from error
-                if not (
-                    _is_generated_copy(existing, rel)
-                    or _is_legacy_starter_skill(existing, rel)
-                ):
+                if _supports_stamp(rel):
+                    try:
+                        existing = target.read_text(encoding="utf-8")
+                    except UnicodeDecodeError as error:
+                        raise OSError(
+                            f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
+                        ) from error
+                    if not (
+                        _is_generated_copy(existing, rel)
+                        or _is_legacy_starter_skill(existing, rel)
+                    ):
+                        raise OSError(
+                            f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
+                        )
+                elif target.read_bytes() != expected_bytes:
                     raise OSError(
                         f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
                     )
-        raw = root.joinpath(*item["source"].split("/")).read_text(encoding="utf-8")
-        planned.append((rel, target, _stamp_content(raw, rel)))
+        planned.append((rel, target, expected_bytes))
 
     written: list[str] = []
-    for rel, target, stamped in planned:
-        _atomic_write_text(target, stamped)
+    for rel, target, data in planned:
+        _atomic_write_bytes(target, data)
         written.append(rel)
 
     expected = {item["export"] for item in topics}
@@ -416,8 +453,7 @@ def check_export(directory: Path) -> ExportCheckResult:
         if not target.is_file():
             stale.append(rel)
             continue
-        raw = root.joinpath(*item["source"].split("/")).read_text(encoding="utf-8")
-        expected_bytes = _stamp_content(raw, rel).encode("utf-8")
+        expected_bytes = _expected_export_bytes(root, item)
         actual_bytes = target.read_bytes()
         if rel.endswith(".md"):
             actual_bytes = actual_bytes.replace(b"\r\n", b"\n")
@@ -610,25 +646,41 @@ def authoring_from_argv(argv: list[str]) -> int:
             as_json=True,
         )
 
-    try:
-        content = read_topic(args.topic or "core")
-    except KeyError as error:
-        return _emit_error(
-            str(error.args[0]),
-            code="UNKNOWN_TOPIC",
-            exit_code=2,
-            as_json=False,
-        )
-
+    topic = args.topic or "core"
     if args.out is None:
+        try:
+            content = read_topic(topic)
+        except KeyError as error:
+            return _emit_error(
+                str(error.args[0]),
+                code="UNKNOWN_TOPIC",
+                exit_code=2,
+                as_json=False,
+            )
+        except ValueError as error:
+            return _emit_error(
+                str(error),
+                code="BINARY_TOPIC",
+                exit_code=2,
+                as_json=False,
+            )
         sys.stdout.write(content)
     else:
+        try:
+            data = read_topic_bytes(topic)
+        except KeyError as error:
+            return _emit_error(
+                str(error.args[0]),
+                code="UNKNOWN_TOPIC",
+                exit_code=2,
+                as_json=False,
+            )
         try:
             if args.out.is_symlink():
                 raise OSError(f"Refusing to overwrite symlink {args.out}")
             if args.out.exists() and not args.out.is_file():
                 raise OSError(f"{args.out} is not a file")
-            _atomic_write_text(args.out, content)
+            _atomic_write_bytes(args.out, data)
         except OSError as error:
             return _emit_error(
                 str(error),

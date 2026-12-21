@@ -13,7 +13,7 @@ Use this skill for a new function/operator or a change to its numerical semantic
 1. Specify accepted syntax, argument roles and count, result kind, domain failures, and evaluation order. For a conditional or Boolean operator, identify which operands evaluate lazily. Done when an authored example and its edge cases have explicit expected behavior.
 2. Locate the owner through [docs/code-map.md](../../../docs/code-map.md):
    - Ordinary calls belong in [function_calls.py](../../../packages/cso-python/src/cso_python/function_calls.py). Operators and control flow also need AST lowering.
-   - Core's [numeric.ts](../../../packages/cso-core/src/verification/numeric.ts) owns independent evaluation and operand roles.
+   - Core's [numeric.ts](../../../packages/cso-core/src/semantics/numeric.ts) owns independent evaluation and operand roles.
    - Done when each change has one owning module and no caller keeps a parallel rule list.
 3. Check React rendering and Python export separately (their vocabulary can be broader than verified authoring support):
    - Inspect [functions.ts](../../../packages/cso-core/src/sheet-model/functions.ts) and [ValueTreeMathmlRenderer.tsx](../../../packages/cso-react/src/mathml/symbol-value/ValueTreeMathmlRenderer.tsx).
@@ -25,4 +25,4 @@ Use this skill for a new function/operator or a change to its numerical semantic
 
 ## Shared owners
 
-Inspect the shared owner before adding a local check: [numbers.ts](../../../packages/cso-core/src/contracts/numbers.ts) for numeric evidence, [glyphs.ts](../../../packages/cso-core/src/contracts/glyphs.ts) for symbol display identity, and [numeric.ts](../../../packages/cso-core/src/verification/numeric.ts) for the operation registry. [ADR-0005](../../../docs/adr/0005-python-numeric-kind-evidence.md) explains why Python execution and core evaluation stay independent.
+Inspect the shared owner before adding a local check: [numbers.ts](../../../packages/cso-core/src/contracts/numbers.ts) for numeric evidence, [glyphs.ts](../../../packages/cso-core/src/contracts/glyphs.ts) for symbol display identity, and [numeric.ts](../../../packages/cso-core/src/semantics/numeric.ts) for the operation registry. [ADR-0005](../../../docs/adr/0005-python-numeric-kind-evidence.md) explains why Python execution and core evaluation stay independent.

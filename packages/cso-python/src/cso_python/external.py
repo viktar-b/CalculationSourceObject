@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import inspect
 from keyword import iskeyword
 import sys
 import unicodedata
@@ -11,11 +12,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .annotations import Annotation, annotation
+from .authoring import CalculationResults
+from .definitions import Definition, Definitions
 from .source import (
     Capture,
     Json,
     SourceError,
     compact,
+    is_safe_relative_path,
     literal,
     number,
     numeric_kind,
@@ -70,13 +74,7 @@ def read_declaration(
     if isinstance(function, str):
         function = unicodedata.normalize("NFKC", function)
     description = literal(fields["description"], module)
-    if (
-        not isinstance(target, str)
-        or not target
-        or Path(target).is_absolute()
-        or "\\" in target
-        or ":" in target
-    ):
+    if not is_safe_relative_path(target):
         fail("Use a relative single-file adapter path")
     if (
         not isinstance(function, str)
@@ -186,8 +184,45 @@ def external_function(**declaration):
 
 
 class ExternalHandle:
-    def __init__(self, path: Path, function: str, fingerprint: str):
-        self.path, self.function, self.fingerprint = path, function, fingerprint
+    def __init__(
+        self,
+        path: Path,
+        function: str,
+        fingerprint: str | None = None,
+        root: Path | None = None,
+    ):
+        self.path = path
+        self.function = function
+        self.fingerprint = fingerprint
+        self.root = root
+
+    def _definition(self) -> Definition:
+        capture = Capture(self.path, root=self.root)
+        definition = Definitions(capture).get(self.path, self.function)
+        if self.fingerprint is not None and definition.fingerprint != self.fingerprint:
+            raise SourceError(
+                "STALE_BINDINGS",
+                "Run cso bindings to refresh the changed public interface",
+            )
+        return definition
+
+    @property
+    def __signature__(self) -> inspect.Signature:
+        definition = self._definition()
+        return inspect.Signature(
+            [
+                inspect.Parameter(
+                    name,
+                    inspect.Parameter.KEYWORD_ONLY,
+                    default=spec.default_value
+                    if spec.default is not None
+                    else inspect.Parameter.empty,
+                    annotation=spec.declared.value_type.runtime_annotation(),
+                )
+                for name, spec in definition.parameters.items()
+            ],
+            return_annotation=CalculationResults,
+        )
 
     def __call__(self, /, **inputs):
         from .execution import ACTIVE, invoke
@@ -203,9 +238,31 @@ class ExternalHandle:
             function=self.function,
             inputs=inputs,
             frame=sys._getframe(1),
+            fingerprint=self.fingerprint,
         )
 
 
-def load_external(path: str, *, function: str, fingerprint: str) -> ExternalHandle:
+def load_external(
+    path: str,
+    *,
+    function: str,
+    fingerprint: str | None = None,
+    project_root: str | None = None,
+) -> ExternalHandle:
+    if (
+        Path(path).is_absolute()
+        or not path.endswith(".py")
+        or not function.isidentifier()
+    ):
+        raise SourceError(
+            "INVALID_CALL", "Use a relative .py path and named external declaration"
+        )
     caller = Path(sys._getframe(1).f_code.co_filename).resolve()
-    return ExternalHandle((caller.parent / path).absolute(), function, fingerprint)
+    handle_root: Path | None = None
+    if project_root is not None:
+        if not isinstance(project_root, str) or Path(project_root).is_absolute():
+            raise SourceError("INVALID_CALL", "Use a relative project root path")
+        handle_root = (caller.parent / project_root).absolute()
+    return ExternalHandle(
+        (caller.parent / path).absolute(), function, fingerprint, root=handle_root
+    )

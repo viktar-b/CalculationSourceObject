@@ -11,17 +11,9 @@ export default defineConfig({
   clean: true,
   async onSuccess() {
     const resolve = createRequire(import.meta.url).resolve;
-    const cli = join(dirname(resolve('@cs-object/cli/package.json')), 'dist');
     const python = dirname(resolve('@cs-object/python-source/package.json'));
     const artifact = 'dist/artifact';
     mkdirSync(artifact, { recursive: true });
-    copyFileSync(
-      join(cli, 'artifact-cli.mjs'),
-      join(artifact, 'artifact-cli.mjs'),
-    );
-    cpSync(join(cli, 'browser'), join(artifact, 'browser'), {
-      recursive: true,
-    });
     cpSync(
       join(python, 'src/cso_python'),
       join(artifact, 'python/cso_python'),

@@ -467,7 +467,7 @@ export const VerificationReportSchema =
   });
 export type VerificationReport = z.infer<typeof VerificationReportSchema>;
 
-const InspectionCheckSchema = z.strictObject({
+export const InspectionCheckSchema = z.strictObject({
   status: z.enum(['pending', 'not_applicable']),
 });
 

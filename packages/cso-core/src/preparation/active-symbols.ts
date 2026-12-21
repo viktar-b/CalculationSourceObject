@@ -1,4 +1,4 @@
-import type { CalculationSourceSymbol } from '@cs-object/core';
+import type { CalculationSourceSymbol } from '../calculation-source/object-schema.ts';
 
 // Follow only nodes reachable from each root; inactive records remain evidence.
 export const activeSymbolIds = (

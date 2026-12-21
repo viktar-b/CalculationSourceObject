@@ -275,4 +275,17 @@ describe('linear strict JSON parser', () => {
     expect(() => parseStrictJson(text)).toThrow();
     expect(() => parseStrictJsonWithTokens(text)).toThrow();
   });
+
+  test('validateJsonInputNumber rejects syntactically invalid or mismatched raw tokens', () => {
+    expect(validateJsonInputNumber('x', 5, 'abc', 'int').ok).toBe(false);
+    expect(validateJsonInputNumber('x', 5, '01', 'int').ok).toBe(false);
+    expect(validateJsonInputNumber('x', 5, '6', 'int').ok).toBe(false);
+    expect(validateJsonInputNumber('x', 5, '', 'float').ok).toBe(false);
+    expect(validateJsonInputNumber('x', -0, '0.0', 'float').ok).toBe(false);
+    expect(validateJsonInputNumber('x', 5, '5', 'int')).toEqual({
+      ok: true,
+      value: 5,
+      token: '5',
+    });
+  });
 });

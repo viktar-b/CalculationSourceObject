@@ -4,8 +4,8 @@ import {
   type ExecutionPayload,
   ExecutionPayloadSchema,
 } from '../src/contracts/execution.ts';
-import { deriveApplicability } from '../src/verification/applicability.ts';
-import { tableOutcomeRows } from '../src/verification/table-outcomes.ts';
+import { deriveApplicability } from '../src/semantics/applicability.ts';
+import { tableOutcomeRows } from '../src/semantics/table-outcomes.ts';
 import { verifyExecution } from '../src/verification/verify.ts';
 
 const span = (moduleId: string, line: number) => ({

@@ -6,10 +6,10 @@ import {
   statSync,
   watch,
 } from 'node:fs';
-import { createServer, type ServerResponse } from 'node:http';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import type { ServerResponse } from 'node:http';
+import { dirname, extname, join, resolve } from 'node:path';
 import { HttpError } from './dev-errors.ts';
-import { assertSameOriginRequest, send, sendHttpError } from './dev-http.ts';
+import { send, startLocalDevHttpServer } from './dev-http.ts';
 import {
   createDevRuntime,
   type DevLimits,
@@ -25,12 +25,12 @@ import {
 } from './dev-target-routes.ts';
 import { jsonBytes } from './evidence.ts';
 import {
-  assertContainedPath,
   type LoadedReportManifest,
   loadReportManifest,
   type ResolvedManifestReport,
 } from './manifest.ts';
-import { runPythonProcess } from './python-process.ts';
+import { isPathContained } from './path-containment.ts';
+import { runPythonProcessAsync } from './python-process.ts';
 
 export {
   type LoadedReportManifest,
@@ -101,10 +101,6 @@ const STATIC_CONTENT_TYPES: Record<string, string> = {
   '.map': 'application/json',
 };
 
-function isWithinDirectory(directory: string, candidate: string): boolean {
-  return candidate === directory || candidate.startsWith(`${directory}${sep}`);
-}
-
 function isIgnoredRelativePath(relativePath: string): boolean {
   const parts = relativePath.replaceAll('\\', '/').split('/');
   for (const part of parts) {
@@ -145,12 +141,18 @@ function collectWatchableSubdirectories(rootDir: string): string[] {
   return directories;
 }
 
-function syncBindingsForRoot(projectRoot: string): void {
-  const result = runPythonProcess({
+async function syncBindingsForRoot(
+  projectRoot: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const result = await runPythonProcessAsync({
     command: 'bindings',
     args: [projectRoot],
     maxBuffer: 64 * 1024 * 1024,
+    killSignal: 'SIGKILL',
+    signal,
   });
+  if (signal?.aborted) return;
   if (result.error || result.signal || result.status !== 0) {
     const detail =
       result.error?.message ??
@@ -194,21 +196,6 @@ function serveStaticFile(
   const segments = rawSegments.filter(
     (segment) => segment.length > 0 && segment !== '.',
   );
-  const rootPrefix = staticRoot.endsWith(sep)
-    ? staticRoot
-    : `${staticRoot}${sep}`;
-
-  const ensureContained = (realTarget: string): string => {
-    if (realTarget !== staticRoot && !realTarget.startsWith(rootPrefix)) {
-      throw new HttpError(403, 'Forbidden');
-    }
-    try {
-      assertContainedPath(staticRoot, realTarget, 'Static file');
-    } catch {
-      throw new HttpError(403, 'Forbidden');
-    }
-    return realTarget;
-  };
 
   const stepInto = (dir: string, segment: string): string | undefined => {
     const entries = readdirSync(dir);
@@ -220,7 +207,10 @@ function serveStaticFile(
     } catch {
       return undefined;
     }
-    return ensureContained(realTarget);
+    if (!isPathContained(staticRoot, realTarget)) {
+      throw new HttpError(403, 'Forbidden');
+    }
+    return realTarget;
   };
 
   const resolveContainedStaticFile = (
@@ -268,7 +258,7 @@ export async function startManifestDevServer(
 
   // Refresh _cso_bindings for each unique declared projectRoot at startup.
   for (const projectRoot of manifest.projectRoots) {
-    syncBindingsForRoot(projectRoot);
+    await syncBindingsForRoot(projectRoot);
   }
 
   const maximumRuntimes = Math.max(
@@ -283,11 +273,12 @@ export async function startManifestDevServer(
   };
 
   const runtimes = new Map<string, CachedRuntime>();
+  const retiredRuntimes = new Set<DevRuntime>();
   const closingRuntimes = new Set<Promise<void>>();
   const sseClients = new Set<ServerResponse>();
   const watchers: FSWatcher[] = [];
+  const shutdown = new AbortController();
 
-  let origin = '';
   let stopping = false;
   let pdfBusy = false;
   let lastAccessClock = 0;
@@ -298,12 +289,12 @@ export async function startManifestDevServer(
     if (!watchersHealthy) return false;
     const sourceDir = dirname(report.sourcePath);
     const sourceCovered = watchedRecursiveRoots.some((root) =>
-      isWithinDirectory(root, sourceDir),
+      isPathContained(root, sourceDir),
     );
     if (!sourceCovered) return false;
     if (report.projectRoot !== undefined) {
       return watchedRecursiveRoots.some((root) =>
-        isWithinDirectory(root, report.projectRoot as string),
+        isPathContained(root, report.projectRoot as string),
       );
     }
     return true;
@@ -344,6 +335,15 @@ export async function startManifestDevServer(
     closingRuntimes.add(settled);
   }
 
+  function retireRuntime(runtime: DevRuntime): void {
+    retiredRuntimes.add(runtime);
+    trackClose(
+      runtime.retire().finally(() => {
+        retiredRuntimes.delete(runtime);
+      }),
+    );
+  }
+
   function totalRetainedBytes(): number {
     let total = 0;
     for (const cached of runtimes.values()) {
@@ -360,7 +360,7 @@ export async function startManifestDevServer(
     if (runtimes.size <= maxCount && totalRetainedBytes() <= maxBytes) return;
     const candidates = [...runtimes.entries()]
       .filter(
-        ([id, cached]) => id !== keepId && !cached.runtime.isRenderingPdf(),
+        ([id, cached]) => id !== keepId && !cached.runtime.isBusy(),
       )
       .sort((a, b) => a[1].lastAccess - b[1].lastAccess);
     for (const [id, cached] of candidates) {
@@ -371,6 +371,9 @@ export async function startManifestDevServer(
   }
 
   function getOrCreateRuntime(report: ResolvedManifestReport): DevRuntime {
+    if (stopping) {
+      throw new HttpError(503, 'Server is shutting down');
+    }
     const id = report.entry.id;
     const existing = runtimes.get(id);
     if (existing) {
@@ -411,6 +414,8 @@ export async function startManifestDevServer(
   }
 
   let watchTimer: ReturnType<typeof setTimeout> | undefined;
+  let flushingWatch = false;
+  let activeWatchFlush: Promise<void> | undefined;
   let pendingManifest = false;
   let pendingUnknown = false;
   const pendingChangedPaths = new Set<string>();
@@ -428,7 +433,15 @@ export async function startManifestDevServer(
   function scheduleWatchFlush(): void {
     if (stopping) return;
     if (watchTimer !== undefined) clearTimeout(watchTimer);
-    watchTimer = setTimeout(flushWatchEvents, WATCH_DEBOUNCE_MS);
+    watchTimer = setTimeout(() => {
+      watchTimer = undefined;
+      if (!flushingWatch && !stopping) {
+        const flush = flushWatchEvents();
+        if (flushingWatch) {
+          activeWatchFlush = flush;
+        }
+      }
+    }, WATCH_DEBOUNCE_MS);
     watchTimer.unref();
   }
 
@@ -452,7 +465,7 @@ export async function startManifestDevServer(
     const nonRecursiveDirs = new Set<string>();
 
     const isCovered = (directory: string): boolean =>
-      recursiveRoots.some((root) => isWithinDirectory(root, directory));
+      recursiveRoots.some((root) => isPathContained(root, directory));
 
     const watchDirectory = (directory: string, recursive: boolean): void => {
       const handleEvent = (
@@ -542,110 +555,124 @@ export async function startManifestDevServer(
     }
   }
 
-  function flushWatchEvents(): void {
-    watchTimer = undefined;
-    if (stopping) return;
-    const manifestChanged = pendingManifest;
-    const unknown = pendingUnknown;
-    const changed = [...pendingChangedPaths];
-    pendingManifest = false;
-    pendingUnknown = false;
-    pendingChangedPaths.clear();
+  async function flushWatchEvents(): Promise<void> {
+    if (stopping || flushingWatch) return;
+    flushingWatch = true;
+    try {
+      while (
+        !stopping &&
+        (pendingManifest || pendingUnknown || pendingChangedPaths.size > 0)
+      ) {
+        if (watchTimer !== undefined) {
+          clearTimeout(watchTimer);
+          watchTimer = undefined;
+        }
+        const manifestChanged = pendingManifest;
+        const unknown = pendingUnknown;
+        const changed = [...pendingChangedPaths];
+        pendingManifest = false;
+        pendingUnknown = false;
+        pendingChangedPaths.clear();
 
-    if (!manifestChanged && !unknown && changed.length === 0) return;
+        let manifestReloaded = false;
+        if (manifestChanged) {
+          const previousProjectRoots = new Set(manifest.projectRoots);
+          try {
+            manifest = loadReportManifest(options.manifestPath);
+            manifestReloaded = true;
+            for (const [id, cached] of [...runtimes.entries()]) {
+              const updated = manifest.byId.get(id);
+              if (
+                !updated ||
+                updated.sourcePath !== cached.target.sourcePath ||
+                updated.functionName !== cached.target.functionName ||
+                updated.projectRoot !== cached.target.projectRoot ||
+                updated.referencePath !== cached.target.referencePath
+              ) {
+                runtimes.delete(id);
+                retireRuntime(cached.runtime);
+              }
+            }
+            for (const root of manifest.projectRoots) {
+              if (stopping) return;
+              if (!previousProjectRoots.has(root)) {
+                await syncBindingsForRoot(root, shutdown.signal);
+              }
+            }
+            if (!stopping) attachWatchers();
+          } catch (error) {
+            const detail =
+              error instanceof Error ? error.message : String(error);
+            process.stderr.write(
+              `Warning: failed to reload manifest ${options.manifestPath}: ${detail}\n`,
+            );
+          }
+        }
 
-    let manifestReloaded = false;
-    if (manifestChanged) {
-      const previousProjectRoots = new Set(manifest.projectRoots);
-      try {
-        manifest = loadReportManifest(options.manifestPath);
-        manifestReloaded = true;
-        for (const [id, cached] of [...runtimes.entries()]) {
-          const updated = manifest.byId.get(id);
-          if (
-            !updated ||
-            updated.sourcePath !== cached.target.sourcePath ||
-            updated.functionName !== cached.target.functionName ||
-            updated.projectRoot !== cached.target.projectRoot ||
-            updated.referencePath !== cached.target.referencePath
-          ) {
+        const csoChanged = changed.filter((item) => item.endsWith('.cso.py'));
+        if (unknown || csoChanged.length > 0) {
+          for (const root of manifest.projectRoots) {
+            if (stopping) return;
+            if (
+              unknown ||
+              csoChanged.some((item) => isPathContained(root, item))
+            ) {
+              await syncBindingsForRoot(root, shutdown.signal);
+            }
+          }
+        }
+        if (stopping) return;
+
+        if (unknown) {
+          for (const [id, cached] of [...runtimes.entries()]) {
             runtimes.delete(id);
-            trackClose(cached.runtime.close());
+            retireRuntime(cached.runtime);
+          }
+        } else if (changed.length > 0) {
+          for (const [id, cached] of [...runtimes.entries()]) {
+            const sourceDir = dirname(cached.target.sourcePath);
+            const affected = changed.some(
+              (item) =>
+                item === cached.target.sourcePath ||
+                item === cached.target.referencePath ||
+                isPathContained(sourceDir, item) ||
+                (cached.target.projectRoot !== undefined &&
+                  isPathContained(cached.target.projectRoot, item)),
+            );
+            if (affected) {
+              runtimes.delete(id);
+              retireRuntime(cached.runtime);
+            }
           }
         }
-        for (const root of manifest.projectRoots) {
-          if (!previousProjectRoots.has(root)) {
-            syncBindingsForRoot(root);
-          }
-        }
-        attachWatchers();
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        process.stderr.write(
-          `Warning: failed to reload manifest ${options.manifestPath}: ${detail}\n`,
-        );
-      }
-    }
 
-    const csoChanged = changed.filter((item) => item.endsWith('.cso.py'));
-    if (unknown || csoChanged.length > 0) {
-      for (const root of manifest.projectRoots) {
-        if (
-          unknown ||
-          csoChanged.some((item) => isWithinDirectory(root, item))
-        ) {
-          syncBindingsForRoot(root);
+        if (manifestReloaded || unknown || changed.length > 0) {
+          const reason =
+            manifestReloaded && !unknown && changed.length === 0
+              ? 'manifest-changed'
+              : 'source-changed';
+          broadcastReload(reason);
         }
       }
-    }
-
-    if (unknown) {
-      for (const [id, cached] of [...runtimes.entries()]) {
-        runtimes.delete(id);
-        trackClose(cached.runtime.close());
+    } finally {
+      flushingWatch = false;
+      activeWatchFlush = undefined;
+      if (
+        !stopping &&
+        watchTimer === undefined &&
+        (pendingManifest || pendingUnknown || pendingChangedPaths.size > 0)
+      ) {
+        scheduleWatchFlush();
       }
-    } else if (changed.length > 0) {
-      for (const [id, cached] of [...runtimes.entries()]) {
-        const sourceDir = dirname(cached.target.sourcePath);
-        const affected = changed.some(
-          (item) =>
-            item === cached.target.sourcePath ||
-            item === cached.target.referencePath ||
-            isWithinDirectory(sourceDir, item) ||
-            (cached.target.projectRoot !== undefined &&
-              isWithinDirectory(cached.target.projectRoot, item)),
-        );
-        if (affected) {
-          runtimes.delete(id);
-          trackClose(cached.runtime.close());
-        }
-      }
-    }
-
-    if (manifestReloaded || unknown || changed.length > 0) {
-      const reason =
-        manifestReloaded && !unknown && changed.length === 0
-          ? 'manifest-changed'
-          : 'source-changed';
-      broadcastReload(reason);
     }
   }
 
-  const sseKeepalive = setInterval(() => {
-    for (const client of sseClients) {
-      if (client.destroyed || client.writableEnded) {
-        sseClients.delete(client);
-        continue;
-      }
-      client.write(': keepalive\n\n');
-    }
-  }, SSE_KEEPALIVE_MS);
-  sseKeepalive.unref();
+  let sseKeepalive: ReturnType<typeof setInterval> | undefined;
 
-  const server = createServer(async (request, response) => {
-    try {
-      const url = assertSameOriginRequest(request, origin, stopping);
-
+  const server = await startLocalDevHttpServer({
+    port: options.port,
+    maxConnections: 64,
+    onRequest: async (request, response, url) => {
       if (request.method === 'GET' && url.pathname === '/api') {
         return send(
           response,
@@ -721,6 +748,9 @@ export async function startManifestDevServer(
             basePath,
             getRuntime: () => getOrCreateRuntime(report),
             lookupRuntime: () => {
+              if (stopping) {
+                throw new HttpError(503, 'Server is shutting down');
+              }
               const cached = runtimes.get(report.entry.id);
               if (!cached) return undefined;
               cached.lastAccess = nextAccess();
@@ -746,45 +776,14 @@ export async function startManifestDevServer(
       }
 
       throw new HttpError(404, 'Not found');
-    } catch (error) {
-      sendHttpError(response, error);
-    }
-  });
-
-  server.requestTimeout = 15_000;
-  server.headersTimeout = 10_000;
-  server.maxConnections = 64;
-  server.keepAliveTimeout = 5_000;
-
-  try {
-    await new Promise<void>((success, failure) => {
-      server.once('error', failure);
-      server.listen(options.port, '127.0.0.1', () => {
-        server.off('error', failure);
-        success();
-      });
-    });
-  } catch (error) {
-    clearInterval(sseKeepalive);
-    closeWatchers();
-    throw error;
-  }
-
-  const address = server.address();
-  if (!address || typeof address === 'string') {
-    clearInterval(sseKeepalive);
-    server.close();
-    throw new Error('Missing localhost address');
-  }
-  origin = `http://127.0.0.1:${address.port}`;
-
-  attachWatchers();
-
-  return {
-    origin,
-    close: async () => {
+    },
+    onBeforeClose: () => {
       stopping = true;
-      clearInterval(sseKeepalive);
+      shutdown.abort(new Error('Server is shutting down'));
+      if (sseKeepalive !== undefined) {
+        clearInterval(sseKeepalive);
+        sseKeepalive = undefined;
+      }
       if (watchTimer !== undefined) {
         clearTimeout(watchTimer);
         watchTimer = undefined;
@@ -794,13 +793,34 @@ export async function startManifestDevServer(
         client.end();
       }
       sseClients.clear();
-      const closed = new Promise<void>((done) => server.close(() => done()));
-      server.closeAllConnections();
-      const activeCloses = [...runtimes.values()].map((entry) =>
-        entry.runtime.close(),
-      );
-      runtimes.clear();
-      await Promise.allSettled([closed, ...closingRuntimes, ...activeCloses]);
     },
-  };
+    onAfterClose: async () => {
+      const activeCloses = [
+        ...[...runtimes.values()].map((entry) => entry.runtime.close()),
+        ...[...retiredRuntimes].map((runtime) => runtime.close()),
+      ];
+      runtimes.clear();
+      retiredRuntimes.clear();
+      await Promise.allSettled([
+        ...(activeWatchFlush ? [activeWatchFlush] : []),
+        ...closingRuntimes,
+        ...activeCloses,
+      ]);
+    },
+  });
+
+  sseKeepalive = setInterval(() => {
+    for (const client of sseClients) {
+      if (client.destroyed || client.writableEnded) {
+        sseClients.delete(client);
+        continue;
+      }
+      client.write(': keepalive\n\n');
+    }
+  }, SSE_KEEPALIVE_MS);
+  sseKeepalive.unref();
+
+  attachWatchers();
+
+  return server;
 }

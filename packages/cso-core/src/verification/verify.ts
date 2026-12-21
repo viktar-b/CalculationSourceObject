@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   type CalculationSourceLiteral,
   CalculationSourceObjectSchema,
+  type CalculationSourceValueNode,
+  collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
 import { type BatchRowDelta, BatchRowDeltaSchema } from '../contracts/batch.ts';
 import {
@@ -12,7 +14,6 @@ import {
   NodeAddressSchema,
   type ScaleAwareComparison,
   SourceSpanSchema,
-  collectCsoSymbols,
   resolvedInputKind,
 } from '../contracts/common.ts';
 import {
@@ -51,7 +52,11 @@ import type {
   FormulaEvaluator,
   FormulaGraph,
 } from './evaluate.ts';
-import { compareNumbers, numericPolicy, validateNumber } from './numeric.ts';
+import {
+  compareNumbers,
+  numericPolicy,
+  validateNumber,
+} from '../semantics/numeric.ts';
 import {
   type ParameterBound,
   type PreparedExecutionContext,
@@ -991,48 +996,28 @@ const numericLiteral = (
       };
 };
 
-const checkCachedValue = ({
-  address,
-  cached,
-  check,
-  evaluator,
-  graph,
-  state,
-}: {
-  readonly address: { readonly symbolId: string; readonly nodeKey: string };
-  readonly cached: CalculationSourceLiteral | null | undefined;
-  readonly check: ConsistencyCheckName;
-  readonly evaluator: FormulaEvaluator;
-  readonly graph: FormulaGraph;
-  readonly state: CategoryState;
-}): void => {
-  const cachedValue = numericLiteral(cached);
+const checkCachedNumber = (
+  address: { readonly symbolId: string; readonly nodeKey: string },
+  value: number,
+  numericKind: NumericKind | undefined,
+  check: ConsistencyCheckName,
+  evaluator: FormulaEvaluator,
+  graph: FormulaGraph,
+  state: CategoryState,
+): void => {
   const evaluated = evaluator.evaluate(address);
-  if (!cachedValue.ok || !evaluated.ok) {
+  if (!evaluated.ok) {
     record(state.cacheCounts, false);
-    state.diagnostics.push(
-      ...checkedDiagnostics(
-        cachedValue.ok ? [] : cachedValue.diagnostics,
-        check,
-      ).map((diagnostic) => ({
-        ...diagnostic,
-        symbolId: graph.symbol.id,
-        nodeKey: address.nodeKey,
-        invocationId: graph.invocation.id,
-        location: evaluator.location(address),
-        ...callChainFields(evaluator, graph.invocation.id),
-      })),
-      ...checkedDiagnostics(evaluated.ok ? [] : evaluated.diagnostics, check),
-    );
+    state.diagnostics.push(...checkedDiagnostics(evaluated.diagnostics, check));
     return;
   }
-  if (hasCapturedKindMismatch(cachedValue.numericKind, evaluated.numericKind)) {
+  if (hasCapturedKindMismatch(numericKind, evaluated.numericKind)) {
     record(state.cacheCounts, false);
     state.diagnostics.push({
       ...definitionDiagnostic({
         check,
         code: 'NUMERIC_KIND_MISMATCH',
-        message: `Stored result at node '${address.nodeKey}' has numeric kind '${cachedValue.numericKind}' instead of '${evaluated.numericKind}'.`,
+        message: `Stored result at node '${address.nodeKey}' has numeric kind '${numericKind}' instead of '${evaluated.numericKind}'.`,
         definition: graph.definition,
         evaluator,
         invocation: graph.invocation,
@@ -1042,9 +1027,9 @@ const checkCachedValue = ({
     });
     return;
   }
-  const compared = compareNumbers(cachedValue.value, evaluated.value, {
-    purpose: captureComparisonPurpose(evaluated, cachedValue.numericKind),
-    actualKind: cachedValue.numericKind,
+  const compared = compareNumbers(value, evaluated.value, {
+    purpose: captureComparisonPurpose(evaluated, numericKind),
+    actualKind: numericKind,
     expectedKind: evaluated.numericKind,
     additiveScale: evaluated.additiveScale,
   });
@@ -1066,8 +1051,53 @@ const checkCachedValue = ({
   }
 };
 
+const checkCachedValue = ({
+  address,
+  cached,
+  check,
+  evaluator,
+  graph,
+  state,
+}: {
+  readonly address: { readonly symbolId: string; readonly nodeKey: string };
+  readonly cached: CalculationSourceLiteral | null | undefined;
+  readonly check: ConsistencyCheckName;
+  readonly evaluator: FormulaEvaluator;
+  readonly graph: FormulaGraph;
+  readonly state: CategoryState;
+}): void => {
+  const cachedValue = numericLiteral(cached);
+  if (!cachedValue.ok) {
+    const evaluated = evaluator.evaluate(address);
+    record(state.cacheCounts, false);
+    state.diagnostics.push(
+      ...checkedDiagnostics(cachedValue.diagnostics, check).map(
+        (diagnostic) => ({
+          ...diagnostic,
+          symbolId: graph.symbol.id,
+          nodeKey: address.nodeKey,
+          invocationId: graph.invocation.id,
+          location: evaluator.location(address),
+          ...callChainFields(evaluator, graph.invocation.id),
+        }),
+      ),
+      ...checkedDiagnostics(evaluated.ok ? [] : evaluated.diagnostics, check),
+    );
+    return;
+  }
+  checkCachedNumber(
+    address,
+    cachedValue.value,
+    cachedValue.numericKind,
+    check,
+    evaluator,
+    graph,
+    state,
+  );
+};
+
 const checkCaches = ({
-  cachedNodeKeys,
+  cachedNodes,
   check,
   evaluator,
   graph,
@@ -1076,7 +1106,7 @@ const checkCaches = ({
   rowState,
   state,
 }: {
-  readonly cachedNodeKeys: readonly string[];
+  readonly cachedNodes: readonly CalculationSourceValueNode[];
   readonly check: ConsistencyCheckName;
   readonly evaluator: FormulaEvaluator;
   readonly graph: FormulaGraph;
@@ -1087,14 +1117,40 @@ const checkCaches = ({
 }): void => {
   const symbolId = graph.symbol.id;
   const nodeOverrides = rowState.nodeResultsOverride?.get(symbolId);
-  if (cachedNodeKeys.length > 0 || nodeOverrides !== undefined) {
-    const checkedKeys = new Set<string>();
-    for (const nodeKey of cachedNodeKeys) {
-      checkedKeys.add(nodeKey);
-      const cached =
-        !rowState.isBase && nodeOverrides?.has(nodeKey)
-          ? nodeOverrides.get(nodeKey)
-          : graph.nodes.get(nodeKey)?.result;
+  if (cachedNodes.length > 0 || nodeOverrides !== undefined) {
+    const trackChecked = !rowState.isBase && nodeOverrides !== undefined;
+    const checkedKeys = trackChecked ? new Set<string>() : undefined;
+    const rootKey = graph.symbol.valueTree.rootKey;
+    for (let i = 0; i < cachedNodes.length; i++) {
+      const node = cachedNodes[i];
+      const nodeKey = node.key;
+      if (checkedKeys !== undefined) checkedKeys.add(nodeKey);
+      let cached: CalculationSourceLiteral | null | undefined;
+      if (rowState.isBase) {
+        cached = node.result;
+      } else if (nodeOverrides?.has(nodeKey)) {
+        cached = nodeOverrides.get(nodeKey);
+      } else if (node.mode === 'LITERAL') {
+        cached =
+          nodeKey === rootKey && rowState.rootLiteralOverrides?.has(symbolId)
+            ? rowState.rootLiteralOverrides.get(symbolId)
+            : node.result;
+      } else if (node.mode === 'SYMBOL' && node.symbol?.id) {
+        const refObs = rowState.observationsBySymbolId.get(node.symbol.id);
+        if (refObs === undefined) continue;
+        checkCachedNumber(
+          { symbolId, nodeKey },
+          refObs.value,
+          refObs.numericKind,
+          check,
+          evaluator,
+          graph,
+          state,
+        );
+        continue;
+      } else {
+        continue;
+      }
       checkCachedValue({
         address: { symbolId, nodeKey },
         cached,
@@ -1104,9 +1160,9 @@ const checkCaches = ({
         state,
       });
     }
-    if (!rowState.isBase && nodeOverrides !== undefined) {
+    if (trackChecked && nodeOverrides !== undefined) {
       for (const [nodeKey, cached] of nodeOverrides) {
-        if (checkedKeys.has(nodeKey)) continue;
+        if (checkedKeys?.has(nodeKey)) continue;
         checkCachedValue({
           address: { symbolId, nodeKey },
           cached,
@@ -1121,32 +1177,56 @@ const checkCaches = ({
   const hasOverrideResult =
     !rowState.isBase && rowState.symbolResultsOverride?.has(symbolId) === true;
   if (hasSymbolResult || hasOverrideResult) {
-    let cached: CalculationSourceLiteral | null | undefined;
     if (rowState.isBase) {
-      cached = graph.symbol.valueTree.result;
+      checkCachedValue({
+        address: {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        cached: graph.symbol.valueTree.result,
+        check,
+        evaluator,
+        graph,
+        state,
+      });
     } else if (hasOverrideResult) {
-      cached = rowState.symbolResultsOverride?.get(symbolId);
+      checkCachedValue({
+        address: {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        cached: rowState.symbolResultsOverride?.get(symbolId),
+        check,
+        evaluator,
+        graph,
+        state,
+      });
     } else if (observation !== undefined) {
-      cached =
-        observation.numericKind === undefined
-          ? { kind: 'number', value: observation.value }
-          : {
-              kind: 'number',
-              value: observation.value,
-              numericKind: observation.numericKind,
-            };
+      checkCachedNumber(
+        {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        observation.value,
+        observation.numericKind,
+        check,
+        evaluator,
+        graph,
+        state,
+      );
+    } else {
+      checkCachedValue({
+        address: {
+          symbolId,
+          nodeKey: graph.symbol.valueTree.rootKey,
+        },
+        cached: undefined,
+        check,
+        evaluator,
+        graph,
+        state,
+      });
     }
-    checkCachedValue({
-      address: {
-        symbolId,
-        nodeKey: graph.symbol.valueTree.rootKey,
-      },
-      cached,
-      check,
-      evaluator,
-      graph,
-      state,
-    });
   }
 };
 
@@ -1633,7 +1713,7 @@ const verifyDefinitions = (
     state.diagnostics.push(...operationChecks.diagnostics);
     record(state.counts, passed);
     checkCaches({
-      cachedNodeKeys: defInfo?.cachedNodeKeys ?? [],
+      cachedNodes: defInfo?.cachedNodes ?? [],
       check,
       evaluator,
       graph,
@@ -2360,9 +2440,9 @@ export const prepareExecutionVerifier = (
       );
       return {
         ok: false,
-        invalidReport,
-        verifyBase: () => invalidReport,
-        verifyRow: () => invalidReport,
+        invalidReport: structuredClone(invalidReport),
+        verifyBase: () => structuredClone(invalidReport),
+        verifyRow: () => structuredClone(invalidReport),
       };
     }
     validatedExecution = parsedExecution.data;

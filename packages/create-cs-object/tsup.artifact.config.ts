@@ -7,7 +7,17 @@ const resolvePackage = createRequire(import.meta.url).resolve;
 const core = resolvePackage('@cs-object/core/package.json');
 const react = resolvePackage('@cs-object/react/package.json');
 const dom = resolvePackage('react-dom/package.json');
+const baseUi = resolvePackage('@base-ui/react/package.json');
 const coreDependency = createRequire(core).resolve;
+const baseUiDependency = createRequire(baseUi).resolve;
+const baseUiUtils = baseUiDependency('@base-ui/utils/package.json');
+const floatingReact = baseUiDependency('@floating-ui/react-dom/package.json');
+const floatingDom = createRequire(floatingReact).resolve(
+  '@floating-ui/dom/package.json',
+);
+const floatingCore = createRequire(floatingDom).resolve(
+  '@floating-ui/core/package.json',
+);
 const files = [
   join(dirname(core), 'NOTICE'),
   join(dirname(core), 'LICENSE'),
@@ -20,6 +30,21 @@ const files = [
     'LICENSE',
   ),
   join(dirname(react), 'THIRD_PARTY_NOTICES.txt'),
+  join(dirname(baseUi), 'LICENSE'),
+  join(dirname(baseUiUtils), 'LICENSE'),
+  join(dirname(baseUiDependency('@babel/runtime/package.json')), 'LICENSE'),
+  join(
+    dirname(baseUiDependency('use-sync-external-store/package.json')),
+    'LICENSE',
+  ),
+  join(
+    dirname(createRequire(baseUiUtils).resolve('reselect/package.json')),
+    'LICENSE',
+  ),
+  join(dirname(floatingReact), 'LICENSE'),
+  join(dirname(floatingDom), 'LICENSE'),
+  join(dirname(floatingCore), 'LICENSE'),
+  join(dirname(baseUiDependency('@floating-ui/utils/package.json')), 'LICENSE'),
   resolvePackage('@fontsource-variable/geist-mono/LICENSE'),
   resolvePackage('@fontsource-variable/raleway/LICENSE'),
 ];
@@ -34,9 +59,10 @@ export default defineConfig([
     entry: { artifact: 'src/artifact-browser.ts' },
     platform: 'browser',
     format: ['iife'],
-    outDir: 'dist/browser',
+    outDir: 'dist/artifact/browser',
     outExtension: () => ({ js: '.js' }),
     target: 'es2022',
+    clean: false,
     noExternal: [/.*/],
     banner,
     minify: true,
@@ -50,8 +76,10 @@ export default defineConfig([
     entry: { 'artifact-cli': 'src/artifact-cli.ts' },
     platform: 'node',
     format: ['esm'],
+    outDir: 'dist/artifact',
     outExtension: () => ({ js: '.mjs' }),
     target: 'node20',
+    clean: false,
     noExternal: [/.*/],
     banner,
     splitting: false,

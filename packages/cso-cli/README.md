@@ -83,7 +83,7 @@ using cached results as operands and compares them with actual Python observatio
 Hidden documented intermediates remain covered. V1 has no public-output evidence,
 so its output check is not applicable.
 
-The [numeric implementation](../../packages/cso-core/src/verification/numeric.ts)
+The [numeric implementation](../../packages/cso-core/src/semantics/numeric.ts)
 uses finite binary64 floats and exact Python integers within the safe integer
 range. New captures retain actual numeric kinds through literals, bindings,
 observations and public outputs. Core propagates kinds independently through
@@ -258,8 +258,8 @@ Reload the page after changing input declarations, names, defaults or metadata.
 
 `GET /api` returns the server `mode` (`"single"` or `"manifest"`), `apiVersion`,
 and a `routes` object containing the active route URLs or templates (`api`,
-`definition`, `calculate`, `runs`, `run`, `reportHtml`, `reportPdf`, and
-`evidence`, plus `reports`, `report`, and `events` in manifest mode).
+`definition`, `calculate`, `runs`, `run`, `reportHtml`, `reportPdf`, `evidence`,
+and `steps`, plus `reports`, `report`, and `events` in manifest mode).
 
 In manifest mode, `GET /api/reports` returns catalog summaries conforming
 strictly to `CatalogReportListSchema` (without per-item `links`). Request
@@ -285,8 +285,13 @@ Requests cannot select source paths, functions or server configuration.
 
 `POST /api/runs` (or `POST /api/reports/:id/runs` in manifest mode) accepts the
 same request and returns an opaque run ID, outputs, review checks and
-report/PDF/evidence URLs. Each run captures execution, assets,
-the prepared document and HTML once. PDF generation uses that exact HTML, including
+report/PDF/evidence/steps URLs. Each run captures execution, assets,
+the prepared document and HTML once. `GET .../runs/:id/steps.json` projects a
+lightweight readable JSON trace (inputs, ordered sections with plaintext
+symbolic formulas and active-branch substitutions, external-call boundaries,
+engineering checks, applicability notes, methods/tables, and outputs) lazily on
+demand from the retained run without retaining additional memory. PDF generation
+uses that exact HTML, including
 its captured CSS, and memoizes the result. Source edits never change an earlier
 run's report or PDF. The PDF response includes `X-CSO-PDF-SHA256`. Its evidence JSON
 binds the retained execution and document to the HTML/PDF hashes and automated
@@ -304,8 +309,8 @@ default deadline and bounded output. `--timeout <seconds>` overrides the whole
 calculation deadline for `dev`, `verify`, `html` and `pdf`; zero disables it.
 One-shot commands have no deadline unless supplied. Invalid or negative durations
 fail before execution. A timed-out run leaves an earlier successful artifact
-unchanged. Browser-rendering deadlines remain separate. Execution is synchronous, so the local server pauses
-while Python runs. One PDF renders at a time, with a 90-second deadline. Retention
+unchanged. Browser-rendering deadlines remain separate. Python execution in `dev` runs asynchronously so
+concurrent HTTP requests and SSE streams stay responsive. One PDF renders at a time, with a 90-second deadline. Retention
 is limited to 10 runs, 128 MiB of serialized report data, and 30 minutes. Expired or evicted
 run URLs return 404. Request bodies are limited to 64 KiB. Stop with Ctrl+C;
 restarting creates a new session and releases earlier run URLs.

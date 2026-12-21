@@ -2604,17 +2604,291 @@ describe('two-phase core verifier', () => {
         .ok,
     ).toBe(true);
 
-    // Invalid base fails closed without throwing.
+    // Invalid base fails closed without throwing and clones invalidReport per call.
     const invalidBase = prepareExecutionVerifier({
       broken: true,
     } as unknown as ExecutionPayload);
     expect(invalidBase.ok).toBe(false);
-    expect(invalidBase.verifyBase()).toEqual(invalidBase.invalidReport);
-    expect(invalidBase.verifyRow(validDelta)).toEqual(
-      invalidBase.invalidReport,
-    );
+    const firstInvalid = invalidBase.verifyBase();
+    const secondInvalid = invalidBase.verifyRow(validDelta);
+    expect(firstInvalid).toEqual(invalidBase.invalidReport);
+    expect(secondInvalid).toEqual(invalidBase.invalidReport);
+    expect(firstInvalid).not.toBe(secondInvalid);
+    expect(firstInvalid).not.toBe(invalidBase.invalidReport);
 
     // Clean recovery on protocol 2 verifier after all tampered rows:
     expect(verifier.verifyRow(validDelta).ok).toBe(true);
+  });
+
+  test('locks static child inputBindings, anchors base-known root parsedDefaults, and enforces table method-binding and literal-root invariants', () => {
+    // 1. Tampered child inputBindings must be rejected even if child resolvedInputs/observations/outputs match.
+    const childBase = makeChildBoundsExecution({
+      rootValue: 15.0,
+      childResolved: 15.0,
+    });
+    const childVerifier = prepareExecutionVerifier(childBase);
+    expect(childVerifier.ok).toBe(true);
+    const childRow = makeChildBoundsExecution({
+      rootValue: 15.0,
+      childResolved: 19.0,
+    });
+    const baseChildInv = childBase.invocations.find((i) => i.id !== 'root');
+    const firstChildBinding = baseChildInv?.inputBindings[0];
+    if (!baseChildInv || !firstChildBinding) {
+      throw new Error('Missing child invocation binding');
+    }
+    const tamperedChildBindings = projectFullRowDelta(childRow);
+    const tamperedChildReport = childVerifier.verifyRow({
+      ...tamperedChildBindings,
+      invocations: tamperedChildBindings.invocations.map((inv) =>
+        inv.id === baseChildInv.id
+          ? {
+              ...inv,
+              inputBindings: [
+                {
+                  kind: 'callerLiteral' as const,
+                  parameterName: firstChildBinding.parameterName,
+                  parameterLocation: firstChildBinding.parameterLocation,
+                  callerLocation: span('root.cso.py', 4),
+                  value: 19.0,
+                  numericKind: 'float' as const,
+                },
+              ],
+            }
+          : inv,
+      ),
+    });
+    expect(tamperedChildReport.ok).toBe(false);
+    expect(tamperedChildReport.diagnostics.map((d) => d.code)).toContain(
+      'INVALID_INPUT_BINDING',
+    );
+
+    // 2. Tampered root parsedDefault value when baseExecution already recorded parsedDefault must be rejected.
+    const defaultBase = makeOptionalDefaultExecution({
+      x: 4.0,
+      kSupplied: false,
+      kValue: 2.0,
+    });
+    const defaultVerifier = prepareExecutionVerifier(defaultBase);
+    const tamperedDefaultRow = makeOptionalDefaultExecution({
+      x: 4.0,
+      kSupplied: false,
+      kValue: 999.0,
+    });
+    const tamperedRootInv = tamperedDefaultRow.invocations[0];
+    if (!tamperedRootInv) throw new Error('Missing root invocation');
+    const tamperedDefaultDelta = projectFullRowDelta(tamperedDefaultRow);
+    const tamperedDefaultReport = defaultVerifier.verifyRow({
+      ...tamperedDefaultDelta,
+      invocations: tamperedDefaultDelta.invocations.map((inv) =>
+        inv.id === 'root'
+          ? {
+              ...inv,
+              inputBindings: tamperedRootInv.inputBindings,
+            }
+          : inv,
+      ),
+    });
+    expect(tamperedDefaultReport.ok).toBe(false);
+    expect(tamperedDefaultReport.diagnostics.map((d) => d.code)).toContain(
+      'INVALID_INPUT_BINDING',
+    );
+
+    // 3. symbolLiterals targeting a non-LITERAL (FUNCTION) root must be rejected.
+    const proto2Base = makeProtocol2Execution({ x: 3.0 });
+    const proto2Verifier = prepareExecutionVerifier(proto2Base);
+    const nonLiteralReport = proto2Verifier.verifyRow({
+      ...projectFullRowDelta(makeProtocol2Execution({ x: 5.0 })),
+      symbolLiterals: [
+        {
+          symbolId: symId('root', 'area'),
+          literal: { kind: 'number', value: 25.0, numericKind: 'float' },
+        },
+      ],
+    });
+    expect(nonLiteralReport.ok).toBe(false);
+    expect(nonLiteralReport.diagnostics.map((d) => d.code)).toContain(
+      'INVALID_NODE_PAYLOAD',
+    );
+
+    // 4. Exact diagnostic parity (fields, paths, codes) for INPUT_TYPE_MISMATCH.
+    const intBase = makeProtocol2Execution({ x: 3, xKind: 'int' });
+    if (intBase.authoring?.parameters[0]) {
+      intBase.authoring.parameters[0].numericType = 'int';
+    }
+    const intVerifier = prepareExecutionVerifier(intBase);
+    expect(intVerifier.ok).toBe(true);
+    const floatInputExec = structuredClone(intBase);
+    floatInputExec.entry.resolvedInputKinds = { x: 'float' };
+    const floatRootInv = floatInputExec.invocations[0];
+    if (!floatRootInv) throw new Error('Missing root invocation');
+    floatRootInv.resolvedInputKinds = { x: 'float' };
+    const expectedTypeMismatch = verifyExecution({ execution: floatInputExec });
+    const actualTypeMismatch = intVerifier.verifyRow({
+      ...projectFullRowDelta(intBase),
+      entry: { resolvedInputs: { x: 3 }, resolvedInputKinds: { x: 'float' } },
+      invocations: [
+        {
+          id: 'root',
+          resolvedInputs: { x: 3 },
+          resolvedInputKinds: { x: 'float' },
+        },
+      ],
+    });
+    expect(actualTypeMismatch).toEqual(expectedTypeMismatch);
+
+    // 5. Stale per-node node.result caches on LITERAL, SYMBOL, and FUNCTION nodes do not cause false CACHE_MISMATCH on changed rows.
+    const cachedNodeBase = structuredClone(proto2Base);
+    for (const section of cachedNodeBase.cso.sections) {
+      for (const item of section.items) {
+        if (item.kind !== 'symbol') continue;
+        for (const node of item.symbol.valueTree.nodes) {
+          if (node.mode === 'LITERAL' && node.literal) {
+            node.result = node.literal;
+            if (node.literal.kind === 'number') {
+              node.draft = `${node.literal.value}.0`;
+            }
+          } else if (node.mode === 'SYMBOL' && node.symbol?.id) {
+            const refObs = cachedNodeBase.observations.find(
+              (o) => o.symbolId === node.symbol?.id,
+            );
+            if (refObs) {
+              node.result = {
+                kind: 'number',
+                value: refObs.value,
+                numericKind: refObs.numericKind,
+              };
+            }
+          } else if (node.mode === 'FUNCTION') {
+            node.result = { kind: 'number', value: 9.0, numericKind: 'float' };
+          }
+        }
+      }
+    }
+    const cachedVerifier = prepareExecutionVerifier(cachedNodeBase);
+    expect(cachedVerifier.ok).toBe(true);
+    expect(cachedVerifier.verifyBase().ok).toBe(true);
+    const changedRowReport = cachedVerifier.verifyRow(
+      projectFullRowDelta(makeProtocol2Execution({ x: 7.0 })),
+    );
+    expect(changedRowReport.ok).toBe(true);
+
+    // 6. Stale base structuralFailures are cleared when a valid row replaces a non-numeric base literal.
+    const badLitBase = structuredClone(proto2Base);
+    const firstSec = badLitBase.cso.sections[0];
+    const xItem = firstSec?.items[0];
+    if (xItem?.kind !== 'symbol' || !xItem.symbol.valueTree.nodes[0]) {
+      throw new Error('Missing x symbol');
+    }
+    xItem.symbol.valueTree.nodes[0].literal = {
+      kind: 'string',
+      value: 'bad',
+    };
+    const badLitVerifier = prepareExecutionVerifier(badLitBase);
+    expect(badLitVerifier.ok).toBe(true);
+    expect(badLitVerifier.verifyBase().ok).toBe(false);
+    const recoveredReport = badLitVerifier.verifyRow(
+      projectFullRowDelta(makeProtocol2Execution({ x: 5.0 })),
+    );
+    expect(recoveredReport.ok).toBe(true);
+
+    // 7. Protocol 1: outputs: [] is rejected and legacyReferenceKeyForRow handles dynamic parameter key sets.
+    const proto1Base = structuredClone(proto2Base);
+    delete proto1Base.authoring;
+    const proto1RootInv = proto1Base.invocations[0];
+    if (!proto1RootInv) throw new Error('Missing proto1 root invocation');
+    const proto1Ref = LegacyReferenceCaseSchema.parse({
+      id: 'proto1-ref',
+      revision: '1',
+      basis: {
+        method: 'Analytic',
+        derivation: '3 * 3 = 9',
+        sourceDescription: 'Unit test',
+      },
+      binding: {
+        entryModuleId: proto1Base.entry.moduleId,
+        entrySourceHash: proto1Base.entry.sourceHash,
+        sourceClosureHash: proto1Base.sourceClosureHash,
+        function: proto1Base.entry.function,
+        resolvedInputs: { x: 3.0 },
+      },
+      expected: [
+        {
+          symbolId: symId('root', 'area'),
+          value: 9.0,
+          unit: 'm^2',
+        },
+      ],
+    });
+    const proto1Verifier = prepareExecutionVerifier(proto1Base, {
+      referenceCases: [proto1Ref],
+    });
+    expect(proto1Verifier.ok).toBe(true);
+    expect(
+      proto1Verifier.verifyBase().checks.independentReferenceAgreement.status,
+    ).toBe('passed');
+
+    const proto1DeltaBase = projectFullRowDelta(proto1Base);
+    const emptyOutputsReport = proto1Verifier.verifyRow({
+      ...proto1DeltaBase,
+      outputs: [],
+    });
+    expect(emptyOutputsReport.ok).toBe(false);
+    expect(emptyOutputsReport.diagnostics.map((d) => d.code)).toContain(
+      'INCOMPATIBLE_CONTRACT',
+    );
+
+    const extraKeyReport = proto1Verifier.verifyRow({
+      ...proto1DeltaBase,
+      entry: {
+        resolvedInputs: { x: 3.0, extra: 1.0 },
+        resolvedInputKinds: { x: 'float', extra: 'float' },
+      },
+      invocations: [
+        {
+          id: 'root',
+          resolvedInputs: { x: 3.0, extra: 1.0 },
+          resolvedInputKinds: { x: 'float', extra: 'float' },
+          inputBindings: [
+            ...proto1RootInv.inputBindings,
+            {
+              kind: 'entrySupplied',
+              parameterName: 'extra',
+              parameterLocation: span(proto1Base.entry.moduleId, 3),
+              value: 1.0,
+              numericKind: 'float',
+            },
+          ],
+        },
+      ],
+    });
+    expect(extraKeyReport.ok).toBe(true);
+    expect(extraKeyReport.checks.independentReferenceAgreement.status).toBe(
+      'not_applicable',
+    );
+
+    // 8. Protocol 5 table invocation changing resolvedInputs on a literal parameter triggers validateMethodBindings.
+    const p5Base = makeProtocol5Execution(4.0);
+    const p5Verifier = prepareExecutionVerifier(p5Base);
+    expect(p5Verifier.ok).toBe(true);
+    const tableInv = p5Base.invocations.find((i) => i.id !== 'root');
+    const firstParam = tableInv
+      ? Object.keys(tableInv.resolvedInputs)[0]
+      : undefined;
+    if (tableInv && firstParam !== undefined) {
+      const mutatedP5 = structuredClone(p5Base);
+      const mutatedInv = mutatedP5.invocations.find(
+        (i) => i.id === tableInv.id,
+      );
+      if (mutatedInv) {
+        mutatedInv.resolvedInputs[firstParam] = 999.0;
+        const expectedP5 = verifyExecution({ execution: mutatedP5 });
+        const actualP5 = p5Verifier.verifyRow(projectFullRowDelta(mutatedP5));
+        expect(actualP5.ok).toBe(expectedP5.ok);
+        expect(actualP5.checks.executionValidity.status).toBe(
+          expectedP5.checks.executionValidity.status,
+        );
+      }
+    }
   });
 });

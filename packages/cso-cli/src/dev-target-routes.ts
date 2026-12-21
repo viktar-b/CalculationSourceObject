@@ -20,6 +20,7 @@ export const TARGET_ROUTE_SEGMENTS = {
   reportHtml: 'report.html',
   reportPdf: 'report.pdf',
   evidence: 'evidence.json',
+  steps: 'steps.json',
 } as const;
 
 export interface TargetLinks {
@@ -33,6 +34,7 @@ export interface TargetRouteTemplates extends TargetLinks {
   readonly reportHtml: string;
   readonly reportPdf: string;
   readonly evidence: string;
+  readonly steps: string;
 }
 
 export interface SingleApiDirectory {
@@ -71,6 +73,7 @@ const runArtifactPattern = [
   TARGET_ROUTE_SEGMENTS.reportHtml,
   TARGET_ROUTE_SEGMENTS.reportPdf,
   TARGET_ROUTE_SEGMENTS.evidence,
+  TARGET_ROUTE_SEGMENTS.steps,
 ]
   .map(escapeRegExp)
   .join('|');
@@ -101,6 +104,7 @@ export function buildTargetRouteTemplates(
     reportHtml: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportHtml}`,
     reportPdf: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportPdf}`,
     evidence: `${runBase}/${TARGET_ROUTE_SEGMENTS.evidence}`,
+    steps: `${runBase}/${TARGET_ROUTE_SEGMENTS.steps}`,
   };
 }
 
@@ -141,6 +145,7 @@ export function withRunLinks(
     html: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportHtml}`,
     pdf: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportPdf}`,
     evidence: `${runBase}/${TARGET_ROUTE_SEGMENTS.evidence}`,
+    steps: `${runBase}/${TARGET_ROUTE_SEGMENTS.steps}`,
   };
 }
 
@@ -155,7 +160,12 @@ export async function handleDevTargetRoute(
     subpath === TARGET_ROUTE_SEGMENTS.definition
   ) {
     const runtime = target.getRuntime();
-    send(response, 200, jsonBytes(runtime.definition()), 'application/json');
+    send(
+      response,
+      200,
+      jsonBytes(await runtime.definition()),
+      'application/json',
+    );
     return true;
   }
 
@@ -167,7 +177,7 @@ export async function handleDevTargetRoute(
     assertJsonContentType(request);
     const body = await readBody(request);
     const runtime = target.getRuntime();
-    const definition = runtime.definition();
+    const definition = await runtime.definition();
     const invocation = {
       definition,
       ...parseDevInputRequest(body, definition),
@@ -176,12 +186,12 @@ export async function handleDevTargetRoute(
       send(
         response,
         200,
-        jsonBytes(runtime.calculate(invocation)),
+        jsonBytes(await runtime.calculate(invocation)),
         'application/json',
       );
       return true;
     }
-    const summary = runtime.createRun(invocation);
+    const summary = await runtime.createRun(invocation);
     target.afterMutate?.();
     send(
       response,
@@ -224,6 +234,10 @@ export async function handleDevTargetRoute(
         'attachment; filename="calculation-evidence.json"',
       );
       send(response, 200, runtime.evidence(runId), 'application/json');
+      return true;
+    }
+    if (artifact === TARGET_ROUTE_SEGMENTS.steps) {
+      send(response, 200, runtime.steps(runId), 'application/json');
       return true;
     }
     send(

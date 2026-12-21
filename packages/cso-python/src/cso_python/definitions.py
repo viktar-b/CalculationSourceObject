@@ -15,7 +15,10 @@ from .source import (
     SourceError,
     authoring_name,
     compact,
+    extract_string_subscript,
+    is_safe_relative_path,
     literal,
+    parameter_defaults,
     span,
 )
 
@@ -154,23 +157,7 @@ class Definitions:
                 "Parameters cannot shadow imported authoring helpers or math names",
                 location=span(module.id, fn),
             )
-        defaults = (
-            dict(
-                zip(
-                    [a.arg for a in fn.args.args][-len(fn.args.defaults) :],
-                    fn.args.defaults,
-                )
-            )
-            if fn.args.defaults
-            else {}
-        )
-        defaults.update(
-            {
-                a.arg: d
-                for a, d in zip(fn.args.kwonlyargs, fn.args.kw_defaults)
-                if d is not None
-            }
-        )
+        defaults = parameter_defaults(fn)
         parameters = {}
         for name, node in nodes.items():
             if node.annotation is None:
@@ -221,14 +208,9 @@ class Definitions:
         def reference(expr: ast.expr) -> Annotation:
             if isinstance(expr, ast.Name) and expr.id in known:
                 return known[expr.id]
-            if (
-                isinstance(expr, ast.Subscript)
-                and isinstance(expr.value, ast.Name)
-                and expr.value.id in children
-                and isinstance(expr.slice, ast.Constant)
-                and isinstance(expr.slice.value, str)
-            ):
-                output = children[expr.value.id].get(expr.slice.value)
+            subscript = extract_string_subscript(expr)
+            if subscript is not None and subscript[0] in children:
+                output = children[subscript[0]].get(subscript[1])
                 if output is not None:
                     return output
             raise SourceError(
@@ -244,13 +226,9 @@ class Definitions:
                 and expr.id not in assigned
             ):
                 return expr.id
-            if (
-                isinstance(expr, ast.Subscript)
-                and isinstance(expr.value, ast.Name)
-                and isinstance(expr.slice, ast.Constant)
-                and isinstance(expr.slice.value, str)
-            ):
-                return forwarded.get(expr.value.id, {}).get(expr.slice.value)
+            subscript = extract_string_subscript(expr)
+            if subscript is not None:
+                return forwarded.get(subscript[0], {}).get(subscript[1])
             return None
 
         def dependency(path: Path, function: str, call: ast.stmt) -> Definition:
@@ -387,11 +365,7 @@ class Definitions:
                             path = literal(call.args[0], module.id)
                             function_name = literal(kw["function"], module.id)
                             if (
-                                not isinstance(path, str)
-                                or not path
-                                or Path(path).is_absolute()
-                                or "\\" in path
-                                or ":" in path
+                                not is_safe_relative_path(path)
                                 or not isinstance(function_name, str)
                                 or not function_name.isidentifier()
                             ):

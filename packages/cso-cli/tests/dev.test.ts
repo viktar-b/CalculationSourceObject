@@ -1,17 +1,29 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { sourceClosureHash } from '@cs-object/core';
 import { expect, test } from 'vitest';
 import { parseCliArgs } from '../src/arguments.ts';
 import {
   parseDevArgs,
   parseDevInputRequest,
   parseDevInputs,
+  startDevServer,
 } from '../src/dev-server.ts';
 import { devPage } from '../src/dev-ui.ts';
 import { runPythonExporter } from '../src/development.ts';
-import { runPythonExecution } from '../src/execution.ts';
+import {
+  runPythonExecution,
+  runPythonExecutionAsync,
+} from '../src/execution.ts';
+import { runPythonProcessAsync } from '../src/python-process.ts';
 import { parseVerifiedArgs } from '../src/verified-arguments.ts';
 
 const definition = {
@@ -75,9 +87,9 @@ test('accepts supplied numbers, defaults, negative zero and wide finite floats',
 test.each(['9007199254740992.0', '9.007199254740992e15'])(
   'accepts the wide float token %s while rejecting it for an integer input',
   (token) => {
-    expect(
-      parseDevInputs(`{"inputs":{"width":${token}}}`, definition),
-    ).toEqual({ width: 9007199254740992 });
+    expect(parseDevInputs(`{"inputs":{"width":${token}}}`, definition)).toEqual(
+      { width: 9007199254740992 },
+    );
     expect(() =>
       parseDevInputs(`{"inputs":{"count":${token}}}`, definition),
     ).toThrow('count requires a finite safe integer');
@@ -381,7 +393,9 @@ test('dev UI preserves float defaults/tokens and serializes -0 by declared numer
   ratio.value = '-0';
   count.value = '-0';
   form.requestSubmit();
-  expect(posted[1]).toBe('{"inputs":{"modulus":5.97e24,"ratio":-0.0,"count":0}}');
+  expect(posted[1]).toBe(
+    '{"inputs":{"modulus":5.97e24,"ratio":-0.0,"count":0}}',
+  );
   modulus.value = '9007199254740992.0';
   ratio.value = '1e9';
   count.value = '3';
@@ -429,6 +443,168 @@ test.skipIf(process.platform === 'win32')(
         },
       ]);
     } finally {
+      if (previous === undefined) delete process.env.PYTHON;
+      else process.env.PYTHON = previous;
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(process.platform === 'win32')(
+  'runPythonProcessAsync enforces timeout, abort, maxBuffer, and invalid PYTHON without throwing',
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cso-async-process-'));
+    const blocked = join(directory, 'blocked-python');
+    const noisy = join(directory, 'noisy-python');
+    writeFileSync(
+      blocked,
+      '#!/usr/bin/env node\nsetInterval(() => {}, 60000);\n',
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      noisy,
+      '#!/usr/bin/env node\nprocess.stdout.write("x".repeat(4096));\n',
+      { mode: 0o755 },
+    );
+    const previous = process.env.PYTHON;
+    try {
+      process.env.PYTHON = 'a\0b';
+      const invalid = await runPythonProcessAsync({
+        command: 'describe',
+        args: [],
+        maxBuffer: 1024,
+      });
+      expect(invalid.error).toBeInstanceOf(Error);
+
+      process.env.PYTHON = blocked;
+      const timedOut = await runPythonExecutionAsync(
+        {
+          command: 'verify',
+          sourcePath: 'unused.cso.py',
+          functionName: 'calculate',
+          inputs: {},
+        },
+        100,
+      );
+      expect(timedOut.kind).toBe('failed');
+      if (timedOut.kind !== 'failed') {
+        throw new Error('Expected async timeout failure');
+      }
+      expect(timedOut.diagnostics).toMatchObject([
+        {
+          code: 'PYTHON_PROCESS_FAILED',
+          message: expect.stringContaining('ETIMEDOUT'),
+        },
+      ]);
+
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new Error('Cancelled by test')), 50);
+      const aborted = await runPythonProcessAsync({
+        command: 'describe',
+        args: [],
+        maxBuffer: 1024,
+        killSignal: 'SIGKILL',
+        signal: controller.signal,
+      });
+      expect(aborted.error?.message).toBe('Cancelled by test');
+
+      process.env.PYTHON = noisy;
+      const overflowed = await runPythonProcessAsync({
+        command: 'describe',
+        args: [],
+        maxBuffer: 256,
+        killSignal: 'SIGKILL',
+      });
+      expect(overflowed.error?.message).toContain('maxBuffer');
+    } finally {
+      if (previous === undefined) delete process.env.PYTHON;
+      else process.env.PYTHON = previous;
+      rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(process.platform === 'win32')(
+  'single-file dev server serves concurrent HTTP requests while Python is running',
+  async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cso-dev-nonblocking-'));
+    const sourcePath = join(directory, 'calc.cso.py');
+    const startedFile = join(directory, 'execute-started');
+    const releaseFile = join(directory, 'execute-release');
+    const stubPython = join(directory, 'gated-python');
+    writeFileSync(sourcePath, '# stub\n');
+    const sourceManifest = [
+      { moduleId: 'calc.cso.py', sha256: 'a'.repeat(64) },
+    ];
+    const definitionResponse = {
+      ok: true,
+      definition: {
+        version: '1',
+        function: 'calculate',
+        fingerprint: 'c'.repeat(64),
+        entryModuleId: 'calc.cso.py',
+        entrySourceHash: 'a'.repeat(64),
+        sourceManifest,
+        sourceClosureHash: sourceClosureHash(sourceManifest),
+        inputs: [],
+        outputs: [],
+      },
+      diagnostics: [],
+    };
+    writeFileSync(
+      stubPython,
+      `#!/usr/bin/env node
+import { existsSync, writeFileSync } from 'node:fs';
+const cmdIndex = process.argv.indexOf('cso_python') + 1;
+const command = process.argv[cmdIndex];
+if (command === 'describe') {
+  process.stdout.write(${JSON.stringify(JSON.stringify(definitionResponse))});
+  process.exit(0);
+}
+if (command === 'execute') {
+  writeFileSync(${JSON.stringify(startedFile)}, 'started');
+  const timer = setInterval(() => {
+    if (existsSync(${JSON.stringify(releaseFile)})) {
+      clearInterval(timer);
+      process.stdout.write(JSON.stringify({ ok: false, diagnostics: [{ code: 'STUB_DONE', stage: 'execution', message: 'done' }] }));
+      process.exit(1);
+    }
+  }, 10);
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+`,
+      { mode: 0o755 },
+    );
+    const previous = process.env.PYTHON;
+    process.env.PYTHON = stubPython;
+    const server = await startDevServer({
+      sourcePath,
+      functionName: 'calculate',
+      port: 0,
+    });
+    try {
+      const slowCalc = fetch(`${server.origin}/api/calculate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"inputs":{}}',
+      });
+      await expect.poll(() => existsSync(startedFile)).toBe(true);
+
+      // While Python execute is blocked on releaseFile, concurrent HTTP requests must succeed immediately.
+      const [pageRes, scriptRes] = await Promise.all([
+        fetch(`${server.origin}/`),
+        fetch(`${server.origin}/app.js`),
+      ]);
+      expect(pageRes.status).toBe(200);
+      expect(scriptRes.status).toBe(200);
+      expect(existsSync(releaseFile)).toBe(false);
+
+      writeFileSync(releaseFile, 'go');
+      const calcRes = await slowCalc;
+      expect(calcRes.status).toBe(422);
+    } finally {
+      writeFileSync(releaseFile, 'go');
+      await server.close();
       if (previous === undefined) delete process.env.PYTHON;
       else process.env.PYTHON = previous;
       rmSync(directory, { recursive: true, force: true });

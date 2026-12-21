@@ -8,7 +8,11 @@ import {
 } from '@cs-object/core';
 import { initialReport } from './reports.ts';
 import { captureReference } from './reference.ts';
-import { runPythonExecution } from './execution.ts';
+import {
+  type ExecutionAttempt,
+  runPythonExecution,
+  runPythonExecutionAsync,
+} from './execution.ts';
 import type { VerifiedOptions } from './verified-arguments.ts';
 
 export type CommandOutcome = {
@@ -21,12 +25,14 @@ export type VerifiedCapture = {
   verification: VerificationReport;
   referenceBytes?: Buffer;
 };
-export function executeAndVerify(
-  options: VerifiedOptions,
-  timeoutMs?: number,
-):
+export type ExecuteAndVerifyResult =
   | { kind: 'failed'; outcome: CommandOutcome }
-  | { kind: 'verified'; report: CommandReport; capture: VerifiedCapture } {
+  | { kind: 'verified'; report: CommandReport; capture: VerifiedCapture };
+
+function verifyExecutionAttempt(
+  options: VerifiedOptions,
+  attempt: ExecutionAttempt,
+): ExecuteAndVerifyResult {
   const report = initialReport('verify');
   report.provenance.function = options.functionName;
   const finish = (exitCode: 0 | 1 | 2) => ({
@@ -39,7 +45,6 @@ export function executeAndVerify(
       exitCode,
     },
   });
-  const attempt = runPythonExecution(options, timeoutMs);
   if (attempt.kind === 'failed') {
     report.diagnostics.push(...attempt.diagnostics);
     report.checks.executionValidity = { status: 'failed' };
@@ -122,6 +127,27 @@ export function executeAndVerify(
         reference?.kind === 'parsed' ? reference.bytes : undefined,
     },
   };
+}
+
+export function executeAndVerify(
+  options: VerifiedOptions,
+  timeoutMs?: number,
+): ExecuteAndVerifyResult {
+  return verifyExecutionAttempt(
+    options,
+    runPythonExecution(options, timeoutMs),
+  );
+}
+
+export async function executeAndVerifyAsync(
+  options: VerifiedOptions,
+  timeoutMs?: number,
+  signal?: AbortSignal,
+): Promise<ExecuteAndVerifyResult> {
+  return verifyExecutionAttempt(
+    options,
+    await runPythonExecutionAsync(options, timeoutMs, signal),
+  );
 }
 
 export function verifyCommand(options: VerifiedOptions): CommandOutcome {

@@ -10,7 +10,7 @@ import {
   evaluateOperation,
   resolveOperation,
   validateNumber,
-} from '../src/verification/numeric.ts';
+} from '../src/semantics/numeric.ts';
 
 describe('numeric verification', () => {
   it('accepts finite floats without coercion and bounds exact integers', () => {

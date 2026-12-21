@@ -1,0 +1,157 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, normalize, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+import { describe, expect, test } from 'vitest';
+
+const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
+
+const collectTsFiles = (directory: string): string[] =>
+  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = join(directory, entry.name);
+    if (entry.isDirectory()) return collectTsFiles(fullPath);
+    return entry.name.endsWith('.ts') ? [fullPath] : [];
+  });
+
+const staticRelativeImports = (filePath: string): string[] => {
+  const source = ts.createSourceFile(
+    filePath,
+    readFileSync(filePath, 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const resolved = new Set<string>();
+  const addSpecifier = (specifier: string): void => {
+    if (!specifier.startsWith('.')) return;
+    let target = normalize(join(dirname(filePath), specifier));
+    if (!target.endsWith('.ts')) target += '.ts';
+    resolved.add(target);
+  };
+  const visit = (node: ts.Node): void => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      addSpecifier(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      addSpecifier(node.arguments[0].text);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      addSpecifier(node.argument.literal.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return [...resolved];
+};
+
+const toRel = (filePath: string): string =>
+  relative(srcRoot, filePath).split('\\').join('/');
+
+const findCycles = (graph: ReadonlyMap<string, readonly string[]>): string[][] => {
+  let nextIndex = 0;
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const cycles: string[][] = [];
+
+  const strongConnect = (node: string): void => {
+    indices.set(node, nextIndex);
+    lowlink.set(node, nextIndex);
+    nextIndex += 1;
+    stack.push(node);
+    onStack.add(node);
+
+    for (const neighbor of graph.get(node) ?? []) {
+      if (!indices.has(neighbor)) {
+        strongConnect(neighbor);
+        lowlink.set(
+          node,
+          Math.min(lowlink.get(node) ?? 0, lowlink.get(neighbor) ?? 0),
+        );
+      } else if (onStack.has(neighbor)) {
+        lowlink.set(
+          node,
+          Math.min(lowlink.get(node) ?? 0, indices.get(neighbor) ?? 0),
+        );
+      }
+    }
+
+    if (lowlink.get(node) === indices.get(node)) {
+      const component: string[] = [];
+      let current: string | undefined;
+      do {
+        current = stack.pop();
+        if (current !== undefined) {
+          onStack.delete(current);
+          component.push(current);
+        }
+      } while (current !== node && current !== undefined);
+      if (
+        component.length > 1 ||
+        (graph.get(node) ?? []).includes(node)
+      ) {
+        cycles.push(component.map(toRel).sort());
+      }
+    }
+  };
+
+  for (const node of graph.keys()) {
+    if (!indices.has(node)) strongConnect(node);
+  }
+  return cycles;
+};
+
+describe('@cs-object/core module dependency graph', () => {
+  const files = collectTsFiles(srcRoot);
+  const graph = new Map(
+    files.map((file) => [file, staticRelativeImports(file)] as const),
+  );
+
+  test('has zero static ESM import cycles across src/**/*.ts', () => {
+    expect(files.length).toBeGreaterThan(0);
+    const unresolved: string[] = [];
+    for (const [file, imports] of graph) {
+      for (const target of imports) {
+        if (!graph.has(target)) {
+          unresolved.push(`${toRel(file)} -> ${toRel(target)}`);
+        }
+      }
+    }
+    expect(unresolved).toEqual([]);
+    expect(findCycles(graph)).toEqual([]);
+    expect(
+      findCycles(
+        new Map([
+          [join(srcRoot, 'a.ts'), [join(srcRoot, 'b.ts')]],
+          [join(srcRoot, 'b.ts'), [join(srcRoot, 'a.ts')]],
+        ]),
+      ),
+    ).toEqual([['a.ts', 'b.ts']]);
+  });
+
+  test('has zero imports from contracts/ into verification/', () => {
+    const backwardEdges: string[] = [];
+    for (const [file, imports] of graph) {
+      const from = toRel(file);
+      if (!from.startsWith('contracts/')) continue;
+      for (const target of imports) {
+        const to = toRel(target);
+        if (to.startsWith('verification/')) {
+          backwardEdges.push(`${from} -> ${to}`);
+        }
+      }
+    }
+    expect(backwardEdges).toEqual([]);
+  });
+});

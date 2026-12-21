@@ -1,12 +1,13 @@
 import { z } from 'zod';
+import { collectCsoSymbols } from '../calculation-source/object-schema.ts';
 import {
-  collectCsoSymbols,
   ExecutionBindingSchema,
   exactCaptureHash,
   executionBindingKey,
   hasCompleteResolvedInputKinds,
   NonemptyStringSchema,
-  NonNegativeNumberSchema,
+  type ReferenceTolerance,
+  ReferenceToleranceSchema,
   ResolvedInputEvidenceSchema,
 } from './common.ts';
 import {
@@ -17,6 +18,8 @@ import {
 import { ExternalCallSchema, ExternalEnvironmentSchema } from './external.ts';
 import { NumericValueSchema } from './numbers.ts';
 import type { VerificationReport } from './reports.ts';
+
+export { type ReferenceTolerance, ReferenceToleranceSchema };
 
 // Reference identity describes the source and inputs, never an observed answer.
 // Exact capture hashes and run IDs belong only to report/document bindings.
@@ -31,23 +34,6 @@ const basisSchema = z.strictObject({
   derivation: NonemptyStringSchema,
   sourceDescription: NonemptyStringSchema,
 });
-export type ReferenceTolerance =
-  | { readonly absolute: number; readonly relative?: number }
-  | { readonly absolute?: number; readonly relative: number };
-
-export const ReferenceToleranceSchema = z
-  .strictObject({
-    absolute: NonNegativeNumberSchema.optional(),
-    relative: NonNegativeNumberSchema.optional(),
-  })
-  .refine(
-    (tolerance): tolerance is ReferenceTolerance =>
-      tolerance.absolute !== undefined || tolerance.relative !== undefined,
-    {
-      message: 'Reference tolerance must specify an absolute or relative value',
-      params: { diagnosticCode: 'REFERENCE_TOLERANCE_REQUIRED' },
-    },
-  );
 
 const expectedSymbolBaseFields = {
   symbolId: NonemptyStringSchema,
