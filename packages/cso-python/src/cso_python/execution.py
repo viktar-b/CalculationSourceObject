@@ -8,7 +8,10 @@ import builtins
 import contextvars
 import copy
 import json
+import math
+import os
 import platform
+import re
 import sys
 import types
 import uuid
@@ -48,6 +51,19 @@ _PLAIN_VALUE_TYPES: dict[str, ValueType] = {
     "float": ValueType("float"),
     "int": ValueType("int"),
 }
+
+_JSON_NUMBER_RE = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$")
+
+COLLECTABLE_BATCH_ROW_ERROR_CODES: frozenset[str] = frozenset(
+    {
+        "INPUT_OUT_OF_RANGE",
+        "INPUT_CHOICE_INVALID",
+        "INPUT_PRECONDITION_FAILED",
+        "EXECUTION_FAILED",
+        "NON_FINITE_VALUE",
+        "EXTERNAL_EXECUTION_FAILED",
+    }
+)
 
 
 def _value_type(expected: str | ValueType) -> ValueType:
@@ -133,10 +149,11 @@ class Execution:
         supports_external: bool = True,
         supports_booleans: bool = True,
         root: Path | None = None,
+        batch: bool = False,
     ):
         self.planner = Planner(source, root=root)
         self.root = self.planner.plan(
-            self.planner.capture.entry, function, supplied=inputs
+            self.planner.capture.entry, function, supplied=inputs, batch=batch
         )
         validate_comparison_placements(self.planner)
         self.external_methods = _uses_external_methods(self.planner.methods)
@@ -212,19 +229,24 @@ class Execution:
                         unit=unit,
                     )
                 )
-            parsed_defaults = []
+            parsed_defaults = [
+                (name, param_def.default_value)
+                for name, param_def in definition.parameters.items()
+                if param_def.default is not None
+            ]
             entry_supplied_bindings = []
             literal_parameter_nodes = []
             for binding in invocation.record["inputBindings"]:
                 name = binding["parameterName"]
                 kind = binding["kind"]
-                default_val: int | float | None = None
-                default_kind: str | None = None
-                if kind == "parsedDefault":
-                    default_val = binding["value"]
-                    default_kind = numeric_kind(default_val)
-                    parsed_defaults.append((name, default_val))
-                elif kind == "entrySupplied":
+                param_def = definition.parameters[name]
+                default_val: int | float | None = (
+                    param_def.default_value if param_def.default is not None else None
+                )
+                default_kind: str | None = (
+                    numeric_kind(default_val) if default_val is not None else None
+                )
+                if kind == "entrySupplied":
                     entry_supplied_bindings.append((name, binding))
                 symbol = invocation.parameter_symbols[name]
                 if (
@@ -274,6 +296,33 @@ class Execution:
                         (invocation.module.path, child.call_path)
                     ] = child.module.path
         self._external_result_nodes: tuple[Json, ...] = tuple(external_result_nodes)
+        root_definition = self.planner.definitions.get(
+            self.root.module.path, self.root.function.name
+        )
+        self._root_param_order: tuple[str, ...] = tuple(root_definition.parameters)
+        self._root_param_set: frozenset[str] = frozenset(self._root_param_order)
+        self._root_default_names: frozenset[str] = frozenset(
+            name
+            for name, param_def in root_definition.parameters.items()
+            if param_def.default is not None
+        )
+        self._root_param_locations: dict[str, Json] = {
+            name: span(self.root.module.id, param_def.node)
+            for name, param_def in root_definition.parameters.items()
+        }
+        self._root_parsed_default_bindings: dict[str, Json] = {}
+        for name, param_def in root_definition.parameters.items():
+            if param_def.default is not None:
+                default_value = param_def.default_value
+                assert default_value is not None
+                self._root_parsed_default_bindings[name] = {
+                    "parameterName": name,
+                    "parameterLocation": self._root_param_locations[name],
+                    "kind": "parsedDefault",
+                    "value": default_value,
+                    "defaultLocation": span(self.root.module.id, param_def.default),
+                    "numericKind": numeric_kind(default_value),
+                }
 
     def _resolve_call_path(self, parent_path: Path, path: str) -> Path:
         resolved = self._resolved_abs_paths.get(path)
@@ -290,15 +339,18 @@ class Execution:
     def _reset_run_state(self) -> None:
         self.observations.clear()
         self._observed_ids.clear()
+        for namespace in self.adapter_modules.values():
+            sys.modules.pop(namespace["__name__"], None)
         self.adapter_modules.clear()
         self.run_id = str(uuid.uuid4())
         for invocation in self.planner.invocations:
             invocation.record["resolvedInputs"] = {}
             invocation.record["resolvedInputKinds"] = {}
             runtime = self._runtime[invocation.id]
-            for _, binding in runtime.entry_supplied_bindings:
-                binding.pop("value", None)
-                binding.pop("numericKind", None)
+            for binding in invocation.record["inputBindings"]:
+                if binding["kind"] == "entrySupplied":
+                    binding.pop("value", None)
+                    binding.pop("numericKind", None)
             for _, node, default_val, default_kind in runtime.literal_parameter_nodes:
                 literal_obj = node["literal"]
                 if default_val is not None and default_kind is not None:
@@ -323,8 +375,45 @@ class Execution:
                 "numericKind": "int",
             }
 
+    def _configure_root_bindings(self, supplied_names: frozenset[str]) -> None:
+        bindings: list[Json] = []
+        for name in self._root_param_order:
+            if name in supplied_names:
+                bindings.append(
+                    {
+                        "parameterName": name,
+                        "parameterLocation": self._root_param_locations[name],
+                        "kind": "entrySupplied",
+                    }
+                )
+            else:
+                bindings.append(dict(self._root_parsed_default_bindings[name]))
+        self.root.record["inputBindings"] = bindings
+
     def run_root(self, inputs: Json) -> Json:
         self._reset_run_state()
+        try:
+            supplied = {
+                name: number(value, stage="usage") for name, value in inputs.items()
+            }
+            return self.run(self.root, supplied)
+        except BaseException:
+            self._reset_run_state()
+            raise
+
+    def run_batch_row(self, inputs: Json) -> Json:
+        unknown = inputs.keys() - self._root_param_set
+        missing = self._root_param_set - inputs.keys() - self._root_default_names
+        if unknown or missing:
+            raise SourceError(
+                "INVALID_INPUTS",
+                f"{self.root.module.id}:{self.root.function.name}: unknown inputs {sorted(unknown)}; missing inputs {sorted(missing)}",
+                location=span(self.root.module.id, self.root.function),
+                related=[span(self.root.module.id, self.root.function)],
+                stage="usage",
+            )
+        self._reset_run_state()
+        self._configure_root_bindings(frozenset(inputs))
         try:
             supplied = {
                 name: number(value, stage="usage") for name, value in inputs.items()
@@ -513,9 +602,11 @@ class Execution:
             resolved_kinds[spec.name] = numeric_kind(validated)
         invocation.record["resolvedInputs"] = resolved_inputs
         invocation.record["resolvedInputKinds"] = resolved_kinds
-        for name, binding in runtime.entry_supplied_bindings:
-            binding["value"] = resolved_inputs[name]
-            binding["numericKind"] = resolved_kinds[name]
+        for binding in invocation.record["inputBindings"]:
+            if binding["kind"] == "entrySupplied":
+                name = binding["parameterName"]
+                binding["value"] = resolved_inputs[name]
+                binding["numericKind"] = resolved_kinds[name]
         for name, node, _, _ in runtime.literal_parameter_nodes:
             literal_obj = node["literal"]
             literal_obj["value"] = resolved_inputs[name]
@@ -683,8 +774,7 @@ class Execution:
             failure.additional_diagnostics.extend(warning_diagnostics)
             raise failure from error
 
-    def response(self) -> Json:
-        self.run(self.root, self.root.record["resolvedInputs"])
+    def build_response(self) -> Json:
         root = self.root
         capture = self.planner.capture
         manifest = capture.manifest()
@@ -786,6 +876,81 @@ class Execution:
             "diagnostics": [],
             "execution": execution,
         }
+
+    def build_row_delta(
+        self,
+        row_supplied_keys: frozenset[str],
+        base_supplied_keys: frozenset[str],
+    ) -> Json:
+        root = self.root
+        include_root_bindings = row_supplied_keys != base_supplied_keys
+        invocations: list[Json] = []
+        for inv in self.planner.invocations:
+            item: Json = {
+                "id": inv.id,
+                "resolvedInputs": dict(inv.record["resolvedInputs"]),
+                "resolvedInputKinds": dict(inv.record["resolvedInputKinds"]),
+            }
+            if include_root_bindings and inv is root:
+                item["inputBindings"] = [
+                    dict(binding) for binding in inv.record["inputBindings"]
+                ]
+            invocations.append(item)
+        delta: Json = {
+            "entry": {
+                "resolvedInputs": dict(root.record["resolvedInputs"]),
+                "resolvedInputKinds": dict(root.record["resolvedInputKinds"]),
+            },
+            "invocations": invocations,
+            "observations": [
+                {
+                    "symbolId": obs["symbolId"],
+                    "value": obs["value"],
+                    "numericKind": obs["numericKind"],
+                }
+                for obs in self.observations
+            ],
+            "outputs": [
+                {
+                    "invocationId": output["invocationId"],
+                    "name": output["name"],
+                    "value": output["value"],
+                    "numericKind": output["numericKind"],
+                }
+                for inv in self.planner.invocations
+                for output in inv.output_records
+            ],
+        }
+        if self.planner.methods or self.planner.tables:
+            outcomes = collect_branch_outcomes(self.planner)
+            if outcomes:
+                delta["branchOutcomes"] = outcomes
+            check_outcomes = collect_check_outcomes(self.planner)
+            if check_outcomes:
+                delta["checkOutcomes"] = check_outcomes
+            applicability_outcomes = collect_applicability_outcomes(self.planner)
+            if applicability_outcomes:
+                delta["applicabilityOutcomes"] = applicability_outcomes
+        if self.has_external:
+            delta["runId"] = self.run_id
+            delta["externalCalls"] = [
+                {
+                    "id": call["id"],
+                    "inputs": [dict(entry) for entry in call["inputs"]],
+                    "outputs": [dict(entry) for entry in call["outputs"]],
+                    "warnings": list(call["warnings"]),
+                }
+                for call in self.planner.external_calls
+            ]
+        if self.has_booleans:
+            boolean_outcomes = collect_boolean_outcomes(self.planner)
+            if boolean_outcomes:
+                delta["booleanOutcomes"] = boolean_outcomes
+        return delta
+
+    def response(self) -> Json:
+        self.run(self.root, self.root.record["resolvedInputs"])
+        return self.build_response()
 
 
 def versions() -> Json:
@@ -1031,3 +1196,325 @@ def execute_from_argv(argv: list[str]) -> int:
         if response["ok"]
         else 2 if any(d["stage"] == "usage" for d in response["diagnostics"]) else 1
     )
+
+
+class ExecuteBatchParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        print(
+            json.dumps(
+                {
+                    "kind": "error",
+                    "diagnostics": [
+                        {"code": "INVALID_USAGE", "message": message, "stage": "usage"}
+                    ],
+                },
+                ensure_ascii=False,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+        )
+        self.exit(2)
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise SourceError(
+        "INVALID_INPUTS",
+        f"Non-finite JSON constant {token!r} is not supported",
+        stage="usage",
+    )
+
+
+def _parse_raw_numeric_token(token: Any, name: str) -> int | float:
+    if type(token) is not str or not _JSON_NUMBER_RE.fullmatch(token):
+        raise SourceError(
+            "INVALID_INPUTS",
+            f"Invalid numeric token for parameter {name!r}",
+            stage="usage",
+        )
+    if "." in token or "e" in token or "E" in token:
+        parsed: int | float = float(token)
+    else:
+        parsed = int(token)
+    return number(parsed, stage="usage")
+
+
+def _parse_batch_stdin(raw_stdin: str) -> tuple[list[tuple[int, Json]], str]:
+    try:
+        payload = json.loads(
+            raw_stdin,
+            object_pairs_hook=strict_object,
+            parse_constant=_reject_json_constant,
+        )
+    except SourceError:
+        raise
+    except ValueError as error:
+        raise SourceError(
+            "INVALID_INPUTS", f"Invalid batch JSON payload: {error}", stage="usage"
+        ) from error
+    if type(payload) is not dict:
+        raise SourceError(
+            "INVALID_INPUTS", "Batch payload must be a JSON object", stage="usage"
+        )
+    unknown_top = payload.keys() - {"rows", "onError"}
+    if unknown_top or "rows" not in payload:
+        raise SourceError(
+            "INVALID_INPUTS",
+            "Batch payload must contain 'rows' and optional 'onError'",
+            stage="usage",
+        )
+    on_error = payload.get("onError", "collect")
+    if on_error not in ("collect", "fail-fast"):
+        raise SourceError(
+            "INVALID_INPUTS",
+            "onError must be 'collect' or 'fail-fast'",
+            stage="usage",
+        )
+    raw_rows = payload["rows"]
+    if type(raw_rows) is not list:
+        raise SourceError(
+            "INVALID_INPUTS", "Batch 'rows' must be a JSON array", stage="usage"
+        )
+    parsed_rows: list[tuple[int, Json]] = []
+    seen_row_indices: set[int] = set()
+    for entry in raw_rows:
+        if type(entry) is not dict:
+            raise SourceError(
+                "INVALID_INPUTS", "Each batch row must be a JSON object", stage="usage"
+            )
+        unknown_keys = entry.keys() - {"row", "inputs", "inputTokens"}
+        if unknown_keys or "row" not in entry or "inputs" not in entry:
+            raise SourceError(
+                "INVALID_INPUTS",
+                "Each batch row requires 'row', 'inputs', and optional 'inputTokens'",
+                stage="usage",
+            )
+        row_index = entry["row"]
+        if type(row_index) is not int or row_index < 0:
+            raise SourceError(
+                "INVALID_INPUTS",
+                "Batch row index must be a non-negative integer",
+                stage="usage",
+            )
+        if row_index in seen_row_indices:
+            raise SourceError(
+                "INVALID_INPUTS",
+                f"Duplicate batch row index {row_index}",
+                stage="usage",
+            )
+        seen_row_indices.add(row_index)
+        raw_inputs = entry["inputs"]
+        if type(raw_inputs) is not dict:
+            raise SourceError(
+                "INVALID_INPUTS",
+                f"Row {row_index} inputs must be a JSON object",
+                stage="usage",
+            )
+        raw_tokens = entry.get("inputTokens")
+        if raw_tokens is not None:
+            if type(raw_tokens) is not dict:
+                raise SourceError(
+                    "INVALID_INPUTS",
+                    f"Row {row_index} inputTokens must be a JSON object",
+                    stage="usage",
+                )
+            extra_tokens = raw_tokens.keys() - raw_inputs.keys()
+            if extra_tokens:
+                raise SourceError(
+                    "INVALID_INPUTS",
+                    f"Row {row_index} inputTokens contains unknown parameter(s): {sorted(extra_tokens)}",
+                    stage="usage",
+                )
+        row_inputs: Json = {}
+        for name, raw_val in raw_inputs.items():
+            if type(name) is not str or not name.isidentifier():
+                raise SourceError(
+                    "INVALID_INPUTS", f"Invalid parameter {name!r}", stage="usage"
+                )
+            if raw_tokens is not None and name in raw_tokens:
+                parsed_val = _parse_raw_numeric_token(raw_tokens[name], name)
+                if (
+                    type(raw_val) not in (int, float)
+                    or (isinstance(raw_val, float) and not math.isfinite(raw_val))
+                    or parsed_val != raw_val
+                ):
+                    raise SourceError(
+                        "INVALID_INPUTS",
+                        f"Row {row_index} inputTokens[{name!r}] does not match inputs[{name!r}]",
+                        stage="usage",
+                    )
+                row_inputs[name] = parsed_val
+            else:
+                row_inputs[name] = number(raw_val, stage="usage")
+        parsed_rows.append((row_index, row_inputs))
+    return parsed_rows, on_error
+
+
+def _open_ndjson_stdout() -> tuple[Any, bool]:
+    original = sys.stdout
+    original.flush()
+    try:
+        fd = original.fileno()
+    except (AttributeError, OSError, ValueError):
+        return original, False
+    if fd != 1:
+        return original, False
+    dup_fd = os.dup(1)
+    stream = os.fdopen(dup_fd, "w", encoding="utf-8", buffering=1, newline="\n")
+    return stream, True
+
+
+def execute_batch_from_argv(argv: list[str]) -> int:
+    parser = ExecuteBatchParser(
+        prog="python -m cso_python execute-batch",
+        description="Capture constrained source once and stream NDJSON batch execution evidence for core verification.",
+    )
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--function", required=True, action="append")
+    parser.add_argument("--project-root", action="append", default=[], type=Path)
+    parser.add_argument("--supported-execution-protocol", action="append", default=[])
+    args = parser.parse_args(argv)
+
+    stream, owns_stream = _open_ndjson_stdout()
+
+    def emit(frame: Json) -> bool:
+        try:
+            stream.write(
+                json.dumps(
+                    frame,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                )
+                + "\n"
+            )
+            stream.flush()
+            return True
+        except BrokenPipeError:
+            return False
+
+    try:
+        if len(args.function) != 1 or len(args.project_root) > 1:
+            raise SourceError(
+                "DUPLICATE_OPTION",
+                "Duplicate --function or --project-root",
+                stage="usage",
+            )
+        function_name = args.function[0]
+        if not function_name.isidentifier():
+            raise SourceError(
+                "INVALID_USAGE", "Function must be an identifier", stage="usage"
+            )
+        # Read the entire stdin payload before writing any NDJSON lines to stdout
+        # to prevent OS pipe deadlocks on macOS and avoid ARG_MAX limits.
+        raw_stdin = sys.stdin.read()
+        rows, on_error = _parse_batch_stdin(raw_stdin)
+        supports_external = any(
+            version in args.supported_execution_protocol for version in ("4", "5")
+        )
+        supports_booleans = "5" in args.supported_execution_protocol
+        project_root = args.project_root[0] if args.project_root else None
+
+        with authored_output_to_stderr():
+            engine = Execution(
+                args.source,
+                function_name,
+                {},
+                supports_external=supports_external,
+                supports_booleans=supports_booleans,
+                root=project_root,
+                batch=True,
+            )
+            if not emit(
+                {
+                    "kind": "header",
+                    "sourceClosureHash": engine.planner.capture.closure_hash(),
+                }
+            ):
+                return 1
+            base_emitted = False
+            base_supplied_keys: frozenset[str] = frozenset()
+            for row_index, row_inputs in rows:
+                try:
+                    engine.run_batch_row(row_inputs)
+                except SourceError as error:
+                    diagnostics = [error.diagnostic, *error.additional_diagnostics]
+                    if error.diagnostic["code"] in COLLECTABLE_BATCH_ROW_ERROR_CODES:
+                        if not emit(
+                            {
+                                "kind": "row_error",
+                                "row": row_index,
+                                "diagnostics": diagnostics,
+                            }
+                        ):
+                            return 1
+                        if on_error == "fail-fast":
+                            break
+                        continue
+                    emit(
+                        {
+                            "kind": "error",
+                            "row": row_index,
+                            "diagnostics": diagnostics,
+                        }
+                    )
+                    return (
+                        2
+                        if any(d["stage"] == "usage" for d in diagnostics)
+                        else 1
+                    )
+                row_supplied_keys = frozenset(row_inputs.keys())
+                if not base_emitted:
+                    if not emit(
+                        {
+                            "kind": "base",
+                            "row": row_index,
+                            "response": engine.build_response(),
+                        }
+                    ):
+                        return 1
+                    base_emitted = True
+                    base_supplied_keys = row_supplied_keys
+                else:
+                    if not emit(
+                        {
+                            "kind": "delta",
+                            "row": row_index,
+                            "delta": engine.build_row_delta(
+                                row_supplied_keys, base_supplied_keys
+                            ),
+                        }
+                    ):
+                        return 1
+            if not emit({"kind": "done", "unchanged": engine.unchanged()}):
+                return 1
+            return 0
+    except (SourceError, OSError, ValueError, UnicodeError, RuntimeError) as error:
+        diagnostic = (
+            error.diagnostic
+            if isinstance(error, SourceError)
+            else {
+                "code": "SOURCE_READ_FAILED",
+                "message": str(error),
+                "stage": "source",
+            }
+        )
+        diagnostics = [
+            diagnostic,
+            *(
+                error.additional_diagnostics
+                if isinstance(error, SourceError)
+                else []
+            ),
+        ]
+        emit({"kind": "error", "diagnostics": diagnostics})
+        return 2 if any(d["stage"] == "usage" for d in diagnostics) else 1
+    finally:
+        try:
+            stream.flush()
+        except BrokenPipeError:
+            pass
+        if owns_stream:
+            try:
+                stream.close()
+            except BrokenPipeError:
+                pass

@@ -83,6 +83,25 @@ function createStubRuntime() {
     definition: vi.fn(async () => definition),
     invalidateDefinition: vi.fn(),
     calculate: vi.fn(async () => ({ area: 12 })),
+    calculateBatch: vi.fn(async () => ({
+      columns: ['area'],
+      rows: [[12]],
+      errors: [],
+      summary: {
+        total: 1,
+        succeeded: 1,
+        failed: 0,
+        sourceClosureHash: 'b'.repeat(64),
+        verification: {
+          status: 'passed' as const,
+          numericPolicy: 'scale-aware-typed-v1' as const,
+        },
+        independentReferenceAgreement: {
+          status: 'not_applicable' as const,
+          matched: 0,
+        },
+      },
+    })),
     createRun: vi.fn(async () => summaryPayload),
     summary: vi.fn(() => summaryPayload),
     html: vi.fn(() => Buffer.from('<!doctype html><p>Area</p>')),
@@ -144,6 +163,7 @@ describe('dev-target-routes discovery and dispatch', () => {
         api: '/api',
         definition: '/api/definition',
         calculate: '/api/calculate',
+        calculateBatch: '/api/calculate/batch',
         runs: '/api/runs',
         run: '/api/runs/:runId',
         reportHtml: '/api/runs/:runId/report.html',
@@ -163,6 +183,7 @@ describe('dev-target-routes discovery and dispatch', () => {
         events: '/api/events',
         definition: '/api/reports/:id/definition',
         calculate: '/api/reports/:id/calculate',
+        calculateBatch: '/api/reports/:id/calculate/batch',
         runs: '/api/reports/:id/runs',
         run: '/api/reports/:id/runs/:runId',
         reportHtml: '/api/reports/:id/runs/:runId/report.html',
@@ -175,6 +196,7 @@ describe('dev-target-routes discovery and dispatch', () => {
     expect(buildTargetLinks(reportTargetBasePath('rect-area'))).toEqual({
       definition: '/api/reports/rect-area/definition',
       calculate: '/api/reports/rect-area/calculate',
+      calculateBatch: '/api/reports/rect-area/calculate/batch',
       runs: '/api/reports/rect-area/runs',
     });
   });
@@ -216,6 +238,23 @@ describe('dev-target-routes discovery and dispatch', () => {
     });
     expect(calcRes.status).toBe(200);
     expect(await calcRes.json()).toEqual({ area: 12 });
+    expect(afterMutate).not.toHaveBeenCalled();
+
+    const batchRes = await fetch(
+      `${harness.origin}${basePath}/calculate/batch`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"columns":["width"],"rows":[[4]]}',
+      },
+    );
+    expect(batchRes.status).toBe(200);
+    expect(await batchRes.json()).toMatchObject({
+      columns: ['area'],
+      rows: [[12]],
+      errors: [],
+      summary: { total: 1, succeeded: 1, failed: 0 },
+    });
     expect(afterMutate).not.toHaveBeenCalled();
 
     const runRes = await fetch(`${harness.origin}${basePath}/runs`, {

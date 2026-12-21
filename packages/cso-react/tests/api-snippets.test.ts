@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   API_SNIPPET_OPTIONS,
   buildApiSnippet,
+  buildBatchCalculationRequestBody,
   buildCalculationRequestBody,
   reportApiPath,
 } from '../src/workspace/api-snippets.ts';
@@ -47,10 +48,11 @@ const sampleDefinition: CalculationDefinition = {
 };
 
 describe('api-snippets', () => {
-  test('exposes Outputs (/calculate) first and Run + evidence (/runs) second', () => {
+  test('exposes Outputs (/calculate) first, Run + evidence (/runs) second, and Batch (/calculate/batch) third', () => {
     expect(API_SNIPPET_OPTIONS.map((option) => option.mode)).toEqual([
       'calculate',
       'runs',
+      'batch',
     ]);
     expect(API_SNIPPET_OPTIONS[0]).toMatchObject({
       mode: 'calculate',
@@ -61,6 +63,11 @@ describe('api-snippets', () => {
       mode: 'runs',
       label: 'Run + evidence',
       endpoint: 'POST /runs',
+    });
+    expect(API_SNIPPET_OPTIONS[2]).toMatchObject({
+      mode: 'batch',
+      label: 'Batch',
+      endpoint: 'POST /calculate/batch',
     });
   });
 
@@ -231,5 +238,48 @@ describe('api-snippets', () => {
         count: '2',
       }),
     ).toBe('{"inputs":{"width":200e9,"count":2}}');
+    expect(
+      buildBatchCalculationRequestBody(sampleDefinition, {
+        width: '200e9',
+        count: '2',
+      }),
+    ).toBe('{"columns":["width","count"],"rows":[[200e9,2]]}');
+  });
+
+  test('builds POST .../calculate/batch curl snippet with columnar rows and preserved numeric tokens', () => {
+    const preview = buildApiSnippet({
+      mode: 'batch',
+      origin: 'http://127.0.0.1:4173',
+      reportId: 'rectangle-area',
+      definition: sampleDefinition,
+      values: { width: '-0', count: '-0' },
+    });
+
+    expect(preview.kind).toBe('ready');
+    if (preview.kind !== 'ready') throw new Error('Expected ready preview');
+
+    expect(preview.mode).toBe('batch');
+    expect(preview.method).toBe('POST');
+    expect(preview.endpoint).toBe('POST /calculate/batch');
+    expect(preview.path).toBe('/api/reports/rectangle-area/calculate/batch');
+    expect(preview.url).toBe(
+      'http://127.0.0.1:4173/api/reports/rectangle-area/calculate/batch',
+    );
+    expect(preview.definitionUrl).toBe(
+      'http://127.0.0.1:4173/api/reports/rectangle-area/definition',
+    );
+    expect(preview.discoveryUrl).toBe('http://127.0.0.1:4173/api');
+    expect(preview.description).toMatch(/batch|rows/i);
+    expect(preview.command).toBe(
+      [
+        'curl -sS --fail-with-body \\',
+        '  http://127.0.0.1:4173/api/reports/rectangle-area/calculate/batch \\',
+        "  -H 'Content-Type: application/json' \\",
+        `  -d '{"columns":["width","count"],"rows":[[-0.0,0]]}'`,
+      ].join('\n'),
+    );
+    expect(preview.fragments.map((fragment) => fragment.text).join('')).toBe(
+      preview.command,
+    );
   });
 });

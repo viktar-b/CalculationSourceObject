@@ -1,0 +1,1210 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  type BatchRowDelta,
+  type CalculationDefinition,
+  type ExecutionResponse,
+  NUMERIC_POLICY_ID,
+  namespacedId,
+  sourceClosureHash,
+} from '@cs-object/core';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import {
+  type BatchWorkerSpawner,
+  executeDevBatch,
+  serializeBatchStdinPayload,
+} from '../src/dev-batch.ts';
+import { HttpError } from '../src/dev-errors.ts';
+import {
+  BATCH_MAX_BODY_BYTES,
+  parseDevBatchRequest,
+  readBody,
+  sendHttpError,
+} from '../src/dev-http.ts';
+import {
+  createConcurrencyLock,
+  createDevRuntime,
+} from '../src/dev-runtime.ts';
+import { startDevServer } from '../src/dev-server.ts';
+import { handleDevTargetRoute } from '../src/dev-target-routes.ts';
+import { stringifyJson } from '../src/json.ts';
+import { runPythonNdjsonStream } from '../src/python-process.ts';
+
+const MODULE_ID = 'square.cso.py';
+const SOURCE_HASH = 'a'.repeat(64);
+const SOURCE_MANIFEST = [{ moduleId: MODULE_ID, sha256: SOURCE_HASH }];
+const CLOSURE_HASH = sourceClosureHash(SOURCE_MANIFEST);
+const X_SYMBOL_ID = namespacedId('symbol', 'root', 'x');
+const AREA_SYMBOL_ID = namespacedId('symbol', 'root', 'area');
+const PERIM_SYMBOL_ID = namespacedId('symbol', 'root', 'perimeter');
+const SECTION_ID = namespacedId('section', 'root', 'square');
+
+const span = (line: number) => ({
+  moduleId: MODULE_ID,
+  start: { line, column: 0 },
+  end: { line, column: 10 },
+});
+
+const sampleDefinition: CalculationDefinition = {
+  version: '1',
+  function: 'square',
+  fingerprint: 'f'.repeat(64),
+  entryModuleId: MODULE_ID,
+  entrySourceHash: SOURCE_HASH,
+  sourceManifest: SOURCE_MANIFEST,
+  sourceClosureHash: CLOSURE_HASH,
+  inputs: [
+    {
+      name: 'x',
+      numericType: 'float',
+      glyph: 'x',
+      description: 'Side length',
+      unit: 'm',
+      bounds: { gt: 0, le: 100 },
+    },
+    {
+      name: 'grade',
+      numericType: 'int',
+      glyph: 'g',
+      description: 'Grade',
+      unit: 'MPa',
+      default: 355,
+      defaultNumericKind: 'int',
+      choices: [{ value: 235 }, { value: 355 }, { value: 460 }],
+    },
+    {
+      name: 'factor',
+      numericType: 'float',
+      glyph: 'k',
+      description: 'Factor',
+      unit: '',
+      default: 2,
+      defaultNumericKind: 'int',
+    },
+  ],
+  outputs: [
+    {
+      name: 'area',
+      numericType: 'float',
+      glyph: 'A',
+      description: 'Area',
+      unit: 'm^2',
+    },
+    {
+      name: 'perimeter',
+      numericType: 'float',
+      glyph: 'P',
+      description: 'Perimeter',
+      unit: 'm',
+    },
+  ],
+};
+
+const simpleDefinition: CalculationDefinition = {
+  ...sampleDefinition,
+  inputs: [
+    {
+      name: 'x',
+      numericType: 'float',
+      glyph: 'x',
+      description: 'Side length',
+      unit: 'm',
+    },
+  ],
+};
+
+function makeBaseExecutionResponse(x: number): ExecutionResponse {
+  const area = x * x;
+  const perimeter = 4 * x;
+  return {
+    protocolVersion: '2',
+    ok: true,
+    diagnostics: [],
+    execution: {
+      cso: {
+        schemaVersion: '1.0.0',
+        title: 'Square',
+        source: { id: 'square', metadata: {} },
+        rootSectionIds: [SECTION_ID],
+        sections: [
+          {
+            id: SECTION_ID,
+            title: 'Square',
+            items: [
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: X_SYMBOL_ID,
+                  glyph: 'x',
+                  unit: 'm',
+                  valueTree: {
+                    rootKey: 'n1',
+                    result: { kind: 'number', value: x, numericKind: 'float' },
+                    nodes: [
+                      {
+                        key: 'n1',
+                        mode: 'LITERAL',
+                        literal: {
+                          kind: 'number',
+                          value: x,
+                          numericKind: 'float',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: AREA_SYMBOL_ID,
+                  glyph: 'A',
+                  unit: 'm^2',
+                  valueTree: {
+                    rootKey: 'n2',
+                    result: {
+                      kind: 'number',
+                      value: area,
+                      numericKind: 'float',
+                    },
+                    nodes: [
+                      { key: 'n1', mode: 'SYMBOL', symbol: { id: X_SYMBOL_ID } },
+                      {
+                        key: 'n2',
+                        mode: 'FUNCTION',
+                        funcSpec: { id: 'fg.multiply' },
+                        funcArgs: [{ key: 'n1' }, { key: 'n1' }],
+                      },
+                    ],
+                  },
+                },
+              },
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: PERIM_SYMBOL_ID,
+                  glyph: 'P',
+                  unit: 'm',
+                  valueTree: {
+                    rootKey: 'n3',
+                    result: {
+                      kind: 'number',
+                      value: perimeter,
+                      numericKind: 'float',
+                    },
+                    nodes: [
+                      {
+                        key: 'n1',
+                        mode: 'LITERAL',
+                        literal: { kind: 'number', value: 4, numericKind: 'int' },
+                      },
+                      { key: 'n2', mode: 'SYMBOL', symbol: { id: X_SYMBOL_ID } },
+                      {
+                        key: 'n3',
+                        mode: 'FUNCTION',
+                        funcSpec: { id: 'fg.multiply' },
+                        funcArgs: [{ key: 'n1' }, { key: 'n2' }],
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+      authoring: {
+        version: '2',
+        parameters: [
+          {
+            invocationId: 'root',
+            parameterName: 'x',
+            symbolId: X_SYMBOL_ID,
+            numericType: 'float',
+            unit: 'm',
+            location: span(2),
+            origin: { kind: 'local' },
+          },
+        ],
+        uses: [],
+        outputDeclarations: [
+          {
+            invocationId: 'root',
+            name: 'area',
+            symbolId: AREA_SYMBOL_ID,
+            source: { kind: 'symbol', symbolId: AREA_SYMBOL_ID },
+            location: span(10),
+          },
+          {
+            invocationId: 'root',
+            name: 'perimeter',
+            symbolId: PERIM_SYMBOL_ID,
+            source: { kind: 'symbol', symbolId: PERIM_SYMBOL_ID },
+            location: span(11),
+          },
+        ],
+        outputs: [
+          {
+            invocationId: 'root',
+            name: 'area',
+            symbolId: AREA_SYMBOL_ID,
+            source: { kind: 'symbol', symbolId: AREA_SYMBOL_ID },
+            location: span(10),
+            value: area,
+            numericKind: 'float',
+          },
+          {
+            invocationId: 'root',
+            name: 'perimeter',
+            symbolId: PERIM_SYMBOL_ID,
+            source: { kind: 'symbol', symbolId: PERIM_SYMBOL_ID },
+            location: span(11),
+            value: perimeter,
+            numericKind: 'float',
+          },
+        ],
+      },
+      entry: {
+        moduleId: MODULE_ID,
+        function: 'square',
+        sourceHash: SOURCE_HASH,
+        invocationId: 'root',
+        resolvedInputs: { x },
+        resolvedInputKinds: { x: 'float' },
+      },
+      sourceManifest: SOURCE_MANIFEST,
+      sourceClosureHash: CLOSURE_HASH,
+      invocations: [
+        {
+          id: 'root',
+          moduleId: MODULE_ID,
+          function: 'square',
+          resolvedInputs: { x },
+          resolvedInputKinds: { x: 'float' },
+          inputBindings: [
+            {
+              kind: 'entrySupplied',
+              parameterName: 'x',
+              parameterLocation: span(2),
+              value: x,
+              numericKind: 'float',
+            },
+          ],
+          symbols: [
+            {
+              symbolId: X_SYMBOL_ID,
+              localId: 'x',
+              variableName: 'x',
+              definitionLocation: span(2),
+              kind: 'input',
+              givenSource: { kind: 'parameter', parameterName: 'x' },
+            },
+            {
+              symbolId: AREA_SYMBOL_ID,
+              localId: 'area',
+              variableName: 'area',
+              definitionLocation: span(5),
+              kind: 'formula',
+              address: { symbolId: AREA_SYMBOL_ID, nodeKey: 'n2' },
+            },
+            {
+              symbolId: PERIM_SYMBOL_ID,
+              localId: 'perimeter',
+              variableName: 'perimeter',
+              definitionLocation: span(6),
+              kind: 'formula',
+              address: { symbolId: PERIM_SYMBOL_ID, nodeKey: 'n3' },
+            },
+          ],
+        },
+      ],
+      observations: [
+        {
+          symbolId: X_SYMBOL_ID,
+          invocationId: 'root',
+          kind: 'input',
+          definitionLocation: span(2),
+          value: x,
+          numericKind: 'float',
+        },
+        {
+          symbolId: AREA_SYMBOL_ID,
+          invocationId: 'root',
+          kind: 'formula',
+          definitionLocation: span(5),
+          value: area,
+          numericKind: 'float',
+        },
+        {
+          symbolId: PERIM_SYMBOL_ID,
+          invocationId: 'root',
+          kind: 'formula',
+          definitionLocation: span(6),
+          value: perimeter,
+          numericKind: 'float',
+        },
+      ],
+      assets: [],
+      versions: {
+        pythonPackage: '1.2.0',
+        pythonInterpreter: '/usr/bin/python3',
+        pythonVersion: '3.12.0',
+      },
+    },
+  };
+}
+
+function makeDelta(
+  x: number,
+  overrides?: { area?: number; outputArea?: number },
+): BatchRowDelta {
+  const area = overrides?.area ?? x * x;
+  const outputArea = overrides?.outputArea ?? area;
+  const perimeter = 4 * x;
+  return {
+    entry: { resolvedInputs: { x }, resolvedInputKinds: { x: 'float' } },
+    invocations: [
+      {
+        id: 'root',
+        resolvedInputs: { x },
+        resolvedInputKinds: { x: 'float' },
+      },
+    ],
+    observations: [
+      { symbolId: X_SYMBOL_ID, value: x, numericKind: 'float' },
+      { symbolId: AREA_SYMBOL_ID, value: area, numericKind: 'float' },
+      { symbolId: PERIM_SYMBOL_ID, value: perimeter, numericKind: 'float' },
+    ],
+    outputs: [
+      {
+        invocationId: 'root',
+        name: 'area',
+        value: outputArea,
+        numericKind: 'float',
+      },
+      {
+        invocationId: 'root',
+        name: 'perimeter',
+        value: perimeter,
+        numericKind: 'float',
+      },
+    ],
+  };
+}
+
+function fakeWorkerFromFrames(
+  frames: readonly unknown[],
+  exit: { status?: number | null; error?: Error } = {},
+): BatchWorkerSpawner {
+  return async (request) => {
+    for (const frame of frames) {
+      if (request.signal.aborted) break;
+      request.onLine(
+        typeof frame === 'string' ? frame : stringifyJson(frame),
+      );
+    }
+    return {
+      pid: 999,
+      stderr: Buffer.alloc(0),
+      status: request.signal.aborted ? null : (exit.status ?? 0),
+      signal: request.signal.aborted ? 'SIGKILL' : null,
+      ...(exit.error ? { error: exit.error } : {}),
+    };
+  };
+}
+
+const cleanupDirs: string[] = [];
+const cleanupServers: { close: () => Promise<void> }[] = [];
+
+afterEach(async () => {
+  for (const server of cleanupServers.splice(0)) {
+    await server.close();
+  }
+  for (const dir of cleanupDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('parseDevBatchRequest', () => {
+  test('parses columnar and row-object requests, fixed, outputs, tokens, and leaves omitted defaults unset', () => {
+    const columnar = parseDevBatchRequest(
+      Buffer.from(
+        '{"columns":["x"],"fixed":{"grade":235},"outputs":["perimeter"],"rows":[[2.0],[1e1]]}',
+      ),
+      sampleDefinition,
+    );
+    expect(columnar).toEqual({
+      totalRows: 2,
+      outputColumns: ['perimeter'],
+      onError: 'collect',
+      prevalidationErrors: [],
+      validRows: [
+        {
+          row: 0,
+          inputs: { grade: 235, x: 2 },
+          inputTokens: { grade: '235', x: '2.0' },
+        },
+        {
+          row: 1,
+          inputs: { grade: 235, x: 10 },
+          inputTokens: { grade: '235', x: '1e1' },
+        },
+      ],
+    });
+    // Omitted default `factor` is NOT merged in Node
+    expect(Object.hasOwn(columnar.validRows[0].inputs, 'factor')).toBe(false);
+
+    const rowObjects = parseDevBatchRequest(
+      '{"fixed":{"factor":-0.0},"rows":[{"x":4.5},{"x":5,"grade":460}]}',
+      sampleDefinition,
+    );
+    expect(rowObjects.outputColumns).toEqual(['area', 'perimeter']);
+    expect(rowObjects.validRows).toHaveLength(2);
+    expect(Object.is(rowObjects.validRows[0].inputs.factor, -0)).toBe(true);
+    expect(rowObjects.validRows[0].inputTokens).toEqual({
+      factor: '-0.0',
+      x: '4.5',
+    });
+    expect(Object.hasOwn(rowObjects.validRows[0].inputs, 'grade')).toBe(false);
+    expect(rowObjects.validRows[1].inputTokens).toEqual({
+      factor: '-0.0',
+      x: '5',
+      grade: '460',
+    });
+
+    // Empty rows works with or without columns
+    expect(
+      parseDevBatchRequest('{"rows":[]}', sampleDefinition),
+    ).toMatchObject({
+      totalRows: 0,
+      validRows: [],
+      prevalidationErrors: [],
+      outputColumns: ['area', 'perimeter'],
+    });
+    expect(
+      parseDevBatchRequest('{"columns":["x"],"rows":[]}', sampleDefinition),
+    ).toMatchObject({ totalRows: 0, validRows: [] });
+  });
+
+  test('collects per-row bounds/choice errors under collect and throws 400 under fail-fast', () => {
+    const body =
+      '{"columns":["x","grade"],"rows":[[-1,355],[4,275],[5,355]]}';
+    const collected = parseDevBatchRequest(body, sampleDefinition);
+    expect(collected.validRows).toHaveLength(1);
+    expect(collected.validRows[0].row).toBe(2);
+    expect(collected.prevalidationErrors).toMatchObject([
+      { row: 0, stage: 'usage', code: 'INPUT_OUT_OF_RANGE' },
+      { row: 1, stage: 'usage', code: 'INPUT_CHOICE_INVALID' },
+    ]);
+
+    expect(() =>
+      parseDevBatchRequest(
+        '{"columns":["x","grade"],"onError":"fail-fast","rows":[[-1,355],[5,355]]}',
+        sampleDefinition,
+      ),
+    ).toThrow(HttpError);
+  });
+
+  test.each([
+    ['invalid JSON', '{not json'],
+    ['duplicate top-level key', '{"rows":[],"rows":[]}'],
+    ['duplicate row key', '{"rows":[{"x":1,"x":2}]}'],
+    ['unknown top-level key', '{"rows":[],"extra":1}'],
+    ['missing rows', '{"columns":["x"]}'],
+    ['non-array rows', '{"rows":{}}'],
+    ['columns missing for array rows', '{"rows":[[1]]}'],
+    ['columns provided for object rows', '{"columns":["x"],"rows":[{"x":1}]}'],
+    ['unknown column', '{"columns":["unknown"],"rows":[[1]]}'],
+    ['duplicate column', '{"columns":["x","x"],"rows":[[1,2]]}'],
+    ['fixed-column overlap', '{"columns":["x"],"fixed":{"x":1},"rows":[[2]]}'],
+    [
+      'fixed-row-object overlap',
+      '{"fixed":{"x":1},"rows":[{"x":2}]}',
+    ],
+    ['row length mismatch', '{"columns":["x"],"rows":[[1,2]]}'],
+    ['mixed row shapes', '{"columns":["x"],"rows":[[1],{"x":2}]}'],
+    ['empty outputs', '{"rows":[],"outputs":[]}'],
+    ['unknown output', '{"rows":[],"outputs":["missing"]}'],
+    ['duplicate output', '{"rows":[],"outputs":["area","area"]}'],
+    ['invalid onError', '{"rows":[],"onError":"ignore"}'],
+    ['float token for int', '{"columns":["x","grade"],"rows":[[2,355.0]]}'],
+    ['unsafe bare int', '{"columns":["x"],"rows":[[9007199254740993]]}'],
+    ['null cell', '{"columns":["x"],"rows":[[null]]}'],
+    ['bool cell', '{"columns":["x"],"rows":[[true]]}'],
+    ['string cell', '{"columns":["x"],"rows":[["5"]]}'],
+    ['missing required param columnar', '{"columns":["grade"],"rows":[[355]]}'],
+    ['missing required param object', '{"rows":[{"grade":355}]}'],
+  ])('rejects structural error (%s) with HTTP 400', (_label, payload) => {
+    try {
+      parseDevBatchRequest(payload, sampleDefinition);
+      expect.unreachable('Expected HttpError(400)');
+    } catch (error) {
+      expect(error).toBeInstanceOf(HttpError);
+      expect((error as HttpError).status).toBe(400);
+    }
+  });
+
+  test('rejects more than 10,000 rows with HTTP 400', () => {
+    const rows = Array.from({ length: 10_001 }, () => [1]);
+    const payload = JSON.stringify({ columns: ['x'], rows });
+    try {
+      parseDevBatchRequest(payload, simpleDefinition);
+      expect.unreachable('Expected HttpError(400)');
+    } catch (error) {
+      expect(error).toBeInstanceOf(HttpError);
+      expect((error as HttpError).status).toBe(400);
+    }
+  });
+});
+
+describe('readBody limit parameterization', () => {
+  test('enforces 64 KiB default and 4 MiB batch body limits with HTTP 413', async () => {
+    const server = createServer(async (req, res) => {
+      try {
+        const isBatch = req.url === '/batch';
+        const text = await readBody(
+          req,
+          isBatch ? { maxBytes: BATCH_MAX_BODY_BYTES } : {},
+        );
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ bytes: Buffer.byteLength(text) }));
+      } catch (error) {
+        sendHttpError(res, error);
+      }
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('No address');
+    const origin = `http://127.0.0.1:${addr.port}`;
+    cleanupServers.push({
+      close: () =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    });
+
+    const body100k = ' '.repeat(100 * 1024);
+    expect(
+      (await fetch(`${origin}/single`, { method: 'POST', body: body100k }))
+        .status,
+    ).toBe(413);
+    const batch100k = await fetch(`${origin}/batch`, {
+      method: 'POST',
+      body: body100k,
+    });
+    expect(batch100k.status).toBe(200);
+    expect(await batch100k.json()).toEqual({ bytes: 100 * 1024 });
+
+    const over4MiB = Buffer.alloc(BATCH_MAX_BODY_BYTES + 1, 0x20);
+    const batchTooLarge = await fetch(`${origin}/batch`, {
+      method: 'POST',
+      body: over4MiB,
+    });
+    expect(batchTooLarge.status).toBe(413);
+  });
+});
+
+describe('executeDevBatch with fake NDJSON worker', () => {
+  test('skips spawning Python for empty rows or when all rows fail pre-validation', async () => {
+    const spawner = vi.fn<BatchWorkerSpawner>();
+    const emptyReq = parseDevBatchRequest('{"rows":[]}', sampleDefinition);
+    const emptyRes = await executeDevBatch({
+      sourcePath: MODULE_ID,
+      functionName: 'square',
+      definition: sampleDefinition,
+      request: emptyReq,
+      spawnBatchWorker: spawner,
+    });
+    expect(spawner).not.toHaveBeenCalled();
+    expect(emptyRes).toEqual({
+      columns: ['area', 'perimeter'],
+      rows: [],
+      errors: [],
+      summary: {
+        total: 0,
+        succeeded: 0,
+        failed: 0,
+        sourceClosureHash: CLOSURE_HASH,
+        verification: {
+          status: 'not_applicable',
+          numericPolicy: NUMERIC_POLICY_ID,
+        },
+        independentReferenceAgreement: {
+          status: 'not_applicable',
+          matched: 0,
+        },
+      },
+    });
+
+    const allFailedReq = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[-5],[0]]}',
+      sampleDefinition,
+    );
+    const allFailedRes = await executeDevBatch({
+      sourcePath: MODULE_ID,
+      functionName: 'square',
+      definition: sampleDefinition,
+      request: allFailedReq,
+      spawnBatchWorker: spawner,
+    });
+    expect(spawner).not.toHaveBeenCalled();
+    expect(allFailedRes.rows).toEqual([null, null]);
+    expect(allFailedRes.errors).toHaveLength(2);
+    expect(allFailedRes.summary).toEqual({
+      total: 2,
+      succeeded: 0,
+      failed: 2,
+      sourceClosureHash: CLOSURE_HASH,
+      verification: {
+        status: 'not_applicable',
+        numericPolicy: NUMERIC_POLICY_ID,
+      },
+      independentReferenceAgreement: {
+        status: 'not_applicable',
+        matched: 0,
+      },
+    });
+  });
+
+  test('verifies valid base + delta stream and merges pre-validation and runtime collectable row_errors', async () => {
+    const req = parseDevBatchRequest(
+      '{"columns":["x"],"outputs":["perimeter","area"],"rows":[[2.0],[3.0],[4.0]]}',
+      simpleDefinition,
+    );
+    const result = await executeDevBatch({
+      sourcePath: MODULE_ID,
+      functionName: 'square',
+      definition: simpleDefinition,
+      request: req,
+      spawnBatchWorker: fakeWorkerFromFrames([
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        {
+          kind: 'row_error',
+          row: 1,
+          diagnostics: [
+            {
+              code: 'INPUT_PRECONDITION_FAILED',
+              stage: 'execution',
+              message: 'x cannot be 3',
+            },
+          ],
+        },
+        { kind: 'delta', row: 2, delta: makeDelta(4) },
+        { kind: 'done', unchanged: true },
+      ]),
+    });
+    expect(result).toEqual({
+      columns: ['perimeter', 'area'],
+      rows: [[8, 4], null, [16, 16]],
+      errors: [
+        {
+          row: 1,
+          stage: 'execution',
+          code: 'INPUT_PRECONDITION_FAILED',
+          message: 'x cannot be 3',
+          diagnostics: [
+            {
+              code: 'INPUT_PRECONDITION_FAILED',
+              stage: 'execution',
+              message: 'x cannot be 3',
+            },
+          ],
+        },
+      ],
+      summary: {
+        total: 3,
+        succeeded: 2,
+        failed: 1,
+        sourceClosureHash: CLOSURE_HASH,
+        verification: {
+          status: 'passed',
+          numericPolicy: NUMERIC_POLICY_ID,
+        },
+        independentReferenceAgreement: {
+          status: 'not_applicable',
+          matched: 0,
+        },
+      },
+    });
+  });
+
+  test('fails closed with HTTP 422 (zero partial results) on tampered observation or output delta', async () => {
+    const req = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2.0],[3.0]]}',
+      simpleDefinition,
+    );
+    for (const tampered of [
+      makeDelta(3, { area: 999 }),
+      makeDelta(3, { outputArea: 999 }),
+    ]) {
+      await expect(
+        executeDevBatch({
+          sourcePath: MODULE_ID,
+          functionName: 'square',
+          definition: simpleDefinition,
+          request: req,
+          spawnBatchWorker: fakeWorkerFromFrames([
+            { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+            { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+            { kind: 'delta', row: 1, delta: tampered },
+            { kind: 'done', unchanged: true },
+          ]),
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+  });
+
+  test('fails closed with HTTP 422 on uncollectable row_error, missing row, duplicate row, or delta before base', async () => {
+    const req = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2.0],[3.0]]}',
+      simpleDefinition,
+    );
+    const badStreams: unknown[][] = [
+      // Uncollectable contract/internal error
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        {
+          kind: 'row_error',
+          row: 0,
+          diagnostics: [
+            {
+              code: 'MISSING_OBSERVATION',
+              stage: 'execution',
+              message: 'missing',
+            },
+          ],
+        },
+        { kind: 'base', row: 1, response: makeBaseExecutionResponse(3) },
+        { kind: 'done', unchanged: true },
+      ],
+      // Missing row 1
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        { kind: 'done', unchanged: true },
+      ],
+      // Duplicate row 0
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        { kind: 'delta', row: 0, delta: makeDelta(2) },
+        { kind: 'done', unchanged: true },
+      ],
+      // Delta before base
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'delta', row: 0, delta: makeDelta(2) },
+        { kind: 'done', unchanged: true },
+      ],
+    ];
+    for (const frames of badStreams) {
+      await expect(
+        executeDevBatch({
+          sourcePath: MODULE_ID,
+          functionName: 'square',
+          definition: simpleDefinition,
+          request: req,
+          spawnBatchWorker: fakeWorkerFromFrames(frames),
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+  });
+
+  test('returns HTTP 409 and clears cached definition on header or trailer source drift', async () => {
+    const req = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2.0]]}',
+      simpleDefinition,
+    );
+    const clearHeader = vi.fn();
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: req,
+        onClearCachedDefinition: clearHeader,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: '0'.repeat(64) },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(clearHeader).toHaveBeenCalledTimes(1);
+
+    const clearTrailer = vi.fn();
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: req,
+        onClearCachedDefinition: clearTrailer,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'done', unchanged: false },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(clearTrailer).toHaveBeenCalledTimes(1);
+  });
+
+  test('enforces concurrency lock (HTTP 429), isBusy(), and retire()/close() immediate abort', async () => {
+    let releaseWorker!: () => void;
+    let workerStarted!: () => void;
+    let workerAborted = false;
+    const startedPromise = new Promise<void>((resolve) => {
+      workerStarted = resolve;
+    });
+
+    const blockingWorker: BatchWorkerSpawner = (request) =>
+      new Promise((resolve) => {
+        workerStarted();
+        const onAbort = () => {
+          workerAborted = true;
+          resolve({
+            pid: 123,
+            stderr: Buffer.alloc(0),
+            status: null,
+            signal: 'SIGKILL',
+            error: new Error('Aborted'),
+          });
+        };
+        request.signal.addEventListener('abort', onAbort, { once: true });
+        releaseWorker = () => {
+          request.signal.removeEventListener('abort', onAbort);
+          request.onLine(
+            stringifyJson({ kind: 'header', sourceClosureHash: CLOSURE_HASH }),
+          );
+          request.onLine(
+            stringifyJson({
+              kind: 'base',
+              row: 0,
+              response: makeBaseExecutionResponse(2),
+            }),
+          );
+          request.onLine(stringifyJson({ kind: 'done', unchanged: true }));
+          resolve({
+            pid: 123,
+            stderr: Buffer.alloc(0),
+            status: 0,
+            signal: null,
+          });
+        };
+      });
+
+    const sharedLock = createConcurrencyLock();
+    const runtimeA = createDevRuntime(
+      { sourcePath: MODULE_ID, functionName: 'square' },
+      undefined,
+      { batchLock: sharedLock, spawnBatchWorker: blockingWorker },
+    );
+    const runtimeB = createDevRuntime(
+      { sourcePath: MODULE_ID, functionName: 'square' },
+      undefined,
+      { batchLock: sharedLock, spawnBatchWorker: blockingWorker },
+    );
+    const req = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2.0]]}',
+      simpleDefinition,
+    );
+
+    const first = runtimeA.calculateBatch({
+      definition: simpleDefinition,
+      request: req,
+    });
+    await startedPromise;
+    expect(runtimeA.isBusy()).toBe(true);
+
+    // Concurrent batch on same runtime AND sibling runtime sharing batchLock both return 429
+    await expect(
+      runtimeA.calculateBatch({ definition: simpleDefinition, request: req }),
+    ).rejects.toMatchObject({ status: 429 });
+    await expect(
+      runtimeB.calculateBatch({ definition: simpleDefinition, request: req }),
+    ).rejects.toMatchObject({ status: 429 });
+
+    // Retiring runtimeA immediately aborts the active batch worker
+    const retiring = runtimeA.retire();
+    await expect(first).rejects.toMatchObject({ status: 409 });
+    await retiring;
+    expect(workerAborted).toBe(true);
+    expect(runtimeA.isBusy()).toBe(false);
+
+    // Lock is released so runtimeB can now run and finish cleanly
+    workerAborted = false;
+    const second = runtimeB.calculateBatch({
+      definition: simpleDefinition,
+      request: req,
+    });
+    await new Promise<void>((r) => setImmediate(r));
+    releaseWorker();
+    const result = await second;
+    expect(result.rows).toEqual([[4, 8]]);
+    await runtimeB.close();
+  });
+
+  test('client disconnect aborts active batch worker via response close before finish', async () => {
+    let workerSignal: AbortSignal | undefined;
+    let workerStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      workerStarted = resolve;
+    });
+
+    const runtime = createDevRuntime(
+      { sourcePath: MODULE_ID, functionName: 'square' },
+      undefined,
+      {
+        spawnBatchWorker: (request) =>
+          new Promise((resolve) => {
+            workerSignal = request.signal;
+            workerStarted();
+            request.signal.addEventListener(
+              'abort',
+              () =>
+                resolve({
+                  pid: 1,
+                  stderr: Buffer.alloc(0),
+                  status: null,
+                  signal: 'SIGKILL',
+                  error: new Error('Client disconnected'),
+                }),
+              { once: true },
+            );
+          }),
+      },
+    );
+    const stubRuntime = {
+      ...runtime,
+      definition: vi.fn(async () => simpleDefinition),
+    };
+
+    const server = createServer(async (request, response) => {
+      try {
+        const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+        const handled = await handleDevTargetRoute(
+          request,
+          response,
+          url.pathname.slice('/api/'.length),
+          {
+            basePath: '/api',
+            getRuntime: () => stubRuntime,
+            lookupRuntime: () => stubRuntime,
+          },
+        );
+        if (!handled) throw new HttpError(404, 'Not found');
+      } catch (error) {
+        sendHttpError(response, error);
+      }
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('No address');
+    cleanupServers.push({
+      close: async () => {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        await runtime.close();
+      },
+    });
+
+    const req = httpRequest({
+      hostname: '127.0.0.1',
+      port: addr.port,
+      path: '/api/calculate/batch',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    req.on('error', () => {});
+    req.end('{"columns":["x"],"rows":[[2.0]]}');
+
+    await started;
+    expect(workerSignal?.aborted).toBe(false);
+    req.destroy();
+    await expect.poll(() => workerSignal?.aborted).toBe(true);
+    await expect.poll(() => runtime.isBusy()).toBe(false);
+  });
+
+  test('serializeBatchStdinPayload preserves raw numeric tokens including -0.0 and wide floats', () => {
+    const payload = serializeBatchStdinPayload(
+      [
+        {
+          row: 0,
+          inputs: { x: -0, y: 9007199254740992 },
+          inputTokens: { x: '-0.0', y: '9007199254740992.0' },
+        },
+      ],
+      'collect',
+    );
+    expect(payload).toBe(
+      '{"rows":[{"row":0,"inputs":{"x":-0.0,"y":9007199254740992.0},"inputTokens":{"x":"-0.0","y":"9007199254740992.0"}}],"onError":"collect"}',
+    );
+  });
+});
+
+describe.skipIf(process.platform === 'win32')(
+  'runPythonNdjsonStream process controls & concurrency',
+  () => {
+    test('enforces timeout (ETIMEDOUT + SIGKILL), AbortSignal kill, and EPIPE safety on early child exit', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'cso-ndjson-stream-'));
+      cleanupDirs.push(dir);
+      const blocked = join(dir, 'blocked');
+      const earlyExit = join(dir, 'early-exit');
+      writeFileSync(
+        blocked,
+        '#!/usr/bin/env node\nsetInterval(() => {}, 60000);\n',
+        { mode: 0o755 },
+      );
+      writeFileSync(
+        earlyExit,
+        '#!/usr/bin/env node\nprocess.stdout.write("{\\"kind\\":\\"error\\",\\"diagnostics\\":[{\\"code\\":\\"FAIL\\",\\"stage\\":\\"execution\\",\\"message\\":\\"early\\"}]}\\n");\nprocess.exit(1);\n',
+        { mode: 0o755 },
+      );
+      const previous = process.env.PYTHON;
+      try {
+        process.env.PYTHON = blocked;
+        const timedOut = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: [],
+          stdinPayload: '{}',
+          timeout: 100,
+          onLine: () => {},
+        });
+        expect(timedOut.error?.message).toContain('ETIMEDOUT');
+
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(new Error('Cancelled')), 50);
+        const aborted = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: [],
+          stdinPayload: '{}',
+          timeout: 10_000,
+          signal: controller.signal,
+          onLine: () => {},
+        });
+        expect(aborted.error?.message).toBe('Cancelled');
+
+        // Large stdin payload written to a child that exits immediately must not crash with EPIPE
+        process.env.PYTHON = earlyExit;
+        const lines: string[] = [];
+        const early = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: [],
+          stdinPayload: ' '.repeat(256 * 1024),
+          timeout: 5_000,
+          onLine: (line) => lines.push(line),
+        });
+        expect(early.status).toBe(1);
+        expect(early.error).toBeUndefined();
+        expect(lines).toHaveLength(1);
+      } finally {
+        if (previous === undefined) delete process.env.PYTHON;
+        else process.env.PYTHON = previous;
+      }
+    });
+
+    test('concurrent HTTP requests stay responsive while batch worker executes', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'cso-batch-nonblocking-'));
+      cleanupDirs.push(dir);
+      const sourcePath = join(dir, 'square.cso.py');
+      const startedFile = join(dir, 'batch-started');
+      const releaseFile = join(dir, 'batch-release');
+      const stubPython = join(dir, 'gated-python');
+      writeFileSync(sourcePath, '# stub\n');
+      const defResponse = {
+        ok: true,
+        definition: simpleDefinition,
+        diagnostics: [],
+      };
+      const baseLine = stringifyJson({
+        kind: 'base',
+        row: 0,
+        response: makeBaseExecutionResponse(2),
+      });
+      writeFileSync(
+        stubPython,
+        `#!/usr/bin/env node
+import { existsSync, writeFileSync } from 'node:fs';
+const cmdIndex = process.argv.indexOf('cso_python') + 1;
+const command = process.argv[cmdIndex];
+if (command === 'describe') {
+  process.stdout.write(${JSON.stringify(JSON.stringify(defResponse))});
+  process.exit(0);
+}
+if (command === 'execute-batch') {
+  process.stdin.resume();
+  process.stdin.on('end', () => {
+    writeFileSync(${JSON.stringify(startedFile)}, 'started');
+    process.stdout.write(${JSON.stringify(`${stringifyJson({ kind: 'header', sourceClosureHash: CLOSURE_HASH })}\n`)});
+    const timer = setInterval(() => {
+      if (existsSync(${JSON.stringify(releaseFile)})) {
+        clearInterval(timer);
+        process.stdout.write(${JSON.stringify(`${baseLine}\n`)});
+        process.stdout.write(${JSON.stringify(`${stringifyJson({ kind: 'done', unchanged: true })}\n`)});
+        process.exit(0);
+      }
+    }, 10);
+    setTimeout(() => process.exit(1), 10000).unref();
+  });
+}
+`,
+        { mode: 0o755 },
+      );
+      const previous = process.env.PYTHON;
+      process.env.PYTHON = stubPython;
+      const server = await startDevServer({
+        sourcePath,
+        functionName: 'square',
+        port: 0,
+      });
+      cleanupServers.push(server);
+      try {
+        const batchPromise = fetch(`${server.origin}/api/calculate/batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"columns":["x"],"rows":[[2.0]]}',
+        });
+        await expect.poll(() => existsSync(startedFile)).toBe(true);
+
+        // Concurrent GET requests must complete immediately while batch is blocked
+        const [apiRes, pageRes] = await Promise.all([
+          fetch(`${server.origin}/api`),
+          fetch(`${server.origin}/`),
+        ]);
+        expect(apiRes.status).toBe(200);
+        expect(pageRes.status).toBe(200);
+
+        // Concurrent second batch returns 429
+        const busyRes = await fetch(`${server.origin}/api/calculate/batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"columns":["x"],"rows":[[3.0]]}',
+        });
+        expect(busyRes.status).toBe(429);
+
+        writeFileSync(releaseFile, 'go');
+        const batchRes = await batchPromise;
+        expect(batchRes.status).toBe(200);
+        expect(await batchRes.json()).toMatchObject({
+          columns: ['area', 'perimeter'],
+          rows: [[4, 8]],
+          errors: [],
+          summary: { total: 1, succeeded: 1, failed: 0 },
+        });
+      } finally {
+        writeFileSync(releaseFile, 'go');
+        if (previous === undefined) delete process.env.PYTHON;
+        else process.env.PYTHON = previous;
+      }
+    });
+  },
+);

@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HttpError } from './dev-errors.ts';
 import {
   assertJsonContentType,
+  BATCH_MAX_BODY_BYTES,
+  parseDevBatchRequest,
   parseDevInputRequest,
   readBody,
   send,
@@ -16,6 +18,7 @@ export type DevServerMode = 'single' | 'manifest';
 export const TARGET_ROUTE_SEGMENTS = {
   definition: 'definition',
   calculate: 'calculate',
+  calculateBatch: 'calculate/batch',
   runs: 'runs',
   reportHtml: 'report.html',
   reportPdf: 'report.pdf',
@@ -26,6 +29,7 @@ export const TARGET_ROUTE_SEGMENTS = {
 export interface TargetLinks {
   readonly definition: string;
   readonly calculate: string;
+  readonly calculateBatch: string;
   readonly runs: string;
 }
 
@@ -90,6 +94,7 @@ export function buildTargetLinks(basePath: string): TargetLinks {
   return {
     definition: `${basePath}/${TARGET_ROUTE_SEGMENTS.definition}`,
     calculate: `${basePath}/${TARGET_ROUTE_SEGMENTS.calculate}`,
+    calculateBatch: `${basePath}/${TARGET_ROUTE_SEGMENTS.calculateBatch}`,
     runs: `${basePath}/${TARGET_ROUTE_SEGMENTS.runs}`,
   };
 }
@@ -167,6 +172,39 @@ export async function handleDevTargetRoute(
       'application/json',
     );
     return true;
+  }
+
+  if (
+    request.method === 'POST' &&
+    subpath === TARGET_ROUTE_SEGMENTS.calculateBatch
+  ) {
+    assertJsonContentType(request);
+    const clientAbort = new AbortController();
+    const onResponseClose = () => {
+      if (!response.writableFinished) {
+        clientAbort.abort(new Error('Client disconnected'));
+      }
+    };
+    response.once('close', onResponseClose);
+    try {
+      const body = await readBody(request, { maxBytes: BATCH_MAX_BODY_BYTES });
+      if (clientAbort.signal.aborted) return true;
+      const runtime = target.getRuntime();
+      const definition = await runtime.definition();
+      if (clientAbort.signal.aborted) return true;
+      const batchRequest = parseDevBatchRequest(body, definition);
+      const result = await runtime.calculateBatch({
+        definition,
+        request: batchRequest,
+        signal: clientAbort.signal,
+      });
+      if (!response.destroyed && !response.writableEnded) {
+        send(response, 200, jsonBytes(result), 'application/json');
+      }
+      return true;
+    } finally {
+      response.off('close', onResponseClose);
+    }
   }
 
   if (

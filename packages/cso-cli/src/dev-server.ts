@@ -20,7 +20,12 @@ import { devPage } from './dev-ui.ts';
 import { jsonBytes } from './evidence.ts';
 
 export {
+  type BatchOnError,
+  type BatchRowError,
+  type BatchRowInput,
+  type ParsedDevBatchRequest,
   type ParsedDevInputs,
+  parseDevBatchRequest,
   parseDevInputRequest,
   parseDevInputs,
 } from './dev-http.ts';

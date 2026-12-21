@@ -837,7 +837,7 @@ export function CalculationApp({
                 title: 'API details',
                 content: (
                   <section aria-label="Terminal command" className="space-y-3">
-                    <fieldset className="grid grid-cols-2 border border-border bg-background/60 p-0.5 text-[11px]">
+                    <fieldset className="grid grid-cols-3 border border-border bg-background/60 p-0.5 text-[11px]">
                       <legend className="sr-only">API endpoint mode</legend>
                       {API_SNIPPET_OPTIONS.map((option) => {
                         const active = apiMode === option.mode;

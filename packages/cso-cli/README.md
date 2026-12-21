@@ -258,14 +258,15 @@ Reload the page after changing input declarations, names, defaults or metadata.
 
 `GET /api` returns the server `mode` (`"single"` or `"manifest"`), `apiVersion`,
 and a `routes` object containing the active route URLs or templates (`api`,
-`definition`, `calculate`, `runs`, `run`, `reportHtml`, `reportPdf`, `evidence`,
-and `steps`, plus `reports`, `report`, and `events` in manifest mode).
+`definition`, `calculate`, `calculateBatch`, `runs`, `run`, `reportHtml`,
+`reportPdf`, `evidence`, and `steps`, plus `reports`, `report`, and `events` in
+manifest mode).
 
 In manifest mode, `GET /api/reports` returns catalog summaries conforming
 strictly to `CatalogReportListSchema` (without per-item `links`). Request
 `GET /api/reports/:id` to inspect a single report summary together with explicit
-per-report `links` (`definition`, `calculate`, and `runs`) without eagerly
-invoking Python; unknown report IDs return `404`.
+per-report `links` (`definition`, `calculate`, `calculateBatch`, and `runs`)
+without eagerly invoking Python; unknown report IDs return `404`.
 
 For a rectangle calculation with `width` and `height` inputs:
 
@@ -282,6 +283,33 @@ nonfinite numbers and invalid integer values fail before execution. Finite
 floating-point inputs may use the full binary64 range. Use a decimal or exponent
 for floats outside the safe integer range; bare unsafe integer tokens are rejected.
 Requests cannot select source paths, functions or server configuration.
+
+`POST /api/calculate/batch` (or `POST /api/reports/:id/calculate/batch` in
+manifest mode) evaluates up to 10,000 verified rows in a single stateless
+request (body limit 4 MiB, 60-second default deadline overridden by `--timeout`,
+one active batch at a time returning `429` when busy). Supply either columnar
+arrays (`columns` + `rows: [[...], ...]`) or row objects (`rows: [{ ... }, ...]`
+without `columns`), with optional `fixed` inputs disjoint from row keys,
+optional `outputs` selection, and `onError` (`"collect"` default or
+`"fail-fast"`):
+
+```sh
+curl -sS --fail-with-body http://127.0.0.1:3000/api/calculate/batch \
+  -H 'Content-Type: application/json' \
+  -d '{"columns":["width","height"],"rows":[[4,3],[5,2]]}'
+```
+
+Python plans and compiles the source closure once via `python -m cso_python
+execute-batch` and streams NDJSON frames (`header`, `base`, per-row `delta` or
+`row_error`, and `done`) that `@cs-object/core` verifies incrementally with
+`prepareExecutionVerifier`. Structural/type errors fail immediately with `400`,
+source drift fails with `409`, and any verification, contract, or `--reference`
+mismatch fails closed with `422` and zero partial results. Collectable per-row
+domain, precondition, or math errors return `null` entries in `rows` alongside
+`errors[]` under `"collect"` (or abort immediately under `"fail-fast"`). Client
+disconnects terminate the active Python worker immediately. Responses are always
+columnar (`{ "columns", "rows", "errors", "summary" }`) and are never stored in
+`runs`.
 
 `POST /api/runs` (or `POST /api/reports/:id/runs` in manifest mode) accepts the
 same request and returns an opaque run ID, outputs, review checks and
@@ -310,7 +338,6 @@ calculation deadline for `dev`, `verify`, `html` and `pdf`; zero disables it.
 One-shot commands have no deadline unless supplied. Invalid or negative durations
 fail before execution. A timed-out run leaves an earlier successful artifact
 unchanged. Browser-rendering deadlines remain separate. Python execution in `dev` runs asynchronously so
-concurrent HTTP requests and SSE streams stay responsive. One PDF renders at a time, with a 90-second deadline. Retention
-is limited to 10 runs, 128 MiB of serialized report data, and 30 minutes. Expired or evicted
-run URLs return 404. Request bodies are limited to 64 KiB. Stop with Ctrl+C;
+concurrent HTTP requests and SSE streams stay responsive. One PDF renders at a time, with a 90-second deadline. Retention is limited to 10 runs, 128 MiB of serialized report data, and 30 minutes. Expired or evicted
+run URLs return 404. Request bodies are limited to 64 KiB (4 MiB for `/calculate/batch`). Stop with Ctrl+C;
 restarting creates a new session and releases earlier run URLs.

@@ -75,6 +75,7 @@ test('serves a static definition, API discovery directory, and output-only verif
       api: '/api',
       definition: '/api/definition',
       calculate: '/api/calculate',
+      calculateBatch: '/api/calculate/batch',
       runs: '/api/runs',
       run: '/api/runs/:runId',
       reportHtml: '/api/runs/:runId/report.html',

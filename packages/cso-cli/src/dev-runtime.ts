@@ -9,7 +9,13 @@ import {
   projectRunSteps,
 } from '@cs-object/core';
 import { captureAssets, sha256 } from './assets.ts';
+import {
+  type BatchWorkerSpawner,
+  type DevBatchResponse,
+  executeDevBatch,
+} from './dev-batch.ts';
 import { HttpError } from './dev-errors.ts';
+import type { ParsedDevBatchRequest } from './dev-http.ts';
 import { jsonBytes, type PresentationMapping } from './evidence.ts';
 import { renderPreparedPdf, LayoutInspectionError } from './pdf-rendering.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
@@ -31,19 +37,41 @@ type Invocation = {
   inputs: Record<string, number>;
   inputTokens?: Readonly<Record<string, string>>;
 };
+export type BatchInvocation = {
+  readonly definition: CalculationDefinition;
+  readonly request: ParsedDevBatchRequest;
+  readonly signal?: AbortSignal;
+};
 export type DevLimits = {
   maximumRuns: number;
   maximumBytes: number;
   maximumAgeMs: number;
 };
-export interface PdfRenderLock {
+export interface ConcurrencyLock {
   tryAcquire(): boolean;
   release(): void;
+}
+export type PdfRenderLock = ConcurrencyLock;
+
+export function createConcurrencyLock(): ConcurrencyLock {
+  let busy = false;
+  return {
+    tryAcquire() {
+      if (busy) return false;
+      busy = true;
+      return true;
+    },
+    release() {
+      busy = false;
+    },
+  };
 }
 export interface DevRuntimeHooks {
   readonly skipInitialDescribe?: boolean;
   readonly cacheDefinition?: boolean | (() => boolean);
-  readonly pdfLock?: PdfRenderLock;
+  readonly pdfLock?: ConcurrencyLock;
+  readonly batchLock?: ConcurrencyLock;
+  readonly spawnBatchWorker?: BatchWorkerSpawner;
 }
 export type DevRuntime = ReturnType<typeof createDevRuntime>;
 type PdfState =
@@ -130,7 +158,11 @@ export function createDevRuntime(
   let activePdf:
     | { run: Run; abort: AbortController; promise: Promise<Buffer> }
     | undefined;
+  let activeBatch:
+    | { abort: AbortController; promise: Promise<DevBatchResponse> }
+    | undefined;
   let closed = false;
+  let retiring = false;
   let retirePromise: Promise<void> | undefined;
 
   function trackProcess<T>(promise: Promise<T>): Promise<T> {
@@ -402,6 +434,80 @@ export function createDevRuntime(
     async calculate(invocation: Invocation) {
       return (await execute(invocation)).outputs;
     },
+    async calculateBatch({
+      definition,
+      request,
+      signal,
+    }: BatchInvocation): Promise<DevBatchResponse> {
+      assertOpen();
+      if (retiring) {
+        throw new HttpError(
+          409,
+          'Calculation source changed during the request; calculate again',
+        );
+      }
+      if (signal?.aborted) {
+        throw new HttpError(499, 'Client closed request');
+      }
+      if (activeBatch) {
+        throw new HttpError(
+          429,
+          'Another batch calculation is running; retry shortly',
+        );
+      }
+      if (hooks?.batchLock && !hooks.batchLock.tryAcquire()) {
+        throw new HttpError(
+          429,
+          'Another batch calculation is running; retry shortly',
+        );
+      }
+      let releaseLock = () => {
+        hooks?.batchLock?.release();
+        releaseLock = () => {};
+      };
+      const abort = new AbortController();
+      const onShutdown = () => {
+        abort.abort(new HttpError(503, 'Server is shutting down'));
+      };
+      const onClientAbort = () => {
+        abort.abort(new HttpError(499, 'Client closed request'));
+      };
+      if (shutdown.signal.aborted) {
+        onShutdown();
+      } else {
+        shutdown.signal.addEventListener('abort', onShutdown, { once: true });
+      }
+      if (signal) {
+        if (signal.aborted) {
+          onClientAbort();
+        } else {
+          signal.addEventListener('abort', onClientAbort, { once: true });
+        }
+      }
+      try {
+        const promise = trackProcess(
+          executeDevBatch({
+            ...options,
+            definition,
+            request,
+            signal: abort.signal,
+            onClearCachedDefinition: clearCachedDefinition,
+            ...(hooks?.spawnBatchWorker === undefined
+              ? {}
+              : { spawnBatchWorker: hooks.spawnBatchWorker }),
+          }),
+        );
+        activeBatch = { abort, promise };
+        const result = await promise;
+        assertOpen();
+        return result;
+      } finally {
+        shutdown.signal.removeEventListener('abort', onShutdown);
+        signal?.removeEventListener('abort', onClientAbort);
+        activeBatch = undefined;
+        releaseLock();
+      }
+    },
     createRun,
     summary(id: string) {
       return summary(lookup(id));
@@ -452,16 +558,28 @@ export function createDevRuntime(
       return activePdf !== undefined;
     },
     isBusy() {
-      return activePdf !== undefined || activeProcesses.size > 0;
+      return (
+        activePdf !== undefined ||
+        activeBatch !== undefined ||
+        activeProcesses.size > 0
+      );
     },
     retire() {
       if (retirePromise) return retirePromise;
+      retiring = true;
       clearCachedDefinition();
       clearInterval(expiry);
+      activeBatch?.abort.abort(
+        new HttpError(
+          409,
+          'Calculation source changed during the request; calculate again',
+        ),
+      );
       retirePromise = (async () => {
         while (!closed) {
           const pending: Promise<unknown>[] = [
             ...(activePdf ? [activePdf.promise] : []),
+            ...(activeBatch ? [activeBatch.promise] : []),
             ...activeProcesses,
           ];
           if (pending.length === 0) break;
@@ -475,13 +593,17 @@ export function createDevRuntime(
     },
     async close() {
       closed = true;
+      retiring = true;
       clearCachedDefinition();
       clearInterval(expiry);
       shutdown.abort(new Error('Server is shutting down'));
       const rendering = activePdf;
       rendering?.abort.abort(new Error('Server is shutting down'));
+      const batch = activeBatch;
+      batch?.abort.abort(new HttpError(503, 'Server is shutting down'));
       await Promise.allSettled([
         ...(rendering ? [rendering.promise] : []),
+        ...(batch ? [batch.promise] : []),
         ...activeProcesses,
       ]);
       runs.clear();

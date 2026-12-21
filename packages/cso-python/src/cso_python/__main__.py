@@ -26,6 +26,10 @@ def main(argv: list[str] | None = None) -> int:
         from .execution import execute_from_argv
 
         return execute_from_argv(arguments[1:])
+    if arguments and arguments[0] == "execute-batch":
+        from .execution import execute_batch_from_argv
+
+        return execute_batch_from_argv(arguments[1:])
     if arguments and arguments[0] == "describe":
         from .describe import describe_from_argv
 
@@ -49,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "execute",
         help="Capture source and emit execution evidence for core verification.",
+    )
+    commands.add_parser(
+        "execute-batch",
+        help="Capture source once and stream NDJSON batch execution evidence for core verification.",
     )
     commands.add_parser(
         "describe", help="Describe a calculation without executing authored code."
