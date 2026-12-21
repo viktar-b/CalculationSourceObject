@@ -121,7 +121,7 @@ def calculate(
             "- Buckling curve c (α_{c} = 0.49) governs y-y, z-z, and coupled z-z torsional-flexural modes.\n"
             "- Warping I_w = 0 leaves L_{cr,T} unused in N_{cr,T}; N_{cr,TF} assumes pinned modes with L_{cr,z} = L_{cr,T}.\n"
             "- Closely spaced built-up check neglects shear deformation only for interconnection spacing <= s_{conn,max} = 15 i_v (Table 6.9) and s_t <= 3 t_t.\n"
-            "- Excludes Class 4 centroid-shift moment ΔM_{Ed,y} = N_{Ed} · e_{N,z} (Cl. 6.2.9.3 and 6.3.3), interconnection shear, and bending."
+            "- Excludes Class 4 centroid-shift moment ΔM_{Ed,y} = N_{Ed} · e_{N,y} (Cl. 6.2.9.3(2) Eq. (6.44) and 6.3.3), interconnection shear, and bending."
         ),
     )
 

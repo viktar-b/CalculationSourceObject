@@ -111,7 +111,7 @@ def calculate(
         content=(
             "- Buckling curve c (α_c = 0.49) applies to rolled T-sections across all grades and modes (Table 6.2).\n"
             "- Symmetry axis z-z couples with torsion into N_b,TF,Rd; y-y stays uncoupled and N_b,T,Rd is reference only.\n"
-            "- Excludes Class 4 centroid-shift moment ΔM_Ed,y = N_Ed · e_N,z (Cl. 6.2.9.3 and 6.3.3), shear, and connections."
+            "- Excludes Class 4 centroid-shift moment ΔM_Ed,y = N_Ed · e_N,y (Cl. 6.2.9.3(2) Eq. (6.44) and 6.3.3), shear, and connections."
         ),
     )
 

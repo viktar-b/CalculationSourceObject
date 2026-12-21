@@ -17,6 +17,9 @@ from _cso_bindings.shared.en1993.material.yield_strength import (
 from _cso_bindings.shared.en1993.plates.outstand_element import (
     calculate as outstand_plate_reduction,
 )
+from _cso_bindings.shared.geometry.primitives.angle_toe_strip import (
+    calculate as evaluate_toe_strip,
+)
 from _cso_bindings.steel.en1993.back_to_back_unequal_angles.properties import (
     calculate as section_properties,
 )
@@ -102,8 +105,8 @@ def calculate(
         id="scope",
         content=(
             "- Uniform concentric compression (Table 5.2 sheet 3: Class 3 or 4 only); checks h_t/t_t <= 15 ε and (h_t + b_t)/(2 t_t) <= 11.5 ε.\n"
-            "- Class 4 reduces vertical and horizontal legs independently using full leg widths h_v and b_h with k_{σ} = 0.43 (Cl. 4.4(2)).\n"
-            "- Takes e_{N,z} positive toward the outer top face for ΔM_{Ed,y} = N_{Ed} · e_{N,z} (Cl. 6.2.2.5(4)).\n"
+            "- Class 4 reduces vertical and horizontal legs with k_{σ} = 0.43 (Cl. 4.4(2)) and clips removed tip strips against inner toe rounding r_toe.\n"
+            "- Takes e_{N,y} positive toward outer top face for ΔM_{Ed,y} = N_{Ed} · e_{N,y} (Cl. 6.2.9.3(2) Eq. (6.44)).\n"
             "- Excludes continuous contact, fastener spacing, axial-bending interaction, and buckling."
         ),
     )
@@ -199,9 +202,6 @@ def calculate(
             else 4
         )
 
-    with document_section(
-        id="effective-properties", title="Effective area and centroid shift"
-    ):
         vertical_ineffective_width: Annotated[
             float,
             symbol(
@@ -230,25 +230,41 @@ def calculate(
             else 0.0
         )
 
+    vertical_strip = evaluate_toe_strip(
+        leg_length=gross_profile["vertical_leg"],
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=vertical_ineffective_width,
+    )
+    horizontal_strip = evaluate_toe_strip(
+        leg_length=gross_profile["horizontal_leg"],
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=horizontal_ineffective_width,
+    )
+
+    with document_section(
+        id="effective-properties", title="Effective area and centroid shift"
+    ):
         vertical_ineffective_area: Annotated[
             float,
             symbol(
                 id="A_loss_v",
                 glyph="A_{loss,v}",
-                description="Ineffective area removed from one vertical leg when Class 4",
+                description="Rounded-toe ineffective area removed from one vertical leg when Class 4",
                 unit="mm^2",
             ),
-        ] = vertical_ineffective_width * thickness
+        ] = vertical_strip["strip_area"]
 
         horizontal_ineffective_area: Annotated[
             float,
             symbol(
                 id="A_loss_h",
                 glyph="A_{loss,h}",
-                description="Ineffective area removed from one horizontal leg when Class 4",
+                description="Rounded-toe ineffective area removed from one horizontal leg when Class 4",
                 unit="mm^2",
             ),
-        ] = horizontal_ineffective_width * thickness
+        ] = horizontal_strip["strip_area"]
 
         effective_area: Annotated[
             float,
@@ -284,27 +300,17 @@ def calculate(
             ),
         ] = gross_profile["vertical_leg"] - gross_profile["centroid_from_toe_z"]
 
-        vertical_loss_centroid: Annotated[
-            float,
-            symbol(
-                id="z_v_loss",
-                glyph="z_{v,loss}",
-                description="Distance from outer top face to centroid of removed vertical-leg tip strip",
-                unit="mm",
-            ),
-        ] = gross_profile["vertical_leg"] - vertical_ineffective_width / 2.0
-
         removed_area_first_moment: Annotated[
             float,
             symbol(
                 id="Q_loss",
                 glyph="Q_{loss}",
-                description="First moment of the four removed toe strips about outer top face",
+                description="Exact first moment of the four rounded-toe removed strips about outer top face",
                 unit="mm^3",
             ),
         ] = (
-            2.0 * horizontal_ineffective_area * (thickness / 2.0)
-            + 2.0 * vertical_ineffective_area * vertical_loss_centroid
+            2.0 * horizontal_strip["horizontal_first_moment_about_back"]
+            + 2.0 * vertical_strip["vertical_first_moment_about_back"]
         )
 
         effective_centroid_from_back: Annotated[
@@ -328,11 +334,11 @@ def calculate(
         centroid_shift_z: Annotated[
             float,
             symbol(
-                id="e_N_z",
-                glyph="e_{N,z}",
+                id="e_N_y",
+                glyph="e_{N,y}",
                 description="Shift of y-y centroidal axis along z-z, c_b - c_b,eff (positive toward outer top face)",
                 unit="mm",
-                comment="Cl. 6.2.2.5(4); induces ΔM_Ed,y = N_Ed · e_N,z",
+                comment="Cl. 6.2.9.3(2) Eq. (6.44); induces ΔM_Ed,y = N_Ed · e_N,y",
             ),
         ] = (
             gross_centroid_from_back - effective_centroid_from_back
