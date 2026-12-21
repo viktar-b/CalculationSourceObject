@@ -21,18 +21,32 @@ const staticRelativeImports = (filePath: string): string[] => {
     true,
   );
   const resolved = new Set<string>();
+  const addSpecifier = (specifier: string): void => {
+    if (!specifier.startsWith('.')) return;
+    let target = normalize(join(dirname(filePath), specifier));
+    if (!target.endsWith('.ts')) target += '.ts';
+    resolved.add(target);
+  };
   const visit = (node: ts.Node): void => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
-      const specifier = node.moduleSpecifier.text;
-      if (specifier.startsWith('.')) {
-        let target = normalize(join(dirname(filePath), specifier));
-        if (!target.endsWith('.ts')) target += '.ts';
-        resolved.add(target);
-      }
+      addSpecifier(node.moduleSpecifier.text);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      addSpecifier(node.arguments[0].text);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      addSpecifier(node.argument.literal.text);
     }
     ts.forEachChild(node, visit);
   };
@@ -106,7 +120,24 @@ describe('@cs-object/core module dependency graph', () => {
 
   test('has zero static ESM import cycles across src/**/*.ts', () => {
     expect(files.length).toBeGreaterThan(0);
+    const unresolved: string[] = [];
+    for (const [file, imports] of graph) {
+      for (const target of imports) {
+        if (!graph.has(target)) {
+          unresolved.push(`${toRel(file)} -> ${toRel(target)}`);
+        }
+      }
+    }
+    expect(unresolved).toEqual([]);
     expect(findCycles(graph)).toEqual([]);
+    expect(
+      findCycles(
+        new Map([
+          [join(srcRoot, 'a.ts'), [join(srcRoot, 'b.ts')]],
+          [join(srcRoot, 'b.ts'), [join(srcRoot, 'a.ts')]],
+        ]),
+      ),
+    ).toEqual([['a.ts', 'b.ts']]);
   });
 
   test('has zero imports from contracts/ into verification/', () => {

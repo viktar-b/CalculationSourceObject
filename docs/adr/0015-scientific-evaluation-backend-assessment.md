@@ -17,7 +17,7 @@ At baseline commit `0b461ab` on 2026-12-16, any evaluator choice must satisfy fo
 - **Strict offline artifact Content Security Policy.** `buildArtifactHtml` in [artifact.ts](../../packages/cso-cli/src/artifact.ts) emits `default-src 'none'; script-src 'sha256-<hash>'; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'`. The policy omits `'wasm-unsafe-eval'`, `worker-src`, `connect-src`, and `'unsafe-eval'`.
 - **Explicit license bundling.** [tsup.artifact.config.ts](../../packages/create-cs-object/tsup.artifact.config.ts) reads `NOTICE` for `@cs-object/core`, `LICENSE` files for direct and transitive shipped dependencies (such as `scheduler`), and `@cs-object/react`'s `THIRD_PARTY_NOTICES.txt`, merging the deduplicated text into one combined inline banner. Every new direct or transitive shipped dependency must be added to that file, and dependencies bundled into `@cs-object/core` via `noExternal` in [tsup.config.ts](../../packages/cso-core/tsup.config.ts) also belong in [THIRD_PARTY_NOTICES.txt](../../packages/cso-core/THIRD_PARTY_NOTICES.txt).
 
-The current evaluator in [evaluate.ts](../../packages/cso-core/src/verification/evaluate.ts) validates every node in every graph eagerly, evaluates `fg.cnd`, `fg.and`, and `fg.or` lazily, and dispatches through the `operations` `Map` in [numeric.ts](../../packages/cso-core/src/verification/numeric.ts). At `0b461ab`, `operations` contains `40` entries and [function_calls.py](../../packages/cso-python/src/cso_python/function_calls.py) exposes `22` `FUNCTION_CALLS`.
+The current evaluator in [evaluate.ts](../../packages/cso-core/src/verification/evaluate.ts) validates every node in every graph eagerly, evaluates `fg.cnd`, `fg.and`, and `fg.or` lazily, and dispatches through the `operations` `Map` in [numeric.ts](../../packages/cso-core/src/semantics/numeric.ts). At `0b461ab`, `operations` contains `40` entries and [function_calls.py](../../packages/cso-python/src/cso_python/function_calls.py) exposes `22` `FUNCTION_CALLS`.
 
 ### Bounded evidence collected on 2026-12-16
 
@@ -43,7 +43,7 @@ We queried candidate package metadata via `npm view <pkg> version license dist.u
 
 ## Decision
 
-Retain the existing graph validator in [evaluate.ts](../../packages/cso-core/src/verification/evaluate.ts) and the `operations` registry in [numeric.ts](../../packages/cso-core/src/verification/numeric.ts) as the evaluation backend in `@cs-object/core`. Do not replace the evaluator as part of issue [#126](https://github.com/viktar-b/CalculationSourceObject/issues/126).
+Retain the existing graph validator in [evaluate.ts](../../packages/cso-core/src/verification/evaluate.ts) and the `operations` registry in [numeric.ts](../../packages/cso-core/src/semantics/numeric.ts) as the evaluation backend in `@cs-object/core`. Do not replace the evaluator as part of issue [#126](https://github.com/viktar-b/CalculationSourceObject/issues/126).
 
 Extend evaluation incrementally by roadmap tier:
 

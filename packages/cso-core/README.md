@@ -20,12 +20,18 @@ executions or legacy CSO inputs without React or filesystem dependencies (throwi
 and [CLI semantics](../../packages/cso-cli/README.md).
 
 The [contracts](src/contracts/) define execution, references, prepared documents,
-reports, project manifests, and `ArtifactPlan` schemas for offline browser
-artifacts. Pure Python captures use protocols 2/3 (CSO `1.0.0`/`1.1.0`), and
-Boolean table declarations use protocol 5 (CSO `1.3.0`); Core also reads version
-1 without inventing output observations. CSO presentation data retains its
-separate schema, and math-only conversions reject CSO `1.2.0` and `1.3.0` to
-avoid dropping external-call or Boolean report evidence.
+reports, `RunStepsSchema` step projections, project manifests, and `ArtifactPlan`
+schemas for offline browser artifacts. `projectRunSteps` projects a bound
+`PreparedDocument` and `ExecutionPayload` into a compact, agent-friendly step
+record using the shared plaintext expression renderer (`formatValueTreePlaintext`,
+`formatPlaintextNumber`) aligned with `sheetFunctionSpecsById`, preserving
+`externalCall`, `applicability`, `engineeringChecks`, `method`, and `table`
+disclosures while evaluating only active `fg.cnd` branches. Pure Python captures
+use protocols 2/3 (CSO `1.0.0`/`1.1.0`), and Boolean table declarations use
+protocol 5 (CSO `1.3.0`); Core also reads version 1 without inventing output
+observations. CSO presentation data retains its separate schema, and math-only
+conversions reject CSO `1.2.0` and `1.3.0` to avoid dropping external-call or
+Boolean report evidence.
 
 External captures use protocol 4 (CSO `1.2.0`) and retain explicit call/result
 evidence. Core checks that boundary and uses its numeric authorities for downstream formulas;

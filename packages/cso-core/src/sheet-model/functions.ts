@@ -25,12 +25,24 @@ export interface SheetBinaryOperator {
   readonly glyphPlaintext: string;
   readonly priority: SheetOperatorPriority;
   readonly associativity: SheetOperatorAssociativity;
+  readonly parenthesizeEqualLeft?: boolean;
+  readonly parenthesizeEqualRight?: boolean;
+  readonly nary?: boolean;
 }
+
+export type SheetFunctionPlaintextKind =
+  | 'conditional'
+  | 'unary-minus'
+  | 'logical-not'
+  | 'logical-xor'
+  | 'constant'
+  | 'passthrough';
 
 export interface SheetFunctionSpec {
   readonly id: string;
   readonly glyph: string;
   readonly operator?: SheetBinaryOperator;
+  readonly plaintextKind?: SheetFunctionPlaintextKind;
 }
 
 const binaryOperator = (
@@ -38,14 +50,27 @@ const binaryOperator = (
   glyph: string,
   glyphPlaintext: string,
   priority: SheetOperatorPriority,
-  associativity: SheetOperatorAssociativity = SheetOperatorAssociativity.Left,
+  options: {
+    readonly associativity?: SheetOperatorAssociativity;
+    readonly parenthesizeEqualLeft?: boolean;
+    readonly parenthesizeEqualRight?: boolean;
+    readonly nary?: boolean;
+  } = {},
 ): SheetBinaryOperator => ({
   id,
   glyph,
   glyphPlaintext,
   priority,
-  associativity,
+  associativity: options.associativity ?? SheetOperatorAssociativity.Left,
+  ...(options.parenthesizeEqualLeft ? { parenthesizeEqualLeft: true } : {}),
+  ...(options.parenthesizeEqualRight ? { parenthesizeEqualRight: true } : {}),
+  ...(options.nary ? { nary: true } : {}),
 });
+
+const comparisonOperatorOptions = {
+  parenthesizeEqualLeft: true,
+  parenthesizeEqualRight: true,
+} as const;
 
 export const sheetFunctionSpecs = [
   { id: 'fg.abs', glyph: 'abs' },
@@ -71,10 +96,11 @@ export const sheetFunctionSpecs = [
       'and',
       'and',
       SheetOperatorPriority.LogicalAnd,
+      { nary: true },
     ),
   },
   { id: 'fg.ceil', glyph: 'ceil' },
-  { id: 'fg.cnd', glyph: 'if' },
+  { id: 'fg.cnd', glyph: 'if', plaintextKind: 'conditional' },
   { id: 'fg.cos', glyph: 'cos' },
   { id: 'fg.cosh', glyph: 'cosh' },
   { id: 'fg.deg', glyph: 'deg' },
@@ -86,6 +112,7 @@ export const sheetFunctionSpecs = [
       '\u00F7',
       '/',
       SheetOperatorPriority.MultiplyDivide,
+      { parenthesizeEqualRight: true },
     ),
   },
   {
@@ -96,6 +123,7 @@ export const sheetFunctionSpecs = [
       '=',
       '==',
       SheetOperatorPriority.Equality,
+      comparisonOperatorOptions,
     ),
   },
   { id: 'fg.exp', glyph: 'exp' },
@@ -108,12 +136,19 @@ export const sheetFunctionSpecs = [
       '\u2265',
       '>=',
       SheetOperatorPriority.Compare,
+      comparisonOperatorOptions,
     ),
   },
   {
     id: 'fg.gt',
     glyph: '>',
-    operator: binaryOperator('fg.gt', '>', '>', SheetOperatorPriority.Compare),
+    operator: binaryOperator(
+      'fg.gt',
+      '>',
+      '>',
+      SheetOperatorPriority.Compare,
+      comparisonOperatorOptions,
+    ),
   },
   {
     id: 'fg.le',
@@ -123,6 +158,7 @@ export const sheetFunctionSpecs = [
       '\u2264',
       '<=',
       SheetOperatorPriority.Compare,
+      comparisonOperatorOptions,
     ),
   },
   { id: 'fg.log', glyph: 'log' },
@@ -130,7 +166,13 @@ export const sheetFunctionSpecs = [
   {
     id: 'fg.lt',
     glyph: '<',
-    operator: binaryOperator('fg.lt', '<', '<', SheetOperatorPriority.Compare),
+    operator: binaryOperator(
+      'fg.lt',
+      '<',
+      '<',
+      SheetOperatorPriority.Compare,
+      comparisonOperatorOptions,
+    ),
   },
   { id: 'fg.max', glyph: 'max' },
   { id: 'fg.min', glyph: 'min' },
@@ -152,11 +194,12 @@ export const sheetFunctionSpecs = [
       '\u2260',
       '!=',
       SheetOperatorPriority.Equality,
+      comparisonOperatorOptions,
     ),
   },
-  { id: 'fg.not', glyph: 'not' },
-  { id: 'fg.xor', glyph: 'xor' },
-  { id: 'fg.noop', glyph: '' },
+  { id: 'fg.not', glyph: 'not', plaintextKind: 'logical-not' },
+  { id: 'fg.xor', glyph: 'xor', plaintextKind: 'logical-xor' },
+  { id: 'fg.noop', glyph: '', plaintextKind: 'passthrough' },
   {
     id: 'fg.or',
     glyph: 'or',
@@ -165,9 +208,10 @@ export const sheetFunctionSpecs = [
       'or',
       'or',
       SheetOperatorPriority.LogicalOr,
+      { nary: true },
     ),
   },
-  { id: 'fg.pi', glyph: 'pi' },
+  { id: 'fg.pi', glyph: 'pi', plaintextKind: 'constant' },
   {
     id: 'fg.pow',
     glyph: '^',
@@ -176,7 +220,10 @@ export const sheetFunctionSpecs = [
       '^',
       '**',
       SheetOperatorPriority.Exponentiation,
-      SheetOperatorAssociativity.Right,
+      {
+        associativity: SheetOperatorAssociativity.Right,
+        parenthesizeEqualLeft: true,
+      },
     ),
   },
   { id: 'fg.rad', glyph: 'radians' },
@@ -184,7 +231,7 @@ export const sheetFunctionSpecs = [
   { id: 'fg.sin', glyph: 'sin' },
   { id: 'fg.sinh', glyph: 'sinh' },
   { id: 'fg.sqrt', glyph: 'sqrt' },
-  { id: 'fg.stub', glyph: '' },
+  { id: 'fg.stub', glyph: '', plaintextKind: 'passthrough' },
   {
     id: 'fg.subtract',
     glyph: '\u2212',
@@ -193,9 +240,10 @@ export const sheetFunctionSpecs = [
       '\u2212',
       '-',
       SheetOperatorPriority.AddSubtract,
+      { parenthesizeEqualRight: true },
     ),
   },
-  { id: 'fg.uminus', glyph: '\u2212' },
+  { id: 'fg.uminus', glyph: '\u2212', plaintextKind: 'unary-minus' },
   { id: 'fg.tan', glyph: 'tan' },
   { id: 'fg.tanh', glyph: 'tanh' },
 ] as const satisfies readonly SheetFunctionSpec[];

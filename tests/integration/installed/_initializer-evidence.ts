@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { compareNumbers } from '@cs-object/core';
+import { compareNumbers, RunStepsSchema } from '@cs-object/core';
 import { z } from 'zod';
 
 const StatusSchema = z.enum(['passed', 'failed', 'pending', 'not_applicable']);
@@ -16,6 +16,7 @@ export const RunSchema = z.strictObject({
   html: z.string().min(1),
   pdf: z.string().min(1),
   evidence: z.string().min(1),
+  steps: z.string().min(1),
 });
 export const EvidenceSchema = z.strictObject({
   runId: z.string().uuid(),
@@ -133,6 +134,7 @@ export async function artifactSet(options: {
   assert.equal(options.run.html, `${expectedBase}/report.html`);
   assert.equal(options.run.pdf, `${expectedBase}/report.pdf`);
   assert.equal(options.run.evidence, `${expectedBase}/evidence.json`);
+  assert.equal(options.run.steps, `${expectedBase}/steps.json`);
   assertOutputs(options.run.outputs, options.outputs);
 
   const htmlResponse = await fetch(new URL(options.run.html, options.origin));
@@ -216,6 +218,23 @@ export async function artifactSet(options: {
       ),
       `Missing report row ${expected.description} [${expected.unit}]`,
     );
+
+  const stepsResponse = await fetch(new URL(options.run.steps, options.origin));
+  assert.equal(stepsResponse.status, 200);
+  assert.match(
+    stepsResponse.headers.get('content-type') ?? '',
+    /^application\/json/,
+  );
+  const steps = RunStepsSchema.parse(await stepsResponse.json());
+  assert.equal(steps.runId, options.run.id);
+  assert.equal(
+    steps.sourceClosureHash,
+    evidence.execution.execution.sourceClosureHash,
+  );
+  assertOutputs(
+    Object.fromEntries(steps.outputs.map((output) => [output.name, output.value])),
+    options.outputs,
+  );
 
   const summaryResponse = await fetch(new URL(expectedBase, options.origin));
   assert.equal(summaryResponse.status, 200);

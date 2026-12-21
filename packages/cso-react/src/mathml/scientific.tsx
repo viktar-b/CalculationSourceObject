@@ -6,6 +6,20 @@ const SCIENTIFIC_PATTERN = /^([\u2212-]?\d+(?:\.\d+)?)[eE]([+\u2212-]?\d+)$/u;
 export const toUnicodeMinus = (text: string): string =>
   text.replace(/-/gu, MINUS_SIGN);
 
+const stripTrailingFractionZeros = (value: string): string => {
+  if (!value.includes('.')) {
+    return value;
+  }
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '0') {
+    end -= 1;
+  }
+  if (end > 0 && value[end - 1] === '.') {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
+
 export const parseScientific = (
   text: string,
 ): { readonly mantissa: string; readonly exponent: string } | null => {
@@ -16,9 +30,7 @@ export const parseScientific = (
     return null;
   }
   const [, rawMantissa, rawExponent] = match;
-  const strippedMantissa = rawMantissa.includes('.')
-    ? rawMantissa.replace(/\.?0+$/u, '')
-    : rawMantissa;
+  const strippedMantissa = stripTrailingFractionZeros(rawMantissa);
   const mantissa =
     strippedMantissa === '-0' || strippedMantissa === `${MINUS_SIGN}0`
       ? '0'

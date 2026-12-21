@@ -6,6 +6,7 @@ import {
   type CalculationDefinition,
   type CommandReport,
   type PreparedDocument,
+  projectRunSteps,
 } from '@cs-object/core';
 import { captureAssets, sha256 } from './assets.ts';
 import { HttpError } from './dev-errors.ts';
@@ -435,6 +436,16 @@ export function createDevRuntime(
         },
         presentation: run.pdf.kind === 'ready' ? run.pdf.presentation : [],
       });
+    },
+    steps(id: string) {
+      const run = lookup(id);
+      return jsonBytes(
+        projectRunSteps(run.document, run.capture.execution, {
+          runId: run.id,
+          checks: run.checks,
+          verification: run.capture.verification,
+        }),
+      );
     },
     retainedBytes,
     isRenderingPdf() {

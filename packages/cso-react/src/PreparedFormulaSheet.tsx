@@ -130,8 +130,8 @@ const readableName = (name: string): string =>
     )
     .replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 
-const PRECONDITION_TEXT_PATTERN =
-  /^Input requirement:\s*([\s\S]*?)\s*Condition:\s*([\s\S]+)$/u;
+const PRECONDITION_PREFIX = 'Input requirement:';
+const PRECONDITION_CONDITION_MARKER = 'Condition:';
 const CONDITION_KEYWORD_PATTERN = /^(and|or|not)(?![\p{L}\p{M}\p{N}_])/u;
 const CONDITION_NUMBER_PATTERN = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/u;
 const CONDITION_IDENT_PATTERN =
@@ -205,15 +205,29 @@ const isPreconditionId = (id: string): boolean => {
   }
 };
 
+const parsePreconditionText = (
+  content: string,
+): ParsedPrecondition | undefined => {
+  if (!content.startsWith(PRECONDITION_PREFIX)) return undefined;
+  const markerIndex = content.indexOf(
+    PRECONDITION_CONDITION_MARKER,
+    PRECONDITION_PREFIX.length,
+  );
+  if (markerIndex < 0) return undefined;
+  const message = content
+    .slice(PRECONDITION_PREFIX.length, markerIndex)
+    .trim();
+  const condition = content
+    .slice(markerIndex + PRECONDITION_CONDITION_MARKER.length)
+    .trim();
+  return condition ? { message, condition } : undefined;
+};
+
 const isPreconditionItem = (
   item: PreparedDocumentItem,
 ): ParsedPrecondition | undefined => {
   if (item.kind !== 'text' || !isPreconditionId(item.id)) return undefined;
-  const match = PRECONDITION_TEXT_PATTERN.exec(item.text.content);
-  if (!match) return undefined;
-  const message = match[1]?.trim() ?? '';
-  const condition = match[2]?.trim() ?? '';
-  return condition ? { message, condition } : undefined;
+  return parsePreconditionText(item.text.content);
 };
 
 const renderConditionVariable = (token: string, key: string): ReactElement => {
