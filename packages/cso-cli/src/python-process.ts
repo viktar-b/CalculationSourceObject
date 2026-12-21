@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 export type PythonProcessRequest = {
   command:
     | 'execute'
+    | 'execute-batch'
     | 'describe'
     | 'bindings'
     | 'export'
@@ -22,6 +23,31 @@ export type PythonProcessRequest = {
 export interface PythonProcessResult {
   readonly pid: number;
   readonly stdout: Buffer;
+  readonly stderr: Buffer;
+  readonly status: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly error?: Error;
+}
+
+export const DEFAULT_NDJSON_MAX_LINE_BYTES = 32 * 1024 * 1024;
+export const DEFAULT_NDJSON_MAX_STDERR_BYTES = 4 * 1024 * 1024;
+export const DEFAULT_BATCH_TIMEOUT_MS = 60_000;
+
+export interface PythonNdjsonStreamRequest {
+  readonly command: PythonProcessRequest['command'];
+  readonly args: string[];
+  readonly stdinPayload: string | Buffer;
+  readonly moduleDirectory?: string;
+  readonly maxLineBytes?: number;
+  readonly maxStderrBytes?: number;
+  readonly timeout?: number;
+  readonly killSignal?: NodeJS.Signals;
+  readonly signal?: AbortSignal;
+  readonly onLine: (line: string) => void;
+}
+
+export interface PythonNdjsonStreamResult {
+  readonly pid: number;
   readonly stderr: Buffer;
   readonly status: number | null;
   readonly signal: NodeJS.Signals | null;
@@ -281,5 +307,238 @@ export function runPythonProcessAsync({
     child.once('close', (code, exitSignal) => {
       finish(code, exitSignal);
     });
+  });
+}
+
+export function runPythonNdjsonStream({
+  command,
+  args,
+  stdinPayload,
+  moduleDirectory,
+  maxLineBytes = DEFAULT_NDJSON_MAX_LINE_BYTES,
+  maxStderrBytes = DEFAULT_NDJSON_MAX_STDERR_BYTES,
+  timeout = DEFAULT_BATCH_TIMEOUT_MS,
+  killSignal = 'SIGKILL',
+  signal,
+  onLine,
+}: PythonNdjsonStreamRequest): Promise<PythonNdjsonStreamResult> {
+  const { executable, argv } = pythonInvocation({
+    command,
+    args,
+    moduleDirectory,
+  });
+  if (signal?.aborted) {
+    const error =
+      signal.reason instanceof Error
+        ? signal.reason
+        : makeProcessError('Python process aborted', 'ABORT_ERR');
+    return Promise.resolve({
+      pid: 0,
+      stderr: Buffer.alloc(0),
+      status: null,
+      signal: null,
+      error,
+    });
+  }
+  return new Promise<PythonNdjsonStreamResult>((resolve) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(executable, argv, {
+        env: isolatedEnvironment(),
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      resolve({
+        pid: 0,
+        stderr: Buffer.alloc(0),
+        status: null,
+        signal: null,
+        error: error instanceof Error ? error : new Error(String(error)),
+      });
+      return;
+    }
+
+    const stderrChunks: Buffer[] = [];
+    let stderrBytes = 0;
+    let pendingChunks: Buffer[] = [];
+    let pendingBytes = 0;
+    let failure: Error | undefined;
+    let settled = false;
+    let killed = false;
+    let cancelDeadline: (() => void) | undefined;
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+
+    const cleanup = () => {
+      cancelDeadline?.();
+      cancelDeadline = undefined;
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const finish = (
+      status: number | null,
+      exitSignal: NodeJS.Signals | null,
+    ) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({
+        pid: child.pid ?? 0,
+        stderr: Buffer.concat(stderrChunks),
+        status,
+        signal: exitSignal,
+        ...(failure ? { error: failure } : {}),
+      });
+    };
+
+    const terminate = (error: Error) => {
+      if (!failure) failure = error;
+      if (killed) return;
+      killed = true;
+      try {
+        child.kill(killSignal);
+      } catch {
+        // Child may already have exited before the signal was delivered.
+      }
+      child.stdin?.destroy();
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
+
+    const onAbort = () => {
+      const error =
+        signal?.reason instanceof Error
+          ? signal.reason
+          : makeProcessError('Python process aborted', 'ABORT_ERR');
+      terminate(error);
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    if (Number.isFinite(timeout) && timeout > 0) {
+      cancelDeadline = scheduleDeadline(timeout, () => {
+        terminate(
+          makeProcessError(`spawn ${executable} ETIMEDOUT`, 'ETIMEDOUT'),
+        );
+      });
+    }
+
+    child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+      if (
+        error.code === 'EPIPE' ||
+        error.code === 'ERR_STREAM_DESTROYED' ||
+        error.code === 'ECONNRESET' ||
+        error.code === 'EOF'
+      ) {
+        return;
+      }
+      terminate(error);
+    });
+    child.stdout?.on('error', () => {});
+    child.stderr?.on('error', () => {});
+
+    const dispatchLine = (lineBuffer: Buffer) => {
+      if (killed) return;
+      const trimmed =
+        lineBuffer.length > 0 && lineBuffer[lineBuffer.length - 1] === 0x0d
+          ? lineBuffer.subarray(0, lineBuffer.length - 1)
+          : lineBuffer;
+      let text: string;
+      try {
+        text = decoder.decode(trimmed);
+      } catch {
+        terminate(
+          makeProcessError(
+            `spawn ${executable} emitted invalid UTF-8 on stdout`,
+            'ERR_ENCODING_INVALID_ENCODED_DATA',
+          ),
+        );
+        return;
+      }
+      try {
+        onLine(text);
+      } catch (error) {
+        terminate(error instanceof Error ? error : new Error(String(error)));
+      }
+    };
+
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      if (killed) return;
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      let offset = 0;
+      while (offset < bytes.length && !killed) {
+        const nl = bytes.indexOf(0x0a, offset);
+        if (nl === -1) {
+          const tail = offset === 0 ? bytes : bytes.subarray(offset);
+          pendingBytes += tail.length;
+          if (pendingBytes > maxLineBytes) {
+            terminate(
+              makeProcessError(
+                `spawn ${executable} stdout line length exceeded ${maxLineBytes} bytes`,
+                'ENOBUFS',
+              ),
+            );
+            return;
+          }
+          pendingChunks.push(tail);
+          break;
+        }
+        const part = bytes.subarray(offset, nl);
+        const totalLineBytes = pendingBytes + part.length;
+        if (totalLineBytes > maxLineBytes) {
+          terminate(
+            makeProcessError(
+              `spawn ${executable} stdout line length exceeded ${maxLineBytes} bytes`,
+              'ENOBUFS',
+            ),
+          );
+          return;
+        }
+        const lineBuffer =
+          pendingChunks.length === 0
+            ? part
+            : Buffer.concat([...pendingChunks, part], totalLineBytes);
+        pendingChunks = [];
+        pendingBytes = 0;
+        offset = nl + 1;
+        dispatchLine(lineBuffer);
+      }
+    });
+
+    child.stdout?.on('end', () => {
+      if (killed || pendingBytes === 0) return;
+      const lineBuffer =
+        pendingChunks.length === 1
+          ? pendingChunks[0]
+          : Buffer.concat(pendingChunks, pendingBytes);
+      pendingChunks = [];
+      pendingBytes = 0;
+      dispatchLine(lineBuffer);
+    });
+
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      if (killed) return;
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const remaining = maxStderrBytes - stderrBytes;
+      if (remaining <= 0) return;
+      if (bytes.length <= remaining) {
+        stderrChunks.push(bytes);
+        stderrBytes += bytes.length;
+      } else {
+        stderrChunks.push(bytes.subarray(0, remaining));
+        stderrBytes = maxStderrBytes;
+      }
+    });
+
+    child.once('error', (error) => {
+      if (!failure) failure = error;
+      finish(null, null);
+    });
+
+    child.once('close', (code, exitSignal) => {
+      finish(code, exitSignal);
+    });
+
+    child.stdin?.end(stdinPayload);
   });
 }

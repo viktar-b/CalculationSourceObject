@@ -5,7 +5,7 @@ import {
   readInputValue,
 } from './inputs.ts';
 
-export type ApiSnippetMode = 'calculate' | 'runs';
+export type ApiSnippetMode = 'calculate' | 'runs' | 'batch';
 
 export interface ShellFragment {
   readonly text: string;
@@ -16,7 +16,7 @@ export interface ApiSnippetOption {
   readonly mode: ApiSnippetMode;
   readonly label: string;
   readonly endpoint: string;
-  readonly route: '/api/calculate' | '/api/runs';
+  readonly route: '/api/calculate' | '/api/runs' | '/api/calculate/batch';
   readonly description: string;
 }
 
@@ -36,6 +36,14 @@ export const API_SNIPPET_OPTIONS: readonly ApiSnippetOption[] = [
     route: '/api/runs',
     description:
       'Run this command in your terminal to create a verified run with report HTML, PDF, and evidence links.',
+  },
+  {
+    mode: 'batch',
+    label: 'Batch',
+    endpoint: 'POST /calculate/batch',
+    route: '/api/calculate/batch',
+    description:
+      'Run this command in your terminal to evaluate multiple verified rows in one columnar table request.',
   },
 ];
 
@@ -85,6 +93,18 @@ export function buildCalculationRequestBody(
     return `${JSON.stringify(input.name)}:${inputJsonToken(raw, input.name, input.numericType)}`;
   });
   return `{"inputs":{${entries.join(',')}}}`;
+}
+
+export function buildBatchCalculationRequestBody(
+  definition: CalculationDefinition,
+  values: Readonly<Record<string, string>>,
+): string {
+  const columns = definition.inputs.map((input) => JSON.stringify(input.name));
+  const row = definition.inputs.map((input) => {
+    const raw = readInputValue(values, input.name);
+    return inputJsonToken(raw, input.name, input.numericType);
+  });
+  return `{"columns":[${columns.join(',')}],"rows":[[${row.join(',')}]]}`;
 }
 
 export function reportApiPath(
@@ -142,10 +162,11 @@ export function buildApiSnippet({
   }
 
   try {
-    const body = buildCalculationRequestBody(definition, values).replaceAll(
-      "'",
-      "'\\''",
-    );
+    const rawBody =
+      option.mode === 'batch'
+        ? buildBatchCalculationRequestBody(definition, values)
+        : buildCalculationRequestBody(definition, values);
+    const body = rawBody.replaceAll("'", "'\\''");
     const path = reportApiPath(base, reportId, option.route);
     const url = `${effectiveOrigin}${path}`;
     const fragments: ShellFragment[] = [

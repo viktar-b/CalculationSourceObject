@@ -11,11 +11,11 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { HttpError } from './dev-errors.ts';
 import { send, startLocalDevHttpServer } from './dev-http.ts';
 import {
+  createConcurrencyLock,
   createDevRuntime,
   type DevLimits,
   type DevRuntime,
   type DevTarget,
-  type PdfRenderLock,
 } from './dev-runtime.ts';
 import {
   buildApiDirectory,
@@ -280,7 +280,6 @@ export async function startManifestDevServer(
   const shutdown = new AbortController();
 
   let stopping = false;
-  let pdfBusy = false;
   let lastAccessClock = 0;
   let watchersHealthy = false;
   let watchedRecursiveRoots: string[] = [];
@@ -306,16 +305,8 @@ export async function startManifestDevServer(
     }
   }
 
-  const pdfLock: PdfRenderLock = {
-    tryAcquire() {
-      if (pdfBusy) return false;
-      pdfBusy = true;
-      return true;
-    },
-    release() {
-      pdfBusy = false;
-    },
-  };
+  const pdfLock = createConcurrencyLock();
+  const batchLock = createConcurrencyLock();
 
   function nextAccess(): number {
     const now = Date.now();
@@ -394,6 +385,7 @@ export async function startManifestDevServer(
       skipInitialDescribe: true,
       cacheDefinition: () => canCacheReportDefinition(report),
       pdfLock,
+      batchLock,
     });
     runtimes.set(id, { runtime, lastAccess: nextAccess(), target });
     return runtime;

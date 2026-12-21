@@ -521,6 +521,7 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
         events: '/api/events',
         definition: '/api/reports/:id/definition',
         calculate: '/api/reports/:id/calculate',
+        calculateBatch: '/api/reports/:id/calculate/batch',
         runs: '/api/reports/:id/runs',
         run: '/api/reports/:id/runs/:runId',
         reportHtml: '/api/reports/:id/runs/:runId/report.html',
@@ -552,6 +553,7 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
       links: {
         definition: '/api/reports/rect-area/definition',
         calculate: '/api/reports/rect-area/calculate',
+        calculateBatch: '/api/reports/rect-area/calculate/batch',
         runs: '/api/reports/rect-area/runs',
       },
     });
@@ -570,6 +572,7 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
       links: {
         definition: '/api/reports/broken-report/definition',
         calculate: '/api/reports/broken-report/calculate',
+        calculateBatch: '/api/reports/broken-report/calculate/batch',
         runs: '/api/reports/broken-report/runs',
       },
     });
@@ -907,11 +910,17 @@ describe.skipIf(!hasCsoPython)(
       expect(areaDetailRes.status).toBe(200);
       const areaDetail = (await areaDetailRes.json()) as {
         id: string;
-        links: { definition: string; calculate: string; runs: string };
+        links: {
+          definition: string;
+          calculate: string;
+          calculateBatch: string;
+          runs: string;
+        };
       };
       expect(areaDetail.links).toEqual({
         definition: '/api/reports/rect-area/definition',
         calculate: '/api/reports/rect-area/calculate',
+        calculateBatch: '/api/reports/rect-area/calculate/batch',
         runs: '/api/reports/rect-area/runs',
       });
 

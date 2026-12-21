@@ -132,6 +132,7 @@ class Planner:
         binding: str | None = None,
         arguments: dict[str, ast.expr] | None = None,
         supplied: Json | None = None,
+        batch: bool = False,
     ) -> Invocation:
         try:
             return self._plan(
@@ -144,6 +145,7 @@ class Planner:
                 binding=binding,
                 arguments=arguments,
                 supplied=supplied,
+                batch=batch,
             )
         except SourceError as error:
             if parent is not None:
@@ -174,6 +176,7 @@ class Planner:
         binding: str | None = None,
         arguments: dict[str, ast.expr] | None = None,
         supplied: Json | None = None,
+        batch: bool = False,
     ) -> Invocation:
         location = span(parent.module.id, call_node) if parent else None
         module = self.capture.load(path, location)
@@ -301,19 +304,20 @@ class Planner:
         )
         provided = arguments if parent else supplied or {}
         provided = provided or {}
-        unknown = provided.keys() - parameters.keys()
-        missing = parameters.keys() - provided.keys() - defaults.keys()
-        if unknown or missing:
-            raise SourceError(
-                "INVALID_CALL_INPUTS" if parent else "INVALID_INPUTS",
-                f"{module.id}:{function}: unknown inputs {sorted(unknown)}; missing inputs {sorted(missing)}",
-                location=location or span(module.id, fn),
-                related=[span(module.id, fn)],
-                stage="source" if parent else "usage",
-            )
+        if parent or not batch:
+            unknown = provided.keys() - parameters.keys()
+            missing = parameters.keys() - provided.keys() - defaults.keys()
+            if unknown or missing:
+                raise SourceError(
+                    "INVALID_CALL_INPUTS" if parent else "INVALID_INPUTS",
+                    f"{module.id}:{function}: unknown inputs {sorted(unknown)}; missing inputs {sorted(missing)}",
+                    location=location or span(module.id, fn),
+                    related=[span(module.id, fn)],
+                    stage="source" if parent else "usage",
+                )
         for name, param in parameters.items():
             rec = {"parameterName": name, "parameterLocation": span(module.id, param)}
-            if name not in provided:
+            if name not in provided and (parent or not batch or name in defaults):
                 value = definition.parameters[name].default_value
                 rec.update(
                     kind="parsedDefault",
@@ -322,6 +326,14 @@ class Planner:
                 )
                 if not parent:
                     record["resolvedInputs"][name] = value
+            elif not parent and batch and name not in provided:
+                placeholder: int | float = (
+                    0
+                    if definition.parameters[name].declared.numeric_type == "int"
+                    else 0.0
+                )
+                rec.update(kind="entrySupplied", value=placeholder)
+                record["resolvedInputs"][name] = placeholder
             elif parent:
                 arg = provided[name]
                 if numeric_literal(arg):
