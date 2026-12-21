@@ -17,6 +17,9 @@ from _cso_bindings.shared.en1993.material.yield_strength import (
 from _cso_bindings.shared.en1993.plates.outstand_element import (
     calculate as outstand_plate_reduction,
 )
+from _cso_bindings.shared.geometry.primitives.angle_toe_strip import (
+    calculate as evaluate_toe_strip,
+)
 from _cso_bindings.steel.en1993.back_to_back_equal_angles.properties import (
     calculate as section_properties,
 )
@@ -97,8 +100,8 @@ def calculate(
         id="scope",
         content=(
             "- Uniform concentric compression (Table 5.2 sheet 3: Class 3 or 4 only); retains A_eff = A_sec while λ̄_p <= 0.748.\n"
-            "- Uses full leg h_t as outstand width (Cl. 4.4(2)), valid while h_t · ρ >= t_t + r_root.\n"
-            "- Takes e_N,z positive toward the outer top face for ΔM_Ed,y = N_Ed · e_N,z (Cl. 6.2.2.5(4)).\n"
+            "- Uses full leg h_t (Cl. 4.4(2)) and clips removed Class 4 tip strips against inner toe rounding r_toe.\n"
+            "- Takes e_N,y positive toward outer top face for ΔM_Ed,y = N_Ed · e_N,y (Cl. 6.2.9.3(2) Eq. (6.44)).\n"
             "- Excludes continuous contact, fastener spacing, axial-bending interaction, and buckling."
         ),
     )
@@ -147,9 +150,6 @@ def calculate(
             ),
         ] = 4 if gross_profile["leg_slenderness_ratio"] > class_three_limit else 3
 
-    with document_section(
-        id="effective-properties", title="Effective area and centroid shift"
-    ):
         leg_ineffective_width: Annotated[
             float,
             symbol(
@@ -164,15 +164,25 @@ def calculate(
             else 0.0
         )
 
+    toe_strip = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=leg_ineffective_width,
+    )
+
+    with document_section(
+        id="effective-properties", title="Effective area and centroid shift"
+    ):
         leg_ineffective_area: Annotated[
             float,
             symbol(
                 id="A_loss",
                 glyph="A_{loss}",
-                description="Ineffective area removed from one leg when Class 4",
+                description="Rounded-toe ineffective area removed from one leg when Class 4",
                 unit="mm^2",
             ),
-        ] = leg_ineffective_width * thickness
+        ] = toe_strip["strip_area"]
 
         effective_area: Annotated[
             float,
@@ -204,27 +214,17 @@ def calculate(
             ),
         ] = side_length - gross_profile["centroid_from_toe_z"]
 
-        vertical_loss_centroid: Annotated[
-            float,
-            symbol(
-                id="z_v_loss",
-                glyph="z_{v,loss}",
-                description="Distance from outer top face to centroid of removed vertical-leg tip strip",
-                unit="mm",
-            ),
-        ] = side_length - leg_ineffective_width / 2.0
-
         removed_area_first_moment: Annotated[
             float,
             symbol(
                 id="Q_loss",
                 glyph="Q_{loss}",
-                description="First moment of the four removed toe strips about outer top face",
+                description="Exact first moment of the four rounded-toe removed strips about outer top face",
                 unit="mm^3",
             ),
         ] = (
-            2.0 * leg_ineffective_area * (thickness / 2.0)
-            + 2.0 * leg_ineffective_area * vertical_loss_centroid
+            2.0 * toe_strip["horizontal_first_moment_about_back"]
+            + 2.0 * toe_strip["vertical_first_moment_about_back"]
         )
 
         effective_centroid_from_back: Annotated[
@@ -248,11 +248,11 @@ def calculate(
         centroid_shift_z: Annotated[
             float,
             symbol(
-                id="e_N_z",
-                glyph="e_{N,z}",
+                id="e_N_y",
+                glyph="e_{N,y}",
                 description="Shift of y-y centroidal axis along z-z, c_b - c_b,eff (positive toward outer top face)",
                 unit="mm",
-                comment="Cl. 6.2.2.5(4); induces ΔM_Ed,y = N_Ed · e_N,z",
+                comment="Cl. 6.2.9.3(2) Eq. (6.44); induces ΔM_Ed,y = N_Ed · e_N,y",
             ),
         ] = (
             gross_centroid_from_back - effective_centroid_from_back

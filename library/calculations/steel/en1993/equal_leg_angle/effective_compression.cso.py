@@ -17,6 +17,9 @@ from _cso_bindings.shared.en1993.material.yield_strength import (
 from _cso_bindings.shared.en1993.plates.outstand_element import (
     calculate as outstand_plate_reduction,
 )
+from _cso_bindings.shared.geometry.primitives.angle_toe_strip import (
+    calculate as evaluate_toe_strip,
+)
 from _cso_bindings.steel.en1993.equal_leg_angle.properties import (
     calculate as section_properties,
 )
@@ -96,7 +99,7 @@ def calculate(
         content=(
             "- Uniform concentric compression of a single equal leg angle (Table 5.2 sheet 3: Class 3 or 4 only).\n"
             "- Mean-leg limit h_t / t_t <= 11.5 ε governs for equal legs; plate reduction uses full leg h_t (Cl. 4.4(2)).\n"
-            "- Retains A_eff = A_sec for Class 3 and while λ̄_p <= 0.748 in Class 4.\n"
+            "- Clips Class 4 removed toe strips against inner toe rounding r_toe; retains A_eff = A_sec while λ̄_p <= 0.748.\n"
             "- Excludes Class 4 centroid-shift moment about v-v, continuous contact, and member buckling."
         ),
     )
@@ -162,9 +165,40 @@ def calculate(
             else 4
         )
 
+        leg_ineffective_width: Annotated[
+            float,
+            symbol(
+                id="b_loss",
+                glyph="b_{loss}",
+                description="Ineffective strip width removed at each leg tip when Class 4",
+                unit="mm",
+            ),
+        ] = (
+            side_length * (1.0 - plate["reduction_factor"])
+            if section_class == 4
+            else 0.0
+        )
+
+    toe_strip = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=leg_ineffective_width,
+    )
+
     with document_section(
         id="effective-properties", title="Effective section properties"
     ):
+        leg_ineffective_area: Annotated[
+            float,
+            symbol(
+                id="A_loss",
+                glyph="A_{loss}",
+                description="Rounded-toe ineffective area removed from one leg when Class 4",
+                unit="mm^2",
+            ),
+        ] = toe_strip["strip_area"]
+
         effective_area: Annotated[
             float,
             symbol(
@@ -174,12 +208,7 @@ def calculate(
                 unit="mm^2",
                 comment="EN 1993-1-5 Cl. 4.4(2)",
             ),
-        ] = (
-            profile["area"]
-            - 2.0 * side_length * thickness * (1.0 - plate["reduction_factor"])
-            if section_class == 4
-            else profile["area"]
-        )
+        ] = profile["area"] - 2.0 * leg_ineffective_area
 
         area_reduction_factor: Annotated[
             float,

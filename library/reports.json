@@ -740,6 +740,21 @@
     ]
   },
   {
+    "id": "geometry-angle-toe-strip",
+    "title": "Rounded-toe angle leg tip strip area and moments",
+    "source": "calculations/shared/geometry/primitives/angle_toe_strip.cso.py",
+    "function": "calculate",
+    "group": "Shared · Geometry",
+    "kind": "shared",
+    "description": "Pure 2D geometry helper computing exact area and first/second moments about the outer leg back face for a tip strip clipped by a quarter-circle toe rounding of radius r_toe.",
+    "tags": [
+      "geometry",
+      "angle",
+      "toe-rounding",
+      "effective-width"
+    ]
+  },
+  {
     "id": "en1993-hot-formed-i-section",
     "title": "EN 1993: Hot-rolled I-section properties",
     "source": "calculations/steel/en1993/hot_rolled_i/properties.cso.py",

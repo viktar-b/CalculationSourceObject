@@ -99,9 +99,9 @@ def calculate(
         id="scope",
         content=(
             "- Uniform concentric compression of rolled split tees; excludes welded tees and buckling.\n"
-            "- Takes full stem c_w = h_t (Table 5.2 sheet 2); removed strip clears fillets while h_t · ρ_w >= t_f + r_t.\n"
+            "- Uses clear flat stem outstand c_w = h_t - t_f - r_t so the removed Class 4 strip clears root fillets and flange.\n"
             "- Uses each element's own f_y for ε and exports minimum f_y,sec.\n"
-            "- Takes e_N,z positive toward outer flange face for ΔM_Ed,y = N_Ed · e_N,z (Cl. 6.2.2.5(4))."
+            "- Takes e_N,y positive toward outer flange face for ΔM_Ed,y = N_Ed · e_N,y (Cl. 6.2.9.3(2) Eq. (6.44))."
         ),
     )
 
@@ -136,7 +136,7 @@ def calculate(
         ] = min(web_material["yield_strength"], flange_material["yield_strength"])
 
     web_plate = outstand_plate_reduction(
-        slenderness_ratio=profile["web_slenderness_ratio"],
+        slenderness_ratio=profile["web_clear_slenderness_ratio"],
         yield_strength=web_material["yield_strength"],
         stress_ratio=1.0,
         stress_mode=1,
@@ -156,15 +156,15 @@ def calculate(
                 glyph="C_{w}",
                 description="Stem outstand class in uniform compression (1 to 4)",
                 unit="",
-                comment="EN 1993-1-1 Table 5.2 (sheet 2 of 3)",
+                comment="EN 1993-1-1 Table 5.2 (sheet 2 of 3) on clear stem c_w / t_w",
             ),
         ] = (
             1
-            if profile["web_slenderness_ratio"] <= 9.0 * web_plate["epsilon"]
+            if profile["web_clear_slenderness_ratio"] <= 9.0 * web_plate["epsilon"]
             else 2
-            if profile["web_slenderness_ratio"] <= 10.0 * web_plate["epsilon"]
+            if profile["web_clear_slenderness_ratio"] <= 10.0 * web_plate["epsilon"]
             else 3
-            if profile["web_slenderness_ratio"] <= 14.0 * web_plate["epsilon"]
+            if profile["web_clear_slenderness_ratio"] <= 14.0 * web_plate["epsilon"]
             else 4
         )
 
@@ -205,10 +205,10 @@ def calculate(
             symbol(
                 id="c_w",
                 glyph="c_{w}",
-                description="Stem outstand width (full tee depth h_t)",
+                description="Clear flat stem outstand width below flange and root fillets",
                 unit="mm",
             ),
-        ] = section_depth
+        ] = section_depth - flange_thickness - root_radius
 
         flange_outstand_width: Annotated[
             float,
@@ -320,11 +320,11 @@ def calculate(
         centroid_shift_z: Annotated[
             float,
             symbol(
-                id="e_Nz",
-                glyph="e_{N,z}",
+                id="e_N_y",
+                glyph="e_{N,y}",
                 description="Shift of y-y centroidal axis along z-z, C_y - C_y,eff (positive toward outer flange)",
                 unit="mm",
-                comment="Cl. 6.2.2.5(4); ΔM_Ed,y = N_Ed · e_N,z",
+                comment="Cl. 6.2.9.3(2) Eq. (6.44); induces ΔM_Ed,y = N_Ed · e_N,y",
             ),
         ] = profile["centroid_from_flange"] - effective_centroid_from_flange
 
@@ -340,6 +340,7 @@ def calculate(
         "torsional_constant": profile["torsional_constant"],
         "warping_constant": profile["warping_constant"],
         "web_slenderness_ratio": profile["web_slenderness_ratio"],
+        "web_clear_slenderness_ratio": profile["web_clear_slenderness_ratio"],
         "flange_slenderness_ratio": profile["flange_slenderness_ratio"],
         "web_yield_strength": web_material["yield_strength"],
         "flange_yield_strength": flange_material["yield_strength"],

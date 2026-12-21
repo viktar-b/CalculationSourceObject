@@ -269,6 +269,94 @@
           "right": "elastic_modulus_y"
         }
       ]
+    },
+    {
+      "id": "tee-eff-comp-class4-thick-flange",
+      "target": "en1993-tee-split-from-i-effective-compression",
+      "branch": "Class 4 thick-flange split tee in pure compression (clear stem outstand prevents flange erosion)",
+      "inputs": {
+        "section_breadth": 260.0,
+        "section_depth": 220.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 40.0,
+        "root_radius": 20.0,
+        "steel_grade": 460,
+        "en10025_part": 3
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_area", "op": "<", "right": "area" },
+        { "kind": "range", "output": "effective_area", "gt": 10400.0 }
+      ]
+    },
+    {
+      "id": "angle-equal-eff-comp-class4",
+      "target": "en1993-equal-leg-angle-effective-compression",
+      "branch": "Class 4 equal leg angle with rounded toes (L 150x150x12 r1=16 r2=8 S355)",
+      "inputs": {
+        "side_length": 150.0,
+        "thickness": 12.0,
+        "root_radius": 16.0,
+        "toe_radius": 8.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_area", "op": "<", "right": "area" }
+      ]
+    },
+    {
+      "id": "angle-unequal-eff-comp-class4-equal-limit",
+      "target": "en1993-unequal-leg-angle-effective-compression",
+      "branch": "Class 4 unequal leg angle degenerate equal-leg limit (h=b=150, t=12, r1=16, r2=8 S355)",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 150.0,
+        "thickness": 12.0,
+        "root_radius": 16.0,
+        "toe_radius": 8.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_area", "op": "<", "right": "area" }
+      ]
+    },
+    {
+      "id": "b2b-equal-eff-comp-class4",
+      "target": "en1993-back-to-back-equal-angles-effective-compression",
+      "branch": "Class 4 back-to-back equal angles with rounded toes (2xL 150x150x12 r1=16 r2=8 s=0 S355)",
+      "inputs": {
+        "side_length": 150.0,
+        "thickness": 12.0,
+        "root_radius": 16.0,
+        "toe_radius": 8.0,
+        "angle_spacing": 0.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_area", "op": "<", "right": "area" },
+        { "kind": "range", "output": "centroid_shift_z", "gt": 0 }
+      ]
+    },
+    {
+      "id": "b2b-unequal-eff-comp-class4-equal-limit",
+      "target": "en1993-back-to-back-unequal-angles-effective-compression",
+      "branch": "Class 4 back-to-back unequal angles degenerate equal-leg limit (h=b=150, t=12, r1=16, r2=8, s=0 S355)",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 150.0,
+        "thickness": 12.0,
+        "root_radius": 16.0,
+        "toe_radius": 8.0,
+        "angle_spacing": 0.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "bound", "left": "effective_area", "op": "<", "right": "area" }
+      ]
     }
   ],
   "rejections": [
@@ -397,6 +485,30 @@
       "output": "reduction_factor_z",
       "gt": 0,
       "le": 1
+    },
+    {
+      "id": "angle-unequal-equals-equal-effective-compression",
+      "kind": "identity",
+      "description": "Class 4 unequal angle at h = b matches equal leg angle on gross and rounded-toe effective area",
+      "leftCase": "angle-unequal-eff-comp-class4-equal-limit",
+      "rightCase": "angle-equal-eff-comp-class4",
+      "pairs": [
+        ["area", "area"],
+        ["effective_area", "effective_area"],
+        ["area_reduction_factor", "area_reduction_factor"]
+      ]
+    },
+    {
+      "id": "b2b-unequal-equals-equal-effective-compression",
+      "kind": "identity",
+      "description": "Class 4 back-to-back unequal angles at h = b match back-to-back equal angles on effective area and centroid shift",
+      "leftCase": "b2b-unequal-eff-comp-class4-equal-limit",
+      "rightCase": "b2b-equal-eff-comp-class4",
+      "pairs": [
+        ["area", "area"],
+        ["effective_area", "effective_area"],
+        ["centroid_shift_z", "centroid_shift_z"]
+      ]
     }
   ]
 }
