@@ -72,6 +72,8 @@ jobs:
         run: npm run build --workspace @cs-object/library
       - name: Verify library calculations
         run: npm run lib -- verify --all
+      - name: Run library multi-branch and invariant tests
+        run: npm run lib -- test
 
   isolation:
     runs-on: ubuntu-24.04

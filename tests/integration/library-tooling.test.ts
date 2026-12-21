@@ -1,0 +1,352 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, test } from 'vitest';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const cli = join(root, 'packages/cso-cli/dist/cli.js');
+const testLibraryScript = join(root, 'library/scripts/test-library.mjs');
+const verifyLibraryScript = join(root, 'library/scripts/verify-library.mjs');
+const repoCli = join(root, 'scripts/repo-cli.ts');
+const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
+const python =
+  process.env.PYTHON ??
+  join(
+    root,
+    '.venv',
+    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+  );
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function runNode(args: string[]) {
+  return spawnSync(process.execPath, args, {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, PYTHON: python },
+    maxBuffer: 32 * 1024 * 1024,
+  });
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('parallel library verification and multi-branch test runner', () => {
+  test('cso calc check --manifest --layout --concurrency runs in parallel with deterministic manifest order', () => {
+    const dir = makeTempDir('cso-parallel-check-');
+    const manifestPath = join(dir, 'reports.json');
+    const calcFiles = ['first', 'second', 'third'];
+    const entries = calcFiles.map((name, idx) => {
+      const filePath = join(dir, `${name}.cso.py`);
+      writeFileSync(
+        filePath,
+        [
+          'from typing import Annotated',
+          'from cso_python import CalculationResults, bounds, calculation, section, symbol',
+          '',
+          `@calculation(id=${JSON.stringify(name)}, title=${JSON.stringify(`Calc ${name}`)})`,
+          `@section(id=${JSON.stringify(name)}, title=${JSON.stringify(`Calc ${name}`)}, root=True)`,
+          'def calculate(',
+          `    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm"), bounds(gt=0)] = ${(idx + 1) * 10}.0,`,
+          ') -> CalculationResults:',
+          '    y: Annotated[float, symbol(glyph="y_{out}", description="Scaled", unit="mm")] = x * 2.0',
+          '    return {"y": y}',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      return {
+        id: name,
+        title: `Calc ${name}`,
+        source: `${name}.cso.py`,
+        function: 'calculate',
+      };
+    });
+    writeFileSync(
+      manifestPath,
+      `${JSON.stringify(entries, null, 2)}\n`,
+      'utf8',
+    );
+
+    const res = runNode([
+      cli,
+      'calc',
+      'check',
+      '--manifest',
+      manifestPath,
+      '--layout',
+      '--concurrency',
+      '2',
+      '--json',
+    ]);
+    expect(res.status, res.stdout + res.stderr).toBe(0);
+    const payload = JSON.parse(res.stdout) as {
+      ok: boolean;
+      checked: number;
+      results: { id: string; ok: boolean }[];
+    };
+    expect(payload.ok).toBe(true);
+    expect(payload.checked).toBe(3);
+    expect(payload.results.map((item) => item.id)).toEqual(calcFiles);
+    expect(payload.results.every((item) => item.ok)).toBe(true);
+  }, 60_000);
+
+  test('test-library passes declarative branch, rejection, and invariant suites', () => {
+    const res = runNode([
+      testLibraryScript,
+      '--suite',
+      'sections-symmetry-and-bounds',
+      '--concurrency',
+      '2',
+      '--json',
+    ]);
+    expect(res.status, res.stdout + res.stderr).toBe(0);
+    const payload = JSON.parse(res.stdout) as {
+      ok: boolean;
+      suites: number;
+      cases: { total: number; passed: number; failed: number };
+      rejections: { total: number; passed: number; failed: number };
+      invariants: { total: number; passed: number; failed: number };
+    };
+    expect(payload.ok).toBe(true);
+    expect(payload.suites).toBe(1);
+    expect(payload.cases.total).toBeGreaterThan(0);
+    expect(payload.cases.failed).toBe(0);
+    expect(payload.rejections.total).toBeGreaterThan(0);
+    expect(payload.rejections.failed).toBe(0);
+    expect(payload.invariants.total).toBeGreaterThan(0);
+    expect(payload.invariants.failed).toBe(0);
+  }, 30_000);
+
+  test('test-library rejects suites that hardcode expected numeric outputs or degenerate point ranges', () => {
+    const dir = makeTempDir('cso-policy-guard-');
+    writeFileSync(
+      join(dir, 'hardcoded.cases.json'),
+      JSON.stringify({
+        schemaVersion: '1',
+        suite: 'bad-hardcoded',
+        description: 'Disallowed hardcoded expected output',
+        cases: [
+          {
+            id: 'c1',
+            target: 'en1993-yield-strength',
+            branch: 'S355',
+            inputs: { thickness: 16.0 },
+            expected: { yield_strength: 355.0 },
+          },
+        ],
+      }),
+      'utf8',
+    );
+    const hardcodedRes = runNode([
+      testLibraryScript,
+      '--cases-dir',
+      dir,
+      '--json',
+    ]);
+    expect(hardcodedRes.status).toBe(1);
+    expect(JSON.parse(hardcodedRes.stdout).ok).toBe(false);
+
+    const dir2 = makeTempDir('cso-point-range-');
+    writeFileSync(
+      join(dir2, 'point-range.cases.json'),
+      JSON.stringify({
+        schemaVersion: '1',
+        suite: 'bad-point-range',
+        description: 'Disallowed degenerate point range',
+        cases: [
+          {
+            id: 'c1',
+            target: 'en1993-yield-strength',
+            branch: 'S355',
+            inputs: { thickness: 16.0 },
+            checks: [
+              { kind: 'range', output: 'yield_strength', ge: 355.0, le: 355.0 },
+            ],
+          },
+        ],
+      }),
+      'utf8',
+    );
+    const pointRangeRes = runNode([
+      testLibraryScript,
+      '--cases-dir',
+      dir2,
+      '--json',
+    ]);
+    expect(pointRangeRes.status).toBe(1);
+    expect(JSON.parse(pointRangeRes.stdout).error).toContain(
+      'non-degenerate interval',
+    );
+
+    const conflictingRanges: {
+      name: string;
+      check: Record<string, unknown>;
+      expectedError: string;
+    }[] = [
+      {
+        name: 'bypass-gt-ge-le',
+        check: {
+          kind: 'range',
+          output: 'yield_strength',
+          gt: 354.0,
+          ge: 355.0,
+          le: 355.0,
+        },
+        expectedError: 'cannot specify both gt and ge',
+      },
+      {
+        name: 'inverted-gt-ge-lt',
+        check: {
+          kind: 'range',
+          output: 'yield_strength',
+          gt: 100.0,
+          ge: 200.0,
+          lt: 150.0,
+        },
+        expectedError: 'non-degenerate interval',
+      },
+      {
+        name: 'conflicting-lt-le',
+        check: {
+          kind: 'range',
+          output: 'yield_strength',
+          ge: 0.0,
+          lt: 10.0,
+          le: 5.0,
+        },
+        expectedError: 'cannot specify both lt and le',
+      },
+    ];
+    for (const variant of conflictingRanges) {
+      const variantDir = makeTempDir(`cso-range-${variant.name}-`);
+      writeFileSync(
+        join(variantDir, `${variant.name}.cases.json`),
+        JSON.stringify({
+          schemaVersion: '1',
+          suite: variant.name,
+          description: 'Disallowed conflicting/bypass range bounds',
+          cases: [
+            {
+              id: 'c1',
+              target: 'en1993-yield-strength',
+              branch: 'S355',
+              inputs: { thickness: 16.0 },
+              checks: [variant.check],
+            },
+          ],
+        }),
+        'utf8',
+      );
+      const res = runNode([
+        testLibraryScript,
+        '--cases-dir',
+        variantDir,
+        '--json',
+      ]);
+      expect(res.status, variant.name).toBe(1);
+      expect(JSON.parse(res.stdout).error, variant.name).toContain(
+        variant.expectedError,
+      );
+    }
+  });
+
+  test('test-library exits non-zero when a guard rejection or physics invariant fails', () => {
+    const dir = makeTempDir('cso-failing-suite-');
+    writeFileSync(
+      join(dir, 'failing.cases.json'),
+      JSON.stringify({
+        schemaVersion: '1',
+        suite: 'failing-suite',
+        description:
+          'Intentional failures for rejection and monotonicity checks',
+        cases: [
+          {
+            id: 'pr-low',
+            target: 'en1993-perry-robertson-buckling',
+            branch: 'Low slenderness',
+            inputs: { slenderness: 0.5, imperfection_factor: 0.34 },
+          },
+          {
+            id: 'pr-high',
+            target: 'en1993-perry-robertson-buckling',
+            branch: 'High slenderness',
+            inputs: { slenderness: 1.5, imperfection_factor: 0.34 },
+          },
+        ],
+        rejections: [
+          {
+            id: 'unexpectedly-valid',
+            target: 'en1993-perry-robertson-buckling',
+            guard: 'bounds',
+            reason: 'Valid input must fail a rejection test',
+            inputs: { slenderness: 1.0, imperfection_factor: 0.34 },
+          },
+        ],
+        invariants: [
+          {
+            id: 'wrong-direction',
+            kind: 'monotonicity',
+            description: 'Wrong monotonicity direction should fail',
+            output: 'reduction_factor',
+            direction: 'non-decreasing',
+            cases: ['pr-low', 'pr-high'],
+          },
+        ],
+      }),
+      'utf8',
+    );
+    const res = runNode([testLibraryScript, '--cases-dir', dir, '--json']);
+    expect(res.status).toBe(1);
+    const payload = JSON.parse(res.stdout) as {
+      ok: boolean;
+      rejections: { failed: number };
+      invariants: { failed: number };
+      results: {
+        rejections: { diagnostics: { code: string }[] }[];
+        invariants: { diagnostics: { code: string }[] }[];
+      }[];
+    };
+    expect(payload.ok).toBe(false);
+    expect(payload.rejections.failed).toBe(1);
+    expect(payload.invariants.failed).toBe(1);
+    expect(payload.results[0]?.rejections[0]?.diagnostics[0]?.code).toBe(
+      'EXPECTED_REJECTION_PASSED',
+    );
+    expect(payload.results[0]?.invariants[0]?.diagnostics[0]?.code).toBe(
+      'MONOTONICITY_VIOLATED',
+    );
+  }, 30_000);
+
+  test('verify-library, test-library, and repo-cli validate --concurrency usage', () => {
+    for (const argv of [
+      [verifyLibraryScript, '--concurrency', '0', '--json'],
+      [testLibraryScript, '--concurrency', '0', '--json'],
+      [
+        tsxCli,
+        repoCli,
+        'lib',
+        'verify',
+        '--all',
+        '--concurrency',
+        '0',
+        '--json',
+      ],
+      [tsxCli, repoCli, 'lib', 'test', '--concurrency', '0', '--json'],
+    ]) {
+      const res = runNode(argv);
+      expect(res.status, argv.join(' ')).toBe(2);
+    }
+  });
+});

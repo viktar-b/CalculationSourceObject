@@ -1,0 +1,357 @@
+{
+  "schemaVersion": "1",
+  "suite": "sections-symmetry-and-bounds",
+  "description": "Symmetry identities (RHS(h=b)==SHS, Rectangle(a=b)==Square, EHS(h=b)==CHS), corner-radius branches, guard rejections, and section-modulus inequalities (W_pl >= W_el).",
+  "cases": [
+    {
+      "id": "rhs-square-t6",
+      "target": "en1993-rhs",
+      "branch": "Cold-formed RHS with h = b = 120 mm, t = 6 mm (EN 10219-2 t <= 6 corner branch)",
+      "inputs": {
+        "section_depth": 120.0,
+        "section_width": 120.0,
+        "wall_thickness": 6.0,
+        "manufacturing_process": 2
+      }
+    },
+    {
+      "id": "shs-t6",
+      "target": "en1993-shs",
+      "branch": "Cold-formed SHS with h = 120 mm, t = 6 mm (EN 10219-2 t <= 6 corner branch)",
+      "inputs": {
+        "section_depth": 120.0,
+        "wall_thickness": 6.0,
+        "manufacturing_process": 2
+      }
+    },
+    {
+      "id": "rhs-square-t10",
+      "target": "en1993-rhs",
+      "branch": "Cold-formed RHS with h = b = 200 mm, t = 10 mm (EN 10219-2 6 < t <= 10 corner branch)",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 200.0,
+        "wall_thickness": 10.0,
+        "manufacturing_process": 2
+      }
+    },
+    {
+      "id": "shs-t10",
+      "target": "en1993-shs",
+      "branch": "Cold-formed SHS with h = 200 mm, t = 10 mm (EN 10219-2 6 < t <= 10 corner branch)",
+      "inputs": {
+        "section_depth": 200.0,
+        "wall_thickness": 10.0,
+        "manufacturing_process": 2
+      }
+    },
+    {
+      "id": "rhs-square-t16",
+      "target": "en1993-rhs",
+      "branch": "Cold-formed RHS with h = b = 250 mm, t = 16 mm (EN 10219-2 t > 10 corner branch)",
+      "inputs": {
+        "section_depth": 250.0,
+        "section_width": 250.0,
+        "wall_thickness": 16.0,
+        "manufacturing_process": 2
+      }
+    },
+    {
+      "id": "shs-t16",
+      "target": "en1993-shs",
+      "branch": "Cold-formed SHS with h = 250 mm, t = 16 mm (EN 10219-2 t > 10 corner branch)",
+      "inputs": {
+        "section_depth": 250.0,
+        "wall_thickness": 16.0,
+        "manufacturing_process": 2
+      }
+    },
+    {
+      "id": "rhs-eff-comp-class4-square",
+      "target": "en1993-rhs-effective-compression",
+      "branch": "Class 4 hot-finished RHS with h = b = 200 mm, t = 4 mm",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 200.0,
+        "wall_thickness": 4.0,
+        "manufacturing_process": 1,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "shs-eff-comp-class4",
+      "target": "en1993-shs-effective-compression",
+      "branch": "Class 4 hot-finished SHS with h = 200 mm, t = 4 mm",
+      "inputs": {
+        "section_depth": 200.0,
+        "wall_thickness": 4.0,
+        "manufacturing_process": 1,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "rhs-cap-comp-square",
+      "target": "en1993-rhs-capacity-compression",
+      "branch": "RHS compression capacity with h = b = 200 mm, t = 10 mm, L = 6000 mm",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 200.0,
+        "wall_thickness": 10.0,
+        "buckling_length_y": 6000.0,
+        "buckling_length_z": 6000.0,
+        "buckling_length_t": 6000.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "buckling_resistance",
+          "op": "<=",
+          "right": "compression_resistance"
+        }
+      ]
+    },
+    {
+      "id": "shs-cap-comp",
+      "target": "en1993-shs-capacity-compression",
+      "branch": "SHS compression capacity with h = 200 mm, t = 10 mm, L = 6000 mm",
+      "inputs": {
+        "section_depth": 200.0,
+        "wall_thickness": 10.0,
+        "buckling_length": 6000.0,
+        "buckling_length_t": 6000.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "buckling_resistance",
+          "op": "<=",
+          "right": "compression_resistance"
+        }
+      ]
+    },
+    {
+      "id": "rect-square-60",
+      "target": "rectangle-section-properties",
+      "branch": "Rectangle degenerate limit a = b = 60 mm",
+      "inputs": { "depth": 60.0, "breadth": 60.0 }
+    },
+    {
+      "id": "square-60",
+      "target": "square-section-properties",
+      "branch": "Solid square with a = 60 mm",
+      "inputs": { "side_length": 60.0 }
+    },
+    {
+      "id": "ehs-circular-200x10",
+      "target": "en1993-ehs",
+      "branch": "EHS degenerate circular limit h = b = 200 mm, t = 10 mm",
+      "inputs": {
+        "major_outer_diameter": 200.0,
+        "minor_outer_diameter": 200.0,
+        "wall_thickness": 10.0
+      }
+    },
+    {
+      "id": "chs-200x10",
+      "target": "en1993-chs",
+      "branch": "CHS with d_out = 200 mm, t = 10 mm",
+      "inputs": { "outside_diameter": 200.0, "wall_thickness": 10.0 }
+    }
+  ],
+  "rejections": [
+    {
+      "id": "rhs-reject-cold-formed-thickness-over-40",
+      "target": "en1993-rhs",
+      "guard": "assert",
+      "reason": "Cold-formed RHS thickness limited to <= 40 mm per BS EN 10219-2",
+      "inputs": {
+        "section_depth": 300.0,
+        "section_width": 200.0,
+        "wall_thickness": 45.0,
+        "manufacturing_process": 2
+      },
+      "messageIncludes": "EN 10219-2"
+    },
+    {
+      "id": "rhs-reject-thickness-over-65",
+      "target": "en1993-rhs",
+      "guard": "bounds",
+      "reason": "Hot-finished RHS thickness limited to <= 65 mm per BS EN 10210-1/-2",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 300.0,
+        "wall_thickness": 70.0,
+        "manufacturing_process": 1
+      }
+    },
+    {
+      "id": "rhs-reject-depth-too-small-for-corners",
+      "target": "en1993-rhs",
+      "guard": "assert",
+      "reason": "RHS depth must leave positive flat webs clear of corner radii",
+      "inputs": {
+        "section_depth": 20.0,
+        "section_width": 50.0,
+        "wall_thickness": 6.0,
+        "manufacturing_process": 2
+      },
+      "messageIncludes": "corner radii"
+    },
+    {
+      "id": "chs-reject-thick-wall",
+      "target": "en1993-chs",
+      "guard": "assert",
+      "reason": "CHS wall thickness must be less than half the outside diameter",
+      "inputs": { "outside_diameter": 50.0, "wall_thickness": 25.0 },
+      "messageIncludes": "outside diameter"
+    },
+    {
+      "id": "ehs-reject-major-lt-minor",
+      "target": "en1993-ehs",
+      "guard": "assert",
+      "reason": "EHS major outer diameter must be >= minor outer diameter",
+      "inputs": {
+        "major_outer_diameter": 120.0,
+        "minor_outer_diameter": 200.0,
+        "wall_thickness": 8.0
+      },
+      "messageIncludes": "Major outer diameter"
+    }
+  ],
+  "invariants": [
+    {
+      "id": "rhs-square-equals-shs-t6",
+      "kind": "identity",
+      "description": "RHS(h=b=120, t=6) matches SHS(h=120, t=6) across gross geometric properties",
+      "leftCase": "rhs-square-t6",
+      "rightCase": "shs-t6",
+      "pairs": [
+        ["area", "area"],
+        ["second_moment_y", "second_moment_y"],
+        ["second_moment_z", "second_moment_z"],
+        ["elastic_modulus_y", "elastic_modulus_y"],
+        ["plastic_modulus_y", "plastic_modulus_y"],
+        ["torsional_constant", "torsional_constant"]
+      ]
+    },
+    {
+      "id": "rhs-square-equals-shs-t10",
+      "kind": "identity",
+      "description": "RHS(h=b=200, t=10) matches SHS(h=200, t=10) across gross geometric properties",
+      "leftCase": "rhs-square-t10",
+      "rightCase": "shs-t10",
+      "pairs": [
+        ["area", "area"],
+        ["second_moment_y", "second_moment_y"],
+        ["second_moment_z", "second_moment_z"],
+        ["elastic_modulus_y", "elastic_modulus_y"],
+        ["plastic_modulus_y", "plastic_modulus_y"],
+        ["torsional_constant", "torsional_constant"]
+      ]
+    },
+    {
+      "id": "rhs-square-equals-shs-t16",
+      "kind": "identity",
+      "description": "RHS(h=b=250, t=16) matches SHS(h=250, t=16) across gross geometric properties",
+      "leftCase": "rhs-square-t16",
+      "rightCase": "shs-t16",
+      "pairs": [
+        ["area", "area"],
+        ["second_moment_y", "second_moment_y"],
+        ["second_moment_z", "second_moment_z"],
+        ["elastic_modulus_y", "elastic_modulus_y"],
+        ["plastic_modulus_y", "plastic_modulus_y"],
+        ["torsional_constant", "torsional_constant"]
+      ]
+    },
+    {
+      "id": "rhs-square-equals-shs-effective-compression",
+      "kind": "identity",
+      "description": "Class 4 RHS(h=b=200, t=4) effective compression properties match SHS(h=200, t=4)",
+      "leftCase": "rhs-eff-comp-class4-square",
+      "rightCase": "shs-eff-comp-class4",
+      "pairs": [
+        ["area", "area"],
+        ["effective_area", "effective_area"],
+        ["area_reduction_ratio", "area_reduction_ratio"]
+      ]
+    },
+    {
+      "id": "rhs-square-equals-shs-capacity-compression",
+      "kind": "identity",
+      "description": "RHS(h=b=200, t=10) compression & buckling capacities match SHS(h=200, t=10)",
+      "leftCase": "rhs-cap-comp-square",
+      "rightCase": "shs-cap-comp",
+      "pairs": [
+        ["compression_resistance", "compression_resistance"],
+        ["buckling_resistance", "buckling_resistance"],
+        ["governing_compression_resistance", "governing_compression_resistance"]
+      ]
+    },
+    {
+      "id": "rect-square-equals-square",
+      "kind": "identity",
+      "description": "Rectangle(a=b=60) matches Square(a=60)",
+      "leftCase": "rect-square-60",
+      "rightCase": "square-60",
+      "pairs": [
+        ["area", "area"],
+        ["perimeter", "perimeter"],
+        ["second_moment_x", "second_moment_x"],
+        ["second_moment_y", "second_moment_y"],
+        ["elastic_modulus_x", "elastic_modulus"],
+        ["plastic_modulus_x", "plastic_modulus"]
+      ]
+    },
+    {
+      "id": "ehs-circle-equals-chs",
+      "kind": "identity",
+      "description": "EHS(h=b=200, t=10) matches CHS(d=200, t=10) on area, inertia, and section moduli",
+      "leftCase": "ehs-circular-200x10",
+      "rightCase": "chs-200x10",
+      "pairs": [
+        ["area", "area"],
+        ["second_moment_y", "second_moment_y"],
+        ["second_moment_z", "second_moment_z"],
+        ["elastic_modulus_y", "elastic_modulus_y"],
+        ["plastic_modulus_y", "plastic_modulus_y"]
+      ]
+    },
+    {
+      "id": "hollow-sections-wpl-ge-wel",
+      "kind": "bound",
+      "description": "Plastic section modulus W_pl,y >= elastic section modulus W_el,y for RHS, SHS, CHS, and EHS",
+      "cases": [
+        "rhs-square-t6",
+        "rhs-square-t10",
+        "rhs-square-t16",
+        "shs-t6",
+        "shs-t10",
+        "shs-t16",
+        "chs-200x10",
+        "ehs-circular-200x10"
+      ],
+      "left": "plastic_modulus_y",
+      "op": ">=",
+      "right": "elastic_modulus_y"
+    }
+  ]
+}

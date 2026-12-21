@@ -1,11 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
+import {
+  collectCalculationFiles,
+  collectFiles,
+  toPosixRelPath,
+  walkDirectory,
+} from './lib-runner-utils.mjs';
 
-const IGNORED_ENTRIES = new Set([
-  '_cso_bindings',
-  '__pycache__',
-  'node_modules',
-]);
+export { collectCalculationFiles, collectFiles, toPosixRelPath };
+
 const PYTHON_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 const LEGACY_EN1993_CATEGORY_DIRS = new Set([
   'sections',
@@ -39,38 +42,6 @@ const SHARED_TO_STEEL_IMPORT_RE =
   /^\s*(?:(?:from|import)\s+(?:_cso_bindings\.)?steel\b|from\s+_cso_bindings\s+import\s+(?:[^#\n]*\b|\([^)]*\b)steel\b)/mu;
 const GEOMETRY_TO_EN1993_IMPORT_RE =
   /^\s*(?:(?:from|import)\s+(?:_cso_bindings\.)?shared\.en1993\b|from\s+(?:_cso_bindings\.)?shared\s+import\s+(?:[^#\n]*\b|\([^)]*\b)en1993\b)/mu;
-
-function isIgnoredEntry(name) {
-  return name.startsWith('.') || IGNORED_ENTRIES.has(name);
-}
-
-export function toPosixRelPath(baseDir, filePath) {
-  return relative(baseDir, filePath).split(sep).join('/');
-}
-
-function walkDirectory(dir, onEntry) {
-  if (!existsSync(dir)) return;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (isIgnoredEntry(entry.name)) continue;
-    const fullPath = join(dir, entry.name);
-    onEntry(entry, fullPath);
-    if (entry.isDirectory()) walkDirectory(fullPath, onEntry);
-  }
-}
-
-export function collectFiles(dir, predicate) {
-  const out = [];
-  walkDirectory(dir, (entry, fullPath) => {
-    if (!entry.isDirectory() && predicate(entry.name, fullPath)) {
-      out.push(fullPath);
-    }
-  });
-  return out.sort();
-}
-
-export function collectCalculationFiles(dir) {
-  return collectFiles(dir, (name) => name.endsWith('.cso.py'));
-}
 
 function isConstantProvider(relPath) {
   return (

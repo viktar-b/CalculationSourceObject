@@ -1,63 +1,58 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CommandReportSchema, ReportManifestSchema } from '@cs-object/core';
+import { ReportManifestSchema } from '@cs-object/core';
+import { checkArchitectureContract } from './architecture-contract.mjs';
 import {
-  checkArchitectureContract,
   collectCalculationFiles,
+  collectTestCaseFiles,
+  failUsage,
+  parseConcurrencyValue,
+  resolveConcurrency,
+  resolvePython,
   toPosixRelPath,
-} from './architecture-contract.mjs';
+} from './lib-runner-utils.mjs';
 
 const libraryDir = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(import.meta.url);
-const venvPythonRel =
-  process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python';
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
 let skipLayout = false;
-for (const arg of args) {
+let concurrencyArg;
+for (let i = 0; i < args.length; i += 1) {
+  const arg = args[i];
   if (arg === '--skip-layout') skipLayout = true;
   else if (arg === '--json') continue;
-  else {
-    const message = `Unknown option ${arg}. Usage: node library/scripts/verify-library.mjs [--skip-layout] [--json]`;
-    if (asJson) {
-      process.stdout.write(
-        `${JSON.stringify({ ok: false, error: message })}\n`,
-      );
-    } else {
-      process.stderr.write(`${message}\n`);
+  else if (arg === '--concurrency') {
+    const value = args[i + 1];
+    if (!value || value.startsWith('--')) {
+      failUsage('--concurrency requires an integer between 1 and 64', asJson);
     }
-    process.exit(2);
+    concurrencyArg = parseConcurrencyValue(value, '--concurrency', asJson);
+    i += 1;
+  } else {
+    failUsage(
+      `Unknown option ${arg}. Usage: node library/scripts/verify-library.mjs [--skip-layout] [--concurrency <n>] [--json]`,
+      asJson,
+    );
   }
 }
 
-function resolvePython() {
-  const configured = process.env.PYTHON?.trim();
-  if (configured) {
-    if (
-      (configured.includes('/') || configured.includes('\\')) &&
-      !existsSync(configured)
-    ) {
-      throw new Error(`Python interpreter not found: ${configured}`);
-    }
-    return configured;
-  }
-  const candidates = [
-    join(libraryDir, '.venv', venvPythonRel),
-    join(libraryDir, '..', '.venv', venvPythonRel),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate;
-  }
-  throw new Error(
-    `Python interpreter not found (checked ${candidates.join(' and ')}). Set PYTHON or run workspace setup.`,
-  );
-}
+const concurrency = resolveConcurrency(concurrencyArg, asJson);
 
 function runCommand(command, commandArgs, cwd, python) {
   return spawnSync(command, commandArgs, {
@@ -78,24 +73,6 @@ function runOrThrow(command, commandArgs, cwd, python, label) {
   return result.stdout;
 }
 
-function parseCommandReport(stdout, fallbackCode, fallbackMessage) {
-  try {
-    return {
-      parsed: CommandReportSchema.parse(JSON.parse(stdout)),
-    };
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return {
-      diagnostics: [
-        {
-          code: fallbackCode,
-          message: fallbackMessage || `Invalid CLI JSON output: ${detail}`,
-        },
-      ],
-    };
-  }
-}
-
 const DISALLOWED_BRANDING_PATTERNS = [
   { label: 'Blue Book', pattern: /\bblue\s+book\b/i },
   { label: 'blue-book', pattern: /blue-book/i },
@@ -111,6 +88,7 @@ function checkBrandingGuardrail() {
     join(libraryDir, 'README.md'),
     join(libraryDir, 'ARCHITECTURE.md'),
     ...collectCalculationFiles(join(libraryDir, 'calculations')),
+    ...collectTestCaseFiles(join(libraryDir, 'tests')),
   ].filter((filePath) => existsSync(filePath));
   const findings = [];
   for (const filePath of targets) {
@@ -151,7 +129,7 @@ let contractSummary = {
 const results = [];
 
 try {
-  // 1. Verify reports.json (ReportManifestSchema)
+  // 1. Verify reports.json (ReportManifestSchema) and referenced paths
   const reports = ReportManifestSchema.parse(
     JSON.parse(readFileSync(join(libraryDir, 'reports.json'), 'utf8')),
   );
@@ -205,8 +183,8 @@ try {
     );
   }
 
-  // 4. Verify live bindings, cso verify, and optional cso html --check-layout in a temporary copy
-  const python = resolvePython();
+  // 4. Verify live bindings, cso verify, and optional shared-Chromium layout checks in parallel
+  const python = resolvePython(libraryDir);
   const cli = join(
     dirname(require.resolve('@cs-object/cli/package.json')),
     'dist/cli.js',
@@ -224,6 +202,20 @@ try {
       filter: (path) =>
         !path.includes('__pycache__') && !path.includes('_cso_bindings'),
     });
+    for (const report of reports) {
+      if (!report.reference) continue;
+      const srcRef = join(libraryDir, report.reference);
+      const dstRef = join(work, report.reference);
+      mkdirSync(dirname(dstRef), { recursive: true });
+      copyFileSync(srcRef, dstRef);
+    }
+    const workManifestPath = join(work, 'reports.json');
+    writeFileSync(
+      workManifestPath,
+      `${JSON.stringify(reports, null, 2)}\n`,
+      'utf8',
+    );
+
     runOrThrow(
       process.execPath,
       [cli, 'bindings', join(work, 'calculations')],
@@ -239,103 +231,53 @@ try {
       'cso bindings --check',
     );
 
+    const checkArgs = [
+      cli,
+      'calc',
+      'check',
+      '--manifest',
+      workManifestPath,
+      '--concurrency',
+      String(concurrency),
+      '--json',
+    ];
+    if (!skipLayout) checkArgs.push('--layout');
+
+    const checkRes = runCommand(process.execPath, checkArgs, work, python);
+    let parsedCheck;
+    try {
+      parsedCheck = JSON.parse(checkRes.stdout);
+    } catch {
+      throw new Error(
+        `cso calc check returned invalid JSON (exit ${checkRes.status}):\n${checkRes.error ?? ''}\n${checkRes.stderr || checkRes.stdout}`,
+      );
+    }
+    if (!Array.isArray(parsedCheck?.results)) {
+      throw new Error(
+        `cso calc check failed without results (exit ${checkRes.status}):\n${JSON.stringify(parsedCheck, null, 2)}`,
+      );
+    }
+
+    const resultById = new Map(
+      parsedCheck.results.map((item) => [item.id, item]),
+    );
+    const failedReports = [];
     for (const report of reports) {
-      const sourcePath = join(work, report.source);
-      const projectRootArgs = report.projectRoot
-        ? ['--project-root', join(work, report.projectRoot)]
-        : [];
-      const diagnostics = [];
-      let reportOk = true;
-
-      const verifyRes = runCommand(
-        process.execPath,
-        [
-          cli,
-          'verify',
-          sourcePath,
-          '--function',
-          report.function,
-          ...projectRootArgs,
-          '--format',
-          'json',
-        ],
-        work,
-        python,
-      );
-      const verifyOutcome = parseCommandReport(
-        verifyRes.stdout,
-        'VERIFY_FAILED',
-        verifyRes.error?.message ??
-          (verifyRes.stderr || verifyRes.stdout).trim(),
-      );
-      if (
-        verifyRes.error ||
-        verifyRes.status !== 0 ||
-        !verifyOutcome.parsed?.ok ||
-        verifyOutcome.parsed.checks.formulaConsistency.status !== 'passed'
-      ) {
-        reportOk = false;
-        const parsedDiagnostics = verifyOutcome.parsed?.diagnostics;
-        diagnostics.push(
-          ...(parsedDiagnostics && parsedDiagnostics.length > 0
-            ? parsedDiagnostics
-            : (verifyOutcome.diagnostics ?? [
-                {
-                  code: 'VERIFY_FAILED',
-                  message: `verify failed for ${report.id}`,
-                },
-              ])),
-        );
+      const item = resultById.get(report.id);
+      const reportOk = Boolean(item?.ok);
+      const diagnostics =
+        item && Array.isArray(item.diagnostics)
+          ? item.diagnostics
+          : [
+              {
+                code: 'MISSING_CHECK_RESULT',
+                message: `No check result returned for ${report.id}`,
+              },
+            ];
+      if (!reportOk) {
+        failed = true;
+        failedReports.push({ id: report.id, diagnostics });
       }
-
-      if (reportOk && !skipLayout) {
-        const htmlPath = join(temp, `${report.id}.html`);
-        const htmlRes = runCommand(
-          process.execPath,
-          [
-            cli,
-            'html',
-            sourcePath,
-            '--function',
-            report.function,
-            ...projectRootArgs,
-            '--out',
-            htmlPath,
-            '--check-layout',
-            '--no-evidence',
-            '--format',
-            'json',
-          ],
-          work,
-          python,
-        );
-        const htmlOutcome = parseCommandReport(
-          htmlRes.stdout,
-          'LAYOUT_FAILED',
-          htmlRes.error?.message ?? (htmlRes.stderr || htmlRes.stdout).trim(),
-        );
-        if (
-          htmlRes.error ||
-          htmlRes.status !== 0 ||
-          !htmlOutcome.parsed?.ok ||
-          htmlOutcome.parsed.checks.rendering.status !== 'passed'
-        ) {
-          reportOk = false;
-          const parsedDiagnostics = htmlOutcome.parsed?.diagnostics;
-          diagnostics.push(
-            ...(parsedDiagnostics && parsedDiagnostics.length > 0
-              ? parsedDiagnostics
-              : (htmlOutcome.diagnostics ?? [
-                  {
-                    code: 'LAYOUT_FAILED',
-                    message: `html layout failed for ${report.id}`,
-                  },
-                ])),
-          );
-        }
-      }
-
-      if (!reportOk) failed = true;
       results.push({
         id: report.id,
         path: report.source,
@@ -350,11 +292,27 @@ try {
             `[ok] ${report.id}: verify${skipLayout ? '' : ' + html --check-layout'} passed.\n`,
           );
         } else {
-          throw new Error(
-            `${report.id} failed:\n${JSON.stringify(diagnostics, null, 2)}`,
+          process.stdout.write(
+            `[fail] ${report.id}: verify${skipLayout ? '' : ' + html --check-layout'} failed.\n`,
           );
         }
       }
+    }
+    if (checkRes.error || checkRes.status !== 0 || !parsedCheck.ok) {
+      failed = true;
+    }
+    if (!asJson && failed) {
+      const details = failedReports
+        .map(
+          (entry) =>
+            `${entry.id}:\n${JSON.stringify(entry.diagnostics, null, 2)}`,
+        )
+        .join('\n\n');
+      throw new Error(
+        details
+          ? `${failedReports.length} report(s) failed verification:\n${details}`
+          : `cso calc check exited with status ${checkRes.status}`,
+      );
     }
   } finally {
     rmSync(temp, { recursive: true, force: true });
@@ -365,6 +323,7 @@ try {
       `${JSON.stringify({
         ok: !failed,
         layout: !skipLayout,
+        concurrency,
         manifest: manifestSummary,
         branding: brandingSummary,
         contract: contractSummary,
@@ -381,6 +340,7 @@ try {
       `${JSON.stringify({
         ok: false,
         layout: !skipLayout,
+        concurrency,
         manifest: manifestSummary,
         branding: brandingSummary,
         contract: contractSummary,

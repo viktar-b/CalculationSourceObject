@@ -2,7 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Diagnostic, PreparedDocument } from '@cs-object/core';
 import { planComparisonParts } from '@cs-object/react/print';
-import { chromium, type Page } from 'playwright';
+import {
+  type Browser,
+  type BrowserContext,
+  chromium,
+  type Page,
+} from 'playwright';
 import type { PresentationMapping } from './evidence.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
 import type { CsoPrintHelper } from './print-helper.ts';
@@ -572,20 +577,32 @@ function inspectLayoutInPage(media: 'screen' | 'print'): Diagnostic[] {
   return [...findings.values()];
 }
 
+export function launchSharedBrowser(): Promise<Browser> {
+  return chromium.launch({ headless: true, timeout: 30_000 });
+}
+
 async function withPreparedPage<T>(
   document: PreparedDocument,
   html: string,
   usePage: (page: Page, presentation: PresentationMapping[]) => Promise<T>,
   signal?: AbortSignal,
+  sharedBrowser?: Browser,
 ): Promise<T> {
-  const browser = await chromium.launch({ headless: true, timeout: 30_000 });
+  const ownsBrowser = sharedBrowser === undefined;
+  const browser = sharedBrowser ?? (await launchSharedBrowser());
+  let context: BrowserContext | undefined;
   const abort = () => {
-    void browser.close().catch(() => {});
+    if (ownsBrowser) {
+      void browser.close().catch(() => {});
+    } else if (context) {
+      void context.close().catch(() => {});
+    }
   };
   signal?.addEventListener('abort', abort, { once: true });
   try {
     signal?.throwIfAborted();
-    const page = await browser.newPage();
+    context = await browser.newContext();
+    const page = await context.newPage();
     page.setDefaultTimeout(15_000);
     const requests: string[] = [];
     await page.route('**/*', (route) => {
@@ -638,18 +655,25 @@ async function withPreparedPage<T>(
     return await usePage(page, presentation);
   } finally {
     signal?.removeEventListener('abort', abort);
-    await browser.close();
+    if (ownsBrowser) {
+      await browser.close();
+    } else if (context) {
+      await context.close().catch(() => {});
+    }
   }
 }
 
 export function inspectPreparedHtml(
   document: PreparedDocument,
   html: string,
+  browser?: Browser,
 ): Promise<PresentationMapping[]> {
   return withPreparedPage(
     document,
     html,
     async (_page, presentation) => presentation,
+    undefined,
+    browser,
   );
 }
 
@@ -657,6 +681,7 @@ export function renderPreparedPdf(
   document: PreparedDocument,
   html = buildPreparedHtml(document),
   signal?: AbortSignal,
+  browser?: Browser,
 ): Promise<{ pdf: Buffer; presentation: PresentationMapping[] }> {
   return withPreparedPage(
     document,
@@ -683,5 +708,6 @@ export function renderPreparedPdf(
       }
     },
     signal,
+    browser,
   );
 }

@@ -42,7 +42,7 @@ Repository developer CLI (normally invoked through npm run):
 Exit codes: 0 success, 1 failure, 2 invalid usage.
 `;
 
-const libHelp = `Usage: npm run lib -- <list|callers|new|verify|lint|render> [arguments]
+const libHelp = `Usage: npm run lib -- <list|callers|new|verify|lint|render|test> [arguments]
 
 Commands for library/calculations (bindings are always generated in a temp copy):
   list [--scope <prefix>] [--json]
@@ -51,12 +51,14 @@ Commands for library/calculations (bindings are always generated in a temp copy)
       List downstream library calculations importing a calculation binding.
   new <relpath> [--id <id>] [--title <title>] [--with-svg] [--json]
       Scaffold a new calculation under library/calculations and register reports.json.
-  verify [--all | --affected <ref> | <id-or-path...>] [--layout] [--json]
+  verify [--all | --affected <ref> | <id-or-path...>] [--layout] [--concurrency <n>] [--json]
       Verify library calculations without mutating library/calculations.
   lint [--all | --affected <ref> | <id-or-path...>] [--strict] [--json]
       Run static authoring lint checks against library calculations.
   render <id-or-path...> [--out-dir <dir>] [--dpi 140] [--json]
       Write checked HTML, PDF, and rasterized PNG pages under <out-dir>/<slug>/.
+  test [--all | --affected <ref> | <id-or-suite-or-path...>] [--suite <name>] [--concurrency <n>] [--json]
+      Run declarative multi-branch compile/verify, guard-rejection, and physics-invariant suites.
 Exit codes: 0 success, 1 failure, 2 invalid usage.
 `;
 
@@ -219,14 +221,17 @@ function resolveLibraryTarget(spec: string): {
   throw new UsageError(`Unknown library calculation '${spec}'`);
 }
 
-function resolveAffectedLibraryPaths(ref: string): string[] {
+function collectChangedRepoFiles(
+  ref: string,
+  { throwOnGitFailure = false } = {},
+): Set<string> {
   const diff = runCaptured('git', ['diff', '--name-only', ref], root);
   const status = runCaptured(
     'git',
     ['status', '--porcelain', '--untracked-files=all'],
     root,
   );
-  if (diff.status !== 0 && status.status !== 0) {
+  if (throwOnGitFailure && diff.status !== 0 && status.status !== 0) {
     throw new UsageError(`Could not inspect git diff against '${ref}'`);
   }
   const changed = new Set<string>();
@@ -241,6 +246,11 @@ function resolveAffectedLibraryPaths(ref: string): string[] {
       : rawEntry;
     if (file) changed.add(resolve(root, file));
   }
+  return changed;
+}
+
+function resolveAffectedLibraryPaths(ref: string): string[] {
+  const changed = collectChangedRepoFiles(ref, { throwOnGitFailure: true });
   const allPaths = listAllLibraryRelPaths();
   const seeds = new Set<string>();
   for (const abs of changed) {
@@ -310,7 +320,11 @@ function generateBindings(workCalcs: string): void {
   }
 }
 
-function requireValue(args: readonly string[], index: number, flag: string): string {
+function requireValue(
+  args: readonly string[],
+  index: number,
+  flag: string,
+): string {
   const value = args[index + 1];
   if (!value || value.startsWith('--')) {
     throw new UsageError(`${flag} requires a value`);
@@ -395,11 +409,13 @@ function libCallers(args: readonly string[]): number {
   let asJson = false;
   for (const arg of args) {
     if (arg === '--json') asJson = true;
-    else if (arg.startsWith('--')) throw new UsageError(`Unknown option ${arg}`);
+    else if (arg.startsWith('--'))
+      throw new UsageError(`Unknown option ${arg}`);
     else if (!targetArg) targetArg = arg;
     else throw new UsageError(`Unexpected argument ${arg}`);
   }
-  if (!targetArg) throw new UsageError('A library calculation id or path is required');
+  if (!targetArg)
+    throw new UsageError('A library calculation id or path is required');
   const resolved = resolveLibraryTarget(targetArg);
   const cliArgs = [
     cliEntry,
@@ -465,7 +481,10 @@ function libNew(args: readonly string[]): number {
   const res = runCaptured(process.execPath, cliArgs);
   if (res.error || res.status !== 0) {
     if (asJson && res.stdout.trim()) process.stdout.write(res.stdout);
-    else process.stderr.write(res.stderr || res.stdout || `${res.error?.message ?? 'failed'}\n`);
+    else
+      process.stderr.write(
+        res.stderr || res.stdout || `${res.error?.message ?? 'failed'}\n`,
+      );
     return res.status ?? 1;
   }
   let created: {
@@ -503,7 +522,8 @@ function libNew(args: readonly string[]): number {
   if (asJson) {
     process.stdout.write(`${JSON.stringify(payload)}\n`);
   } else {
-    for (const file of created.created) process.stdout.write(`created ${file}\n`);
+    for (const file of created.created)
+      process.stdout.write(`created ${file}\n`);
     if (created.registered) {
       process.stdout.write(
         `registered ${created.id} in library/reports.json\n`,
@@ -513,18 +533,64 @@ function libNew(args: readonly string[]): number {
   return 0;
 }
 
+function parseConcurrencyArg(value: string): string {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 64) {
+    throw new UsageError('--concurrency must be an integer between 1 and 64');
+  }
+  return String(parsed);
+}
+
+function runCalcCheckCapture(
+  cliArgs: readonly string[],
+  fallbackItems: readonly {
+    readonly id?: string;
+    readonly relToCalcs: string;
+    readonly functionName?: string;
+  }[],
+): { readonly failed: boolean; readonly results: unknown[] } {
+  const res = runCaptured(process.execPath, cliArgs);
+  let failed = Boolean(res.error || res.status !== 0);
+  let parsed: { ok?: boolean; results?: unknown[] } | undefined;
+  try {
+    parsed = JSON.parse(res.stdout) as { ok?: boolean; results?: unknown[] };
+  } catch {
+    // Handled below.
+  }
+  if (parsed?.results) {
+    if (parsed.ok === false) failed = true;
+    return { failed, results: parsed.results };
+  }
+  const message =
+    res.error?.message ?? (res.stderr || res.stdout || 'failed').trim();
+  return {
+    failed: true,
+    results: fallbackItems.map((item) => ({
+      ...(item.id ? { id: item.id } : {}),
+      path: item.relToCalcs,
+      function: item.functionName ?? '',
+      ok: false,
+      diagnostics: [{ code: 'CHECK_FAILED', message }],
+    })),
+  };
+}
+
 function libVerify(args: readonly string[]): number {
   let all = false;
   let affectedRef: string | undefined;
   let layout = false;
   let asJson = false;
+  let concurrency: string | undefined;
   const targets: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? '';
     if (arg === '--all') all = true;
     else if (arg === '--layout') layout = true;
     else if (arg === '--json') asJson = true;
-    else if (arg === '--affected') {
+    else if (arg === '--concurrency') {
+      concurrency = parseConcurrencyArg(requireValue(args, i, '--concurrency'));
+      i += 1;
+    } else if (arg === '--affected') {
       affectedRef = requireValue(args, i, '--affected');
       i += 1;
     } else if (arg.startsWith('--')) {
@@ -533,7 +599,8 @@ function libVerify(args: readonly string[]): number {
       targets.push(arg);
     }
   }
-  const modes = Number(all) + Number(Boolean(affectedRef)) + Number(targets.length > 0);
+  const modes =
+    Number(all) + Number(Boolean(affectedRef)) + Number(targets.length > 0);
   if (modes !== 1) {
     throw new UsageError(
       'Specify exactly one of --all, --affected <ref>, or one or more <id-or-path>',
@@ -542,11 +609,12 @@ function libVerify(args: readonly string[]): number {
   if (all) {
     const scriptArgs = [join(libraryDir, 'scripts/verify-library.mjs')];
     if (!layout) scriptArgs.push('--skip-layout');
+    if (concurrency) scriptArgs.push('--concurrency', concurrency);
     if (asJson) scriptArgs.push('--json');
     return runInherited(process.execPath, scriptArgs);
   }
   const reports = loadReports();
-  const selected = affectedRef
+  const selectedRaw = affectedRef
     ? resolveAffectedLibraryPaths(affectedRef).map((rel) => {
         const matched = reports.find((r) => r.source === `calculations/${rel}`);
         return {
@@ -556,9 +624,18 @@ function libVerify(args: readonly string[]): number {
         };
       })
     : targets.map((spec) => resolveLibraryTarget(spec));
+  const seenTargets = new Set<string>();
+  const selected = selectedRaw.filter((item) => {
+    const key = `${item.relToCalcs}::${item.functionName ?? ''}`;
+    if (seenTargets.has(key)) return false;
+    seenTargets.add(key);
+    return true;
+  });
   if (selected.length === 0) {
     if (asJson) {
-      process.stdout.write(`${JSON.stringify({ ok: true, checked: 0, results: [] })}\n`);
+      process.stdout.write(
+        `${JSON.stringify({ ok: true, checked: 0, results: [] })}\n`,
+      );
     } else {
       process.stdout.write('No affected library calculations to verify.\n');
     }
@@ -569,7 +646,41 @@ function libVerify(args: readonly string[]): number {
   let failed = false;
   try {
     generateBindings(workCalcs);
-    for (const item of selected) {
+    const manifestEligible = selected.filter((item) =>
+      Boolean(item.functionName),
+    );
+    const standaloneItems = selected.filter((item) => !item.functionName);
+
+    if (manifestEligible.length > 0) {
+      const tempManifestPath = join(tempRoot, 'reports.json');
+      const manifestEntries = manifestEligible.map((item) => ({
+        id: item.id,
+        title: item.id,
+        source: `calculations/${item.relToCalcs}`,
+        function: item.functionName as string,
+        projectRoot: 'calculations',
+      }));
+      writeFileSync(
+        tempManifestPath,
+        `${JSON.stringify(manifestEntries, null, 2)}\n`,
+        'utf8',
+      );
+      const cliArgs = [
+        cliEntry,
+        'calc',
+        'check',
+        '--manifest',
+        tempManifestPath,
+        '--json',
+      ];
+      if (layout) cliArgs.push('--layout');
+      if (concurrency) cliArgs.push('--concurrency', concurrency);
+      const outcome = runCalcCheckCapture(cliArgs, manifestEligible);
+      if (outcome.failed) failed = true;
+      results.push(...outcome.results);
+    }
+
+    for (const item of standaloneItems) {
       const cliArgs = [
         cliEntry,
         'calc',
@@ -579,33 +690,13 @@ function libVerify(args: readonly string[]): number {
         workCalcs,
         '--json',
       ];
-      if (item.functionName) cliArgs.push('--function', item.functionName);
       if (layout) cliArgs.push('--layout');
-      const res = runCaptured(process.execPath, cliArgs);
-      if (res.error || res.status !== 0) failed = true;
-      let parsed: { ok?: boolean; results?: unknown[] } | undefined;
-      try {
-        parsed = JSON.parse(res.stdout) as { ok?: boolean; results?: unknown[] };
-      } catch {
-        // Handled below.
-      }
-      if (parsed?.results) {
-        results.push(...parsed.results);
-      } else {
-        failed = true;
-        results.push({
-          path: item.relToCalcs,
-          function: item.functionName ?? '',
-          ok: false,
-          diagnostics: [
-            {
-              code: 'CHECK_FAILED',
-              message:
-                res.error?.message ?? (res.stderr || res.stdout || 'failed').trim(),
-            },
-          ],
-        });
-      }
+      if (concurrency) cliArgs.push('--concurrency', concurrency);
+      const outcome = runCalcCheckCapture(cliArgs, [
+        { relToCalcs: item.relToCalcs, functionName: item.functionName },
+      ]);
+      if (outcome.failed) failed = true;
+      results.push(...outcome.results);
     }
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
@@ -657,7 +748,8 @@ function libLint(args: readonly string[]): number {
       targets.push(arg);
     }
   }
-  const modes = Number(all) + Number(Boolean(affectedRef)) + Number(targets.length > 0);
+  const modes =
+    Number(all) + Number(Boolean(affectedRef)) + Number(targets.length > 0);
   if (modes > 1) {
     throw new UsageError(
       'Specify at most one of --all, --affected <ref>, or explicit <id-or-path> targets',
@@ -806,7 +898,9 @@ function libRender(args: readonly string[]): number {
     }
   }
   if (targets.length === 0) {
-    throw new UsageError('At least one library calculation id or path is required');
+    throw new UsageError(
+      'At least one library calculation id or path is required',
+    );
   }
   const selected = targets.map((spec) => resolveLibraryTarget(spec));
   const outBase = resolve(outDirArg);
@@ -968,6 +1062,88 @@ function libRender(args: readonly string[]): number {
   return failed ? 1 : 0;
 }
 
+function resolveAffectedTestSuites(ref: string): string[] {
+  const testsDir = join(libraryDir, 'tests');
+  const suites = new Set<string>();
+  for (const abs of collectChangedRepoFiles(ref)) {
+    const rel = toPosix(relative(testsDir, abs));
+    if (
+      !rel.startsWith('..') &&
+      rel.endsWith('.cases.json') &&
+      existsSync(abs)
+    ) {
+      suites.add(rel);
+    }
+  }
+  return [...suites].sort();
+}
+
+function libTest(args: readonly string[]): number {
+  let all = false;
+  let affectedRef: string | undefined;
+  let concurrency: string | undefined;
+  let asJson = false;
+  const suites: string[] = [];
+  const targets: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (arg === '--all') all = true;
+    else if (arg === '--json') asJson = true;
+    else if (arg === '--suite') {
+      suites.push(requireValue(args, i, '--suite'));
+      i += 1;
+    } else if (arg === '--concurrency') {
+      concurrency = parseConcurrencyArg(requireValue(args, i, '--concurrency'));
+      i += 1;
+    } else if (arg === '--affected') {
+      affectedRef = requireValue(args, i, '--affected');
+      i += 1;
+    } else if (arg.startsWith('--')) {
+      throw new UsageError(`Unknown option ${arg}`);
+    } else {
+      targets.push(arg);
+    }
+  }
+  const modes =
+    Number(all) + Number(Boolean(affectedRef)) + Number(targets.length > 0);
+  if (modes > 1) {
+    throw new UsageError(
+      'Specify at most one of --all, --affected <ref>, or explicit <id-or-suite-or-path> targets',
+    );
+  }
+  const scriptArgs = [join(libraryDir, 'scripts/test-library.mjs')];
+  if (concurrency) scriptArgs.push('--concurrency', concurrency);
+  if (asJson) scriptArgs.push('--json');
+  for (const suite of suites) scriptArgs.push('--suite', suite);
+
+  if (affectedRef) {
+    const affectedCalcs = resolveAffectedLibraryPaths(affectedRef);
+    const affectedSuites = resolveAffectedTestSuites(affectedRef);
+    const filters = [...affectedCalcs, ...affectedSuites];
+    if (filters.length === 0 && suites.length === 0) {
+      if (asJson) {
+        process.stdout.write(
+          `${JSON.stringify({
+            ok: true,
+            suites: 0,
+            cases: { total: 0, passed: 0, failed: 0 },
+            rejections: { total: 0, passed: 0, failed: 0 },
+            invariants: { total: 0, passed: 0, failed: 0 },
+            results: [],
+          })}\n`,
+        );
+      } else {
+        process.stdout.write('No affected library tests to run.\n');
+      }
+      return 0;
+    }
+    scriptArgs.push(...filters);
+  } else if (targets.length > 0) {
+    scriptArgs.push(...targets);
+  }
+  return runInherited(process.execPath, scriptArgs);
+}
+
 function libCommand(args: readonly string[]): number {
   const [sub, ...rest] = args;
   if (!sub || sub === '--help' || rest.includes('--help')) {
@@ -985,6 +1161,7 @@ function libCommand(args: readonly string[]): number {
   if (sub === 'verify') return libVerify(rest);
   if (sub === 'lint') return libLint(rest);
   if (sub === 'render') return libRender(rest);
+  if (sub === 'test') return libTest(rest);
   throw new UsageError(`Unknown lib subcommand '${sub}'`);
 }
 
@@ -1092,11 +1269,20 @@ function repoCheck(args: readonly string[]): number {
     },
     { label: 'test:ci', cmd: npmCmd, args: ['run', 'test:ci'] },
     { label: 'test:pr-title', cmd: npmCmd, args: ['run', 'test:pr-title'] },
-    { label: 'test:integration', cmd: npmCmd, args: ['run', 'test:integration'] },
+    {
+      label: 'test:integration',
+      cmd: npmCmd,
+      args: ['run', 'test:integration'],
+    },
     {
       label: 'verify-library --skip-layout',
       cmd: process.execPath,
       args: [join(libraryDir, 'scripts/verify-library.mjs'), '--skip-layout'],
+    },
+    {
+      label: 'test-library',
+      cmd: process.execPath,
+      args: [join(libraryDir, 'scripts/test-library.mjs')],
     },
   ];
   if (!quick) {
@@ -1161,7 +1347,9 @@ try {
   } else {
     const message = error instanceof Error ? error.message : String(error);
     if (wantsJson) {
-      process.stdout.write(`${JSON.stringify({ ok: false, error: message })}\n`);
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, error: message })}\n`,
+      );
     } else {
       process.stderr.write(`error: ${message}\n`);
     }

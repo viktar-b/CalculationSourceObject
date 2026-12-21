@@ -30,7 +30,11 @@ library/
 ├── LEGAL.md                   # License, engineering responsibility, non-affiliation, and clean-room provenance
 ├── reports.json               # Single-source ReportManifestSchema manifest (runtime + catalog metadata)
 ├── scripts/
-│   └── verify-library.mjs     # Local verifier (reports.json, branding & contract guardrails, bindings, cso verify/html)
+│   ├── architecture-contract.mjs  # Three-layer and profile-first EN 1993 contract checks
+│   ├── lib-runner-utils.mjs       # Shared CLI/concurrency/file-walking helpers for library scripts
+│   ├── test-library.mjs           # Multi-branch compile/verify, guard-rejection, and physics-invariant runner
+│   └── verify-library.mjs         # Parallel local verifier (reports.json, branding & contract guardrails, bindings, shared Chromium layout)
+├── tests/                         # Declarative *.cases.json branch/rejection/invariant suites (zero duplicated math)
 └── calculations/              # Binding generation root: `cso bindings library/calculations`
     ├── shared/                # Reusable, cross-theme leaf building blocks (zero upward imports)
     │   ├── geometry/
@@ -104,20 +108,30 @@ library/
 
 ```sh
 PYTHON="$PWD/.venv/bin/python" node library/scripts/verify-library.mjs
+npm run lib -- test
 ```
 
-Add `--skip-layout` to skip Chromium `cso html --check-layout` checks during fast
-inner-loop edits, or `--json` for structured machine-readable output. The verifier checks:
+Add `--skip-layout` to skip Chromium layout checks during fast inner-loop edits,
+`--concurrency <n>` (or `CSO_VERIFY_CONCURRENCY`) to tune worker parallelism,
+or `--json` for structured machine-readable output. The verifier checks:
 
 1. `reports.json` against `ReportManifestSchema`, unique report IDs, and report
    source/projectRoot/reference path existence.
 2. Branding and IP-provenance guardrail across `reports.json`, `README.md`,
-   `ARCHITECTURE.md`, and `calculations/**/*.cso.py`.
+   `ARCHITECTURE.md`, `calculations/**/*.cso.py`, and `tests/**/*.cases.json`.
 3. Architecture contract guardrail (see [ARCHITECTURE.md](ARCHITECTURE.md))
    enforcing layer boundaries, `shared/en1993/` registration and constant
    discipline, and profile-first `steel/en1993/<profile>/` contracts.
-4. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
-   `--skip-layout`) `cso html --check-layout` on every report in `reports.json`.
+4. `cso bindings` generation into a temporary copy, parallel `cso calc check`
+   verification, and (unless `--skip-layout`) shared-Chromium layout checks
+   (fresh browser context per report) across every report in `reports.json`.
+
+`npm run lib -- test` runs declarative suites under `library/tests/*.cases.json`
+to exercise `if`/`else` code branches through `cso_python execute` and
+`@cs-object/core`'s `verifyExecution`, confirm `bounds`/`choice`/`assert` guard
+rejections, and check non-duplicative physics invariants (monotonicity,
+bounding inequalities, and symmetry identities) without duplicating authored
+formulas or hardcoding expected numerical results.
 
 ## Interactive workspace (`create-cs-object`)
 

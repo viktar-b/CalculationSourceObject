@@ -6,15 +6,16 @@ import {
   readFileSync,
   rmSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { PythonIdentifierSchema } from '@cs-object/core';
+import type { Browser } from 'playwright';
 import { UsageError } from './arguments.ts';
 import { writeAtomically } from './atomic-file.ts';
-import { type LintReport, runLint } from './lint.ts';
+import { type LintReport, runLintAsync } from './lint.ts';
 import { loadReportManifest } from './manifest.ts';
 import { runPythonProcess } from './python-process.ts';
-import { verifyCommand } from './verification.ts';
+import { executeAndVerifyAsync } from './verification.ts';
 
 export const calcHelp = `Usage: cso calc <list|new|callers|check> [arguments]
 
@@ -27,7 +28,7 @@ Manage, discover, and verify .cso.py calculations in a project.
       Find every downstream .cso.py importing a calculation's binding handle.
   check [<file.cso.py> | --all | --affected <ref> | --manifest <reports.json>]
         [--project-root <dir>] [--function <name>] [--bindings] [--layout]
-        [--pdf-dir <dir>] [--lint] [--strict] [--json]
+        [--pdf-dir <dir>] [--lint] [--strict] [--concurrency <n>] [--json]
       Run bindings, verify, optional HTML layout check, PDF render, and lint.
 Exit codes: 0 success, 1 failure, 2 invalid usage.
 `;
@@ -437,6 +438,53 @@ function runBindingsStep(projectRoot: string, asJson: boolean): number | null {
   return bind.status === 2 ? 2 : 1;
 }
 
+function parseConcurrency(raw: string, source: string): number {
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 64) {
+    throw new UsageError(`${source} must be an integer between 1 and 64`);
+  }
+  return parsed;
+}
+
+function defaultConcurrency(): number {
+  const envRaw = process.env.CSO_VERIFY_CONCURRENCY?.trim();
+  if (envRaw) {
+    return parseConcurrency(envRaw, 'CSO_VERIFY_CONCURRENCY');
+  }
+  return Math.min(4, Math.max(1, availableParallelism()));
+}
+
+export async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  let firstError: unknown;
+  let hasError = false;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (!hasError) {
+      const index = nextIndex;
+      if (index >= items.length) return;
+      nextIndex += 1;
+      try {
+        results[index] = await worker(items[index], index);
+      } catch (error) {
+        if (!hasError) {
+          hasError = true;
+          firstError = error;
+        }
+        return;
+      }
+    }
+  });
+  await Promise.allSettled(workers);
+  if (hasError) throw firstError;
+  return results;
+}
+
 async function checkCommand(args: string[]): Promise<number> {
   let targetArg: string | undefined;
   let all = false;
@@ -450,6 +498,7 @@ async function checkCommand(args: string[]): Promise<number> {
   let withLint = false;
   let strict = false;
   let asJson = false;
+  let concurrencyArg: number | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--all') all = true;
@@ -460,7 +509,12 @@ async function checkCommand(args: string[]): Promise<number> {
       withLint = true;
       strict = true;
     } else if (arg === '--json') asJson = true;
-    else if (arg === '--affected') {
+    else if (arg === '--concurrency') {
+      const value = args[++i];
+      if (!value || value.startsWith('--'))
+        throw new UsageError('--concurrency requires an integer');
+      concurrencyArg = parseConcurrency(value, '--concurrency');
+    } else if (arg === '--affected') {
       const value = args[++i];
       if (!value || value.startsWith('--'))
         throw new UsageError('--affected requires a git ref');
@@ -650,79 +704,141 @@ async function checkCommand(args: string[]): Promise<number> {
       ],
     });
   }
+  const concurrency = concurrencyArg ?? defaultConcurrency();
+  let sharedBrowser: Browser | undefined;
+  let browserLaunchError: string | undefined;
   try {
     const pdfMod = pdfDir ? await import('./pdf.ts') : undefined;
     const htmlMod = layout && !pdfDir ? await import('./html.ts') : undefined;
-    for (const [index, item] of targets.entries()) {
-      let ok = true;
-      const diagnostics: unknown[] = [];
-      let pdfOut: string | undefined;
-      const baseTarget = {
-        sourcePath: item.sourcePath,
-        functionName: item.functionName,
-        ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
-        ...(item.referencePath ? { referencePath: item.referencePath } : {}),
-        inputs: {},
-      };
-      if (pdfMod && pdfDir) {
-        const slug = slugToId(item.id || item.path);
-        const candidatePdfOut = join(pdfDir, `${slug}.pdf`);
-        const out = await pdfMod.pdfCommand({
-          ...baseTarget,
-          command: 'pdf',
-          outPath: candidatePdfOut,
-          retainEvidence: false,
-        });
-        if (out.exitCode !== 0 || !out.report.ok) {
-          ok = false;
-          diagnostics.push(...out.report.diagnostics);
-        } else {
-          pdfOut = candidatePdfOut;
-        }
-      } else if (htmlMod && tempDir) {
-        const out = await htmlMod.htmlCommand({
-          ...baseTarget,
-          command: 'html',
-          outPath: join(tempDir, `${index}.html`),
-          retainEvidence: false,
-          checkLayout: true,
-        });
-        if (out.exitCode !== 0 || !out.report.ok) {
-          ok = false;
-          diagnostics.push(...out.report.diagnostics);
-        }
-      } else {
-        const out = verifyCommand({
-          ...baseTarget,
-          command: 'verify',
-        });
-        if (out.exitCode !== 0 || !out.report.ok) {
-          ok = false;
-          diagnostics.push(...out.report.diagnostics);
-        }
+    if (targets.length > 0 && (pdfMod || htmlMod)) {
+      try {
+        const { launchSharedBrowser } = await import('./pdf-rendering.ts');
+        sharedBrowser = await launchSharedBrowser();
+      } catch (error) {
+        browserLaunchError =
+          error instanceof Error ? error.message : String(error);
       }
-      let lintReport: LintReport | undefined;
-      if (withLint) {
-        const lintRes = runLint({
-          target: item.sourcePath,
-          projectRoot: item.projectRoot ?? dirname(item.sourcePath),
-          strict,
+    }
+    if (browserLaunchError !== undefined) {
+      const code = pdfMod ? 'PDF_RENDERING_FAILED' : 'HTML_RENDERING_FAILED';
+      failed = true;
+      for (const item of targets) {
+        results.push({
+          ...(item.id ? { id: item.id } : {}),
+          path: item.path,
+          function: item.functionName,
+          ok: false,
+          diagnostics: [
+            {
+              code,
+              stage: 'rendering',
+              message: browserLaunchError,
+            },
+          ],
         });
-        lintReport = lintRes.report;
-        if (lintRes.exitCode !== 0) ok = false;
       }
-      if (!ok) failed = true;
-      results.push({
-        ...(item.id ? { id: item.id } : {}),
-        path: item.path,
-        function: item.functionName,
-        ok,
-        ...(pdfOut ? { pdf: pdfOut } : {}),
-        diagnostics,
-        ...(lintReport ? { lint: lintReport } : {}),
-      });
+    } else {
+      const targetResults = await runWithConcurrency(
+        targets,
+        concurrency,
+        async (item, index) => {
+          let ok = true;
+          const diagnostics: unknown[] = [];
+          let pdfOut: string | undefined;
+          const baseTarget = {
+            sourcePath: item.sourcePath,
+            functionName: item.functionName,
+            ...(item.projectRoot ? { projectRoot: item.projectRoot } : {}),
+            ...(item.referencePath
+              ? { referencePath: item.referencePath }
+              : {}),
+            inputs: {},
+          };
+          if (pdfMod && pdfDir) {
+            const slug = slugToId(item.id || item.path);
+            const candidatePdfOut = join(pdfDir, `${slug}.pdf`);
+            const out = await pdfMod.pdfCommand(
+              {
+                ...baseTarget,
+                command: 'pdf',
+                outPath: candidatePdfOut,
+                retainEvidence: false,
+              },
+              { browser: sharedBrowser },
+            );
+            if (
+              out.exitCode !== 0 ||
+              !out.report.ok ||
+              out.report.checks.rendering.status !== 'passed'
+            ) {
+              ok = false;
+              diagnostics.push(...out.report.diagnostics);
+            } else {
+              pdfOut = candidatePdfOut;
+            }
+          } else if (htmlMod && tempDir) {
+            const out = await htmlMod.htmlCommand(
+              {
+                ...baseTarget,
+                command: 'html',
+                outPath: join(tempDir, `${index}.html`),
+                retainEvidence: false,
+                checkLayout: true,
+              },
+              { browser: sharedBrowser },
+            );
+            if (
+              out.exitCode !== 0 ||
+              !out.report.ok ||
+              out.report.checks.rendering.status !== 'passed'
+            ) {
+              ok = false;
+              diagnostics.push(...out.report.diagnostics);
+            }
+          } else {
+            const verified = await executeAndVerifyAsync({
+              ...baseTarget,
+              command: 'verify',
+            });
+            if (verified.kind === 'failed') {
+              ok = false;
+              diagnostics.push(...verified.outcome.report.diagnostics);
+            } else if (
+              !verified.report.ok ||
+              verified.report.checks.formulaConsistency.status === 'failed'
+            ) {
+              ok = false;
+              diagnostics.push(...verified.report.diagnostics);
+            }
+          }
+          let lintReport: LintReport | undefined;
+          if (withLint) {
+            const lintRes = await runLintAsync({
+              target: item.sourcePath,
+              projectRoot: item.projectRoot ?? dirname(item.sourcePath),
+              strict,
+            });
+            lintReport = lintRes.report;
+            if (lintRes.exitCode !== 0) ok = false;
+          }
+          return {
+            ...(item.id ? { id: item.id } : {}),
+            path: item.path,
+            function: item.functionName,
+            ok,
+            ...(pdfOut ? { pdf: pdfOut } : {}),
+            diagnostics,
+            ...(lintReport ? { lint: lintReport } : {}),
+          };
+        },
+      );
+      for (const entry of targetResults) {
+        if (!entry.ok) failed = true;
+        results.push(entry);
+      }
     }
   } finally {
+    if (sharedBrowser) await sharedBrowser.close().catch(() => {});
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   }
   if (asJson) {

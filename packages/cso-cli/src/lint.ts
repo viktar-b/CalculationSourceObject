@@ -1,5 +1,9 @@
-import { runPythonProcess } from './python-process.ts';
 import { UsageError } from './arguments.ts';
+import {
+  type PythonProcessResult,
+  runPythonProcess,
+  runPythonProcessAsync,
+} from './python-process.ts';
 
 export const lintHelp = `Usage: cso lint [path | --all] [--project-root <dir>] [--strict] [--json]
 
@@ -33,19 +37,17 @@ export interface LintReport {
   readonly findings: LintFinding[];
 }
 
-export function runLint(options: {
-  readonly target: string;
-  readonly projectRoot?: string;
-  readonly strict?: boolean;
-}): { readonly exitCode: 0 | 1 | 2; readonly report?: LintReport; readonly raw: string } {
-  const args = [options.target];
-  if (options.projectRoot) args.push('--project-root', options.projectRoot);
-  if (options.strict) args.push('--strict');
-  const result = runPythonProcess({
-    command: 'lint',
-    args,
-    maxBuffer: 32 * 1024 * 1024,
-  });
+function parseLintResult(result: {
+  readonly stdout: Buffer;
+  readonly stderr: Buffer;
+  readonly status: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly error?: Error;
+}): {
+  readonly exitCode: 0 | 1 | 2;
+  readonly report?: LintReport;
+  readonly raw: string;
+} {
   if (result.error || result.signal) {
     const message =
       result.error?.message ?? `Python terminated by ${result.signal}`;
@@ -69,6 +71,47 @@ export function runLint(options: {
     if (result.stderr) process.stderr.write(result.stderr);
   }
   return { exitCode, raw };
+}
+
+export function runLint(options: {
+  readonly target: string;
+  readonly projectRoot?: string;
+  readonly strict?: boolean;
+}): {
+  readonly exitCode: 0 | 1 | 2;
+  readonly report?: LintReport;
+  readonly raw: string;
+} {
+  const args = [options.target];
+  if (options.projectRoot) args.push('--project-root', options.projectRoot);
+  if (options.strict) args.push('--strict');
+  return parseLintResult(
+    runPythonProcess({
+      command: 'lint',
+      args,
+      maxBuffer: 32 * 1024 * 1024,
+    }),
+  );
+}
+
+export async function runLintAsync(options: {
+  readonly target: string;
+  readonly projectRoot?: string;
+  readonly strict?: boolean;
+}): Promise<{
+  readonly exitCode: 0 | 1 | 2;
+  readonly report?: LintReport;
+  readonly raw: string;
+}> {
+  const args = [options.target];
+  if (options.projectRoot) args.push('--project-root', options.projectRoot);
+  if (options.strict) args.push('--strict');
+  const result: PythonProcessResult = await runPythonProcessAsync({
+    command: 'lint',
+    args,
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  return parseLintResult(result);
 }
 
 export function lintCommand(args: string[]): number {
