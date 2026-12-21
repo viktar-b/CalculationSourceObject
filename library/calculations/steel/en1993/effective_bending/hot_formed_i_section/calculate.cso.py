@@ -31,8 +31,6 @@ from _cso_bindings.steel.en1993.sections.hot_formed_i_section.calculate import (
     id="en1993-hot-formed-i-effective-bending",
     title="EN 1993: Hot-formed I-section effective properties (pure bending)",
     metadata={
-        "ogFixture": "fixtures/og-cso/45-pure-bending-effective-section-properties-hot-formed-I-sections-wsw2e0f7600.json",
-        "ogSourceId": "wsw2e0f7600",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

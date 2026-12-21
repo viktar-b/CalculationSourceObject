@@ -1,7 +1,7 @@
 # Calculation Library
 
-Maintained, inspectable `.cso.py` calculations, frozen regression baselines,
-and an in-repo `create-cs-object` workspace (`@cs-object/library`) living
+Maintained, inspectable `.cso.py` calculations and an in-repo
+`create-cs-object` workspace (`@cs-object/library`) living
 alongside (and outside) `packages/`. Nothing in `packages/` or `apps/demo` may
 import directly from `library/` (see
 [ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md)).
@@ -23,10 +23,8 @@ library/
 ├── README.md                  # This guide
 ├── LEGAL.md                   # License, engineering responsibility, non-affiliation, and clean-room provenance
 ├── reports.json               # Single-source ReportManifestSchema manifest (runtime + catalog metadata)
-├── fixtures/og-cso/           # 52 frozen, 100% schema-valid OG CSO JSON baselines + frozen-hashes.json
 ├── scripts/
-│   ├── freeze-og-cso.mjs      # Reproducible processor: raw OG assets -> fixtures/og-cso/
-│   └── verify-library.mjs     # Local verifier (hashes, schema, replay, branding guardrail, bindings, cso verify/html)
+│   └── verify-library.mjs     # Local verifier (reports.json, branding guardrail, bindings, cso verify/html)
 └── calculations/              # Binding generation root: `cso bindings library/calculations`
     ├── shared/                # Reusable, cross-theme leaf building blocks (zero upward imports)
     │   ├── geometry/
@@ -74,9 +72,9 @@ library/
 
 ## Eurocode 3 (EN 1993) steelwork roadmap
 
-- **Wave 0 (scaffold — done):** 52 frozen OG CSO fixtures, `reports.json`,
-  `square`, `circle`, shared `en1993/material/yield_strength`,
-  `hot_formed_i_section`, and composed `steel/en1993/summaries/hot_formed_i_summary.cso.py`.
+- **Wave 0 (scaffold — done):** `reports.json`, `square`, `circle`, shared
+  `en1993/material/yield_strength`, `hot_formed_i_section`, and composed
+  `steel/en1993/summaries/hot_formed_i_summary.cso.py`.
 - **Wave 1 (25 `basic-section-properties` — done):** 18 standalone shapes
   under `shared/geometry/sections/` + 7 remaining gross profiles under
   `steel/en1993/sections/`, each with a fresh passive SVG and independent
@@ -86,7 +84,7 @@ library/
   `curves.py`).
 - **Wave 3 (24 EC3 templates — done):** 8 compression-effective (`#29–#36`),
   8 compression-capacity (`#37–#44`), and 8 bending-effective (`#45–#52`)
-  reports composed against Wave 1 + Wave 2 (all 52/52 frozen baseline templates
+  reports composed against Wave 1 + Wave 2 (all 52/52 initial templates
   implemented; 57 runnable reports total in `reports.json`).
 - **Wave 4 (beyond the initial 52):** Shear, bending (`M_c,Rd`), LTB (`M_b,Rd`),
   tension, combined `N + M_y + M_z`, web bearing/buckling, and provenance-tracked
@@ -102,15 +100,11 @@ PYTHON="$PWD/.venv/bin/python" node library/scripts/verify-library.mjs
 Add `--skip-layout` to skip Chromium `cso html --check-layout` checks during fast
 inner-loop edits, or `--json` for structured machine-readable output. The verifier checks:
 
-1. All 52 frozen JSON hashes in `fixtures/og-cso/frozen-hashes.json`.
-2. `CalculationSourceObjectSchema`, `createSheetFromCalculationSourceObject`
-   (0 unresolved refs, 0 unsupported functions), `parseNotation`, and AST replay
-   on all 2,616 reachable symbols via `@cs-object/core`'s `compareNumbers`.
-3. `reports.json` against `ReportManifestSchema`, report source/root path
-   existence, and 52/52 `frozen-hashes.json` `reportId` linkage.
-4. Branding and IP-provenance guardrail across `reports.json`, `README.md`, and
-   `calculations/**/*.cso.py` (excluding immutable `fixtures/og-cso/`).
-5. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
+1. `reports.json` against `ReportManifestSchema`, unique report IDs, and report
+   source/projectRoot/reference path existence.
+2. Branding and IP-provenance guardrail across `reports.json`, `README.md`, and
+   `calculations/**/*.cso.py`.
+3. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
    `--skip-layout`) `cso html --check-layout` on every report in `reports.json`.
 
 ## Interactive workspace (`create-cs-object`)

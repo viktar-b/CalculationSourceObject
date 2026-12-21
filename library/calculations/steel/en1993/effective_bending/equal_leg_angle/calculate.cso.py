@@ -28,8 +28,6 @@ from _cso_bindings.steel.en1993.sections.equal_leg_angle.calculate import (
     id="en1993-equal-leg-angle-effective-bending",
     title="EN 1993: Equal leg angle effective properties (pure bending)",
     metadata={
-        "ogFixture": "fixtures/og-cso/50-pure-bending-effective-section-properties-hot-formed-equal-leg-angles-wsw168a1987.json",
-        "ogSourceId": "wsw168a1987",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

@@ -19,8 +19,6 @@ from cso_python import (
     id="en1993-back-to-back-equal-angles",
     title="EN 1993: Back-to-back equal angle properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/27-basic-section-properties-back-to-back-equal-angles-wsw6216df5d.json",
-        "ogSourceId": "wsw6216df5d",
         "standard": "BS EN 1993-1-1",
         "keyOutputs": [
             "cross_section_area",

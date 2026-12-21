@@ -27,8 +27,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-equal-leg-angle-effective-compression",
     title="EN 1993: Equal leg angle effective properties (pure compression)",
     metadata={
-        "ogFixture": "fixtures/og-cso/34-pure-compression-effective-section-properties-hot-formed-equal-leg-angles-wsw747a0751.json",
-        "ogSourceId": "wsw747a0751",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

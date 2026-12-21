@@ -28,8 +28,6 @@ from _cso_bindings.steel.en1993.sections.back_to_back_equal_angles.calculate imp
     id="en1993-back-to-back-equal-angles-effective-bending",
     title="EN 1993: Back-to-back equal angles effective properties (pure bending)",
     metadata={
-        "ogFixture": "fixtures/og-cso/51-pure-bending-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw83cae5b5.json",
-        "ogSourceId": "wsw83cae5b5",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

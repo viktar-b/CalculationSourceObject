@@ -29,8 +29,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-rhs-effective-bending",
     title="EN 1993: Cold-formed rectangular hollow section effective properties (pure bending)",
     metadata={
-        "ogFixture": "fixtures/og-cso/47-pure-bending-effective-section-properties-hot-formed-rectangular-hollow-sections-wsw66830f36.json",
-        "ogSourceId": "wsw66830f36",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006",
         "keyOutputs": [
             "cross_section_area",

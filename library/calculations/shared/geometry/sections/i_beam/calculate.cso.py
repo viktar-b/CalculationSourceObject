@@ -19,8 +19,6 @@ from cso_python import (
     id="i-beam-section-properties",
     title="I-beam section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/09-basic-section-properties-i-beam-wsw6712fc08.json",
-        "ogSourceId": "wsw6712fc08",
         "keyOutputs": [
             "area",
             "second_moment_x",

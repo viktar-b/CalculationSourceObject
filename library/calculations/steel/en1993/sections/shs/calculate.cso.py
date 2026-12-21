@@ -19,8 +19,6 @@ from cso_python import (
     id="en1993-shs",
     title="EN 1993: Cold-formed square hollow section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/22-basic-section-properties-cold-and-hot-formed-square-hollow-sections-wsw7bfe10b7.json",
-        "ogSourceId": "wsw7bfe10b7",
         "standard": "BS EN 1993-1-1 / BS EN 10219-2:2006",
         "keyOutputs": [
             "cross_section_area",

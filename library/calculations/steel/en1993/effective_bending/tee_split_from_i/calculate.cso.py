@@ -28,8 +28,6 @@ from _cso_bindings.steel.en1993.sections.tee_split_from_i.calculate import (
     id="en1993-tee-split-from-i-effective-bending",
     title="EN 1993: Tee split from I-section effective properties (pure bending)",
     metadata={
-        "ogFixture": "fixtures/og-cso/52-pure-bending-effective-section-properties-hot-formed-tees-split-from-I-section-wsw2533a7de.json",
-        "ogSourceId": "wsw2533a7de",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

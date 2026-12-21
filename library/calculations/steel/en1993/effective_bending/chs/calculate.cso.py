@@ -25,8 +25,6 @@ from _cso_bindings.steel.en1993.sections.chs.calculate import (
     id="en1993-chs-effective-bending",
     title="EN 1993: Circular hollow section effective properties (pure bending)",
     metadata={
-        "ogFixture": "fixtures/og-cso/48-pure-bending-effective-section-properties-hot-formed-circular-hollow-sections-wsw330c01b4.json",
-        "ogSourceId": "wsw330c01b4",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007",
         "keyOutputs": [
             "cross_section_area",

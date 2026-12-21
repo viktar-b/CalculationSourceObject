@@ -19,8 +19,6 @@ from cso_python import (
     id="rectangle-section-properties",
     title="Rectangle section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/03-basic-section-properties-rectangle-wsw5c7e1953.json",
-        "ogSourceId": "wsw5c7e1953",
         "keyOutputs": [
             "area",
             "perimeter",

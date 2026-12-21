@@ -27,8 +27,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-back-to-back-equal-angles-effective-compression",
     title="EN 1993: Back-to-back equal angles effective properties (pure compression)",
     metadata={
-        "ogFixture": "fixtures/og-cso/35-pure-compression-effective-section-properties-hot-formed-back-to-back-equal-angles-wsw7de957c3.json",
-        "ogSourceId": "wsw7de957c3",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10056-1",
         "keyOutputs": [
             "cross_section_area",
