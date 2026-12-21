@@ -31,6 +31,7 @@ from .inputs import (
     RootRadius,
     SectionDepth,
     SectionWidth,
+    SteelDensity,
     WebThickness,
 )
 
@@ -65,6 +66,7 @@ def calculate(
     root_radius: RootRadius = 15.0,
     steel_grade: SteelGrade = 275,
     en10025_part: En10025Part = 2,
+    density: SteelDensity = 7850.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness + 2.0 * root_radius, (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -111,6 +113,7 @@ def calculate(
         web_thickness=web_thickness,
         flange_thickness=flange_thickness,
         root_radius=root_radius,
+        density=density,
     )
     web_material = select_yield_strength(
         thickness=web_thickness,
@@ -546,8 +549,11 @@ def calculate(
     return {
         "area": profile["area"],
         "second_moment_y": profile["second_moment_y"],
+        "second_moment_z": profile["second_moment_z"],
         "elastic_modulus_y": profile["elastic_modulus_y"],
         "plastic_modulus_y": profile["plastic_modulus_y"],
+        "torsional_constant": profile["torsional_constant"],
+        "warping_constant": profile["warping_constant"],
         "web_yield_strength": web_yield_strength,
         "flange_yield_strength": flange_yield_strength,
         "section_class": section_class,
