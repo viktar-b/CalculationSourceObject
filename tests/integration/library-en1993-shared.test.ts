@@ -368,6 +368,11 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
         inputs: { steel_grade: 235, en10025_part: 3 },
       },
       {
+        label: 'yield_strength S460 under EN 10025-2 with t < 3 mm',
+        source: 'shared/en1993/material/yield_strength.cso.py',
+        inputs: { thickness: 2.0, steel_grade: 460, en10025_part: 2 },
+      },
+      {
         label: 'hollow_section EN 10219 t > 40mm',
         source: 'shared/en1993/material/hollow_section_strength.cso.py',
         inputs: { thickness: 45, manufacturing_process: 2 },
@@ -472,7 +477,8 @@ en10025_valid = [
 for part, grade in en10025_valid:
     prev_fy = float("inf")
     prev_fu = float("inf")
-    for t in (2.0, 10.0, 25.0, 50.0, 70.0, 90.0, 120.0):
+    min_t = 3.0 if (part, grade) == (2, 460) else 2.0
+    for t in (min_t, 10.0, 25.0, 50.0, 70.0, 90.0, 120.0):
         res = yield_strength(thickness=t, steel_grade=grade, en10025_part=part)
         fy, fu = res["yield_strength"], res["ultimate_strength"]
         assert fu > fy > 0

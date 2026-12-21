@@ -31,13 +31,17 @@ def calculate(
     assert (
         en10025_part == 2 or steel_grade != 235
     ), "S235 is only covered under EN 10025-2"
+    assert (
+        en10025_part != 2 or steel_grade != 460 or thickness >= 3.0
+    ), "S460 under EN 10025-2 applies only to long products with 3 <= t <= 150 mm"
 
     text(
         id="scope",
         content=(
             "Nominal minimum yield strength R_eH (f_y) and tensile strength R_m (f_u) "
-            "per BS EN 10025-2:2019, -3:2019, and -4:2019 for UK NA.2.4 to BS EN 1993-1-1.\n\n"
-            "- Part 2 S460 applies only to long products with 3 <= t <= 150 mm.\n"
+            "per BS EN 10025-2:2019 (Table 6), -3:2019 (Table 4), and -4:2019 (Table 4) "
+            "for UK NA.2.4 to BS EN 1993-1-1.\n\n"
+            "- Part 2 S460 covers long products only.\n"
             "- Superseded EN 10025-4:2004 capped flat products at 120 mm.\n"
             "- Excludes structural hollow sections (use hollow_section_strength for EN 10210-1 and EN 10219-1)."
         ),
