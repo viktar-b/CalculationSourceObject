@@ -37,11 +37,6 @@
     "test:pr-title": "node --test scripts/check-pr-title.test.ts",
     "test:ci": "node --test scripts/check-ci.test.ts scripts/check-windows-powershell-docs.test.ts scripts/check-authoring-guidance.test.ts"
   },
-  "overrides": {
-    "@tailwindcss/cli": {
-      "@parcel/watcher": "2.6.0"
-    }
-  },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "^26",

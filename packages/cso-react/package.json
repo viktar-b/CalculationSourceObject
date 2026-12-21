@@ -74,11 +74,6 @@
     "lint": "biome lint src tests",
     "pretest": "npm run build"
   },
-  "overrides": {
-    "@tailwindcss/cli": {
-      "@parcel/watcher": "2.6.0"
-    }
-  },
   "devDependencies": {
     "@base-ui/react": "^1.9.0",
     "@biomejs/biome": "2.6.11",
