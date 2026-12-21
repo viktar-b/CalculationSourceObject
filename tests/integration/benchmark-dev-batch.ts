@@ -43,7 +43,7 @@ try {
 
   const sourcePath = join(
     projectRoot,
-    'steel/blue_book/effective_bending/hot_formed_i_section/calculate.cso.py',
+    'steel/en1993/effective_bending/hot_formed_i_section/calculate.cso.py',
   );
   const server = await startDevServer({
     sourcePath,
@@ -113,7 +113,7 @@ try {
     console.log(
       JSON.stringify(
         {
-          calculation: 'blue-book-hot-formed-i-effective-bending',
+          calculation: 'en1993-hot-formed-i-effective-bending',
           rows: rowCount,
           elapsedMs: Number(elapsedMs.toFixed(2)),
           msPerRow: Number((elapsedMs / rowCount).toFixed(4)),

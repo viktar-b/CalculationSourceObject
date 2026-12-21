@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CalculationSourceObjectSchema,
@@ -243,8 +243,69 @@ function parseCommandReport(stdout, fallbackCode, fallbackMessage) {
   }
 }
 
+const DISALLOWED_BRANDING_PATTERNS = [
+  { label: 'Blue Book', pattern: /\bblue\s+book\b/i },
+  { label: 'blue-book', pattern: /blue-book/i },
+  { label: 'blue_book', pattern: /blue_book/i },
+  { label: 'Steel for Life', pattern: /\bsteel\s+for\s+life\b/i },
+  { label: 'SCI P363', pattern: /\bsci[\s-]?p363\b/i },
+  { label: 'SCI P202', pattern: /\bsci[\s-]?p202\b/i },
+];
+
+function collectCalculationFiles(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (
+      entry.name.startsWith('.') ||
+      entry.name === '_cso_bindings' ||
+      entry.name === '__pycache__' ||
+      entry.name === 'node_modules'
+    ) {
+      continue;
+    }
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) collectCalculationFiles(full, out);
+    else if (entry.name.endsWith('.cso.py')) out.push(full);
+  }
+  return out;
+}
+
+function checkBrandingGuardrail() {
+  const targets = [
+    join(libraryDir, 'reports.json'),
+    join(libraryDir, 'README.md'),
+    ...collectCalculationFiles(join(libraryDir, 'calculations')).sort(),
+  ];
+  const findings = [];
+  for (const filePath of targets) {
+    const relPath = relative(libraryDir, filePath).split(sep).join('/');
+    for (const { label, pattern } of DISALLOWED_BRANDING_PATTERNS) {
+      if (pattern.test(relPath)) {
+        findings.push(`${relPath}:0 (path matches disallowed term "${label}")`);
+      }
+    }
+    const lines = readFileSync(filePath, 'utf8').split(/\r?\n/u);
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      for (const { label, pattern } of DISALLOWED_BRANDING_PATTERNS) {
+        if (pattern.test(line)) {
+          findings.push(
+            `${relPath}:${index + 1} (matches disallowed term "${label}")`,
+          );
+        }
+      }
+    }
+  }
+  if (findings.length > 0) {
+    throw new Error(
+      `Disallowed third-party branding/guide terms found in library/ (see library/LEGAL.md):\n${findings.map((item) => `  - ${item}`).join('\n')}`,
+    );
+  }
+  return { ok: true, scannedFiles: targets.length };
+}
+
 let fixturesSummary = { ok: false, count: 0, symbols: 0 };
 let manifestSummary = { ok: false, reports: 0, linkedFixtures: 0 };
+let brandingSummary = { ok: false, scannedFiles: 0 };
 const results = [];
 
 try {
@@ -375,6 +436,14 @@ try {
   if (!asJson) {
     process.stdout.write(
       `[ok] reports.json (${reports.length} runnable reports, ${linkedReportIds.size}/${hashes.count} frozen baselines linked) valid.\n`,
+    );
+  }
+
+  // 2b. Verify branding and IP-provenance guardrail (excluding immutable fixtures/og-cso/ and LEGAL.md)
+  brandingSummary = checkBrandingGuardrail();
+  if (!asJson) {
+    process.stdout.write(
+      `[ok] Branding/provenance guardrail passed across ${brandingSummary.scannedFiles} files.\n`,
     );
   }
 
@@ -540,6 +609,7 @@ try {
         layout: !skipLayout,
         fixtures: fixturesSummary,
         manifest: manifestSummary,
+        branding: brandingSummary,
         checked: results.length,
         results,
       })}\n`,
@@ -555,6 +625,7 @@ try {
         layout: !skipLayout,
         fixtures: fixturesSummary,
         manifest: manifestSummary,
+        branding: brandingSummary,
         checked: results.length,
         results,
         error: message,

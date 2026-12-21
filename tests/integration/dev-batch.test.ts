@@ -640,8 +640,8 @@ def calculate(x: Val = 1.0):
       .toBe(200);
   }, 30_000);
 
-  test('verifies 1,000 rows of blue-book-hot-formed-i-effective-bending with single-row parity', async () => {
-    const workDir = makeTempDir('cso-batch-blue-book-');
+  test('verifies 1,000 rows of en1993-hot-formed-i-effective-bending with single-row parity', async () => {
+    const workDir = makeTempDir('cso-batch-en1993-');
     const projectRoot = join(workDir, 'calculations');
     cpSync(join(repoRoot, 'library/calculations'), projectRoot, {
       recursive: true,
@@ -652,7 +652,7 @@ def calculate(x: Val = 1.0):
 
     const sourcePath = join(
       projectRoot,
-      'steel/blue_book/effective_bending/hot_formed_i_section/calculate.cso.py',
+      'steel/en1993/effective_bending/hot_formed_i_section/calculate.cso.py',
     );
     const server = await startDevServer({
       sourcePath,

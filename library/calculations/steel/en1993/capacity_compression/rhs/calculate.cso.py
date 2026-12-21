@@ -1,0 +1,424 @@
+"""Cross-section and member buckling compression capacity for cold-formed rectangular hollow sections (RHS)."""
+
+import math
+from typing import Annotated
+
+from cso_python import (
+    CalculationResults,
+    bounds,
+    calculation,
+    document_section,
+    figure,
+    section,
+    symbol,
+    text,
+)
+from _cso_bindings.shared.en1993.buckling.perry_robertson import (
+    calculate as perry_robertson_buckling,
+)
+from _cso_bindings.steel.en1993.effective_compression.rhs.calculate import (
+    calculate as effective_compression_properties,
+)
+from shared.en1993.material.grades import En10025Part, SteelGrade
+
+
+@calculation(
+    id="en1993-rhs-capacity-compression",
+    title="EN 1993: Cold-formed rectangular hollow section compression capacity",
+    metadata={
+        "ogFixture": "fixtures/og-cso/39-pure-compression-section-capacity-hot-formed-rectangular-hollow-sections-wsw4b0e25bd.json",
+        "ogSourceId": "wsw4b0e25bd",
+        "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006",
+        "keyOutputs": [
+            "section_class",
+            "effective_area",
+            "governing_yield_strength",
+            "compression_resistance",
+            "buckling_resistance_y",
+            "buckling_resistance_z",
+            "buckling_resistance_t",
+            "governing_buckling_resistance",
+        ],
+    },
+)
+@section(
+    id="compression-capacity",
+    title="Compression resistance and buckling capacity",
+    root=True,
+)
+def calculate(
+    section_depth: Annotated[
+        float,
+        symbol(glyph="h_{t}", description="Section depth", unit="mm"),
+        bounds(gt=0),
+    ] = 100.0,
+    section_width: Annotated[
+        float,
+        symbol(glyph="b_{t}", description="Section width", unit="mm"),
+        bounds(gt=0),
+    ] = 50.0,
+    section_thickness: Annotated[
+        float,
+        symbol(glyph="t_{t}", description="Section thickness", unit="mm"),
+        bounds(gt=0, le=40.0, reason="BS EN 10219-1/-2:2006"),
+    ] = 6.3,
+    young_modulus: Annotated[
+        float,
+        symbol(glyph="E_{t}", description="Young's modulus", unit="N/mm^2"),
+        bounds(gt=0),
+    ] = 210000.0,
+    poisson_ratio: Annotated[
+        float,
+        symbol(glyph="nu_{t}", description="Poisson's ratio", unit=""),
+        bounds(ge=0, lt=0.5),
+    ] = 0.3,
+    density: Annotated[
+        float,
+        symbol(glyph="rho_{t}", description="Density", unit="kg/m^3"),
+        bounds(gt=0),
+    ] = 7850.0,
+    steel_grade: SteelGrade = 355,
+    en10025_part: En10025Part = 2,
+    gamma_m0: Annotated[
+        float,
+        symbol(
+            glyph="gamma_{M0}",
+            description="Partial factor for resistance of cross-sections",
+            unit="",
+        ),
+        bounds(gt=0),
+    ] = 1.0,
+    gamma_m1: Annotated[
+        float,
+        symbol(
+            glyph="gamma_{M1}",
+            description="Partial factor for resistance of members to instability assessed by member checks",
+            unit="",
+        ),
+        bounds(gt=0),
+    ] = 1.0,
+    buckling_length_y: Annotated[
+        float,
+        symbol(
+            glyph="L_{cr,y}",
+            description="Buckling length about major axis y-y",
+            unit="mm",
+        ),
+        bounds(gt=0),
+    ] = 14000.0,
+    buckling_length_z: Annotated[
+        float,
+        symbol(
+            glyph="L_{cr,z}",
+            description="Buckling length about minor axis z-z",
+            unit="mm",
+        ),
+        bounds(gt=0),
+    ] = 14000.0,
+    buckling_length_t: Annotated[
+        float,
+        symbol(
+            glyph="L_{cr,T}",
+            description="Torsional buckling length (not used in N_cr,T; warping constant I_w conservatively neglected)",
+            unit="mm",
+        ),
+        bounds(gt=0),
+    ] = 14000.0,
+) -> CalculationResults:
+    assert (
+        (section_thickness <= 6.0 and section_depth > 4.0 * section_thickness)
+        or (
+            section_thickness > 6.0
+            and section_thickness <= 10.0
+            and section_depth > 5.0 * section_thickness
+        )
+        or (section_thickness > 10.0 and section_depth > 6.0 * section_thickness)
+    ), "Section depth must exceed twice the BS EN 10219-2 outer corner radius"
+    assert (
+        (section_thickness <= 6.0 and section_width > 4.0 * section_thickness)
+        or (
+            section_thickness > 6.0
+            and section_thickness <= 10.0
+            and section_width > 5.0 * section_thickness
+        )
+        or (section_thickness > 10.0 and section_width > 6.0 * section_thickness)
+    ), "Section width must exceed twice the BS EN 10219-2 outer corner radius"
+    assert (
+        en10025_part != 2 or steel_grade != 420
+    ), "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"
+    assert (
+        en10025_part == 2 or steel_grade != 235
+    ), "S235 is only covered under EN 10025-2"
+
+    figure(
+        id="diagram",
+        path="diagram.svg",
+        media_type="image/svg+xml",
+        caption=(
+            "Rectangular hollow section (RHS) with depth h_t, width b_t, "
+            "wall thickness t_t, and corner radii r_in and r_out. "
+            "EN 1993-1-1 defines y-y as the major axis and z-z as the minor axis."
+        ),
+        alt="Schematic rectangular hollow section of depth h_t, width b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z.",
+    )
+    text(
+        id="scope",
+        content=(
+            "Checks concentric compression of a cold-formed RHS (BS EN 10219-1 and Part 2) "
+            "to BS EN 1993-1-1 Cl. 6.2.4 and 6.3.1.1 to 6.3.1.4.\n\n"
+            "- Applies to t_t ≤ 40 mm. Check nominal yield strength against BS EN 10219-1.\n"
+            "- Curve c (α_b = 0.49) applies to all grades, axes, and torsion with basic yield f_yb.\n"
+            "- Double symmetry decouples torsion, and warping I_w = 0 leaves L_cr,T unused.\n"
+            "- Excludes hot-finished BS EN 10210-2, average yield f_ya (curve b), bending, shear, and combined actions."
+        ),
+    )
+
+    effective = effective_compression_properties(
+        section_depth=section_depth,
+        section_width=section_width,
+        section_thickness=section_thickness,
+        young_modulus=young_modulus,
+        poisson_ratio=poisson_ratio,
+        density=density,
+        steel_grade=steel_grade,
+        en10025_part=en10025_part,
+    )
+
+    with document_section(
+        id="cross-section-resistance",
+        title="Cross-section compression resistance",
+    ):
+        compression_resistance: Annotated[
+            float,
+            symbol(
+                id="N_c_Rd",
+                glyph="N_{c,Rd}",
+                description="Design resistance of cross-section for uniform compression",
+                unit="kN",
+                comment="BS EN 1993-1-1 Cl. 6.2.4 Eq. (6.10) / (6.11)",
+            ),
+        ] = (
+            effective["effective_area"] * effective["governing_yield_strength"]
+        ) / (gamma_m0 * 1000.0)
+
+    with document_section(
+        id="buckling-curve",
+        title="Member buckling imperfection factor",
+    ):
+        imperfection_factor: Annotated[
+            float,
+            symbol(
+                id="alpha_b",
+                glyph="alpha_{b}",
+                description="Imperfection factor (curve c, all grades S235 to S460; cold-formed hollow section using f_yb)",
+                unit="",
+                comment="BS EN 1993-1-1 Tables 6.1 and 6.2 (curve c, alpha = 0.49; f_ya gives curve b, not used)",
+            ),
+        ] = 0.49
+
+    with document_section(
+        id="buckling-y",
+        title="Flexural buckling about major axis (y-y)",
+    ):
+        critical_force_y: Annotated[
+            float,
+            symbol(
+                id="N_cr_y",
+                glyph="N_{cr,y}",
+                description="Elastic critical flexural buckling force about major axis y-y",
+                unit="N",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.2 / 6.3.1.3",
+            ),
+        ] = (
+            math.pi**2 * young_modulus * effective["second_moment_of_area_y"]
+        ) / (buckling_length_y**2)
+
+        slenderness_y: Annotated[
+            float,
+            symbol(
+                id="lambda_yy",
+                glyph="bar(lambda)_{yy}",
+                description="Non-dimensional slenderness for flexural buckling about y-y axis",
+                unit="",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
+            ),
+        ] = math.sqrt(
+            (effective["effective_area"] * effective["governing_yield_strength"])
+            / critical_force_y
+        )
+
+    buckling_y = perry_robertson_buckling(
+        slenderness=slenderness_y,
+        imperfection_factor=imperfection_factor,
+    )
+
+    with document_section(
+        id="buckling-z",
+        title="Flexural buckling about minor axis (z-z)",
+    ):
+        critical_force_z: Annotated[
+            float,
+            symbol(
+                id="N_cr_z",
+                glyph="N_{cr,z}",
+                description="Elastic critical flexural buckling force about minor axis z-z",
+                unit="N",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.2 / 6.3.1.3",
+            ),
+        ] = (
+            math.pi**2 * young_modulus * effective["second_moment_of_area_z"]
+        ) / (buckling_length_z**2)
+
+        slenderness_z: Annotated[
+            float,
+            symbol(
+                id="lambda_zz",
+                glyph="bar(lambda)_{zz}",
+                description="Non-dimensional slenderness for flexural buckling about z-z axis",
+                unit="",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.3(1) Eq. (6.50)-(6.51)",
+            ),
+        ] = math.sqrt(
+            (effective["effective_area"] * effective["governing_yield_strength"])
+            / critical_force_z
+        )
+
+    buckling_z = perry_robertson_buckling(
+        slenderness=slenderness_z,
+        imperfection_factor=imperfection_factor,
+    )
+
+    with document_section(
+        id="buckling-torsion",
+        title="Torsional buckling (T)",
+    ):
+        critical_force_t: Annotated[
+            float,
+            symbol(
+                id="N_cr_T",
+                glyph="N_{cr,T}",
+                description="Elastic critical torsional buckling force (closed RHS; I_w conservatively neglected)",
+                unit="N",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.4; y_0 = z_0 = 0, i_0^2 = K_yy^2 + K_zz^2",
+            ),
+        ] = (
+            effective["shear_modulus"] * effective["torsional_constant"]
+        ) / (
+            effective["radius_of_gyration_y"] ** 2
+            + effective["radius_of_gyration_z"] ** 2
+        )
+
+        slenderness_t: Annotated[
+            float,
+            symbol(
+                id="lambda_T",
+                glyph="bar(lambda)_{T}",
+                description="Non-dimensional slenderness for torsional buckling",
+                unit="",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.4(2) Eq. (6.52)-(6.53); uses z-z buckling curve per Cl. 6.3.1.4(3)",
+            ),
+        ] = math.sqrt(
+            (effective["effective_area"] * effective["governing_yield_strength"])
+            / critical_force_t
+        )
+
+    buckling_t = perry_robertson_buckling(
+        slenderness=slenderness_t,
+        imperfection_factor=imperfection_factor,
+    )
+
+    with document_section(
+        id="buckling-resistances",
+        title="Design member buckling resistances",
+    ):
+        buckling_resistance_y: Annotated[
+            float,
+            symbol(
+                id="N_b_y_Rd",
+                glyph="N_{b,y,Rd}",
+                description="Design flexural buckling resistance about major axis y-y",
+                unit="kN",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) Eq. (6.47) / (6.48)",
+            ),
+        ] = (
+            buckling_y["reduction_factor"]
+            * effective["effective_area"]
+            * effective["governing_yield_strength"]
+        ) / (gamma_m1 * 1000.0)
+
+        buckling_resistance_z: Annotated[
+            float,
+            symbol(
+                id="N_b_z_Rd",
+                glyph="N_{b,z,Rd}",
+                description="Design flexural buckling resistance about minor axis z-z",
+                unit="kN",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) Eq. (6.47) / (6.48)",
+            ),
+        ] = (
+            buckling_z["reduction_factor"]
+            * effective["effective_area"]
+            * effective["governing_yield_strength"]
+        ) / (gamma_m1 * 1000.0)
+
+        buckling_resistance_t: Annotated[
+            float,
+            symbol(
+                id="N_b_T_Rd",
+                glyph="N_{b,T,Rd}",
+                description="Design torsional buckling resistance",
+                unit="kN",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1(3) / 6.3.1.4",
+            ),
+        ] = (
+            buckling_t["reduction_factor"]
+            * effective["effective_area"]
+            * effective["governing_yield_strength"]
+        ) / (gamma_m1 * 1000.0)
+
+        governing_buckling_resistance: Annotated[
+            float,
+            symbol(
+                id="N_b_Rd",
+                glyph="N_{b,Rd}",
+                description="Governing design buckling resistance of compression member",
+                unit="kN",
+                comment="BS EN 1993-1-1 Cl. 6.3.1.1 / 6.3.1.4; minimum of y-y, z-z, and T",
+            ),
+        ] = min(buckling_resistance_y, buckling_resistance_z, buckling_resistance_t)
+
+    return {
+        "compression_resistance": compression_resistance,
+        "imperfection_factor": imperfection_factor,
+        "critical_force_y": critical_force_y,
+        "slenderness_y": slenderness_y,
+        "auxiliary_factor_y": buckling_y["auxiliary_factor"],
+        "unclamped_reduction_factor_y": buckling_y["unclamped_reduction_factor"],
+        "reduction_factor_y": buckling_y["reduction_factor"],
+        "buckling_resistance_y": buckling_resistance_y,
+        "critical_force_z": critical_force_z,
+        "slenderness_z": slenderness_z,
+        "auxiliary_factor_z": buckling_z["auxiliary_factor"],
+        "unclamped_reduction_factor_z": buckling_z["unclamped_reduction_factor"],
+        "reduction_factor_z": buckling_z["reduction_factor"],
+        "buckling_resistance_z": buckling_resistance_z,
+        "critical_force_t": critical_force_t,
+        "slenderness_t": slenderness_t,
+        "auxiliary_factor_t": buckling_t["auxiliary_factor"],
+        "unclamped_reduction_factor_t": buckling_t["unclamped_reduction_factor"],
+        "reduction_factor_t": buckling_t["reduction_factor"],
+        "buckling_resistance_t": buckling_resistance_t,
+        "governing_buckling_resistance": governing_buckling_resistance,
+        "governing_yield_strength": effective["governing_yield_strength"],
+        "epsilon": effective["epsilon"],
+        "section_class": effective["section_class"],
+        "shear_modulus": effective["shear_modulus"],
+        "cross_section_area": effective["cross_section_area"],
+        "effective_area": effective["effective_area"],
+        "area_reduction_factor": effective["area_reduction_factor"],
+        "second_moment_of_area_y": effective["second_moment_of_area_y"],
+        "second_moment_of_area_z": effective["second_moment_of_area_z"],
+        "radius_of_gyration_y": effective["radius_of_gyration_y"],
+        "radius_of_gyration_z": effective["radius_of_gyration_z"],
+        "torsional_constant": effective["torsional_constant"],
+    }

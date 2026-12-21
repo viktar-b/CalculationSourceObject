@@ -21,7 +21,7 @@ from cso_python import (
     metadata={
         "ogFixture": "fixtures/og-cso/24-basic-section-properties-cold-and-hot-formed-elliptical-hollow-sections-wsw30681bd7.json",
         "ogSourceId": "wsw30681bd7",
-        "standard": "BS EN 1993-1-1 / BS EN 10210-2 / SCI P363",
+        "standard": "BS EN 1993-1-1 / BS EN 10210-2",
         "keyOutputs": [
             "area",
             "mass_per_metre",
@@ -98,7 +98,7 @@ def calculate(
     text(
         id="scope",
         content=(
-            "Hot-finished elliptical hollow section per BS EN 10210-2 and SCI P363.\n\n"
+            "Hot-finished elliptical hollow section per BS EN 10210-2 and BS EN 1993-1-1.\n\n"
             "- S, Z, and K match EN 1993-1-1 W_el, W_pl, and i (reverse of BS 5950 S "
             "and Z). W_t ≡ C_t.\n"
             "- G_t uses E_t and ν_t, not EN 1993-1-1 Cl. 3.2.6 nominal 81000 N/mm².\n"

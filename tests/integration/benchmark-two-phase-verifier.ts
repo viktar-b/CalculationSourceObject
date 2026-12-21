@@ -24,7 +24,7 @@ function parseArg(flag: string, fallback: number): number {
   return parsed;
 }
 
-function executeBlueBook(
+function executeEn1993Calc(
   projectRoot: string,
   inputs: Record<string, number>,
 ): ExecutionPayload {
@@ -39,7 +39,7 @@ function executeBlueBook(
       'execute',
       join(
         projectRoot,
-        'steel/blue_book/effective_bending/hot_formed_i_section/calculate.cso.py',
+        'steel/en1993/effective_bending/hot_formed_i_section/calculate.cso.py',
       ),
       '--function',
       'calculate',
@@ -142,8 +142,8 @@ try {
       `cso_python bindings failed (${bindings.status}): ${bindings.stderr || bindings.stdout}`,
     );
   }
-  const baseExecution = executeBlueBook(projectRoot, {});
-  const secondExecution = executeBlueBook(projectRoot, {
+  const baseExecution = executeEn1993Calc(projectRoot, {});
+  const secondExecution = executeEn1993Calc(projectRoot, {
     section_depth: 914.0,
     section_width: 305.0,
     web_thickness: 17.3,
