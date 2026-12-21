@@ -14,6 +14,9 @@ import {
 } from '@cs-object/core';
 import { z } from 'zod';
 import { startDevServer } from '../../packages/cso-cli/src/dev-server.ts';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = join(import.meta.dirname, '../..');
 
 const directory = mkdtempSync(join(tmpdir(), 'cso-dev-runtime-'));
 const source = join(directory, 'area.cso.py');
@@ -288,7 +291,7 @@ test.skipIf(process.platform === 'win32')(
   'rejects a source change between static description and execution',
   async () => {
     const previous = process.env.PYTHON;
-    const interpreter = previous ?? 'python3';
+    const interpreter = resolvePython(repoRoot);
     const wrapper = join(directory, 'source-race-python');
     writeFileSync(
       wrapper,

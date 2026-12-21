@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { cleanupTempDir } from './temp-artifacts.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const artifactRoot = mkdtempSync(join(tmpdir(), 'cso-library-archives-'));
@@ -77,26 +78,28 @@ const packedArchive = (prefix: string): string => {
 };
 
 process.stdout.write(`Library consumer artifacts: ${artifactRoot}\n`);
-if (!suppliedArchives) {
-  mkdirSync(archiveDirectory);
-  for (const packageName of ['@cs-object/core', '@cs-object/react']) {
-    run(repoRoot, 'npm', [
-      'pack',
-      '--workspace',
-      packageName,
-      '--pack-destination',
-      archiveDirectory,
-    ]);
+let passed = false;
+try {
+  if (!suppliedArchives) {
+    mkdirSync(archiveDirectory);
+    for (const packageName of ['@cs-object/core', '@cs-object/react']) {
+      run(repoRoot, 'npm', [
+        'pack',
+        '--workspace',
+        packageName,
+        '--pack-destination',
+        archiveDirectory,
+      ]);
+    }
   }
-}
-const coreArchive = packedArchive('cs-object-core-');
-const reactArchive = packedArchive('cs-object-react-');
-const coreDirectory = createConsumer('core', [coreArchive]);
+  const coreArchive = packedArchive('cs-object-core-');
+  const reactArchive = packedArchive('cs-object-react-');
+  const coreDirectory = createConsumer('core', [coreArchive]);
 
-write(
-  coreDirectory,
-  'check.mjs',
-  `
+  write(
+    coreDirectory,
+    'check.mjs',
+    `
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -118,36 +121,36 @@ for (const dependency of ['react', 'next', 'playwright']) {
 assert.throws(() => require.resolve('@cs-object/core/src/index.ts'), 'Core private source is not exported');
 console.log('PASS core ESM/CJS validation, conversion, Python generation and dependency isolation');
 `,
-);
-run(coreDirectory, process.execPath, ['check.mjs']);
-cpSync(
-  join(repoRoot, 'tests/fixtures/contract-cases'),
-  join(coreDirectory, 'contract-cases'),
-  { recursive: true },
-);
-run(coreDirectory, process.execPath, ['contract-cases/check.mjs']);
-cpSync(
-  join(repoRoot, 'tests/fixtures/verifier-cases'),
-  join(coreDirectory, 'verifier-cases'),
-  { recursive: true },
-);
-run(coreDirectory, process.execPath, ['verifier-cases/check.mjs']);
+  );
+  run(coreDirectory, process.execPath, ['check.mjs']);
+  cpSync(
+    join(repoRoot, 'tests/fixtures/contract-cases'),
+    join(coreDirectory, 'contract-cases'),
+    { recursive: true },
+  );
+  run(coreDirectory, process.execPath, ['contract-cases/check.mjs']);
+  cpSync(
+    join(repoRoot, 'tests/fixtures/verifier-cases'),
+    join(coreDirectory, 'verifier-cases'),
+    { recursive: true },
+  );
+  run(coreDirectory, process.execPath, ['verifier-cases/check.mjs']);
 
-const reactDirectory = createConsumer('react', [
-  coreArchive,
-  reactArchive,
-  'react@18.3.1',
-  'react-dom@18.3.1',
-  '@types/react@18.3.31',
-  '@types/react-dom@18.3.7',
-  '@types/node@20.19.43',
-  'typescript@5.9.3',
-  'esbuild@0.28.2',
-]);
-write(
-  reactDirectory,
-  'check.mjs',
-  `
+  const reactDirectory = createConsumer('react', [
+    coreArchive,
+    reactArchive,
+    'react@18.3.1',
+    'react-dom@18.3.1',
+    '@types/react@18.3.31',
+    '@types/react-dom@18.3.7',
+    '@types/node@20.19.43',
+    'typescript@5.9.3',
+    'esbuild@0.28.2',
+  ]);
+  write(
+    reactDirectory,
+    'check.mjs',
+    `
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -183,11 +186,11 @@ writeFileSync('style.css', css);
 writeFileSync('index.html', '<!doctype html><title>Installed CSO React archive</title><link rel="stylesheet" href="./style.css"><div id="root"></div><script src="./browser.js"></script>');
 console.log('PASS React ESM/CJS SSR, packaged CSS and dependency isolation');
 `,
-);
-write(
-  reactDirectory,
-  'consumer.tsx',
-  `
+  );
+  write(
+    reactDirectory,
+    'consumer.tsx',
+    `
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { CalculationSourceObjectSchema, createSheetFromCalculationSourceObject, type SheetDocument } from '@cs-object/core';
@@ -200,8 +203,8 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Missing mount');
 createRoot(root).render(<><FormulaSheet sheet={sheet}/><math><AsciiMathView expression="A_c^2"/></math></>);
 `,
-);
-const nodeConsumer = `
+  );
+  const nodeConsumer = `
 import { verifyExecution, type VerifyExecution, type VerifyExecutionInput, type VerificationReport } from '@cs-object/core';
 const verifier: VerifyExecution = verifyExecution;
 const checkSignature = (input: VerifyExecutionInput): VerificationReport => verifier(input);
@@ -227,72 +230,72 @@ export const printHelpers = {
   renderComparisonParts,
 };
 `;
-write(reactDirectory, 'consumer.mts', nodeConsumer);
-write(reactDirectory, 'consumer.cts', nodeConsumer);
-write(
-  reactDirectory,
-  'tsconfig.json',
-  JSON.stringify({
-    compilerOptions: {
-      target: 'ES2022',
-      module: 'NodeNext',
-      moduleResolution: 'NodeNext',
-      jsx: 'react-jsx',
-      esModuleInterop: true,
-      resolveJsonModule: true,
-      strict: true,
-      noEmit: true,
-      skipLibCheck: false,
-    },
-    include: ['consumer.mts', 'consumer.cts'],
-  }),
-);
-run(reactDirectory, process.execPath, ['check.mjs']);
-const tsc = join(reactDirectory, 'node_modules/typescript/bin/tsc');
-run(reactDirectory, process.execPath, [tsc, '--pretty', 'false']);
-run(reactDirectory, process.execPath, [
-  tsc,
-  '--noEmit',
-  '--strict',
-  '--skipLibCheck',
-  'false',
-  '--jsx',
-  'react-jsx',
-  '--module',
-  'esnext',
-  '--moduleResolution',
-  'bundler',
-  '--esModuleInterop',
-  '--resolveJsonModule',
-  '--target',
-  'ES2022',
-  'consumer.tsx',
-]);
-run(reactDirectory, join(reactDirectory, 'node_modules/.bin/esbuild'), [
-  'consumer.tsx',
-  '--bundle',
-  '--format=iife',
-  '--outfile=browser.js',
-]);
-process.stdout.write(
-  'PASS strict NodeNext ESM/CJS declarations and bundler TSX with MathML JSX declarations\n',
-);
-process.stdout.write(
-  `Browser inspection artifact: ${join(reactDirectory, 'index.html')}\n`,
-);
-process.stdout.write(
-  'Browser inspection has not been performed by this command.\n',
-);
+  write(reactDirectory, 'consumer.mts', nodeConsumer);
+  write(reactDirectory, 'consumer.cts', nodeConsumer);
+  write(
+    reactDirectory,
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'NodeNext',
+        moduleResolution: 'NodeNext',
+        jsx: 'react-jsx',
+        esModuleInterop: true,
+        resolveJsonModule: true,
+        strict: true,
+        noEmit: true,
+        skipLibCheck: false,
+      },
+      include: ['consumer.mts', 'consumer.cts'],
+    }),
+  );
+  run(reactDirectory, process.execPath, ['check.mjs']);
+  const tsc = join(reactDirectory, 'node_modules/typescript/bin/tsc');
+  run(reactDirectory, process.execPath, [tsc, '--pretty', 'false']);
+  run(reactDirectory, process.execPath, [
+    tsc,
+    '--noEmit',
+    '--strict',
+    '--skipLibCheck',
+    'false',
+    '--jsx',
+    'react-jsx',
+    '--module',
+    'esnext',
+    '--moduleResolution',
+    'bundler',
+    '--esModuleInterop',
+    '--resolveJsonModule',
+    '--target',
+    'ES2022',
+    'consumer.tsx',
+  ]);
+  run(reactDirectory, join(reactDirectory, 'node_modules/.bin/esbuild'), [
+    'consumer.tsx',
+    '--bundle',
+    '--format=iife',
+    '--outfile=browser.js',
+  ]);
+  process.stdout.write(
+    'PASS strict NodeNext ESM/CJS declarations and bundler TSX with MathML JSX declarations\n',
+  );
+  process.stdout.write(
+    `Browser inspection artifact: ${join(reactDirectory, 'index.html')}\n`,
+  );
+  process.stdout.write(
+    'Browser inspection has not been performed by this command.\n',
+  );
 
-cpSync(
-  join(repoRoot, 'tests/fixtures/contract-cases'),
-  join(reactDirectory, 'contract-cases'),
-  { recursive: true },
-);
-write(
-  reactDirectory,
-  'contract-browser.ts',
-  `
+  cpSync(
+    join(repoRoot, 'tests/fixtures/contract-cases'),
+    join(reactDirectory, 'contract-cases'),
+    { recursive: true },
+  );
+  write(
+    reactDirectory,
+    'contract-browser.ts',
+    `
 import { BoundPreparedDocumentSchema, ExecutionResponseSchema, PreparedDocumentSchema, VerificationReportSchema, sourceClosureHash, verifyExecution } from '@cs-object/core';
 import execution from './contract-cases/repeated-nested-success.json';
 import mismatch from './contract-cases/wrong-runtime.json';
@@ -309,28 +312,32 @@ const manifest = vector.manifest.map(([moduleId, sha256]) => ({moduleId, sha256}
 if (sourceClosureHash(manifest) !== vector.sha256) throw new Error('Browser UTF-8 hash differs');
 document.documentElement.dataset.contracts = 'passed';
 `,
-);
-run(reactDirectory, join(reactDirectory, 'node_modules/.bin/esbuild'), [
-  'contract-browser.ts',
-  '--bundle',
-  '--platform=browser',
-  '--format=iife',
-  '--outfile=contract-browser.js',
-]);
-const browser = await chromium.launch({ headless: true });
-try {
-  const page = await browser.newPage();
-  await page.addScriptTag({
-    path: join(reactDirectory, 'contract-browser.js'),
-  });
-  const status = await page.evaluate(
-    () => document.documentElement.dataset.contracts,
   );
-  if (status !== 'passed')
-    throw new Error('Installed browser contract consumer failed');
-  process.stdout.write(
-    'PASS installed browser schemas, UTF-8 hashing and pure formula verification without Node APIs\n',
-  );
+  run(reactDirectory, join(reactDirectory, 'node_modules/.bin/esbuild'), [
+    'contract-browser.ts',
+    '--bundle',
+    '--platform=browser',
+    '--format=iife',
+    '--outfile=contract-browser.js',
+  ]);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.addScriptTag({
+      path: join(reactDirectory, 'contract-browser.js'),
+    });
+    const status = await page.evaluate(
+      () => document.documentElement.dataset.contracts,
+    );
+    if (status !== 'passed')
+      throw new Error('Installed browser contract consumer failed');
+    process.stdout.write(
+      'PASS installed browser schemas, UTF-8 hashing and pure formula verification without Node APIs\n',
+    );
+  } finally {
+    await browser.close();
+  }
+  passed = true;
 } finally {
-  await browser.close();
+  cleanupTempDir(artifactRoot, { passed, label: 'library consumer artifacts' });
 }

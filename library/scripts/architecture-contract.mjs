@@ -42,6 +42,209 @@ const SHARED_TO_STEEL_IMPORT_RE =
   /^\s*(?:(?:from|import)\s+(?:_cso_bindings\.)?steel\b|from\s+_cso_bindings\s+import\s+(?:[^#\n]*\b|\([^)]*\b)steel\b)/mu;
 const GEOMETRY_TO_EN1993_IMPORT_RE =
   /^\s*(?:(?:from|import)\s+(?:_cso_bindings\.)?shared\.en1993\b|from\s+(?:_cso_bindings\.)?shared\s+import\s+(?:[^#\n]*\b|\([^)]*\b)en1993\b)/mu;
+const UNBRACED_NON_ASCII_SUBSCRIPT_RE =
+  /([A-Za-z\u0370-\u03FF]\u0304?)_(?!\{)([^\sA-Za-z0-9\u0370-\u03FF_\\–—'"`“”‘’.,;:()[\]{}])/gu;
+
+function decodePythonStringLiteral(source, quoteIndex, isRaw) {
+  const quote = source[quoteIndex];
+  const isTriple =
+    source[quoteIndex + 1] === quote && source[quoteIndex + 2] === quote;
+  const endIndex = skipQuotedString(source, quoteIndex);
+  const bodyStart = quoteIndex + (isTriple ? 3 : 1);
+  const closingLen = isTriple ? 3 : 1;
+  const hasClosing =
+    endIndex >= bodyStart + closingLen &&
+    source.slice(endIndex - closingLen, endIndex) === quote.repeat(closingLen);
+  const rawBody = source.slice(
+    bodyStart,
+    hasClosing ? endIndex - closingLen : endIndex,
+  );
+  if (isRaw) {
+    return { value: rawBody, nextIndex: endIndex };
+  }
+  const value = rawBody.replace(
+    /\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{2}|\r?\n|[\\'"nrt])/gu,
+    (match, seq) => {
+      if (seq === '\\') return '\\';
+      if (seq === "'") return "'";
+      if (seq === '"') return '"';
+      if (seq === 'n') return '\n';
+      if (seq === 'r') return '\r';
+      if (seq === 't') return '\t';
+      if (seq === '\n' || seq === '\r\n') return '';
+      if (seq.startsWith('u') || seq.startsWith('U') || seq.startsWith('x')) {
+        return String.fromCodePoint(Number.parseInt(seq.slice(1), 16));
+      }
+      return match;
+    },
+  );
+  return { value, nextIndex: endIndex };
+}
+
+function splitTopLevelCallArgs(argsSlice) {
+  const args = [];
+  let depth = 0;
+  let segStart = 0;
+  let index = 0;
+  while (index < argsSlice.length) {
+    const ch = argsSlice[index];
+    if (ch === '#') {
+      const nl = argsSlice.indexOf('\n', index);
+      index = nl === -1 ? argsSlice.length : nl + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      index = skipQuotedString(argsSlice, index);
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+    else if (ch === ',' && depth === 0) {
+      args.push(argsSlice.slice(segStart, index));
+      segStart = index + 1;
+    }
+    index += 1;
+  }
+  if (segStart < argsSlice.length) {
+    args.push(argsSlice.slice(segStart));
+  }
+  return args;
+}
+
+function extractStringLiteralsConcat(expr) {
+  let out = '';
+  let index = 0;
+  while (index < expr.length) {
+    const ch = expr[index];
+    if (ch === '#') {
+      const nl = expr.indexOf('\n', index);
+      index = nl === -1 ? expr.length : nl + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let prefixStart = index;
+      while (
+        prefixStart > 0 &&
+        /[rRuUfFbB]/u.test(expr[prefixStart - 1] ?? '')
+      ) {
+        prefixStart -= 1;
+      }
+      const prefix =
+        prefixStart === 0 || !/[A-Za-z0-9_]/u.test(expr[prefixStart - 1] ?? '')
+          ? expr.slice(prefixStart, index)
+          : '';
+      const { value, nextIndex } = decodePythonStringLiteral(
+        expr,
+        index,
+        /[rR]/u.test(prefix),
+      );
+      out += value;
+      index = nextIndex;
+      continue;
+    }
+    index += 1;
+  }
+  return out;
+}
+
+function extractTextCallContents(source) {
+  const contents = [];
+  let index = 0;
+  while (index < source.length) {
+    const ch = source[index];
+    if (ch === '#') {
+      const nl = source.indexOf('\n', index);
+      index = nl === -1 ? source.length : nl + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      index = skipQuotedString(source, index);
+      continue;
+    }
+    if (
+      ch === 't' &&
+      source.startsWith('text', index) &&
+      (index === 0 || !/[A-Za-z0-9_.]/u.test(source[index - 1] ?? '')) &&
+      !/[A-Za-z0-9_]/u.test(source[index + 4] ?? '')
+    ) {
+      const prevLine = source.slice(
+        Math.max(0, source.lastIndexOf('\n', index - 1) + 1),
+        index,
+      );
+      if (/\b(?:def|import|from)\s+$/u.test(prevLine)) {
+        index += 4;
+        continue;
+      }
+      let cursor = index + 4;
+      while (cursor < source.length && /[ \t]/u.test(source[cursor] ?? '')) {
+        cursor += 1;
+      }
+      if (source[cursor] === '(') {
+        const argsStart = cursor + 1;
+        cursor = argsStart;
+        let depth = 1;
+        while (cursor < source.length && depth > 0) {
+          const cur = source[cursor];
+          if (cur === '#') {
+            const nl = source.indexOf('\n', cursor);
+            cursor = nl === -1 ? source.length : nl + 1;
+            continue;
+          }
+          if (cur === '"' || cur === "'") {
+            cursor = skipQuotedString(source, cursor);
+            continue;
+          }
+          if (cur === '(') depth += 1;
+          else if (cur === ')') {
+            depth -= 1;
+            if (depth === 0) break;
+          }
+          cursor += 1;
+        }
+        if (depth === 0) {
+          const args = splitTopLevelCallArgs(
+            source.slice(argsStart, cursor),
+          ).map((arg) => arg.replace(/^(?:\s|#[^\n]*\n?)*/gu, ''));
+          const contentKwArg = args.find((arg) => /^content\s*=/u.test(arg));
+          let targetExpr = '';
+          if (contentKwArg) {
+            targetExpr = contentKwArg.replace(/^content\s*=/u, '');
+          } else {
+            const positional = args.filter(
+              (arg) =>
+                arg.length > 0 && !/^[A-Za-z_][A-Za-z0-9_]*\s*=/u.test(arg),
+            );
+            targetExpr = positional[1] ?? positional[0] ?? '';
+          }
+          const extracted = extractStringLiteralsConcat(targetExpr);
+          if (extracted) contents.push(extracted);
+          index = cursor + 1;
+          continue;
+        }
+      }
+    }
+    index += 1;
+  }
+  return contents;
+}
+
+function findUnbracedNonAsciiSubscripts(source) {
+  const seen = new Set();
+  const hits = [];
+  for (const prose of extractTextCallContents(source)) {
+    const withoutUrls = prose.replace(/https?:\/\/\S+/gu, '');
+    for (const match of withoutUrls.matchAll(UNBRACED_NON_ASCII_SUBSCRIPT_RE)) {
+      const base = match[1] ?? '';
+      const subscript = match[2] ?? '';
+      const token = `${base}_${subscript}`;
+      if (!seen.has(token)) {
+        seen.add(token);
+        hits.push({ base, subscript, token });
+      }
+    }
+  }
+  return hits;
+}
 
 function isConstantProvider(relPath) {
   return (
@@ -73,7 +276,11 @@ function skipQuotedString(source, startIndex) {
   while (index < source.length) {
     const ch = source[index];
     if (ch === '\\') {
-      index += 2;
+      if (source[index + 1] === '\r' && source[index + 2] === '\n') {
+        index += 3;
+      } else {
+        index += 2;
+      }
       continue;
     }
     if (isTriple) {
@@ -223,6 +430,24 @@ export function checkArchitectureContract(libraryDir, reports) {
       }
     }
   });
+
+  // 1b. Prose subscript hygiene across all calculations/**/*.cso.py modules
+  for (const filePath of collectCalculationFiles(calculationsDir)) {
+    const relPath = toPosixRelPath(libraryDir, filePath);
+    const source = readFileSync(filePath, 'utf8');
+    const unbracedSubscripts = findUnbracedNonAsciiSubscripts(source);
+    if (unbracedSubscripts.length > 0) {
+      const examples = unbracedSubscripts
+        .map(
+          ({ base, subscript }) =>
+            `"${base}_${subscript}" -> "${base}_{${subscript}}"`,
+        )
+        .join(', ');
+      findings.push(
+        `${relPath}: unbraced non-ASCII/non-Greek subscript in text() (${examples}); wrap subscripts in braces so FormattedProse renders them`,
+      );
+    }
+  }
 
   // 2. Layer dependency boundaries (single pass over shared/: never imports steel/; shared/geometry/ never imports shared/en1993/)
   const sharedPythonFiles = collectFiles(sharedDir, (name) =>

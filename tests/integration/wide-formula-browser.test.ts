@@ -15,13 +15,17 @@ import { chromium } from 'playwright';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const python = resolvePython(repoRoot);
 
 test('wide conditionals fit the row and every equals sign stays with its expression', async () => {
   const source = fileURLToPath(
     new URL('./fixtures/wide-conditional.cso.py', import.meta.url),
   );
   const captured = spawnSync(
-    process.env.PYTHON ?? 'python3',
+    python,
     ['-I', '-m', 'cso_python', 'execute', source, '--function', 'calculate'],
     { encoding: 'utf8' },
   );

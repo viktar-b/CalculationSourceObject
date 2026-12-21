@@ -12,9 +12,10 @@ import {
   verifyExecution,
 } from '@cs-object/core';
 import { describe, expect, test } from 'vitest';
+import { resolvePython } from '../../../scripts/resolve-python.ts';
 
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
-const pythonExecutable = process.env.PYTHON?.trim() || 'python3';
+const pythonExecutable = resolvePython(repoRoot);
 const hasCsoPython =
   spawnSync(pythonExecutable, ['-I', '-m', 'cso_python', '--help'], {
     stdio: 'ignore',

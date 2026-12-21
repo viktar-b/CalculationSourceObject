@@ -10,16 +10,18 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CommandReportSchema, PreparedDocumentSchema } from '@cs-object/core';
 import { chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { inspectPreparedHtml } from '../../packages/cso-cli/src/pdf-rendering.ts';
 import { buildPreparedHtml } from '../../packages/cso-cli/src/prepared-html.ts';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const directory = mkdtempSync(join(tmpdir(), 'cso-html-'));
 const cli = resolve('packages/cso-cli/dist/cli.js');
-const python = process.env.PYTHON ?? 'python3';
+const python = resolvePython(repoRoot);
 const panels = join(directory, 'panels');
 const hash = (bytes: Uint8Array) =>
   createHash('sha256').update(bytes).digest('hex');

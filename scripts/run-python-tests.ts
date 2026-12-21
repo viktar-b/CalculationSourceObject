@@ -1,9 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolvePython } from './resolve-python.ts';
 
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const result = spawnSync(
-  process.env.PYTHON ?? 'python3',
-  [fileURLToPath(new URL('../packages/cso-python/tests/run.py', import.meta.url))],
+  resolvePython(repoRoot),
+  [
+    fileURLToPath(
+      new URL('../packages/cso-python/tests/run.py', import.meta.url),
+    ),
+  ],
   { stdio: 'inherit' },
 );
 

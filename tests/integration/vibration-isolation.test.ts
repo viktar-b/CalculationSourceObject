@@ -15,6 +15,10 @@ import {
 } from '@cs-object/react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 
 for (const [name, roots] of [
   ['compare', [0.01, 0.01, 0.008]],
@@ -29,7 +33,6 @@ for (const [name, roots] of [
         filter: (path) =>
           !path.includes('_cso_bindings') && !path.includes('__pycache__'),
       });
-      const python = process.env.PYTHON ?? 'python3';
       const generated = spawnSync(
         python,
         ['-I', '-m', 'cso_python', 'bindings', project],

@@ -8,10 +8,13 @@ import {
   verifyExecution,
 } from '@cs-object/core';
 import { expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = join(import.meta.dirname, '../..');
 
 test('the installed static definition describes the composed execution interface', () => {
   const directory = mkdtempSync(join(tmpdir(), 'cso definition consumer '));
-  const python = process.env.PYTHON ?? 'python3';
+  const python = resolvePython(repoRoot);
   try {
     cpSync(new URL('../../examples/two-panel/', import.meta.url), directory, {
       recursive: true,

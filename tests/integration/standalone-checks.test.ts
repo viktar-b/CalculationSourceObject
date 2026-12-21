@@ -3,8 +3,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 const cli = join(repoRoot, 'packages/cso-cli/dist/cli.js');
 const directory = mkdtempSync(join(tmpdir(), 'cso-standalone-checks-'));
 const sourcePath = join(directory, 'member_check.cso.py');
@@ -76,7 +78,7 @@ function runCli(...args: string[]) {
     encoding: 'utf8',
     env: {
       ...process.env,
-      PYTHON: process.env.PYTHON ?? 'python3',
+      PYTHON: python,
     },
   });
 }

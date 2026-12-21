@@ -9,10 +9,12 @@ import {
 } from '@cs-object/core';
 import { prepareExecutionDocument } from '@cs-object/react';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 import { writeBooleanTableProject } from './fixtures/boolean-table-project.ts';
 
+const repoRoot = join(import.meta.dirname, '../..');
 const directory = mkdtempSync(join(tmpdir(), 'cso-boolean-tables-'));
-const python = process.env.PYTHON ?? 'python3';
+const python = resolvePython(repoRoot);
 function run(...args: string[]): string {
   const result = spawnSync(
     python,

@@ -1,9 +1,12 @@
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { createPythonFromValueTreeJson } from '@cs-object/core';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
-const python = process.env.PYTHON ?? 'python3';
+const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 
 const collisionDocument = {
   title: 'Runtime name collisions',

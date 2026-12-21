@@ -9,15 +9,10 @@ import {
   safeParseValueTreeJson,
 } from '@cs-object/core';
 import { describe, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const python =
-  process.env.PYTHON ??
-  join(
-    root,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+const python = resolvePython(root);
 
 interface PublicApiSurface {
   readonly packageExports: Record<string, string[]>;

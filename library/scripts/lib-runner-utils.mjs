@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const DEFAULT_IGNORED_ENTRIES = new Set([
   '_cso_bindings',
@@ -41,6 +42,17 @@ export function resolveConcurrency(concurrencyArg, asJson) {
   return Math.min(4, Math.max(1, availableParallelism()));
 }
 
+function resolveGitCommonCheckoutRoot(startDir) {
+  const result = spawnSync('git', ['rev-parse', '--git-common-dir'], {
+    cwd: startDir,
+    encoding: 'utf8',
+  });
+  if (result.error || result.status !== 0) return null;
+  const raw = result.stdout.trim();
+  if (!raw) return null;
+  return dirname(resolve(startDir, raw));
+}
+
 export function resolvePython(libraryDir) {
   const configured = process.env.PYTHON?.trim();
   if (configured) {
@@ -56,6 +68,13 @@ export function resolvePython(libraryDir) {
     join(libraryDir, '.venv', venvPythonRel),
     join(libraryDir, '..', '.venv', venvPythonRel),
   ];
+  const commonCheckoutRoot = resolveGitCommonCheckoutRoot(libraryDir);
+  if (commonCheckoutRoot) {
+    const sharedCandidate = join(commonCheckoutRoot, '.venv', venvPythonRel);
+    if (!candidates.includes(sharedCandidate)) {
+      candidates.push(sharedCandidate);
+    }
+  }
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
   }

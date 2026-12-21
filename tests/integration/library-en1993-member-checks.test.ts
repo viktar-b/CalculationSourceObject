@@ -10,17 +10,12 @@ import {
   verifyExecution,
 } from '@cs-object/core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(repoRoot, 'packages/cso-cli/dist/cli.js');
 const libraryCalcs = join(repoRoot, 'library/calculations');
-const python =
-  process.env.PYTHON ??
-  join(
-    repoRoot,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+const python = resolvePython(repoRoot);
 
 const MEMBER_CHECK_MODULES = [
   'steel/en1993/hot_rolled_i/beam_check.cso.py',

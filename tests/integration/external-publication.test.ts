@@ -13,7 +13,10 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { ExecutionResponseSchema } from '@cs-object/core';
 import { startDevServer } from '../../packages/cso-cli/src/dev-server.ts';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
+const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 const directory = mkdtempSync(join(tmpdir(), 'cso-external-retained-'));
 const project = join(directory, 'loop');
 const adapter = join(project, 'helpers/midpoint.py');
@@ -35,7 +38,7 @@ beforeAll(async () => {
   );
   writeFileSync(adapter, code);
   const generated = spawnSync(
-    process.env.PYTHON ?? 'python3',
+    python,
     ['-I', '-m', 'cso_python', 'bindings', project],
     { encoding: 'utf8' },
   );

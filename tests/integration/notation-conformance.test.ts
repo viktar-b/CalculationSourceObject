@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   notationIdentity,
   parseNotation,
@@ -7,6 +8,10 @@ import {
 } from '@cs-object/core';
 import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = join(import.meta.dirname, '../..');
+const pythonExecutable = resolvePython(repoRoot);
 
 const ExpectedParseSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), value: z.array(z.unknown()) }),
@@ -120,16 +125,12 @@ const runPythonCorpus = (): z.infer<typeof PythonResultSchema> => {
   for (const key of ['NODE_PATH', 'PYTHONHOME', 'PYTHONPATH']) {
     Reflect.deleteProperty(environment, key);
   }
-  const result = spawnSync(
-    process.env.PYTHON ?? 'python3',
-    ['-I', '-c', pythonProgram],
-    {
-      encoding: 'utf8',
-      env: environment,
-      input: JSON.stringify(corpus),
-      maxBuffer: 16 * 1024 * 1024,
-    },
-  );
+  const result = spawnSync(pythonExecutable, ['-I', '-c', pythonProgram], {
+    encoding: 'utf8',
+    env: environment,
+    input: JSON.stringify(corpus),
+    maxBuffer: 16 * 1024 * 1024,
+  });
   if (result.error) {
     throw result.error;
   }
@@ -183,7 +184,7 @@ test('scoped Symbol display identities have identical Python and TypeScript enco
     { glyph: 'α', notationScope: '𐐀' },
   ];
   const result = spawnSync(
-    process.env.PYTHON ?? 'python3',
+    pythonExecutable,
     [
       '-I',
       '-c',
