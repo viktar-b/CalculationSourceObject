@@ -150,3 +150,81 @@ test('renders choice inputs as a vertical domain sub-row with a numeric value ce
     'class="cso-domain-choice cso-domain-choice--dim" data-choice-value="3"',
   );
 });
+test('promotes leading literal constants and badges mid-body literal constants to match PreparedFormulaSheet', () => {
+  const plan = ArtifactPlanSchema.parse({
+    version: 1,
+    title: 'Fabric allowance',
+    sectionTitle: 'Fabric',
+    inputs: [
+      {
+        name: 'width',
+        description: 'Width',
+        glyph: 'w',
+        unit: 'm',
+        numericType: 'float',
+        default: 2,
+      },
+    ],
+    items: [
+      {
+        kind: 'formula',
+        name: 'density',
+        description: 'Density',
+        glyph: 'rho',
+        unit: 'kg/m',
+        numericType: 'float',
+        rootKey: 'n1',
+        nodes: [{ key: 'n1', mode: 'LITERAL', value: 1.5, numericKind: 'float' }],
+      },
+      {
+        kind: 'formula',
+        name: 'base',
+        description: 'Base mass',
+        glyph: 'm_{0}',
+        unit: 'kg',
+        numericType: 'float',
+        rootKey: 'f1',
+        nodes: [
+          { key: 'f1', mode: 'FUNCTION', functionId: 'fg.multiply', args: ['a', 'b'] },
+          { key: 'a', mode: 'SYMBOL', name: 'width' },
+          { key: 'b', mode: 'SYMBOL', name: 'density' },
+        ],
+      },
+      {
+        kind: 'formula',
+        name: 'allowance',
+        description: 'Allowance',
+        glyph: 'k_{fab}',
+        unit: '1',
+        comment: 'Allow for cutting waste.',
+        numericType: 'float',
+        rootKey: 'n2',
+        nodes: [{ key: 'n2', mode: 'LITERAL', value: 0.25, numericKind: 'float' }],
+      },
+      {
+        kind: 'formula',
+        name: 'total',
+        description: 'Total mass',
+        glyph: 'm_{tot}',
+        unit: 'kg',
+        numericType: 'float',
+        rootKey: 'f2',
+        nodes: [
+          { key: 'f2', mode: 'FUNCTION', functionId: 'fg.multiply', args: ['c', 'd'] },
+          { key: 'c', mode: 'SYMBOL', name: 'base' },
+          { key: 'd', mode: 'SYMBOL', name: 'allowance' },
+        ],
+      },
+    ],
+    outputs: [{ name: 'total', symbol: 'total' }],
+  });
+  const html = renderToStaticMarkup(createElement(ArtifactCalculator, { plan }));
+  expect(html).toContain(
+    'data-section-depth="0" data-section-number="3" data-constants-band="true" class="cso-section-heading"><span class="cso-section-number">3</span> <span class="cso-section-title">Constants</span><span class="cso-section-note">Fixed basis (non-input)</span></h2>',
+  );
+  expect(html).toContain(
+    'data-section-depth="0" data-section-number="4" class="cso-section-heading"><span class="cso-section-number">4</span> <span class="cso-section-title">Calculations</span></h2>',
+  );
+  expect((html.match(/class="cso-constant-badge"/g) ?? []).length).toBe(1);
+  expect(html).toContain('>Const<');
+});

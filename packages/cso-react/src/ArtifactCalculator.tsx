@@ -127,6 +127,14 @@ function ArtifactReport({
     }
   >();
   const inputNames = new Set(plan.inputs.map((input) => input.name));
+  const constantNames = new Set<string>();
+  for (const item of plan.items) {
+    if (item.kind !== 'formula') continue;
+    const root = item.nodes.find((node) => node.key === item.rootKey);
+    if (root?.mode === 'LITERAL') {
+      constantNames.add(item.name);
+    }
+  }
   for (const [index, symbol] of sheet.symbols.entries()) {
     rows.set(symbol.id, { symbol, index: index + 1, outputNames: [] });
   }
@@ -138,19 +146,26 @@ function ArtifactReport({
     return !inputNames.has(name) && isTrivialAlias(sheet, symbol);
   }
 
-  function quantityRow(name: string, formula?: string) {
+  function quantityRow(
+    name: string,
+    formula?: string,
+    inConstantsSection = false,
+  ) {
     const row = rows.get(name);
     const value = values.get(name);
     if (!row || value === undefined)
       throw Error(`Missing report quantity ${name}`);
     const aliases = row.outputNames.filter((output) => output !== name);
     const compactBinding = isCompactQuantity(name, row.symbol);
-    const role: 'input' | 'output' | undefined =
+    const isConstant = constantNames.has(name);
+    const role: 'input' | 'constant' | 'output' | undefined =
       row.outputNames.length > 0
         ? 'output'
         : inputNames.has(name)
           ? 'input'
-          : undefined;
+          : isConstant
+            ? 'constant'
+            : undefined;
     return (
       <ReportQuantity
         key={name}
@@ -161,6 +176,7 @@ function ArtifactReport({
         formula={formula}
         compactBinding={compactBinding}
         role={role}
+        showConstantBadge={isConstant && !inConstantsSection}
       >
         {aliases.length > 0 && (
           <small className="cso-artifact-alias">
@@ -192,9 +208,12 @@ function ArtifactReport({
         readonly content: string;
         readonly index: number;
       };
-  const renderSequence = (entries: readonly SequenceEntry[]): ReactElement[] => {
+  const renderSequence = (
+    entries: readonly SequenceEntry[],
+    inConstantsSection = false,
+  ): ReactElement[] => {
     const rendered: ReactElement[] = [];
-    let headerShown = false;
+    let headerShown = inConstantsSection;
     for (let index = 0; index < entries.length; ) {
       const entry = entries[index];
       if (entry.kind === 'text') {
@@ -217,10 +236,17 @@ function ArtifactReport({
       rendered.push(
         <div
           key={`quantity-group-${entry.name}`}
-          className="cso-quantity-group"
+          className={
+            inConstantsSection
+              ? 'cso-quantity-group cso-quantity-group--constants'
+              : 'cso-quantity-group'
+          }
+          data-constants-group={inConstantsSection || undefined}
         >
           {showHeader ? <ReportQuantityHeader /> : null}
-          {run.map((item) => quantityRow(item.name, item.formula))}
+          {run.map((item) =>
+            quantityRow(item.name, item.formula, inConstantsSection),
+          )}
         </div>,
       );
       index = next;
@@ -255,12 +281,42 @@ function ArtifactReport({
       ? { kind: 'text' as const, content: item.content, index }
       : { kind: 'quantity' as const, name: item.name, formula: item.name },
   );
+  let constantEntries: SequenceEntry[] = [];
+  let calculationEntries: SequenceEntry[] = itemEntries;
+  let firstQtyIdx = 0;
+  while (
+    firstQtyIdx < itemEntries.length &&
+    itemEntries[firstQtyIdx].kind === 'text'
+  ) {
+    firstQtyIdx += 1;
+  }
+  const firstQty = itemEntries[firstQtyIdx];
+  if (
+    firstQty &&
+    firstQty.kind === 'quantity' &&
+    constantNames.has(firstQty.name)
+  ) {
+    let endIdx = firstQtyIdx + 1;
+    while (endIdx < itemEntries.length) {
+      const candidate = itemEntries[endIdx];
+      if (candidate.kind !== 'quantity' || !constantNames.has(candidate.name)) {
+        break;
+      }
+      endIdx += 1;
+    }
+    constantEntries = itemEntries.slice(0, endIdx);
+    calculationEntries = itemEntries.slice(endIdx);
+  }
   const inputsSectionNumber =
     inputEntries.length > 0 ? String(nextSectionNumber++) : undefined;
+  const constantsSectionNumber =
+    constantEntries.length > 0 ? String(nextSectionNumber++) : undefined;
   const calculationsSectionNumber =
-    itemEntries.length > 0 ? String(nextSectionNumber++) : undefined;
+    calculationEntries.length > 0 ? String(nextSectionNumber++) : undefined;
   const fallbackSectionNumber =
-    inputEntries.length === 0 && itemEntries.length === 0
+    inputEntries.length === 0 &&
+    constantEntries.length === 0 &&
+    calculationEntries.length === 0
       ? String(nextSectionNumber++)
       : undefined;
 
@@ -336,6 +392,19 @@ function ArtifactReport({
             {renderSequence(inputEntries)}
           </ReportSection>
         ) : null}
+        {constantsSectionNumber !== undefined ? (
+          <ReportSection
+            id="constants"
+            anchorId="cso-section-constants"
+            sectionNumber={constantsSectionNumber}
+            title="Constants"
+            note="Fixed basis (non-input)"
+            depth={0}
+            constantsBand={true}
+          >
+            {renderSequence(constantEntries, true)}
+          </ReportSection>
+        ) : null}
         {calculationsSectionNumber !== undefined ? (
           <ReportSection
             id="calculations"
@@ -344,7 +413,7 @@ function ArtifactReport({
             title="Calculations"
             depth={0}
           >
-            {renderSequence(itemEntries)}
+            {renderSequence(calculationEntries, false)}
           </ReportSection>
         ) : null}
         {fallbackSectionNumber !== undefined ? (
