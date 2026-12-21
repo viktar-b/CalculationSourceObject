@@ -18,6 +18,9 @@ from _cso_bindings.shared.en1993.material.yield_strength import (
 from _cso_bindings.shared.en1993.plates.outstand_element import (
     calculate as reduce_outstand,
 )
+from _cso_bindings.shared.geometry.primitives.angle_toe_strip import (
+    calculate as evaluate_toe_strip,
+)
 from _cso_bindings.steel.en1993.back_to_back_equal_angles.properties import (
     calculate as section_properties,
 )
@@ -99,8 +102,8 @@ def calculate(
         id="scope",
         content=(
             "- Pure bending about horizontal axis y-y in both senses (stem tips in compression and top flanges in compression).\n"
-            "- Follows the EN 1993-1-5 Cl. 4.3(4) single-pass procedure in Case 2 (flanges reduced first, then root-compressed stems); mode 2 clamps ψ_sf at -1.0.\n"
-            "- Deducts rectangular strips of thickness t_t without toe-fillet overlap and computes W_eff,y to gross extreme fibres.\n"
+            "- Classifies via Table 5.2 sheet 2 (c_out) and reduces plates via EN 1993-1-5 Cl. 4.4(2) (b̄ = h_t).\n"
+            "- Iterates Class 4 Case 1 (3 passes), applies Cl. 4.3(4) in Case 2 (mode 2 clamps ψ_sf at -1.0), and clips strips to r_toe.\n"
             "- Assumes composite action (y-y properties are independent of s_t); excludes z-z bending, shear, axial loads, and LTB."
         ),
     )
@@ -171,6 +174,16 @@ def calculate(
             ),
         ] = outstand_flat_width / thickness
 
+        gross_leg_ratio: Annotated[
+            float,
+            symbol(
+                id="lambda_ht",
+                glyph="λ_{ht}",
+                description="Gross leg length-to-thickness ratio h_t / t_t (EN 1993-1-5 Cl. 4.4(2))",
+                unit="",
+            ),
+        ] = side_length / thickness
+
         gross_flange_modulus_y: Annotated[
             float,
             symbol(
@@ -183,44 +196,35 @@ def calculate(
 
     with document_section(
         id="stem-comp-stress",
-        title="Case 1: Stem tips in compression — stress gradient",
+        title="Case 1: Stem tips in compression — gross stress gradient",
     ):
-        stem_sc_stress_ratio: Annotated[
+        stem_sc_stress_ratio_gross: Annotated[
             float,
             symbol(
-                id="psi_sc",
-                glyph="ψ_{sc}",
-                description="Elastic stress ratio at stem root relative to compressed free tip",
+                id="psi_sc_1",
+                glyph="ψ_{sc,1}",
+                description="Gross elastic stress ratio at stem root relative to compressed free tip",
                 unit="",
             ),
-        ] = (
-            root_tangent_from_flange - centroid_from_flange
-        ) / profile["centroid_from_toe_z"]
-
-        stem_sc_compressed_width: Annotated[
-            float,
-            symbol(
-                id="b_c_sc",
-                glyph="b_{c,sc}",
-                description="Compressed flat width of each vertical stem outstand (elastic)",
-                unit="mm",
+        ] = max(
+            -3.0,
+            min(
+                1.0,
+                (root_tangent_from_flange - centroid_from_flange)
+                / profile["centroid_from_toe_z"],
             ),
-        ] = (
-            outstand_flat_width
-            if stem_sc_stress_ratio >= 0.0
-            else outstand_flat_width / (1.0 - stem_sc_stress_ratio)
         )
 
-    stem_tip_plate = reduce_outstand(
-        slenderness_ratio=outstand_slenderness_ratio,
+    stem_tip_plate_1 = reduce_outstand(
+        slenderness_ratio=gross_leg_ratio,
         yield_strength=material["yield_strength"],
-        stress_ratio=stem_sc_stress_ratio,
+        stress_ratio=stem_sc_stress_ratio_gross,
         stress_mode=1,
     )
 
     with document_section(
-        id="stem-comp-effective",
-        title="Case 1: Stem tips in compression — classification and effective properties",
+        id="stem-comp-pass-1-width",
+        title="Case 1: Stem tips in compression — classification and Pass 1 strip width",
     ):
         stem_sc_class3_limit: Annotated[
             float,
@@ -230,7 +234,7 @@ def calculate(
                 description="Class 3 slenderness limit (Table 5.2 sheet 2)",
                 unit="",
             ),
-        ] = 21.0 * material_factor * math.sqrt(stem_tip_plate["buckling_factor"])
+        ] = 21.0 * material_factor * math.sqrt(stem_tip_plate_1["buckling_factor"])
 
         stem_sc_class: Annotated[
             int,
@@ -250,6 +254,243 @@ def calculate(
             else 4
         )
 
+        stem_sc_lost_width_1: Annotated[
+            float,
+            symbol(
+                id="b_lost_sc_1",
+                glyph="b_{lost,sc,1}",
+                description="Pass 1 ineffective width removed from each compressed vertical stem",
+                unit="mm",
+            ),
+        ] = (
+            (
+                (1.0 - stem_tip_plate_1["reduction_factor"])
+                * (side_length - centroid_from_flange)
+                if stem_sc_stress_ratio_gross < 0.0
+                else min(
+                    outstand_flat_width,
+                    (1.0 - stem_tip_plate_1["reduction_factor"]) * side_length,
+                )
+            )
+            if stem_sc_class == 4
+            else 0.0
+        )
+
+        stem_sc_toe_width_1: Annotated[
+            float,
+            symbol(
+                id="b_toe_sc_1",
+                glyph="b_{toe,sc,1}",
+                description="Pass 1 nominal stem toe-strip width (nonzero only when ψ_sc,1 >= 0)",
+                unit="mm",
+            ),
+        ] = stem_sc_lost_width_1 if stem_sc_stress_ratio_gross >= 0.0 else 0.0
+
+    stem_toe_strip_1 = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=stem_sc_toe_width_1,
+    )
+
+    with document_section(
+        id="stem-comp-pass-1-na",
+        title="Case 1: Stem tips in compression — Pass 1 neutral-axis update",
+    ):
+        stem_sc_lost_area_1: Annotated[
+            float,
+            symbol(
+                id="A_lost_sc_1",
+                glyph="A_{lost,sc,1}",
+                description="Pass 1 total ineffective area removed from the two compressed stems",
+                unit="mm^2",
+            ),
+        ] = (
+            2.0 * stem_sc_lost_width_1 * thickness
+            if stem_sc_stress_ratio_gross < 0.0
+            else 2.0 * stem_toe_strip_1["strip_area"]
+        )
+
+        stem_sc_lost_first_moment_1: Annotated[
+            float,
+            symbol(
+                id="Q_lost_sc_1",
+                glyph="Q_{lost,sc,1}",
+                description="Pass 1 first moment of removed stem strips about outer top flange face",
+                unit="mm^3",
+            ),
+        ] = (
+            stem_sc_lost_area_1 * (centroid_from_flange + stem_sc_lost_width_1 / 2.0)
+            if stem_sc_stress_ratio_gross < 0.0
+            else 2.0 * stem_toe_strip_1["vertical_first_moment_about_back"]
+        )
+
+        stem_sc_effective_centroid_1: Annotated[
+            float,
+            symbol(
+                id="z_ce_sc_1",
+                glyph="z_{ce,sc,1}",
+                description="Pass 1 effective centroid depth from outer top flange face",
+                unit="mm",
+            ),
+        ] = (
+            profile["area"] * centroid_from_flange - stem_sc_lost_first_moment_1
+        ) / (profile["area"] - stem_sc_lost_area_1)
+
+        stem_sc_stress_ratio_2: Annotated[
+            float,
+            symbol(
+                id="psi_sc_2",
+                glyph="ψ_{sc,2}",
+                description="Pass 2 elastic stress ratio at stem root relative to compressed free tip",
+                unit="",
+            ),
+        ] = max(
+            -3.0,
+            min(
+                1.0,
+                (root_tangent_from_flange - stem_sc_effective_centroid_1)
+                / (side_length - stem_sc_effective_centroid_1),
+            ),
+        )
+
+    stem_tip_plate_2 = reduce_outstand(
+        slenderness_ratio=gross_leg_ratio,
+        yield_strength=material["yield_strength"],
+        stress_ratio=stem_sc_stress_ratio_2,
+        stress_mode=1,
+    )
+
+    with document_section(
+        id="stem-comp-pass-2-width",
+        title="Case 1: Stem tips in compression — Pass 2 strip width",
+    ):
+        stem_sc_lost_width_2: Annotated[
+            float,
+            symbol(
+                id="b_lost_sc_2",
+                glyph="b_{lost,sc,2}",
+                description="Pass 2 ineffective width removed from each compressed vertical stem",
+                unit="mm",
+            ),
+        ] = (
+            (
+                (1.0 - stem_tip_plate_2["reduction_factor"])
+                * (side_length - stem_sc_effective_centroid_1)
+                if stem_sc_stress_ratio_2 < 0.0
+                else min(
+                    outstand_flat_width,
+                    (1.0 - stem_tip_plate_2["reduction_factor"]) * side_length,
+                )
+            )
+            if stem_sc_class == 4
+            else 0.0
+        )
+
+        stem_sc_toe_width_2: Annotated[
+            float,
+            symbol(
+                id="b_toe_sc_2",
+                glyph="b_{toe,sc,2}",
+                description="Pass 2 nominal stem toe-strip width (nonzero only when ψ_sc,2 >= 0)",
+                unit="mm",
+            ),
+        ] = stem_sc_lost_width_2 if stem_sc_stress_ratio_2 >= 0.0 else 0.0
+
+    stem_toe_strip_2 = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=stem_sc_toe_width_2,
+    )
+
+    with document_section(
+        id="stem-comp-pass-2-na",
+        title="Case 1: Stem tips in compression — Pass 2 neutral-axis update",
+    ):
+        stem_sc_lost_area_2: Annotated[
+            float,
+            symbol(
+                id="A_lost_sc_2",
+                glyph="A_{lost,sc,2}",
+                description="Pass 2 total ineffective area removed from the two compressed stems",
+                unit="mm^2",
+            ),
+        ] = (
+            2.0 * stem_sc_lost_width_2 * thickness
+            if stem_sc_stress_ratio_2 < 0.0
+            else 2.0 * stem_toe_strip_2["strip_area"]
+        )
+
+        stem_sc_lost_first_moment_2: Annotated[
+            float,
+            symbol(
+                id="Q_lost_sc_2",
+                glyph="Q_{lost,sc,2}",
+                description="Pass 2 first moment of removed stem strips about outer top flange face",
+                unit="mm^3",
+            ),
+        ] = (
+            stem_sc_lost_area_2
+            * (stem_sc_effective_centroid_1 + stem_sc_lost_width_2 / 2.0)
+            if stem_sc_stress_ratio_2 < 0.0
+            else 2.0 * stem_toe_strip_2["vertical_first_moment_about_back"]
+        )
+
+        stem_sc_effective_centroid_2: Annotated[
+            float,
+            symbol(
+                id="z_ce_sc_2",
+                glyph="z_{ce,sc,2}",
+                description="Pass 2 effective centroid depth from outer top flange face",
+                unit="mm",
+            ),
+        ] = (
+            profile["area"] * centroid_from_flange - stem_sc_lost_first_moment_2
+        ) / (profile["area"] - stem_sc_lost_area_2)
+
+        stem_sc_stress_ratio: Annotated[
+            float,
+            symbol(
+                id="psi_sc",
+                glyph="ψ_{sc}",
+                description="Converged Pass 3 elastic stress ratio at stem root relative to free tip",
+                unit="",
+            ),
+        ] = max(
+            -3.0,
+            min(
+                1.0,
+                (root_tangent_from_flange - stem_sc_effective_centroid_2)
+                / (side_length - stem_sc_effective_centroid_2),
+            ),
+        )
+
+    stem_tip_plate = reduce_outstand(
+        slenderness_ratio=gross_leg_ratio,
+        yield_strength=material["yield_strength"],
+        stress_ratio=stem_sc_stress_ratio,
+        stress_mode=1,
+    )
+
+    with document_section(
+        id="stem-comp-pass-3-width",
+        title="Case 1: Stem tips in compression — converged ineffective width",
+    ):
+        stem_sc_compressed_width: Annotated[
+            float,
+            symbol(
+                id="b_c_sc",
+                glyph="b_{c,sc}",
+                description="Converged compressed flat width of each vertical stem outstand",
+                unit="mm",
+            ),
+        ] = (
+            side_length - stem_sc_effective_centroid_2
+            if stem_sc_stress_ratio < 0.0
+            else outstand_flat_width
+        )
+
         stem_sc_lost_width: Annotated[
             float,
             symbol(
@@ -257,9 +498,17 @@ def calculate(
                 glyph="b_{lost,sc}",
                 description="Ineffective width removed from each compressed vertical stem",
                 unit="mm",
+                comment="Next to Pass 2 NA for ψ_sc < 0; at free tip (b̄ = h_t, clipped to c_out) for ψ_sc >= 0",
             ),
         ] = (
-            (1.0 - stem_tip_plate["reduction_factor"]) * stem_sc_compressed_width
+            (
+                (1.0 - stem_tip_plate["reduction_factor"]) * stem_sc_compressed_width
+                if stem_sc_stress_ratio < 0.0
+                else min(
+                    outstand_flat_width,
+                    (1.0 - stem_tip_plate["reduction_factor"]) * side_length,
+                )
+            )
             if stem_sc_class == 4
             else 0.0
         )
@@ -274,6 +523,27 @@ def calculate(
             ),
         ] = stem_sc_compressed_width - stem_sc_lost_width
 
+        stem_sc_toe_width: Annotated[
+            float,
+            symbol(
+                id="b_toe_sc",
+                glyph="b_{toe,sc}",
+                description="Converged stem toe-strip width (nonzero only when ψ_sc >= 0)",
+                unit="mm",
+            ),
+        ] = stem_sc_lost_width if stem_sc_stress_ratio >= 0.0 else 0.0
+
+    stem_toe_strip = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=stem_sc_toe_width,
+    )
+
+    with document_section(
+        id="stem-comp-effective",
+        title="Case 1: Stem tips in compression — converged effective properties",
+    ):
         stem_sc_lost_area: Annotated[
             float,
             symbol(
@@ -282,7 +552,11 @@ def calculate(
                 description="Total ineffective area removed from the two compressed stems (Case 1)",
                 unit="mm^2",
             ),
-        ] = 2.0 * stem_sc_lost_width * thickness
+        ] = (
+            2.0 * stem_sc_lost_width * thickness
+            if stem_sc_stress_ratio < 0.0
+            else 2.0 * stem_toe_strip["strip_area"]
+        )
 
         stem_sc_effective_area: Annotated[
             float,
@@ -299,28 +573,23 @@ def calculate(
             symbol(
                 id="z_lost_sc",
                 glyph="z_{lost,sc}",
-                description="Centroid of removed stem strips from outer top flange face (Case 1)",
+                description="Centroid of interior removed stem strips from outer top flange face (ψ_sc < 0)",
                 unit="mm",
             ),
-        ] = (
-            side_length - stem_sc_compressed_width + stem_sc_lost_width / 2.0
-            if stem_sc_stress_ratio < 0.0
-            else side_length - stem_sc_lost_width / 2.0
-        )
+        ] = stem_sc_effective_centroid_2 + stem_sc_lost_width / 2.0
 
-        stem_sc_neutral_axis_shift: Annotated[
+        stem_sc_lost_first_moment: Annotated[
             float,
             symbol(
-                id="e_N_sc",
-                glyph="e_{N,sc}",
-                description="Centroidal axis shift upward toward top tension flanges",
-                unit="mm",
+                id="Q_lost_sc",
+                glyph="Q_{lost,sc}",
+                description="First moment of removed stem strips about outer top flange face",
+                unit="mm^3",
             ),
         ] = (
-            0.0
-            if stem_sc_class != 4
-            else (stem_sc_lost_area * (stem_sc_lost_centroid - centroid_from_flange))
-            / stem_sc_effective_area
+            stem_sc_lost_area * stem_sc_lost_centroid
+            if stem_sc_stress_ratio < 0.0
+            else 2.0 * stem_toe_strip["vertical_first_moment_about_back"]
         )
 
         stem_sc_effective_centroid: Annotated[
@@ -331,7 +600,19 @@ def calculate(
                 description="Distance from outer top flange face to effective centroid y-y",
                 unit="mm",
             ),
-        ] = centroid_from_flange - stem_sc_neutral_axis_shift
+        ] = (
+            profile["area"] * centroid_from_flange - stem_sc_lost_first_moment
+        ) / stem_sc_effective_area
+
+        stem_sc_neutral_axis_shift: Annotated[
+            float,
+            symbol(
+                id="e_N_sc",
+                glyph="e_{N,sc}",
+                description="Centroidal axis shift upward toward top tension flanges",
+                unit="mm",
+            ),
+        ] = centroid_from_flange - stem_sc_effective_centroid
 
         stem_sc_tip_distance: Annotated[
             float,
@@ -341,7 +622,21 @@ def calculate(
                 description="Distance from effective centroid y-y to gross bottom stem tips",
                 unit="mm",
             ),
-        ] = profile["centroid_from_toe_z"] + stem_sc_neutral_axis_shift
+        ] = side_length - stem_sc_effective_centroid
+
+        stem_sc_toe_lost_inertia: Annotated[
+            float,
+            symbol(
+                id="I_lost_toe_sc",
+                glyph="I_{lost,toe,sc}",
+                description="Second moment of rounded-toe stem strips about gross axis y-y",
+                unit="mm^4",
+            ),
+        ] = 2.0 * (
+            stem_toe_strip["vertical_second_moment_about_back"]
+            - 2.0 * centroid_from_flange * stem_toe_strip["vertical_first_moment_about_back"]
+            + centroid_from_flange**2 * stem_toe_strip["strip_area"]
+        )
 
         stem_sc_lost_second_moment: Annotated[
             float,
@@ -354,6 +649,8 @@ def calculate(
         ] = (
             2.0 * thickness * stem_sc_lost_width**3 / 12.0
             + stem_sc_lost_area * (stem_sc_lost_centroid - centroid_from_flange) ** 2
+            if stem_sc_stress_ratio < 0.0
+            else stem_sc_toe_lost_inertia
         )
 
         stem_sc_effective_second_moment: Annotated[
@@ -401,15 +698,15 @@ def calculate(
         ] = min(stem_sc_modulus_flange, stem_sc_modulus_tip)
 
     flange_plate = reduce_outstand(
-        slenderness_ratio=outstand_slenderness_ratio,
+        slenderness_ratio=gross_leg_ratio,
         yield_strength=material["yield_strength"],
         stress_ratio=1.0,
         stress_mode=1,
     )
 
     with document_section(
-        id="flange-comp-flange",
-        title="Case 2: Flanges in compression — flange outstands and stem stress ratio",
+        id="flange-comp-width",
+        title="Case 2: Flanges in compression — flange classification and strip width",
     ):
         flange_fc_class: Annotated[
             int,
@@ -434,34 +731,38 @@ def calculate(
             symbol(
                 id="b_lost_fl",
                 glyph="b_{lost,fl}",
-                description="Ineffective width removed at each free outer flange toe",
+                description="Nominal ineffective width removed at each free outer flange toe (b̄ = h_t, clipped to c_out)",
                 unit="mm",
             ),
         ] = (
-            (1.0 - flange_plate["reduction_factor"]) * outstand_flat_width
+            min(
+                outstand_flat_width,
+                (1.0 - flange_plate["reduction_factor"]) * side_length,
+            )
             if flange_fc_class == 4
             else 0.0
         )
 
+    flange_toe_strip = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=flange_fc_lost_width,
+    )
+
+    with document_section(
+        id="flange-comp-flange",
+        title="Case 2: Flanges in compression — intermediate neutral axis and stem stress ratio",
+    ):
         flange_fc_lost_area: Annotated[
             float,
             symbol(
                 id="A_lost_fl",
                 glyph="A_{lost,fl}",
-                description="Total ineffective area removed from the two flange outstands",
+                description="Total rounded-toe ineffective area removed from the two flange outstands",
                 unit="mm^2",
             ),
-        ] = 2.0 * flange_fc_lost_width * thickness
-
-        flange_fc_lost_centroid: Annotated[
-            float,
-            symbol(
-                id="z_lost_fl",
-                glyph="z_{lost,fl}",
-                description="Centroid of removed flange strips from outer top flange face",
-                unit="mm",
-            ),
-        ] = thickness / 2.0
+        ] = 2.0 * flange_toe_strip["strip_area"]
 
         flange_fc_area_after_flange: Annotated[
             float,
@@ -482,11 +783,9 @@ def calculate(
                 unit="mm",
             ),
         ] = (
-            centroid_from_flange
-            + flange_fc_lost_area
-            * (centroid_from_flange - flange_fc_lost_centroid)
-            / flange_fc_area_after_flange
-        )
+            profile["area"] * centroid_from_flange
+            - 2.0 * flange_toe_strip["horizontal_first_moment_about_back"]
+        ) / flange_fc_area_after_flange
 
         stem_fc_compressed_width: Annotated[
             float,
@@ -517,7 +816,7 @@ def calculate(
         )
 
     stem_root_plate = reduce_outstand(
-        slenderness_ratio=outstand_slenderness_ratio,
+        slenderness_ratio=gross_leg_ratio,
         yield_strength=material["yield_strength"],
         stress_ratio=stem_fc_stress_ratio,
         stress_mode=2,
@@ -608,24 +907,6 @@ def calculate(
             ),
         ] = profile["area"] - flange_fc_lost_area - stem_fc_lost_area
 
-        flange_fc_neutral_axis_shift: Annotated[
-            float,
-            symbol(
-                id="e_N_fc",
-                glyph="e_{N,fc}",
-                description="Centroidal axis shift downward toward bottom tension stem tips",
-                unit="mm",
-            ),
-        ] = (
-            0.0
-            if flange_fc_section_class != 4
-            else (
-                flange_fc_lost_area * (centroid_from_flange - flange_fc_lost_centroid)
-                + stem_fc_lost_area * (centroid_from_flange - stem_fc_lost_centroid)
-            )
-            / flange_fc_effective_area
-        )
-
         flange_fc_effective_centroid: Annotated[
             float,
             symbol(
@@ -634,7 +915,21 @@ def calculate(
                 description="Distance from outer top flange face to effective centroid y-y",
                 unit="mm",
             ),
-        ] = centroid_from_flange + flange_fc_neutral_axis_shift
+        ] = (
+            profile["area"] * centroid_from_flange
+            - 2.0 * flange_toe_strip["horizontal_first_moment_about_back"]
+            - stem_fc_lost_area * stem_fc_lost_centroid
+        ) / flange_fc_effective_area
+
+        flange_fc_neutral_axis_shift: Annotated[
+            float,
+            symbol(
+                id="e_N_fc",
+                glyph="e_{N,fc}",
+                description="Centroidal axis shift downward toward bottom tension stem tips",
+                unit="mm",
+            ),
+        ] = flange_fc_effective_centroid - centroid_from_flange
 
         flange_fc_tip_distance: Annotated[
             float,
@@ -644,20 +939,22 @@ def calculate(
                 description="Distance from effective centroid y-y to gross bottom stem tips",
                 unit="mm",
             ),
-        ] = profile["centroid_from_toe_z"] - flange_fc_neutral_axis_shift
+        ] = side_length - flange_fc_effective_centroid
 
         flange_fc_lost_flange_inertia: Annotated[
             float,
             symbol(
                 id="I_lost_fl",
                 glyph="I_{lost,fl}",
-                description="Second moment of area of removed flange strips about gross axis y-y",
+                description="Second moment of rounded-toe removed flange strips about gross axis y-y",
                 unit="mm^4",
             ),
-        ] = (
-            2.0 * flange_fc_lost_width * thickness**3 / 12.0
-            + flange_fc_lost_area
-            * (centroid_from_flange - flange_fc_lost_centroid) ** 2
+        ] = 2.0 * (
+            flange_toe_strip["horizontal_second_moment_about_back"]
+            - 2.0
+            * centroid_from_flange
+            * flange_toe_strip["horizontal_first_moment_about_back"]
+            + centroid_from_flange**2 * flange_toe_strip["strip_area"]
         )
 
         flange_fc_lost_stem_inertia: Annotated[

@@ -18,6 +18,9 @@ from _cso_bindings.shared.en1993.material.yield_strength import (
 from _cso_bindings.shared.en1993.plates.outstand_element import (
     calculate as outstand_reduction,
 )
+from _cso_bindings.shared.geometry.primitives.angle_toe_strip import (
+    calculate as evaluate_toe_strip,
+)
 from _cso_bindings.steel.en1993.equal_leg_angle.properties import (
     calculate as section_properties,
 )
@@ -97,9 +100,9 @@ def calculate(
         id="scope",
         content=(
             "- Pure bending about leg-parallel axis y-y assumes continuous restraint against z-z bending and twist (I_yz != 0).\n"
-            "- Evaluates both senses (tip in compression and heel in compression) in one pass per EN 1993-1-5 Cl. 4.3(4); mode 2 clamps ψ at -1.0.\n"
-            "- Deducts rectangular strips of thickness t_t without toe-fillet overlap and computes W_eff,y to gross extreme fibres.\n"
-            "- For unrestrained bending, use principal-axis moduli W_el,u and W_el,v."
+            "- Classifies via Table 5.2 sheet 2 (c_out) and reduces plates via EN 1993-1-5 Cl. 4.4(2) (b̄ = h_t).\n"
+            "- Iterates Class 4 tip compression (3 passes), applies Cl. 4.3(4) intermediate NA shift in heel compression, and clips strips to r_toe.\n"
+            "- Gross principal-axis moduli W_el,u and W_el,v apply to Class 1–3 unrestrained bending only (Class 4 principal-axis reductions excluded)."
         ),
     )
 
@@ -138,6 +141,16 @@ def calculate(
             ),
         ] = flat_outstand_width / thickness
 
+        gross_leg_ratio: Annotated[
+            float,
+            symbol(
+                id="lambda_ht",
+                glyph="λ_{ht}",
+                description="Gross leg length-to-thickness ratio h_t / t_t (EN 1993-1-5 Cl. 4.4(2))",
+                unit="",
+            ),
+        ] = side_length / thickness
+
         material_factor: Annotated[
             float,
             symbol(
@@ -149,30 +162,35 @@ def calculate(
         ] = math.sqrt(235.0 / material["yield_strength"])
 
     with document_section(
-        id="tip-stress-ratio", title="Tip in compression: stress gradient"
+        id="tip-stress-ratio", title="Tip in compression: gross stress gradient"
     ):
-        tip_stress_ratio: Annotated[
+        tip_stress_ratio_gross: Annotated[
             float,
             symbol(
-                id="psi_tip",
-                glyph="ψ_{tip}",
-                description="Elastic stress ratio sigma_root / sigma_tip on vertical-leg flat outstand",
+                id="psi_tip_1",
+                glyph="ψ_{tip,1}",
+                description="Gross elastic stress ratio sigma_root / sigma_tip on vertical-leg flat outstand",
                 unit="",
             ),
-        ] = (thickness + root_radius - profile["centroid_distance"]) / (
-            side_length - profile["centroid_distance"]
+        ] = max(
+            -3.0,
+            min(
+                1.0,
+                (thickness + root_radius - profile["centroid_distance"])
+                / (side_length - profile["centroid_distance"]),
+            ),
         )
 
-    tip_web_plate = outstand_reduction(
-        slenderness_ratio=outstand_slenderness,
+    tip_web_plate_1 = outstand_reduction(
+        slenderness_ratio=gross_leg_ratio,
         yield_strength=material["yield_strength"],
-        stress_ratio=tip_stress_ratio,
+        stress_ratio=tip_stress_ratio_gross,
         stress_mode=1,
     )
 
     with document_section(
-        id="tip-effective",
-        title="Tip in compression: classification and effective properties",
+        id="tip-pass-1-width",
+        title="Tip in compression: classification and Pass 1 strip width",
     ):
         tip_class1_limit: Annotated[
             float,
@@ -202,7 +220,7 @@ def calculate(
                 description="Class 3 c/t limit for outstand tip in compression",
                 unit="",
             ),
-        ] = 21.0 * material_factor * math.sqrt(tip_web_plate["buckling_factor"])
+        ] = 21.0 * material_factor * math.sqrt(tip_web_plate_1["buckling_factor"])
 
         section_class_tip: Annotated[
             int,
@@ -222,32 +240,240 @@ def calculate(
             else 4
         )
 
+        tip_lost_width_1: Annotated[
+            float,
+            symbol(
+                id="b_lost_tip_1",
+                glyph="b_{lost,tip,1}",
+                description="Pass 1 ineffective width deducted from vertical-leg compressed zone",
+                unit="mm",
+            ),
+        ] = (
+            (
+                (1.0 - tip_web_plate_1["reduction_factor"])
+                * (side_length - profile["centroid_distance"])
+                if tip_stress_ratio_gross < 0.0
+                else min(
+                    flat_outstand_width,
+                    (1.0 - tip_web_plate_1["reduction_factor"]) * side_length,
+                )
+            )
+            if section_class_tip == 4
+            else 0.0
+        )
+
+        tip_toe_strip_width_1: Annotated[
+            float,
+            symbol(
+                id="b_toe_tip_1",
+                glyph="b_{toe,tip,1}",
+                description="Pass 1 nominal toe-tip strip width (nonzero only when ψ_tip,1 >= 0)",
+                unit="mm",
+            ),
+        ] = tip_lost_width_1 if tip_stress_ratio_gross >= 0.0 else 0.0
+
+    tip_toe_strip_1 = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=tip_toe_strip_width_1,
+    )
+
+    with document_section(
+        id="tip-pass-1-na",
+        title="Tip in compression: Pass 1 neutral-axis update",
+    ):
+        tip_lost_area_1: Annotated[
+            float,
+            symbol(
+                id="A_lost_tip_1",
+                glyph="A_{lost,tip,1}",
+                description="Pass 1 ineffective vertical-leg area",
+                unit="mm^2",
+            ),
+        ] = (
+            tip_lost_width_1 * thickness
+            if tip_stress_ratio_gross < 0.0
+            else tip_toe_strip_1["strip_area"]
+        )
+
+        tip_lost_first_moment_1: Annotated[
+            float,
+            symbol(
+                id="Q_lost_tip_1",
+                glyph="Q_{lost,tip,1}",
+                description="Pass 1 first moment of omitted vertical-leg strip about outer heel back",
+                unit="mm^3",
+            ),
+        ] = (
+            tip_lost_area_1 * (profile["centroid_distance"] + tip_lost_width_1 / 2.0)
+            if tip_stress_ratio_gross < 0.0
+            else tip_toe_strip_1["vertical_first_moment_about_back"]
+        )
+
+        tip_effective_centroid_1: Annotated[
+            float,
+            symbol(
+                id="z_eff_tip_1",
+                glyph="z_{eff,tip,1}",
+                description="Pass 1 effective neutral-axis distance from outer heel back",
+                unit="mm",
+            ),
+        ] = (
+            profile["area"] * profile["centroid_distance"] - tip_lost_first_moment_1
+        ) / (profile["area"] - tip_lost_area_1)
+
+        tip_stress_ratio_2: Annotated[
+            float,
+            symbol(
+                id="psi_tip_2",
+                glyph="ψ_{tip,2}",
+                description="Pass 2 elastic stress ratio on vertical-leg flat outstand",
+                unit="",
+            ),
+        ] = max(
+            -3.0,
+            min(
+                1.0,
+                (thickness + root_radius - tip_effective_centroid_1)
+                / (side_length - tip_effective_centroid_1),
+            ),
+        )
+
+    tip_web_plate_2 = outstand_reduction(
+        slenderness_ratio=gross_leg_ratio,
+        yield_strength=material["yield_strength"],
+        stress_ratio=tip_stress_ratio_2,
+        stress_mode=1,
+    )
+
+    with document_section(
+        id="tip-pass-2-width",
+        title="Tip in compression: Pass 2 strip width",
+    ):
+        tip_lost_width_2: Annotated[
+            float,
+            symbol(
+                id="b_lost_tip_2",
+                glyph="b_{lost,tip,2}",
+                description="Pass 2 ineffective width deducted from vertical-leg compressed zone",
+                unit="mm",
+            ),
+        ] = (
+            (
+                (1.0 - tip_web_plate_2["reduction_factor"])
+                * (side_length - tip_effective_centroid_1)
+                if tip_stress_ratio_2 < 0.0
+                else min(
+                    flat_outstand_width,
+                    (1.0 - tip_web_plate_2["reduction_factor"]) * side_length,
+                )
+            )
+            if section_class_tip == 4
+            else 0.0
+        )
+
+        tip_toe_strip_width_2: Annotated[
+            float,
+            symbol(
+                id="b_toe_tip_2",
+                glyph="b_{toe,tip,2}",
+                description="Pass 2 nominal toe-tip strip width (nonzero only when ψ_tip,2 >= 0)",
+                unit="mm",
+            ),
+        ] = tip_lost_width_2 if tip_stress_ratio_2 >= 0.0 else 0.0
+
+    tip_toe_strip_2 = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=tip_toe_strip_width_2,
+    )
+
+    with document_section(
+        id="tip-pass-2-na",
+        title="Tip in compression: Pass 2 neutral-axis update",
+    ):
+        tip_lost_area_2: Annotated[
+            float,
+            symbol(
+                id="A_lost_tip_2",
+                glyph="A_{lost,tip,2}",
+                description="Pass 2 ineffective vertical-leg area",
+                unit="mm^2",
+            ),
+        ] = (
+            tip_lost_width_2 * thickness
+            if tip_stress_ratio_2 < 0.0
+            else tip_toe_strip_2["strip_area"]
+        )
+
+        tip_lost_first_moment_2: Annotated[
+            float,
+            symbol(
+                id="Q_lost_tip_2",
+                glyph="Q_{lost,tip,2}",
+                description="Pass 2 first moment of omitted vertical-leg strip about outer heel back",
+                unit="mm^3",
+            ),
+        ] = (
+            tip_lost_area_2 * (tip_effective_centroid_1 + tip_lost_width_2 / 2.0)
+            if tip_stress_ratio_2 < 0.0
+            else tip_toe_strip_2["vertical_first_moment_about_back"]
+        )
+
+        tip_effective_centroid_2: Annotated[
+            float,
+            symbol(
+                id="z_eff_tip_2",
+                glyph="z_{eff,tip,2}",
+                description="Pass 2 effective neutral-axis distance from outer heel back",
+                unit="mm",
+            ),
+        ] = (
+            profile["area"] * profile["centroid_distance"] - tip_lost_first_moment_2
+        ) / (profile["area"] - tip_lost_area_2)
+
+        tip_stress_ratio: Annotated[
+            float,
+            symbol(
+                id="psi_tip",
+                glyph="ψ_{tip}",
+                description="Converged Pass 3 elastic stress ratio sigma_root / sigma_tip on vertical-leg flat outstand",
+                unit="",
+            ),
+        ] = max(
+            -3.0,
+            min(
+                1.0,
+                (thickness + root_radius - tip_effective_centroid_2)
+                / (side_length - tip_effective_centroid_2),
+            ),
+        )
+
+    tip_web_plate = outstand_reduction(
+        slenderness_ratio=gross_leg_ratio,
+        yield_strength=material["yield_strength"],
+        stress_ratio=tip_stress_ratio,
+        stress_mode=1,
+    )
+
+    with document_section(
+        id="tip-pass-3-width",
+        title="Tip in compression: converged ineffective width",
+    ):
         tip_compression_depth: Annotated[
             float,
             symbol(
                 id="b_c_tip",
                 glyph="b_{c,tip}",
-                description="Elastic compressed width of vertical-leg flat outstand",
+                description="Converged elastic compressed width of vertical-leg flat outstand",
                 unit="mm",
             ),
         ] = (
-            flat_outstand_width / (1.0 - tip_stress_ratio)
+            side_length - tip_effective_centroid_2
             if tip_stress_ratio < 0.0
             else flat_outstand_width
-        )
-
-        tip_effective_width: Annotated[
-            float,
-            symbol(
-                id="b_eff_tip",
-                glyph="b_{eff,tip}",
-                description="Effective compressed width of vertical-leg flat outstand",
-                unit="mm",
-            ),
-        ] = (
-            tip_web_plate["reduction_factor"] * tip_compression_depth
-            if section_class_tip == 4
-            else tip_compression_depth
         )
 
         tip_lost_width: Annotated[
@@ -257,18 +483,65 @@ def calculate(
                 glyph="b_{lost,tip}",
                 description="Ineffective width deducted from vertical-leg compressed zone",
                 unit="mm",
+                comment="Next to Pass 2 NA for ψ_tip < 0; at free tip (b̄ = h_t, clipped to c_out) for ψ_tip >= 0",
             ),
-        ] = tip_compression_depth - tip_effective_width
+        ] = (
+            (
+                (1.0 - tip_web_plate["reduction_factor"]) * tip_compression_depth
+                if tip_stress_ratio < 0.0
+                else min(
+                    flat_outstand_width,
+                    (1.0 - tip_web_plate["reduction_factor"]) * side_length,
+                )
+            )
+            if section_class_tip == 4
+            else 0.0
+        )
 
+        tip_effective_width: Annotated[
+            float,
+            symbol(
+                id="b_eff_tip",
+                glyph="b_{eff,tip}",
+                description="Effective compressed width of vertical-leg outstand",
+                unit="mm",
+            ),
+        ] = tip_compression_depth - tip_lost_width
+
+        tip_toe_strip_width: Annotated[
+            float,
+            symbol(
+                id="b_toe_tip",
+                glyph="b_{toe,tip}",
+                description="Converged toe-tip strip width (nonzero only when ψ_tip >= 0)",
+                unit="mm",
+            ),
+        ] = tip_lost_width if tip_stress_ratio >= 0.0 else 0.0
+
+    tip_toe_strip = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=tip_toe_strip_width,
+    )
+
+    with document_section(
+        id="tip-effective",
+        title="Tip in compression: converged effective properties",
+    ):
         tip_lost_area: Annotated[
             float,
             symbol(
                 id="A_lost_tip",
                 glyph="A_{lost,tip}",
-                description="Ineffective area deducted from vertical-leg compressed zone",
+                description="Actual ineffective vertical-leg area deducted (clipped to r_toe when ψ_tip >= 0)",
                 unit="mm^2",
             ),
-        ] = tip_lost_width * thickness
+        ] = (
+            tip_lost_width * thickness
+            if tip_stress_ratio < 0.0
+            else tip_toe_strip["strip_area"]
+        )
 
         tip_effective_area: Annotated[
             float,
@@ -285,13 +558,23 @@ def calculate(
             symbol(
                 id="z_lost_tip",
                 glyph="z_{lost,tip}",
-                description="Distance from outer heel back to centroid of deducted vertical-leg strip",
+                description="Centroid of interior deducted strip from outer heel back (ψ_tip < 0)",
                 unit="mm",
             ),
+        ] = tip_effective_centroid_2 + tip_lost_width / 2.0
+
+        tip_lost_first_moment: Annotated[
+            float,
+            symbol(
+                id="Q_lost_tip",
+                glyph="Q_{lost,tip}",
+                description="First moment of deducted vertical-leg strip about outer heel back",
+                unit="mm^3",
+            ),
         ] = (
-            side_length - tip_compression_depth + tip_lost_width / 2.0
+            tip_lost_area * tip_lost_centroid_z
             if tip_stress_ratio < 0.0
-            else side_length - tip_lost_width / 2.0
+            else tip_toe_strip["vertical_first_moment_about_back"]
         )
 
         tip_effective_centroid_z: Annotated[
@@ -303,8 +586,7 @@ def calculate(
                 unit="mm",
             ),
         ] = (
-            profile["area"] * profile["centroid_distance"]
-            - tip_lost_area * tip_lost_centroid_z
+            profile["area"] * profile["centroid_distance"] - tip_lost_first_moment
         ) / tip_effective_area
 
         tip_neutral_axis_shift: Annotated[
@@ -317,6 +599,22 @@ def calculate(
             ),
         ] = tip_effective_centroid_z - profile["centroid_distance"]
 
+        tip_toe_lost_inertia_y: Annotated[
+            float,
+            symbol(
+                id="I_lost_toe",
+                glyph="I_{lost,toe}",
+                description="Second moment of rounded-toe tip strip about gross y-y axis",
+                unit="mm^4",
+            ),
+        ] = (
+            tip_toe_strip["vertical_second_moment_about_back"]
+            - 2.0
+            * profile["centroid_distance"]
+            * tip_toe_strip["vertical_first_moment_about_back"]
+            + profile["centroid_distance"] ** 2 * tip_toe_strip["strip_area"]
+        )
+
         tip_lost_inertia_y: Annotated[
             float,
             symbol(
@@ -328,6 +626,8 @@ def calculate(
         ] = (
             thickness * tip_lost_width**3 / 12.0
             + tip_lost_area * (tip_lost_centroid_z - profile["centroid_distance"]) ** 2
+            if tip_stress_ratio < 0.0
+            else tip_toe_lost_inertia_y
         )
 
         tip_effective_inertia_y: Annotated[
@@ -364,70 +664,16 @@ def calculate(
             ),
         ] = tip_effective_inertia_y / tip_extreme_fibre_z
 
-    with document_section(
-        id="heel-stress-ratios", title="Heel in compression: stress gradients"
-    ):
-        heel_flange_stress_ratio: Annotated[
-            float,
-            symbol(
-                id="psi_hf",
-                glyph="ψ_{hf}",
-                description="Stress ratio across uniformly compressed horizontal-leg outstand",
-                unit="",
-            ),
-        ] = 1.0
-
-        heel_web_compression_depth: Annotated[
-            float,
-            symbol(
-                id="b_c_hw",
-                glyph="b_{c,hw}",
-                description="Elastic compressed width of vertical-leg flat outstand near root",
-                unit="mm",
-            ),
-        ] = max(0.0, profile["centroid_distance"] - (thickness + root_radius))
-
-        heel_web_stress_ratio: Annotated[
-            float,
-            symbol(
-                id="psi_hw",
-                glyph="ψ_{hw}",
-                description="Elastic stress ratio sigma_tip / sigma_root of vertical-leg outstand",
-                unit="",
-            ),
-        ] = (
-            (profile["centroid_distance"] - side_length)
-            / (profile["centroid_distance"] - thickness - root_radius)
-            if profile["centroid_distance"] > thickness + root_radius
-            else -1.0
-        )
-
-        heel_web_stress_ratio_table: Annotated[
-            float,
-            symbol(
-                id="psi_hw_tab",
-                glyph="ψ_{hw,tab}",
-                description="Vertical-leg stress ratio capped at Table 4.2 lower bound -1.0",
-                unit="",
-            ),
-        ] = max(-1.0, min(1.0, heel_web_stress_ratio))
-
     heel_flange_plate = outstand_reduction(
-        slenderness_ratio=outstand_slenderness,
+        slenderness_ratio=gross_leg_ratio,
         yield_strength=material["yield_strength"],
-        stress_ratio=heel_flange_stress_ratio,
+        stress_ratio=1.0,
         stress_mode=1,
     )
-    heel_web_plate = outstand_reduction(
-        slenderness_ratio=outstand_slenderness,
-        yield_strength=material["yield_strength"],
-        stress_ratio=heel_web_stress_ratio_table,
-        stress_mode=2,
-    )
 
     with document_section(
-        id="heel-effective",
-        title="Heel in compression: classification and effective properties",
+        id="heel-flange-reduction",
+        title="Heel in compression: horizontal leg classification and strip width",
     ):
         heel_flange_class: Annotated[
             int,
@@ -447,6 +693,123 @@ def calculate(
             else 4
         )
 
+        heel_flange_lost_width: Annotated[
+            float,
+            symbol(
+                id="b_lost_hf",
+                glyph="b_{lost,hf}",
+                description="Nominal ineffective width deducted at free horizontal-leg toe (b̄ = h_t, clipped to c_out)",
+                unit="mm",
+            ),
+        ] = (
+            min(
+                flat_outstand_width,
+                (1.0 - heel_flange_plate["reduction_factor"]) * side_length,
+            )
+            if heel_flange_class == 4
+            else 0.0
+        )
+
+        heel_flange_effective_width: Annotated[
+            float,
+            symbol(
+                id="b_eff_hf",
+                glyph="b_{eff,hf}",
+                description="Effective width of uniformly compressed horizontal leg (h_t - b_lost,hf)",
+                unit="mm",
+            ),
+        ] = side_length - heel_flange_lost_width
+
+    heel_flange_strip = evaluate_toe_strip(
+        leg_length=side_length,
+        thickness=thickness,
+        toe_radius=toe_radius,
+        strip_width=heel_flange_lost_width,
+    )
+
+    with document_section(
+        id="heel-stress-ratios",
+        title="Heel in compression: intermediate neutral axis and vertical-leg gradient",
+    ):
+        heel_flange_lost_area: Annotated[
+            float,
+            symbol(
+                id="A_lost_hf",
+                glyph="A_{lost,hf}",
+                description="Rounded-toe ineffective area deducted from horizontal leg",
+                unit="mm^2",
+            ),
+        ] = heel_flange_strip["strip_area"]
+
+        heel_area_after_flange: Annotated[
+            float,
+            symbol(
+                id="A_ef_hf",
+                glyph="A_{ef,hf}",
+                description="Intermediate section area after horizontal-leg reduction (Cl. 4.3(4))",
+                unit="mm^2",
+            ),
+        ] = profile["area"] - heel_flange_lost_area
+
+        heel_centroid_after_flange: Annotated[
+            float,
+            symbol(
+                id="z_c_hf",
+                glyph="z_{c,hf}",
+                description="Intermediate neutral-axis distance from outer heel back after horizontal-leg reduction",
+                unit="mm",
+            ),
+        ] = (
+            profile["area"] * profile["centroid_distance"]
+            - heel_flange_strip["horizontal_first_moment_about_back"]
+        ) / heel_area_after_flange
+
+        heel_web_compression_depth: Annotated[
+            float,
+            symbol(
+                id="b_c_hw",
+                glyph="b_{c,hw}",
+                description="Elastic compressed width of vertical-leg flat outstand near root (Cl. 4.3(4))",
+                unit="mm",
+            ),
+        ] = max(0.0, heel_centroid_after_flange - (thickness + root_radius))
+
+        heel_web_stress_ratio: Annotated[
+            float,
+            symbol(
+                id="psi_hw",
+                glyph="ψ_{hw}",
+                description="Elastic stress ratio sigma_tip / sigma_root of vertical-leg outstand",
+                unit="",
+            ),
+        ] = (
+            (heel_centroid_after_flange - side_length)
+            / max(heel_web_compression_depth, 1e-6)
+            if heel_web_compression_depth > 0.0
+            else -1.0
+        )
+
+        heel_web_stress_ratio_table: Annotated[
+            float,
+            symbol(
+                id="psi_hw_tab",
+                glyph="ψ_{hw,tab}",
+                description="Vertical-leg stress ratio capped at Table 4.2 lower bound -1.0",
+                unit="",
+            ),
+        ] = max(-1.0, min(1.0, heel_web_stress_ratio))
+
+    heel_web_plate = outstand_reduction(
+        slenderness_ratio=gross_leg_ratio,
+        yield_strength=material["yield_strength"],
+        stress_ratio=heel_web_stress_ratio_table,
+        stress_mode=2,
+    )
+
+    with document_section(
+        id="heel-effective",
+        title="Heel in compression: vertical-leg check and effective properties",
+    ):
         heel_web_class3_limit: Annotated[
             float,
             symbol(
@@ -468,7 +831,7 @@ def calculate(
         ] = (
             4
             if (
-                profile["centroid_distance"] > thickness + root_radius
+                heel_web_compression_depth > 0.0
                 and outstand_slenderness > heel_web_class3_limit
             )
             else 1
@@ -483,40 +846,6 @@ def calculate(
                 unit="",
             ),
         ] = max(heel_flange_class, heel_web_class)
-
-        heel_flange_effective_width: Annotated[
-            float,
-            symbol(
-                id="b_eff_hf",
-                glyph="b_{eff,hf}",
-                description="Effective width of uniformly compressed horizontal-leg outstand",
-                unit="mm",
-            ),
-        ] = (
-            heel_flange_plate["reduction_factor"] * flat_outstand_width
-            if heel_flange_class == 4
-            else flat_outstand_width
-        )
-
-        heel_flange_lost_width: Annotated[
-            float,
-            symbol(
-                id="b_lost_hf",
-                glyph="b_{lost,hf}",
-                description="Ineffective width deducted at free horizontal-leg toe",
-                unit="mm",
-            ),
-        ] = flat_outstand_width - heel_flange_effective_width
-
-        heel_flange_lost_area: Annotated[
-            float,
-            symbol(
-                id="A_lost_hf",
-                glyph="A_{lost,hf}",
-                description="Ineffective area deducted from horizontal-leg toe",
-                unit="mm^2",
-            ),
-        ] = heel_flange_lost_width * thickness
 
         heel_web_effective_width: Annotated[
             float,
@@ -562,16 +891,6 @@ def calculate(
             ),
         ] = profile["area"] - heel_flange_lost_area - heel_web_lost_area
 
-        heel_flange_lost_centroid_z: Annotated[
-            float,
-            symbol(
-                id="z_lost_hf",
-                glyph="z_{lost,hf}",
-                description="Distance from outer heel back to centroid of deducted horizontal-leg strip",
-                unit="mm",
-            ),
-        ] = thickness / 2.0
-
         heel_web_lost_centroid_z: Annotated[
             float,
             symbol(
@@ -580,7 +899,7 @@ def calculate(
                 description="Distance from outer heel back to centroid of deducted vertical-leg strip",
                 unit="mm",
             ),
-        ] = profile["centroid_distance"] - heel_web_lost_width / 2.0
+        ] = heel_centroid_after_flange - heel_web_lost_width / 2.0
 
         heel_effective_centroid_z: Annotated[
             float,
@@ -592,7 +911,7 @@ def calculate(
             ),
         ] = (
             profile["area"] * profile["centroid_distance"]
-            - heel_flange_lost_area * heel_flange_lost_centroid_z
+            - heel_flange_strip["horizontal_first_moment_about_back"]
             - heel_web_lost_area * heel_web_lost_centroid_z
         ) / heel_effective_area
 
@@ -611,13 +930,15 @@ def calculate(
             symbol(
                 id="I_lost_y_hf",
                 glyph="I_{lost,y,hf}",
-                description="Second moment of area of deducted horizontal-leg strip about gross y-y axis",
+                description="Second moment of rounded-toe horizontal-leg strip about gross y-y axis",
                 unit="mm^4",
             ),
         ] = (
-            heel_flange_lost_width * thickness**3 / 12.0
-            + heel_flange_lost_area
-            * (heel_flange_lost_centroid_z - profile["centroid_distance"]) ** 2
+            heel_flange_strip["horizontal_second_moment_about_back"]
+            - 2.0
+            * profile["centroid_distance"]
+            * heel_flange_strip["horizontal_first_moment_about_back"]
+            + profile["centroid_distance"] ** 2 * heel_flange_lost_area
         )
 
         heel_web_lost_inertia_y: Annotated[
