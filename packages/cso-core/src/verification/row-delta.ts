@@ -6,7 +6,7 @@ import {
   collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
 import type { AuthoringEvidence } from '../contracts/authoring.ts';
-import type { BatchRowDelta } from '../contracts/batch.ts';
+import type { BatchRowDelta, PackedBatchRowDelta } from '../contracts/batch.ts';
 import {
   compareUtf8,
   exactCaptureHash,
@@ -29,6 +29,7 @@ import {
 import type { ExternalCall } from '../contracts/external.ts';
 import type { InputBounds } from '../contracts/input-parameter.ts';
 import {
+  contractNumericValueIssue,
   isMatchingNumericDraft,
   type NumericKind,
 } from '../contracts/numbers.ts';
@@ -50,6 +51,13 @@ import {
   methodInvocationBindings,
   validateMethodBindings,
 } from '../semantics/method-bindings.ts';
+import {
+  type NumericKindCode,
+  NUMERIC_KIND_NONE,
+  numericKindToCode,
+  validateNumber,
+} from '../semantics/numeric.ts';
+import { isPlainObject } from '../shared/plain-json.ts';
 import {
   createFormulaEvaluator,
   type EvaluationFailure,
@@ -160,6 +168,84 @@ export type PreparedReferenceIndex =
       >;
     };
 
+export interface DenseRootBindingPlan {
+  readonly paramPos: number;
+  readonly paramSlot: number;
+  readonly isBaseEntrySupplied: boolean;
+  readonly baseValue: number;
+  readonly baseKind: NumericKindCode;
+  readonly bounds: InputBounds | undefined;
+}
+
+export interface DenseChildBindingPlan {
+  readonly invIdx: number;
+  readonly paramPos: number;
+  readonly paramSlot: number;
+  readonly isCallerSymbol: boolean;
+  readonly sourceSymIdx: number;
+  readonly staticValue: number;
+  readonly staticKind: NumericKindCode;
+  readonly bounds: InputBounds | undefined;
+}
+
+export interface DenseCacheCheck {
+  readonly nodeIdx: number;
+  /** 0 = symbol obs, 1 = referenced symbol obs, 2 = root param literal, 3 = static literal */
+  readonly source: 0 | 1 | 2 | 3;
+  readonly index: number;
+  readonly staticValue: number;
+  readonly staticKind: NumericKindCode;
+}
+
+export interface DenseDefinitionCheck {
+  /** 0 = input, 1 = constant, 2 = formula */
+  readonly category: 0 | 1 | 2;
+  readonly rootNodeIdx: number;
+  readonly obsIdx: number;
+  /** 0 = static literal/constant, 1 = root param binding, 2 = child binding */
+  readonly sourceKind: 0 | 1 | 2;
+  readonly sourceIndex: number;
+  readonly staticValue: number;
+  readonly staticKind: NumericKindCode;
+  readonly caches: readonly DenseCacheCheck[];
+}
+
+export interface DenseIntParamCheck {
+  readonly invIdx: number;
+  readonly paramPos: number;
+  readonly obsIdx: number;
+}
+
+export interface DenseVerificationPlan {
+  readonly canRunFastProtocol2: boolean;
+  readonly hasAuthoring: boolean;
+  readonly invParamNames: readonly (readonly string[])[];
+  readonly invParamSlotOffsets: Int32Array;
+  readonly rootInvIndex: number;
+  readonly rootModuleId: string;
+  readonly rootParamIndexByName: ReadonlyMap<string, number>;
+  readonly rootExpectedParamLocations: readonly (SourceSpan | undefined)[];
+  readonly rootBaseBindings: readonly (InputBinding | undefined)[];
+  readonly rootBindings: readonly DenseRootBindingPlan[];
+  readonly childBindings: readonly DenseChildBindingPlan[];
+  readonly obsSymbolIds: readonly string[];
+  readonly obsIndexBySymbolId: ReadonlyMap<string, number>;
+  readonly outputCount: number;
+  readonly outputSymIndices: Int32Array;
+  readonly extInputCounts: Int32Array;
+  readonly extOutputCounts: Int32Array;
+  readonly intParamChecks: readonly DenseIntParamCheck[];
+  readonly defChecks: readonly DenseDefinitionCheck[];
+  readonly inputCount: number;
+  readonly inputCacheCount: number;
+  readonly constantCount: number;
+  readonly constantCacheCount: number;
+  readonly formulaCount: number;
+  readonly formulaCacheCount: number;
+  readonly sortedEntryParamIndices: Int32Array;
+  readonly seenRootBindingScratch: Uint8Array;
+}
+
 export interface PreparedExecutionContext {
   readonly execution: ExecutionPayload;
   readonly evaluator: FormulaEvaluator;
@@ -207,6 +293,7 @@ export interface PreparedExecutionContext {
   readonly symbolUnitsById: ReadonlyMap<string, string | undefined>;
   readonly sortedEntryParameterNames: readonly string[];
   readonly referenceIndex: PreparedReferenceIndex;
+  readonly densePlan: DenseVerificationPlan;
 }
 
 export interface RowInvocationState {
@@ -252,6 +339,7 @@ export interface PreparedRowState {
     string,
     CalculationSourceLiteral | null
   >;
+  readonly hasExplicitSymbolLiterals?: boolean;
   readonly overlay: FormulaRowOverlay;
   readonly branchOutcomes?: ExecutionPayload['branchOutcomes'];
   readonly booleanOutcomes?: ExecutionPayload['booleanOutcomes'];
@@ -643,6 +731,26 @@ export const buildPreparedExecutionContext = (
 
   const referenceIndex = buildReferenceIndex(referenceCases);
 
+  const hasMethodsOrTables =
+    (execution.methods?.length ?? 0) > 0 ||
+    (execution.tables?.length ?? 0) > 0;
+
+  const densePlan = buildDenseVerificationPlan({
+    execution,
+    evaluator,
+    invocationsList,
+    definitionsBySymbolId,
+    parameterBoundsByInvocation,
+    authoringParametersByInvocation,
+    intParameters,
+    outputOrder,
+    externalCallsList,
+    sortedEntryParameterNames,
+    hasExternal,
+    hasMethodsOrTables,
+    referenceIndex,
+  });
+
   return {
     execution,
     evaluator,
@@ -662,9 +770,7 @@ export const buildPreparedExecutionContext = (
     externalCallsList,
     externalOutputSlotMap,
     externalReferenceSlots,
-    hasMethodsOrTables:
-      (execution.methods?.length ?? 0) > 0 ||
-      (execution.tables?.length ?? 0) > 0,
+    hasMethodsOrTables,
     tableBranchSpecs,
     planOutcomeSpecs,
     childInvocationsByParent,
@@ -672,6 +778,485 @@ export const buildPreparedExecutionContext = (
     symbolUnitsById,
     sortedEntryParameterNames,
     referenceIndex,
+    densePlan,
+  };
+};
+
+const buildDenseVerificationPlan = ({
+  execution,
+  evaluator,
+  invocationsList,
+  definitionsBySymbolId,
+  parameterBoundsByInvocation,
+  authoringParametersByInvocation,
+  intParameters,
+  outputOrder,
+  externalCallsList,
+  sortedEntryParameterNames,
+  hasExternal,
+  hasMethodsOrTables,
+  referenceIndex,
+}: {
+  readonly execution: ExecutionPayload;
+  readonly evaluator: FormulaEvaluator;
+  readonly invocationsList: readonly StaticInvocationInfo[];
+  readonly definitionsBySymbolId: ReadonlyMap<string, StaticDefinitionInfo>;
+  readonly parameterBoundsByInvocation: ReadonlyMap<
+    string,
+    ReadonlyMap<string, ParameterBound>
+  >;
+  readonly authoringParametersByInvocation: ReadonlyMap<
+    string,
+    ReadonlyMap<
+      string,
+      { readonly index: number; readonly parameter: AuthoringParameter }
+    >
+  >;
+  readonly intParameters: PreparedExecutionContext['intParameters'];
+  readonly outputOrder: readonly AuthoringOutputDeclaration[];
+  readonly externalCallsList: readonly StaticExternalCallInfo[];
+  readonly sortedEntryParameterNames: readonly string[];
+  readonly hasExternal: boolean;
+  readonly hasMethodsOrTables: boolean;
+  readonly referenceIndex: PreparedReferenceIndex;
+}): DenseVerificationPlan => {
+  const hasAuthoring = execution.authoring !== undefined;
+  const invParamNames: (readonly string[])[] = new Array(
+    invocationsList.length,
+  );
+  const invParamSlotOffsets = new Int32Array(invocationsList.length);
+  const invIndexById = new Map<string, number>();
+  const paramPosByInvAndName = new Map<string, Map<string, number>>();
+
+  let rootInvIndex = -1;
+  let rootModuleId = execution.entry.moduleId;
+  const rootParamIndexByName = new Map<string, number>();
+
+  for (let k = 0; k < invocationsList.length; k += 1) {
+    const inv = invocationsList[k].invocation;
+    invIndexById.set(inv.id, k);
+    const names = Object.keys(inv.resolvedInputs);
+    invParamNames[k] = names;
+    invParamSlotOffsets[k] = evaluator.paramSlotOffset(k);
+    const posMap = new Map<string, number>();
+    for (let p = 0; p < names.length; p += 1) {
+      posMap.set(names[p], p);
+    }
+    paramPosByInvAndName.set(inv.id, posMap);
+    if (inv.id === 'root') {
+      rootInvIndex = k;
+      rootModuleId = inv.moduleId;
+      for (let p = 0; p < names.length; p += 1) {
+        rootParamIndexByName.set(names[p], p);
+      }
+    }
+  }
+
+  const rootParamCount =
+    rootInvIndex >= 0 ? invParamNames[rootInvIndex].length : 0;
+  const rootExpectedParamLocations: (SourceSpan | undefined)[] = new Array(
+    rootParamCount,
+  ).fill(undefined);
+  const rootBaseBindings: (InputBinding | undefined)[] = new Array(
+    rootParamCount,
+  ).fill(undefined);
+  const rootBindings: DenseRootBindingPlan[] = [];
+  const childBindings: DenseChildBindingPlan[] = [];
+  const childBindingIdxByInvAndName = new Map<string, Map<string, number>>();
+
+  let fastEligible =
+    !hasExternal &&
+    !hasMethodsOrTables &&
+    !evaluator.hasBaseStructuralFailures &&
+    referenceIndex.kind !== 'invalid' &&
+    rootInvIndex >= 0;
+
+  if (rootInvIndex >= 0) {
+    const rootInfo = invocationsList[rootInvIndex];
+    const rootParams = authoringParametersByInvocation.get('root');
+    const rootBounds = parameterBoundsByInvocation.get('root');
+    const rootSlotOffset = invParamSlotOffsets[rootInvIndex];
+    const rootNames = invParamNames[rootInvIndex];
+    for (let p = 0; p < rootNames.length; p += 1) {
+      const name = rootNames[p];
+      rootExpectedParamLocations[p] = rootParams?.get(name)?.parameter.location;
+      const binding = rootInfo.bindingsByName.get(name);
+      rootBaseBindings[p] = binding;
+      if (
+        !binding ||
+        (binding.kind !== 'entrySupplied' && binding.kind !== 'parsedDefault')
+      ) {
+        fastEligible = false;
+        rootBindings.push({
+          paramPos: p,
+          paramSlot: rootSlotOffset + p,
+          isBaseEntrySupplied: false,
+          baseValue: 0,
+          baseKind: NUMERIC_KIND_NONE,
+          bounds: rootBounds?.get(name)?.bounds,
+        });
+      } else {
+        const validated = validateNumber(binding.value, binding.numericKind);
+        if (!validated.ok) fastEligible = false;
+        rootBindings.push({
+          paramPos: p,
+          paramSlot: rootSlotOffset + p,
+          isBaseEntrySupplied: binding.kind === 'entrySupplied',
+          baseValue: validated.ok ? validated.value : 0,
+          baseKind: validated.ok
+            ? numericKindToCode(validated.numericKind)
+            : NUMERIC_KIND_NONE,
+          bounds: rootBounds?.get(name)?.bounds,
+        });
+      }
+    }
+    if (rootInfo.invocation.inputBindings.length !== rootNames.length) {
+      fastEligible = false;
+    }
+  }
+
+  for (let k = 0; k < invocationsList.length; k += 1) {
+    if (k === rootInvIndex) continue;
+    const invInfo = invocationsList[k];
+    const inv = invInfo.invocation;
+    const posMap = paramPosByInvAndName.get(inv.id);
+    const boundsMap = parameterBoundsByInvocation.get(inv.id);
+    const slotOffset = invParamSlotOffsets[k];
+    const idxMap = new Map<string, number>();
+    childBindingIdxByInvAndName.set(inv.id, idxMap);
+    for (const binding of inv.inputBindings) {
+      const paramPos = posMap?.get(binding.parameterName);
+      if (paramPos === undefined) {
+        fastEligible = false;
+        continue;
+      }
+      const planIdx = childBindings.length;
+      idxMap.set(binding.parameterName, planIdx);
+      if (binding.kind === 'callerSymbol') {
+        const sourceSymIdx = evaluator.symbolIndexOf(binding.source.symbolId);
+        if (sourceSymIdx < 0) fastEligible = false;
+        childBindings.push({
+          invIdx: k,
+          paramPos,
+          paramSlot: slotOffset + paramPos,
+          isCallerSymbol: true,
+          sourceSymIdx,
+          staticValue: 0,
+          staticKind: NUMERIC_KIND_NONE,
+          bounds: boundsMap?.get(binding.parameterName)?.bounds,
+        });
+      } else {
+        const validated = validateNumber(binding.value, binding.numericKind);
+        if (!validated.ok) fastEligible = false;
+        childBindings.push({
+          invIdx: k,
+          paramPos,
+          paramSlot: slotOffset + paramPos,
+          isCallerSymbol: false,
+          sourceSymIdx: -1,
+          staticValue: validated.ok ? validated.value : 0,
+          staticKind: validated.ok
+            ? numericKindToCode(validated.numericKind)
+            : NUMERIC_KIND_NONE,
+          bounds: boundsMap?.get(binding.parameterName)?.bounds,
+        });
+      }
+    }
+  }
+
+  const obsSymbolIds = execution.observations.map((obs) => obs.symbolId);
+  const obsIndexBySymbolId = new Map<string, number>();
+  for (let o = 0; o < obsSymbolIds.length; o += 1) {
+    if (!obsIndexBySymbolId.has(obsSymbolIds[o])) {
+      obsIndexBySymbolId.set(obsSymbolIds[o], o);
+    }
+  }
+
+  const outputCount = execution.authoring?.outputs.length ?? 0;
+  const outputSymIndices = new Int32Array(outputCount);
+  if (execution.authoring !== undefined) {
+    if (outputOrder.length !== outputCount) {
+      fastEligible = false;
+    }
+    for (let u = 0; u < outputCount; u += 1) {
+      const symIdx = evaluator.symbolIndexOf(
+        execution.authoring.outputs[u].symbolId,
+      );
+      outputSymIndices[u] = symIdx;
+      if (symIdx < 0) fastEligible = false;
+    }
+  }
+
+  const extInputCounts = new Int32Array(externalCallsList.length);
+  const extOutputCounts = new Int32Array(externalCallsList.length);
+  for (let e = 0; e < externalCallsList.length; e += 1) {
+    const iface = externalCallsList[e].call.declaration.interface;
+    extInputCounts[e] = iface.inputs.length;
+    extOutputCounts[e] = iface.outputs.length;
+  }
+
+  const intParamChecks: DenseIntParamCheck[] = [];
+  for (const param of intParameters) {
+    const invIdx = invIndexById.get(param.invocationId);
+    const paramPos = paramPosByInvAndName
+      .get(param.invocationId)
+      ?.get(param.parameterName);
+    const obsIdx = obsIndexBySymbolId.get(param.symbolId);
+    if (invIdx === undefined || paramPos === undefined || obsIdx === undefined) {
+      fastEligible = false;
+    } else {
+      intParamChecks.push({ invIdx, paramPos, obsIdx });
+    }
+  }
+
+  const literalParamSlotBySymbolId = new Map<string, number>();
+  for (let k = 0; k < invocationsList.length; k += 1) {
+    const invInfo = invocationsList[k];
+    const posMap = paramPosByInvAndName.get(invInfo.invocation.id);
+    const slotOffset = invParamSlotOffsets[k];
+    for (const entry of invInfo.literalParameterSymbols) {
+      const paramPos = posMap?.get(entry.parameterName);
+      if (paramPos !== undefined) {
+        literalParamSlotBySymbolId.set(entry.symbolId, slotOffset + paramPos);
+      }
+    }
+  }
+
+  const defChecks: DenseDefinitionCheck[] = [];
+  let inputCount = 0;
+  let inputCacheCount = 0;
+  let constantCount = 0;
+  let constantCacheCount = 0;
+  let formulaCount = 0;
+  let formulaCacheCount = 0;
+
+  for (const graph of evaluator.graphs.values()) {
+    const definition = graph.definition;
+    const invocation = graph.invocation;
+    const defInfo = definitionsBySymbolId.get(definition.symbolId);
+    const rootNodeIdx = evaluator.nodeIndexOf(
+      graph.symbol.id,
+      graph.symbol.valueTree.rootKey,
+    );
+    const obsIdx = obsIndexBySymbolId.get(definition.symbolId);
+    if (
+      !defInfo ||
+      rootNodeIdx < 0 ||
+      obsIdx === undefined ||
+      definition.kind === 'unsupported' ||
+      definition.kind === 'externalResult'
+    ) {
+      fastEligible = false;
+      continue;
+    }
+
+    let category: 0 | 1 | 2;
+    let sourceKind: 0 | 1 | 2 = 0;
+    let sourceIndex = -1;
+    let staticValue = 0;
+    let staticKind: NumericKindCode = NUMERIC_KIND_NONE;
+
+    if (definition.kind === 'formula') {
+      category = 2;
+      if (defInfo.rootNode?.mode === 'LITERAL') {
+        fastEligible = false;
+      }
+      formulaCount += 1;
+    } else {
+      category = definition.kind === 'input' ? 0 : 1;
+      if (category === 0) inputCount += 1;
+      else constantCount += 1;
+
+      const root = defInfo.rootNode;
+      const source =
+        definition.kind === 'input' ? definition.givenSource : undefined;
+      const invInfo = invocationsList[invIndexById.get(invocation.id) ?? 0];
+      const sourceBinding =
+        source?.kind === 'parameter'
+          ? invInfo?.bindingsByName.get(source.parameterName)
+          : undefined;
+      const matchesCallerReference =
+        root?.mode === 'SYMBOL' &&
+        sourceBinding?.kind === 'callerSymbol' &&
+        root.symbol?.id === sourceBinding.source.symbolId;
+      const requiresCallerReference =
+        hasAuthoring && sourceBinding?.kind === 'callerSymbol';
+      if (
+        requiresCallerReference
+          ? !matchesCallerReference
+          : root?.mode !== 'LITERAL' && !matchesCallerReference
+      ) {
+        fastEligible = false;
+      }
+
+      if (definition.kind === 'constant') {
+        const validated = validateNumber(
+          definition.literal.value,
+          definition.literal.numericKind,
+        );
+        if (!validated.ok) fastEligible = false;
+        sourceKind = 0;
+        staticValue = validated.ok ? validated.value : 0;
+        staticKind = validated.ok
+          ? numericKindToCode(validated.numericKind)
+          : NUMERIC_KIND_NONE;
+      } else if (definition.givenSource.kind === 'literal') {
+        const validated = validateNumber(
+          definition.givenSource.value,
+          definition.givenSource.numericKind,
+        );
+        if (!validated.ok) fastEligible = false;
+        sourceKind = 0;
+        staticValue = validated.ok ? validated.value : 0;
+        staticKind = validated.ok
+          ? numericKindToCode(validated.numericKind)
+          : NUMERIC_KIND_NONE;
+      } else {
+        const paramName = definition.givenSource.parameterName;
+        if (invocation.id === 'root') {
+          const rIdx = rootParamIndexByName.get(paramName);
+          if (rIdx === undefined) {
+            fastEligible = false;
+          } else {
+            sourceKind = 1;
+            sourceIndex = rIdx;
+          }
+        } else {
+          const cIdx = childBindingIdxByInvAndName
+            .get(invocation.id)
+            ?.get(paramName);
+          if (cIdx === undefined) {
+            fastEligible = false;
+          } else {
+            sourceKind = 2;
+            sourceIndex = cIdx;
+          }
+        }
+      }
+    }
+
+    const caches: DenseCacheCheck[] = [];
+    const rootKey = graph.symbol.valueTree.rootKey;
+    const paramSlotForSymbol = literalParamSlotBySymbolId.get(
+      definition.symbolId,
+    );
+    for (const node of defInfo.cachedNodes) {
+      const nodeIdx = evaluator.nodeIndexOf(graph.symbol.id, node.key);
+      if (nodeIdx < 0) {
+        fastEligible = false;
+        continue;
+      }
+      if (node.mode === 'LITERAL') {
+        if (node.key === rootKey && paramSlotForSymbol !== undefined) {
+          caches.push({
+            nodeIdx,
+            source: 2,
+            index: paramSlotForSymbol,
+            staticValue: 0,
+            staticKind: NUMERIC_KIND_NONE,
+          });
+        } else {
+          const lit = node.result;
+          if (lit?.kind !== 'number') {
+            fastEligible = false;
+          } else {
+            const validated = validateNumber(lit.value, lit.numericKind);
+            if (!validated.ok) {
+              fastEligible = false;
+            } else {
+              caches.push({
+                nodeIdx,
+                source: 3,
+                index: -1,
+                staticValue: validated.value,
+                staticKind: numericKindToCode(validated.numericKind),
+              });
+            }
+          }
+        }
+      } else if (node.mode === 'SYMBOL' && node.symbol?.id) {
+        const refObsIdx = obsIndexBySymbolId.get(node.symbol.id);
+        if (refObsIdx !== undefined) {
+          caches.push({
+            nodeIdx,
+            source: 1,
+            index: refObsIdx,
+            staticValue: 0,
+            staticKind: NUMERIC_KIND_NONE,
+          });
+        }
+      } else if (node.mode === 'FUNCTION' && node.key === rootKey) {
+        caches.push({
+          nodeIdx,
+          source: 0,
+          index: obsIdx,
+          staticValue: 0,
+          staticKind: NUMERIC_KIND_NONE,
+        });
+      }
+    }
+    if (defInfo.hasSymbolResult) {
+      caches.push({
+        nodeIdx: rootNodeIdx,
+        source: 0,
+        index: obsIdx,
+        staticValue: 0,
+        staticKind: NUMERIC_KIND_NONE,
+      });
+    }
+    if (category === 0) inputCacheCount += caches.length;
+    else if (category === 1) constantCacheCount += caches.length;
+    else formulaCacheCount += caches.length;
+
+    defChecks.push({
+      category,
+      rootNodeIdx,
+      obsIdx,
+      sourceKind,
+      sourceIndex,
+      staticValue,
+      staticKind,
+      caches,
+    });
+  }
+
+  const sortedEntryParamIndices = new Int32Array(
+    sortedEntryParameterNames.length,
+  );
+  for (let i = 0; i < sortedEntryParameterNames.length; i += 1) {
+    const idx = rootParamIndexByName.get(sortedEntryParameterNames[i]);
+    sortedEntryParamIndices[i] = idx ?? -1;
+    if (idx === undefined) fastEligible = false;
+  }
+
+  return {
+    canRunFastProtocol2: fastEligible,
+    hasAuthoring,
+    invParamNames,
+    invParamSlotOffsets,
+    rootInvIndex,
+    rootModuleId,
+    rootParamIndexByName,
+    rootExpectedParamLocations,
+    rootBaseBindings,
+    rootBindings,
+    childBindings,
+    obsSymbolIds,
+    obsIndexBySymbolId,
+    outputCount,
+    outputSymIndices,
+    extInputCounts,
+    extOutputCounts,
+    intParamChecks,
+    defChecks,
+    inputCount,
+    inputCacheCount,
+    constantCount,
+    constantCacheCount,
+    formulaCount,
+    formulaCacheCount,
+    sortedEntryParamIndices,
+    seenRootBindingScratch: new Uint8Array(rootParamCount),
   };
 };
 
@@ -2372,6 +2957,7 @@ export const bindAndValidateRowDelta = (
       ReadonlyMap<string, CalculationSourceLiteral | null>
     >;
     rootLiteralOverrides?: ReadonlyMap<string, CalculationSourceLiteral | null>;
+    hasExplicitSymbolLiterals?: boolean;
     overlay: FormulaRowOverlay;
     branchOutcomes?: ExecutionPayload['branchOutcomes'];
     booleanOutcomes?: ExecutionPayload['booleanOutcomes'];
@@ -2403,6 +2989,9 @@ export const bindAndValidateRowDelta = (
   }
   if (rootLiteralOverrides.size > 0) {
     rowState.rootLiteralOverrides = rootLiteralOverrides;
+  }
+  if (explicitSymbolLiterals !== undefined) {
+    rowState.hasExplicitSymbolLiterals = true;
   }
   if (delta.branchOutcomes !== undefined) {
     rowState.branchOutcomes = delta.branchOutcomes;
@@ -2916,6 +3505,623 @@ export const legacyReferenceKeyForRow = (
     entry.function,
     pairs,
   ]);
+};
+
+export const legacyReferenceKeyForPackedRow = (
+  ctx: PreparedExecutionContext,
+  rootValues: readonly number[],
+): string => {
+  const names = ctx.sortedEntryParameterNames;
+  const indices = ctx.densePlan.sortedEntryParamIndices;
+  const len = names.length;
+  const pairs: [string, number | '-0'][] = new Array(len);
+  for (let i = 0; i < len; i += 1) {
+    const value = rootValues[indices[i]];
+    pairs[i] = [names[i], Object.is(value, -0) ? '-0' : value];
+  }
+  const entry = ctx.execution.entry;
+  return JSON.stringify([
+    entry.moduleId,
+    entry.sourceHash,
+    ctx.execution.sourceClosureHash,
+    entry.function,
+    pairs,
+  ]);
+};
+
+const PACKED_UUID_REGEX =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+
+const isValidPackedVector = (
+  values: unknown,
+  kinds: unknown,
+  expectedLength: number,
+): values is number[] => {
+  if (
+    !Array.isArray(values) ||
+    typeof kinds !== 'string' ||
+    values.length !== expectedLength ||
+    kinds.length !== expectedLength
+  ) {
+    return false;
+  }
+  for (let i = 0; i < expectedLength; i += 1) {
+    const v: unknown = values[i];
+    if (typeof v !== 'number') return false;
+    const kc = kinds.charCodeAt(i);
+    if (kc === 0x69) {
+      // 'i': safe integer, no -0
+      if (!Number.isSafeInteger(v) || (v === 0 && 1 / v < 0)) return false;
+    } else if (kc === 0x66) {
+      // 'f': finite binary64
+      if (!Number.isFinite(v)) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+};
+
+const isValidPositionFast = (pos: unknown): boolean => {
+  if (!isPlainObject(pos)) return false;
+  const keys = Object.keys(pos);
+  if (keys.length !== 2) return false;
+  const line = pos.line;
+  const column = pos.column;
+  return (
+    typeof line === 'number' &&
+    Number.isSafeInteger(line) &&
+    line >= 1 &&
+    typeof column === 'number' &&
+    Number.isSafeInteger(column) &&
+    column >= 0
+  );
+};
+
+const isValidSourceSpanFast = (
+  value: unknown,
+  expectedModuleId: string,
+): value is SourceSpan => {
+  if (!isPlainObject(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length !== 3) return false;
+  if (value.moduleId !== expectedModuleId) return false;
+  if (!isValidPositionFast(value.start) || !isValidPositionFast(value.end)) {
+    return false;
+  }
+  const start = value.start as SourceSpan['start'];
+  const end = value.end as SourceSpan['end'];
+  return (
+    end.line > start.line ||
+    (end.line === start.line && end.column >= start.column)
+  );
+};
+
+export interface PackedValidationFailure {
+  readonly ok: false;
+  readonly code: string;
+  readonly message: string;
+  readonly path: Path;
+}
+
+export type PackedValidationResult =
+  | { readonly ok: true; readonly packed: PackedBatchRowDelta }
+  | PackedValidationFailure;
+
+const validateRootBindingsFast = (
+  ctx: PreparedExecutionContext,
+  rb: unknown,
+): PackedValidationFailure | undefined => {
+  const plan = ctx.densePlan;
+  const rootCount = plan.rootBindings.length;
+  if (!Array.isArray(rb) || rb.length !== rootCount) {
+    return {
+      ok: false,
+      code: 'INVALID_PACKED_DELTA',
+      message: 'Packed root inputBindings length must match root parameters',
+      path: ['rb'],
+    };
+  }
+  const seen = plan.seenRootBindingScratch;
+  seen.fill(0);
+  const rootVals = ctx.evaluator.rootBindingValues;
+  const rootKinds = ctx.evaluator.rootBindingKinds;
+  const expectedModuleId = plan.rootModuleId;
+
+  for (let i = 0; i < rootCount; i += 1) {
+    const raw: unknown = rb[i];
+    if (!isPlainObject(raw)) {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: 'Root input binding must be a plain object',
+        path: ['rb', i],
+      };
+    }
+    const kind = raw.kind;
+    if (kind !== 'entrySupplied' && kind !== 'parsedDefault') {
+      return {
+        ok: false,
+        code: 'INVALID_INPUT_BINDING',
+        message: 'Root invocation bindings must be entrySupplied or parsedDefault',
+        path: ['rb', i, 'kind'],
+      };
+    }
+    const keys = Object.keys(raw);
+    const hasNumericKind = Object.hasOwn(raw, 'numericKind');
+    const expectedKeyCount =
+      (kind === 'entrySupplied' ? 4 : 5) + (hasNumericKind ? 1 : 0);
+    if (keys.length !== expectedKeyCount) {
+      return {
+        ok: false,
+        code: 'SCHEMA_UNRECOGNIZED_KEYS',
+        message: 'Root input binding contains missing or unrecognized keys',
+        path: ['rb', i],
+      };
+    }
+    const paramName = raw.parameterName;
+    if (typeof paramName !== 'string') {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: 'Root input binding parameterName must be a string',
+        path: ['rb', i, 'parameterName'],
+      };
+    }
+    const paramPos = plan.rootParamIndexByName.get(paramName);
+    if (paramPos === undefined) {
+      return {
+        ok: false,
+        code: 'UNKNOWN_INPUT_BINDING',
+        message: 'Binding parameter is absent from resolved inputs',
+        path: ['rb', i, 'parameterName'],
+      };
+    }
+    if (seen[paramPos] !== 0) {
+      return {
+        ok: false,
+        code: 'DUPLICATE_INPUT_BINDING',
+        message: 'Each resolved parameter must have exactly one binding',
+        path: ['rb', i, 'parameterName'],
+      };
+    }
+    seen[paramPos] = 1;
+
+    const rawVal = raw.value;
+    const rawNumericKind = raw.numericKind;
+    if (
+      rawNumericKind !== undefined &&
+      rawNumericKind !== 'int' &&
+      rawNumericKind !== 'float'
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: 'Invalid numericKind on root input binding',
+        path: ['rb', i, 'numericKind'],
+      };
+    }
+    if (typeof rawVal !== 'number') {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: 'Root input binding value must be a number',
+        path: ['rb', i, 'value'],
+      };
+    }
+    const numIssue = contractNumericValueIssue({
+      value: rawVal,
+      numericKind: rawNumericKind,
+    });
+    if (numIssue) {
+      return {
+        ok: false,
+        code: numIssue.code,
+        message: numIssue.message,
+        path: ['rb', i, 'value'],
+      };
+    }
+    if (!isValidSourceSpanFast(raw.parameterLocation, expectedModuleId)) {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: 'Root input binding parameterLocation is invalid',
+        path: ['rb', i, 'parameterLocation'],
+      };
+    }
+    if (plan.hasAuthoring) {
+      const expectedLoc = plan.rootExpectedParamLocations[paramPos];
+      if (!expectedLoc || !sameSpan(raw.parameterLocation, expectedLoc)) {
+        return {
+          ok: false,
+          code: 'INVALID_PARAMETER_DECLARATION',
+          message: 'Parameter must match an invocation input and documented symbol',
+          path: ['rb', i, 'parameterLocation'],
+        };
+      }
+    }
+    if (kind === 'parsedDefault') {
+      if (!isValidSourceSpanFast(raw.defaultLocation, expectedModuleId)) {
+        return {
+          ok: false,
+          code: 'INVALID_PACKED_DELTA',
+          message: 'Root parsedDefault defaultLocation is invalid',
+          path: ['rb', i, 'defaultLocation'],
+        };
+      }
+      const baseBinding = plan.rootBaseBindings[paramPos];
+      if (
+        baseBinding?.kind === 'parsedDefault' &&
+        !equalInputBinding(raw as unknown as InputBinding, baseBinding)
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_INPUT_BINDING',
+          message:
+            'Root parsedDefault binding must match the base default value and location',
+          path: ['rb', i],
+        };
+      }
+    }
+    rootVals[paramPos] = rawVal;
+    rootKinds[paramPos] = numericKindToCode(rawNumericKind);
+  }
+  return undefined;
+};
+
+/**
+ * Zero-Zod strict fail-closed validator for `PackedBatchRowDelta`.
+ * Rejects non-plain objects, unrecognized keys, length mismatches, non-finite
+ * numbers, non-numbers/booleans, invalid `'i'`/`'f'` kind characters, `-0` or
+ * non-safe integers typed as `'i'`, invalid UUIDs, forbidden optional sections,
+ * and authoring integer-parameter violations.
+ */
+export const validatePackedRowDeltaFast = (
+  ctx: PreparedExecutionContext,
+  raw: unknown,
+): PackedValidationResult => {
+  if (!isPlainObject(raw)) {
+    return {
+      ok: false,
+      code: 'INVALID_PACKED_DELTA',
+      message: 'Packed row delta must be a plain object',
+      path: [],
+    };
+  }
+  const keys = Object.keys(raw);
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    if (
+      key !== 'iv' &&
+      key !== 'ik' &&
+      key !== 'ov' &&
+      key !== 'ok' &&
+      key !== 'uv' &&
+      key !== 'uk' &&
+      key !== 'rb' &&
+      key !== 'ex' &&
+      key !== 'rid' &&
+      key !== 'br' &&
+      key !== 'bl' &&
+      key !== 'ck' &&
+      key !== 'ap'
+    ) {
+      return {
+        ok: false,
+        code: 'SCHEMA_UNRECOGNIZED_KEYS',
+        message: `Unrecognized key '${key}' in packed row delta`,
+        path: [key],
+      };
+    }
+  }
+
+  const plan = ctx.densePlan;
+  const invCount = plan.invParamNames.length;
+  const iv = raw.iv;
+  const ik = raw.ik;
+  if (
+    !Array.isArray(iv) ||
+    !Array.isArray(ik) ||
+    iv.length !== invCount ||
+    ik.length !== invCount
+  ) {
+    return {
+      ok: false,
+      code: 'INVALID_PACKED_DELTA',
+      message: 'Packed invocation input arrays must match base execution invocations',
+      path: ['iv'],
+    };
+  }
+  for (let k = 0; k < invCount; k += 1) {
+    if (!isValidPackedVector(iv[k], ik[k], plan.invParamNames[k].length)) {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: `Packed invocation inputs at index ${k} are invalid`,
+        path: ['iv', k],
+      };
+    }
+  }
+
+  const ov = raw.ov;
+  const ok = raw.ok;
+  if (!isValidPackedVector(ov, ok, plan.obsSymbolIds.length)) {
+    return {
+      ok: false,
+      code: 'INVALID_PACKED_DELTA',
+      message: 'Packed observation values or kinds are invalid',
+      path: ['ov'],
+    };
+  }
+
+  const uv = raw.uv;
+  const uk = raw.uk;
+  if (plan.hasAuthoring) {
+    if (!isValidPackedVector(uv, uk, plan.outputCount)) {
+      return {
+        ok: false,
+        code: 'OUTPUT_OBSERVATION_COVERAGE',
+        message:
+          'Every declared output requires exactly one matching packed runtime observation',
+        path: ['uv'],
+      };
+    }
+  } else if (uv !== undefined || uk !== undefined) {
+    return {
+      ok: false,
+      code: 'INCOMPATIBLE_CONTRACT',
+      message: 'Outputs require authoring evidence in the base execution',
+      path: ['uv'],
+    };
+  }
+
+  const ex = raw.ex;
+  const rid = raw.rid;
+  if (ctx.hasExternal) {
+    if (typeof rid !== 'string' || !PACKED_UUID_REGEX.test(rid)) {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: 'External packed row delta requires a valid UUID runId',
+        path: ['rid'],
+      };
+    }
+    const extCount = ctx.externalCallsList.length;
+    if (!Array.isArray(ex) || ex.length !== extCount) {
+      return {
+        ok: false,
+        code: 'EXTERNAL_BOUNDARY_MISMATCH',
+        message: 'Packed external calls must match base external calls',
+        path: ['ex'],
+      };
+    }
+    for (let e = 0; e < extCount; e += 1) {
+      const entry: unknown = ex[e];
+      if (!Array.isArray(entry) || entry.length !== 5) {
+        return {
+          ok: false,
+          code: 'INVALID_PACKED_DELTA',
+          message: `Packed external call entry ${e} must be a 5-element tuple`,
+          path: ['ex', e],
+        };
+      }
+      if (
+        !isValidPackedVector(entry[0], entry[1], plan.extInputCounts[e]) ||
+        plan.extOutputCounts[e] < 1 ||
+        !isValidPackedVector(entry[2], entry[3], plan.extOutputCounts[e]) ||
+        !Array.isArray(entry[4])
+      ) {
+        return {
+          ok: false,
+          code: 'EXTERNAL_BOUNDARY_MISMATCH',
+          message: `Packed external call entry ${e} quantities are invalid`,
+          path: ['ex', e],
+        };
+      }
+      const warnings = entry[4];
+      for (let w = 0; w < warnings.length; w += 1) {
+        if (typeof warnings[w] !== 'string') {
+          return {
+            ok: false,
+            code: 'INVALID_PACKED_DELTA',
+            message: `Packed external call entry ${e} warnings must be strings`,
+            path: ['ex', e, 4, w],
+          };
+        }
+      }
+    }
+  } else if (ex !== undefined || rid !== undefined) {
+    return {
+      ok: false,
+      code: 'INCOMPATIBLE_CONTRACT',
+      message:
+        'External evidence requires calculation schema 1.2.0, run identity and environment',
+      path: ['ex'],
+    };
+  }
+
+  if (!ctx.hasMethodsOrTables) {
+    if (
+      raw.br !== undefined ||
+      raw.bl !== undefined ||
+      raw.ck !== undefined ||
+      raw.ap !== undefined
+    ) {
+      return {
+        ok: false,
+        code: 'INVALID_PACKED_DELTA',
+        message: 'Comparison outcomes require methods or tables in base execution',
+        path: ['br'],
+      };
+    }
+  } else {
+    for (const field of ['br', 'bl', 'ck', 'ap'] as const) {
+      const list = raw[field];
+      if (list !== undefined && (!Array.isArray(list) || list.length === 0)) {
+        return {
+          ok: false,
+          code: 'INVALID_PACKED_DELTA',
+          message: `Packed outcome field '${field}' must be a non-empty array when present`,
+          path: [field],
+        };
+      }
+    }
+  }
+
+  if (raw.rb !== undefined && plan.canRunFastProtocol2) {
+    const rbFailure = validateRootBindingsFast(ctx, raw.rb);
+    if (rbFailure !== undefined) return rbFailure;
+  } else if (raw.rb !== undefined && !Array.isArray(raw.rb)) {
+    return {
+      ok: false,
+      code: 'INVALID_PACKED_DELTA',
+      message: 'Packed root inputBindings must be an array',
+      path: ['rb'],
+    };
+  }
+
+  // Authoring int-parameter enforcement (parity with bindAndValidateRowDelta step 4).
+  const typedIv = iv as number[][];
+  const typedIk = ik as string[];
+  const typedOk = ok as string;
+  const intChecks = plan.intParamChecks;
+  for (let i = 0; i < intChecks.length; i += 1) {
+    const check = intChecks[i];
+    if (
+      !Number.isInteger(typedIv[check.invIdx][check.paramPos]) ||
+      typedIk[check.invIdx].charCodeAt(check.paramPos) === 0x66 ||
+      typedOk.charCodeAt(check.obsIdx) === 0x66
+    ) {
+      return {
+        ok: false,
+        code: 'INPUT_TYPE_MISMATCH',
+        message: 'Integer parameter received a non-integer value',
+        path: ['authoring', 'parameters'],
+      };
+    }
+  }
+
+  return { ok: true, packed: raw as unknown as PackedBatchRowDelta };
+};
+
+const unpackKindChar = (kinds: string, index: number): NumericKind =>
+  kinds.charCodeAt(index) === 0x69 ? 'int' : 'float';
+
+/**
+ * Expands a validated `PackedBatchRowDelta` into an equivalent `BatchRowDelta`
+ * for Protocol 3/4/5 verification or full diagnostic reporting on failure.
+ */
+export const unpackPackedRowDelta = (
+  ctx: PreparedExecutionContext,
+  packed: PackedBatchRowDelta,
+): BatchRowDelta => {
+  const plan = ctx.densePlan;
+  const invocations: BatchRowDelta['invocations'] = new Array(
+    ctx.invocationsList.length,
+  );
+  let rootResolvedInputs: Record<string, number> = {};
+  let rootResolvedInputKinds: Record<string, NumericKind> = {};
+
+  for (let k = 0; k < ctx.invocationsList.length; k += 1) {
+    const inv = ctx.invocationsList[k].invocation;
+    const names = plan.invParamNames[k];
+    const vals = packed.iv[k];
+    const kinds = packed.ik[k];
+    const resolvedInputs: Record<string, number> = {};
+    const resolvedInputKinds: Record<string, NumericKind> = {};
+    for (let p = 0; p < names.length; p += 1) {
+      const name = names[p];
+      resolvedInputs[name] = vals[p];
+      resolvedInputKinds[name] = unpackKindChar(kinds, p);
+    }
+    if (k === plan.rootInvIndex) {
+      rootResolvedInputs = resolvedInputs;
+      rootResolvedInputKinds = resolvedInputKinds;
+    }
+    invocations[k] =
+      k === plan.rootInvIndex && packed.rb !== undefined
+        ? {
+            id: inv.id,
+            resolvedInputs,
+            resolvedInputKinds,
+            inputBindings: packed.rb,
+          }
+        : {
+            id: inv.id,
+            resolvedInputs,
+            resolvedInputKinds,
+          };
+  }
+
+  const obsCount = plan.obsSymbolIds.length;
+  const observations: BatchRowDelta['observations'] = new Array(obsCount);
+  for (let o = 0; o < obsCount; o += 1) {
+    observations[o] = {
+      symbolId: plan.obsSymbolIds[o],
+      value: packed.ov[o],
+      numericKind: unpackKindChar(packed.ok, o),
+    };
+  }
+
+  let outputs: BatchRowDelta['outputs'];
+  if (plan.hasAuthoring && packed.uv !== undefined && packed.uk !== undefined) {
+    const baseOutputs = ctx.execution.authoring?.outputs ?? [];
+    outputs = new Array(baseOutputs.length);
+    for (let u = 0; u < baseOutputs.length; u += 1) {
+      const baseOut = baseOutputs[u];
+      outputs[u] = {
+        invocationId: baseOut.invocationId,
+        name: baseOut.name,
+        value: packed.uv[u],
+        numericKind: unpackKindChar(packed.uk, u),
+      };
+    }
+  }
+
+  let externalCalls: BatchRowDelta['externalCalls'];
+  if (ctx.hasExternal && packed.ex !== undefined) {
+    externalCalls = new Array(ctx.externalCallsList.length);
+    for (let e = 0; e < ctx.externalCallsList.length; e += 1) {
+      const staticInfo = ctx.externalCallsList[e];
+      const [inVals, inKinds, outVals, outKinds, warnings] = packed.ex[e];
+      const inputs = staticInfo.declaredInputSymbols.map((sym, idx) => ({
+        name: sym.name,
+        symbolId: sym.symbolId,
+        numericType: sym.numericType,
+        value: inVals[idx],
+        numericKind: unpackKindChar(inKinds, idx),
+      }));
+      const extOutputs = staticInfo.declaredOutputSymbols.map((sym, idx) => ({
+        name: sym.name,
+        symbolId: sym.symbolId,
+        numericType: sym.numericType,
+        value: outVals[idx],
+        numericKind: unpackKindChar(outKinds, idx),
+      }));
+      externalCalls[e] = {
+        id: staticInfo.call.id,
+        inputs,
+        outputs: extOutputs,
+        warnings,
+      };
+    }
+  }
+
+  return {
+    entry: {
+      resolvedInputs: rootResolvedInputs,
+      resolvedInputKinds: rootResolvedInputKinds,
+    },
+    invocations,
+    observations,
+    ...(outputs === undefined ? {} : { outputs }),
+    ...(externalCalls === undefined ? {} : { externalCalls }),
+    ...(packed.rid === undefined ? {} : { runId: packed.rid }),
+    ...(packed.br === undefined ? {} : { branchOutcomes: packed.br }),
+    ...(packed.bl === undefined ? {} : { booleanOutcomes: packed.bl }),
+    ...(packed.ck === undefined ? {} : { checkOutcomes: packed.ck }),
+    ...(packed.ap === undefined ? {} : { applicabilityOutcomes: packed.ap }),
+  };
 };
 
 export const rowExecutionBinding = (

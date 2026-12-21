@@ -18,10 +18,16 @@ import type {
 } from '../contracts/execution.ts';
 import type { NumericKind } from '../contracts/numbers.ts';
 import {
+  type NumericKindCode,
+  NUMERIC_KIND_FLOAT,
+  NUMERIC_KIND_INT,
+  NUMERIC_KIND_NONE,
   type NumericResult,
   type ResolvedOperation,
+  codeToNumericKind,
   evaluateLogical,
   evaluateResolvedOperation,
+  numericKindToCode,
   resolveOperation,
   type ValueRole,
   validateNumber,
@@ -69,6 +75,13 @@ export interface FormulaRowOverlay {
   readonly structuralFailuresOverride?: ReadonlyMap<string, EvaluationFailure>;
 }
 
+export const DENSE_FLAG_UNVISITED = 0 as const;
+export const DENSE_FLAG_VISITING = 1 as const;
+export const DENSE_FLAG_OK = 2 as const;
+export const DENSE_FLAG_FAILED = 4 as const;
+export const DENSE_FLAG_EXACT = 8 as const;
+export const DENSE_FLAG_DETERMINISTIC = 16 as const;
+
 export interface FormulaEvaluator {
   readonly graphs: ReadonlyMap<string, FormulaGraph>;
   evaluate(address: NodeAddress): EvaluationResult;
@@ -84,6 +97,29 @@ export interface FormulaEvaluator {
     string,
     EvaluationFailure
   >;
+  readonly symbolCount: number;
+  readonly totalNodeCount: number;
+  readonly nodeValues: Float64Array;
+  readonly nodeKinds: Uint8Array;
+  readonly nodeFlags: Uint8Array;
+  readonly nodeScales: Float64Array;
+  readonly symValues: Float64Array;
+  readonly symKinds: Uint8Array;
+  readonly symFlags: Uint8Array;
+  readonly symScales: Float64Array;
+  readonly paramValues: Float64Array;
+  readonly paramKinds: Uint8Array;
+  readonly rootBindingValues: Float64Array;
+  readonly rootBindingKinds: Uint8Array;
+  readonly extOutValues: Float64Array;
+  readonly extOutKinds: Uint8Array;
+  symbolIndexOf(symbolId: string): number;
+  nodeIndexOf(symbolId: string, nodeKey: string): number;
+  paramSlotOffset(invocationIndex: number): number;
+  paramSlotCount(invocationIndex: number): number;
+  beginDenseRow(): void;
+  evalNodeFast(nodeIndex: number): boolean;
+  evalSymbolFast(symbolIndex: number): boolean;
 }
 
 const VISITING = Symbol('visiting');
@@ -94,10 +130,112 @@ type StructureState =
   | { readonly kind: 'resolved'; readonly role: ValueRole }
   | { readonly kind: 'failed'; readonly diagnostics: readonly Diagnostic[] };
 
+const MODE_LITERAL = 0 as const;
+const MODE_SYMBOL = 1 as const;
+const MODE_FUNCTION = 2 as const;
+
+const OP_INVALID = 0 as const;
+const OP_ADD = 1 as const;
+const OP_SUB = 2 as const;
+const OP_MUL = 3 as const;
+const OP_DIV = 4 as const;
+const OP_POW = 5 as const;
+const OP_SQRT = 6 as const;
+const OP_UMINUS = 7 as const;
+const OP_ABS = 8 as const;
+const OP_PI = 9 as const;
+const OP_FLOOR = 10 as const;
+const OP_CEIL = 11 as const;
+const OP_MIN = 12 as const;
+const OP_MAX = 13 as const;
+const OP_CND = 14 as const;
+const OP_SIN = 15 as const;
+const OP_COS = 16 as const;
+const OP_TAN = 17 as const;
+const OP_ASIN = 18 as const;
+const OP_ACOS = 19 as const;
+const OP_ATAN = 20 as const;
+const OP_ATAN2 = 21 as const;
+const OP_SINH = 22 as const;
+const OP_COSH = 23 as const;
+const OP_TANH = 24 as const;
+const OP_EXP = 25 as const;
+const OP_LOG = 26 as const;
+const OP_RAD = 27 as const;
+const OP_DEG = 28 as const;
+const OP_FALLBACK_NUMERIC = 29 as const;
+const OP_EQ = 30 as const;
+const OP_NE = 31 as const;
+const OP_LT = 32 as const;
+const OP_LE = 33 as const;
+const OP_GT = 34 as const;
+const OP_GE = 35 as const;
+const OP_AND = 36 as const;
+const OP_OR = 37 as const;
+const OP_NOT = 38 as const;
+const OP_XOR = 39 as const;
+
+const opCodeByFunctionId: Readonly<Record<string, number>> = {
+  'fg.add': OP_ADD,
+  'fg.subtract': OP_SUB,
+  'fg.multiply': OP_MUL,
+  'fg.divide': OP_DIV,
+  'fg.pow': OP_POW,
+  'fg.sqrt': OP_SQRT,
+  'fg.uminus': OP_UMINUS,
+  'fg.abs': OP_ABS,
+  'fg.pi': OP_PI,
+  'fg.floor': OP_FLOOR,
+  'fg.ceil': OP_CEIL,
+  'fg.min': OP_MIN,
+  'fg.max': OP_MAX,
+  'fg.cnd': OP_CND,
+  'fg.sin': OP_SIN,
+  'fg.cos': OP_COS,
+  'fg.tan': OP_TAN,
+  'fg.asin': OP_ASIN,
+  'fg.acos': OP_ACOS,
+  'fg.atan': OP_ATAN,
+  'fg.atan2': OP_ATAN2,
+  'fg.sinh': OP_SINH,
+  'fg.cosh': OP_COSH,
+  'fg.tanh': OP_TANH,
+  'fg.exp': OP_EXP,
+  'fg.log': OP_LOG,
+  'fg.rad': OP_RAD,
+  'fg.deg': OP_DEG,
+  'fg.round': OP_FALLBACK_NUMERIC,
+  'fg.hypot': OP_FALLBACK_NUMERIC,
+  'fg.eq': OP_EQ,
+  'fg.ne': OP_NE,
+  'fg.lt': OP_LT,
+  'fg.le': OP_LE,
+  'fg.gt': OP_GT,
+  'fg.ge': OP_GE,
+  'fg.and': OP_AND,
+  'fg.or': OP_OR,
+  'fg.not': OP_NOT,
+  'fg.xor': OP_XOR,
+};
+
+const DEF_KIND_INPUT = 0 as const;
+const DEF_KIND_CONSTANT = 1 as const;
+const DEF_KIND_FORMULA = 2 as const;
+const DEF_KIND_EXTERNAL = 3 as const;
+const DEF_KIND_UNSUPPORTED = 4 as const;
+
+const INPUT_SOURCE_LITERAL = 0 as const;
+const INPUT_SOURCE_ROOT_PARAM = 1 as const;
+const INPUT_SOURCE_CHILD_SYMBOL = 2 as const;
+const INPUT_SOURCE_CHILD_STATIC = 3 as const;
+const INPUT_SOURCE_MISSING = 4 as const;
+
 interface CompiledNode {
   readonly node: CalculationSourceValueNode;
   readonly index: number;
   readonly isRoot: boolean;
+  readonly modeCode: 0 | 1 | 2;
+  readonly opCode: number;
   readonly location: NonNullable<Diagnostic['location']>;
   readonly resolvedOp: ResolvedOperation | undefined;
   readonly isDeterministicOp: boolean;
@@ -106,15 +244,37 @@ interface CompiledNode {
   readonly scratchDeterministic: boolean[] | undefined;
   readonly scratchKinds: (NumericKind | undefined)[] | undefined;
   readonly argKeys: readonly string[] | undefined;
+  readonly staticLitOk: boolean;
+  readonly staticLitValue: number;
+  readonly staticLitKind: NumericKindCode;
+  literalParamSlot: number;
+  literalExtSlot: number;
+  argCount: number;
+  arg0: number;
+  arg1: number;
+  arg2: number;
+  argIndices: Int32Array | undefined;
+  targetSymIndex: number;
   argNodes: readonly (CompiledNode | undefined)[] | undefined;
   targetGraph: CompiledGraph | undefined;
 }
 
 interface CompiledGraph extends FormulaGraph {
   readonly symbolIndex: number;
+  readonly defKindCode: 0 | 1 | 2 | 3 | 4;
   readonly rootCompiledNode: CompiledNode | undefined;
+  readonly rootNodeIndex: number;
+  readonly rootIsLiteral: boolean;
   readonly compiledNodes: ReadonlyMap<string, CompiledNode>;
   formulaRootCompiledNode: CompiledNode | undefined;
+  formulaRootNodeIndex: number;
+  inputSourceKind: 0 | 1 | 2 | 3 | 4;
+  rootParamIndex: number;
+  callerSymIndex: number;
+  extSlotIndex: number;
+  constOk: boolean;
+  constValue: number;
+  constKind: NumericKindCode;
 }
 
 const addressKey = ({ symbolId, nodeKey }: NodeAddress): string =>
@@ -279,8 +439,35 @@ export const createFormulaEvaluator = (
     }
   >();
 
-  for (const invocation of execution.invocations) {
+  const invocationParamOffsets: number[] = new Array(
+    execution.invocations.length,
+  );
+  const invocationParamCounts: number[] = new Array(
+    execution.invocations.length,
+  );
+  const paramSlotByInvAndName = new Map<string, Map<string, number>>();
+  const rootParamIndexByName = new Map<string, number>();
+  let totalParamSlots = 0;
+  let rootParamCount = 0;
+
+  for (const [invIndex, invocation] of execution.invocations.entries()) {
     invocations.set(invocation.id, invocation);
+    const paramNames = Object.keys(invocation.resolvedInputs);
+    invocationParamOffsets[invIndex] = totalParamSlots;
+    invocationParamCounts[invIndex] = paramNames.length;
+    const slotMap = new Map<string, number>();
+    for (let p = 0; p < paramNames.length; p += 1) {
+      slotMap.set(paramNames[p], totalParamSlots + p);
+      if (invocation.id === 'root') {
+        rootParamIndexByName.set(paramNames[p], p);
+      }
+    }
+    if (invocation.id === 'root') {
+      rootParamCount = paramNames.length;
+    }
+    totalParamSlots += paramNames.length;
+    paramSlotByInvAndName.set(invocation.id, slotMap);
+
     const bindings = new Map<string, InputBinding>();
     for (const binding of invocation.inputBindings) {
       if (!bindings.has(binding.parameterName)) {
@@ -308,6 +495,8 @@ export const createFormulaEvaluator = (
     string,
     ExternalOutputAuthority
   >();
+  const extSlotBySymbolId = new Map<string, number>();
+  let totalExtSlots = 0;
   if (execution.externalCalls !== undefined) {
     for (const call of execution.externalCalls) {
       for (const output of call.outputs) {
@@ -323,6 +512,10 @@ export const createFormulaEvaluator = (
               ? { value: output.value }
               : { value: output.value, numericKind: output.numericKind },
           );
+          if (!extSlotBySymbolId.has(output.symbolId)) {
+            extSlotBySymbolId.set(output.symbolId, totalExtSlots);
+            totalExtSlots += 1;
+          }
         }
       }
     }
@@ -330,6 +523,8 @@ export const createFormulaEvaluator = (
 
   const compiledGraphs = new Map<string, CompiledGraph>();
   const graphs = new Map<string, FormulaGraph>();
+  const allNodes: CompiledNode[] = [];
+  const allGraphs: CompiledGraph[] = [];
   let symbolCount = 0;
   let totalNodeCount = 0;
 
@@ -362,29 +557,82 @@ export const createFormulaEvaluator = (
       const argCount =
         node.mode === 'FUNCTION' && node.funcArgs !== undefined
           ? node.funcArgs.length
-          : -1;
+          : 0;
+      const modeCode: 0 | 1 | 2 =
+        node.mode === 'LITERAL'
+          ? MODE_LITERAL
+          : node.mode === 'SYMBOL'
+            ? MODE_SYMBOL
+            : MODE_FUNCTION;
+      const opCode =
+        node.mode === 'FUNCTION' &&
+        resolvedOp?.ok === true &&
+        node.funcSpec != null
+          ? (opCodeByFunctionId[node.funcSpec.id] ?? OP_INVALID)
+          : OP_INVALID;
+      let staticLitOk = false;
+      let staticLitValue = 0;
+      let staticLitKind: NumericKindCode = NUMERIC_KIND_NONE;
+      if (node.mode === 'LITERAL' && node.literal?.kind === 'number') {
+        const validated = validateNumber(
+          node.literal.value,
+          node.literal.numericKind,
+        );
+        if (validated.ok) {
+          staticLitOk = true;
+          staticLitValue = validated.value;
+          staticLitKind = numericKindToCode(validated.numericKind);
+        }
+      }
+      let literalParamSlot = -1;
+      let literalExtSlot = -1;
+      if (isRoot && node.mode === 'LITERAL') {
+        if (
+          owner.definition.kind === 'input' &&
+          owner.definition.givenSource.kind === 'parameter'
+        ) {
+          literalParamSlot =
+            paramSlotByInvAndName
+              .get(owner.invocation.id)
+              ?.get(owner.definition.givenSource.parameterName) ?? -1;
+        } else if (owner.definition.kind === 'externalResult') {
+          literalExtSlot = extSlotBySymbolId.get(symbol.id) ?? -1;
+        }
+      }
+      const hasFnArgs = node.mode === 'FUNCTION' && node.funcArgs !== undefined;
       const compiledNode: CompiledNode = {
         node,
         index: nodeIndex,
         isRoot,
+        modeCode,
+        opCode,
         location,
         resolvedOp,
         isDeterministicOp:
           node.funcSpec != null &&
           deterministicOperations.has(node.funcSpec.id),
-        scratchOperands: argCount >= 0 ? new Array<number>(argCount) : undefined,
-        scratchScales:
-          argCount >= 0 ? new Array<number | undefined>(argCount) : undefined,
-        scratchDeterministic:
-          argCount >= 0 ? new Array<boolean>(argCount) : undefined,
-        scratchKinds:
-          argCount >= 0
-            ? new Array<NumericKind | undefined>(argCount)
-            : undefined,
-        argKeys:
-          node.mode === 'FUNCTION' && node.funcArgs !== undefined
-            ? node.funcArgs.map((arg) => arg.key)
-            : undefined,
+        scratchOperands: hasFnArgs ? new Array<number>(argCount) : undefined,
+        scratchScales: hasFnArgs
+          ? new Array<number | undefined>(argCount)
+          : undefined,
+        scratchDeterministic: hasFnArgs
+          ? new Array<boolean>(argCount)
+          : undefined,
+        scratchKinds: hasFnArgs
+          ? new Array<NumericKind | undefined>(argCount)
+          : undefined,
+        argKeys: hasFnArgs ? node.funcArgs?.map((arg) => arg.key) : undefined,
+        staticLitOk,
+        staticLitValue,
+        staticLitKind,
+        literalParamSlot,
+        literalExtSlot,
+        argCount,
+        arg0: -1,
+        arg1: -1,
+        arg2: -1,
+        argIndices: undefined,
+        targetSymIndex: -1,
         argNodes: undefined,
         targetGraph: undefined,
       };
@@ -392,6 +640,44 @@ export const createFormulaEvaluator = (
         rootCompiledNode = compiledNode;
       }
       compiledNodes.set(node.key, compiledNode);
+      allNodes.push(compiledNode);
+    }
+    const defKindCode: 0 | 1 | 2 | 3 | 4 =
+      owner.definition.kind === 'input'
+        ? DEF_KIND_INPUT
+        : owner.definition.kind === 'constant'
+          ? DEF_KIND_CONSTANT
+          : owner.definition.kind === 'formula'
+            ? DEF_KIND_FORMULA
+            : owner.definition.kind === 'externalResult'
+              ? DEF_KIND_EXTERNAL
+              : DEF_KIND_UNSUPPORTED;
+    let constOk = false;
+    let constValue = 0;
+    let constKind: NumericKindCode = NUMERIC_KIND_NONE;
+    if (owner.definition.kind === 'constant') {
+      const validated = validateNumber(
+        owner.definition.literal.value,
+        owner.definition.literal.numericKind,
+      );
+      if (validated.ok) {
+        constOk = true;
+        constValue = validated.value;
+        constKind = numericKindToCode(validated.numericKind);
+      }
+    } else if (
+      owner.definition.kind === 'input' &&
+      owner.definition.givenSource.kind === 'literal'
+    ) {
+      const validated = validateNumber(
+        owner.definition.givenSource.value,
+        owner.definition.givenSource.numericKind,
+      );
+      if (validated.ok) {
+        constOk = true;
+        constValue = validated.value;
+        constKind = numericKindToCode(validated.numericKind);
+      }
     }
     const graph: CompiledGraph = {
       symbol,
@@ -399,35 +685,115 @@ export const createFormulaEvaluator = (
       invocation: owner.invocation,
       nodes,
       symbolIndex,
+      defKindCode,
       rootCompiledNode,
+      rootNodeIndex: rootCompiledNode?.index ?? -1,
+      rootIsLiteral: rootCompiledNode?.node.mode === 'LITERAL',
       compiledNodes,
       formulaRootCompiledNode: undefined,
+      formulaRootNodeIndex: -1,
+      inputSourceKind:
+        owner.definition.kind === 'input' &&
+        owner.definition.givenSource.kind === 'literal'
+          ? INPUT_SOURCE_LITERAL
+          : INPUT_SOURCE_MISSING,
+      rootParamIndex: -1,
+      callerSymIndex: -1,
+      extSlotIndex:
+        owner.definition.kind === 'externalResult'
+          ? (extSlotBySymbolId.get(symbol.id) ?? -1)
+          : -1,
+      constOk,
+      constValue,
+      constKind,
     };
     compiledGraphs.set(symbol.id, graph);
     graphs.set(symbol.id, graph);
+    allGraphs.push(graph);
   }
 
   // Link direct references between compiled nodes and target symbol graphs once.
-  for (const graph of compiledGraphs.values()) {
+  for (const graph of allGraphs) {
     if (graph.definition.kind === 'formula') {
       const targetGraph = compiledGraphs.get(graph.definition.address.symbolId);
       if (targetGraph === graph) {
         graph.formulaRootCompiledNode = graph.compiledNodes.get(
           graph.definition.address.nodeKey,
         );
+        graph.formulaRootNodeIndex = graph.formulaRootCompiledNode?.index ?? -1;
+      }
+    } else if (
+      graph.definition.kind === 'input' &&
+      graph.definition.givenSource.kind === 'parameter'
+    ) {
+      const paramName = graph.definition.givenSource.parameterName;
+      if (graph.invocation.id === 'root') {
+        const rootIdx = rootParamIndexByName.get(paramName);
+        if (rootIdx !== undefined) {
+          graph.inputSourceKind = INPUT_SOURCE_ROOT_PARAM;
+          graph.rootParamIndex = rootIdx;
+        }
+      } else {
+        const binding = staticBindingsByInvocation
+          .get(graph.invocation.id)
+          ?.get(paramName);
+        if (binding !== undefined) {
+          if (binding.kind === 'callerSymbol') {
+            const target = compiledGraphs.get(binding.source.symbolId);
+            if (target !== undefined) {
+              graph.inputSourceKind = INPUT_SOURCE_CHILD_SYMBOL;
+              graph.callerSymIndex = target.symbolIndex;
+            }
+          } else {
+            const validated = validateNumber(binding.value, binding.numericKind);
+            if (validated.ok) {
+              graph.inputSourceKind = INPUT_SOURCE_CHILD_STATIC;
+              graph.constOk = true;
+              graph.constValue = validated.value;
+              graph.constKind = numericKindToCode(validated.numericKind);
+            }
+          }
+        }
       }
     }
     for (const compiledNode of graph.compiledNodes.values()) {
       const node = compiledNode.node;
       if (node.mode === 'SYMBOL' && node.symbol != null) {
         compiledNode.targetGraph = compiledGraphs.get(node.symbol.id);
+        compiledNode.targetSymIndex =
+          compiledNode.targetGraph?.symbolIndex ?? -1;
       } else if (node.mode === 'FUNCTION' && node.funcArgs !== undefined) {
-        compiledNode.argNodes = node.funcArgs.map((arg) =>
+        const argNodes = node.funcArgs.map((arg) =>
           graph.compiledNodes.get(arg.key),
         );
+        compiledNode.argNodes = argNodes;
+        const len = argNodes.length;
+        const indices = new Int32Array(len);
+        for (let i = 0; i < len; i += 1) {
+          indices[i] = argNodes[i]?.index ?? -1;
+        }
+        compiledNode.argIndices = indices;
+        if (len > 0) compiledNode.arg0 = indices[0];
+        if (len > 1) compiledNode.arg1 = indices[1];
+        if (len > 2) compiledNode.arg2 = indices[2];
       }
     }
   }
+
+  const nodeValues = new Float64Array(totalNodeCount);
+  const nodeKinds = new Uint8Array(totalNodeCount);
+  const nodeFlags = new Uint8Array(totalNodeCount);
+  const nodeScales = new Float64Array(totalNodeCount);
+  const symValues = new Float64Array(symbolCount);
+  const symKinds = new Uint8Array(symbolCount);
+  const symFlags = new Uint8Array(symbolCount);
+  const symScales = new Float64Array(symbolCount);
+  const paramValues = new Float64Array(totalParamSlots);
+  const paramKinds = new Uint8Array(totalParamSlots);
+  const rootBindingValues = new Float64Array(rootParamCount);
+  const rootBindingKinds = new Uint8Array(rootParamCount);
+  const extOutValues = new Float64Array(totalExtSlots);
+  const extOutKinds = new Uint8Array(totalExtSlots);
 
   const nodeStates: (EvaluationSlot | undefined)[] = new Array(
     totalNodeCount,
@@ -1239,6 +1605,780 @@ export const createFormulaEvaluator = (
 
   const structuralFailures = computeStructuralFailures();
 
+  function evalFallbackNumericFast(compiledNode: CompiledNode): boolean {
+    const resolvedOp = compiledNode.resolvedOp;
+    const funcSpec = compiledNode.node.funcSpec;
+    const indices = compiledNode.argIndices;
+    if (
+      resolvedOp === undefined ||
+      !resolvedOp.ok ||
+      funcSpec == null ||
+      indices === undefined
+    ) {
+      return false;
+    }
+    const argCount = compiledNode.argCount;
+    const operands = compiledNode.scratchOperands ?? new Array<number>(argCount);
+    const operandScales =
+      compiledNode.scratchScales ?? new Array<number | undefined>(argCount);
+    const operandDeterministic =
+      compiledNode.scratchDeterministic ?? new Array<boolean>(argCount);
+    const operandKinds =
+      compiledNode.scratchKinds ?? new Array<NumericKind | undefined>(argCount);
+    let allDeterministic = true;
+    for (let i = 0; i < argCount; i += 1) {
+      const argIdx = indices[i];
+      if (argIdx < 0 || !evalNodeFast(argIdx)) {
+        return false;
+      }
+      operands[i] = nodeValues[argIdx];
+      const scale = nodeScales[argIdx];
+      operandScales[i] = !Number.isNaN(scale) ? scale : undefined;
+      const det = (nodeFlags[argIdx] & DENSE_FLAG_DETERMINISTIC) !== 0;
+      operandDeterministic[i] = det;
+      if (!det) allDeterministic = false;
+      operandKinds[i] = codeToNumericKind(nodeKinds[argIdx]);
+    }
+    const evaluated = evaluateResolvedOperation(
+      funcSpec.id,
+      resolvedOp.operation,
+      operands,
+      operandKinds,
+    );
+    if (!evaluated.ok) {
+      return false;
+    }
+    const nodeIdx = compiledNode.index;
+    const resKind = numericKindToCode(evaluated.numericKind);
+    const deterministic =
+      (resKind === NUMERIC_KIND_INT || compiledNode.isDeterministicOp) &&
+      allDeterministic;
+    const additiveScale = computeAdditiveScale(
+      funcSpec.id,
+      operands,
+      operandScales,
+      operandDeterministic,
+      evaluated.value,
+      evaluated.numericKind,
+    );
+    nodeValues[nodeIdx] = evaluated.value;
+    nodeKinds[nodeIdx] = resKind;
+    nodeScales[nodeIdx] = additiveScale === undefined ? Number.NaN : additiveScale;
+    nodeFlags[nodeIdx] = deterministic
+      ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+      : DENSE_FLAG_OK;
+    return true;
+  }
+
+  function evalPredFast(nodeIndex: number): -1 | 0 | 1 {
+    if (nodeIndex < 0) return -1;
+    const compiledNode = allNodes[nodeIndex];
+    if (compiledNode.modeCode !== MODE_FUNCTION) return -1;
+    const op = compiledNode.opCode;
+    switch (op) {
+      case OP_EQ:
+      case OP_NE:
+      case OP_LT:
+      case OP_LE:
+      case OP_GT:
+      case OP_GE: {
+        const a0 = compiledNode.arg0;
+        const a1 = compiledNode.arg1;
+        if (a0 < 0 || a1 < 0 || !evalNodeFast(a0) || !evalNodeFast(a1)) {
+          return -1;
+        }
+        const left = nodeValues[a0];
+        const right = nodeValues[a1];
+        if (op === OP_EQ) return left === right ? 1 : 0;
+        if (op === OP_NE) return left !== right ? 1 : 0;
+        if (op === OP_LT) return left < right ? 1 : 0;
+        if (op === OP_LE) return left <= right ? 1 : 0;
+        if (op === OP_GT) return left > right ? 1 : 0;
+        return left >= right ? 1 : 0;
+      }
+      case OP_NOT: {
+        const first = evalPredFast(compiledNode.arg0);
+        return first < 0 ? -1 : first === 0 ? 1 : 0;
+      }
+      case OP_XOR: {
+        const first = evalPredFast(compiledNode.arg0);
+        if (first < 0) return -1;
+        const second = evalPredFast(compiledNode.arg1);
+        if (second < 0) return -1;
+        return first !== second ? 1 : 0;
+      }
+      case OP_AND: {
+        const indices = compiledNode.argIndices;
+        if (indices === undefined || indices.length === 0) return -1;
+        for (let i = 0; i < indices.length; i += 1) {
+          const next = evalPredFast(indices[i]);
+          if (next <= 0) return next;
+        }
+        return 1;
+      }
+      case OP_OR: {
+        const indices = compiledNode.argIndices;
+        if (indices === undefined || indices.length === 0) return -1;
+        for (let i = 0; i < indices.length; i += 1) {
+          const next = evalPredFast(indices[i]);
+          if (next < 0) return -1;
+          if (next === 1) return 1;
+        }
+        return 0;
+      }
+      default:
+        return -1;
+    }
+  }
+
+  function evalFunctionFast(compiledNode: CompiledNode): boolean {
+    const nodeIdx = compiledNode.index;
+    const op = compiledNode.opCode;
+    switch (op) {
+      case OP_ADD:
+      case OP_SUB:
+      case OP_MUL: {
+        const a0 = compiledNode.arg0;
+        const a1 = compiledNode.arg1;
+        if (a0 < 0 || a1 < 0 || !evalNodeFast(a0) || !evalNodeFast(a1)) {
+          return false;
+        }
+        const k0 = nodeKinds[a0];
+        const k1 = nodeKinds[a1];
+        if (k0 === NUMERIC_KIND_NONE || k1 === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const left = nodeValues[a0];
+        const right = nodeValues[a1];
+        const f0 = nodeFlags[a0];
+        const f1 = nodeFlags[a1];
+        const det0 = (f0 & DENSE_FLAG_DETERMINISTIC) !== 0;
+        const det1 = (f1 & DENSE_FLAG_DETERMINISTIC) !== 0;
+        const det = det0 && det1;
+        if (k0 === NUMERIC_KIND_INT && k1 === NUMERIC_KIND_INT) {
+          const raw =
+            op === OP_ADD
+              ? left + right
+              : op === OP_SUB
+                ? left - right
+                : left * right;
+          if (!Number.isSafeInteger(raw)) return false;
+          nodeValues[nodeIdx] = raw === 0 ? 0 : raw;
+          nodeKinds[nodeIdx] = NUMERIC_KIND_INT;
+          nodeScales[nodeIdx] = Number.NaN;
+          nodeFlags[nodeIdx] = det
+            ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+            : DENSE_FLAG_OK;
+          return true;
+        }
+        const res =
+          op === OP_ADD
+            ? left + right
+            : op === OP_SUB
+              ? left - right
+              : left * right;
+        if (!Number.isFinite(res)) return false;
+        const s0 = nodeScales[a0];
+        const s1 = nodeScales[a1];
+        let scale = Number.NaN;
+        if (op === OP_MUL) {
+          const hasS0 = !Number.isNaN(s0);
+          const hasS1 = !Number.isNaN(s1);
+          if (hasS0 || hasS1) {
+            const absL = Math.abs(left);
+            const absR = Math.abs(right);
+            const leftLinear = (hasS0 ? s0 : absL) * absR;
+            const rightLinear = absL * (hasS1 ? s1 : absR);
+            if (Number.isFinite(leftLinear) && Number.isFinite(rightLinear)) {
+              let candidate = Math.max(leftLinear, rightLinear);
+              if (hasS0 && hasS1 && s0 > 0 && s1 > 0) {
+                const hi = Math.max(s0, s1);
+                const lo = Math.min(s0, s1);
+                const cross = DEFAULT_RELATIVE_TOLERANCE * hi * lo;
+                if (Number.isFinite(cross) && cross > candidate) {
+                  candidate = cross;
+                }
+              }
+              if (candidate > Math.abs(res)) {
+                scale = candidate;
+              }
+            }
+          }
+        } else if (!det) {
+          const absL = Math.abs(left);
+          const absR = Math.abs(right);
+          const c0 = !Number.isNaN(s0) ? s0 : 0;
+          const c1 = !Number.isNaN(s1) ? s1 : 0;
+          let candidate = Math.max(absL, absR);
+          if (c0 > candidate) candidate = c0;
+          if (c1 > candidate) candidate = c1;
+          if (Number.isFinite(candidate) && candidate > Math.abs(res)) {
+            scale = candidate;
+          }
+        }
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = scale;
+        nodeFlags[nodeIdx] = det
+          ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+          : DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_DIV: {
+        const a0 = compiledNode.arg0;
+        const a1 = compiledNode.arg1;
+        if (a0 < 0 || a1 < 0 || !evalNodeFast(a0) || !evalNodeFast(a1)) {
+          return false;
+        }
+        const k0 = nodeKinds[a0];
+        const k1 = nodeKinds[a1];
+        if (k0 === NUMERIC_KIND_NONE || k1 === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const right = nodeValues[a1];
+        if (right === 0) return false;
+        const res = nodeValues[a0] / right;
+        if (!Number.isFinite(res)) return false;
+        const s0 = nodeScales[a0];
+        let scale = Number.NaN;
+        if (!Number.isNaN(s0)) {
+          const cand = s0 / Math.abs(right);
+          if (Number.isFinite(cand) && cand > Math.abs(res)) {
+            scale = cand;
+          }
+        }
+        const det =
+          (nodeFlags[a0] & nodeFlags[a1] & DENSE_FLAG_DETERMINISTIC) !== 0;
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = scale;
+        nodeFlags[nodeIdx] = det
+          ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+          : DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_CND: {
+        const selected = evalPredFast(compiledNode.arg0);
+        if (selected < 0) return false;
+        const branchIdx =
+          selected === 1 ? compiledNode.arg1 : compiledNode.arg2;
+        if (branchIdx < 0 || !evalNodeFast(branchIdx)) return false;
+        nodeValues[nodeIdx] = nodeValues[branchIdx];
+        nodeKinds[nodeIdx] = nodeKinds[branchIdx];
+        nodeScales[nodeIdx] = nodeScales[branchIdx];
+        nodeFlags[nodeIdx] = nodeFlags[branchIdx];
+        return true;
+      }
+
+      case OP_POW: {
+        const a0 = compiledNode.arg0;
+        const a1 = compiledNode.arg1;
+        if (a0 < 0 || a1 < 0 || !evalNodeFast(a0) || !evalNodeFast(a1)) {
+          return false;
+        }
+        const k0 = nodeKinds[a0];
+        const k1 = nodeKinds[a1];
+        if (k0 === NUMERIC_KIND_NONE || k1 === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const base = nodeValues[a0];
+        const exp = nodeValues[a1];
+        if ((base === 0 && exp < 0) || (base < 0 && !Number.isInteger(exp))) {
+          return false;
+        }
+        if (k0 === NUMERIC_KIND_INT && k1 === NUMERIC_KIND_INT && exp >= 0) {
+          let res: number;
+          if (exp === 0) {
+            res = 1;
+          } else if (exp === 1) {
+            res = base === 0 ? 0 : base;
+          } else if (exp === 2) {
+            res = base * base;
+            if (!Number.isSafeInteger(res)) return false;
+            if (res === 0) res = 0;
+          } else if (base === 0) {
+            res = 0;
+          } else if (base === 1) {
+            res = 1;
+          } else if (base === -1) {
+            res = exp % 2 === 0 ? 1 : -1;
+          } else {
+            return evalFallbackNumericFast(compiledNode);
+          }
+          const det =
+            (nodeFlags[a0] & nodeFlags[a1] & DENSE_FLAG_DETERMINISTIC) !== 0;
+          nodeValues[nodeIdx] = res;
+          nodeKinds[nodeIdx] = NUMERIC_KIND_INT;
+          nodeScales[nodeIdx] = Number.NaN;
+          nodeFlags[nodeIdx] = det
+            ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+            : DENSE_FLAG_OK;
+          return true;
+        }
+        const res = base ** exp;
+        if (!Number.isFinite(res)) return false;
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = Number.NaN;
+        nodeFlags[nodeIdx] = DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_SQRT: {
+        const a0 = compiledNode.arg0;
+        if (a0 < 0 || !evalNodeFast(a0)) return false;
+        if (nodeKinds[a0] === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const value = nodeValues[a0];
+        if (value < 0) return false;
+        nodeValues[nodeIdx] = Math.sqrt(value);
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = Number.NaN;
+        nodeFlags[nodeIdx] =
+          (nodeFlags[a0] & DENSE_FLAG_DETERMINISTIC) !== 0
+            ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+            : DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_UMINUS: {
+        const a0 = compiledNode.arg0;
+        if (a0 < 0 || !evalNodeFast(a0)) return false;
+        const k0 = nodeKinds[a0];
+        if (k0 === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const val = nodeValues[a0];
+        const res = k0 === NUMERIC_KIND_INT && val === 0 ? 0 : -val;
+        const s0 = nodeScales[a0];
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = k0;
+        nodeScales[nodeIdx] =
+          k0 === NUMERIC_KIND_INT || !(s0 > Math.abs(res)) ? Number.NaN : s0;
+        nodeFlags[nodeIdx] =
+          (nodeFlags[a0] & DENSE_FLAG_DETERMINISTIC) !== 0
+            ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+            : DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_ABS: {
+        const a0 = compiledNode.arg0;
+        if (a0 < 0 || !evalNodeFast(a0)) return false;
+        const k0 = nodeKinds[a0];
+        if (k0 === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const res = Math.abs(nodeValues[a0]);
+        const s0 = nodeScales[a0];
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = k0;
+        nodeScales[nodeIdx] =
+          k0 === NUMERIC_KIND_INT || !(s0 > res) ? Number.NaN : s0;
+        nodeFlags[nodeIdx] =
+          (nodeFlags[a0] & DENSE_FLAG_DETERMINISTIC) !== 0
+            ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+            : DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_PI: {
+        nodeValues[nodeIdx] = Math.PI;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = Number.NaN;
+        nodeFlags[nodeIdx] = DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC;
+        return true;
+      }
+
+      case OP_FLOOR:
+      case OP_CEIL: {
+        const a0 = compiledNode.arg0;
+        if (a0 < 0 || !evalNodeFast(a0)) return false;
+        if (nodeKinds[a0] === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const raw =
+          (op === OP_FLOOR
+            ? Math.floor(nodeValues[a0])
+            : Math.ceil(nodeValues[a0])) || 0;
+        if (!Number.isSafeInteger(raw)) return false;
+        nodeValues[nodeIdx] = raw;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_INT;
+        nodeScales[nodeIdx] = Number.NaN;
+        nodeFlags[nodeIdx] =
+          (nodeFlags[a0] & DENSE_FLAG_DETERMINISTIC) !== 0
+            ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+            : DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_MIN:
+      case OP_MAX: {
+        const indices = compiledNode.argIndices;
+        if (indices === undefined || indices.length < 2) return false;
+        const len = indices.length;
+        const firstIdx = indices[0];
+        if (firstIdx < 0 || !evalNodeFast(firstIdx)) return false;
+        let allTyped = nodeKinds[firstIdx] !== NUMERIC_KIND_NONE;
+        let allDet = (nodeFlags[firstIdx] & DENSE_FLAG_DETERMINISTIC) !== 0;
+        let selectedIdx = firstIdx;
+        let bestVal = nodeValues[firstIdx];
+        let hasScale = !Number.isNaN(nodeScales[firstIdx]);
+        const isMin = op === OP_MIN;
+        for (let i = 1; i < len; i += 1) {
+          const argIdx = indices[i];
+          if (argIdx < 0 || !evalNodeFast(argIdx)) return false;
+          if (nodeKinds[argIdx] === NUMERIC_KIND_NONE) allTyped = false;
+          if ((nodeFlags[argIdx] & DENSE_FLAG_DETERMINISTIC) === 0) {
+            allDet = false;
+          }
+          const v = nodeValues[argIdx];
+          if (isMin ? v < bestVal : v > bestVal) {
+            bestVal = v;
+            selectedIdx = argIdx;
+          }
+          if (!Number.isNaN(nodeScales[argIdx])) hasScale = true;
+        }
+        if (!allTyped) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const resKind = nodeKinds[selectedIdx];
+        const res =
+          resKind === NUMERIC_KIND_INT && bestVal === 0 ? 0 : bestVal;
+        let scale = Number.NaN;
+        if (resKind !== NUMERIC_KIND_INT && hasScale) {
+          let widest = Number.NaN;
+          for (let i = 0; i < len; i += 1) {
+            const argIdx = indices[i];
+            const s = nodeScales[argIdx];
+            if (
+              !Number.isNaN(s) &&
+              Math.abs(nodeValues[argIdx] - res) <=
+                DEFAULT_RELATIVE_TOLERANCE * s
+            ) {
+              if (!(widest >= s)) widest = s;
+            }
+          }
+          if (widest > Math.abs(res)) {
+            scale = widest;
+          }
+        }
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = resKind;
+        nodeScales[nodeIdx] = scale;
+        nodeFlags[nodeIdx] = allDet
+          ? DENSE_FLAG_OK | DENSE_FLAG_DETERMINISTIC
+          : DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_SIN:
+      case OP_COS:
+      case OP_TAN:
+      case OP_ASIN:
+      case OP_ACOS:
+      case OP_ATAN:
+      case OP_SINH:
+      case OP_COSH:
+      case OP_TANH:
+      case OP_EXP:
+      case OP_RAD:
+      case OP_DEG: {
+        const a0 = compiledNode.arg0;
+        if (a0 < 0 || !evalNodeFast(a0)) return false;
+        if (nodeKinds[a0] === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const x = nodeValues[a0];
+        let res: number;
+        switch (op) {
+          case OP_SIN:
+            res = Math.sin(x);
+            break;
+          case OP_COS:
+            res = Math.cos(x);
+            break;
+          case OP_TAN:
+            res = Math.tan(x);
+            break;
+          case OP_ASIN:
+            if (x < -1 || x > 1) return false;
+            res = Math.asin(x);
+            break;
+          case OP_ACOS:
+            if (x < -1 || x > 1) return false;
+            res = Math.acos(x);
+            break;
+          case OP_ATAN:
+            res = Math.atan(x);
+            break;
+          case OP_SINH:
+            res = Math.sinh(x);
+            break;
+          case OP_COSH:
+            res = Math.cosh(x);
+            break;
+          case OP_TANH:
+            res = Math.tanh(x);
+            break;
+          case OP_EXP:
+            res = Math.exp(x);
+            break;
+          case OP_RAD:
+            res = x * (Math.PI / 180);
+            break;
+          default:
+            res = x * (180 / Math.PI);
+            break;
+        }
+        if (!Number.isFinite(res)) return false;
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = Number.NaN;
+        nodeFlags[nodeIdx] = DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_ATAN2: {
+        const a0 = compiledNode.arg0;
+        const a1 = compiledNode.arg1;
+        if (a0 < 0 || a1 < 0 || !evalNodeFast(a0) || !evalNodeFast(a1)) {
+          return false;
+        }
+        if (
+          nodeKinds[a0] === NUMERIC_KIND_NONE ||
+          nodeKinds[a1] === NUMERIC_KIND_NONE
+        ) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const res = Math.atan2(nodeValues[a0], nodeValues[a1]);
+        if (!Number.isFinite(res)) return false;
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = Number.NaN;
+        nodeFlags[nodeIdx] = DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_LOG: {
+        const a0 = compiledNode.arg0;
+        if (a0 < 0 || !evalNodeFast(a0)) return false;
+        if (nodeKinds[a0] === NUMERIC_KIND_NONE) {
+          return evalFallbackNumericFast(compiledNode);
+        }
+        const x = nodeValues[a0];
+        if (x <= 0) return false;
+        let res: number;
+        if (compiledNode.argCount === 2) {
+          const a1 = compiledNode.arg1;
+          if (a1 < 0 || !evalNodeFast(a1)) return false;
+          if (nodeKinds[a1] === NUMERIC_KIND_NONE) {
+            return evalFallbackNumericFast(compiledNode);
+          }
+          const base = nodeValues[a1];
+          if (base <= 0 || base === 1) return false;
+          res = Math.log(x) / Math.log(base);
+        } else {
+          res = Math.log(x);
+        }
+        if (!Number.isFinite(res)) return false;
+        nodeValues[nodeIdx] = res;
+        nodeKinds[nodeIdx] = NUMERIC_KIND_FLOAT;
+        nodeScales[nodeIdx] = Number.NaN;
+        nodeFlags[nodeIdx] = DENSE_FLAG_OK;
+        return true;
+      }
+
+      case OP_FALLBACK_NUMERIC:
+        return evalFallbackNumericFast(compiledNode);
+
+      default:
+        return false;
+    }
+  }
+
+  function evalNodeFast(nodeIndex: number): boolean {
+    const flags = nodeFlags[nodeIndex];
+    if ((flags & DENSE_FLAG_OK) !== 0) return true;
+    if (flags !== DENSE_FLAG_UNVISITED) return false;
+    nodeFlags[nodeIndex] = DENSE_FLAG_VISITING;
+    const compiledNode = allNodes[nodeIndex];
+    switch (compiledNode.modeCode) {
+      case MODE_LITERAL: {
+        if (compiledNode.literalParamSlot >= 0) {
+          const slot = compiledNode.literalParamSlot;
+          const val = paramValues[slot];
+          if (!Number.isFinite(val)) {
+            nodeFlags[nodeIndex] = DENSE_FLAG_FAILED;
+            return false;
+          }
+          nodeValues[nodeIndex] = val;
+          nodeKinds[nodeIndex] = paramKinds[slot];
+          nodeScales[nodeIndex] = Number.NaN;
+          nodeFlags[nodeIndex] =
+            DENSE_FLAG_OK | DENSE_FLAG_EXACT | DENSE_FLAG_DETERMINISTIC;
+          return true;
+        }
+        if (compiledNode.literalExtSlot >= 0) {
+          const slot = compiledNode.literalExtSlot;
+          const val = extOutValues[slot];
+          if (!Number.isFinite(val)) {
+            nodeFlags[nodeIndex] = DENSE_FLAG_FAILED;
+            return false;
+          }
+          nodeValues[nodeIndex] = val;
+          nodeKinds[nodeIndex] = extOutKinds[slot];
+          nodeScales[nodeIndex] = Number.NaN;
+          nodeFlags[nodeIndex] =
+            DENSE_FLAG_OK | DENSE_FLAG_EXACT | DENSE_FLAG_DETERMINISTIC;
+          return true;
+        }
+        if (!compiledNode.staticLitOk) {
+          nodeFlags[nodeIndex] = DENSE_FLAG_FAILED;
+          return false;
+        }
+        nodeValues[nodeIndex] = compiledNode.staticLitValue;
+        nodeKinds[nodeIndex] = compiledNode.staticLitKind;
+        nodeScales[nodeIndex] = Number.NaN;
+        nodeFlags[nodeIndex] =
+          DENSE_FLAG_OK | DENSE_FLAG_EXACT | DENSE_FLAG_DETERMINISTIC;
+        return true;
+      }
+
+      case MODE_SYMBOL: {
+        const targetIdx = compiledNode.targetSymIndex;
+        if (targetIdx < 0 || !evalSymbolFast(targetIdx)) {
+          nodeFlags[nodeIndex] = DENSE_FLAG_FAILED;
+          return false;
+        }
+        nodeValues[nodeIndex] = symValues[targetIdx];
+        nodeKinds[nodeIndex] = symKinds[targetIdx];
+        nodeScales[nodeIndex] = symScales[targetIdx];
+        nodeFlags[nodeIndex] = symFlags[targetIdx];
+        return true;
+      }
+
+      case MODE_FUNCTION: {
+        if (!evalFunctionFast(compiledNode)) {
+          nodeFlags[nodeIndex] = DENSE_FLAG_FAILED;
+          return false;
+        }
+        return true;
+      }
+
+      default:
+        nodeFlags[nodeIndex] = DENSE_FLAG_FAILED;
+        return false;
+    }
+  }
+
+  function evalSymbolFast(symbolIndex: number): boolean {
+    const flags = symFlags[symbolIndex];
+    if ((flags & DENSE_FLAG_OK) !== 0) return true;
+    if (flags !== DENSE_FLAG_UNVISITED) return false;
+    symFlags[symbolIndex] = DENSE_FLAG_VISITING;
+    const graph = allGraphs[symbolIndex];
+    switch (graph.defKindCode) {
+      case DEF_KIND_FORMULA: {
+        if (graph.rootIsLiteral || graph.formulaRootNodeIndex < 0) {
+          symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+          return false;
+        }
+        const rootIdx = graph.formulaRootNodeIndex;
+        if (!evalNodeFast(rootIdx)) {
+          symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+          return false;
+        }
+        symValues[symbolIndex] = nodeValues[rootIdx];
+        symKinds[symbolIndex] = nodeKinds[rootIdx];
+        symScales[symbolIndex] = nodeScales[rootIdx];
+        symFlags[symbolIndex] = nodeFlags[rootIdx];
+        return true;
+      }
+
+      case DEF_KIND_INPUT: {
+        switch (graph.inputSourceKind) {
+          case INPUT_SOURCE_ROOT_PARAM: {
+            const pIdx = graph.rootParamIndex;
+            symValues[symbolIndex] = rootBindingValues[pIdx];
+            symKinds[symbolIndex] = rootBindingKinds[pIdx];
+            symScales[symbolIndex] = Number.NaN;
+            symFlags[symbolIndex] =
+              DENSE_FLAG_OK | DENSE_FLAG_EXACT | DENSE_FLAG_DETERMINISTIC;
+            return true;
+          }
+          case INPUT_SOURCE_CHILD_SYMBOL: {
+            const targetIdx = graph.callerSymIndex;
+            if (!evalSymbolFast(targetIdx)) {
+              symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+              return false;
+            }
+            symValues[symbolIndex] = symValues[targetIdx];
+            symKinds[symbolIndex] = symKinds[targetIdx];
+            symScales[symbolIndex] = symScales[targetIdx];
+            symFlags[symbolIndex] = symFlags[targetIdx];
+            return true;
+          }
+          case INPUT_SOURCE_LITERAL:
+          case INPUT_SOURCE_CHILD_STATIC: {
+            if (!graph.constOk) {
+              symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+              return false;
+            }
+            symValues[symbolIndex] = graph.constValue;
+            symKinds[symbolIndex] = graph.constKind;
+            symScales[symbolIndex] = Number.NaN;
+            symFlags[symbolIndex] =
+              DENSE_FLAG_OK | DENSE_FLAG_EXACT | DENSE_FLAG_DETERMINISTIC;
+            return true;
+          }
+          default:
+            symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+            return false;
+        }
+      }
+
+      case DEF_KIND_CONSTANT: {
+        if (!graph.constOk) {
+          symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+          return false;
+        }
+        symValues[symbolIndex] = graph.constValue;
+        symKinds[symbolIndex] = graph.constKind;
+        symScales[symbolIndex] = Number.NaN;
+        symFlags[symbolIndex] =
+          DENSE_FLAG_OK | DENSE_FLAG_EXACT | DENSE_FLAG_DETERMINISTIC;
+        return true;
+      }
+
+      case DEF_KIND_EXTERNAL: {
+        const extIdx = graph.extSlotIndex;
+        if (extIdx < 0) {
+          symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+          return false;
+        }
+        symValues[symbolIndex] = extOutValues[extIdx];
+        symKinds[symbolIndex] = extOutKinds[extIdx];
+        symScales[symbolIndex] = Number.NaN;
+        symFlags[symbolIndex] =
+          DENSE_FLAG_OK | DENSE_FLAG_EXACT | DENSE_FLAG_DETERMINISTIC;
+        return true;
+      }
+
+      default:
+        symFlags[symbolIndex] = DENSE_FLAG_FAILED;
+        return false;
+    }
+  }
+
+  const beginDenseRow = (): void => {
+    nodeFlags.fill(DENSE_FLAG_UNVISITED);
+    symFlags.fill(DENSE_FLAG_UNVISITED);
+  };
+
   const resetRow = (): void => {
     nodeStates.fill(undefined);
     symbolStates.fill(undefined);
@@ -1274,5 +2414,31 @@ export const createFormulaEvaluator = (
     resetRow,
     hasBaseStructuralFailures: structuralFailures.size > 0,
     computeStructuralFailuresForCurrentRow: computeStructuralFailures,
+    symbolCount,
+    totalNodeCount,
+    nodeValues,
+    nodeKinds,
+    nodeFlags,
+    nodeScales,
+    symValues,
+    symKinds,
+    symFlags,
+    symScales,
+    paramValues,
+    paramKinds,
+    rootBindingValues,
+    rootBindingKinds,
+    extOutValues,
+    extOutKinds,
+    symbolIndexOf: (symbolId) => compiledGraphs.get(symbolId)?.symbolIndex ?? -1,
+    nodeIndexOf: (symbolId, nodeKey) =>
+      compiledGraphs.get(symbolId)?.compiledNodes.get(nodeKey)?.index ?? -1,
+    paramSlotOffset: (invocationIndex) =>
+      invocationParamOffsets[invocationIndex] ?? 0,
+    paramSlotCount: (invocationIndex) =>
+      invocationParamCounts[invocationIndex] ?? 0,
+    beginDenseRow,
+    evalNodeFast,
+    evalSymbolFast,
   };
 };

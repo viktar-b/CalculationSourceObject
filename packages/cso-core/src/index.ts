@@ -315,6 +315,8 @@ export {
   BatchRowOutputDeltaSchema,
   BatchRowSymbolLiteralDeltaSchema,
   BatchRowSymbolResultDeltaSchema,
+  PackedBatchRowDeltaSchema,
+  PackedExternalCallDeltaSchema,
   type BatchRowDelta,
   type BatchRowEntryDelta,
   type BatchRowExternalCallDelta,
@@ -325,6 +327,8 @@ export {
   type BatchRowOutputDelta,
   type BatchRowSymbolLiteralDelta,
   type BatchRowSymbolResultDelta,
+  type PackedBatchRowDelta,
+  type PackedExternalCallDelta,
 } from './contracts/batch.ts';
 
 export {

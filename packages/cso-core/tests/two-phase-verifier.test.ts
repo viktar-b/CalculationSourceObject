@@ -7,6 +7,8 @@ import {
   ExternalOutputReferenceCaseSchema,
   LegacyReferenceCaseSchema,
   type NumericKind,
+  type PackedBatchRowDelta,
+  PackedBatchRowDeltaSchema,
   type ReferenceCase,
   externalReferenceBindingFrom,
   namespacedId,
@@ -113,6 +115,131 @@ const projectFullRowDelta = (
     ? {}
     : { applicabilityOutcomes: execution.applicabilityOutcomes }),
 });
+
+const projectPackedRowDelta = (
+  base: ExecutionPayload,
+  execution: ExecutionPayload,
+  options?: { readonly includeRootBindings?: boolean },
+): PackedBatchRowDelta => {
+  const kindChar = (kind: NumericKind | undefined, value: number): 'i' | 'f' =>
+    kind === 'int'
+      ? 'i'
+      : kind === 'float'
+        ? 'f'
+        : Number.isSafeInteger(value) && !Object.is(value, -0)
+          ? 'i'
+          : 'f';
+
+  const invById = new Map(execution.invocations.map((inv) => [inv.id, inv]));
+  const iv: number[][] = [];
+  const ik: string[] = [];
+  for (const baseInv of base.invocations) {
+    const inv = invById.get(baseInv.id);
+    if (!inv) throw new Error(`Missing invocation ${baseInv.id}`);
+    const vals: number[] = [];
+    let kinds = '';
+    for (const key of Object.keys(baseInv.resolvedInputs)) {
+      const value = inv.resolvedInputs[key];
+      if (value === undefined) {
+        throw new Error(`Missing input ${key} on ${baseInv.id}`);
+      }
+      vals.push(value);
+      kinds += kindChar(inv.resolvedInputKinds?.[key], value);
+    }
+    iv.push(vals);
+    ik.push(kinds);
+  }
+
+  const obsById = new Map(execution.observations.map((obs) => [obs.symbolId, obs]));
+  const ov: number[] = [];
+  let ok = '';
+  for (const baseObs of base.observations) {
+    const obs = obsById.get(baseObs.symbolId);
+    if (!obs) throw new Error(`Missing observation ${baseObs.symbolId}`);
+    ov.push(obs.value);
+    ok += kindChar(obs.numericKind, obs.value);
+  }
+
+  let uv: number[] | undefined;
+  let uk: string | undefined;
+  if (base.authoring !== undefined) {
+    if (execution.authoring === undefined) {
+      throw new Error('Missing authoring on execution');
+    }
+    const outByKey = new Map(
+      execution.authoring.outputs.map((out) => [
+        `${out.invocationId}\0${out.name}`,
+        out,
+      ]),
+    );
+    uv = [];
+    uk = '';
+    for (const baseOut of base.authoring.outputs) {
+      const out = outByKey.get(`${baseOut.invocationId}\0${baseOut.name}`);
+      if (!out) {
+        throw new Error(`Missing output ${baseOut.invocationId}.${baseOut.name}`);
+      }
+      uv.push(out.value);
+      uk += kindChar(out.numericKind, out.value);
+    }
+  }
+
+  const rootInv = invById.get(base.entry.invocationId);
+  let ex: PackedBatchRowDelta['ex'];
+  if (base.externalCalls !== undefined) {
+    const extById = new Map(
+      (execution.externalCalls ?? []).map((call) => [call.id, call]),
+    );
+    ex = base.externalCalls.map((baseCall) => {
+      const call = extById.get(baseCall.id);
+      if (!call) throw new Error(`Missing external call ${baseCall.id}`);
+      const inByName = new Map(call.inputs.map((item) => [item.name, item]));
+      const outByName = new Map(call.outputs.map((item) => [item.name, item]));
+      const inVals: number[] = [];
+      let inKinds = '';
+      for (const baseIn of baseCall.inputs) {
+        const item = inByName.get(baseIn.name);
+        if (!item) throw new Error(`Missing external input ${baseIn.name}`);
+        inVals.push(item.value);
+        inKinds += kindChar(item.numericKind, item.value);
+      }
+      const outVals: number[] = [];
+      let outKinds = '';
+      for (const baseOut of baseCall.outputs) {
+        const item = outByName.get(baseOut.name);
+        if (!item) throw new Error(`Missing external output ${baseOut.name}`);
+        outVals.push(item.value);
+        outKinds += kindChar(item.numericKind, item.value);
+      }
+      return [inVals, inKinds, outVals, outKinds, [...call.warnings]];
+    });
+  }
+
+  return {
+    iv,
+    ik,
+    ov,
+    ok,
+    ...(uv === undefined ? {} : { uv, uk }),
+    ...(options?.includeRootBindings && rootInv !== undefined
+      ? { rb: rootInv.inputBindings }
+      : {}),
+    ...(ex === undefined ? {} : { ex }),
+    ...(execution.runId === undefined ? {} : { rid: execution.runId }),
+    ...(execution.branchOutcomes === undefined
+      ? {}
+      : { br: execution.branchOutcomes }),
+    ...(execution.booleanOutcomes === undefined
+      ? {}
+      : { bl: execution.booleanOutcomes }),
+    ...(execution.checkOutcomes === undefined
+      ? {}
+      : { ck: execution.checkOutcomes }),
+    ...(execution.applicabilityOutcomes === undefined
+      ? {}
+      : { ap: execution.applicabilityOutcomes }),
+  };
+};
 
 const makeProtocol2Execution = ({
   x,
@@ -2933,5 +3060,398 @@ describe('two-phase core verifier', () => {
         );
       }
     }
+  });
+});
+
+describe('packed row delta verifier (verifyPackedRow)', () => {
+  test('matches verifyRow and verifyExecution bit-for-bit across Protocols 1-5, conditionals, signed zero, bounds, defaults, external calls, and --reference', () => {
+    // 1. Protocol 2 (valid, tampered observation, tampered output, signed zero, int/int exactness)
+    const proto2Base = makeProtocol2Execution({ x: 3.0 });
+    const proto2Verifier = prepareExecutionVerifier(proto2Base);
+    for (const rowExec of [
+      makeProtocol2Execution({ x: 5.5 }),
+      makeProtocol2Execution({ x: -0.0, xKind: 'float' }),
+      makeProtocol2Execution({ x: 7.0, areaOverride: 50.0 }),
+      makeProtocol2Execution({ x: 4.0, outputOverride: 17.0 }),
+    ]) {
+      const packed = projectPackedRowDelta(proto2Base, rowExec);
+      expect(PackedBatchRowDeltaSchema.safeParse(packed).success).toBe(true);
+      const packedReport = proto2Verifier.verifyPackedRow(packed);
+      const deltaReport = proto2Verifier.verifyRow(projectFullRowDelta(rowExec));
+      const golden = verifyExecution({ execution: rowExec });
+      expect(packedReport).toEqual(deltaReport);
+      expect(packedReport).toEqual(golden);
+    }
+
+    const intBase = makeProtocol2Execution({ x: 3, xKind: 'int' });
+    const intVerifier = prepareExecutionVerifier(intBase);
+    const intRow = makeProtocol2Execution({ x: 7, xKind: 'int' });
+    const intPacked = projectPackedRowDelta(intBase, intRow);
+    expect(PackedBatchRowDeltaSchema.safeParse(intPacked).success).toBe(true);
+    expect(intVerifier.verifyPackedRow(intPacked)).toEqual(
+      verifyExecution({ execution: intRow }),
+    );
+    // Int parameter receiving float kind fails closed with INPUT_TYPE_MISMATCH.
+    const badFloatKind = intVerifier.verifyPackedRow({
+      ...intPacked,
+      ik: ['f'],
+    });
+    expect(badFloatKind.ok).toBe(false);
+    expect(badFloatKind.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_TYPE_MISMATCH',
+    );
+    const badObsKind = intVerifier.verifyPackedRow({
+      ...intPacked,
+      ok: 'fi',
+    });
+    expect(badObsKind.ok).toBe(false);
+    expect(badObsKind.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_TYPE_MISMATCH',
+    );
+
+    // 2. Lazy fg.cnd conditional branching (inactive 1/0 branch never evaluated, no state leak)
+    const condBase = makeConditionalExecution(0.0);
+    const condVerifier = prepareExecutionVerifier(condBase);
+    for (const x of [0.0, 4.0, -0.0, -2.5, 0.0, 0.125]) {
+      const rowExec = makeConditionalExecution(x);
+      const packed = projectPackedRowDelta(condBase, rowExec);
+      const packedReport = condVerifier.verifyPackedRow(packed);
+      expect(packedReport.ok).toBe(true);
+      expect(packedReport).toEqual(
+        condVerifier.verifyRow(projectFullRowDelta(rowExec)),
+      );
+      expect(packedReport).toEqual(verifyExecution({ execution: rowExec }));
+    }
+
+    // 3. Additive cancellation scale widening (passing within scale & failing beyond scale)
+    const trigBase = makeAdditiveScaleExecution(0.1);
+    const trigVerifier = prepareExecutionVerifier(trigBase);
+    for (const [theta, override] of [
+      [0.2, 0.0],
+      [0.3, 1e-13],
+      [0.3, 1e-9],
+    ] as const) {
+      const exec = makeAdditiveScaleExecution(theta, override);
+      const packed = projectPackedRowDelta(trigBase, exec);
+      expect(trigVerifier.verifyPackedRow(packed)).toEqual(
+        verifyExecution({ execution: exec }),
+      );
+    }
+
+    // 4. Child parameterBounds (root, stricter child, local, 1-ULP crossing)
+    const boundsBase = makeChildBoundsExecution({
+      rootValue: 15.0,
+      inherited: true,
+    });
+    const boundsVerifier = prepareExecutionVerifier(boundsBase);
+    for (const rowExec of [
+      makeChildBoundsExecution({ rootValue: 20.0, inherited: true }),
+      makeChildBoundsExecution({ rootValue: 5.0, inherited: true }),
+      makeChildBoundsExecution({ rootValue: 0.0, inherited: true }),
+    ]) {
+      const packed = projectPackedRowDelta(boundsBase, rowExec);
+      expect(boundsVerifier.verifyPackedRow(packed)).toEqual(
+        verifyExecution({ execution: rowExec }),
+      );
+    }
+    const ulpBase = makeChildBoundsExecution({
+      rootValue: 0.5,
+      childResolved: 0.5,
+      childBounds: { le: 1 },
+      inherited: true,
+      oneUlpFormula: true,
+    });
+    const ulpVerifier = prepareExecutionVerifier(ulpBase);
+    const ulpCrossing = makeChildBoundsExecution({
+      rootValue: 1.0,
+      childResolved: 1.0,
+      childBounds: { le: 1 },
+      inherited: true,
+      oneUlpFormula: true,
+    });
+    const ulpPackedReport = ulpVerifier.verifyPackedRow(
+      projectPackedRowDelta(ulpBase, ulpCrossing),
+    );
+    expect(ulpPackedReport.ok).toBe(false);
+    expect(ulpPackedReport.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_OUT_OF_RANGE',
+    );
+    expect(ulpPackedReport).toEqual(verifyExecution({ execution: ulpCrossing }));
+
+    // 5. Optional root inputs transitioning parsedDefault <-> entrySupplied via rb
+    const baseDefault = makeOptionalDefaultExecution({
+      x: 3.0,
+      kSupplied: false,
+      kValue: 2.0,
+    });
+    const defaultVerifier = prepareExecutionVerifier(baseDefault);
+    const rowSupplied = makeOptionalDefaultExecution({
+      x: 4.0,
+      kSupplied: true,
+      kValue: 5.0,
+    });
+    const packedWithRb = projectPackedRowDelta(baseDefault, rowSupplied, {
+      includeRootBindings: true,
+    });
+    expect(PackedBatchRowDeltaSchema.safeParse(packedWithRb).success).toBe(true);
+    expect(defaultVerifier.verifyPackedRow(packedWithRb)).toEqual(
+      verifyExecution({ execution: rowSupplied }),
+    );
+    // Omitting rb when changing defaulted k fails against base's parsedDefault (2.0).
+    const omittedRbReport = defaultVerifier.verifyPackedRow(
+      projectPackedRowDelta(baseDefault, rowSupplied, {
+        includeRootBindings: false,
+      }),
+    );
+    expect(omittedRbReport.ok).toBe(false);
+    expect(omittedRbReport.diagnostics.map((d) => d.code)).toContain(
+      'INPUT_MISMATCH',
+    );
+    // Reverse direction: entrySupplied -> parsedDefault
+    const suppliedVerifier = prepareExecutionVerifier(rowSupplied);
+    const backToDefault = makeOptionalDefaultExecution({
+      x: 6.0,
+      kSupplied: false,
+      kValue: 2.0,
+    });
+    expect(
+      suppliedVerifier.verifyPackedRow(
+        projectPackedRowDelta(rowSupplied, backToDefault, {
+          includeRootBindings: true,
+        }),
+      ),
+    ).toEqual(verifyExecution({ execution: backToDefault }));
+
+    // 6. Protocol 3/5 outcomes + tampered outcomes
+    const p5Base = makeProtocol5Execution(20.0);
+    const p5Verifier = prepareExecutionVerifier(p5Base);
+    const p5False = makeProtocol5Execution(5.0);
+    const p5Packed = projectPackedRowDelta(p5Base, p5False);
+    expect(PackedBatchRowDeltaSchema.safeParse(p5Packed).success).toBe(true);
+    expect(p5Verifier.verifyPackedRow(p5Packed)).toEqual(
+      verifyExecution({ execution: p5False }),
+    );
+    for (const [code, tampered] of [
+      ['BRANCH_OUTCOME_MISMATCH', { ...p5Packed, br: p5Base.branchOutcomes }],
+      ['BOOLEAN_OUTCOME_MISMATCH', { ...p5Packed, bl: p5Base.booleanOutcomes }],
+      ['CHECK_OUTCOME_MISMATCH', { ...p5Packed, ck: p5Base.checkOutcomes }],
+      [
+        'APPLICABILITY_OUTCOME_MISMATCH',
+        { ...p5Packed, ap: p5Base.applicabilityOutcomes },
+      ],
+    ] as [string, PackedBatchRowDelta][]) {
+      const report = p5Verifier.verifyPackedRow(tampered);
+      expect(report.ok).toBe(false);
+      expect(report.diagnostics.map((d) => d.code)).toContain(code);
+    }
+
+    // 7. Protocol 4 external calls, warnings, captureHash, and signed-zero boundary mismatch
+    for (const captures of [chainCaptures, helperChainCaptures]) {
+      const [first, second] = captures.map((item) =>
+        ExecutionPayloadSchema.parse(item),
+      );
+      if (!first || !second) throw new Error('Missing chain fixture');
+      const extVerifier = prepareExecutionVerifier(first);
+      const packed = projectPackedRowDelta(first, second);
+      expect(PackedBatchRowDeltaSchema.safeParse(packed).success).toBe(true);
+      expect(extVerifier.verifyPackedRow(packed)).toEqual(
+        verifyExecution({ execution: second }),
+      );
+    }
+    const baseExt = ExecutionPayloadSchema.parse(structuredClone(externalFixture));
+    const extVerifier = prepareExecutionVerifier(baseExt);
+    const withWarning = structuredClone(baseExt);
+    withWarning.runId = '11111111-1111-4111-8111-111111111111';
+    const firstCall = withWarning.externalCalls?.[0];
+    if (!firstCall) throw new Error('Expected external call');
+    firstCall.warnings = ['UserWarning: packed notice'];
+    const packedWarning = projectPackedRowDelta(baseExt, withWarning);
+    expect(extVerifier.verifyPackedRow(packedWarning)).toEqual(
+      verifyExecution({ execution: withWarning }),
+    );
+    // Tamper external call input from +0 to -0 -> EXTERNAL_BOUNDARY_MISMATCH
+    const zeroExt = structuredClone(baseExt);
+    zeroExt.runId = '22222222-2222-4222-8222-222222222222';
+    zeroExt.entry.resolvedInputs = { length: 0.0 };
+    zeroExt.invocations[0].resolvedInputs = { length: 0.0 };
+    if (zeroExt.invocations[0].inputBindings[0]?.kind === 'entrySupplied') {
+      zeroExt.invocations[0].inputBindings[0].value = 0.0;
+    }
+    zeroExt.invocations[1].resolvedInputs = { length: 0.0 };
+    zeroExt.observations[0].value = 0.0;
+    zeroExt.observations[1].value = 0.0;
+    zeroExt.observations[3].value = 0.0;
+    if (zeroExt.authoring) {
+      zeroExt.authoring.outputs[0].value = 0.0;
+      zeroExt.authoring.outputs[1].value = 0.0;
+    }
+    if (zeroExt.externalCalls?.[0]) {
+      zeroExt.externalCalls[0].inputs[0].value = -0.0;
+      zeroExt.externalCalls[0].outputs[0].value = 0.0;
+    }
+    const extBoundaryMismatch = extVerifier.verifyPackedRow(
+      projectPackedRowDelta(baseExt, zeroExt),
+    );
+    expect(extBoundaryMismatch.ok).toBe(false);
+    expect(extBoundaryMismatch.diagnostics.map((d) => d.code)).toContain(
+      'EXTERNAL_BOUNDARY_MISMATCH',
+    );
+
+    // 8. O(1) --reference matching (legacy match, -0 mismatch, tolerance, unit mismatch, external references)
+    const rowPosZero = makeProtocol2Execution({ x: 0.0 });
+    const rowNegZero = makeProtocol2Execution({ x: -0.0 });
+    const rowFive = makeProtocol2Execution({ x: 5.0 });
+    const rowSeven = makeProtocol2Execution({ x: 7.0 });
+    const areaId = symId('root', 'area');
+    const refBasis = {
+      method: 'Analytic',
+      derivation: 'x * x',
+      sourceDescription: 'Synthetic packed reference',
+    };
+    const legacyCases: ReferenceCase[] = [
+      LegacyReferenceCaseSchema.parse({
+        id: 'packed-five-pass',
+        revision: '1',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowFive),
+        expected: [
+          { symbolId: areaId, value: 25.0, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+      LegacyReferenceCaseSchema.parse({
+        id: 'packed-neg-zero-mismatch',
+        revision: '1',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowNegZero),
+        expected: [
+          { symbolId: areaId, value: 1.0, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+      LegacyReferenceCaseSchema.parse({
+        id: 'packed-seven-tolerant',
+        revision: '2',
+        basis: refBasis,
+        binding: referenceSourceBindingFrom(rowSeven),
+        tolerance: { absolute: 0.05 },
+        expected: [
+          { symbolId: areaId, value: 49.02, numericKind: 'float', unit: 'm^2' },
+        ],
+      }),
+    ];
+    const refVerifier = prepareExecutionVerifier(proto2Base, {
+      referenceCases: legacyCases,
+    });
+    for (const rowExec of [proto2Base, rowPosZero, rowNegZero, rowFive, rowSeven]) {
+      expect(
+        refVerifier.verifyPackedRow(projectPackedRowDelta(proto2Base, rowExec)),
+      ).toEqual(
+        verifyExecution({ execution: rowExec, referenceCases: legacyCases }),
+      );
+    }
+
+    const extCases: ReferenceCase[] = [
+      ExternalOutputReferenceCaseSchema.parse({
+        kind: 'externalOutputs',
+        id: 'packed-ext-area',
+        revision: '1',
+        basis: refBasis,
+        binding: externalReferenceBindingFrom(baseExt),
+        expected: [
+          {
+            externalCallId: 'root/first',
+            outputName: 'area',
+            value: 9.0,
+            unit: 'm^2',
+          },
+        ],
+      }),
+    ];
+    const extRefVerifier = prepareExecutionVerifier(baseExt, {
+      referenceCases: extCases,
+    });
+    expect(
+      extRefVerifier.verifyPackedRow(projectPackedRowDelta(baseExt, baseExt)),
+    ).toEqual(verifyExecution({ execution: baseExt, referenceCases: extCases }));
+
+    // 9. Protocol 1 (no authoring): omits uv/uk and rejects unexpected uv/uk
+    const proto1Base = structuredClone(proto2Base);
+    delete proto1Base.authoring;
+    const proto1Row = structuredClone(makeProtocol2Execution({ x: 6.0 }));
+    delete proto1Row.authoring;
+    const proto1Verifier = prepareExecutionVerifier(proto1Base);
+    const proto1Packed = projectPackedRowDelta(proto1Base, proto1Row);
+    expect(proto1Packed.uv).toBeUndefined();
+    expect(proto1Verifier.verifyPackedRow(proto1Packed)).toEqual(
+      verifyExecution({ execution: proto1Row }),
+    );
+    const unexpectedUv = proto1Verifier.verifyPackedRow({
+      ...proto1Packed,
+      uv: [36.0],
+      uk: 'f',
+    });
+    expect(unexpectedUv.ok).toBe(false);
+    expect(unexpectedUv.diagnostics.map((d) => d.code)).toContain(
+      'INCOMPATIBLE_CONTRACT',
+    );
+  });
+
+  test('fails closed on malformed and tampered PackedBatchRowDelta inputs and recovers cleanly on the next row', () => {
+    const base = makeProtocol2Execution({ x: 3.0 });
+    const verifier = prepareExecutionVerifier(base);
+    const validRow = makeProtocol2Execution({ x: 4.0 });
+    const validPacked = projectPackedRowDelta(base, validRow);
+
+    const invalidInputs: [string, unknown][] = [
+      ['null payload', null],
+      ['array payload', []],
+      ['unrecognized top-level key', { ...validPacked, extra: 1 }],
+      ['wrong iv invocation count', { ...validPacked, iv: [[4.0], [4.0]] }],
+      ['wrong ik invocation count', { ...validPacked, ik: ['f', 'f'] }],
+      ['wrong iv parameter length', { ...validPacked, iv: [[4.0, 1.0]] }],
+      ['wrong ik string length', { ...validPacked, ik: ['ff'] }],
+      ['wrong ov length', { ...validPacked, ov: [4.0] }],
+      ['wrong ok length', { ...validPacked, ok: 'fff' }],
+      ['missing uv/uk when authoring exists', { iv: validPacked.iv, ik: validPacked.ik, ov: validPacked.ov, ok: validPacked.ok }],
+      ['wrong uv length', { ...validPacked, uv: [16.0, 1.0] }],
+      ['wrong uk length', { ...validPacked, uk: 'ff' }],
+      ['NaN in iv', { ...validPacked, iv: [[Number.NaN]] }],
+      ['Infinity in ov', { ...validPacked, ov: [4.0, Number.POSITIVE_INFINITY] }],
+      ['string element in uv', { ...validPacked, uv: ['16'] }],
+      ['boolean element in ov', { ...validPacked, ov: [4.0, true] }],
+      ['invalid kind char in ik', { ...validPacked, ik: ['x'] }],
+      ['invalid kind char in ok', { ...validPacked, ok: 'fI' }],
+      ['invalid kind char in uk', { ...validPacked, uk: ' ' }],
+      ['-0 with int kind in iv', { ...validPacked, iv: [[-0]], ik: ['i'] }],
+      ['non-integer with int kind in ov', { ...validPacked, ov: [4.0, 16.5], ok: 'fi' }],
+      ['unsafe integer with int kind in uv', { ...validPacked, uv: [Number.MAX_SAFE_INTEGER + 1], uk: 'i' }],
+      ['unexpected ex on protocol 2', { ...validPacked, ex: [] }],
+      ['unexpected rid on protocol 2', { ...validPacked, rid: '11111111-1111-4111-8111-111111111111' }],
+      ['invalid rb (non-array)', { ...validPacked, rb: {} }],
+      ['invalid rb (extra key)', { ...validPacked, rb: [{ ...base.invocations[0].inputBindings[0], extra: 1 }] }],
+      ['invalid rb (callerLiteral)', { ...validPacked, rb: [{ kind: 'callerLiteral', parameterName: 'x', parameterLocation: span('square.cso.py', 2), callerLocation: span('square.cso.py', 2), value: 4.0, numericKind: 'float' }] }],
+      ['tampered observation value', { ...validPacked, ov: [4.0, 999.0] }],
+      ['tampered output value', { ...validPacked, uv: [999.0] }],
+    ];
+
+    for (const [label, candidate] of invalidInputs) {
+      const report = verifier.verifyPackedRow(candidate as PackedBatchRowDelta);
+      expect(report.ok, `Expected failure for: ${label}`).toBe(false);
+    }
+
+    // Protocol 4 invalid rid UUID and missing ex
+    const baseExt = ExecutionPayloadSchema.parse(structuredClone(externalFixture));
+    const extVerifier = prepareExecutionVerifier(baseExt);
+    const validExtPacked = projectPackedRowDelta(baseExt, baseExt);
+    expect(
+      extVerifier.verifyPackedRow({ ...validExtPacked, rid: 'not-a-uuid' }).ok,
+    ).toBe(false);
+    const withoutEx = { ...validExtPacked };
+    delete withoutEx.ex;
+    expect(extVerifier.verifyPackedRow(withoutEx).ok).toBe(false);
+
+    // Clean recovery on the very next valid row with zero leaked state
+    const recovered = verifier.verifyPackedRow(validPacked);
+    expect(recovered.ok).toBe(true);
+    expect(recovered).toEqual(verifyExecution({ execution: validRow }));
   });
 });

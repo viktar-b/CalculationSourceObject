@@ -7,6 +7,7 @@ import {
   type CalculationDefinition,
   type ExecutionResponse,
   NUMERIC_POLICY_ID,
+  type PackedBatchRowDelta,
   namespacedId,
   sourceClosureHash,
 } from '@cs-object/core';
@@ -392,6 +393,31 @@ function makeDelta(
         numericKind: 'float',
       },
     ],
+  };
+}
+
+function makePackedDelta(
+  x: number,
+  overrides?: {
+    area?: number;
+    outputArea?: number;
+    ik?: string[];
+    ok?: string;
+    uk?: string;
+    rb?: PackedBatchRowDelta['rb'];
+  },
+): PackedBatchRowDelta {
+  const area = overrides?.area ?? x * x;
+  const outputArea = overrides?.outputArea ?? area;
+  const perimeter = 4 * x;
+  return {
+    iv: [[x]],
+    ik: overrides?.ik ?? ['f'],
+    ov: [x, area, perimeter],
+    ok: overrides?.ok ?? 'fff',
+    uv: [outputArea, perimeter],
+    uk: overrides?.uk ?? 'ff',
+    ...(overrides?.rb === undefined ? {} : { rb: overrides.rb }),
   };
 }
 
@@ -1092,6 +1118,213 @@ describe('executeDevBatch with fake NDJSON worker', () => {
         ]),
       }),
     ).rejects.toMatchObject({ status: 422 });
+  });
+
+  test('verifies valid packed_delta stream, projects reordered outputs, handles rb subset transitions, and fails closed (422) on tampered/mismatched packed frames', async () => {
+    // 1. Valid base + row_error + packed_delta with reordered outputs
+    const req = parseDevBatchRequest(
+      '{"columns":["x"],"outputs":["perimeter","area"],"rows":[[2.0],[3.0],[4.0]]}',
+      simpleDefinition,
+    );
+    const result = await executeDevBatch({
+      sourcePath: MODULE_ID,
+      functionName: 'square',
+      definition: simpleDefinition,
+      request: req,
+      spawnBatchWorker: fakeWorkerFromFrames([
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        {
+          kind: 'row_error',
+          row: 1,
+          diagnostics: [
+            {
+              code: 'INPUT_PRECONDITION_FAILED',
+              stage: 'execution',
+              message: 'x cannot be 3',
+            },
+          ],
+        },
+        { kind: 'packed_delta', row: 2, delta: makePackedDelta(4) },
+        { kind: 'done', unchanged: true },
+      ]),
+    });
+    expect(result).toEqual({
+      columns: ['perimeter', 'area'],
+      rows: [[8, 4], null, [16, 16]],
+      errors: [
+        {
+          row: 1,
+          stage: 'execution',
+          code: 'INPUT_PRECONDITION_FAILED',
+          message: 'x cannot be 3',
+          diagnostics: [
+            {
+              code: 'INPUT_PRECONDITION_FAILED',
+              stage: 'execution',
+              message: 'x cannot be 3',
+            },
+          ],
+        },
+      ],
+      summary: {
+        total: 3,
+        succeeded: 2,
+        failed: 1,
+        sourceClosureHash: CLOSURE_HASH,
+        verification: {
+          status: 'passed',
+          numericPolicy: NUMERIC_POLICY_ID,
+        },
+        independentReferenceAgreement: {
+          status: 'not_applicable',
+          matched: 0,
+        },
+      },
+    });
+
+    // 2. Tampered observation, output, kind, length, extra key, dispatched-input mismatch -> HTTP 422
+    const twoRowReq = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2.0],[3.0]]}',
+      simpleDefinition,
+    );
+    const badPackedDeltas: unknown[] = [
+      makePackedDelta(3, { area: 999 }),
+      makePackedDelta(3, { outputArea: 999 }),
+      makePackedDelta(3, { ok: 'fif' }),
+      makePackedDelta(3, { ik: ['i'] }), // wrong kind vs dispatched float '3.0'
+      makePackedDelta(5), // self-consistent x=5 when x=3.0 was dispatched
+      { ...makePackedDelta(3), ov: [3, 9] }, // wrong array length
+      { ...makePackedDelta(3), extra: 1 }, // unrecognized key
+      { ...makePackedDelta(3), uk: 'fx' }, // invalid kind char
+    ];
+    for (const badDelta of badPackedDeltas) {
+      await expect(
+        executeDevBatch({
+          sourcePath: MODULE_ID,
+          functionName: 'square',
+          definition: simpleDefinition,
+          request: twoRowReq,
+          spawnBatchWorker: fakeWorkerFromFrames([
+            { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+            { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+            { kind: 'packed_delta', row: 1, delta: badDelta },
+            { kind: 'done', unchanged: true },
+          ]),
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+
+    // 3. Lost -0.0 sign (+0 returned when -0.0 dispatched on packed_delta) -> HTTP 422
+    const negZeroTwoRows = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2.0],[-0.0]]}',
+      simpleDefinition,
+    );
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: negZeroTwoRows,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'packed_delta', row: 1, delta: makePackedDelta(0) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    // 4. packed_delta before base or duplicate row -> HTTP 422
+    for (const badStream of [
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'packed_delta', row: 0, delta: makePackedDelta(2) },
+        { kind: 'done', unchanged: true },
+      ],
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        { kind: 'packed_delta', row: 0, delta: makePackedDelta(2) },
+        { kind: 'done', unchanged: true },
+      ],
+    ]) {
+      await expect(
+        executeDevBatch({
+          sourcePath: MODULE_ID,
+          functionName: 'square',
+          definition: simpleDefinition,
+          request: twoRowReq,
+          spawnBatchWorker: fakeWorkerFromFrames(badStream),
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+
+    // 5. Supplied-parameter subset transition on packed_delta: missing rb -> 422; valid rb -> 200
+    const optionalDef: CalculationDefinition = {
+      ...simpleDefinition,
+      inputs: [
+        {
+          name: 'x',
+          numericType: 'float',
+          glyph: 'x',
+          description: 'Side length',
+          unit: 'm',
+          default: 2.0,
+          defaultNumericKind: 'float',
+        },
+      ],
+    };
+    const subsetTransitionReq = parseDevBatchRequest(
+      '{"rows":[{"x":2.0},{}]}',
+      optionalDef,
+    );
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: optionalDef,
+        request: subsetTransitionReq,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'packed_delta', row: 1, delta: makePackedDelta(2) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    const subsetOk = await executeDevBatch({
+      sourcePath: MODULE_ID,
+      functionName: 'square',
+      definition: optionalDef,
+      request: subsetTransitionReq,
+      spawnBatchWorker: fakeWorkerFromFrames([
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        {
+          kind: 'packed_delta',
+          row: 1,
+          delta: makePackedDelta(2, {
+            rb: [
+              {
+                kind: 'parsedDefault',
+                parameterName: 'x',
+                parameterLocation: span(2),
+                defaultLocation: span(2),
+                value: 2,
+                numericKind: 'float',
+              },
+            ],
+          }),
+        },
+        { kind: 'done', unchanged: true },
+      ]),
+    });
+    expect(subsetOk.rows).toEqual([
+      [4, 8],
+      [4, 8],
+    ]);
   });
 
   test('returns HTTP 409 and clears cached definition on header or trailer source drift', async () => {
