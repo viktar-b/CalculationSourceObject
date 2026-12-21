@@ -478,11 +478,11 @@
   {
     "id": "en1993-chs",
     "title": "EN 1993: Circular hollow section properties",
-    "source": "calculations/steel/en1993/sections/chs/calculate.cso.py",
+    "source": "calculations/steel/en1993/chs/properties.cso.py",
     "function": "calculate",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for cold-formed and hot-finished circular hollow sections (CHS): area, mass per metre, second moment of area, elastic/plastic moduli, and torsional constants.",
+    "description": "Gross section properties for hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) circular hollow sections (CHS): area, mass per metre, second moment of area, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear area.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10210-2",
@@ -493,20 +493,24 @@
       "steel",
       "ec3",
       "chs",
-      "section-properties"
+      "section-properties",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
     "id": "en1993-shs",
-    "title": "EN 1993: Cold-formed square hollow section properties",
-    "source": "calculations/steel/en1993/sections/shs/calculate.cso.py",
+    "title": "EN 1993: Square hollow section properties",
+    "source": "calculations/steel/en1993/shs/properties.cso.py",
     "function": "calculate",
+    "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm), including thickness-stepped corner radii, moduli, and torsional constants.",
+    "description": "Gross section properties for hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) square hollow sections (SHS), including corner radii, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear area.",
     "standards": [
       "BS EN 1993-1-1",
-      "BS EN 10219-2:2006"
+      "BS EN 10210-2",
+      "BS EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -514,20 +518,23 @@
       "ec3",
       "shs",
       "section-properties",
+      "hot-finished",
       "cold-formed"
     ]
   },
   {
     "id": "en1993-rhs",
-    "title": "EN 1993: Cold-formed rectangular hollow section properties",
-    "source": "calculations/steel/en1993/sections/rhs/calculate.cso.py",
+    "title": "EN 1993: Rectangular hollow section properties",
+    "source": "calculations/steel/en1993/rhs/properties.cso.py",
     "function": "calculate",
+    "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm), including thickness-stepped corner radii, moduli, and torsional constants.",
+    "description": "Gross section properties for hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) rectangular hollow sections (RHS), including corner radii, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear areas.",
     "standards": [
       "BS EN 1993-1-1",
-      "BS EN 10219-2:2006"
+      "BS EN 10210-2",
+      "BS EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -535,27 +542,30 @@
       "ec3",
       "rhs",
       "section-properties",
+      "hot-finished",
       "cold-formed"
     ]
   },
   {
-    "id": "elliptical-hollow-section-properties",
-    "title": "Elliptical hollow section properties",
-    "source": "calculations/shared/geometry/sections/elliptical_hollow_section/calculate.cso.py",
+    "id": "en1993-ehs",
+    "title": "EN 1993: Elliptical hollow section properties",
+    "source": "calculations/steel/en1993/ehs/properties.cso.py",
     "function": "calculate",
-    "group": "Shared · Geometry",
-    "kind": "shared",
-    "description": "Hot-finished elliptical hollow section (EHS) properties per BS EN 10210-2 and BS EN 1993-1-1: area, mass per metre, second moments of area, section moduli, and torsional constant.",
+    "group": "EN 1993 · Sections",
+    "kind": "report",
+    "description": "Gross section properties for hot-finished elliptical hollow sections (EHS) per BS EN 10210-2 and BS EN 1993-1-1: area, mass per metre, second moments of area, elastic/plastic section moduli, and torsional properties.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10210-2"
     ],
     "tags": [
-      "section-properties",
+      "en1993",
+      "steel",
+      "ec3",
       "ehs",
       "hollow",
-      "steel",
-      "ec3"
+      "section-properties",
+      "hot-finished"
     ]
   },
   {
@@ -662,17 +672,18 @@
   },
   {
     "id": "en1993-shs-effective-compression",
-    "title": "EN 1993: Cold-formed square hollow section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/shs/calculate.cso.py",
+    "title": "EN 1993: Square hollow section effective properties (pure compression)",
+    "source": "calculations/steel/en1993/shs/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification and effective area in pure compression for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "description": "Cross-section classification and effective area in pure compression for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
-      "BS EN 10219-1/-2:2006"
+      "BS EN 10210",
+      "BS EN 10219"
     ],
     "tags": [
       "en1993",
@@ -680,22 +691,25 @@
       "ec3",
       "shs",
       "compression",
-      "class-4"
+      "class-4",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
     "id": "en1993-rhs-effective-compression",
-    "title": "EN 1993: Cold-formed rectangular hollow section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/rhs/calculate.cso.py",
+    "title": "EN 1993: Rectangular hollow section effective properties (pure compression)",
+    "source": "calculations/steel/en1993/rhs/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification and effective area in pure compression for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "description": "Cross-section classification and effective area in pure compression for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
-      "BS EN 10219-1/-2:2006"
+      "BS EN 10210",
+      "BS EN 10219"
     ],
     "tags": [
       "en1993",
@@ -703,21 +717,25 @@
       "ec3",
       "rhs",
       "compression",
-      "class-4"
+      "class-4",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
     "id": "en1993-chs-effective-compression",
     "title": "EN 1993: Circular hollow section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/effective_compression/chs/calculate.cso.py",
+    "source": "calculations/steel/en1993/chs/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007), and effective area in pure compression for circular hollow sections (CHS).",
+    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007), and effective area in pure compression for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
     "standards": [
       "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007"
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210-1",
+      "BS EN 10219-1"
     ],
     "tags": [
       "en1993",
@@ -725,7 +743,9 @@
       "ec3",
       "chs",
       "compression",
-      "class-4"
+      "class-4",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
@@ -841,17 +861,18 @@
   },
   {
     "id": "en1993-shs-capacity-compression",
-    "title": "EN 1993: Cold-formed square hollow section compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/shs/calculate.cso.py",
+    "title": "EN 1993: Square hollow section compression capacity",
+    "source": "calculations/steel/en1993/shs/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance and flexural/torsional buckling resistance (buckling curve c) for cold-formed SHS to BS EN 10219-2:2006 (t <= 40 mm).",
+    "description": "Cross-section compression resistance and flexural/torsional buckling resistance (curves a/a0 hot-finished, c cold-formed) for square hollow sections (SHS) to BS EN 10210 and BS EN 10219.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
-      "BS EN 10219-1/-2:2006"
+      "BS EN 10210",
+      "BS EN 10219"
     ],
     "tags": [
       "en1993",
@@ -859,22 +880,25 @@
       "ec3",
       "shs",
       "compression",
-      "buckling"
+      "buckling",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
     "id": "en1993-rhs-capacity-compression",
-    "title": "EN 1993: Cold-formed rectangular hollow section compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/rhs/calculate.cso.py",
+    "title": "EN 1993: Rectangular hollow section compression capacity",
+    "source": "calculations/steel/en1993/rhs/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance and flexural/torsional buckling resistance (buckling curve c) for cold-formed RHS to BS EN 10219-2:2006 (t <= 40 mm).",
+    "description": "Cross-section compression resistance and major/minor-axis flexural and torsional buckling resistance (curves a/a0 hot-finished, c cold-formed) for rectangular hollow sections (RHS) to BS EN 10210 and BS EN 10219.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
-      "BS EN 10219-1/-2:2006"
+      "BS EN 10210",
+      "BS EN 10219"
     ],
     "tags": [
       "en1993",
@@ -882,22 +906,25 @@
       "ec3",
       "rhs",
       "compression",
-      "buckling"
+      "buckling",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
     "id": "en1993-chs-capacity-compression",
-    "title": "EN 1993: Hot-finished circular hollow section compression capacity",
-    "source": "calculations/steel/en1993/capacity_compression/chs/calculate.cso.py",
+    "title": "EN 1993: Circular hollow section compression capacity",
+    "source": "calculations/steel/en1993/chs/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance and flexural/torsional member buckling capacity for hot-finished circular hollow sections (CHS) to BS EN 10210-2.",
+    "description": "Cross-section compression resistance (including BS EN 1993-1-6 Class 4 shell buckling) and flexural/torsional member buckling capacity (curves a/a0 hot-finished, c cold-formed) for circular hollow sections (CHS) to BS EN 10210 and BS EN 10219.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-6:2007",
-      "BS EN 10210-2"
+      "BS EN 10210",
+      "BS EN 10219"
     ],
     "tags": [
       "en1993",
@@ -905,7 +932,9 @@
       "ec3",
       "chs",
       "compression",
-      "buckling"
+      "buckling",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
@@ -1020,17 +1049,18 @@
   },
   {
     "id": "en1993-shs-effective-bending",
-    "title": "EN 1993: Cold-formed square hollow section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/shs/calculate.cso.py",
+    "title": "EN 1993: Square hollow section effective properties (pure bending)",
+    "source": "calculations/steel/en1993/shs/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification and Class 4 effective section properties in pure bending for cold-formed square hollow sections (SHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "description": "Cross-section classification and Class 4 effective section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
-      "BS EN 10219-1/-2:2006"
+      "BS EN 10210",
+      "BS EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1038,22 +1068,25 @@
       "ec3",
       "shs",
       "bending",
-      "class-4"
+      "class-4",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
     "id": "en1993-rhs-effective-bending",
-    "title": "EN 1993: Cold-formed rectangular hollow section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/rhs/calculate.cso.py",
+    "title": "EN 1993: Rectangular hollow section effective properties (pure bending)",
+    "source": "calculations/steel/en1993/rhs/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification and Class 4 effective major-axis section properties in pure bending for cold-formed rectangular hollow sections (RHS) to BS EN 10219-2:2006 (t <= 40 mm).",
+    "description": "Cross-section classification and Class 4 effective major-axis section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
-      "BS EN 10219-1/-2:2006"
+      "BS EN 10210",
+      "BS EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1061,21 +1094,25 @@
       "ec3",
       "rhs",
       "bending",
-      "class-4"
+      "class-4",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {
     "id": "en1993-chs-effective-bending",
     "title": "EN 1993: Circular hollow section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/effective_bending/chs/calculate.cso.py",
+    "source": "calculations/steel/en1993/chs/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007 Annex D), and effective section properties in pure bending for circular hollow sections (CHS).",
+    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007 Annex D), and effective section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
     "standards": [
       "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007"
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210-1",
+      "BS EN 10219-1"
     ],
     "tags": [
       "en1993",
@@ -1083,7 +1120,9 @@
       "ec3",
       "chs",
       "bending",
-      "class-4"
+      "class-4",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {

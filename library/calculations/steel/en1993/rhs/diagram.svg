@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="354" viewBox="0 0 480 354" role="img" aria-label="Schematic rectangular hollow section with depth h_t, breadth b_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and principal axes y and z">
   <title>Rectangular hollow section cross-section (schematic)</title>
   <rect width="480" height="354" fill="#ffffff"/>
-  <!-- Rectangular hollow profile with concentric rounded corners -->
+  <!-- Rectangular hollow profile with rounded corners -->
   <rect x="172" y="58" width="136" height="232" rx="30" ry="30" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2"/>
   <rect x="186" y="72" width="108" height="204" rx="16" ry="16" fill="#ffffff" stroke="#1e3a5f" stroke-width="2.2"/>
   <!-- Principal axes y-y (major) and z-z (minor) per EN 1993-1-1 -->
