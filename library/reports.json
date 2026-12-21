@@ -404,6 +404,48 @@
     ]
   },
   {
+    "id": "en1993-interaction-cross-section",
+    "title": "EN 1993-1-1 cross-section axial and biaxial bending interaction",
+    "source": "calculations/shared/en1993/resistance/interaction_cross_section.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic cross-section interaction under axial force and biaxial bending for Class 1–3 sections (Cl. 6.2.9.1 reduced plastic moments M_N,y,Rd / M_N,z,Rd and exponents alpha/beta for I/H, CHS, and RHS/SHS; Cl. 6.2.9.2 / Cl. 6.2.1(7) linear interaction for Class 3 and general open sections).",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "interaction",
+      "biaxial-bending",
+      "axial",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-interaction-member-annex-b",
+    "title": "EN 1993-1-1 member buckling interaction (Cl. 6.3.3 Annex B)",
+    "source": "calculations/shared/en1993/resistance/interaction_member_annex_b.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic member buckling interaction per BS EN 1993-1-1 Cl. 6.3.3 Eqs. (6.61)–(6.62) using Annex B (Method 2) Tables B.1 and B.2 interaction factors k_yy, k_yz, k_zy, and k_zz for Class 1–3 members.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "interaction",
+      "buckling",
+      "annex-b",
+      "steel"
+    ]
+  },
+  {
     "id": "square-section-properties",
     "title": "Square section properties",
     "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
@@ -1822,6 +1864,135 @@
       "ec3",
       "rhs",
       "tension",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-hot-formed-i-interaction",
+    "title": "EN 1993: Hot-rolled I-section axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/hot_rolled_i/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–3 hot-rolled I- and H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "i-section",
+      "interaction",
+      "biaxial-bending",
+      "annex-b"
+    ]
+  },
+  {
+    "id": "en1993-pfc-interaction",
+    "title": "EN 1993: Parallel flange channel axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/pfc/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.1(7) linear cross-section check and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–3 hot-rolled parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "channel",
+      "interaction",
+      "biaxial-bending",
+      "annex-b"
+    ]
+  },
+  {
+    "id": "en1993-chs-interaction",
+    "title": "EN 1993: Circular hollow section axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/chs/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "chs",
+      "interaction",
+      "biaxial-bending",
+      "annex-b",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-shs-interaction",
+    "title": "EN 1993: Square hollow section axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/shs/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "shs",
+      "interaction",
+      "biaxial-bending",
+      "annex-b",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-rhs-interaction",
+    "title": "EN 1993: Rectangular hollow section axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/rhs/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1/B.2 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "rhs",
+      "interaction",
+      "biaxial-bending",
+      "annex-b",
       "hot-finished",
       "cold-formed"
     ]
