@@ -221,6 +221,67 @@
       ]
     },
     {
+      "id": "chs-eff-bend-class4-long-shell",
+      "target": "en1993-chs-effective-bending",
+      "branch": "Class 4 CHS pure bending (EN 1993-1-6 Eq. (D.17) squash limit and exact Poisson coefficient)",
+      "inputs": {
+        "outside_diameter": 323.9,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "shell_length": 4000.0,
+        "fabrication_quality": 16,
+        "boundary_condition_factor": 1
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_modulus_y",
+          "op": "<",
+          "right": "elastic_modulus_y"
+        },
+        {
+          "kind": "range",
+          "output": "buckling_reduction_factor",
+          "gt": 0.93,
+          "lt": 0.932
+        }
+      ]
+    },
+    {
+      "id": "chs-cap-class4-short-shell-governs",
+      "target": "en1993-chs-capacity-compression",
+      "branch": "Class 4 short CHS where local shell resistance N_sh,Rd (gamma_M1,sh) governs over global N_b,Rd (gamma_M1)",
+      "inputs": {
+        "outside_diameter": 508.0,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "buckling_length": 500.0,
+        "buckling_length_t": 500.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "compression_resistance",
+          "op": "==",
+          "right": "shell_buckling_resistance"
+        },
+        {
+          "kind": "bound",
+          "left": "governing_compression_resistance",
+          "op": "==",
+          "right": "shell_buckling_resistance"
+        },
+        {
+          "kind": "bound",
+          "left": "shell_buckling_resistance",
+          "op": "<",
+          "right": "buckling_resistance"
+        }
+      ]
+    },
+    {
       "id": "i-eff-bend-class1",
       "target": "en1993-hot-formed-i-effective-bending",
       "branch": "Class 1 hot-rolled I-section in pure major-axis bending",

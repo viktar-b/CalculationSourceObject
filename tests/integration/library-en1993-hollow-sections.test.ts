@@ -850,11 +850,27 @@ for fn, kwargs in (
     assert hf_460["imperfection_factor"] < hf_355["imperfection_factor"] < cf_355["imperfection_factor"]
     assert hf_355["buckling_resistance"] > cf_355["buckling_resistance"]
 
-# 7. Class 4 CHS: N_Rd <= min(N_c,Rd, N_b,Rd) even when gamma_M1,sh > gamma_M1
+# 7. Class 4 CHS: N_Rd <= min(N_c,Rd, N_b,Rd) with separate local shell N_sh,Rd (gamma_M1,sh) vs global N_b,Rd (gamma_M1)
 chs_c4_short = chs_comp(outside_diameter=508.0, wall_thickness=5.0, buckling_length=500.0)
 assert chs_c4_short["section_class"] == 4
-assert chs_c4_short["governing_compression_resistance"] <= chs_c4_short["compression_resistance"] + 1e-9
-assert chs_c4_short["governing_compression_resistance"] <= chs_c4_short["buckling_resistance"] + 1e-9
+assert math.isclose(chs_c4_short["compression_resistance"], chs_c4_short["shell_buckling_resistance"], rel_tol=1e-12)
+assert chs_c4_short["shell_buckling_resistance"] < chs_c4_short["buckling_resistance"]
+assert math.isclose(chs_c4_short["governing_compression_resistance"], chs_c4_short["shell_buckling_resistance"], rel_tol=1e-12)
+
+chs_c4_long = chs_comp(outside_diameter=508.0, wall_thickness=5.0, buckling_length=12000.0)
+assert chs_c4_long["section_class"] == 4
+assert math.isclose(chs_c4_long["compression_resistance"], chs_c4_long["shell_buckling_resistance"], rel_tol=1e-12)
+assert chs_c4_long["buckling_resistance"] < chs_c4_long["shell_buckling_resistance"]
+assert math.isclose(chs_c4_long["governing_compression_resistance"], chs_c4_long["buckling_resistance"], rel_tol=1e-12)
+
+# 8. Class 4 CHS pure bending Eq. (D.17) squash limit (lambda_x0 = 0.30) & exact 1/sqrt(3(1-nu^2))
+chs_b4_d17 = chs_eff_b(outside_diameter=323.9, wall_thickness=5.0, steel_grade=355, shell_length=4000.0, fabrication_quality=16, boundary_condition_factor=1)
+chs_c4_d17 = chs_eff_c(outside_diameter=323.9, wall_thickness=5.0, steel_grade=355, shell_length=4000.0, fabrication_quality=16, boundary_condition_factor=1)
+assert chs_b4_d17["section_class"] == 4 and chs_c4_d17["section_class"] == 4
+assert chs_b4_d17["buckling_reduction_factor"] > chs_c4_d17["shell_buckling_reduction_factor"]
+assert math.isclose(chs_b4_d17["buckling_reduction_factor"], 0.931068, rel_tol=1e-5)
+assert math.isclose(chs_b4_d17["effective_modulus_y"], 366185.17, rel_tol=1e-5)
+assert math.isclose(chs_c4_d17["shell_buckling_reduction_factor"], 0.868030, rel_tol=1e-5)
 `;
 
     const res = spawnSync(python, ['-c', invariantScript], {

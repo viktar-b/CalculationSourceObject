@@ -23,7 +23,10 @@ from shared.en1993.material.grades import (
     SteelGrade,
 )
 
-from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
+from shared.en1993.material.constants import (
+    STEEL_POISSON_RATIO,
+    STEEL_YOUNG_MODULUS,
+)
 
 from .inputs import (
     BoundaryConditionFactor,
@@ -239,13 +242,13 @@ def calculate(
                 glyph='σ_{x,"Rcr"}',
                 description="Elastic critical meridional buckling stress",
                 unit="N/mm^2",
-                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.2) (ν = 0.3)",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.2)",
             ),
         ] = (
-            0.605
+            buckling_stress_factor
             * STEEL_YOUNG_MODULUS
-            * buckling_stress_factor
             * (wall_thickness / mid_surface_radius)
+            / math.sqrt(3.0 * (1.0 - STEEL_POISSON_RATIO**2))
         )
 
         shell_slenderness: Annotated[

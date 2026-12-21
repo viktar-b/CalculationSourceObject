@@ -1,7 +1,7 @@
 """Cross-section classification, effective bending modulus, and bending resistance for elliptical hollow sections (EHS)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -25,7 +25,10 @@ from _cso_bindings.shared.en1993.resistance.bending import (
 from _cso_bindings.steel.en1993.ehs.properties import calculate as section_properties
 from shared.en1993.annexes import NationalAnnex
 from shared.en1993.buckling.ltb_types import ShearReductionFactor
-from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
+from shared.en1993.material.constants import (
+    STEEL_POISSON_RATIO,
+    STEEL_YOUNG_MODULUS,
+)
 from shared.en1993.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -291,13 +294,13 @@ def calculate(
                 glyph='σ_{x,"Rcr"}',
                 description="Elastic critical meridional buckling stress",
                 unit="N/mm^2",
-                comment="BS EN 1993-1-6:2007 Cl. D.1.2.1 Eq. (D.2) (ν = 0.3)",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.2)",
             ),
         ] = (
-            0.605
+            buckling_stress_factor
             * STEEL_YOUNG_MODULUS
-            * buckling_stress_factor
             * (wall_thickness / mid_surface_radius)
+            / math.sqrt(3.0 * (1.0 - STEEL_POISSON_RATIO**2))
         )
 
         imperfection_amplitude: Annotated[
@@ -334,15 +337,38 @@ def calculate(
             ),
         ] = math.sqrt(material["yield_strength"] / elastic_critical_stress)
 
+        squash_limit_slenderness: Final[Annotated[
+            float,
+            symbol(
+                id="lambda_x0",
+                glyph="bar(lambda)_{x,0}",
+                description="Squash limit relative slenderness for pure global bending",
+                unit="",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.2 Eq. (D.17): 0.20 + 0.10 (σ_{xE,M}/σ_{xE})",
+            ),
+        ]] = 0.3
+
+        plastic_range_factor: Final[Annotated[
+            float,
+            symbol(
+                id="beta_x",
+                glyph="β_{x}",
+                description="Plastic range factor (interaction exponent η = 1.0)",
+                unit="",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.2",
+            ),
+        ]] = 0.6
+
         plastic_limit_slenderness: Annotated[
             float,
             symbol(
                 id="lambda_xp",
                 glyph="bar(lambda)_{x,p}",
-                description="Plastic limit relative slenderness (β_x = 0.6, η = 1.0)",
+                description="Plastic limit relative slenderness",
                 unit="",
+                comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eq. (8.16)",
             ),
-        ] = math.sqrt(imperfection_reduction_factor / 0.4)
+        ] = math.sqrt(imperfection_reduction_factor / (1.0 - plastic_range_factor))
 
         buckling_reduction_factor: Annotated[
             float,
@@ -351,13 +377,15 @@ def calculate(
                 glyph="χ_{x}",
                 description="Meridional shell buckling reduction factor",
                 unit="",
-                comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eqs. (8.13)–(8.15)",
+                comment="BS EN 1993-1-6:2007 Cl. 8.5.2 Eqs. (8.13)–(8.15), η = 1.0",
             ),
         ] = (
             1.0
-            if shell_slenderness <= 0.2
+            if shell_slenderness <= squash_limit_slenderness
             else 1.0
-            - 0.6 * (shell_slenderness - 0.2) / (plastic_limit_slenderness - 0.2)
+            - plastic_range_factor
+            * (shell_slenderness - squash_limit_slenderness)
+            / (plastic_limit_slenderness - squash_limit_slenderness)
             if shell_slenderness < plastic_limit_slenderness
             else imperfection_reduction_factor / shell_slenderness**2
         )

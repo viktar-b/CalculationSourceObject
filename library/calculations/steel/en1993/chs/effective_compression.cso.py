@@ -23,7 +23,10 @@ from shared.en1993.material.grades import (
     SteelGrade,
 )
 
-from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
+from shared.en1993.material.constants import (
+    STEEL_POISSON_RATIO,
+    STEEL_YOUNG_MODULUS,
+)
 
 from .inputs import (
     BoundaryConditionFactor,
@@ -76,10 +79,10 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Applies Table 5.2 (sheet 3) and the 2007 Annex D.1.2 shell buckling baseline "
-            "(ν = 0.3), not amendment A1:2017.\n"
-            "- Class 4 cross-section checks require shell partial factor γ_M1,sh >= 1.1 "
-            "(EN 1993-1-6 Cl. 8.5.2) instead of γ_M0.\n"
+            "- Applies Table 5.2 (sheet 3) and the 2007 Annex D.1.2 shell buckling baseline, "
+            "not amendment A1:2017.\n"
+            "- Class 4 cross-section checks require shell partial factor γ_{M1,sh} >= 1.1 "
+            "(EN 1993-1-6 Cl. 8.5.2) instead of γ_{M0}.\n"
             "- Excludes stiffened shells, BC3 ends, pressure, shear, bending, and global buckling."
         ),
     )
@@ -208,13 +211,13 @@ def calculate(
                 glyph='σ_{x,"Rcr"}',
                 description="Elastic critical meridional buckling stress",
                 unit="N/mm^2",
-                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.2) (ν = 0.3)",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.2)",
             ),
         ] = (
-            0.605
+            buckling_stress_factor
             * STEEL_YOUNG_MODULUS
-            * buckling_stress_factor
             * (wall_thickness / mid_surface_radius)
+            / math.sqrt(3.0 * (1.0 - STEEL_POISSON_RATIO**2))
         )
 
         shell_slenderness: Annotated[

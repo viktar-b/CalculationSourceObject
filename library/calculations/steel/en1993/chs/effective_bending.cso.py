@@ -23,7 +23,10 @@ from shared.en1993.material.grades import (
     SteelGrade,
 )
 
-from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
+from shared.en1993.material.constants import (
+    STEEL_POISSON_RATIO,
+    STEEL_YOUNG_MODULUS,
+)
 
 from .inputs import (
     BoundaryConditionFactor,
@@ -76,10 +79,10 @@ def calculate(
         id="scope",
         content=(
             "- Applies equally to y-y and z-z; Classes 1 to 3 return gross elastic values "
-            "even when χ_x < 1 (use W_pl,y for Class 1 and 2 bending resistance).\n"
-            "- Uses the 2007 shell baseline (ν = 0.3) for BC1/BC2 ends; C_xb of 3 or 6 "
-            "requires axial restraint u = 0.\n"
-            "- Apply shell partial factor γ_M1,sh >= 1.1 with W_eff,y for Class 4; I_eff,y "
+            "even when χ_x < 1 (use W_{pl,y} for Class 1 and 2 bending resistance).\n"
+            "- Uses the 2007 Annex D.1.2 shell baseline for BC1/BC2 ends with Eq. (D.17) "
+            "pure-bending squash limit; C_{xb} of 3 or 6 requires axial restraint u = 0.\n"
+            "- Apply shell partial factor γ_{M1,sh} >= 1.1 with W_{eff,y} for Class 4; I_{eff,y} "
             "is strength-basis only. Excludes BC3 ends, shear, and global buckling."
         ),
     )
@@ -199,13 +202,13 @@ def calculate(
                 glyph='σ_{x,"Rcr"}',
                 description="Elastic critical meridional buckling stress",
                 unit="N/mm^2",
-                comment="BS EN 1993-1-6:2007 Cl. D.1.2.1 Eq. (D.2) (ν = 0.3)",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.1 Eq. (D.2)",
             ),
         ] = (
-            0.605
+            buckling_stress_factor
             * STEEL_YOUNG_MODULUS
-            * buckling_stress_factor
             * (wall_thickness / mid_surface_radius)
+            / math.sqrt(3.0 * (1.0 - STEEL_POISSON_RATIO**2))
         )
 
         imperfection_amplitude: Annotated[
@@ -248,11 +251,11 @@ def calculate(
             symbol(
                 id="lambda_x0",
                 glyph="bar(lambda)_{x,0}",
-                description="Squash limit relative slenderness",
+                description="Squash limit relative slenderness for pure global bending",
                 unit="",
-                comment="BS EN 1993-1-6:2007 Annex D.1.2.2",
+                comment="BS EN 1993-1-6:2007 Annex D.1.2.2 Eq. (D.17): 0.20 + 0.10 (σ_{xE,M}/σ_{xE})",
             ),
-        ]] = 0.2
+        ]] = 0.3
 
         plastic_range_factor: Final[Annotated[
             float,

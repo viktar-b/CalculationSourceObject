@@ -102,7 +102,7 @@ def calculate(
         content=(
             "- Hot-finished hollow sections use curve a0 (S460) or a (S235–S420); cold-formed uses curve c with basic yield strength f_{yb}.\n"
             "- Class 4 shell length uses max(L_{cr,y}, L_{cr,z}) on the equivalent cylinder D_{e,c} = h_t^2 / b_t; reduces to CHS compression when h_t = b_t.\n"
-            "- N_{c,Rd} uses γ_{M1,sh} for Class 4 and γ_{M0} for Class 1–3; N_{Rd} = min(N_{c,Rd}, N_{b,Rd}) governs. Excludes bending, shear, and torsion."
+            "- Class 4 separates local shell resistance N_{sh,Rd} (γ_{M1,sh}) from global buckling N_{b,Rd} (γ_{M1}); N_{Rd} = min(N_{c,Rd}, N_{b,Rd}) governs."
         ),
     )
     annex = national_annex_factors(national_annex=national_annex)
@@ -153,19 +153,37 @@ def calculate(
             else annex["gamma_m0"]
         )
 
+        shell_buckling_resistance: Annotated[
+            float,
+            symbol(
+                id="N_sh_Rd",
+                glyph='N_{"sh,Rd"}',
+                description="Local meridional shell buckling design resistance (governs Class 4)",
+                unit="kN",
+                comment="BS EN 1993-1-6:2007 Cl. 8.5.2 (uses γ_{M1,sh}, separate from member γ_{M1})",
+            ),
+        ] = (
+            effective["area"]
+            * effective["characteristic_buckling_stress"]
+            / (annex["gamma_m1_shell"] * 1000.0)
+        )
+
         compression_resistance: Annotated[
             float,
             symbol(
                 id="N_c_Rd",
                 glyph='N_{"c,Rd"}',
-                description="Design resistance of the cross-section for uniform compression",
+                description="Governing cross-section compression resistance (Cl. 6.2.4 for Class 1–3; N_{sh,Rd} for Class 4)",
                 unit="kN",
-                comment="BS EN 1993-1-1 Cl. 6.2.4; BS EN 1993-1-6 Cl. 8.5.2 for Class 4",
+                comment="Applies γ_{M0} for Class 1–3 and shell check N_{sh,Rd} (γ_{M1,sh}) for Class 4",
+                conditional="table",
             ),
         ] = (
-            effective["effective_area"]
+            shell_buckling_resistance
+            if effective["section_class"] == 4
+            else effective["area"]
             * effective["yield_strength"]
-            / (cross_section_partial_factor * 1000.0)
+            / (annex["gamma_m0"] * 1000.0)
         )
 
         imperfection_factor: Annotated[
@@ -244,7 +262,7 @@ def calculate(
                 glyph='N_{"Rd"}',
                 description="Governing design compression resistance",
                 unit="kN",
-                comment="Minimum of cross-section resistance N_c,Rd and member buckling resistance N_b,Rd",
+                comment="Minimum of cross-section / local shell check N_{c,Rd} and global member check N_{b,Rd} (γ_{M1})",
             ),
         ] = min(compression_resistance, buckling_resistance)
 
@@ -257,6 +275,7 @@ def calculate(
         "ultimate_strength": effective["ultimate_strength"],
         "imperfection_factor": imperfection_factor,
         "cross_section_partial_factor": cross_section_partial_factor,
+        "shell_buckling_resistance": shell_buckling_resistance,
         "compression_resistance": compression_resistance,
         "slenderness_y": flexural_y["slenderness"],
         "reduction_factor_y": flexural_y["reduction_factor"],
