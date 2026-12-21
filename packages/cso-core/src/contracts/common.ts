@@ -1,9 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { z } from 'zod';
-import type {
-  CalculationSourceObject,
-  CalculationSourceSymbol,
-} from '../calculation-source/object-schema.ts';
+import { plainRecordSchema } from '../shared/plain-json.ts';
 import {
   contractNumericValueIssue,
   NumericKindSchema,
@@ -43,27 +40,10 @@ export const PythonIdentifierSchema = UnicodeStringSchema.regex(
   /^(?:_|\p{ID_Start})\p{ID_Continue}*$/u,
 );
 const parameterMapSchema = <T>(valueSchema: z.ZodType<T>) =>
-  z
-    .unknown()
-    .transform((value, ctx) => {
-      if (
-        value === null ||
-        typeof value !== 'object' ||
-        Array.isArray(value) ||
-        (Object.getPrototypeOf(value) !== Object.prototype &&
-          Object.getPrototypeOf(value) !== null)
-      ) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Expected a parameter object',
-          params: { diagnosticCode: 'INVALID_RESOLVED_INPUTS' },
-        });
-        return z.NEVER;
-      }
-      return Object.entries(value);
-    })
-    .pipe(z.array(z.tuple([PythonIdentifierSchema, valueSchema])))
-    .transform((entries): Record<string, T> => Object.fromEntries(entries));
+  plainRecordSchema(PythonIdentifierSchema, valueSchema, {
+    message: 'Expected a parameter object',
+    diagnosticCode: 'INVALID_RESOLVED_INPUTS',
+  });
 
 export const ResolvedInputsSchema = parameterMapSchema(SupportedNumberSchema);
 const FiniteInputsSchema = parameterMapSchema(z.number());
@@ -214,6 +194,24 @@ export const NonNegativeNumberSchema = z
     message: 'Expected a non-negative number without negative zero',
     params: { diagnosticCode: 'NEGATIVE_ZERO_NOT_ALLOWED' },
   });
+
+export type ReferenceTolerance =
+  | { readonly absolute: number; readonly relative?: number }
+  | { readonly absolute?: number; readonly relative: number };
+
+export const ReferenceToleranceSchema = z
+  .strictObject({
+    absolute: NonNegativeNumberSchema.optional(),
+    relative: NonNegativeNumberSchema.optional(),
+  })
+  .refine(
+    (tolerance): tolerance is ReferenceTolerance =>
+      tolerance.absolute !== undefined || tolerance.relative !== undefined,
+    {
+      message: 'Reference tolerance must specify an absolute or relative value',
+      params: { diagnosticCode: 'REFERENCE_TOLERANCE_REQUIRED' },
+    },
+  );
 
 export const derivedAbsoluteError = (
   actual: number,
@@ -606,19 +604,6 @@ export const namespacedId = (
     UnicodeStringSchema.parse(invocationId),
     UnicodeStringSchema.parse(localId),
   ]);
-
-export const collectCsoSymbols = (
-  cso: CalculationSourceObject,
-): CalculationSourceSymbol[] => [
-  ...cso.sections.flatMap((section) =>
-    section.items.flatMap((item) =>
-      item.kind === 'symbol' ? [item.symbol] : [],
-    ),
-  ),
-  ...(cso.detachedItems ?? []).flatMap((item) =>
-    item.kind === 'symbol' ? [item.symbol] : [],
-  ),
-];
 
 export const contractIssuesToDiagnostics = (
   issues: readonly z.core.$ZodIssue[],

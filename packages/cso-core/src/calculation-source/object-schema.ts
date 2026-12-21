@@ -753,3 +753,16 @@ export type CalculationSourceFunctionSpec = z.infer<
 export type CalculationSourceFunctionArg = z.infer<
   typeof CalculationSourceFunctionArgSchema
 >;
+
+export const collectCsoSymbols = (
+  cso: CalculationSourceObject,
+): CalculationSourceSymbol[] => [
+  ...cso.sections.flatMap((section) =>
+    section.items.flatMap((item) =>
+      item.kind === 'symbol' ? [item.symbol] : [],
+    ),
+  ),
+  ...(cso.detachedItems ?? []).flatMap((item) =>
+    item.kind === 'symbol' ? [item.symbol] : [],
+  ),
+];

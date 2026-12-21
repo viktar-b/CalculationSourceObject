@@ -1,14 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
   CalculationDefinitionResponseSchema,
+  DocumentPreparationError,
+  prepareExecutionDocument,
   type CalculationDefinition,
   type CommandReport,
   type PreparedDocument,
 } from '@cs-object/core';
-import {
-  prepareExecutionDocument,
-  DocumentPreparationError,
-} from '@cs-object/react';
 import { captureAssets, sha256 } from './assets.ts';
 import { HttpError } from './dev-errors.ts';
 import { jsonBytes, type PresentationMapping } from './evidence.ts';

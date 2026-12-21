@@ -10,14 +10,14 @@ import {
 } from '../src/contracts/execution.ts';
 import { scopedGlyph } from '../src/contracts/glyphs.ts';
 import type { NumericKind } from '../src/contracts/numbers.ts';
-import { deriveApplicability } from '../src/verification/applicability.ts';
+import { deriveApplicability } from '../src/semantics/applicability.ts';
 import {
   branchLabel,
   reproduceBranches,
   reproducePredicate,
   usedReferenceNames,
   usedSymbolIds,
-} from '../src/verification/branches.ts';
+} from '../src/semantics/branches.ts';
 import { verifyExecution } from '../src/verification/verify.ts';
 
 const span = (moduleId: string, line: number) => ({

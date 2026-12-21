@@ -1,12 +1,13 @@
-import { collectCsoSymbols, resolvedInputKind } from '../contracts/common';
-import type { ExecutionPayload } from '../contracts/execution';
-import type { NumericKind } from '../contracts/numbers';
+import { collectCsoSymbols } from '../calculation-source/object-schema.ts';
+import { resolvedInputKind } from '../contracts/common.ts';
+import type { ExecutionPayload } from '../contracts/execution-schema.ts';
+import type { NumericKind } from '../contracts/numbers.ts';
 import {
   referencedReferenceNames,
   referencedSymbolIds,
   usedReferenceNames,
   usedSymbolIds,
-} from './branches';
+} from './branches.ts';
 
 type ApplicabilityCondition = {
   readonly id: string;

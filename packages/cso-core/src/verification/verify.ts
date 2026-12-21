@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   type CalculationSourceLiteral,
   CalculationSourceObjectSchema,
+  collectCsoSymbols,
 } from '../calculation-source/object-schema.ts';
 import {
   type CheckName,
@@ -12,7 +13,6 @@ import {
   NodeAddressSchema,
   type ScaleAwareComparison,
   SourceSpanSchema,
-  collectCsoSymbols,
   resolvedInputKind,
 } from '../contracts/common.ts';
 import {
@@ -56,7 +56,11 @@ import {
   type FormulaGraph,
   createFormulaEvaluator,
 } from './evaluate.ts';
-import { compareNumbers, numericPolicy, validateNumber } from './numeric.ts';
+import {
+  compareNumbers,
+  numericPolicy,
+  validateNumber,
+} from '../semantics/numeric.ts';
 
 const VerificationBoundarySchema = z.strictObject({
   execution: z.unknown(),

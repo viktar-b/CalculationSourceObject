@@ -1,9 +1,9 @@
-import {
-  type CalculationSourceSymbol,
-  type CalculationSourceValueNode,
-  type ExecutionPayload,
-  scopedGlyph,
-} from '@cs-object/core';
+import type {
+  CalculationSourceSymbol,
+  CalculationSourceValueNode,
+} from '../calculation-source/object-schema.ts';
+import type { ExecutionPayload } from '../contracts/execution-schema.ts';
+import { scopedGlyph } from '../contracts/glyphs.ts';
 
 type MethodRecord = NonNullable<ExecutionPayload['methods']>[number];
 type HelperRecord = MethodRecord['helpers'][number];

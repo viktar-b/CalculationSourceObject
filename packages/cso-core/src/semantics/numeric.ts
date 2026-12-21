@@ -7,10 +7,10 @@ import {
   type ComparisonPurpose,
   type ComparisonRule,
   type Diagnostic,
+  type ReferenceTolerance,
   type ScaleAwareComparison,
 } from '../contracts/common.ts';
 import { type NumericKind, numericValueIssue } from '../contracts/numbers.ts';
-import type { ReferenceTolerance } from '../contracts/reference.ts';
 import type { ScaleAwareNumericPolicy } from '../contracts/reports.ts';
 import { roundToDigits } from './round.ts';
 

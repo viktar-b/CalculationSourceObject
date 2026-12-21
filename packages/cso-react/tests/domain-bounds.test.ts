@@ -16,7 +16,7 @@ import { FormulaSheet } from '../src/FormulaSheet.tsx';
 import { FormulaSheetSymbolRow } from '../src/formula-sheet/FormulaSheetSymbolRow.tsx';
 import { SymbolDomainView } from '../src/formula-sheet/SymbolDomainView.tsx';
 import { PreparedFormulaSheet } from '../src/PreparedFormulaSheet.tsx';
-import { prepareExecutionDocument } from '../src/prepare-document.ts';
+import { prepareExecutionDocument } from '../src/index.ts';
 import { WorkspaceInputs } from '../src/workspace/CalculationWorkspace.tsx';
 
 const render = (element: ReturnType<typeof createElement>): string =>

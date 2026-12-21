@@ -1,10 +1,12 @@
-import type { CalculationSourceValueNode } from '../calculation-source/object-schema.ts';
-import { collectCsoSymbols, exactCaptureHash } from '../contracts/common.ts';
-import { methodExternalCalls } from '../contracts/external.ts';
+import {
+  collectCsoSymbols,
+  type CalculationSourceValueNode,
+} from '../calculation-source/object-schema.ts';
+import { exactCaptureHash } from '../contracts/common.ts';
 import type {
   ExecutionPayload,
   MethodContentItem,
-} from '../contracts/execution.ts';
+} from '../contracts/execution-schema.ts';
 import { validateOperation } from './numeric.ts';
 
 type Method = NonNullable<ExecutionPayload['methods']>[number];
@@ -21,6 +23,17 @@ export const methodCalls = (
       ? [item]
       : item.kind === 'section'
         ? methodCalls(item.content)
+        : [],
+  );
+
+export const methodExternalCalls = (
+  content: readonly MethodContentItem[],
+): Extract<MethodContentItem, { kind: 'external' }>[] =>
+  content.flatMap((item) =>
+    item.kind === 'external'
+      ? [item]
+      : item.kind === 'section'
+        ? methodExternalCalls(item.content)
         : [],
   );
 

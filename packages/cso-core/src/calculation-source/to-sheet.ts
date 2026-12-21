@@ -86,7 +86,9 @@ const convertSourceValueNode = (
   };
 };
 
-const convertSourceSymbol = (symbol: CalculationSourceSymbol): SheetSymbol => ({
+export const convertSourceSymbol = (
+  symbol: CalculationSourceSymbol,
+): SheetSymbol => ({
   ...symbolDisplayFrom(symbol),
   glyphCodeName: deriveGlyphCodeName({
     id: symbol.id,
