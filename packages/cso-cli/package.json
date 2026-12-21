@@ -19,7 +19,7 @@
     "NOTICE"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "node -e \"import('node:fs').then((f) => f.rmSync('dist', { recursive: true, force: true }))\" && tsup",
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit --pretty false",
     "lint": "biome lint src tests",

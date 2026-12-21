@@ -11,9 +11,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { CommandReportSchema } from '@cs-object/core';
+import { CommandReportSchema, PreparedDocumentSchema } from '@cs-object/core';
 import { chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { inspectPreparedHtml } from '../../packages/cso-cli/src/pdf-rendering.ts';
+import { buildPreparedHtml } from '../../packages/cso-cli/src/prepared-html.ts';
 
 const directory = mkdtempSync(join(tmpdir(), 'cso-html-'));
 const cli = resolve('packages/cso-cli/dist/cli.js');
@@ -378,3 +380,41 @@ test('html refuses to overwrite a transitive source module or figure asset', () 
   expect(blocked.status).not.toBe(0);
   expect(readFileSync(asset).equals(assetBefore)).toBe(true);
 }, 15_000);
+
+test('inspectPreparedHtml enforces document CSP against inline scripts and event handlers', async () => {
+  const doc = PreparedDocumentSchema.parse({
+    documentVersion: '2',
+    title: 'CSP Enforcement Check',
+    source: { kind: 'legacy', fixtureId: 'csp', fixtureSha256: 'a'.repeat(64) },
+    context: [],
+    rootSectionIds: ['root'],
+    sections: [
+      {
+        id: 'root',
+        title: 'Root',
+        sourcePlacementId: 'sec-root',
+        context: [],
+        items: [],
+      },
+    ],
+    detachedSymbols: [],
+    assets: [],
+    historicalReviews: [],
+  });
+  const baseHtml = buildPreparedHtml(doc);
+  const validTinyPng =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const tamperedHtml = baseHtml.replace(
+    '</body>',
+    `<script>document.querySelector('h1')?.remove();document.body.insertAdjacentHTML('beforeend', '<div style="width:4000px">xss</div>');</script><img alt="" src="${validTinyPng}" onload="document.querySelector('h1')?.remove();document.body.insertAdjacentHTML('beforeend', '<div style=&quot;width:4000px&quot;>xss</div>')"></body>`,
+  );
+  const presentation = await inspectPreparedHtml(doc, tamperedHtml);
+  expect(presentation).toEqual([
+    { pointer: '/title', role: 'document title', selector: 'h1' },
+    {
+      pointer: '/sections/0/title',
+      role: 'section title',
+      selector: '[data-source-placement="sec-root"]',
+    },
+  ]);
+}, 30_000);

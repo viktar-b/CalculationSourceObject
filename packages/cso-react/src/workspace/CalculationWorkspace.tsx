@@ -1,6 +1,15 @@
 'use client';
 
 import { type ReactNode, type RefObject, useId, useRef } from 'react';
+import {
+  formatBoundsHint,
+  formatNumericInputText,
+  readInputValue,
+  resolveInputBoundLimits,
+  type WorkspaceInputBounds,
+  type WorkspaceInputChoice,
+  type WorkspaceInputField,
+} from './inputs.ts';
 import { Button } from './ui/button.tsx';
 import { cn } from './ui/cn.ts';
 import {
@@ -264,27 +273,11 @@ export function CalculationWorkspace({
   );
 }
 
-export interface WorkspaceInputChoice {
-  readonly value: number;
-  readonly label?: string;
-}
-
-export interface WorkspaceInputBounds {
-  readonly gt?: number;
-  readonly ge?: number;
-  readonly lt?: number;
-  readonly le?: number;
-  readonly reason?: string;
-}
-
-export interface WorkspaceInputField {
-  readonly name: string;
-  readonly description: string;
-  readonly unit: string;
-  readonly numericType: 'int' | 'float';
-  readonly choices?: readonly WorkspaceInputChoice[];
-  readonly bounds?: WorkspaceInputBounds;
-}
+export type {
+  WorkspaceInputBounds,
+  WorkspaceInputChoice,
+  WorkspaceInputField,
+};
 
 export interface WorkspaceInputsProps {
   readonly fields: readonly WorkspaceInputField[];
@@ -293,37 +286,6 @@ export interface WorkspaceInputsProps {
   readonly onCalculate: () => void;
   readonly disabled?: boolean;
   readonly busy?: boolean;
-}
-
-function formatBoundValue(value: number): string {
-  return Object.is(value, -0) ? '0' : String(value);
-}
-
-function formatBoundsHint(bounds: WorkspaceInputBounds): string {
-  const lo = bounds.gt ?? bounds.ge;
-  const hi = bounds.lt ?? bounds.le;
-  const loInc = bounds.ge !== undefined;
-  const hiInc = bounds.le !== undefined;
-  if (lo !== undefined && hi !== undefined) {
-    return `${loInc ? '[' : '('}${formatBoundValue(lo)}, ${formatBoundValue(hi)}${hiInc ? ']' : ')'}`;
-  }
-  if (lo !== undefined) {
-    return `${loInc ? '≥' : '>'} ${formatBoundValue(lo)}`;
-  }
-  if (hi !== undefined) {
-    return `${hiInc ? '≤' : '<'} ${formatBoundValue(hi)}`;
-  }
-  return '';
-}
-
-function choiceOptionText(value: number, numericType: 'int' | 'float'): string {
-  if (Object.is(value, -0)) return numericType === 'int' ? '0' : '-0.0';
-  if (numericType !== 'float') return String(value);
-  if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
-    return value.toExponential();
-  }
-  const text = String(value);
-  return /[.e]/i.test(text) ? text : `${text}.0`;
 }
 
 export function WorkspaceInputs({
@@ -349,28 +311,11 @@ export function WorkspaceInputs({
       >
         <div id="fields" className="space-y-4">
           {fields.map((input) => {
-            const currentValue = Object.hasOwn(values, input.name)
-              ? values[input.name]
-              : '';
+            const currentValue = readInputValue(values, input.name);
             const boundsHint = input.bounds
               ? formatBoundsHint(input.bounds)
               : '';
-            const min =
-              input.bounds?.ge !== undefined
-                ? formatBoundValue(input.bounds.ge)
-                : input.numericType === 'int' &&
-                    input.bounds?.gt !== undefined &&
-                    Number.isSafeInteger(input.bounds.gt + 1)
-                  ? String(input.bounds.gt + 1)
-                  : undefined;
-            const max =
-              input.bounds?.le !== undefined
-                ? formatBoundValue(input.bounds.le)
-                : input.numericType === 'int' &&
-                    input.bounds?.lt !== undefined &&
-                    Number.isSafeInteger(input.bounds.lt - 1)
-                  ? String(input.bounds.lt - 1)
-                  : undefined;
+            const { min, max } = resolveInputBoundLimits(input);
             return (
               <div key={input.name} className="space-y-2">
                 <div className="flex items-baseline justify-between gap-2">
@@ -402,7 +347,7 @@ export function WorkspaceInputs({
                       </option>
                     )}
                     {input.choices.map((choice) => {
-                      const optionValue = choiceOptionText(
+                      const optionValue = formatNumericInputText(
                         choice.value,
                         input.numericType,
                       );

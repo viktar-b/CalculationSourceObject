@@ -1,6 +1,8 @@
+import { SheetDocumentSchema } from '@cs-object/core';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
+import { FormulaSheet } from '../src/FormulaSheet.tsx';
 import {
   extractSheetOutline,
   KEY_RESULTS_OUTLINE_ID,
@@ -72,12 +74,13 @@ describe('sheet outline extraction and scrollspy', () => {
     expect(extractSheetOutline(fakeDocument([h2], true))).toEqual([]);
   });
 
-  test('extracts Key results and multi-level numbered sections with normalized indentation', () => {
+  test('uses data-section-depth so unnumbered roots are not flattened with numbered children', () => {
     const rootSec = fakeElement({ tag: 'section', id: 'cso-section-1' });
     const s1 = fakeElement({ tag: 'section', id: 'cso-section-2' });
     const s11 = fakeElement({ tag: 'section', id: 'cso-section-3' });
     const s111 = fakeElement({ tag: 'section', id: 'cso-section-4' });
-    const s2 = fakeElement({ tag: 'section', id: 'cso-section-5' });
+    const s1111 = fakeElement({ tag: 'section', id: 'cso-section-5' });
+    const s2 = fakeElement({ tag: 'section', id: 'cso-section-6' });
 
     const doc = fakeDocument(
       [
@@ -109,6 +112,13 @@ describe('sheet outline extraction and scrollspy', () => {
           parentSection: s111,
         }),
         fakeElement({
+          tag: 'h6',
+          text: '1.1.1.1 Deep leaf',
+          titleChild: 'Deep leaf',
+          attrs: { 'data-section-depth': '4', 'data-section-number': '1.1.1.1' },
+          parentSection: s1111,
+        }),
+        fakeElement({
           tag: 'h3',
           text: '2 Cross-section resistance',
           titleChild: 'Cross-section resistance',
@@ -138,30 +148,141 @@ describe('sheet outline extraction and scrollspy', () => {
         kind: 'section',
         title: 'Effective section properties',
         number: '1',
-        depth: 0,
+        depth: 1,
       },
       {
         id: 'cso-section-3',
         kind: 'section',
         title: 'Section properties',
         number: '1.1',
-        depth: 1,
+        depth: 2,
       },
       {
         id: 'cso-section-4',
         kind: 'section',
         title: 'Material properties',
         number: '1.1.1',
-        depth: 2,
+        depth: 3,
       },
       {
         id: 'cso-section-5',
         kind: 'section',
+        title: 'Deep leaf',
+        number: '1.1.1.1',
+        depth: 3,
+      },
+      {
+        id: 'cso-section-6',
+        kind: 'section',
         title: 'Cross-section resistance',
         number: '2',
+        depth: 1,
+      },
+    ]);
+  });
+
+  test('falls back to section number depth for legacy sheets lacking valid data-section-depth', () => {
+    const s1 = fakeElement({ tag: 'section', id: 'legacy-1' });
+    const s11 = fakeElement({ tag: 'section', id: 'legacy-2' });
+    const s111 = fakeElement({ tag: 'section', id: 'legacy-3' });
+    const sUnnumbered = fakeElement({ tag: 'section', id: 'legacy-4' });
+
+    const doc = fakeDocument(
+      [
+        fakeElement({
+          tag: 'h2',
+          text: '1 Geometry',
+          titleChild: 'Geometry',
+          attrs: { 'data-section-number': '1' },
+          parentSection: s1,
+        }),
+        fakeElement({
+          tag: 'h3',
+          text: '1.1 Plate width',
+          titleChild: 'Plate width',
+          attrs: { 'data-section-depth': '', 'data-section-number': '1.1' },
+          parentSection: s11,
+        }),
+        fakeElement({
+          tag: 'h4',
+          text: '1.1.1 Flanges',
+          titleChild: 'Flanges',
+          attrs: {
+            'data-section-depth': 'invalid',
+            'data-section-number': '1.1.1',
+          },
+          parentSection: s111,
+        }),
+        fakeElement({
+          tag: 'h2',
+          text: 'Summary',
+          attrs: { 'data-section-depth': '-1' },
+          parentSection: sUnnumbered,
+        }),
+      ],
+      false,
+    );
+
+    expect(extractSheetOutline(doc)).toEqual([
+      {
+        id: 'legacy-1',
+        kind: 'section',
+        title: 'Geometry',
+        number: '1',
+        depth: 0,
+      },
+      {
+        id: 'legacy-2',
+        kind: 'section',
+        title: 'Plate width',
+        number: '1.1',
+        depth: 1,
+      },
+      {
+        id: 'legacy-3',
+        kind: 'section',
+        title: 'Flanges',
+        number: '1.1.1',
+        depth: 2,
+      },
+      {
+        id: 'legacy-4',
+        kind: 'section',
+        title: 'Summary',
+        number: undefined,
         depth: 0,
       },
     ]);
+  });
+
+  test('FormulaSheet emits true nesting data-section-depth on FormulaSheetSectionRow', () => {
+    const sheet = SheetDocumentSchema.parse({
+      id: 'nested-sheet',
+      title: 'Nested sheet',
+      rootSectionId: 'root',
+      sections: [
+        {
+          id: 'root',
+          title: 'Root',
+          items: [{ kind: 'section', id: 'part-a' }],
+        },
+        {
+          id: 'part-a',
+          title: 'Part A',
+          items: [{ kind: 'section', id: 'sub-a' }],
+        },
+        {
+          id: 'sub-a',
+          title: 'Sub A',
+          items: [],
+        },
+      ],
+      symbols: [],
+    });
+
+    const html = renderToStaticMarkup(createElement(FormulaSheet, { sheet }));
+    expect(html).toContain('data-section-depth="0"');
+    expect(html).toContain('data-section-depth="1"');
   });
 
   test('resolves active outline id from scroll positions', () => {

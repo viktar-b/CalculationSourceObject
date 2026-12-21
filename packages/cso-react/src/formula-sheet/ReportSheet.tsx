@@ -52,13 +52,16 @@ export function ReportSection({
   depth?: number;
   children: ReactNode;
 }) {
-  const level = Math.min(6, 2 + Math.max(0, depth));
+  const normalizedDepth = Number.isFinite(depth)
+    ? Math.max(0, Math.floor(depth))
+    : 0;
+  const level = Math.min(6, 2 + normalizedDepth);
   const HeadingTag = `h${level}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
   return (
     <section id={anchorId} data-section-id={id} className="cso-section">
       <HeadingTag
         data-source-placement={placement}
-        data-section-depth={depth}
+        data-section-depth={normalizedDepth}
         data-section-number={sectionNumber}
         className="cso-section-heading"
       >

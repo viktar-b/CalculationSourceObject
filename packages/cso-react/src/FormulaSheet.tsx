@@ -19,8 +19,29 @@ const getFormulaSheetItemKey = (
     item.kind === 'section' ? item.section.id : item.symbol.id
   }`;
 
+const computeSectionDepths = (
+  sheet: SheetDocument,
+): ReadonlyMap<string, number> => {
+  const sectionsById = new Map(
+    sheet.sections.map((section) => [section.id, section]),
+  );
+  const depths = new Map<string, number>();
+  const visit = (sectionId: string, childDepth: number): void => {
+    const section = sectionsById.get(sectionId);
+    if (!section) return;
+    for (const item of section.items) {
+      if (item.kind !== 'section' || depths.has(item.id)) continue;
+      depths.set(item.id, childDepth);
+      visit(item.id, childDepth + 1);
+    }
+  };
+  visit(sheet.rootSectionId, 0);
+  return depths;
+};
+
 export const FormulaSheet = ({ sheet }: FormulaSheetProps): ReactElement => {
   const sheetItems = getRootSectionItems(sheet);
+  const sectionDepths = computeSectionDepths(sheet);
 
   return (
     <article
@@ -37,6 +58,11 @@ export const FormulaSheet = ({ sheet }: FormulaSheetProps): ReactElement => {
             key={getFormulaSheetItemKey(item, sheetItemIndex)}
             item={item}
             sheetItemIndex={sheetItemIndex}
+            sectionDepth={
+              item.kind === 'section'
+                ? (sectionDepths.get(item.section.id) ?? 0)
+                : undefined
+            }
           />
         );
       })}

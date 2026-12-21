@@ -239,6 +239,7 @@ mover:has(> .cso-overbar-rule) {
   html,
   body {
     margin: 0 !important;
+    padding: 0 !important;
     background: white !important;
   }
 
@@ -246,7 +247,10 @@ mover:has(> .cso-overbar-rule) {
     display: none !important;
   }
 
-  body.formula-sheet-printing [data-formula-sheet-print-root] {
+  body.formula-sheet-printing [data-formula-sheet-print-root],
+  body.cso-standalone-report:not(.formula-sheet-printing) .cso-standalone-page,
+  body.cso-standalone-report:not(.formula-sheet-printing)
+    > [data-formula-sheet-print-root] {
     display: block !important;
     min-height: 0 !important;
     width: var(--cso-print-content-width) !important;
@@ -259,11 +263,14 @@ mover:has(> .cso-overbar-rule) {
 
   body.formula-sheet-printing
     [data-formula-sheet-print-root]
+    [data-formula-sheet],
+  body.cso-standalone-report:not(.formula-sheet-printing)
     [data-formula-sheet] {
     width: var(--cso-print-content-width) !important;
     max-width: none !important;
     min-height: 0 !important;
     margin: 0 !important;
+    padding: 0 !important;
     border: 0 !important;
     background: white !important;
     box-shadow: none !important;
@@ -502,14 +509,19 @@ mover:has(> .cso-overbar-rule) {
 
 @media screen {
   /* Keep [data-formula-sheet] border-box at the exact 190mm print content width
-     for overflow checks while drawing the A4 paper frame on the print root. */
-  body.cso-standalone-report {
+     for overflow checks while drawing the A4 paper frame on the standalone wrapper. */
+  body.cso-standalone-report:not([data-cso-preview="embedded"]) {
     box-sizing: border-box;
     width: max-content;
     min-width: 100%;
     padding: clamp(8px, 3vw, var(--cso-page-margin));
   }
-  body.cso-standalone-report [data-formula-sheet-print-root] {
+  body.cso-standalone-report:not([data-cso-preview="embedded"])
+    .cso-standalone-page,
+  body.cso-standalone-report:not(.formula-sheet-printing):not(
+      [data-cso-preview="embedded"]
+    )
+    > [data-formula-sheet-print-root] {
     display: block;
     box-sizing: border-box;
     width: var(--cso-page-width);
@@ -520,13 +532,57 @@ mover:has(> .cso-overbar-rule) {
     background: white;
     box-shadow: var(--cso-page-shadow);
   }
-  body.cso-standalone-report [data-formula-sheet] {
+  body.cso-standalone-report:not([data-cso-preview="embedded"])
+    [data-formula-sheet] {
     width: var(--cso-print-content-width);
     min-width: 0;
     min-height: 0;
     padding: 0;
     margin: 0;
     border: none;
+    box-shadow: none;
+    display: block;
+  }
+
+  /* Embedded preview iframe (ReportPreview) owns the outer desk/shadow frame,
+     so the standalone report fills the iframe width cleanly without style overrides. */
+  html[data-cso-preview="embedded"],
+  body[data-cso-preview="embedded"] {
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+    background: #fff;
+  }
+  body.cso-standalone-report[data-cso-preview="embedded"] {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+  }
+  body.cso-standalone-report[data-cso-preview="embedded"] .cso-standalone-page,
+  body.cso-standalone-report[data-cso-preview="embedded"]:not(
+      .formula-sheet-printing
+    )
+    > [data-formula-sheet-print-root] {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 141.4286vw;
+    margin: 0;
+    padding: var(--cso-page-pad, 10mm) var(--cso-page-pad, 10mm)
+      var(--cso-page-pad-bottom, 14mm);
+    border: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+  body.cso-standalone-report[data-cso-preview="embedded"]
+    [data-formula-sheet] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
     box-shadow: none;
     display: block;
   }

@@ -1,5 +1,7 @@
-import { PreparedDocumentSchema } from '@cs-object/core';
+import { readFileSync } from 'node:fs';
+import { PreparedDocumentSchema, SheetDocumentSchema } from '@cs-object/core';
 import { expect, test } from 'vitest';
+import { renderFormulaSheetHtml } from '../src/development.ts';
 import { buildPreparedHtml } from '../src/prepared-html.ts';
 
 const makeDocument = (title: string) =>
@@ -41,4 +43,40 @@ test('buildPreparedHtml escapes </style>, quotes, slashes, newlines and control 
   expect(html).toContain(
     '@top-left{content:"A \\"B\\" \\\\ \\3c \\2f style\\3e  C D E\\9 F\\7 \\7f ";',
   );
+});
+
+test('standalone HTML wrappers avoid permanent formula-sheet-printing and print-root attributes', () => {
+  const prepared = buildPreparedHtml(makeDocument('Standalone Check'));
+  expect(prepared).toContain(
+    '<body class="cso-standalone-report"><div class="cso-standalone-page">',
+  );
+  expect(prepared).not.toContain('class="formula-sheet-printing');
+  expect(prepared).not.toContain('data-formula-sheet-print-root="true"');
+
+  const sheet = SheetDocumentSchema.parse({
+    id: 'dev-sheet',
+    title: 'Dev Sheet',
+    rootSectionId: 'root',
+    sections: [{ id: 'root', title: 'Root', items: [] }],
+    symbols: [],
+  });
+  const devHtml = renderFormulaSheetHtml(sheet, {
+    css: 'body{}',
+    title: 'Dev Sheet',
+  });
+  expect(devHtml).toContain(
+    '<body class="cso-standalone-report"><div class="cso-standalone-page">',
+  );
+  expect(devHtml).not.toContain('formula-sheet-printing');
+  expect(devHtml).not.toContain('data-formula-sheet-print-root');
+});
+
+test('pdf-rendering loads bundled print helper without Function.prototype.toString injection or bypassCSP', () => {
+  const source = readFileSync(
+    new URL('../src/pdf-rendering.ts', import.meta.url),
+    'utf8',
+  );
+  expect(source).not.toContain('.toString()');
+  expect(source).not.toContain('bypassCSP');
+  expect(source).toContain('addScriptTag');
 });

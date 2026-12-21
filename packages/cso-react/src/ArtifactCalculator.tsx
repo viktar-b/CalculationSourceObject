@@ -25,19 +25,10 @@ import {
   WorkspaceInputs,
   WorkspaceReportMenu,
 } from './workspace/CalculationWorkspace.tsx';
-
-function numberText(value: number): string {
-  return Object.is(value, -0) ? '-0' : String(value);
-}
-
-function defaultInputText(value: number, numericKind: NumericKind): string {
-  if (numericKind !== 'float') return numberText(value);
-  if (Object.is(value, -0)) return '-0.0';
-  if (Number.isInteger(value) && !Number.isSafeInteger(value))
-    return value.toExponential();
-  const text = String(value);
-  return /[.e]/i.test(text) ? text : `${text}.0`;
-}
+import {
+  defaultInputValues,
+  formatSignedNumber,
+} from './workspace/inputs.ts';
 
 function sheetNode(node: ArtifactFormula['nodes'][number]): SheetValueNode {
   switch (node.mode) {
@@ -179,7 +170,7 @@ function ArtifactReport({
             aria-label={output}
             data-output={output}
           >
-            {numberText(value)}
+            {formatSignedNumber(value)}
           </output>
         ))}
       </ReportQuantity>
@@ -289,20 +280,7 @@ export function ArtifactCalculator(
   const open = panelOpen ?? !run?.ok;
   const problem = run && !run.ok ? run.message : undefined;
 
-  const values = Object.fromEntries(
-    plan.inputs.map((input) => [
-      input.name,
-      edits.get(input.name) ??
-        (input.default === undefined
-          ? ''
-          : defaultInputText(
-              input.default,
-              input.choices
-                ? input.numericType
-                : (input.defaultNumericKind ?? input.numericType),
-            )),
-    ]),
-  );
+  const values = defaultInputValues(plan.inputs, edits);
   function setInputs(next: ReportInputs) {
     setInputsByReport((previous) => new Map(previous).set(report.id, next));
   }

@@ -38,6 +38,16 @@
         "default": "./dist/workspace.cjs"
       }
     },
+    "./print": {
+      "import": {
+        "types": "./dist/print.d.ts",
+        "default": "./dist/print.js"
+      },
+      "require": {
+        "types": "./dist/print.d.cts",
+        "default": "./dist/print.cjs"
+      }
+    },
     "./workspace-theme.css": "./dist/workspace-theme.css",
     "./package.json": "./package.json",
     "./style.css": "./dist/style.css",
