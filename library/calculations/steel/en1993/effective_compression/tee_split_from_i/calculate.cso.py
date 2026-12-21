@@ -27,8 +27,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-tee-split-from-i-effective-compression",
     title="EN 1993: Tee split from I-section effective properties (pure compression)",
     metadata={
-        "ogFixture": "fixtures/og-cso/36-pure-compression-effective-section-properties-hot-formed-tees-split-from-I-section-wsw4cfbd74c.json",
-        "ogSourceId": "wsw4cfbd74c",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

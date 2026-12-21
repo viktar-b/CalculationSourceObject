@@ -19,8 +19,6 @@ from cso_python import (
     id="en1993-chs",
     title="EN 1993: Circular hollow section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/21-basic-section-properties-cold-and-hot-formed-circular-hollow-sections-wsw5d170d5f.json",
-        "ogSourceId": "wsw5d170d5f",
         "standard": "BS EN 10210-2:2019 / BS EN 10219-2:2019 / BS EN 1993-1-1",
     },
 )

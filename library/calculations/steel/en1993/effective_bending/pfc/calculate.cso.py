@@ -30,8 +30,6 @@ from cso_python import (
     id="en1993-pfc-effective-bending",
     title="EN 1993: Parallel flange channel effective properties (pure bending)",
     metadata={
-        "ogFixture": "fixtures/og-cso/49-pure-bending-effective-section-properties-hot-formed-parallel-flange-channels-wsw8c8b5ccb.json",
-        "ogSourceId": "wsw8c8b5ccb",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

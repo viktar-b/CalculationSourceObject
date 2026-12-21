@@ -19,8 +19,6 @@ from cso_python import (
     id="unequal-i-beam-section-properties",
     title="Unequal I-beam section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/11-basic-section-properties-unequal-i-beam-wsw8282df5d.json",
-        "ogSourceId": "wsw8282df5d",
         "keyOutputs": [
             "area",
             "centroid_y",

@@ -19,8 +19,6 @@ from cso_python import (
     id="en1993-equal-leg-angle",
     title="EN 1993: Equal leg angle properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/26-basic-section-properties-equal-leg-angles-wsw7b44ffe6.json",
-        "ogSourceId": "wsw7b44ffe6",
         "standard": "BS EN 1993-1-1",
         "keyOutputs": [
             "cross_section_area",

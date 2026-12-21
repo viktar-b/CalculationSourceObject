@@ -19,8 +19,6 @@ from cso_python import (
     id="tapered-channel-section-properties",
     title="Tapered channel section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/14-basic-section-properties-tapered-channel-wsw7a6b58e2.json",
-        "ogSourceId": "wsw7a6b58e2",
         "keyOutputs": [
             "area",
             "centroid_x",

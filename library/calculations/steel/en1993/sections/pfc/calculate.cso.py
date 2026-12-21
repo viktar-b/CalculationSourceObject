@@ -22,8 +22,6 @@ from _cso_bindings.steel.en1993.sections.torsional_stability import (
     id="en1993-pfc",
     title="EN 1993: Parallel flange channel properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/25-basic-section-properties-parallel-flange-channels-wsw85bf4be7.json",
-        "ogSourceId": "wsw85bf4be7",
         "standard": "BS EN 1993-1-1",
         "keyOutputs": [
             "cross_section_area",

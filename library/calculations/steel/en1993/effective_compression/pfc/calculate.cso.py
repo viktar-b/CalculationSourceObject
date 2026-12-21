@@ -31,8 +31,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-pfc-effective-compression",
     title="EN 1993: Parallel flange channel effective properties (pure compression)",
     metadata={
-        "ogFixture": "fixtures/og-cso/33-pure-compression-effective-section-properties-hot-formed-parallel-flange-channels-wsw813d25ef.json",
-        "ogSourceId": "wsw813d25ef",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

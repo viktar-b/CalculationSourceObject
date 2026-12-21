@@ -70,7 +70,7 @@ jobs:
         run: npx tsx scripts/demo.ts build
       - name: Build the library workspace
         run: npm run build --workspace @cs-object/library
-      - name: Verify library calculations and frozen fixtures
+      - name: Verify library calculations
         run: npm run lib -- verify --all
 
   isolation:

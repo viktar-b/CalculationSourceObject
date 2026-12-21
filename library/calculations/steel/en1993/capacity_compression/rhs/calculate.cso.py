@@ -26,8 +26,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-rhs-capacity-compression",
     title="EN 1993: Cold-formed rectangular hollow section compression capacity",
     metadata={
-        "ogFixture": "fixtures/og-cso/39-pure-compression-section-capacity-hot-formed-rectangular-hollow-sections-wsw4b0e25bd.json",
-        "ogSourceId": "wsw4b0e25bd",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006",
         "keyOutputs": [
             "section_class",

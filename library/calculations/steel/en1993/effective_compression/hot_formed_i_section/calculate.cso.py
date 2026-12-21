@@ -31,8 +31,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-hot-formed-i-effective-compression",
     title="EN 1993: Hot-formed I-section effective properties (pure compression)",
     metadata={
-        "ogFixture": "fixtures/og-cso/29-pure-compression-effective-section-properties-hot-formed-I-sections-wsw97c4d10e.json",
-        "ogSourceId": "wsw97c4d10e",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "cross_section_area",

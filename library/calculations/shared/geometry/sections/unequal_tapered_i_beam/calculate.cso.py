@@ -19,8 +19,6 @@ from cso_python import (
     id="unequal-tapered-i-beam-section-properties",
     title="Unequal tapered I-beam section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/12-basic-section-properties-unequal-tapered-i-beam-wsw45ef1741.json",
-        "ogSourceId": "wsw45ef1741",
         "keyOutputs": [
             "total_area_of_the_section",
             "distance_to_centroid_y_axis_from_the_bottom_of_the_section",

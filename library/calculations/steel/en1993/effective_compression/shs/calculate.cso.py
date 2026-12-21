@@ -28,8 +28,6 @@ from shared.en1993.material.grades import En10025Part, SteelGrade
     id="en1993-shs-effective-compression",
     title="EN 1993: Cold-formed square hollow section effective properties (pure compression)",
     metadata={
-        "ogFixture": "fixtures/og-cso/30-pure-compression-effective-section-properties-hot-formed-square-hollow-sections-wsw18d572f5.json",
-        "ogSourceId": "wsw18d572f5",
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10219-1/-2:2006",
         "keyOutputs": [
             "cross_section_area",

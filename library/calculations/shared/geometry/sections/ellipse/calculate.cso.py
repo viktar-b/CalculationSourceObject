@@ -19,8 +19,6 @@ from cso_python import (
     id="ellipse-section-properties",
     title="Ellipse section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/07-basic-section-properties-ellipse-wsw30884d59.json",
-        "ogSourceId": "wsw30884d59",
         "keyOutputs": [
             "area",
             "perimeter",

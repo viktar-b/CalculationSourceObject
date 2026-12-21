@@ -19,8 +19,6 @@ from cso_python import (
     id="hollow-ellipse-section-properties",
     title="Hollow ellipse section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/08-basic-section-properties-hollow-ellipse-wsw5d4a65c3.json",
-        "ogSourceId": "wsw5d4a65c3",
         "keyOutputs": [
             "area",
             "outer_perimeter",

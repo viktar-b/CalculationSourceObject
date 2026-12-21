@@ -22,8 +22,6 @@ from _cso_bindings.steel.en1993.sections.torsional_stability import (
     id="en1993-tee-split-from-i",
     title="EN 1993: Tee split from I- or H-section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/28-basic-section-properties-tees-split-from-I-section-wsw95c79ef3.json",
-        "ogSourceId": "wsw95c79ef3",
         "standard": "BS EN 1993-1-1",
         "keyOutputs": [
             "cross_section_area",

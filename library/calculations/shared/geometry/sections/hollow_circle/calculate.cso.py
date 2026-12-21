@@ -19,8 +19,6 @@ from cso_python import (
     id="hollow-circle-section-properties",
     title="Hollow circle section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/06-basic-section-properties-hollow-circle-wsw9281d050.json",
-        "ogSourceId": "wsw9281d050",
         "keyOutputs": [
             "area",
             "outer_perimeter",

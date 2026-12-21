@@ -22,8 +22,6 @@ from _cso_bindings.steel.en1993.sections.torsional_stability import (
     id="en1993-hot-formed-i-section",
     title="EN 1993: Hot-formed I-section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/20-basic-section-properties-hot-formed-I-sections-wsw755a0a50.json",
-        "ogSourceId": "wsw755a0a50",
         "standard": "BS EN 1993-1-1 / BS EN 10365 / BS 4-1",
         "keyOutputs": [
             "cross_section_area",

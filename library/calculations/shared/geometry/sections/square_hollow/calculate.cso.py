@@ -19,8 +19,6 @@ from cso_python import (
     id="square-hollow-section-properties",
     title="Square hollow section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/02-basic-section-properties-square-hollow-wsw5263dcdc.json",
-        "ogSourceId": "wsw5263dcdc",
         "keyOutputs": [
             "area",
             "outer_perimeter",
