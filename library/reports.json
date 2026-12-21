@@ -2586,5 +2586,260 @@
       "hot-finished",
       "cold-formed"
     ]
+  },
+  {
+    "id": "en1993-welded-i-properties",
+    "title": "EN 1993: Welded I-section properties",
+    "source": "calculations/steel/en1993/welded_i/properties.cso.py",
+    "function": "calculate",
+    "group": "EN 1993 · Sections",
+    "kind": "report",
+    "description": "Gross section properties for doubly symmetric three-plate welded I-sections and plate girders: area, mass per metre, Table 5.2 flat widths clear of 45° fillet welds, second moments of area, elastic/plastic moduli, thin-walled torsion I_T, Vlasov warping I_w, and Cl. 6.2.6(3)(c) gross web shear area A_v,z.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "section-properties"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-effective-compression",
+    "title": "EN 1993: Welded I-section effective properties (pure compression)",
+    "source": "calculations/steel/en1993/welded_i/effective_compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Effective Compression",
+    "kind": "report",
+    "description": "EN 1993-1-1 Table 5.2 cross-section classification and EN 1993-1-5 Cl. 4.4 effective compression area A_eff for doubly symmetric welded I-sections using weld-clear flat widths c_w and c_f.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "effective-properties",
+      "compression",
+      "class-4"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-effective-bending",
+    "title": "EN 1993: Welded I-section effective properties (pure bending)",
+    "source": "calculations/steel/en1993/welded_i/effective_bending.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Effective Bending",
+    "kind": "report",
+    "description": "EN 1993-1-1 Table 5.2 classification and EN 1993-1-5 Cl. 4.3(4) single-pass effective bending properties (A_eff, e_N, I_eff,y, W_eff,y) for doubly symmetric welded I-sections in pure major-axis bending.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "effective-properties",
+      "bending",
+      "class-4"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-compression",
+    "title": "EN 1993: Welded I-section compression capacity",
+    "source": "calculations/steel/en1993/welded_i/compression.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Compression Capacity",
+    "kind": "report",
+    "description": "Cross-section compression resistance N_c,Rd and member buckling resistance N_b,Rd (major, minor, and torsional) for doubly symmetric welded I-sections using EN 1993-1-1 Table 6.2 welded buckling curves b/c/d.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "compression",
+      "buckling"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-bending-ltb",
+    "title": "EN 1993: Welded I-section bending and LTB resistance",
+    "source": "calculations/steel/en1993/welded_i/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Major-axis cross-section bending resistance M_c,Rd (with optional Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling resistance M_b,Rd for doubly symmetric welded I-sections using Table 6.4/6.5 and UK NA.2.17 curves c/d.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "bending",
+      "ltb"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-shear-web",
+    "title": "EN 1993: Welded I-section shear and web transverse force resistance",
+    "source": "calculations/steel/en1993/welded_i/shear_web.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(c) A_v,z = eta h_w t_w), high-shear factor rho_V (Cl. 6.2.8), EN 1993-1-5 Cl. 5.1(2) web shear-buckling slenderness check, and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "shear",
+      "web-bearing",
+      "transverse-force"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-tension",
+    "title": "EN 1993: Welded I-section tension resistance",
+    "source": "calculations/steel/en1993/welded_i/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for doubly symmetric welded I-sections per BS EN 1993-1-1 Cl. 6.2.3 with separate web/flange yield and ultimate strengths.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "tension"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-interaction",
+    "title": "EN 1993: Welded I-section axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/welded_i/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction for Class 1–3 doubly symmetric welded I-sections per BS EN 1993-1-1 Cl. 6.2.9 and Cl. 6.3.3 Annex B (Method 2) using welded Table 6.2 and LTB curves.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "interaction",
+      "biaxial-bending",
+      "beam-column"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-beam-check",
+    "title": "EN 1993: Welded I-section ULS beam design check",
+    "source": "calculations/steel/en1993/welded_i/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for doubly symmetric welded I-sections combining Cl. 6.2.6(3)(c) plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 welded LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-beam-column-check",
+    "title": "EN 1993: Welded I-section ULS beam-column design check",
+    "source": "calculations/steel/en1993/welded_i/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–3 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(c) plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "beam-column-check",
+      "uls"
+    ]
   }
 ]
