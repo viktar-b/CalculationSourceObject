@@ -424,7 +424,12 @@ export function runPythonNdjsonStream({
     }
 
     child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
-      if (error.code === 'EPIPE' || error.code === 'ERR_STREAM_DESTROYED') {
+      if (
+        error.code === 'EPIPE' ||
+        error.code === 'ERR_STREAM_DESTROYED' ||
+        error.code === 'ECONNRESET' ||
+        error.code === 'EOF'
+      ) {
         return;
       }
       terminate(error);

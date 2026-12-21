@@ -7,6 +7,7 @@ import ast
 import builtins
 import contextvars
 import copy
+import errno
 import json
 import math
 import os
@@ -86,7 +87,6 @@ class _InvocationRuntime:
     fingerprint: str
     parsed_defaults: tuple[tuple[str, int | float], ...]
     parameter_specs: tuple[_ParameterSpec, ...]
-    entry_supplied_bindings: tuple[tuple[str, Json], ...]
     literal_parameter_nodes: tuple[tuple[str, Json, int | float | None, str | None], ...]
     signature_input_names: tuple[str, ...]
     expected_output_keys: list[str]
@@ -234,11 +234,9 @@ class Execution:
                 for name, param_def in definition.parameters.items()
                 if param_def.default is not None
             ]
-            entry_supplied_bindings = []
             literal_parameter_nodes = []
             for binding in invocation.record["inputBindings"]:
                 name = binding["parameterName"]
-                kind = binding["kind"]
                 param_def = definition.parameters[name]
                 default_val: int | float | None = (
                     param_def.default_value if param_def.default is not None else None
@@ -246,8 +244,6 @@ class Execution:
                 default_kind: str | None = (
                     numeric_kind(default_val) if default_val is not None else None
                 )
-                if kind == "entrySupplied":
-                    entry_supplied_bindings.append((name, binding))
                 symbol = invocation.parameter_symbols[name]
                 if (
                     symbol.cso["id"] in local_symbol_ids
@@ -265,7 +261,6 @@ class Execution:
                 fingerprint=definition.fingerprint,
                 parsed_defaults=tuple(parsed_defaults),
                 parameter_specs=tuple(parameter_specs),
-                entry_supplied_bindings=tuple(entry_supplied_bindings),
                 literal_parameter_nodes=tuple(literal_parameter_nodes),
                 signature_input_names=tuple(
                     name
@@ -544,9 +539,13 @@ class Execution:
             return builtins.__import__(name, globals, locals, fromlist, level)
 
         namespace["__builtins__"] = {**vars(builtins), "__import__": imported}
-        exec(
-            self.code[module.path], namespace
-        )  # noqa: S102 - preflighted, captured trusted local source
+        try:
+            exec(
+                self.code[module.path], namespace
+            )  # noqa: S102 - preflighted, captured trusted local source
+        except BaseException:
+            self.modules.pop(module.path, None)
+            raise
         return namespace
 
     def run(self, invocation: Invocation, inputs: Json) -> Json:
@@ -614,7 +613,18 @@ class Execution:
         token = ACTIVE.set((self, invocation, iter(invocation.calls.values())))
         try:
             module = invocation.module
-            namespace = self.load_module(module)
+            try:
+                namespace = self.load_module(module)
+            except SourceError:
+                raise
+            except Exception as error:
+                raise SourceError(
+                    "MODULE_LOAD_FAILED",
+                    f"{type(error).__name__}: {error}",
+                    stage="source",
+                    location=span(module.id, invocation.function),
+                    invocationId=invocation.id,
+                ) from error
             for name in runtime.signature_input_names:
                 self.observe(name, resolved[name])
             result = (
@@ -1231,11 +1241,42 @@ def _parse_raw_numeric_token(token: Any, name: str) -> int | float:
             f"Invalid numeric token for parameter {name!r}",
             stage="usage",
         )
-    if "." in token or "e" in token or "E" in token:
-        parsed: int | float = float(token)
-    else:
-        parsed = int(token)
+    try:
+        if "." in token or "e" in token or "E" in token:
+            parsed: int | float = float(token)
+        else:
+            parsed = int(token)
+    except ValueError as error:
+        raise SourceError(
+            "INVALID_INPUTS",
+            f"Invalid numeric token for parameter {name!r}: {error}",
+            stage="usage",
+        ) from error
     return number(parsed, stage="usage")
+
+
+def _is_collectable_batch_row_error(error: SourceError) -> bool:
+    diagnostics = [error.diagnostic, *error.additional_diagnostics]
+    primary = diagnostics[0]
+    return (
+        primary["code"] in COLLECTABLE_BATCH_ROW_ERROR_CODES
+        and primary["stage"] in ("usage", "execution")
+        and all(
+            (
+                diagnostic["code"] in COLLECTABLE_BATCH_ROW_ERROR_CODES
+                or diagnostic["code"] == "EXTERNAL_WARNING"
+            )
+            and diagnostic["stage"] in ("usage", "execution")
+            for diagnostic in diagnostics
+        )
+    )
+
+
+def _is_closed_pipe_error(error: OSError) -> bool:
+    return isinstance(error, BrokenPipeError) or error.errno in (
+        errno.EPIPE,
+        errno.EINVAL,
+    )
 
 
 def _parse_batch_stdin(raw_stdin: str) -> tuple[list[tuple[int, Json]], str]:
@@ -1389,8 +1430,10 @@ def execute_batch_from_argv(argv: list[str]) -> int:
             )
             stream.flush()
             return True
-        except BrokenPipeError:
-            return False
+        except OSError as error:
+            if _is_closed_pipe_error(error):
+                return False
+            raise
 
     try:
         if len(args.function) != 1 or len(args.project_root) > 1:
@@ -1406,7 +1449,14 @@ def execute_batch_from_argv(argv: list[str]) -> int:
             )
         # Read the entire stdin payload before writing any NDJSON lines to stdout
         # to prevent OS pipe deadlocks on macOS and avoid ARG_MAX limits.
-        raw_stdin = sys.stdin.read()
+        try:
+            raw_stdin = sys.stdin.read()
+        except UnicodeError as error:
+            raise SourceError(
+                "INVALID_INPUTS",
+                f"Invalid UTF-8 batch payload on stdin: {error}",
+                stage="usage",
+            ) from error
         rows, on_error = _parse_batch_stdin(raw_stdin)
         supports_external = any(
             version in args.supported_execution_protocol for version in ("4", "5")
@@ -1434,11 +1484,27 @@ def execute_batch_from_argv(argv: list[str]) -> int:
             base_emitted = False
             base_supplied_keys: frozenset[str] = frozenset()
             for row_index, row_inputs in rows:
+                row_supplied_keys = frozenset(row_inputs.keys())
                 try:
                     engine.run_batch_row(row_inputs)
+                    if not base_emitted:
+                        row_frame: Json = {
+                            "kind": "base",
+                            "row": row_index,
+                            "response": engine.build_response(),
+                        }
+                    else:
+                        row_frame = {
+                            "kind": "delta",
+                            "row": row_index,
+                            "delta": engine.build_row_delta(
+                                row_supplied_keys, base_supplied_keys
+                            ),
+                        }
                 except SourceError as error:
+                    engine._reset_run_state()
                     diagnostics = [error.diagnostic, *error.additional_diagnostics]
-                    if error.diagnostic["code"] in COLLECTABLE_BATCH_ROW_ERROR_CODES:
+                    if _is_collectable_batch_row_error(error):
                         if not emit(
                             {
                                 "kind": "row_error",
@@ -1462,29 +1528,11 @@ def execute_batch_from_argv(argv: list[str]) -> int:
                         if any(d["stage"] == "usage" for d in diagnostics)
                         else 1
                     )
-                row_supplied_keys = frozenset(row_inputs.keys())
+                if not emit(row_frame):
+                    return 1
                 if not base_emitted:
-                    if not emit(
-                        {
-                            "kind": "base",
-                            "row": row_index,
-                            "response": engine.build_response(),
-                        }
-                    ):
-                        return 1
                     base_emitted = True
                     base_supplied_keys = row_supplied_keys
-                else:
-                    if not emit(
-                        {
-                            "kind": "delta",
-                            "row": row_index,
-                            "delta": engine.build_row_delta(
-                                row_supplied_keys, base_supplied_keys
-                            ),
-                        }
-                    ):
-                        return 1
             if not emit({"kind": "done", "unchanged": engine.unchanged()}):
                 return 1
             return 0
@@ -1511,10 +1559,12 @@ def execute_batch_from_argv(argv: list[str]) -> int:
     finally:
         try:
             stream.flush()
-        except BrokenPipeError:
-            pass
+        except OSError as error:
+            if not _is_closed_pipe_error(error):
+                raise
         if owns_stream:
             try:
                 stream.close()
-            except BrokenPipeError:
-                pass
+            except OSError as error:
+                if not _is_closed_pipe_error(error):
+                    raise

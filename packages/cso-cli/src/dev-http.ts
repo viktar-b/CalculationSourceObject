@@ -251,8 +251,8 @@ export function parseDevBatchRequest(
     }
   }
 
-  const fixedInputs: Record<string, number> = {};
-  const fixedTokens: Record<string, string> = {};
+  const fixedInputs: Record<string, number> = Object.create(null);
+  const fixedTokens: Record<string, string> = Object.create(null);
   const fixedKeys = new Set<string>();
   const fixedDomainDiagnostics: Diagnostic[] = [];
   if (parsedValue.fixed !== undefined) {
@@ -304,6 +304,20 @@ export function parseDevBatchRequest(
   }
 
   if (rawRows.length === 0) {
+    if (columnsSet !== undefined) {
+      for (const required of requiredParameters) {
+        if (!columnsSet.has(required.name) && !fixedKeys.has(required.name)) {
+          throw new HttpError(400, `Missing input ${required.name}`);
+        }
+      }
+    }
+    if (onError === 'fail-fast' && fixedDomainDiagnostics.length > 0) {
+      throw new HttpError(
+        400,
+        fixedDomainDiagnostics[0].message,
+        fixedDomainDiagnostics,
+      );
+    }
     return {
       totalRows: 0,
       outputColumns,
@@ -342,8 +356,14 @@ export function parseDevBatchRequest(
           `Row ${rowIndex} length (${row.length}) does not match columns length (${columnInputs.length})`,
         );
       }
-      const rowInputs: Record<string, number> = { ...fixedInputs };
-      const rowTokens: Record<string, string> = { ...fixedTokens };
+      const rowInputs: Record<string, number> = Object.assign(
+        Object.create(null),
+        fixedInputs,
+      );
+      const rowTokens: Record<string, string> = Object.assign(
+        Object.create(null),
+        fixedTokens,
+      );
       const rowDiagnostics: Diagnostic[] = [...fixedDomainDiagnostics];
       for (let colIndex = 0; colIndex < columnInputs.length; colIndex += 1) {
         const input = columnInputs[colIndex];
@@ -385,8 +405,14 @@ export function parseDevBatchRequest(
       if (!isPlainRecord(row)) {
         throw new HttpError(400, `Row ${rowIndex} must be an object`);
       }
-      const rowInputs: Record<string, number> = { ...fixedInputs };
-      const rowTokens: Record<string, string> = { ...fixedTokens };
+      const rowInputs: Record<string, number> = Object.assign(
+        Object.create(null),
+        fixedInputs,
+      );
+      const rowTokens: Record<string, string> = Object.assign(
+        Object.create(null),
+        fixedTokens,
+      );
       const rowDiagnostics: Diagnostic[] = [...fixedDomainDiagnostics];
       for (const [name, value] of Object.entries(row)) {
         const input = parameters.get(name);

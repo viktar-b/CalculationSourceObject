@@ -295,8 +295,32 @@ def calculate(length: Length = 3.0):
     expect(payload.summary).toMatchObject({
       succeeded: 3,
       failed: 1,
-      verification: { status: 'passed' },
+      verification: {
+        status: 'passed',
+        formulaConsistency: 'passed',
+        externalCoverage: {
+          calls: 1,
+          results: 2,
+          algorithmVerification: 'excluded',
+        },
+      },
     });
+
+    // Side-by-side single-row POST /api/calculate parity on every succeeding row
+    for (const [idx, length] of [
+      [0, 3.0],
+      [2, 5.0],
+      [3, 4.0],
+    ] as const) {
+      const singleRes = await fetch(`${server.origin}/api/calculate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inputs: { length } }),
+      });
+      expect(singleRes.status).toBe(200);
+      const single = (await singleRes.json()) as Record<string, number>;
+      expect(payload.rows[idx]).toEqual([single.doubled, single.count]);
+    }
   });
 
   test('verifies protocol 3/5 methods, tables, checks, applicability, and boolean outcomes across rows', async () => {

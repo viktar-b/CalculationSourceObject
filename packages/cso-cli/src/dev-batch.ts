@@ -4,11 +4,13 @@ import {
   contractIssuesToDiagnostics,
   DiagnosticSchema,
   type ExecutionPayload,
+  type InputBinding,
   NUMERIC_POLICY_ID,
   parseExecutionResponse,
   type PreparedExecutionVerifier,
   prepareExecutionVerifier,
   type ReferenceCase,
+  type VerificationReport,
 } from '@cs-object/core';
 import { z } from 'zod';
 import { HttpError } from './dev-errors.ts';
@@ -18,7 +20,7 @@ import type {
   BatchRowInput,
   ParsedDevBatchRequest,
 } from './dev-http.ts';
-import { stringifyInputJson } from './json.ts';
+import { floatTokenPattern, stringifyInputJson } from './json.ts';
 import {
   DEFAULT_BATCH_TIMEOUT_MS,
   type PythonNdjsonStreamResult,
@@ -60,6 +62,8 @@ export interface DevBatchSummary {
   readonly verification: {
     readonly status: 'passed' | 'not_applicable';
     readonly numericPolicy: typeof NUMERIC_POLICY_ID;
+    readonly formulaConsistency?: VerificationReport['checks']['formulaConsistency']['status'];
+    readonly externalCoverage?: VerificationReport['externalCoverage'];
   };
   readonly independentReferenceAgreement: {
     readonly status: 'passed' | 'not_applicable';
@@ -133,6 +137,102 @@ export const defaultBatchWorkerSpawner: BatchWorkerSpawner = (request) =>
     onLine: request.onLine,
   });
 
+function tokenNumericKind(token: string): 'int' | 'float' {
+  return floatTokenPattern.test(token) ? 'float' : 'int';
+}
+
+function verifyDispatchedRootInputs({
+  definitionInputs,
+  dispatchedRow,
+  resolvedInputs,
+  resolvedInputKinds,
+  requireKinds,
+  inputBindings,
+  baseSuppliedKeys,
+}: {
+  readonly definitionInputs: CalculationDefinition['inputs'];
+  readonly dispatchedRow: BatchRowInput;
+  readonly resolvedInputs: Readonly<Record<string, number>>;
+  readonly resolvedInputKinds: Readonly<Record<string, 'int' | 'float'>> | undefined;
+  readonly requireKinds: boolean;
+  readonly inputBindings: readonly InputBinding[] | undefined;
+  readonly baseSuppliedKeys: ReadonlySet<string> | undefined;
+}): string | undefined {
+  if (Object.keys(resolvedInputs).length !== definitionInputs.length) {
+    return 'Returned root resolvedInputs parameter set does not match calculation definition';
+  }
+  let bindingsByName: Map<string, InputBinding> | undefined;
+  if (inputBindings !== undefined) {
+    if (inputBindings.length !== definitionInputs.length) {
+      return 'Returned root inputBindings count does not match calculation definition';
+    }
+    bindingsByName = new Map<string, InputBinding>();
+    for (const binding of inputBindings) {
+      if (bindingsByName.has(binding.parameterName)) {
+        return `Returned root inputBindings contains duplicate parameter ${binding.parameterName}`;
+      }
+      bindingsByName.set(binding.parameterName, binding);
+    }
+  } else {
+    const suppliedNames = Object.keys(dispatchedRow.inputs);
+    if (
+      baseSuppliedKeys === undefined ||
+      suppliedNames.length !== baseSuppliedKeys.size ||
+      !suppliedNames.every((name) => baseSuppliedKeys.has(name))
+    ) {
+      return 'Delta row omitted root inputBindings despite a changed supplied-parameter subset';
+    }
+  }
+
+  for (const defInput of definitionInputs) {
+    const { name } = defInput;
+    if (!Object.hasOwn(resolvedInputs, name)) {
+      return `Returned root resolvedInputs omitted parameter ${name}`;
+    }
+    const isSupplied = Object.hasOwn(dispatchedRow.inputs, name);
+    const expectedValue = isSupplied ? dispatchedRow.inputs[name] : defInput.default;
+    if (
+      expectedValue === undefined ||
+      !Object.is(resolvedInputs[name], expectedValue)
+    ) {
+      return `Returned root resolvedInputs[${name}] does not match dispatched row input`;
+    }
+    const expectedKind = isSupplied
+      ? tokenNumericKind(dispatchedRow.inputTokens[name])
+      : defInput.defaultNumericKind;
+    if (
+      expectedKind !== undefined &&
+      (requireKinds || resolvedInputKinds !== undefined)
+    ) {
+      const actualKind =
+        resolvedInputKinds !== undefined &&
+        Object.hasOwn(resolvedInputKinds, name)
+          ? resolvedInputKinds[name]
+          : undefined;
+      if (actualKind !== expectedKind) {
+        return `Returned root resolvedInputKinds[${name}] does not match dispatched row numeric kind`;
+      }
+    }
+    if (bindingsByName !== undefined) {
+      const binding = bindingsByName.get(name);
+      if (!binding) {
+        return `Returned root inputBindings omitted parameter ${name}`;
+      }
+      const expectedBindingKind = isSupplied ? 'entrySupplied' : 'parsedDefault';
+      if (binding.kind !== expectedBindingKind) {
+        return `Returned root inputBindings[${name}] kind does not match dispatched row`;
+      }
+      if (!Object.is(binding.value, expectedValue)) {
+        return `Returned root inputBindings[${name}] value does not match dispatched row`;
+      }
+      if (expectedKind !== undefined && binding.numericKind !== expectedKind) {
+        return `Returned root inputBindings[${name}] numericKind does not match dispatched row`;
+      }
+    }
+  }
+  return undefined;
+}
+
 function extractRequestedOutputs(
   outputs: readonly { invocationId: string; name: string; value: number }[],
   rootInvocationId: string,
@@ -183,8 +283,8 @@ export async function executeDevBatch(
     };
   }
 
-  const dispatchedRows = new Set<number>(
-    request.validRows.map((item) => item.row),
+  const dispatchedByRow = new Map<number, BatchRowInput>(
+    request.validRows.map((item) => [item.row, item]),
   );
   const receivedRows = new Set<number>();
   const outputRows: (number[] | null)[] = Array.from(
@@ -200,6 +300,12 @@ export async function executeDevBatch(
   let doneUnchanged = false;
   let verifier: PreparedExecutionVerifier | undefined;
   let baseExecution: ExecutionPayload | undefined;
+  let baseSuppliedKeys: ReadonlySet<string> | undefined;
+  let baseRootHasKinds = false;
+  let baseExternalCoverage: VerificationReport['externalCoverage'];
+  let baseFormulaConsistencyStatus:
+    | VerificationReport['checks']['formulaConsistency']['status']
+    | undefined;
   let referenceMatchedCount = 0;
   let succeededCount = 0;
   let protocolError: HttpError | undefined;
@@ -227,7 +333,7 @@ export async function executeDevBatch(
     if (
       typeof rawRow !== 'number' ||
       !Number.isInteger(rawRow) ||
-      !dispatchedRows.has(rawRow) ||
+      !dispatchedByRow.has(rawRow) ||
       receivedRows.has(rawRow)
     ) {
       failWorker(
@@ -436,6 +542,32 @@ export async function executeDevBatch(
           );
           return;
         }
+        const dispatchedRow = dispatchedByRow.get(rowIndex);
+        const baseRootInv = execution.invocations.find(
+          (invocation) => invocation.id === execution.entry.invocationId,
+        );
+        if (!dispatchedRow || !baseRootInv) {
+          failWorker(
+            new HttpError(
+              422,
+              'Base row execution is missing root invocation input bindings',
+            ),
+          );
+          return;
+        }
+        const baseInputMismatch = verifyDispatchedRootInputs({
+          definitionInputs: definition.inputs,
+          dispatchedRow,
+          resolvedInputs: baseRootInv.resolvedInputs,
+          resolvedInputKinds: baseRootInv.resolvedInputKinds,
+          requireKinds: baseRootInv.resolvedInputKinds !== undefined,
+          inputBindings: baseRootInv.inputBindings,
+          baseSuppliedKeys: undefined,
+        });
+        if (baseInputMismatch !== undefined) {
+          failWorker(new HttpError(422, baseInputMismatch));
+          return;
+        }
         const rowValues = extractRequestedOutputs(
           execution.authoring.outputs,
           execution.entry.invocationId,
@@ -453,6 +585,10 @@ export async function executeDevBatch(
 
         verifier = prepared;
         baseExecution = execution;
+        baseSuppliedKeys = new Set(Object.keys(dispatchedRow.inputs));
+        baseRootHasKinds = baseRootInv.resolvedInputKinds !== undefined;
+        baseExternalCoverage = report.externalCoverage;
+        baseFormulaConsistencyStatus = report.checks.formulaConsistency.status;
         outputRows[rowIndex] = rowValues;
         succeededCount += 1;
         if (report.checks.independentReferenceAgreement.status === 'passed') {
@@ -475,7 +611,8 @@ export async function executeDevBatch(
         const rowIndex = claimRowIndex(frame.row);
         if (rowIndex === undefined) return;
 
-        const report = verifier.verifyRow(frame.delta as BatchRowDelta);
+        const deltaPayload = frame.delta as BatchRowDelta;
+        const report = verifier.verifyRow(deltaPayload);
         if (!report.ok) {
           failWorker(
             new HttpError(
@@ -486,7 +623,27 @@ export async function executeDevBatch(
           );
           return;
         }
-        const deltaOutputs = (frame.delta as BatchRowDelta).outputs;
+        const dispatchedRow = dispatchedByRow.get(rowIndex);
+        const deltaRootInv = deltaPayload.invocations.find(
+          (invocation) => invocation.id === baseExecution?.entry.invocationId,
+        );
+        const deltaInputMismatch =
+          !dispatchedRow || !deltaRootInv
+            ? 'Delta row is missing root invocation inputs'
+            : verifyDispatchedRootInputs({
+                definitionInputs: definition.inputs,
+                dispatchedRow,
+                resolvedInputs: deltaRootInv.resolvedInputs,
+                resolvedInputKinds: deltaRootInv.resolvedInputKinds,
+                requireKinds: baseRootHasKinds,
+                inputBindings: deltaRootInv.inputBindings,
+                baseSuppliedKeys,
+              });
+        if (deltaInputMismatch !== undefined) {
+          failWorker(new HttpError(422, deltaInputMismatch));
+          return;
+        }
+        const deltaOutputs = deltaPayload.outputs;
         const rowValues =
           deltaOutputs === undefined
             ? undefined
@@ -622,6 +779,15 @@ export async function executeDevBatch(
     }
   };
 
+  if (options.signal?.aborted) {
+    const reason = options.signal.reason;
+    if (reason instanceof HttpError) throw reason;
+    throw new HttpError(
+      503,
+      reason instanceof Error ? reason.message : 'Batch request aborted',
+    );
+  }
+
   const spawner = options.spawnBatchWorker ?? defaultBatchWorkerSpawner;
   const stdinPayload = serializeBatchStdinPayload(
     request.validRows,
@@ -696,7 +862,7 @@ export async function executeDevBatch(
       'Calculation source changed during the request; calculate again',
     );
   }
-  if (receivedRows.size !== dispatchedRows.size) {
+  if (receivedRows.size !== dispatchedByRow.size) {
     throw new HttpError(
       422,
       'Python batch worker omitted one or more dispatched rows',
@@ -718,6 +884,14 @@ export async function executeDevBatch(
       verification: {
         status: succeededCount > 0 ? 'passed' : 'not_applicable',
         numericPolicy: NUMERIC_POLICY_ID,
+        ...(baseExternalCoverage === undefined
+          ? {}
+          : {
+              ...(baseFormulaConsistencyStatus === undefined
+                ? {}
+                : { formulaConsistency: baseFormulaConsistencyStatus }),
+              externalCoverage: baseExternalCoverage,
+            }),
       },
       independentReferenceAgreement: {
         status: referenceMatchedCount > 0 ? 'passed' : 'not_applicable',

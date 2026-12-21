@@ -23,6 +23,7 @@ import {
   readBody,
   sendHttpError,
 } from '../src/dev-http.ts';
+import { startManifestDevServer } from '../src/dev-manifest.ts';
 import {
   createConcurrencyLock,
   createDevRuntime,
@@ -536,6 +537,14 @@ describe('parseDevBatchRequest', () => {
     ['string cell', '{"columns":["x"],"rows":[["5"]]}'],
     ['missing required param columnar', '{"columns":["grade"],"rows":[[355]]}'],
     ['missing required param object', '{"rows":[{"grade":355}]}'],
+    ['empty rows with explicit columns missing required', '{"columns":["grade"],"rows":[]}'],
+    ['empty rows with invalid fixed bounds under fail-fast', '{"fixed":{"x":-10},"onError":"fail-fast","rows":[]}'],
+    ['prototype top-level key __proto__', '{"__proto__":{},"rows":[]}'],
+    ['prototype top-level key constructor', '{"constructor":1,"rows":[]}'],
+    ['prototype fixed key toString', '{"fixed":{"toString":1},"rows":[]}'],
+    ['prototype column name hasOwnProperty', '{"columns":["hasOwnProperty"],"rows":[[1]]}'],
+    ['prototype output name __proto__', '{"outputs":["__proto__"],"rows":[]}'],
+    ['prototype row key __proto__', '{"rows":[{"x":1,"__proto__":2}]}'],
   ])('rejects structural error (%s) with HTTP 400', (_label, payload) => {
     try {
       parseDevBatchRequest(payload, sampleDefinition);
@@ -802,6 +811,35 @@ describe('executeDevBatch with fake NDJSON worker', () => {
         { kind: 'delta', row: 0, delta: makeDelta(2) },
         { kind: 'done', unchanged: true },
       ],
+      // Missing done trailer
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        { kind: 'delta', row: 1, delta: makeDelta(3) },
+      ],
+      // Frame after done
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        { kind: 'delta', row: 1, delta: makeDelta(3) },
+        { kind: 'done', unchanged: true },
+        { kind: 'done', unchanged: true },
+      ],
+      // Duplicate header
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        { kind: 'delta', row: 1, delta: makeDelta(3) },
+        { kind: 'done', unchanged: true },
+      ],
+      // Duplicate base
+      [
+        { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+        { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+        { kind: 'base', row: 1, response: makeBaseExecutionResponse(3) },
+        { kind: 'done', unchanged: true },
+      ],
     ];
     for (const frames of badStreams) {
       await expect(
@@ -814,6 +852,122 @@ describe('executeDevBatch with fake NDJSON worker', () => {
         }),
       ).rejects.toMatchObject({ status: 422 });
     }
+
+    // Non-zero exit after valid frames fails closed with 422
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: req,
+        spawnBatchWorker: fakeWorkerFromFrames(
+          [
+            { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+            { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+            { kind: 'delta', row: 1, delta: makeDelta(3) },
+            { kind: 'done', unchanged: true },
+          ],
+          { status: 1 },
+        ),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    // Malformed NDJSON and blank lines fail closed with 422
+    for (const rawLines of [['{not-json'], ['']]) {
+      await expect(
+        executeDevBatch({
+          sourcePath: MODULE_ID,
+          functionName: 'square',
+          definition: simpleDefinition,
+          request: req,
+          spawnBatchWorker: async (workerReq) => {
+            for (const line of rawLines) workerReq.onLine(line);
+            return {
+              pid: 1,
+              stderr: Buffer.alloc(0),
+              status: 0,
+              signal: null,
+            };
+          },
+        }),
+      ).rejects.toMatchObject({ status: 422 });
+    }
+  });
+
+  test('fails closed with HTTP 422 when base or delta evaluates different inputs, sign, or numericKind than dispatched', async () => {
+    const req = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2.0],[3.0]]}',
+      simpleDefinition,
+    );
+    // 1. Swapped/wrong resolvedInputs on delta (row 1 dispatched 3.0, worker returns self-consistent 5.0)
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: req,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'delta', row: 1, delta: makeDelta(5) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    // 2. Swapped/wrong resolvedInputs on base (row 0 dispatched 2.0, worker returns self-consistent 9.0)
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: req,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(9) },
+          { kind: 'delta', row: 1, delta: makeDelta(3) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    // 3. Lost -0.0 sign (+0 returned when -0.0 was dispatched)
+    const negZeroReq = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[-0.0]]}',
+      simpleDefinition,
+    );
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: negZeroReq,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(0) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
+
+    // 4. Wrong numericKind ('float' returned when int token '2' was dispatched)
+    const intTokenReq = parseDevBatchRequest(
+      '{"columns":["x"],"rows":[[2]]}',
+      simpleDefinition,
+    );
+    await expect(
+      executeDevBatch({
+        sourcePath: MODULE_ID,
+        functionName: 'square',
+        definition: simpleDefinition,
+        request: intTokenReq,
+        spawnBatchWorker: fakeWorkerFromFrames([
+          { kind: 'header', sourceClosureHash: CLOSURE_HASH },
+          { kind: 'base', row: 0, response: makeBaseExecutionResponse(2) },
+          { kind: 'done', unchanged: true },
+        ]),
+      }),
+    ).rejects.toMatchObject({ status: 422 });
   });
 
   test('returns HTTP 409 and clears cached definition on header or trailer source drift', async () => {
@@ -1106,6 +1260,85 @@ describe.skipIf(process.platform === 'win32')(
         expect(early.status).toBe(1);
         expect(early.error).toBeUndefined();
         expect(lines).toHaveLength(1);
+
+        // maxLineBytes enforcement (ENOBUFS), split multi-byte UTF-8, invalid UTF-8, sync onLine throw, maxStderrBytes truncation
+        const customEmitter = join(dir, 'custom-emitter');
+        writeFileSync(
+          customEmitter,
+          `#!/usr/bin/env node
+const mode = process.argv[process.argv.length - 1];
+if (mode === 'oversize') {
+  process.stdout.write('x'.repeat(200) + '\\n');
+} else if (mode === 'split-utf8') {
+  const buf = Buffer.from('{"text":"αβγ—🚀"}\\n', 'utf8');
+  process.stdout.write(buf.subarray(0, 10));
+  setTimeout(() => process.stdout.write(buf.subarray(10)), 15);
+} else if (mode === 'bad-utf8') {
+  process.stdout.write(Buffer.from([0xff, 0xfe, 0x0a]));
+} else if (mode === 'stderr-cap') {
+  process.stderr.write('E'.repeat(500));
+  process.stdout.write('ok\\n');
+}
+`,
+          { mode: 0o755 },
+        );
+        process.env.PYTHON = customEmitter;
+
+        const tooLong = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: ['oversize'],
+          stdinPayload: '{}',
+          timeout: 5_000,
+          maxLineBytes: 64,
+          onLine: () => {},
+        });
+        expect((tooLong.error as NodeJS.ErrnoException | undefined)?.code).toBe(
+          'ENOBUFS',
+        );
+
+        const utf8Lines: string[] = [];
+        const splitUtf8 = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: ['split-utf8'],
+          stdinPayload: '{}',
+          timeout: 5_000,
+          onLine: (line) => utf8Lines.push(line),
+        });
+        expect(splitUtf8.error).toBeUndefined();
+        expect(utf8Lines).toEqual(['{"text":"αβγ—🚀"}']);
+
+        const badUtf8 = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: ['bad-utf8'],
+          stdinPayload: '{}',
+          timeout: 5_000,
+          onLine: () => {},
+        });
+        expect((badUtf8.error as NodeJS.ErrnoException | undefined)?.code).toBe(
+          'ERR_ENCODING_INVALID_ENCODED_DATA',
+        );
+
+        const thrown = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: ['split-utf8'],
+          stdinPayload: '{}',
+          timeout: 5_000,
+          onLine: () => {
+            throw new Error('callback boom');
+          },
+        });
+        expect(thrown.error?.message).toBe('callback boom');
+
+        const cappedStderr = await runPythonNdjsonStream({
+          command: 'execute-batch',
+          args: ['stderr-cap'],
+          stdinPayload: '{}',
+          timeout: 5_000,
+          maxStderrBytes: 32,
+          onLine: () => {},
+        });
+        expect(cappedStderr.error).toBeUndefined();
+        expect(cappedStderr.stderr.length).toBe(32);
       } finally {
         if (previous === undefined) delete process.env.PYTHON;
         else process.env.PYTHON = previous;
@@ -1136,6 +1369,9 @@ describe.skipIf(process.platform === 'win32')(
 import { existsSync, writeFileSync } from 'node:fs';
 const cmdIndex = process.argv.indexOf('cso_python') + 1;
 const command = process.argv[cmdIndex];
+if (command === 'bindings') {
+  process.exit(0);
+}
 if (command === 'describe') {
   process.stdout.write(${JSON.stringify(JSON.stringify(defResponse))});
   process.exit(0);
@@ -1199,6 +1435,130 @@ if (command === 'execute-batch') {
           rows: [[4, 8]],
           errors: [],
           summary: { total: 1, succeeded: 1, failed: 0 },
+        });
+      } finally {
+        writeFileSync(releaseFile, 'go');
+        if (previous === undefined) delete process.env.PYTHON;
+        else process.env.PYTHON = previous;
+      }
+    });
+
+    test('enforces HTTP executionTimeoutMs (422), allows --timeout 0, and protects active batch from manifest LRU eviction', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'cso-batch-timeout-evict-'));
+      cleanupDirs.push(dir);
+      const sourceA = join(dir, 'a.cso.py');
+      const sourceB = join(dir, 'b.cso.py');
+      const manifestPath = join(dir, 'reports.json');
+      const startedFile = join(dir, 'batch-started');
+      const releaseFile = join(dir, 'batch-release');
+      const stubPython = join(dir, 'timeout-evict-python');
+      writeFileSync(sourceA, '# stub a\n');
+      writeFileSync(sourceB, '# stub b\n');
+      writeFileSync(
+        manifestPath,
+        JSON.stringify([
+          { id: 'calc-a', title: 'Calc A', source: 'a.cso.py', function: 'square' },
+          { id: 'calc-b', title: 'Calc B', source: 'b.cso.py', function: 'square' },
+        ]),
+      );
+      const defResponse = {
+        ok: true,
+        definition: simpleDefinition,
+        diagnostics: [],
+      };
+      const baseLine = stringifyJson({
+        kind: 'base',
+        row: 0,
+        response: makeBaseExecutionResponse(2),
+      });
+      writeFileSync(
+        stubPython,
+        `#!/usr/bin/env node
+import { existsSync, writeFileSync } from 'node:fs';
+const cmdIndex = process.argv.indexOf('cso_python') + 1;
+const command = process.argv[cmdIndex];
+if (command === 'bindings') {
+  process.exit(0);
+}
+if (command === 'describe') {
+  process.stdout.write(${JSON.stringify(JSON.stringify(defResponse))});
+  process.exit(0);
+}
+if (command === 'execute-batch') {
+  process.stdin.resume();
+  process.stdin.on('end', () => {
+    writeFileSync(${JSON.stringify(startedFile)}, 'started');
+    process.stdout.write(${JSON.stringify(`${stringifyJson({ kind: 'header', sourceClosureHash: CLOSURE_HASH })}\n`)});
+    const timer = setInterval(() => {
+      if (existsSync(${JSON.stringify(releaseFile)})) {
+        clearInterval(timer);
+        process.stdout.write(${JSON.stringify(`${baseLine}\n`)});
+        process.stdout.write(${JSON.stringify(`${stringifyJson({ kind: 'done', unchanged: true })}\n`)});
+        process.exit(0);
+      }
+    }, 10);
+    setTimeout(() => process.exit(1), 10000).unref();
+  });
+}
+`,
+        { mode: 0o755 },
+      );
+      const previous = process.env.PYTHON;
+      process.env.PYTHON = stubPython;
+      try {
+        // 1. Short executionTimeoutMs aborts batch with HTTP 422
+        const timeoutServer = await startDevServer({
+          sourcePath: sourceA,
+          functionName: 'square',
+          executionTimeoutMs: 120,
+          port: 0,
+        });
+        cleanupServers.push(timeoutServer);
+        const timeoutRes = await fetch(
+          `${timeoutServer.origin}/api/calculate/batch`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{"columns":["x"],"rows":[[2.0]]}',
+          },
+        );
+        expect(timeoutRes.status).toBe(422);
+        expect(await timeoutRes.text()).toContain('ETIMEDOUT');
+
+        // 2. executionTimeoutMs: 0 disables deadline AND manifest maximumRuntimes: 1 does not evict active batch
+        rmSync(startedFile, { force: true });
+        const manifestServer = await startManifestDevServer(
+          {
+            manifestPath,
+            executionTimeoutMs: 0,
+            watch: false,
+            port: 0,
+          },
+          { maximumRuntimes: 1 },
+        );
+        cleanupServers.push(manifestServer);
+        const batchPromise = fetch(
+          `${manifestServer.origin}/api/reports/calc-a/calculate/batch`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{"columns":["x"],"rows":[[2.0]]}',
+          },
+        );
+        await expect.poll(() => existsSync(startedFile)).toBe(true);
+
+        // Accessing calc-b while maximumRuntimes=1 must NOT evict active calc-a batch
+        const defB = await fetch(
+          `${manifestServer.origin}/api/reports/calc-b/definition`,
+        );
+        expect(defB.status).toBe(200);
+
+        writeFileSync(releaseFile, 'go');
+        const batchRes = await batchPromise;
+        expect(batchRes.status).toBe(200);
+        expect(await batchRes.json()).toMatchObject({
+          columns: ['area', 'perimeter'],
+          rows: [[4, 8]],
         });
       } finally {
         writeFileSync(releaseFile, 'go');

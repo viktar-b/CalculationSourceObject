@@ -187,6 +187,10 @@ export async function handleDevTargetRoute(
     };
     response.once('close', onResponseClose);
     try {
+      if (response.destroyed && !response.writableFinished) {
+        clientAbort.abort(new Error('Client disconnected'));
+        return true;
+      }
       const body = await readBody(request, { maxBytes: BATCH_MAX_BODY_BYTES });
       if (clientAbort.signal.aborted) return true;
       const runtime = target.getRuntime();

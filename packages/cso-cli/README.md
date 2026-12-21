@@ -309,7 +309,9 @@ domain, precondition, or math errors return `null` entries in `rows` alongside
 `errors[]` under `"collect"` (or abort immediately under `"fail-fast"`). Client
 disconnects terminate the active Python worker immediately. Responses are always
 columnar (`{ "columns", "rows", "errors", "summary" }`) and are never stored in
-`runs`.
+`runs`. When a calculation invokes external functions, `summary.verification`
+also includes `formulaConsistency` and `externalCoverage`
+(`{ calls, results, algorithmVerification: "excluded" }`) per ADR-0011.
 
 `POST /api/runs` (or `POST /api/reports/:id/runs` in manifest mode) accepts the
 same request and returns an opaque run ID, outputs, review checks and

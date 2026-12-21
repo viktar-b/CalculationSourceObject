@@ -666,6 +666,207 @@ def calculate(
         self.assertEqual(frames_large[1]["kind"], "base")
         self.assertEqual(frames_large[-1], {"kind": "done", "unchanged": True})
 
+    def test_base_supplied_to_delta_default_emits_root_input_bindings(self) -> None:
+        source = self.root / "defaults_dir.cso.py"
+        source.write_text(
+            '''from typing import Annotated
+from cso_python import calculation, section, symbol
+
+@calculation(id="defaults_dir", title="Defaults Direction")
+@section(title="Main", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")],
+    k: Annotated[int, symbol(glyph="k", description="Factor", unit="")] = 3,
+):
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="m")] = x * k
+    return {"y": y}
+''',
+            encoding="utf-8",
+        )
+        proc, frames = run_execute_batch(
+            source,
+            "calculate",
+            {
+                "rows": [
+                    {"row": 0, "inputs": {"x": 2.0, "k": 5}, "inputTokens": {"x": "2.0", "k": "5"}},
+                    {"row": 1, "inputs": {"x": 4.0}, "inputTokens": {"x": "4.0"}},
+                ],
+                "onError": "collect",
+            },
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertEqual([f["kind"] for f in frames], ["header", "base", "delta", "done"])
+        base_root = frames[1]["response"]["execution"]["invocations"][0]
+        self.assertEqual(
+            {b["parameterName"]: b["kind"] for b in base_root["inputBindings"]},
+            {"x": "entrySupplied", "k": "entrySupplied"},
+        )
+        delta_root = frames[2]["delta"]["invocations"][0]
+        self.assertIn("inputBindings", delta_root)
+        self.assertEqual(
+            {b["parameterName"]: b["kind"] for b in delta_root["inputBindings"]},
+            {"x": "entrySupplied", "k": "parsedDefault"},
+        )
+        self.assertEqual(delta_root["resolvedInputs"], {"x": 4.0, "k": 3})
+        self.assertEqual(delta_root["resolvedInputKinds"], {"x": "float", "k": "int"})
+
+    def test_predicate_overflow_in_outcome_collection_is_collected_as_row_error(self) -> None:
+        (self.root / "helper.cso.py").write_text(
+            '''from typing import Annotated, TypeAlias
+from cso_python import calculation, check, section, symbol
+
+Val: TypeAlias = Annotated[float, symbol(glyph="v", description="Val", unit="")]
+
+@calculation(id="helper", title="Helper")
+@section(title="Helper", root=True)
+def helper(y: Val, x: Val):
+    out: Annotated[float, symbol(glyph="o", description="Out", unit="")] = x + 1.0
+    check(id="ratio", targets=("out",), explanation="y/x within limit", predicate=y / x <= 10.0)
+    return {"out": out}
+''',
+            encoding="utf-8",
+        )
+        source = self.root / "driver.cso.py"
+        source.write_text(
+            '''from typing import Annotated
+from cso_python import calculation, method, section, symbol, table
+from _cso_bindings.helper import helper
+
+@calculation(id="driver", title="Driver")
+@section(title="Driver", root=True)
+def calculate(
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="")],
+    x: Annotated[float, symbol(glyph="x", description="X", unit="")],
+):
+    method(id="helper", calculation=helper, title="Helper")
+    res = helper(y=y, x=x)
+    table(id="cases", method="helper", title="Cases", cases={"Main": res})
+    return {"out": res["out"]}
+''',
+            encoding="utf-8",
+        )
+        generate(self.root)
+        # Row 0 overflows in build_response(); Row 1 becomes base; Row 2 overflows in build_row_delta(); Row 3 succeeds.
+        proc, frames = run_execute_batch(
+            source,
+            "calculate",
+            {
+                "rows": [
+                    {"row": 0, "inputs": {"y": 1e308, "x": 1e-10}},
+                    {"row": 1, "inputs": {"y": 2.0, "x": 1.0}},
+                    {"row": 2, "inputs": {"y": 1e308, "x": 1e-10}},
+                    {"row": 3, "inputs": {"y": 4.0, "x": 2.0}},
+                ],
+                "onError": "collect",
+            },
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertEqual(
+            [(f["kind"], f.get("row")) for f in frames],
+            [
+                ("header", None),
+                ("row_error", 0),
+                ("base", 1),
+                ("row_error", 2),
+                ("delta", 3),
+                ("done", None),
+            ],
+        )
+        self.assertEqual(frames[1]["diagnostics"][0]["code"], "NON_FINITE_VALUE")
+        self.assertEqual(frames[3]["diagnostics"][0]["code"], "NON_FINITE_VALUE")
+
+    def test_load_module_failure_evicts_partial_cache_and_is_non_collectable(self) -> None:
+        from cso_python.execution import Execution
+        from cso_python.source import SourceError
+
+        source = self.root / "simple.cso.py"
+        source.write_text(
+            '''from typing import Annotated
+from cso_python import calculation, section, symbol
+
+@calculation(id="simple", title="Simple")
+@section(title="Simple", root=True)
+def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="m")]):
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="m")] = x * 2.0
+    return {"y": y}
+''',
+            encoding="utf-8",
+        )
+        engine = Execution(source, "calculate", {}, batch=True)
+        root_path = engine.root.module.path
+        original_code = engine.code[root_path]
+        engine.code[root_path] = compile(
+            "raise RuntimeError('module init boom')\n", str(root_path), "exec"
+        )
+        with self.assertRaises(SourceError) as ctx:
+            engine.run_batch_row({"x": 2.0})
+        self.assertEqual(ctx.exception.diagnostic["code"], "MODULE_LOAD_FAILED")
+        self.assertEqual(ctx.exception.diagnostic["stage"], "source")
+        self.assertNotIn(root_path, engine.modules)
+
+        # Restoring valid bytecode succeeds cleanly without poisoned namespace
+        engine.code[root_path] = original_code
+        engine.run_batch_row({"x": 3.0})
+        resp = engine.build_response()
+        self.assertTrue(resp["ok"])
+        self.assertEqual(resp["execution"]["authoring"]["outputs"][0]["value"], 6.0)
+
+    def test_invalid_utf8_and_huge_int_token_return_usage_invalid_inputs(self) -> None:
+        source = self.root / "stdin_check.cso.py"
+        source.write_text(
+            '''from typing import Annotated
+from cso_python import calculation, section, symbol
+
+@calculation(id="stdin_check", title="Stdin Check")
+@section(title="Main", root=True)
+def calculate(x: Annotated[float, symbol(glyph="x", description="X", unit="")]):
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="")] = x + 1.0
+    return {"y": y}
+''',
+            encoding="utf-8",
+        )
+        cmd = [
+            sys.executable,
+            "-I",
+            "-X",
+            "utf8",
+            "-m",
+            "cso_python",
+            "execute-batch",
+            str(source),
+            "--function",
+            "calculate",
+        ]
+        # 1. Invalid UTF-8 bytes on stdin
+        bad_utf8 = subprocess.run(
+            cmd,
+            input=b"\xff\xfe",
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(bad_utf8.returncode, 2)
+        utf8_frame = json.loads(bad_utf8.stdout.decode("utf-8").strip())
+        self.assertEqual(utf8_frame["kind"], "error")
+        self.assertEqual(utf8_frame["diagnostics"][0]["code"], "INVALID_INPUTS")
+        self.assertEqual(utf8_frame["diagnostics"][0]["stage"], "usage")
+
+        # 2. >4300-digit integer token in inputTokens
+        huge_int = "9" * 5000
+        proc_huge, frames_huge = run_execute_batch(
+            source,
+            "calculate",
+            {
+                "rows": [
+                    {"row": 0, "inputs": {"x": 1.0}, "inputTokens": {"x": huge_int}},
+                ],
+                "onError": "collect",
+            },
+        )
+        self.assertEqual(proc_huge.returncode, 2)
+        self.assertEqual(frames_huge[0]["kind"], "error")
+        self.assertEqual(frames_huge[0]["diagnostics"][0]["code"], "INVALID_INPUTS")
+        self.assertEqual(frames_huge[0]["diagnostics"][0]["stage"], "usage")
+
 
 if __name__ == "__main__":
     unittest.main()

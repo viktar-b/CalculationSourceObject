@@ -465,26 +465,28 @@ export function createDevRuntime(
         hooks?.batchLock?.release();
         releaseLock = () => {};
       };
-      const abort = new AbortController();
-      const onShutdown = () => {
-        abort.abort(new HttpError(503, 'Server is shutting down'));
-      };
-      const onClientAbort = () => {
-        abort.abort(new HttpError(499, 'Client closed request'));
-      };
-      if (shutdown.signal.aborted) {
-        onShutdown();
-      } else {
-        shutdown.signal.addEventListener('abort', onShutdown, { once: true });
-      }
-      if (signal) {
-        if (signal.aborted) {
-          onClientAbort();
-        } else {
-          signal.addEventListener('abort', onClientAbort, { once: true });
-        }
-      }
+      let onShutdown: (() => void) | undefined;
+      let onClientAbort: (() => void) | undefined;
       try {
+        const abort = new AbortController();
+        onShutdown = () => {
+          abort.abort(new HttpError(503, 'Server is shutting down'));
+        };
+        onClientAbort = () => {
+          abort.abort(new HttpError(499, 'Client closed request'));
+        };
+        if (shutdown.signal.aborted) {
+          onShutdown();
+        } else {
+          shutdown.signal.addEventListener('abort', onShutdown, { once: true });
+        }
+        if (signal) {
+          if (signal.aborted) {
+            onClientAbort();
+          } else {
+            signal.addEventListener('abort', onClientAbort, { once: true });
+          }
+        }
         const promise = trackProcess(
           executeDevBatch({
             ...options,
@@ -502,8 +504,12 @@ export function createDevRuntime(
         assertOpen();
         return result;
       } finally {
-        shutdown.signal.removeEventListener('abort', onShutdown);
-        signal?.removeEventListener('abort', onClientAbort);
+        if (onShutdown) {
+          shutdown.signal.removeEventListener('abort', onShutdown);
+        }
+        if (onClientAbort) {
+          signal?.removeEventListener('abort', onClientAbort);
+        }
         activeBatch = undefined;
         releaseLock();
       }
