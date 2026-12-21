@@ -328,3 +328,38 @@ def third(length: Length = 4.0) -> CalculationResults:
                 linted = lint_target(root, project_root=root)
             self.assertTrue(linted["ok"])
             self.assertEqual(len(loaded_paths), 3)
+
+    def test_catalog_and_lint_cli_return_json_error_for_file_project_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            not_a_dir = root / "not_a_dir.txt"
+            _write(not_a_dir, "plain file\n")
+            calc = root / "calc.cso.py"
+            _write(
+                calc,
+                """
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+
+@calculation(id="sample", title="Sample")
+@section(id="sample", title="Sample", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")] = 1.0,
+) -> CalculationResults:
+    return {"x": x}
+""".lstrip(),
+            )
+
+            list_res = _run_cli("catalog", "list", str(root), "--project-root", str(not_a_dir))
+            self.assertEqual(list_res.returncode, 2, list_res.stderr)
+            self.assertEqual(list_res.stderr, "")
+            list_payload = json.loads(list_res.stdout)
+            self.assertFalse(list_payload["ok"])
+            self.assertEqual(list_payload["diagnostics"][0]["code"], "INVALID_PROJECT_ROOT")
+
+            lint_res = _run_cli("lint", str(calc), "--project-root", str(not_a_dir))
+            self.assertEqual(lint_res.returncode, 2, lint_res.stderr)
+            self.assertEqual(lint_res.stderr, "")
+            lint_payload = json.loads(lint_res.stdout)
+            self.assertFalse(lint_payload["ok"])
+            self.assertEqual(lint_payload["diagnostics"][0]["code"], "INVALID_PROJECT_ROOT")

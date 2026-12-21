@@ -71,7 +71,6 @@ class PlannedCall:
     function: str
     arguments: dict[str, ast.expr]
     is_handle: bool
-    handle_fingerprint: str | None = None
 
     def public_record(self) -> Json:
         return {
@@ -282,7 +281,7 @@ def _parse_planned_call(module: CapturedModule, node: ast.Assign) -> PlannedCall
         return PlannedCall(
             kind="external" if handle.get("kind") == "external" else "calculation",
             binding=node.targets[0].id,
-            path=os.path.relpath(handle["path"], module.path.parent),
+            path=Path(os.path.relpath(handle["path"], module.path.parent)).as_posix(),
             target_path=handle["path"],
             function=handle["function"],
             arguments={
@@ -291,7 +290,6 @@ def _parse_planned_call(module: CapturedModule, node: ast.Assign) -> PlannedCall
                 if keyword.arg is not None
             },
             is_handle=True,
-            handle_fingerprint=handle.get("fingerprint"),
         )
     if (
         name == "calculation_call"

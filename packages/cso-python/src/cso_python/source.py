@@ -384,10 +384,8 @@ class Invocation:
 
 
 class Capture:
-    @classmethod
-    def for_root(cls, root: Path, *, for_bindings: bool = False) -> Capture:
-        """Create a root-scoped Capture for loading multiple sources under one directory."""
-        instance = cls.__new__(cls)
+    @staticmethod
+    def _resolve_root(root: Path) -> tuple[Path, Path]:
         requested_root = root.absolute()
         try:
             resolved_root = root.resolve(strict=True)
@@ -403,6 +401,13 @@ class Capture:
                 f"Project root must be a directory: {root}",
                 stage="usage",
             )
+        return requested_root, resolved_root
+
+    @classmethod
+    def for_root(cls, root: Path, *, for_bindings: bool = False) -> Capture:
+        """Create a root-scoped Capture for loading multiple sources under one directory."""
+        instance = cls.__new__(cls)
+        requested_root, resolved_root = cls._resolve_root(root)
         instance.entry = resolved_root
         instance.root = resolved_root
         instance._explicit_root = True
@@ -420,21 +425,7 @@ class Capture:
         if root is None:
             self.root = self.entry.parent
         else:
-            requested_root = root.absolute()
-            try:
-                resolved_root = root.resolve(strict=True)
-            except (OSError, RuntimeError) as error:
-                raise SourceError(
-                    "INVALID_PROJECT_ROOT",
-                    f"Project root is missing or unreadable: {root}",
-                    stage="usage",
-                ) from error
-            if not resolved_root.is_dir():
-                raise SourceError(
-                    "INVALID_PROJECT_ROOT",
-                    f"Project root must be a directory: {root}",
-                    stage="usage",
-                )
+            requested_root, resolved_root = self._resolve_root(root)
             try:
                 self.entry.relative_to(resolved_root)
             except ValueError as error:
@@ -662,12 +653,13 @@ class Capture:
                     {"function"},
                 )
                 if "project_root" in settings:
+                    handle_label = "External handle" if is_external else "Calculation handle"
                     handle_root = settings["project_root"]
                     if not isinstance(handle_root, str) or Path(handle_root).is_absolute():
                         self.unsupported(
                             module,
                             node,
-                            "Calculation handle project_root requires a relative directory path",
+                            f"{handle_label} project_root requires a relative directory path",
                         )
                     try:
                         resolved_handle_root = (path.parent / handle_root).resolve(
@@ -680,13 +672,13 @@ class Capture:
                         )
                         raise SourceError(
                             "INVALID_DEPENDENCY_PATH",
-                            f"Calculation handle project_root is missing or outside {boundary}: {handle_root}",
+                            f"{handle_label} project_root is missing or outside {boundary}: {handle_root}",
                             location=span(module, node),
                         ) from error
                     if not resolved_handle_root.is_dir():
                         raise SourceError(
                             "INVALID_DEPENDENCY_PATH",
-                            f"Calculation handle project_root must be a directory: {handle_root}",
+                            f"{handle_label} project_root must be a directory: {handle_root}",
                             location=span(module, node),
                         )
                 if (

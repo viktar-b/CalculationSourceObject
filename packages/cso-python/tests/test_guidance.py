@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from contextlib import redirect_stderr
 from importlib.metadata import version
 from importlib.resources import files
+import io
 import json
 from pathlib import Path
 import re
@@ -474,6 +476,30 @@ class InstalledGuidanceTest(unittest.TestCase):
                     guidance.read_topic("skills/demo-skill/assets/notes.txt"),
                     "line1\nline2\n",
                 )
+
+                # Binary skill assets fail cleanly as text topics and export raw bytes via --out.
+                self.assertEqual(
+                    guidance.read_topic_bytes("skills/demo-skill/assets/icon.png"),
+                    png_bytes,
+                )
+                with self.assertRaises(ValueError) as binary_err:
+                    guidance.read_topic("skills/demo-skill/assets/icon.png")
+                self.assertIn("--out", str(binary_err.exception))
+
+                stderr_buf = io.StringIO()
+                with redirect_stderr(stderr_buf):
+                    code = guidance.authoring_from_argv(
+                        ["skills/demo-skill/assets/icon.png"]
+                    )
+                self.assertEqual(code, 2)
+                self.assertIn("--out", stderr_buf.getvalue())
+
+                direct_png = root / "direct-icon.png"
+                code = guidance.authoring_from_argv(
+                    ["skills/demo-skill/assets/icon.png", "--out", str(direct_png)]
+                )
+                self.assertEqual(code, 0)
+                self.assertEqual(direct_png.read_bytes(), png_bytes)
 
                 # Initial export, check, and idempotent re-sync all succeed.
                 synced = guidance.sync_export(out_dir)

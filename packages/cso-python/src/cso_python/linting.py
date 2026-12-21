@@ -565,6 +565,11 @@ def lint_from_argv(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         result = lint_target(args.target, project_root=args.project_root)
+    except SourceError as error:
+        sys.stdout.write(
+            json.dumps({"ok": False, "diagnostics": [error.diagnostic]}) + "\n"
+        )
+        return 2 if error.diagnostic.get("stage") == "usage" else 1
     except (FileNotFoundError, ValueError, OSError) as error:
         sys.stdout.write(
             json.dumps(

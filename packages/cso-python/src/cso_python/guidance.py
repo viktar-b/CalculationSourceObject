@@ -265,18 +265,23 @@ def list_topics() -> list[TopicEntry]:
     return topics
 
 
-def read_topic(topic: str) -> str:
+def read_topic_bytes(topic: str) -> bytes:
     entries = {item["topic"]: item for item in list_topics()}
     selected = entries.get(topic)
     if selected is None:
         known = ", ".join(entries)
         raise KeyError(f"Unknown authoring topic {topic!r}. Available: {known}")
-    raw = (
-        files("cso_python")
-        .joinpath(*selected["source"].split("/"))
-        .read_text(encoding="utf-8")
-    )
-    return _stamp_content(raw, selected["export"])
+    return _expected_export_bytes(files("cso_python"), selected)
+
+
+def read_topic(topic: str) -> str:
+    data = read_topic_bytes(topic)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            f"Authoring topic {topic!r} is a binary skill asset; pass --out to write raw bytes"
+        ) from error
 
 
 def _has_symlink_component(directory: Path, rel: str) -> Path | None:
@@ -641,25 +646,41 @@ def authoring_from_argv(argv: list[str]) -> int:
             as_json=True,
         )
 
-    try:
-        content = read_topic(args.topic or "core")
-    except KeyError as error:
-        return _emit_error(
-            str(error.args[0]),
-            code="UNKNOWN_TOPIC",
-            exit_code=2,
-            as_json=False,
-        )
-
+    topic = args.topic or "core"
     if args.out is None:
+        try:
+            content = read_topic(topic)
+        except KeyError as error:
+            return _emit_error(
+                str(error.args[0]),
+                code="UNKNOWN_TOPIC",
+                exit_code=2,
+                as_json=False,
+            )
+        except ValueError as error:
+            return _emit_error(
+                str(error),
+                code="BINARY_TOPIC",
+                exit_code=2,
+                as_json=False,
+            )
         sys.stdout.write(content)
     else:
+        try:
+            data = read_topic_bytes(topic)
+        except KeyError as error:
+            return _emit_error(
+                str(error.args[0]),
+                code="UNKNOWN_TOPIC",
+                exit_code=2,
+                as_json=False,
+            )
         try:
             if args.out.is_symlink():
                 raise OSError(f"Refusing to overwrite symlink {args.out}")
             if args.out.exists() and not args.out.is_file():
                 raise OSError(f"{args.out} is not a file")
-            _atomic_write_text(args.out, content)
+            _atomic_write_bytes(args.out, data)
         except OSError as error:
             return _emit_error(
                 str(error),
