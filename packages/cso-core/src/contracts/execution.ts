@@ -32,6 +32,7 @@ import {
   type MethodContentItem,
   type MethodHelperRecord,
   type MethodQuantity,
+  type StandaloneEngineeringCheck,
   type SymbolDefinition,
 } from './execution-schema.ts';
 import { validateExternalCalls } from './external-validation.ts';
@@ -1797,7 +1798,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       );
     }
     const expectedChecks: {
-      methodId: string;
+      methodId?: string;
       invocationId: string;
       checkId: string;
       value: boolean;
@@ -1808,7 +1809,7 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
     let hasBooleanDeclarations = false;
     let checksReproduced = true;
     const expectedApplicability: {
-      methodId: string;
+      methodId?: string;
       invocationId: string;
       applicabilityId: string;
       value: boolean;
@@ -1855,7 +1856,9 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       }
       return { values, kinds };
     };
+    const methodTargets = new Set<string>();
     const visitPlans = (plan: MethodHelperRecord): void => {
+      methodTargets.add(JSON.stringify([plan.moduleId, plan.function]));
       const booleanContentIds = (
         content: readonly MethodContentItem[],
       ): string[] =>
@@ -1977,6 +1980,201 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
       for (const helper of plan.helpers) visitPlans(helper);
     };
     for (const method of execution.methods ?? []) visitPlans(method);
+    const validateStandaloneConditions = (
+      conditions: readonly StandaloneEngineeringCheck[],
+      field: 'checks' | 'applicability',
+      label: 'Check' | 'Applicability',
+      invocation: Invocation,
+      invocationIndex: number,
+      knownQuantities: ReadonlySet<string>,
+      hasUnresolvedRef: (
+        nodes: readonly StandaloneEngineeringCheck['nodes'][number][],
+      ) => boolean,
+      invocationValues: {
+        values: Map<string, number>;
+        kinds: Map<string, NumericKind>;
+      },
+      onReproduced: (
+        id: string,
+        reproduced: { value: boolean; usedKeys: readonly string[] },
+      ) => void,
+    ): boolean => {
+      let allReproduced = true;
+      const seen = new Set<string>();
+      for (const [conditionIndex, condition] of conditions.entries()) {
+        if (seen.has(condition.id)) allReproduced = false;
+        seen.add(condition.id);
+        if (
+          new Set(condition.targets).size !== condition.targets.length ||
+          condition.targets.some((target) => !knownQuantities.has(target))
+        ) {
+          issue(
+            'UNKNOWN_QUANTITY',
+            ['invocations', invocationIndex, field, conditionIndex, 'targets'],
+            `${label} targets must name distinct quantities in the invocation`,
+          );
+        }
+        if (hasUnresolvedRef(condition.nodes)) {
+          issue(
+            'INVALID_CHECK',
+            ['invocations', invocationIndex, field, conditionIndex, 'nodes'],
+            `${label} predicate contains an unresolved reference`,
+          );
+        }
+        if (
+          condition.sectionId !== undefined &&
+          sectionsById.get(condition.sectionId)?.metadata?.invocationId !==
+            invocation.id
+        ) {
+          issue(
+            'UNKNOWN_SECTION',
+            [
+              'invocations',
+              invocationIndex,
+              field,
+              conditionIndex,
+              'sectionId',
+            ],
+            `${label} section must belong to the declaring invocation`,
+          );
+        }
+        const reproduced = reproducePredicate(
+          condition.nodes,
+          condition.nodes[0]?.key ?? '',
+          invocationValues.values,
+          invocationValues.kinds,
+        );
+        if (!reproduced) {
+          allReproduced = false;
+          continue;
+        }
+        onReproduced(condition.id, reproduced);
+      }
+      return allReproduced;
+    };
+    for (const [
+      invocationIndex,
+      invocation,
+    ] of execution.invocations.entries()) {
+      const hasStandaloneChecks = (invocation.checks?.length ?? 0) > 0;
+      const hasStandaloneApplicability =
+        (invocation.applicability?.length ?? 0) > 0;
+      if (!hasStandaloneChecks && !hasStandaloneApplicability) continue;
+      if (
+        methodTargets.has(
+          JSON.stringify([invocation.moduleId, invocation.function]),
+        )
+      ) {
+        if (hasStandaloneChecks) {
+          issue(
+            'INVALID_CHECK',
+            ['invocations', invocationIndex, 'checks'],
+            'Method-covered invocations must not carry standalone checks',
+          );
+        }
+        if (hasStandaloneApplicability) {
+          issue(
+            'INVALID_CHECK',
+            ['invocations', invocationIndex, 'applicability'],
+            'Method-covered invocations must not carry standalone applicability conditions',
+          );
+        }
+        continue;
+      }
+      if (execution.authoring === undefined) {
+        issue(
+          'INCOMPATIBLE_CONTRACT',
+          ['authoring'],
+          'Standalone check and applicability evidence requires authoring records',
+        );
+      }
+      const knownQuantities = new Set<string>([
+        ...invocation.inputBindings.map((binding) => binding.parameterName),
+        ...invocation.symbols.map((symbol) => symbol.variableName),
+      ]);
+      const knownChildOutputs = new Set<string>();
+      for (const child of execution.invocations) {
+        if (
+          !('parentInvocationId' in child) ||
+          child.parentInvocationId !== invocation.id
+        )
+          continue;
+        for (const output of execution.authoring?.outputs ?? []) {
+          if (output.invocationId === child.id) {
+            knownChildOutputs.add(
+              JSON.stringify([child.callBindingName, output.name]),
+            );
+          }
+        }
+      }
+      const hasUnresolvedRef = (
+        nodes: readonly StandaloneEngineeringCheck['nodes'][number][],
+      ): boolean =>
+        nodes.some((node) => {
+          if (node.mode !== 'SYMBOL') return false;
+          if (node.ref?.kind === 'name') {
+            return (
+              typeof node.ref.name !== 'string' ||
+              !knownQuantities.has(node.ref.name)
+            );
+          }
+          if (node.ref?.kind === 'output') {
+            return (
+              typeof node.ref.call !== 'string' ||
+              typeof node.ref.output !== 'string' ||
+              !knownChildOutputs.has(
+                JSON.stringify([node.ref.call, node.ref.output]),
+              )
+            );
+          }
+          return true;
+        });
+      const invocationValues = namedValues(invocation);
+      if (
+        !validateStandaloneConditions(
+          invocation.checks ?? [],
+          'checks',
+          'Check',
+          invocation,
+          invocationIndex,
+          knownQuantities,
+          hasUnresolvedRef,
+          invocationValues,
+          (checkId, reproduced) => {
+            expectedChecks.push({
+              invocationId: invocation.id,
+              checkId,
+              value: reproduced.value,
+              usedKeys: reproduced.usedKeys,
+            });
+          },
+        )
+      ) {
+        checksReproduced = false;
+      }
+      if (
+        !validateStandaloneConditions(
+          invocation.applicability ?? [],
+          'applicability',
+          'Applicability',
+          invocation,
+          invocationIndex,
+          knownQuantities,
+          hasUnresolvedRef,
+          invocationValues,
+          (applicabilityId, reproduced) => {
+            expectedApplicability.push({
+              invocationId: invocation.id,
+              applicabilityId,
+              value: reproduced.value,
+              usedKeys: reproduced.usedKeys,
+            });
+          },
+        )
+      ) {
+        applicabilityReproduced = false;
+      }
+    }
     const booleanIdentity = (
       item: z.infer<typeof BooleanOutcomeSchema>,
     ): string =>
@@ -2015,14 +2213,14 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
     }
     const recordedChecks = execution.checkOutcomes ?? [];
     const checkIdentity = (item: {
-      methodId: string;
+      methodId?: string;
       invocationId: string;
       checkId: string;
       value: boolean;
       usedKeys: readonly string[];
     }) =>
       JSON.stringify([
-        item.methodId,
+        item.methodId ?? null,
         item.invocationId,
         item.checkId,
         item.value,
@@ -2045,14 +2243,14 @@ export const ExecutionPayloadSchema = ExecutionPayloadBaseSchema.superRefine(
     }
     const recordedApplicability = execution.applicabilityOutcomes ?? [];
     const applicabilityIdentity = (item: {
-      methodId: string;
+      methodId?: string;
       invocationId: string;
       applicabilityId: string;
       value: boolean;
       usedKeys: readonly string[];
     }) =>
       JSON.stringify([
-        item.methodId,
+        item.methodId ?? null,
         item.invocationId,
         item.applicabilityId,
         item.value,

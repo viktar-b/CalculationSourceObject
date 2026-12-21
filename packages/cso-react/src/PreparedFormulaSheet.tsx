@@ -239,16 +239,89 @@ const StatusBadge = ({
   tone,
   label,
 }: {
-  readonly tone: 'pass' | 'fail' | 'na';
+  readonly tone: 'pass' | 'fail' | 'na' | 'applicable';
   readonly label: string;
 }): ReactElement => (
   <span className={`cso-status-badge cso-status-badge--${tone}`}>
     <span aria-hidden="true">
-      {tone === 'pass' ? '\u2713' : tone === 'fail' ? '\u2715' : '\u2014'}
+      {tone === 'pass'
+        ? '\u2713'
+        : tone === 'fail'
+          ? '\u2715'
+          : tone === 'applicable'
+            ? '\u2022'
+            : '\u2014'}
     </span>{' '}
     {label}
   </span>
 );
+
+type PreparedSectionCondition = NonNullable<
+  PreparedDocumentSection['engineeringChecks']
+>[number];
+
+const SectionConditionNote = ({
+  kind,
+  condition,
+}: {
+  readonly kind: 'check' | 'applicability';
+  readonly condition: PreparedSectionCondition;
+}): ReactElement => {
+  const hasReasons = Boolean(condition.reasons?.length);
+  const dataAttrs =
+    kind === 'check'
+      ? {
+          'data-check': condition.id,
+          'data-check-result': hasReasons
+            ? 'not-applicable'
+            : condition.value
+              ? 'pass'
+              : 'fail',
+        }
+      : {
+          'data-applicability': condition.id,
+          'data-applicability-result':
+            hasReasons || !condition.value ? 'not-applicable' : 'applicable',
+        };
+  const badgeTone: 'pass' | 'fail' | 'na' | 'applicable' =
+    kind === 'check'
+      ? condition.value
+        ? 'pass'
+        : 'fail'
+      : condition.value
+        ? 'applicable'
+        : 'na';
+  const badgeLabel =
+    kind === 'check'
+      ? condition.value
+        ? 'Pass'
+        : 'Fail'
+      : condition.value
+        ? 'Applicable'
+        : 'Not applicable';
+  return (
+    <p
+      className="cso-branch-note"
+      data-formula={condition.predicateText}
+      {...dataAttrs}
+    >
+      {hasReasons ? (
+        <>
+          <StatusBadge tone="na" label="Not applicable" />{' '}
+          {condition.reasons?.join(' ')}
+        </>
+      ) : (
+        <>
+          <StatusBadge tone={badgeTone} label={badgeLabel} />{' '}
+          {condition.explanation}{' '}
+          <span className="cso-input-constraint-math">
+            <ConstraintConditionView condition={condition.predicateText} />
+          </span>
+        </>
+      )}
+    </p>
+  );
+};
 
 const Procedure = ({
   title,
@@ -2193,33 +2266,18 @@ export const PreparedFormulaSheet = ({
       >
         <EngineeringMetadata entries={section.context} />
         {section.engineeringChecks?.map((check) => (
-          <p
+          <SectionConditionNote
             key={check.id}
-            className="cso-branch-note"
-            data-check={check.id}
-            data-formula={check.predicateText}
-            data-check-result={
-              check.reasons ? 'not-applicable' : check.value ? 'pass' : 'fail'
-            }
-          >
-            {check.reasons ? (
-              <>
-                <StatusBadge tone="na" label="Not applicable" />{' '}
-                {check.reasons.join(' ')}
-              </>
-            ) : (
-              <>
-                <StatusBadge
-                  tone={check.value ? 'pass' : 'fail'}
-                  label={check.value ? 'Pass' : 'Fail'}
-                />{' '}
-                {check.explanation}{' '}
-                <span className="cso-input-constraint-math">
-                  <ConstraintConditionView condition={check.predicateText} />
-                </span>
-              </>
-            )}
-          </p>
+            kind="check"
+            condition={check}
+          />
+        ))}
+        {section.applicabilityNotes?.map((condition) => (
+          <SectionConditionNote
+            key={condition.id}
+            kind="applicability"
+            condition={condition}
+          />
         ))}
         {depth === 0 && heroFigure && section.id === firstRootSectionId ? (
           <div className="cso-figure-hero">

@@ -19,8 +19,6 @@ from cso_python import (
     id="circle-section-properties",
     title="Circle section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/05-basic-section-properties-circle-wsw2e67b7da.json",
-        "ogSourceId": "wsw2e67b7da",
         "keyOutputs": [
             "area",
             "circumference",

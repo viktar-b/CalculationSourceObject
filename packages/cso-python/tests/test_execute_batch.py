@@ -1223,6 +1223,54 @@ def calculate(
         self.assertEqual(pk7["ov"], [obs["value"] for obs in obj7["observations"]])
         self.assertEqual(pk7["uv"], [out["value"] for out in obj7["outputs"]])
 
+    def test_packed_standalone_checks_and_applicability(self) -> None:
+        source = self.root / "standalone_checks.cso.py"
+        source.write_text(
+            '''from typing import Annotated
+from cso_python import applicable, calculation, check, section, symbol
+
+@calculation(id="standalone", title="Standalone checks")
+@section(title="Main", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x", description="X", unit="m")],
+):
+    applicable(id="min-x", targets=("y",), explanation="x >= 2 m", predicate=x >= 2.0)
+    y: Annotated[float, symbol(glyph="y", description="Y", unit="m")] = x * 2.0
+    check(id="max-y", targets=("y",), explanation="y <= 10 m", predicate=y <= 10.0)
+    return {"y": y}
+''',
+            encoding="utf-8",
+        )
+        payload = {
+            "rows": [
+                {"row": 0, "inputs": {"x": 3.0}},  # applicable=True, check=True
+                {"row": 1, "inputs": {"x": 1.0}},  # applicable=False, check=True
+                {"row": 2, "inputs": {"x": 6.0}},  # applicable=True, check=False
+            ],
+            "onError": "collect",
+        }
+        proc_obj, frames_obj = run_execute_batch(
+            source, "calculate", payload, delta_format="object"
+        )
+        proc_pk, frames_pk = run_execute_batch(
+            source, "calculate", payload, delta_format="packed"
+        )
+        self.assertEqual(proc_obj.returncode, 0, proc_obj.stderr)
+        self.assertEqual(proc_pk.returncode, 0, proc_pk.stderr)
+        self.assertEqual(
+            [f["kind"] for f in frames_pk],
+            ["header", "base", "packed_delta", "packed_delta", "done"],
+        )
+        for idx in (2, 3):
+            obj_d = frames_obj[idx]["delta"]
+            pk_d = frames_pk[idx]["delta"]
+            self.assertEqual(pk_d["ck"], obj_d["checkOutcomes"])
+            self.assertEqual(pk_d["ap"], obj_d["applicabilityOutcomes"])
+        self.assertIs(frames_pk[2]["delta"]["ap"][0]["value"], False)
+        self.assertIs(frames_pk[2]["delta"]["ck"][0]["value"], True)
+        self.assertIs(frames_pk[3]["delta"]["ap"][0]["value"], True)
+        self.assertIs(frames_pk[3]["delta"]["ck"][0]["value"], False)
+
 
 if __name__ == "__main__":
     unittest.main()

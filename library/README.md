@@ -1,11 +1,16 @@
 # Calculation Library
 
-Maintained, inspectable `.cso.py` calculations, frozen regression baselines,
-and an in-repo `create-cs-object` workspace (`@cs-object/library`) living
+Maintained, inspectable `.cso.py` calculations and an in-repo
+`create-cs-object` workspace (`@cs-object/library`) living
 alongside (and outside) `packages/`. Nothing in `packages/` or `apps/demo` may
 import directly from `library/` (see
 [ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md)).
 
+> **Architecture & module contract:** Read [ARCHITECTURE.md](ARCHITECTURE.md)
+> for the three-layer layout (`shared/geometry/`, `shared/en1993/`,
+> `steel/en1993/<profile>/`), canonical EN 1993 units/glyphs/return keys,
+> constant-provider discipline, and compile-first verification policy.
+>
 > **Legal, non-affiliation, and provenance:** Read [LEGAL.md](LEGAL.md) before
 > using or contributing to `@cs-object/library`. All calculations are provided
 > under [Apache-2.0](../LICENSE) ("AS IS", no warranty), require qualified
@@ -21,20 +26,20 @@ calculation suite without duplicating formulas across profiles.
 ```text
 library/
 ├── README.md                  # This guide
+├── ARCHITECTURE.md            # Three-layer architecture, canonical EN 1993 contract, and testing policy
 ├── LEGAL.md                   # License, engineering responsibility, non-affiliation, and clean-room provenance
 ├── reports.json               # Single-source ReportManifestSchema manifest (runtime + catalog metadata)
-├── fixtures/og-cso/           # 52 frozen, 100% schema-valid OG CSO JSON baselines + frozen-hashes.json
 ├── scripts/
-│   ├── freeze-og-cso.mjs      # Reproducible processor: raw OG assets -> fixtures/og-cso/
-│   └── verify-library.mjs     # Local verifier (hashes, schema, replay, branding guardrail, bindings, cso verify/html)
+│   └── verify-library.mjs     # Local verifier (reports.json, branding & contract guardrails, bindings, cso verify/html)
 └── calculations/              # Binding generation root: `cso bindings library/calculations`
     ├── shared/                # Reusable, cross-theme leaf building blocks (zero upward imports)
     │   ├── geometry/
     │   │   └── sections/      # Pure 2D profiles independent of any design code (20 shapes + primitives)
     │   └── en1993/            # Shared Eurocode 3 primitives reused across steel themes
-    │       ├── material/      # EN 10025-2/-3/-4 yield strength f_y(t, grade, part) + shared choice aliases
+    │       ├── national_annex.cso.py  # UK NA (default) and CEN recommended factors
+    │       ├── material/      # EN 1993-1-1 elastic constants + EN 10025/10210/10219 f_y & f_u
     │       ├── plates/        # epsilon, k_sigma, lambda_p, rho, b_e1/b_e2 (EN 1993-1-5)
-    │       └── buckling/      # Perry-Robertson Phi/chi + curve alias (EN 1993-1-1)
+    │       └── buckling/      # Perry-Robertson, flexural, and torsional-flexural buckling (EN 1993-1-1)
     └── steel/
         └── en1993/            # Eurocode 3 (EN 1993) structural steelwork calculation modules
             ├── sections/      # 8 gross profiles (I, CHS, SHS, RHS, PFC, L, 2L, T) + torsional stability helpers
@@ -67,26 +72,28 @@ library/
    `calculate.cso.py` so both standalone and composed runs satisfy asset
    containment, following the passive SVG and palette rules in
    [metadata-and-layout.md](../packages/cso-python/src/cso_python/authoring/references/metadata-and-layout.md#diagrams-passive-svg).
-5. **Eurocode 3 classification flags:** The 24 EC3 templates contain 108 boolean
-   results (`isClassOne..Four`). Until CSO adds standalone `bool` symbol
-   annotations, encode classification as `int` (`0`/`1` flags or `section_class`
-   in `1..4`) rather than table-scoped `boolean()`.
+5. **Eurocode 3 classification:** New and migrated EN 1993 modules expose a
+   single `section_class` (`int` in `1..4`) without redundant
+   `is_class_one..four` flags, per [ARCHITECTURE.md](ARCHITECTURE.md). Legacy
+   pre-migration templates are being transitioned incrementally.
 
 ## Eurocode 3 (EN 1993) steelwork roadmap
 
-- **Wave 0 (scaffold — done):** 52 frozen OG CSO fixtures, `reports.json`,
-  `square`, `circle`, shared `en1993/material/yield_strength`,
-  `hot_formed_i_section`, and composed `steel/en1993/summaries/hot_formed_i_summary.cso.py`.
+- **Wave 0 (scaffold — done):** `reports.json`, `square`, `circle`, shared
+  `en1993/material/yield_strength`, `hot_formed_i_section`, and composed
+  `steel/en1993/summaries/hot_formed_i_summary.cso.py`.
 - **Wave 1 (25 `basic-section-properties` — done):** 18 standalone shapes
   under `shared/geometry/sections/` + 7 remaining gross profiles under
   `steel/en1993/sections/`, each with a fresh passive SVG and independent
   geometric check (all 28/28 section-property templates implemented).
-- **Wave 2 (shared EC3 primitives — done):** `en1993/plates` (`internal_element`,
-  `outstand_element`, `modes.py`) and `en1993/buckling` (`perry_robertson`,
-  `curves.py`).
+- **Wave 2 (shared EC3 primitives — done):** `en1993/national_annex`,
+  `en1993/material` (`elastic_constants`, `yield_strength`,
+  `hollow_section_strength`, `grades.py`), `en1993/plates` (`internal_element`,
+  `outstand_element`, `modes.py`), and `en1993/buckling` (`perry_robertson`,
+  `flexural_member`, `torsional_flexural`).
 - **Wave 3 (24 EC3 templates — done):** 8 compression-effective (`#29–#36`),
   8 compression-capacity (`#37–#44`), and 8 bending-effective (`#45–#52`)
-  reports composed against Wave 1 + Wave 2 (all 52/52 frozen baseline templates
+  reports composed against Wave 1 + Wave 2 (all 52/52 initial templates
   implemented; 57 runnable reports total in `reports.json`).
 - **Wave 4 (beyond the initial 52):** Shear, bending (`M_c,Rd`), LTB (`M_b,Rd`),
   tension, combined `N + M_y + M_z`, web bearing/buckling, and provenance-tracked
@@ -102,15 +109,14 @@ PYTHON="$PWD/.venv/bin/python" node library/scripts/verify-library.mjs
 Add `--skip-layout` to skip Chromium `cso html --check-layout` checks during fast
 inner-loop edits, or `--json` for structured machine-readable output. The verifier checks:
 
-1. All 52 frozen JSON hashes in `fixtures/og-cso/frozen-hashes.json`.
-2. `CalculationSourceObjectSchema`, `createSheetFromCalculationSourceObject`
-   (0 unresolved refs, 0 unsupported functions), `parseNotation`, and AST replay
-   on all 2,616 reachable symbols via `@cs-object/core`'s `compareNumbers`.
-3. `reports.json` against `ReportManifestSchema`, report source/root path
-   existence, and 52/52 `frozen-hashes.json` `reportId` linkage.
-4. Branding and IP-provenance guardrail across `reports.json`, `README.md`, and
-   `calculations/**/*.cso.py` (excluding immutable `fixtures/og-cso/`).
-5. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
+1. `reports.json` against `ReportManifestSchema`, unique report IDs, and report
+   source/projectRoot/reference path existence.
+2. Branding and IP-provenance guardrail across `reports.json`, `README.md`,
+   `ARCHITECTURE.md`, and `calculations/**/*.cso.py`.
+3. Architecture contract guardrail (see [ARCHITECTURE.md](ARCHITECTURE.md))
+   enforcing layer boundaries, `shared/en1993/` registration and constant
+   discipline, and profile-first `steel/en1993/<profile>/` contracts.
+4. `cso bindings` generation into a temporary copy, `cso verify`, and (unless
    `--skip-layout`) `cso html --check-layout` on every report in `reports.json`.
 
 ## Interactive workspace (`create-cs-object`)

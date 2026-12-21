@@ -19,8 +19,6 @@ from cso_python import (
     id="square-channel-section-properties",
     title="Square channel section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/13-basic-section-properties-square-channel-wsw8d0e0b3b.json",
-        "ogSourceId": "wsw8d0e0b3b",
         "keyOutputs": [
             "area",
             "centroid_x",

@@ -5,10 +5,10 @@ import { renderScientificMathml } from './SymbolDomainView.tsx';
 
 const PRECONDITION_PREFIX = 'Input requirement:';
 const PRECONDITION_CONDITION_MARKER = 'Condition:';
-const CONDITION_KEYWORD_PATTERN = /^(and|or|not)(?![\p{L}\p{M}\p{N}_])/u;
+const CONDITION_KEYWORD_PATTERN = /^(and|or|not|xor)(?![\p{L}\p{M}\p{N}_])/u;
 const CONDITION_NUMBER_PATTERN = /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/u;
-const CONDITION_IDENT_PATTERN =
-  /^[\p{L}\p{M}][\p{L}\p{M}\p{N}]*'*(?:_[\p{L}\p{M}\p{N}_']+(?:,[\p{L}\p{M}\p{N}_']+)*)?/u;
+const CONDITION_NOTATION_PATTERN =
+  /^(?:\\bar\{[^{}]+\}|\\[A-Za-z]+|[\p{L}\p{M}][\p{L}\p{M}\p{N}]*'*)(?:_(?:\{[^{}]+\}|[\p{L}\p{M}\p{N}_']+(?:,[\p{L}\p{M}\p{N}_']+)*))?(?:\^(?:\{[^{}]+\}|[\p{L}\p{M}\p{N}]+))?/u;
 
 const MULTI_CHAR_OPS = new Map<string, string>([
   ['<=', '≤'],
@@ -70,9 +70,7 @@ export const parsePreconditionText = (
     PRECONDITION_PREFIX.length,
   );
   if (markerIndex < 0) return undefined;
-  const message = content
-    .slice(PRECONDITION_PREFIX.length, markerIndex)
-    .trim();
+  const message = content.slice(PRECONDITION_PREFIX.length, markerIndex).trim();
   const condition = content
     .slice(markerIndex + PRECONDITION_CONDITION_MARKER.length)
     .trim();
@@ -164,9 +162,26 @@ export const ConstraintConditionView = ({
         cursor += text.length;
         continue;
       }
-      const identMatch = CONDITION_IDENT_PATTERN.exec(rest);
+      const identMatch = CONDITION_NOTATION_PATTERN.exec(rest);
       if (identMatch) {
         const ident = identMatch[0];
+        if (
+          ident.includes('\\') ||
+          ident.includes('{') ||
+          ident.includes('^')
+        ) {
+          const parsed = parseNotation(ident);
+          if (parsed.ok) {
+            mathNodes.push(
+              <NotationMathmlView
+                key={`v-${cursor}`}
+                expression={parsed.value}
+              />,
+            );
+            cursor += ident.length;
+            continue;
+          }
+        }
         mathNodes.push(renderConditionVariable(ident, `v-${cursor}`));
         cursor += ident.length;
         continue;

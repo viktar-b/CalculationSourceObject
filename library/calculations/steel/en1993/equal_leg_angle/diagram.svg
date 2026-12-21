@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="406" viewBox="0 0 540 406" role="img" aria-label="Schematic equal leg angle cross-section with leg length h_t, thickness t_t, root radius r_root, toe radius r_toe, centroid C at distance c_t, orthogonal axes y and z, and EN 1993-1-1 principal axes u and v">
+  <title>Equal leg angle cross-section (schematic)</title>
+  <rect width="540" height="406" fill="#ffffff"/>
+  <!-- Rolled equal leg angle profile with concave root fillet and convex toe fillets -->
+  <path d="M165 295V85H187A12 12 0 0 1 199 97V237A24 24 0 0 0 223 261H363A12 12 0 0 1 375 273V295H165Z" fill="#dbeaf4" stroke="#1e3a5f" stroke-width="2.2"/>
+  <!-- Centroidal axes: orthogonal y-y, z-z and principal u-u (major, 45 deg), v-v (minor) -->
+  <g stroke="#475569" stroke-width="1.2" stroke-dasharray="10 4 2 4" fill="none">
+    <!-- y-y horizontal -->
+    <line x1="142" y1="230.6" x2="404" y2="230.6"/>
+    <!-- z-z vertical -->
+    <line x1="229.4" y1="336" x2="229.4" y2="62"/>
+    <!-- u-u major principal axis (through sharp heel (165, 295) and centroid (229.4, 230.6)) -->
+    <line x1="138" y1="322" x2="386" y2="74"/>
+    <!-- v-v minor principal axis (perpendicular to u-u) -->
+    <line x1="124" y1="125.2" x2="306" y2="307.2"/>
+  </g>
+  <!-- Centroid marker -->
+  <circle cx="229.4" cy="230.6" r="3" fill="#1e3a5f"/>
+  <!-- Dimension lines & arrowheads -->
+  <g stroke="#667085" stroke-width="1.1" fill="none">
+    <!-- Outer left h_t -->
+    <line x1="76" y1="85" x2="158" y2="85"/>
+    <line x1="76" y1="295" x2="158" y2="295"/>
+    <line x1="84" y1="85" x2="84" y2="295"/>
+    <path d="M80.5 93L84 85l3.5 8M80.5 287L84 295l3.5-8"/>
+    <!-- Inner left c_t (vertical centroid distance from bottom back) -->
+    <line x1="118" y1="230.6" x2="140" y2="230.6" stroke-dasharray="3 3" stroke="#94a3b8"/>
+    <line x1="126" y1="230.6" x2="126" y2="295"/>
+    <path d="M122.5 238.6L126 230.6l3.5 8M122.5 287L126 295l3.5-8"/>
+    <!-- Inner bottom c_t (horizontal centroid distance from left back) -->
+    <line x1="165" y1="302" x2="165" y2="370"/>
+    <line x1="165" y1="330" x2="229.4" y2="330"/>
+    <path d="M173 326.5L165 330l8 3.5M221.4 326.5L229.4 330l-8 3.5"/>
+    <!-- Outer bottom h_t -->
+    <line x1="375" y1="302" x2="375" y2="370"/>
+    <line x1="165" y1="362" x2="375" y2="362"/>
+    <path d="M173 358.5L165 362l8 3.5M367 358.5L375 362l-8 3.5"/>
+    <!-- Top t_t (leg thickness, external arrows) -->
+    <line x1="165" y1="50" x2="165" y2="78"/>
+    <line x1="199" y1="50" x2="199" y2="90"/>
+    <line x1="145" y1="58" x2="218" y2="58"/>
+    <path d="M157 54.5L165 58l-8 3.5M207 54.5L199 58l8 3.5"/>
+    <!-- Root fillet r_root callout (arc point (212, 258.3)) -->
+    <line x1="212" y1="258.3" x2="276" y2="244" stroke="#1e3a5f"/>
+    <path d="M219.0 253.2L212 258.3l8.5 1.8" stroke="#1e3a5f"/>
+    <!-- Right toe fillet r_toe callout (arc midpoint (371.5, 264.5)) -->
+    <line x1="371.5" y1="264.5" x2="404" y2="253" stroke="#1e3a5f"/>
+    <path d="M377.9 258.5L371.5 264.5l8.7 0.6" stroke="#1e3a5f"/>
+  </g>
+  <!-- Labels matching Python glyphs -->
+  <g fill="#101828" font-family="Plus Jakarta Sans, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="16" font-style="italic">
+    <text x="72" y="195" text-anchor="end">h<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="114" y="268" text-anchor="end">c<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="197" y="320" text-anchor="middle">c<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="270" y="382" text-anchor="middle">h<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="182" y="45" text-anchor="middle">t<tspan baseline-shift="sub" font-size="11" font-style="normal">t</tspan></text>
+    <text x="282" y="249" text-anchor="start">r<tspan baseline-shift="sub" font-size="11" font-style="normal">root</tspan></text>
+    <text x="410" y="258" text-anchor="start">r<tspan baseline-shift="sub" font-size="11" font-style="normal">toe</tspan></text>
+    <text x="412" y="235" font-size="14" fill="#334155">y</text>
+    <text x="229.4" y="52" text-anchor="middle" font-size="14" fill="#334155">z</text>
+    <text x="394" y="68" font-size="14" fill="#334155">u</text>
+    <text x="129" y="336" text-anchor="end" font-size="14" fill="#334155">u</text>
+    <text x="116" y="119" text-anchor="end" font-size="14" fill="#334155">v</text>
+    <text x="313" y="320" font-size="14" fill="#334155">v</text>
+  </g>
+  <g fill="#1e3a5f" font-family="Plus Jakarta Sans, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="600">
+    <text x="240" y="208" text-anchor="middle">C</text>
+  </g>
+</svg>

@@ -19,8 +19,6 @@ from cso_python import (
     id="zed-beam-section-properties",
     title="Zed beam section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/18-basic-section-properties-zed-beam-wsw33a420d7.json",
-        "ogSourceId": "wsw33a420d7",
         "keyOutputs": [
             "area",
             "second_moment_x",

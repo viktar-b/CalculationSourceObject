@@ -7,7 +7,7 @@ Contributor reference for execution protocols, serialized schema versions, and i
 | Feature set | Execution `protocolVersion` | CSO `schemaVersion` | Prepared `documentVersion` |
 | --- | --- | --- | --- |
 | Legacy capture without public-output evidence | `1` | `1.0.0` | `2` |
-| Standard annotated calculation (including additive `bounds`, `choices`, `conditional`) | `2` | `1.0.0` | `2` |
+| Standard annotated calculation (including additive `bounds`, `choices`, `conditional`, standalone `check`/`applicable`) | `2` | `1.0.0` | `2` |
 | `method` and `table` (with `check` and `applicable`) | `3` | `1.1.0` | `6` (with mandatory captured function identity) |
 | External function captures | `4` | `1.2.0` | `4` (`6` when combined with `method` or `table`) |
 | Boolean table declarations (`boolean(...)`) | `5` | `1.3.0` | `6` |

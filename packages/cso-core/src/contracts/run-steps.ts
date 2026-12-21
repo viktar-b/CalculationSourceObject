@@ -567,6 +567,7 @@ export const RunStepSectionSchema = z.strictObject({
   invocationId: NonemptyStringSchema.optional(),
   inheritedBounds: z.array(PreparedInheritedBoundSchema).min(1).optional(),
   engineeringChecks: z.array(RunStepEngineeringCheckSchema).min(1).optional(),
+  applicabilityNotes: z.array(RunStepEngineeringCheckSchema).min(1).optional(),
   items: z.array(RunStepItemSchema),
 });
 export type RunStepSection = z.infer<typeof RunStepSectionSchema>;

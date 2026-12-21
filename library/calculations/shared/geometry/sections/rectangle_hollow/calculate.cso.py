@@ -19,8 +19,6 @@ from cso_python import (
     id="rectangle-hollow-section-properties",
     title="Rectangular hollow section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/04-basic-section-properties-rectangle-hollow-wsw3c0cd6ae.json",
-        "ogSourceId": "wsw3c0cd6ae",
         "keyOutputs": [
             "area",
             "outer_perimeter",

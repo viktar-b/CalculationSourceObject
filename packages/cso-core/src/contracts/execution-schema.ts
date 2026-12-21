@@ -121,10 +121,70 @@ export const InputBindingSchema = z.discriminatedUnion('kind', [
   CallerLiteralBindingSchema,
   CallerSymbolBindingSchema,
 ]);
+const SymbolicFormulaNodeSchema = z
+  .strictObject({
+    key: NonemptyStringSchema,
+    location: SourceSpanSchema,
+    mode: z.enum(['LITERAL', 'SYMBOL', 'FUNCTION', 'GIVEN_PARAMETER']),
+    draft: z.string().optional(),
+    literal: NumericValueSchema.safeExtend({
+      kind: z.literal('number'),
+      numericKind: NumericKindSchema,
+    }).optional(),
+    ref: z
+      .strictObject({
+        kind: z.enum(['name', 'output']),
+        name: z.string().optional(),
+        call: z.string().optional(),
+        output: z.string().optional(),
+      })
+      .optional(),
+    parameterName: z.string().optional(),
+    parameter: z.string().optional(),
+    funcSpec: z.strictObject({ id: NonemptyStringSchema }).optional(),
+    funcArgs: z.array(z.strictObject({ key: NonemptyStringSchema })).optional(),
+  })
+  .superRefine((node, ctx) => {
+    if (
+      node.mode === 'LITERAL' &&
+      node.draft !== undefined &&
+      (node.literal === undefined ||
+        !isMatchingNumericDraft(node.draft, node.literal.value))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['draft'],
+        message: 'Literal display text must represent the stored value',
+        params: { diagnosticCode: 'LITERAL_DRAFT_MISMATCH' },
+      });
+    }
+  });
+export type EngineeringCheck = {
+  id: string;
+  targets: string[];
+  explanation: string;
+  predicateText: string;
+  nodes: z.infer<typeof SymbolicFormulaNodeSchema>[];
+};
+export type StandaloneEngineeringCheck = EngineeringCheck & {
+  sectionId?: string;
+};
+const EngineeringCheckSchema = z.strictObject({
+  id: NonemptyStringSchema,
+  targets: z.array(PythonIdentifierSchema).min(1),
+  explanation: NonemptyStringSchema,
+  predicateText: NonemptyStringSchema,
+  nodes: z.array(SymbolicFormulaNodeSchema).min(1),
+});
+const StandaloneEngineeringCheckSchema = EngineeringCheckSchema.safeExtend({
+  sectionId: IdentityStringSchema.optional(),
+}).strict();
 const invocationFields = {
   moduleId: ModuleIdSchema,
   function: PythonIdentifierSchema,
   symbols: z.array(SymbolDefinitionSchema),
+  checks: z.array(StandaloneEngineeringCheckSchema).min(1).optional(),
+  applicability: z.array(StandaloneEngineeringCheckSchema).min(1).optional(),
 };
 const RootInvocationSchema = ResolvedInputEvidenceSchema.safeExtend({
   ...invocationFields,
@@ -174,44 +234,6 @@ export const OperationObservationSchema = NumericValueSchema.safeExtend({
   location: SourceSpanSchema,
 });
 
-const SymbolicFormulaNodeSchema = z
-  .strictObject({
-    key: NonemptyStringSchema,
-    location: SourceSpanSchema,
-    mode: z.enum(['LITERAL', 'SYMBOL', 'FUNCTION', 'GIVEN_PARAMETER']),
-    draft: z.string().optional(),
-    literal: NumericValueSchema.safeExtend({
-      kind: z.literal('number'),
-      numericKind: NumericKindSchema,
-    }).optional(),
-    ref: z
-      .strictObject({
-        kind: z.enum(['name', 'output']),
-        name: z.string().optional(),
-        call: z.string().optional(),
-        output: z.string().optional(),
-      })
-      .optional(),
-    parameterName: z.string().optional(),
-    parameter: z.string().optional(),
-    funcSpec: z.strictObject({ id: NonemptyStringSchema }).optional(),
-    funcArgs: z.array(z.strictObject({ key: NonemptyStringSchema })).optional(),
-  })
-  .superRefine((node, ctx) => {
-    if (
-      node.mode === 'LITERAL' &&
-      node.draft !== undefined &&
-      (node.literal === undefined ||
-        !isMatchingNumericDraft(node.draft, node.literal.value))
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['draft'],
-        message: 'Literal display text must represent the stored value',
-        params: { diagnosticCode: 'LITERAL_DRAFT_MISMATCH' },
-      });
-    }
-  });
 const MethodQuantitySchema = z.strictObject({
   variableName: PythonIdentifierSchema,
   localId: NonemptyStringSchema,
@@ -286,13 +308,6 @@ const BooleanDeclarationSchema = z.strictObject({
   ]),
 });
 export type BooleanDeclaration = z.infer<typeof BooleanDeclarationSchema>;
-export type EngineeringCheck = {
-  id: string;
-  targets: string[];
-  explanation: string;
-  predicateText: string;
-  nodes: z.infer<typeof SymbolicFormulaNodeSchema>[];
-};
 export type MethodHelperRecord = {
   id: string;
   moduleId: string;
@@ -362,13 +377,6 @@ const MethodContentSchema: z.ZodType<MethodContentItem> = z.lazy(() =>
     }),
   ]),
 );
-const EngineeringCheckSchema = z.strictObject({
-  id: NonemptyStringSchema,
-  targets: z.array(PythonIdentifierSchema).min(1),
-  explanation: NonemptyStringSchema,
-  predicateText: NonemptyStringSchema,
-  nodes: z.array(SymbolicFormulaNodeSchema).min(1),
-});
 const MethodHelperSchema: z.ZodType<MethodHelperRecord> = z.lazy(() =>
   z.strictObject({
     id: IdentityStringSchema,
@@ -453,14 +461,14 @@ export const BooleanOutcomeSchema = z.strictObject({
   usedKeys: z.array(NonemptyStringSchema),
 });
 export const CheckOutcomeSchema = z.strictObject({
-  methodId: IdentityStringSchema,
+  methodId: IdentityStringSchema.optional(),
   invocationId: IdentityStringSchema,
   checkId: NonemptyStringSchema,
   value: z.boolean(),
   usedKeys: z.array(NonemptyStringSchema).min(1),
 });
 export const ApplicabilityOutcomeSchema = z.strictObject({
-  methodId: IdentityStringSchema,
+  methodId: IdentityStringSchema.optional(),
   invocationId: IdentityStringSchema,
   applicabilityId: NonemptyStringSchema,
   value: z.boolean(),

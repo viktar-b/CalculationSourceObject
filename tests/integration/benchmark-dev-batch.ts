@@ -43,7 +43,7 @@ try {
 
   const sourcePath = join(
     projectRoot,
-    'steel/en1993/effective_bending/hot_formed_i_section/calculate.cso.py',
+    'steel/en1993/hot_rolled_i/effective_bending.cso.py',
   );
   const server = await startDevServer({
     sourcePath,
@@ -106,7 +106,9 @@ try {
       parsed.summary.failed !== 0 ||
       parsed.summary.verification.status !== 'passed'
     ) {
-      throw new Error(`Unexpected batch summary: ${JSON.stringify(parsed.summary)}`);
+      throw new Error(
+        `Unexpected batch summary: ${JSON.stringify(parsed.summary)}`,
+      );
     }
 
     const passed = elapsedMs < limitMs;

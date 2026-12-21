@@ -85,13 +85,6 @@ provenance rules:
    analytical or symbolic derivations, first-principles numerical checks, or
    open worked derivations — never copied from third-party commercial design
    tables or proprietary calculation software.
-5. **Immutable regression baselines (`library/fixtures/og-cso/`):**
-   The 52 numbered JSON files under [`fixtures/og-cso/`](fixtures/og-cso/README.md)
-   are frozen internal schema and AST regression snapshots normalized from the
-   author's prior workspace (`EnjcWorkspace` -> `CalculationSourceObject`
-   `1.0.0`). They exist solely to test schema parsing, notation validation,
-   Python export, and AST replay; they are **not** published engineering tables,
-   commercial datasets, or user-facing reports.
 
 ## Standards citations
 

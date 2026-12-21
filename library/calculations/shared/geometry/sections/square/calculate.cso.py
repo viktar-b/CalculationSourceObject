@@ -19,8 +19,6 @@ from cso_python import (
     id="square-section-properties",
     title="Square section properties",
     metadata={
-        "ogFixture": "fixtures/og-cso/01-basic-section-properties-square-wsw29e8fc72.json",
-        "ogSourceId": "wsw29e8fc72",
         "keyOutputs": [
             "area",
             "perimeter",

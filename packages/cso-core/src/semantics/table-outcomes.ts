@@ -367,3 +367,190 @@ export function tableOutcomeRows(
   }
   return rows;
 }
+
+export interface SectionConditionSummary {
+  readonly id: string;
+  readonly explanation: string;
+  readonly predicateText: string;
+  readonly value: boolean;
+  readonly reasons?: string[];
+}
+
+export const groupedInvocationIds = (
+  execution: ExecutionPayload,
+): Set<string> =>
+  new Set(
+    (execution.tables ?? []).flatMap((table) =>
+      table.cases.map((item) => item.invocationId),
+    ),
+  );
+
+export const replacesInvocation = (
+  invocationId: string | undefined,
+  grouped: ReadonlySet<string>,
+): boolean =>
+  invocationId !== undefined &&
+  [...grouped].some(
+    (id) => invocationId === id || invocationId.startsWith(`${id}/`),
+  );
+
+/**
+ * Derive each invocation's root section ID from the trusted captured CSO tree
+ * (DFS preorder from `execution.cso.rootSectionIds`), independent of any
+ * prepared document's `sections` array order.
+ */
+export function invocationRootSectionIds(
+  execution: ExecutionPayload,
+): Map<string, string> {
+  const sectionsById = new Map(
+    execution.cso.sections.map((section) => [section.id, section]),
+  );
+  const visited = new Set<string>();
+  const rootByInvocation = new Map<string, string>();
+  const visit = (id: string): void => {
+    if (visited.has(id)) return;
+    const section = sectionsById.get(id);
+    if (!section) return;
+    visited.add(id);
+    const invocationId = section.metadata?.invocationId;
+    if (
+      typeof invocationId === 'string' &&
+      !rootByInvocation.has(invocationId)
+    ) {
+      rootByInvocation.set(invocationId, section.id);
+    }
+    for (const item of section.items) {
+      if (item.kind === 'section') visit(item.id);
+    }
+  };
+  for (const id of execution.cso.rootSectionIds) {
+    visit(id);
+  }
+  return rootByInvocation;
+}
+
+const buildSectionConditionSummary = (
+  condition: {
+    readonly id: string;
+    readonly explanation: string;
+    readonly predicateText: string;
+  },
+  value: boolean,
+  reasons: readonly string[] | undefined,
+): SectionConditionSummary => ({
+  id: condition.id,
+  explanation: condition.explanation,
+  predicateText: condition.predicateText,
+  value,
+  ...(reasons ? { reasons: [...reasons] } : {}),
+});
+
+const collectStandaloneSummaries = <
+  TCondition extends {
+    readonly id: string;
+    readonly explanation: string;
+    readonly predicateText: string;
+    readonly sectionId?: string;
+  },
+>(
+  conditions: readonly TCondition[] | undefined,
+  matchesSection: (sectionId: string | undefined) => boolean,
+  findOutcome: (id: string) => { readonly value: boolean } | undefined,
+  reasonsByKey: ReadonlyMap<string, readonly string[]>,
+  invocationId: string,
+): SectionConditionSummary[] =>
+  (conditions ?? []).flatMap((condition) => {
+    if (!matchesSection(condition.sectionId)) return [];
+    const outcome = findOutcome(condition.id);
+    if (!outcome) return [];
+    return [
+      buildSectionConditionSummary(
+        condition,
+        outcome.value,
+        reasonsByKey.get(applicabilityConditionKey(invocationId, condition.id)),
+      ),
+    ];
+  });
+
+/**
+ * Shared pure derivation of section-level engineering checks and standalone
+ * applicability summaries for both document preparation and contract checks.
+ */
+export function sectionOutcomeConditions(
+  execution: ExecutionPayload,
+  sectionId: string,
+  invocationId: unknown,
+  isInvocationRoot: boolean,
+  applicability: Applicability = deriveApplicability(execution),
+): {
+  readonly engineeringChecks?: SectionConditionSummary[];
+  readonly applicabilityNotes?: SectionConditionSummary[];
+} {
+  if (typeof invocationId !== 'string') return {};
+  const methodPlans = (execution.methods ?? []).flatMap(walkMethodPlans);
+  const invocation = execution.invocations.find(
+    (item) => item.id === invocationId,
+  );
+  const matchesSection = (checkSectionId: string | undefined): boolean =>
+    checkSectionId !== undefined
+      ? checkSectionId === sectionId
+      : isInvocationRoot;
+
+  const methodChecks: SectionConditionSummary[] = isInvocationRoot
+    ? methodPlans.flatMap((plan) =>
+        (plan.checks ?? []).flatMap((check) => {
+          const outcome = (execution.checkOutcomes ?? []).find(
+            (item) =>
+              item.methodId === plan.id &&
+              item.invocationId === invocationId &&
+              item.checkId === check.id,
+          );
+          if (!outcome) return [];
+          return [
+            buildSectionConditionSummary(
+              check,
+              outcome.value,
+              applicability.reasonsByCheck.get(
+                applicabilityConditionKey(invocationId, check.id),
+              ),
+            ),
+          ];
+        }),
+      )
+    : [];
+
+  const standaloneChecks = collectStandaloneSummaries(
+    invocation?.checks,
+    matchesSection,
+    (id) =>
+      (execution.checkOutcomes ?? []).find(
+        (item) =>
+          item.methodId === undefined &&
+          item.invocationId === invocationId &&
+          item.checkId === id,
+      ),
+    applicability.reasonsByCheck,
+    invocationId,
+  );
+
+  const engineeringChecks = [...methodChecks, ...standaloneChecks];
+
+  const applicabilityNotes = collectStandaloneSummaries(
+    invocation?.applicability,
+    matchesSection,
+    (id) =>
+      (execution.applicabilityOutcomes ?? []).find(
+        (item) =>
+          item.methodId === undefined &&
+          item.invocationId === invocationId &&
+          item.applicabilityId === id,
+      ),
+    applicability.reasonsByApplicability,
+    invocationId,
+  );
+
+  return {
+    ...(engineeringChecks.length > 0 ? { engineeringChecks } : {}),
+    ...(applicabilityNotes.length > 0 ? { applicabilityNotes } : {}),
+  };
+}
