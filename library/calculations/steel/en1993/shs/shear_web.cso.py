@@ -1,0 +1,159 @@
+"""Plastic shear resistance, web shear-buckling slenderness, and high-shear reduction for square hollow sections (SHS)."""
+
+from typing import Annotated
+
+from cso_python import (
+    CalculationResults,
+    calculation,
+    document_section,
+    figure,
+    section,
+    symbol,
+    text,
+)
+from _cso_bindings.shared.en1993.material.hollow_section_strength import (
+    calculate as hollow_section_strength,
+)
+from _cso_bindings.shared.en1993.national_annex import (
+    calculate as national_annex_factors,
+)
+from _cso_bindings.shared.en1993.resistance.shear import (
+    calculate as shear_resistance,
+)
+from _cso_bindings.steel.en1993.shs.properties import (
+    calculate as section_properties,
+)
+from shared.en1993.annexes import NationalAnnex
+from shared.en1993.material.grades import (
+    HollowSteelDelivery,
+    ManufacturingProcess,
+    SteelGrade,
+)
+from shared.en1993.resistance.types import DesignShearForce, ShearBucklingEta
+
+from .inputs import SectionDepth, WallThickness
+
+
+@calculation(
+    id="en1993-shs-shear",
+    title="EN 1993: Square hollow section shear resistance",
+    metadata={
+        "standard": "BS EN 1993-1-1 Cl. 6.2.6 & 6.2.8 / BS EN 1993-1-5 Cl. 5.1(2) / BS EN 10210 / BS EN 10219",
+        "keyOutputs": [
+            "area",
+            "shear_area_z",
+            "yield_strength",
+            "plastic_shear_resistance",
+            "shear_utilization",
+            "high_shear_reduction_factor",
+        ],
+    },
+)
+@section(id="shs-shear", title="Square hollow section shear resistance", root=True)
+def calculate(
+    section_depth: SectionDepth = 200.0,
+    wall_thickness: WallThickness = 10.0,
+    manufacturing_process: ManufacturingProcess = 1,
+    steel_grade: SteelGrade = 355,
+    delivery_condition: HollowSteelDelivery = 1,
+    national_annex: NationalAnnex = 1,
+    applied_shear: DesignShearForce = 250.0,
+    eta: ShearBucklingEta = 1.0,
+) -> CalculationResults:
+    assert manufacturing_process != 2 or wall_thickness <= 40.0, (
+        "Cold-formed hollow sections (BS EN 10219-1/-2) cover nominal wall thickness t_t <= 40 mm"
+    )
+    assert (
+        manufacturing_process == 1 and section_depth > 4.0 * wall_thickness
+    ) or (
+        manufacturing_process == 2
+        and (
+            (wall_thickness <= 6.0 and section_depth > 4.0 * wall_thickness)
+            or (
+                wall_thickness > 6.0
+                and wall_thickness <= 10.0
+                and section_depth > 5.0 * wall_thickness
+            )
+            or (wall_thickness > 10.0 and section_depth > 6.0 * wall_thickness)
+        )
+    ), "Section side h_t must leave positive flat walls clear of inner and outer corner radii"
+    assert manufacturing_process != 1 or delivery_condition != 3, (
+        "Hot-finished hollow sections (BS EN 10210-1:2006) do not include thermomechanical (MH/MLH) grades"
+    )
+    assert delivery_condition != 1 or steel_grade <= 355, (
+        "Non-alloy hollow sections (JRH/J0H/J2H/K2H) cover S235, S275, and S355 only"
+    )
+    assert delivery_condition == 1 or steel_grade != 235, (
+        "S235 is only covered as non-alloy steel (S235JRH)"
+    )
+    assert manufacturing_process != 2 or delivery_condition != 2 or steel_grade != 420, (
+        "BS EN 10219-1:2006 covers S420 only in thermomechanical condition (S420MH/MLH)"
+    )
+
+    figure(
+        id="diagram",
+        path="diagram.svg",
+        media_type="image/svg+xml",
+        caption=(
+            "Square hollow section (SHS) with side h_t, wall thickness t_t, "
+            "corner radii r_in and r_out, and EN 1993-1-1 centroidal axes y-y and z-z."
+        ),
+        alt="Schematic square hollow section of outer width and depth h_t, wall thickness t_t, inner corner radius r_in, outer corner radius r_out, and orthogonal centroidal axes y and z.",
+    )
+
+    text(
+        id="scope",
+        content=(
+            "- Square symmetry gives identical plastic shear resistance about y-y and z-z using "
+            "A_{v} = A_{t} / 2 (Cl. 6.2.6(3)(f)).\n"
+            "- Uses conservative clear web height h_{w,c} = h_t - 2 t_t for the unstiffened web "
+            "shear-buckling slenderness check. Excludes torsion and local hollow-section bearing."
+        ),
+    )
+
+    na_factors = national_annex_factors(national_annex=national_annex)
+    profile = section_properties(
+        section_depth=section_depth,
+        wall_thickness=wall_thickness,
+        manufacturing_process=manufacturing_process,
+    )
+    material = hollow_section_strength(
+        thickness=wall_thickness,
+        steel_grade=steel_grade,
+        manufacturing_process=manufacturing_process,
+        delivery_condition=delivery_condition,
+    )
+
+    with document_section(id="web-geometry", title="Clear web height"):
+        clear_web_depth: Annotated[
+            float,
+            symbol(
+                id="h_wc",
+                glyph="h_{w,c}",
+                description="Clear web height between flange walls (h_t - 2 t_t)",
+                unit="mm",
+            ),
+        ] = section_depth - 2.0 * wall_thickness
+
+    shear = shear_resistance(
+        shear_area=profile["shear_area_z"],
+        yield_strength=material["yield_strength"],
+        web_depth=clear_web_depth,
+        web_thickness=wall_thickness,
+        applied_shear=applied_shear,
+        eta=eta,
+        gamma_m0=na_factors["gamma_m0"],
+    )
+
+    return {
+        "area": profile["area"],
+        "shear_area_y": profile["shear_area_y"],
+        "shear_area_z": profile["shear_area_z"],
+        "clear_web_depth": clear_web_depth,
+        "yield_strength": material["yield_strength"],
+        "plastic_shear_resistance": shear["plastic_shear_resistance"],
+        "shear_utilization": shear["shear_utilization"],
+        "web_slenderness_ratio": shear["web_slenderness_ratio"],
+        "shear_buckling_slenderness_limit": shear["shear_buckling_slenderness_limit"],
+        "high_shear_reduction_factor": shear["high_shear_reduction_factor"],
+    }

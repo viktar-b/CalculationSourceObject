@@ -290,6 +290,64 @@
     ]
   },
   {
+    "id": "en1993-shear-resistance",
+    "title": "EN 1993-1-1 plastic shear resistance and high-shear reduction",
+    "source": "calculations/shared/en1993/resistance/shear.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness check (h_w/t_w <= 72 epsilon / eta), and Cl. 6.2.8 high-shear bending reduction factor rho_V.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "shear",
+      "high-shear",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-web-transverse-force",
+    "title": "EN 1993-1-5 unstiffened open-web resistance to transverse forces",
+    "source": "calculations/shared/en1993/resistance/web_transverse_force.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Unstiffened open-web resistance F_Rd to concentrated transverse forces across load application types (a), (b), and (c): k_F, F_cr, m_1, m_2, l_y, lambda_F, chi_F, and L_eff per BS EN 1993-1-5 Cl. 6.",
+    "standards": [
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "web-bearing",
+      "transverse-force",
+      "patch-loading",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tension-resistance",
+    "title": "EN 1993-1-1 axial tension resistance",
+    "source": "calculations/shared/en1993/resistance/tension.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Profile-agnostic cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) from gross plastic yielding and net-section ultimate fracture per BS EN 1993-1-1 Cl. 6.2.3.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "tension",
+      "steel"
+    ]
+  },
+  {
     "id": "square-section-properties",
     "title": "Square section properties",
     "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
@@ -1348,6 +1406,246 @@
       "i-section",
       "summary",
       "yield-strength"
+    ]
+  },
+  {
+    "id": "en1993-hot-formed-i-shear-web",
+    "title": "EN 1993: Hot-rolled I-section shear and web transverse force resistance",
+    "source": "calculations/steel/en1993/hot_rolled_i/shear_web.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled I- and H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "i-section",
+      "shear",
+      "web-bearing",
+      "transverse-force"
+    ]
+  },
+  {
+    "id": "en1993-pfc-shear-web",
+    "title": "EN 1993: Parallel flange channel shear and web transverse force resistance",
+    "source": "calculations/steel/en1993/pfc/shear_web.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "channel",
+      "shear",
+      "web-bearing",
+      "transverse-force"
+    ]
+  },
+  {
+    "id": "en1993-chs-shear",
+    "title": "EN 1993: Circular hollow section shear resistance",
+    "source": "calculations/steel/en1993/chs/shear_web.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Plastic shear resistance V_pl,Rd (A_v = 2 A / pi) and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "chs",
+      "shear",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-shs-shear",
+    "title": "EN 1993: Square hollow section shear resistance",
+    "source": "calculations/steel/en1993/shs/shear_web.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Plastic shear resistance V_pl,Rd (A_v = A / 2), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "shs",
+      "shear",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-rhs-shear",
+    "title": "EN 1993: Rectangular hollow section shear resistance",
+    "source": "calculations/steel/en1993/rhs/shear_web.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Plastic shear resistance V_pl,Rd (A_v,z = A h / (b + h)), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "rhs",
+      "shear",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-hot-formed-i-tension",
+    "title": "EN 1993: Hot-rolled I-section tension resistance",
+    "source": "calculations/steel/en1993/hot_rolled_i/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-rolled I- and H-sections with gross and net-section checks per BS EN 1993-1-1 Cl. 6.2.3.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "i-section",
+      "tension"
+    ]
+  },
+  {
+    "id": "en1993-pfc-tension",
+    "title": "EN 1993: Parallel flange channel tension resistance",
+    "source": "calculations/steel/en1993/pfc/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-rolled parallel flange channels (PFC) with gross and net-section checks per BS EN 1993-1-1 Cl. 6.2.3.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "channel",
+      "tension"
+    ]
+  },
+  {
+    "id": "en1993-chs-tension",
+    "title": "EN 1993: Circular hollow section tension resistance",
+    "source": "calculations/steel/en1993/chs/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "chs",
+      "tension",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-shs-tension",
+    "title": "EN 1993: Square hollow section tension resistance",
+    "source": "calculations/steel/en1993/shs/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "shs",
+      "tension",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-rhs-tension",
+    "title": "EN 1993: Rectangular hollow section tension resistance",
+    "source": "calculations/steel/en1993/rhs/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "rhs",
+      "tension",
+      "hot-finished",
+      "cold-formed"
     ]
   }
 ]
