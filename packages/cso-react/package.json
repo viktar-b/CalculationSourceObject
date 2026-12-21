@@ -66,7 +66,7 @@
     "./dist/workspace-theme.css"
   ],
   "scripts": {
-    "build": "node -e \"import('node:fs').then((f) => f.rmSync('dist', { recursive: true, force: true }))\" && tsup && npm run build:css",
+    "build": "node -e \"import('node:fs').then((f) => f.rmSync('dist', { recursive: true, force: true }))\" && tsdown && npm run build:css",
     "typecheck": "tsc --noEmit --pretty false",
     "test": "vitest run --config vitest.config.ts",
     "prepack": "npm run build",
@@ -91,8 +91,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
-    "tsup": "^9.0.0",
-    "typescript": "^5",
+    "tsdown": "^0.23.11",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {

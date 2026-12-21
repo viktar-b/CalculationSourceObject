@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import ts from 'typescript';
+import { API, ModuleKind, ScriptTarget } from 'typescript/sync';
 import { z } from 'zod';
 import { loadReports } from '../template/scripts/reports.ts';
 
@@ -645,12 +645,18 @@ test('template Vite config disables CORS, checks Host and Origin, proxies /api t
       'const react = () => [];',
     )
     .replace("from 'vite';", `from ${JSON.stringify(viteUrl)};`);
-  const compiled = ts.transpileModule(rawConfig, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2023,
-      module: ts.ModuleKind.ESNext,
-    },
-  }).outputText;
+  let compiled: string;
+  const api = new API();
+  try {
+    compiled = api.transpileModule(rawConfig, {
+      compilerOptions: {
+        target: ScriptTarget.ES2023,
+        module: ModuleKind.ESNext,
+      },
+    }).outputText;
+  } finally {
+    api[Symbol.dispose]();
+  }
   const configPath = join(temporary, 'template-vite-config.mjs');
   writeFileSync(configPath, compiled, 'utf8');
   const previousOrigin = process.env.CSO_API_ORIGIN;

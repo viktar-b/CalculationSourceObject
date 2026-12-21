@@ -63,7 +63,7 @@ function createLocalProject(target: string) {
       '@types/react': '^19',
       '@types/react-dom': '^19',
       '@vitejs/plugin-react': '^6',
-      typescript: '^5',
+      typescript: '^7.1.2',
     },
   };
 }

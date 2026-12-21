@@ -251,10 +251,7 @@ export const printHelpers = {
     }),
   );
   run(reactDirectory, process.execPath, ['check.mjs']);
-  const tsc = join(reactDirectory, 'node_modules/typescript/bin/tsc');
-  run(reactDirectory, process.execPath, [tsc, '--pretty', 'false']);
-  run(reactDirectory, process.execPath, [
-    tsc,
+  const tsxFlags = [
     '--noEmit',
     '--strict',
     '--skipLibCheck',
@@ -270,7 +267,16 @@ export const printHelpers = {
     '--target',
     'ES2022',
     'consumer.tsx',
-  ]);
+  ];
+  const consumerTsc = join(reactDirectory, 'node_modules/typescript/bin/tsc');
+  const workspaceTsc = join(repoRoot, 'node_modules/typescript/bin/tsc');
+  for (const [tsc, extraTsxFlags] of [
+    [consumerTsc, []],
+    [workspaceTsc, ['--ignoreConfig']],
+  ] as const) {
+    run(reactDirectory, process.execPath, [tsc, '--pretty', 'false']);
+    run(reactDirectory, process.execPath, [tsc, ...extraTsxFlags, ...tsxFlags]);
+  }
   run(reactDirectory, join(reactDirectory, 'node_modules/.bin/esbuild'), [
     'consumer.tsx',
     '--bundle',
