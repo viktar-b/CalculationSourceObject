@@ -71,6 +71,7 @@ test('quality builds the library workspace and verifies library calculations aft
     'npm run build --workspace @cs-object/library',
   );
   const libraryVerifyIndex = runSteps.indexOf('npm run lib -- verify --all');
+  const libraryTestIndex = runSteps.indexOf('npm run lib -- test');
   assert.ok(cliBuildIndex >= 0, 'quality must build @cs-object/cli');
   assert.ok(
     libraryBuildIndex > cliBuildIndex,
@@ -79,6 +80,10 @@ test('quality builds the library workspace and verifies library calculations aft
   assert.ok(
     libraryVerifyIndex > cliBuildIndex,
     'quality must run npm run lib -- verify --all after building @cs-object/cli',
+  );
+  assert.ok(
+    libraryTestIndex > cliBuildIndex,
+    'quality must run npm run lib -- test after building @cs-object/cli',
   );
 });
 

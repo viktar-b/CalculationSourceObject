@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
+import { runWithConcurrency } from '../src/calc.ts';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const pythonExecutable = process.env.PYTHON?.trim() || 'python3';
@@ -115,7 +116,9 @@ describe('authoring, calc, lint, and render-pages CLI commands', () => {
 
     const duplicate = runCli(['calc', 'new', target, '--json']);
     expect(duplicate.status).toBe(1);
-    expect(JSON.parse(duplicate.stdout).diagnostics[0].code).toBe('FILE_EXISTS');
+    expect(JSON.parse(duplicate.stdout).diagnostics[0].code).toBe(
+      'FILE_EXISTS',
+    );
   });
 
   test('invalid arguments exit 2 across new commands', () => {
@@ -128,6 +131,9 @@ describe('authoring, calc, lint, and render-pages CLI commands', () => {
       ['calc', 'callers'],
       ['calc', 'check'],
       ['calc', 'check', '--all', '--affected', 'HEAD'],
+      ['calc', 'check', '--all', '--concurrency'],
+      ['calc', 'check', '--all', '--concurrency', '0'],
+      ['calc', 'check', '--all', '--concurrency', 'abc'],
       ['lint', '--unknown'],
       ['lint', '--all', join(dir, 'a.cso.py')],
       ['lint', join(dir, 'a.cso.py'), '--all'],
@@ -319,4 +325,95 @@ process.stdout.write(JSON.stringify({
       expect(errorPayload.findings[0]?.code).toBe('SOURCE_PARSE_ERROR');
     },
   );
+
+  test('calc check --manifest --layout --json emits structured HTML_RENDERING_FAILED JSON when Chromium cannot launch', () => {
+    const dir = makeTempDir();
+    const emptyBrowsers = join(dir, 'no-browsers');
+    const calcPath = join(dir, 'sample.cso.py');
+    const manifestPath = join(dir, 'reports.json');
+    expect(
+      runCli([
+        'calc',
+        'new',
+        calcPath,
+        '--id',
+        'sample-calc',
+        '--register',
+        manifestPath,
+        '--json',
+      ]).status,
+    ).toBe(0);
+
+    const res = runCli(
+      ['calc', 'check', '--manifest', manifestPath, '--layout', '--json'],
+      {
+        ...process.env,
+        PLAYWRIGHT_BROWSERS_PATH: emptyBrowsers,
+      },
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toBe('');
+    const payload = JSON.parse(res.stdout) as {
+      ok: boolean;
+      checked: number;
+      results: {
+        id: string;
+        ok: boolean;
+        diagnostics: { code: string; stage: string; message: string }[];
+      }[];
+    };
+    expect(payload.ok).toBe(false);
+    expect(payload.checked).toBe(1);
+    expect(payload.results).toHaveLength(1);
+    expect(payload.results[0]?.id).toBe('sample-calc');
+    expect(payload.results[0]?.ok).toBe(false);
+    expect(payload.results[0]?.diagnostics[0]?.code).toBe(
+      'HTML_RENDERING_FAILED',
+    );
+    expect(payload.results[0]?.diagnostics[0]?.stage).toBe('rendering');
+    expect(payload.results[0]?.diagnostics[0]?.message.length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  test('runWithConcurrency waits for in-flight sibling workers to settle before rethrowing and stops pulling new items', async () => {
+    const started: number[] = [];
+    const finished: number[] = [];
+    let releaseSibling!: () => void;
+    const siblingGate = new Promise<void>((resolve) => {
+      releaseSibling = resolve;
+    });
+
+    const runPromise = runWithConcurrency([0, 1, 2, 3], 2, async (item) => {
+      started.push(item);
+      if (item === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        throw new Error('worker-0 boom');
+      }
+      if (item === 1) {
+        await siblingGate;
+        finished.push(item);
+        return item;
+      }
+      finished.push(item);
+      return item;
+    });
+
+    let settledEarly = false;
+    const observed = runPromise.catch((error) => {
+      settledEarly = true;
+      return error;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(started).toEqual([0, 1]);
+    expect(settledEarly).toBe(false);
+
+    releaseSibling();
+    const caught = await observed;
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toBe('worker-0 boom');
+    expect(finished).toEqual([1]);
+    expect(started).toEqual([0, 1]);
+  });
 });

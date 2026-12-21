@@ -1,0 +1,441 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-shared",
+  "description": "Multi-branch compile/verify, guard rejections, and physics invariants for shared EN 1993 material, plate, and buckling primitives.",
+  "cases": [
+    {
+      "id": "fy-s235-p2-t10",
+      "target": "en1993-yield-strength",
+      "branch": "S235 EN 10025-2 thin element (t <= 16 mm)",
+      "inputs": { "thickness": 10.0, "steel_grade": 235, "en10025_part": 2 },
+      "checks": [{ "kind": "range", "output": "yield_strength", "gt": 0 }]
+    },
+    {
+      "id": "fy-s235-p2-t120",
+      "target": "en1993-yield-strength",
+      "branch": "S235 EN 10025-2 thick element (t > 100 mm)",
+      "inputs": { "thickness": 120.0, "steel_grade": 235, "en10025_part": 2 },
+      "checks": [{ "kind": "range", "output": "yield_strength", "gt": 0 }]
+    },
+    {
+      "id": "fy-s275-p4-t110",
+      "target": "en1993-yield-strength",
+      "branch": "S275 EN 10025-4 thick TMCP element (t > 100 mm)",
+      "inputs": { "thickness": 110.0, "steel_grade": 275, "en10025_part": 4 },
+      "checks": [{ "kind": "range", "output": "yield_strength", "gt": 0 }]
+    },
+    {
+      "id": "fy-s355-p2-t10",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 10025-2 step t <= 16 mm",
+      "inputs": { "thickness": 10.0, "steel_grade": 355, "en10025_part": 2 }
+    },
+    {
+      "id": "fy-s355-p2-t25",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 10025-2 step 16 < t <= 40 mm",
+      "inputs": { "thickness": 25.0, "steel_grade": 355, "en10025_part": 2 }
+    },
+    {
+      "id": "fy-s355-p2-t50",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 10025-2 step 40 < t <= 63 mm",
+      "inputs": { "thickness": 50.0, "steel_grade": 355, "en10025_part": 2 }
+    },
+    {
+      "id": "fy-s355-p2-t70",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 10025-2 step 63 < t <= 80 mm",
+      "inputs": { "thickness": 70.0, "steel_grade": 355, "en10025_part": 2 }
+    },
+    {
+      "id": "fy-s355-p2-t90",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 10025-2 step 80 < t <= 100 mm",
+      "inputs": { "thickness": 90.0, "steel_grade": 355, "en10025_part": 2 }
+    },
+    {
+      "id": "fy-s355-p2-t120",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 10025-2 step t > 100 mm",
+      "inputs": { "thickness": 120.0, "steel_grade": 355, "en10025_part": 2 }
+    },
+    {
+      "id": "fy-s420-p3-t50",
+      "target": "en1993-yield-strength",
+      "branch": "S420N/NL EN 10025-3 branch",
+      "inputs": { "thickness": 50.0, "steel_grade": 420, "en10025_part": 3 }
+    },
+    {
+      "id": "fy-s420-p4-t110",
+      "target": "en1993-yield-strength",
+      "branch": "S420M/ML EN 10025-4 branch",
+      "inputs": { "thickness": 110.0, "steel_grade": 420, "en10025_part": 4 }
+    },
+    {
+      "id": "fy-s460-p2-t90",
+      "target": "en1993-yield-strength",
+      "branch": "S460 EN 10025-2 long products branch",
+      "inputs": { "thickness": 90.0, "steel_grade": 460, "en10025_part": 2 }
+    },
+    {
+      "id": "fy-s460-p4-t120",
+      "target": "en1993-yield-strength",
+      "branch": "S460M/ML EN 10025-4 fine-grain branch",
+      "inputs": { "thickness": 120.0, "steel_grade": 460, "en10025_part": 4 }
+    },
+    {
+      "id": "internal-plate-stocky",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Uniform compression (psi = 1.0), stocky plate (rho = 1)",
+      "inputs": {
+        "slenderness_ratio": 20.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 1.0
+      }
+    },
+    {
+      "id": "internal-plate-slender-mid",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Uniform compression (psi = 1.0), slender plate",
+      "inputs": {
+        "slenderness_ratio": 50.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 1.0
+      }
+    },
+    {
+      "id": "internal-plate-slender-high",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Uniform compression (psi = 1.0), very slender plate",
+      "inputs": {
+        "slenderness_ratio": 110.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 1.0
+      }
+    },
+    {
+      "id": "internal-plate-psi-pos",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Unequal compression branch (0 < psi < 1)",
+      "inputs": {
+        "slenderness_ratio": 60.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 0.5
+      }
+    },
+    {
+      "id": "internal-plate-psi-zero",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Triangular compression branch (psi = 0)",
+      "inputs": {
+        "slenderness_ratio": 70.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 0.0
+      }
+    },
+    {
+      "id": "internal-plate-psi-neg",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Compression-bending branch (-1 < psi < 0)",
+      "inputs": {
+        "slenderness_ratio": 90.0,
+        "yield_strength": 355.0,
+        "stress_ratio": -0.5
+      }
+    },
+    {
+      "id": "internal-plate-psi-pure-bend",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Pure bending branch (psi = -1)",
+      "inputs": {
+        "slenderness_ratio": 130.0,
+        "yield_strength": 355.0,
+        "stress_ratio": -1.0
+      }
+    },
+    {
+      "id": "internal-plate-psi-tension",
+      "target": "en1993-internal-plate-reduction",
+      "branch": "Predominantly tension branch (-3 <= psi < -1)",
+      "inputs": {
+        "slenderness_ratio": 160.0,
+        "yield_strength": 355.0,
+        "stress_ratio": -2.0
+      }
+    },
+    {
+      "id": "outstand-tip-stocky",
+      "target": "en1993-outstand-plate-reduction",
+      "branch": "Tip-compressed outstand (m = 1, psi = 1), stocky",
+      "inputs": {
+        "slenderness_ratio": 8.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 1.0,
+        "stress_mode": 1
+      }
+    },
+    {
+      "id": "outstand-tip-slender",
+      "target": "en1993-outstand-plate-reduction",
+      "branch": "Tip-compressed outstand (m = 1, psi = 1), slender",
+      "inputs": {
+        "slenderness_ratio": 25.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 1.0,
+        "stress_mode": 1
+      }
+    },
+    {
+      "id": "outstand-tip-psi-neg",
+      "target": "en1993-outstand-plate-reduction",
+      "branch": "Tip-compressed outstand (m = 1, psi < 0)",
+      "inputs": {
+        "slenderness_ratio": 20.0,
+        "yield_strength": 355.0,
+        "stress_ratio": -1.5,
+        "stress_mode": 1
+      }
+    },
+    {
+      "id": "outstand-root-pos",
+      "target": "en1993-outstand-plate-reduction",
+      "branch": "Root-compressed outstand (m = 2, 0 < psi < 1)",
+      "inputs": {
+        "slenderness_ratio": 20.0,
+        "yield_strength": 355.0,
+        "stress_ratio": 0.5,
+        "stress_mode": 2
+      }
+    },
+    {
+      "id": "outstand-root-neg",
+      "target": "en1993-outstand-plate-reduction",
+      "branch": "Root-compressed outstand (m = 2, -1 < psi < 0)",
+      "inputs": {
+        "slenderness_ratio": 30.0,
+        "yield_strength": 355.0,
+        "stress_ratio": -0.5,
+        "stress_mode": 2
+      }
+    },
+    {
+      "id": "outstand-root-minus-one",
+      "target": "en1993-outstand-plate-reduction",
+      "branch": "Root-compressed outstand clamp (m = 2, psi = -1)",
+      "inputs": {
+        "slenderness_ratio": 50.0,
+        "yield_strength": 355.0,
+        "stress_ratio": -1.0,
+        "stress_mode": 2
+      }
+    },
+    {
+      "id": "pr-plateau",
+      "target": "en1993-perry-robertson-buckling",
+      "branch": "Perry-Robertson plateau (lambda <= 0.2)",
+      "inputs": { "slenderness": 0.15, "imperfection_factor": 0.34 }
+    },
+    {
+      "id": "pr-mid-a0",
+      "target": "en1993-perry-robertson-buckling",
+      "branch": "Perry-Robertson curve a0 (alpha = 0.13)",
+      "inputs": { "slenderness": 1.0, "imperfection_factor": 0.13 }
+    },
+    {
+      "id": "pr-mid-b",
+      "target": "en1993-perry-robertson-buckling",
+      "branch": "Perry-Robertson curve b (alpha = 0.34)",
+      "inputs": { "slenderness": 1.0, "imperfection_factor": 0.34 }
+    },
+    {
+      "id": "pr-mid-d",
+      "target": "en1993-perry-robertson-buckling",
+      "branch": "Perry-Robertson curve d (alpha = 0.76)",
+      "inputs": { "slenderness": 1.0, "imperfection_factor": 0.76 }
+    },
+    {
+      "id": "pr-slender-b",
+      "target": "en1993-perry-robertson-buckling",
+      "branch": "Perry-Robertson high slenderness (lambda = 2.0, curve b)",
+      "inputs": { "slenderness": 2.0, "imperfection_factor": 0.34 }
+    }
+  ],
+  "rejections": [
+    {
+      "id": "fy-reject-zero-thickness",
+      "target": "en1993-yield-strength",
+      "guard": "bounds",
+      "reason": "Thickness must be strictly positive",
+      "inputs": { "thickness": 0.0 }
+    },
+    {
+      "id": "fy-reject-thickness-over-150",
+      "target": "en1993-yield-strength",
+      "guard": "bounds",
+      "reason": "EN 10025-2/-3/-4 table covers up to 150 mm",
+      "inputs": { "thickness": 151.0 }
+    },
+    {
+      "id": "fy-reject-invalid-grade",
+      "target": "en1993-yield-strength",
+      "guard": "choice",
+      "reason": "Invalid steel grade choice rejected by Literal",
+      "inputs": { "steel_grade": 999 }
+    },
+    {
+      "id": "fy-reject-s420-part2",
+      "target": "en1993-yield-strength",
+      "guard": "assert",
+      "reason": "S420 is not in EN 10025-2",
+      "inputs": { "steel_grade": 420, "en10025_part": 2 },
+      "messageIncludes": "S420"
+    },
+    {
+      "id": "fy-reject-s235-part3",
+      "target": "en1993-yield-strength",
+      "guard": "assert",
+      "reason": "S235 is only in EN 10025-2",
+      "inputs": { "steel_grade": 235, "en10025_part": 3 },
+      "messageIncludes": "S235"
+    },
+    {
+      "id": "internal-plate-reject-psi-high",
+      "target": "en1993-internal-plate-reduction",
+      "guard": "bounds",
+      "reason": "Stress ratio psi must be <= 1.0",
+      "inputs": { "stress_ratio": 1.2 }
+    },
+    {
+      "id": "internal-plate-reject-psi-low",
+      "target": "en1993-internal-plate-reduction",
+      "guard": "bounds",
+      "reason": "Stress ratio psi must be >= -3.0",
+      "inputs": { "stress_ratio": -3.5 }
+    },
+    {
+      "id": "outstand-reject-root-psi-below-minus-one",
+      "target": "en1993-outstand-plate-reduction",
+      "guard": "assert",
+      "reason": "Root-compressed outstand covers -1.0 <= psi <= 1.0",
+      "inputs": { "stress_mode": 2, "stress_ratio": -1.5 },
+      "messageIncludes": "Root-compressed"
+    },
+    {
+      "id": "pr-reject-negative-slenderness",
+      "target": "en1993-perry-robertson-buckling",
+      "guard": "bounds",
+      "reason": "Non-dimensional slenderness must be >= 0",
+      "inputs": { "slenderness": -0.1 }
+    },
+    {
+      "id": "pr-reject-zero-alpha",
+      "target": "en1993-perry-robertson-buckling",
+      "guard": "bounds",
+      "reason": "Imperfection factor alpha must be > 0",
+      "inputs": { "imperfection_factor": 0.0 }
+    }
+  ],
+  "invariants": [
+    {
+      "id": "fy-s355-non-increasing-in-thickness",
+      "kind": "monotonicity",
+      "description": "Nominal yield strength f_y is non-increasing with element thickness",
+      "output": "yield_strength",
+      "direction": "non-increasing",
+      "cases": [
+        "fy-s355-p2-t10",
+        "fy-s355-p2-t25",
+        "fy-s355-p2-t50",
+        "fy-s355-p2-t70",
+        "fy-s355-p2-t90",
+        "fy-s355-p2-t120"
+      ]
+    },
+    {
+      "id": "internal-plate-rho-unit-interval",
+      "kind": "range",
+      "description": "Internal plate reduction factor rho stays in (0, 1]",
+      "cases": [
+        "internal-plate-stocky",
+        "internal-plate-slender-mid",
+        "internal-plate-slender-high",
+        "internal-plate-psi-pos",
+        "internal-plate-psi-zero",
+        "internal-plate-psi-neg",
+        "internal-plate-psi-pure-bend",
+        "internal-plate-psi-tension"
+      ],
+      "output": "reduction_factor",
+      "gt": 0,
+      "le": 1
+    },
+    {
+      "id": "internal-plate-rho-non-increasing-in-ct",
+      "kind": "monotonicity",
+      "description": "Internal plate reduction factor rho is non-increasing in c/t",
+      "output": "reduction_factor",
+      "direction": "non-increasing",
+      "cases": [
+        "internal-plate-stocky",
+        "internal-plate-slender-mid",
+        "internal-plate-slender-high"
+      ]
+    },
+    {
+      "id": "outstand-rho-unit-interval",
+      "kind": "range",
+      "description": "Outstand plate reduction factor rho stays in (0, 1]",
+      "cases": [
+        "outstand-tip-stocky",
+        "outstand-tip-slender",
+        "outstand-tip-psi-neg",
+        "outstand-root-pos",
+        "outstand-root-neg",
+        "outstand-root-minus-one"
+      ],
+      "output": "reduction_factor",
+      "gt": 0,
+      "le": 1
+    },
+    {
+      "id": "outstand-rho-non-increasing-in-ct",
+      "kind": "monotonicity",
+      "description": "Tip-compressed outstand rho is non-increasing in c/t",
+      "output": "reduction_factor",
+      "direction": "non-increasing",
+      "cases": ["outstand-tip-stocky", "outstand-tip-slender"]
+    },
+    {
+      "id": "pr-chi-unit-interval",
+      "kind": "range",
+      "description": "Perry-Robertson buckling reduction factor chi stays in (0, 1]",
+      "cases": [
+        "pr-plateau",
+        "pr-mid-a0",
+        "pr-mid-b",
+        "pr-mid-d",
+        "pr-slender-b"
+      ],
+      "output": "reduction_factor",
+      "gt": 0,
+      "le": 1
+    },
+    {
+      "id": "pr-chi-non-increasing-in-slenderness",
+      "kind": "monotonicity",
+      "description": "Buckling reduction factor chi is non-increasing in slenderness",
+      "output": "reduction_factor",
+      "direction": "non-increasing",
+      "cases": ["pr-plateau", "pr-mid-b", "pr-slender-b"]
+    },
+    {
+      "id": "pr-chi-non-increasing-in-alpha",
+      "kind": "monotonicity",
+      "description": "Buckling reduction factor chi is non-increasing with imperfection factor alpha",
+      "output": "reduction_factor",
+      "direction": "non-increasing",
+      "cases": ["pr-mid-a0", "pr-mid-b", "pr-mid-d"]
+    }
+  ]
+}

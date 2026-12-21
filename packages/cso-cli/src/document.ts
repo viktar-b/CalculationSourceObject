@@ -4,39 +4,43 @@ import {
   DocumentPreparationError,
   prepareExecutionDocument,
 } from '@cs-object/core';
+import type { Browser } from 'playwright';
 import { captureAssets, resolveProjectRoot, sha256 } from './assets.ts';
 import { protectEvidenceInput, protectInput } from './atomic-file.ts';
+import type { PresentationMapping } from './evidence.ts';
 import {
   jsonBytes,
-  retainSource,
   publishDocumentEvidence,
+  retainSource,
 } from './evidence.ts';
 import {
-  renderPreparedPdf,
   inspectPreparedHtml,
   LayoutInspectionError,
+  renderPreparedPdf,
 } from './pdf-rendering.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
-import type { PresentationMapping } from './evidence.ts';
-import { executeAndVerify, type CommandOutcome } from './verification.ts';
+import { type CommandOutcome, executeAndVerifyAsync } from './verification.ts';
 import type { VerifiedOptions } from './verified-arguments.ts';
 
 export async function documentCommand(
   options: Extract<VerifiedOptions, { command: 'pdf' | 'html' }>,
+  runtimeOptions?: { readonly browser?: Browser },
 ): Promise<
   CommandOutcome & {
     stdoutBytes?: Buffer;
     evidence?: { path: string; sha256: string };
   }
 > {
-  const result = executeAndVerify(options);
+  const result = await executeAndVerifyAsync(options);
   if (result.kind === 'failed') return result.outcome;
   const report = { ...result.report, command: options.command, ok: false };
   let stage: 'document' | 'rendering' | 'write' = 'document';
   try {
     const document = prepareExecutionDocument({
       execution: result.capture.execution,
-      ...(result.capture.execution.externalCalls ? {verificationReport: result.capture.verification} : {}),
+      ...(result.capture.execution.externalCalls
+        ? { verificationReport: result.capture.verification }
+        : {}),
       assets: captureAssets(
         options.sourcePath,
         result.capture.execution,
@@ -49,7 +53,12 @@ export async function documentCommand(
     let presentation: PresentationMapping[] = [];
     if (options.command === 'pdf') {
       stage = 'rendering';
-      const rendered = await renderPreparedPdf(document);
+      const rendered = await renderPreparedPdf(
+        document,
+        undefined,
+        undefined,
+        runtimeOptions?.browser,
+      );
       bytes = rendered.pdf;
       presentation = rendered.presentation;
       report.checks.rendering = { status: 'passed' };
@@ -58,7 +67,11 @@ export async function documentCommand(
       bytes = Buffer.from(html);
       if (options.checkLayout) {
         stage = 'rendering';
-        presentation = await inspectPreparedHtml(document, html);
+        presentation = await inspectPreparedHtml(
+          document,
+          html,
+          runtimeOptions?.browser,
+        );
         report.checks.rendering = { status: 'passed' };
       }
     }

@@ -1,0 +1,402 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-compression-and-bending",
+  "description": "Multi-branch Class 1/2/3/4 compilation, buckling curve/length branches, guard rejections, and physical bounds for EN 1993 I-section and CHS modules.",
+  "cases": [
+    {
+      "id": "i-eff-comp-class1",
+      "target": "en1993-hot-formed-i-effective-compression",
+      "branch": "Class 1 stocky hot-rolled I-section in pure compression",
+      "inputs": {
+        "section_depth": 300.0,
+        "section_width": 300.0,
+        "web_thickness": 15.0,
+        "flange_thickness": 22.0,
+        "root_radius": 18.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "i-eff-comp-class2",
+      "target": "en1993-hot-formed-i-effective-compression",
+      "branch": "Class 2 hot-rolled I-section in pure compression",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 180.0,
+        "web_thickness": 11.5,
+        "flange_thickness": 16.0,
+        "root_radius": 15.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "i-eff-comp-class3",
+      "target": "en1993-hot-formed-i-effective-compression",
+      "branch": "Class 3 hot-rolled I-section in pure compression",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 180.0,
+        "web_thickness": 11.8,
+        "flange_thickness": 16.0,
+        "root_radius": 15.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "i-eff-comp-class4",
+      "target": "en1993-hot-formed-i-effective-compression",
+      "branch": "Class 4 slender hot-rolled I-section in pure compression",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 200.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 12.0,
+        "root_radius": 12.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<",
+          "right": "area"
+        },
+        { "kind": "range", "output": "area_reduction_factor", "gt": 0, "lt": 1 }
+      ]
+    },
+    {
+      "id": "i-cap-deep-thin-short",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "branch": "Deep I-section (h/b > 1.2, t_f <= 40), short length",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 190.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "steel_grade": 355,
+        "buckling_length_y": 2000.0,
+        "buckling_length_z": 2000.0,
+        "buckling_length_t": 2000.0
+      }
+    },
+    {
+      "id": "i-cap-deep-thin-mid",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "branch": "Deep I-section (h/b > 1.2, t_f <= 40), medium length",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 190.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "steel_grade": 355,
+        "buckling_length_y": 6000.0,
+        "buckling_length_z": 6000.0,
+        "buckling_length_t": 6000.0
+      }
+    },
+    {
+      "id": "i-cap-deep-thin-long",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "branch": "Deep I-section (h/b > 1.2, t_f <= 40), long length",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 190.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "steel_grade": 355,
+        "buckling_length_y": 14000.0,
+        "buckling_length_z": 14000.0,
+        "buckling_length_t": 14000.0
+      }
+    },
+    {
+      "id": "i-cap-wide-heavy-s460",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "branch": "Wide heavy column (h/b <= 1.2, t_f > 100 mm, S460 EN 10025-3)",
+      "inputs": {
+        "section_depth": 420.0,
+        "section_width": 400.0,
+        "web_thickness": 60.0,
+        "flange_thickness": 110.0,
+        "root_radius": 24.0,
+        "steel_grade": 460,
+        "en10025_part": 3,
+        "buckling_length_y": 6000.0,
+        "buckling_length_z": 6000.0,
+        "buckling_length_t": 6000.0
+      }
+    },
+    {
+      "id": "chs-eff-class1",
+      "target": "en1993-chs-effective-compression",
+      "branch": "Class 1 stocky CHS in compression",
+      "inputs": {
+        "outside_diameter": 168.3,
+        "wall_thickness": 10.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "chs-eff-class4-short-shell",
+      "target": "en1993-chs-effective-compression",
+      "branch": "Class 4 CHS short shell regime (omega_x < 1.7, Class A quality)",
+      "inputs": {
+        "outside_diameter": 508.0,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "shell_length": 40.0,
+        "fabrication_quality": 40,
+        "boundary_condition_factor": 6
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<=",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "chs-eff-class4-long-shell",
+      "target": "en1993-chs-effective-compression",
+      "branch": "Class 4 CHS long shell regime (omega_x > 0.5*r/t, Class C quality)",
+      "inputs": {
+        "outside_diameter": 508.0,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "shell_length": 6000.0,
+        "fabrication_quality": 16,
+        "boundary_condition_factor": 1
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "i-eff-bend-class1",
+      "target": "en1993-hot-formed-i-effective-bending",
+      "branch": "Class 1 hot-rolled I-section in pure major-axis bending",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 190.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "==",
+          "right": "area"
+        }
+      ]
+    },
+    {
+      "id": "i-eff-bend-class4",
+      "target": "en1993-hot-formed-i-effective-bending",
+      "branch": "Class 4 slender hot-rolled I-section in pure major-axis bending",
+      "inputs": {
+        "section_depth": 900.0,
+        "section_width": 260.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 8.0,
+        "root_radius": 10.0,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "effective_area",
+          "op": "<",
+          "right": "area"
+        },
+        {
+          "kind": "bound",
+          "left": "effective_modulus_y",
+          "op": "<",
+          "right": "elastic_modulus_y"
+        }
+      ]
+    }
+  ],
+  "rejections": [
+    {
+      "id": "i-cap-reject-deep-thick-flange",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "guard": "assert",
+      "reason": "Table 6.2 covers rolled I-sections with h/b > 1.2 only up to t_f <= 100 mm",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 300.0,
+        "web_thickness": 40.0,
+        "flange_thickness": 110.0,
+        "root_radius": 20.0
+      },
+      "messageIncludes": "Table 6.2"
+    },
+    {
+      "id": "i-cap-reject-impossible-depth",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "guard": "assert",
+      "reason": "Depth must exceed 2*(t_f + r_t)",
+      "inputs": {
+        "section_depth": 100.0,
+        "section_width": 300.0,
+        "web_thickness": 15.0,
+        "flange_thickness": 40.0,
+        "root_radius": 20.0
+      },
+      "messageIncludes": "Section depth"
+    },
+    {
+      "id": "i-cap-reject-zero-buckling-length",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "guard": "bounds",
+      "reason": "Major-axis buckling length must be strictly positive",
+      "inputs": { "buckling_length_y": 0.0 }
+    },
+    {
+      "id": "i-cap-reject-invalid-annex",
+      "target": "en1993-hot-formed-i-capacity-compression",
+      "guard": "choice",
+      "reason": "National annex must be 1 (UK NA) or 2 (CEN)",
+      "inputs": { "national_annex": 99 }
+    },
+    {
+      "id": "chs-eff-reject-invalid-quality",
+      "target": "en1993-chs-effective-compression",
+      "guard": "choice",
+      "reason": "Fabrication quality parameter must be 16, 25, or 40",
+      "inputs": { "fabrication_quality": 99 }
+    },
+    {
+      "id": "chs-eff-reject-zero-shell-length",
+      "target": "en1993-chs-effective-compression",
+      "guard": "bounds",
+      "reason": "Shell length must be strictly positive",
+      "inputs": { "shell_length": 0.0 }
+    },
+    {
+      "id": "i-eff-bend-reject-narrow-width",
+      "target": "en1993-hot-formed-i-effective-bending",
+      "guard": "assert",
+      "reason": "Section width must exceed web thickness plus twice the root radius",
+      "inputs": {
+        "section_depth": 400.0,
+        "section_width": 50.0,
+        "web_thickness": 20.0,
+        "flange_thickness": 15.0,
+        "root_radius": 20.0
+      },
+      "messageIncludes": "Section width"
+    }
+  ],
+  "invariants": [
+    {
+      "id": "i-cap-buckling-le-compression",
+      "kind": "bound",
+      "description": "Governing buckling resistance N_b,Rd never exceeds cross-section compression resistance N_c,Rd (gamma_M0 = gamma_M1 = 1.0)",
+      "cases": [
+        "i-cap-deep-thin-short",
+        "i-cap-deep-thin-mid",
+        "i-cap-deep-thin-long",
+        "i-cap-wide-heavy-s460"
+      ],
+      "left": "governing_buckling_resistance",
+      "op": "<=",
+      "right": "compression_resistance"
+    },
+    {
+      "id": "i-cap-buckling-non-increasing-in-length",
+      "kind": "monotonicity",
+      "description": "Member buckling resistance N_b,Rd is non-increasing as buckling length grows",
+      "output": "governing_buckling_resistance",
+      "direction": "non-increasing",
+      "cases": [
+        "i-cap-deep-thin-short",
+        "i-cap-deep-thin-mid",
+        "i-cap-deep-thin-long"
+      ]
+    },
+    {
+      "id": "i-cap-chi-y-unit-interval",
+      "kind": "range",
+      "description": "Major-axis buckling reduction factor chi_y stays in (0, 1]",
+      "cases": [
+        "i-cap-deep-thin-short",
+        "i-cap-deep-thin-mid",
+        "i-cap-deep-thin-long",
+        "i-cap-wide-heavy-s460"
+      ],
+      "output": "reduction_factor_y",
+      "gt": 0,
+      "le": 1
+    },
+    {
+      "id": "i-cap-chi-z-unit-interval",
+      "kind": "range",
+      "description": "Minor-axis buckling reduction factor chi_z stays in (0, 1]",
+      "cases": [
+        "i-cap-deep-thin-short",
+        "i-cap-deep-thin-mid",
+        "i-cap-deep-thin-long",
+        "i-cap-wide-heavy-s460"
+      ],
+      "output": "reduction_factor_z",
+      "gt": 0,
+      "le": 1
+    }
+  ]
+}
