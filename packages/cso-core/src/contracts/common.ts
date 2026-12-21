@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { z } from 'zod';
+import { assertNever } from '../shared/assertNever.ts';
 import { plainRecordSchema } from '../shared/plain-json.ts';
 import {
   contractNumericValueIssue,
@@ -437,10 +438,8 @@ export const ComparisonSchema = z
         }
         checkMagnitudeScale('Explicit reference tolerance');
         break;
-      default: {
-        const exhaustive: never = comparison.rule;
-        void exhaustive;
-      }
+      default:
+        assertNever(comparison.rule);
     }
   });
 export const DiagnosticStageSchema = z.enum([

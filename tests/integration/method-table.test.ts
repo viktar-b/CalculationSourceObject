@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import {
   BoundPreparedDocumentSchema,
   PreparedDocumentSchema,
+  applicabilityConditionKey,
   deriveApplicability,
   ExecutionResponseSchema,
   verifyExecution,
@@ -2116,9 +2117,15 @@ def cmp():
       derived.reasonsBySymbolId.get('["symbol","root/cb","r"]'),
     ).toBeUndefined();
     expect(
-      derived.reasonsByApplicability.get('root/c/b|lim_b'),
+      derived.reasonsByApplicability.get(
+        applicabilityConditionKey('root/c/b', 'lim_b'),
+      ),
     ).toBeUndefined();
-    expect(derived.reasonsByApplicability.get('root/c|a1')).toBeUndefined();
+    expect(
+      derived.reasonsByApplicability.get(
+        applicabilityConditionKey('root/c', 'a1'),
+      ),
+    ).toBeUndefined();
     const document = prepareExecutionDocument({ execution, assets: [] });
     expect(
       BoundPreparedDocumentSchema.safeParse({ execution, document }).success,

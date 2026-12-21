@@ -17,12 +17,14 @@ import type {
 } from '../contracts/execution.ts';
 import {
   type NumericResult,
-  evaluateOperation,
   evaluateComparison,
-  validateNumber,
+  evaluateLogical,
+  evaluateOperation,
   resolveOperation,
   type ValueRole,
+  validateNumber,
 } from '../semantics/numeric.ts';
+import { assertNever } from '../shared/assertNever.ts';
 
 export type EvaluationResult =
   | {
@@ -505,10 +507,8 @@ export const createFormulaEvaluator = (
               : 'number',
         };
       }
-      default: {
-        const exhaustive: never = node.mode;
-        return exhaustive;
-      }
+      default:
+        return assertNever(node.mode);
     }
   }
 
@@ -666,32 +666,11 @@ export const createFormulaEvaluator = (
         diagnostic({ address, code: shape.code, message: shape.message }),
       );
     if (shape.operation.kind === 'logical') {
-      const operator = shape.operation.operator;
-      const left = evaluatePredicate(graph, test.funcArgs[0].key, stack);
-      if (typeof left !== 'boolean') return left;
-      switch (operator) {
-        case 'not':
-          return !left;
-        case 'xor': {
-          const right = evaluatePredicate(graph, test.funcArgs[1].key, stack);
-          return typeof right === 'boolean' ? left !== right : right;
-        }
-        case 'and':
-        case 'or': {
-          const isAnd = operator === 'and';
-          if (left !== isAnd) return left;
-          for (const argument of test.funcArgs.slice(1)) {
-            const selected = evaluatePredicate(graph, argument.key, stack);
-            if (typeof selected !== 'boolean') return selected;
-            if (selected !== isAnd) return selected;
-          }
-          return isAnd;
-        }
-        default: {
-          const exhaustive: never = operator;
-          return exhaustive;
-        }
-      }
+      return evaluateLogical(
+        shape.operation.operator,
+        test.funcArgs.map((argument) => argument.key),
+        (argumentKey) => evaluatePredicate(graph, argumentKey, stack),
+      );
     }
     if (shape.operation.kind !== 'comparison')
       return failure(
@@ -795,10 +774,8 @@ export const createFormulaEvaluator = (
       case 'FUNCTION':
         result = evaluateFunction(graph, node, nextStack);
         break;
-      default: {
-        const exhaustive: never = node.mode;
-        result = exhaustive;
-      }
+      default:
+        result = assertNever(node.mode);
     }
     return store(nodeStates, key, result);
   }
@@ -949,10 +926,8 @@ export const createFormulaEvaluator = (
           }),
         );
         break;
-      default: {
-        const exhaustive: never = definition;
-        result = exhaustive;
-      }
+      default:
+        result = assertNever(definition);
     }
     return store(symbolStates, symbolId, result);
   }

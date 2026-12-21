@@ -11,6 +11,7 @@ import {
   tableEngineeringChecks,
   tableOutcomeRows,
 } from '../semantics/table-outcomes.ts';
+import { assertNever } from '../shared/assertNever.ts';
 import {
   createPlainJsonObjectSchema,
   PlainJsonObjectSchema,
@@ -766,7 +767,7 @@ export const PreparedDocumentSchema = z
   .strictObject({
     documentVersion: z.enum(['2', '4', '6'], {
       error:
-        'Comparison reports require prepared document version 6. Reprepare from retained execution to recover captured function identities.',
+        'Prepared document version must be "2" (standard), "4" (external-call), or "6" (comparison/method/table). Reprepare older documents from retained execution.',
     }),
     verification: VerificationReportSchema.optional(),
     context: ContextSchema,
@@ -832,12 +833,13 @@ export const PreparedDocumentSchema = z
       );
     const version = comparison ? '6' : external ? '4' : '2';
     if (document.documentVersion !== version) {
-      addIssue(
-        ctx,
-        'INCOMPATIBLE_CONTRACT',
-        'Comparison reports require version 6; reprepare older reports from retained execution.',
-        ['documentVersion'],
-      );
+      const message =
+        version === '6'
+          ? `Comparison documents with method or table items require prepared document version "6" (received "${document.documentVersion}"); reprepare from retained execution.`
+          : version === '4'
+            ? `External-call documents require prepared document version "4" (received "${document.documentVersion}"); reprepare from retained execution.`
+            : `Standard documents without external calls or comparison items require prepared document version "2" (received "${document.documentVersion}").`;
+      addIssue(ctx, 'INCOMPATIBLE_CONTRACT', message, ['documentVersion']);
     }
     validateFunctionReferences(document, ctx);
     validatePlacements(document, ctx);
@@ -1979,10 +1981,8 @@ const validateContext = (document: PreparedDocument, ctx: z.RefinementCtx) => {
           );
         });
         break;
-      default: {
-        const exhaustive: never = value;
-        return exhaustive;
-      }
+      default:
+        return assertNever(value);
     }
   };
   const check = (fields: PreparedContextField[], path: (string | number)[]) => {

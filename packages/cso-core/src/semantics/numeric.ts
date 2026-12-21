@@ -12,6 +12,7 @@ import {
 } from '../contracts/common.ts';
 import { type NumericKind, numericValueIssue } from '../contracts/numbers.ts';
 import type { ScaleAwareNumericPolicy } from '../contracts/reports.ts';
+import { assertNever } from '../shared/assertNever.ts';
 import { roundToDigits } from './round.ts';
 
 export type NumericResult =
@@ -224,6 +225,7 @@ function roundInteger(value: number): number {
 }
 
 export type ValueRole = 'number' | 'predicate';
+export type LogicalOperator = 'and' | 'or' | 'not' | 'xor';
 type OperandRole = ValueRole | 'integer';
 type Arity = { readonly min: number; readonly max: number | null };
 type TypedEvaluation = (
@@ -246,7 +248,7 @@ type Operation = (
   | { readonly kind: 'conditional'; readonly operands: readonly OperandRole[] }
   | {
       readonly kind: 'logical';
-      readonly operator: 'and' | 'or' | 'not' | 'xor';
+      readonly operator: LogicalOperator;
       readonly operands: readonly OperandRole[];
     }
 ) & { readonly arity?: Arity };
@@ -646,6 +648,42 @@ export function validateOperation(
   const resolved = resolveOperation(functionId, operandCount);
   return resolved.ok ? { ok: true } : resolved;
 }
+export function isPredicateOperation(functionId: string): boolean {
+  const operation = operations.get(functionId);
+  return (
+    operation !== undefined &&
+    (operation.kind === 'logical' || operation.kind === 'comparison')
+  );
+}
+export function evaluateLogical<TFailure>(
+  operator: LogicalOperator,
+  argumentKeys: readonly string[],
+  evaluateArgument: (key: string) => boolean | TFailure,
+): boolean | TFailure {
+  const first = evaluateArgument(argumentKeys[0]);
+  if (typeof first !== 'boolean') return first;
+  switch (operator) {
+    case 'not':
+      return !first;
+    case 'xor': {
+      const second = evaluateArgument(argumentKeys[1]);
+      return typeof second === 'boolean' ? first !== second : second;
+    }
+    case 'and':
+    case 'or': {
+      const shortCircuit = operator === 'or';
+      if (first === shortCircuit) return first;
+      for (const argument of argumentKeys.slice(1)) {
+        const next = evaluateArgument(argument);
+        if (typeof next !== 'boolean') return next;
+        if (next === shortCircuit) return next;
+      }
+      return !shortCircuit;
+    }
+    default:
+      return assertNever(operator);
+  }
+}
 export function evaluateComparison(
   functionId: string,
   left: number,
@@ -704,10 +742,8 @@ export function evaluateOperation(
           ? operation.evaluateValues(normalizedOperands)
           : operation.evaluate(...normalizedOperands);
     }
-    default: {
-      const exhaustive: never = operation;
-      return exhaustive;
-    }
+    default:
+      return assertNever(operation);
   }
 }
 
