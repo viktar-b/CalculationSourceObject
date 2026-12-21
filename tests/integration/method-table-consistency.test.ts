@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   ExecutionResponseSchema,
   PreparedDocumentSchema,
@@ -14,16 +14,11 @@ import {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 import { writeExternalMethodProject } from './fixtures/method-external-project.ts';
 
 const directory = mkdtempSync(join(tmpdir(), 'cso-method-consistency-'));
-const python =
-  process.env.PYTHON ??
-  join(
-    import.meta.dirname,
-    '../../.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+const python = resolvePython(resolve(import.meta.dirname, '../..'));
 const leaf = `from typing import Annotated, TypeAlias
 from cso_python import CalculationResults, calculation, check, document_section, section, symbol
 Width: TypeAlias = Annotated[float, symbol(glyph="w_{rect}", description="Width", unit="m")]

@@ -13,9 +13,10 @@ import {
 import { afterEach, describe, expect, test } from 'vitest';
 import { startManifestDevServer } from '../../packages/cso-cli/src/dev-manifest.ts';
 import { startDevServer } from '../../packages/cso-cli/src/dev-server.ts';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const pythonExecutable = process.env.PYTHON?.trim() || 'python3';
+const pythonExecutable = resolvePython(repoRoot);
 
 const cleanupDirs: string[] = [];
 const cleanupServers: { close: () => Promise<void> }[] = [];

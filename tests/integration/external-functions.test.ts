@@ -24,11 +24,13 @@ import {
 } from '@cs-object/react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
+const repoRoot = join(import.meta.dirname, '../..');
 const directory = mkdtempSync(join(tmpdir(), 'cso-external-integration-'));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
-const python = process.env.PYTHON ?? 'python3';
-const cli = join(import.meta.dirname, '../../packages/cso-cli/dist/cli.js');
+const python = resolvePython(repoRoot);
+const cli = join(repoRoot, 'packages/cso-cli/dist/cli.js');
 
 writeFileSync(
   join(directory, 'methods.py'),

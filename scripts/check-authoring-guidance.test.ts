@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { resolvePython } from './resolve-python.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const fenceRe = /^```[\s\S]*?^```/gm;
@@ -54,16 +55,6 @@ function readLf(filePath: string): string {
 
 function stripFences(markdown: string): string {
   return markdown.replace(fenceRe, '');
-}
-
-function resolvePython(): string {
-  const configured = process.env.PYTHON?.trim();
-  if (configured) return configured;
-  return join(
-    root,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
 }
 
 function walkMarkdownFiles(
@@ -205,7 +196,7 @@ test('all relative markdown links and anchors resolve across every repository ma
 });
 
 test('all relative markdown links and anchors resolve inside materialized full and artifact templates', () => {
-  const py = resolvePython();
+  const py = resolvePython(root);
   const tempRoot = mkdtempSync(join(tmpdir(), 'cso-template-links-'));
   try {
     // 1. Full local project template + wheel-exported authoring guidance and skills.

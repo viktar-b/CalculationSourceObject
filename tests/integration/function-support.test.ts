@@ -24,9 +24,11 @@ import React, { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it } from 'vitest';
 import { z } from 'zod';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 Object.assign(globalThis, { React });
-const python = process.env.PYTHON ?? 'python3';
+const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 const declarationSchema = z
   .object({
     name: z.string(),

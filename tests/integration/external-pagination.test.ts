@@ -19,12 +19,14 @@ import { prepareExecutionDocument } from '@cs-object/react';
 import { afterAll, expect, test } from 'vitest';
 import { renderPreparedPdf } from '../../packages/cso-cli/src/pdf-rendering.ts';
 import { buildPreparedHtml } from '../../packages/cso-cli/src/prepared-html.ts';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 import { writeExternalPaginationProject } from './fixtures/external-pagination-project.ts';
 import { writeExternalMethodProject } from './fixtures/method-external-project.ts';
 
+const repoRoot = join(import.meta.dirname, '../..');
 const directory = mkdtempSync(join(tmpdir(), 'cso-external-pagination-'));
-const python = process.env.PYTHON ?? 'python3';
-const cli = join(import.meta.dirname, '../../packages/cso-cli/dist/cli.js');
+const python = resolvePython(repoRoot);
+const cli = join(repoRoot, 'packages/cso-cli/dist/cli.js');
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 function runCli(...args: string[]) {

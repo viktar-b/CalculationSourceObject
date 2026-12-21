@@ -9,15 +9,16 @@ import {
 } from '@cs-object/core';
 import { prepareExecutionDocument } from '@cs-object/react';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 import { writeBooleanCallOutputProject } from './fixtures/boolean-call-output-project.ts';
 
+const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 const directory = mkdtempSync(join(tmpdir(), 'cso-boolean-call-outputs-'));
 function run(...args: string[]): string {
-  const result = spawnSync(
-    process.env.PYTHON ?? 'python3',
-    ['-I', '-m', 'cso_python', ...args],
-    { encoding: 'utf8' },
-  );
+  const result = spawnSync(python, ['-I', '-m', 'cso_python', ...args], {
+    encoding: 'utf8',
+  });
   expect(result.status, result.stderr || result.stdout).toBe(0);
   return result.stdout;
 }

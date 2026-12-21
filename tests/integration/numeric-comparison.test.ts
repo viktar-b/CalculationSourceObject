@@ -15,9 +15,11 @@ import {
 } from '@cs-object/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { executeAndVerify } from '../../packages/cso-cli/src/verification.ts';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
+const repoRoot = join(import.meta.dirname, '../..');
 const directories: string[] = [];
-const python = () => process.env.PYTHON ?? 'python3';
+const python = () => resolvePython(repoRoot);
 const equilibriumPath = resolve(
   process.cwd(),
   'examples/vibration-isolation/helpers/equilibrium.py',
@@ -954,7 +956,7 @@ def calculate(
 `,
     );
     const raw = execFileSync(
-      process.env.PYTHON ?? 'python3',
+      python(),
       ['-I', '-m', 'cso_python', 'execute', sourcePath, '--function', 'calculate'],
       { encoding: 'utf8' },
     );

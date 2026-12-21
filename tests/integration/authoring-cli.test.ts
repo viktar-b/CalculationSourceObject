@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(root, 'packages/cso-cli/dist/cli.js');
@@ -13,13 +14,7 @@ const tsxBin = join(
   'node_modules/.bin',
   process.platform === 'win32' ? 'tsx.cmd' : 'tsx',
 );
-const python =
-  process.env.PYTHON ??
-  join(
-    root,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+const python = resolvePython(root);
 const dirs: string[] = [];
 
 function makeTempDir(): string {

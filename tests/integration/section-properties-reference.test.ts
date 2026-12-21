@@ -1,6 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { ExecutionResponseSchema, verifyExecution } from '@cs-object/core';
 import { expect, it } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const python = resolvePython(repoRoot);
 
 type Point = readonly [number, number];
 // Polygon integrals are independent of the source's component decomposition.
@@ -166,7 +171,7 @@ it.each([
       const response = ExecutionResponseSchema.parse(
         JSON.parse(
           execFileSync(
-            process.env.PYTHON ?? 'python3',
+            python,
             [
               '-I',
               '-m',
@@ -285,7 +290,7 @@ it.each([
 ])('rejects unsupported geometry: $inputs', ({ inputs, message }) => {
   for (const filename of ['calculate.cso.py', 'area_inertia.cso.py']) {
     const result = spawnSync(
-      process.env.PYTHON ?? 'python3',
+      python,
       [
         '-I',
         '-m',

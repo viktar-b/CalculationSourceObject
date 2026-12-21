@@ -111,7 +111,7 @@ def calculate(
         content=(
             "- Cl. 4.5.2(2) requires effective throat thickness a_w >= 3 mm for structural fillet welds.\n"
             "- Excludes long-weld reduction β_{Lw} (Cl. 4.11) and single-sided fillet weld eccentricity restrictions (Cl. 4.12).\n"
-            "- Normal stress σ_⊥ > 0 denotes tension across the throat; compressive σ_⊥ < 0 does not govern the 0.9 f_u / γ_{M2} tensile cap."
+            "- Normal stress σ_{⊥} > 0 denotes tension across the throat; compressive σ_{⊥} < 0 does not govern the 0.9 f_u / γ_{M2} tensile cap."
         ),
     )
 

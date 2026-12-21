@@ -8,12 +8,15 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ExecutionResponseSchema, verifyExecution } from '@cs-object/core';
 import { prepareExecutionDocument } from '@cs-object/react';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 let directory: string;
-const python = process.env.PYTHON ?? 'python3';
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const python = resolvePython(repoRoot);
 beforeAll(() => {
   directory = mkdtempSync(join(tmpdir(), 'cso-section-composition-'));
   cpSync(

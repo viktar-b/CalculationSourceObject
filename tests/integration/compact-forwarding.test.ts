@@ -8,22 +8,24 @@ import {
   verifyExecution,
 } from '@cs-object/core';
 import {
-  prepareExecutionDocument,
   PreparedFormulaSheet,
+  prepareExecutionDocument,
 } from '@cs-object/react';
+import { chromium } from 'playwright';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { chromium } from 'playwright';
 import { expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 
 test('forwarding stays inspectable in quantity rows while authored aliases and calculations retain derivations', async () => {
   const root = mkdtempSync(join(tmpdir(), 'cso-forwarding-'));
   const run = (...args: string[]) => {
-    const result = spawnSync(
-      process.env.PYTHON ?? 'python3',
-      ['-I', '-m', 'cso_python', ...args],
-      { encoding: 'utf8' },
-    );
+    const result = spawnSync(python, ['-I', '-m', 'cso_python', ...args], {
+      encoding: 'utf8',
+    });
     expect(result.status, result.stdout + result.stderr).toBe(0);
     return result.stdout;
   };

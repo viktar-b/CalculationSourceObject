@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { z } from 'zod';
+import { cleanupTempDir } from '../../../scripts/temp-artifacts.ts';
 import {
   exerciseBrowser,
   exerciseFailureFeedback,
@@ -28,12 +29,12 @@ import {
   writeJson,
 } from './_initializer-evidence.ts';
 import { exerciseGuidance } from './_initializer-guidance.ts';
-import { exerciseReferenceAuthoring } from './_initializer-references.ts';
 import {
   createCommandRunner,
   type DevServer,
   startDev,
 } from './_initializer-processes.ts';
+import { exerciseReferenceAuthoring } from './_initializer-references.ts';
 import {
   closeRegistry,
   pack,
@@ -71,6 +72,7 @@ function containsReleaseArchive(directory: string): boolean {
 process.stdout.write(`Initializer acceptance artifacts: ${root}\n`);
 let registry: Server | undefined;
 let dev: DevServer | undefined;
+let passed = false;
 try {
   let packed: string[];
   if (suppliedArchives) {
@@ -518,6 +520,7 @@ try {
   process.stdout.write(
     `PASS installed initializer and generated localhost reports. Evidence: ${qualification}\n`,
   );
+  passed = true;
 } catch (error) {
   writeJson(join(root, 'failure.json'), {
     ok: false,
@@ -528,4 +531,5 @@ try {
 } finally {
   if (dev) await dev.stop();
   if (registry) await closeRegistry(registry);
+  cleanupTempDir(root, { passed, label: 'initializer acceptance artifacts' });
 }

@@ -16,6 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleanupTempDir } from '../../../scripts/temp-artifacts.ts';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const root = realpathSync(
@@ -141,6 +142,7 @@ const fixtureHashes = Object.fromEntries(
   fixturePaths.map((path) => [path, hash(join(repo, path))]),
 );
 process.stdout.write(`Installed acceptance artifacts: ${root}\n`);
+let passed = false;
 try {
   mkdirSync(archives);
   run(repo, 'npm', ['run', 'build:cli']);
@@ -543,6 +545,7 @@ def rectangle(
   process.stdout.write(
     `PASS installed package isolation and synthetic rectangle regression. PDF inspection pending. Evidence: ${join(root, 'evidence.json')}\n`,
   );
+  passed = true;
 } catch (error: unknown) {
   write(join(root, 'failure.json'), {
     ok: false,
@@ -550,4 +553,6 @@ def rectangle(
     message: error instanceof Error ? error.message : String(error),
   });
   throw error;
+} finally {
+  cleanupTempDir(root, { passed, label: 'installed acceptance artifacts' });
 }

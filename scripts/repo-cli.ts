@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolvePython } from './resolve-python.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cliEntry = join(root, 'packages/cso-cli/dist/cli.js');
@@ -85,9 +86,7 @@ function slugify(value: string): string {
 }
 
 function venvPython(): string {
-  const configured = process.env.PYTHON?.trim();
-  if (configured) return configured;
-  return join(root, '.venv', isWin ? 'Scripts/python.exe' : 'bin/python');
+  return resolvePython(root);
 }
 
 function csoEnv(): NodeJS.ProcessEnv {

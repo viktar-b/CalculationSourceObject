@@ -22,10 +22,12 @@ def calculate(
         id="scope",
         content=(
             "Nationally Determined Parameters for structural steel buildings.\n\n"
-            "- γ_{M2} governs EN 1993-1-1 cross-section fracture in tension (1.1 UK NA, 1.25 CEN); "
-            "γ_{M2,conn} governs EN 1993-1-8 bolts, welds, and plates in bearing (1.25 in both).\n"
-            "- λ̄_{LT,0} and β_{LT} apply to rolled and equivalent welded sections per Cl. 6.3.2.3 "
-            "(UK NA.2.17 uses λ̄_{LT,0} = 0.2, β_{LT} = 1.0 for other welded sections)."
+            "- γ_{M2} governs EN 1993-1-1 cross-section tension fracture (1.1 UK NA, 1.25 CEN); "
+            "γ_{M2,conn} governs EN 1993-1-8 bolts, welds, and bearing (1.25 in both).\n"
+            "- λ̄_{LT,0} = 0.4 and β_{LT} = 0.75 apply to rolled and hollow sections under UK NA.2.17(a) "
+            "(rolled/equivalent welded under CEN Cl. 6.3.2.3); UK NA.2.17(b) uses λ̄_{LT,0} = 0.2 and "
+            "β_{LT} = 1.0 for welded sections (including equivalent welded sections, falling back to "
+            "Cl. 6.3.2.2 for h_{t}/b_{t} > 3.1)."
         ),
     )
 

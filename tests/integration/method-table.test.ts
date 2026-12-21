@@ -24,9 +24,11 @@ import {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 import { writeExternalMethodProject } from './fixtures/method-external-project.ts';
 
 const repoRoot = join(import.meta.dirname, '../..');
+const hostPython = resolvePython(repoRoot);
 const directory = mkdtempSync(join(tmpdir(), 'cso-method-table-'));
 const python = join(
   directory,
@@ -288,7 +290,7 @@ def compare() -> CalculationResults:
 
 beforeAll(() => {
   const created = spawnSync(
-    process.env.PYTHON ?? 'python3',
+    hostPython,
     ['-m', 'venv', join(directory, 'venv')],
     {
       encoding: 'utf8',

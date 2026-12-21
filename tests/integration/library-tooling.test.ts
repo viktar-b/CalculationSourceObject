@@ -1,23 +1,33 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, test } from 'vitest';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+import {
+  cleanupTempDir,
+  shouldKeepTempArtifacts,
+} from '../../scripts/temp-artifacts.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(root, 'packages/cso-cli/dist/cli.js');
+const architectureContractScript = join(
+  root,
+  'library/scripts/architecture-contract.mjs',
+);
 const testLibraryScript = join(root, 'library/scripts/test-library.mjs');
 const verifyLibraryScript = join(root, 'library/scripts/verify-library.mjs');
 const repoCli = join(root, 'scripts/repo-cli.ts');
 const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
-const python =
-  process.env.PYTHON ??
-  join(
-    root,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+const python = resolvePython(root);
 const tempDirs: string[] = [];
 
 function makeTempDir(prefix: string): string {
@@ -348,5 +358,226 @@ describe('parallel library verification and multi-branch test runner', () => {
       const res = runNode(argv);
       expect(res.status, argv.join(' ')).toBe(2);
     }
+  });
+
+  test('architecture-contract rejects unbraced non-ASCII subscripts in text() and accepts braced ones', async () => {
+    const { checkArchitectureContract } = (await import(
+      pathToFileURL(architectureContractScript).href
+    )) as {
+      checkArchitectureContract: (
+        libraryDir: string,
+        reports: readonly Record<string, unknown>[],
+      ) => { ok: boolean };
+    };
+
+    const buildSyntheticLibrary = (
+      textCallSource: string,
+      options?: { relDir?: string; registerReport?: boolean },
+    ) => {
+      const dir = makeTempDir('cso-arch-subscript-');
+      const relDir = options?.relDir ?? 'calculations/shared/en1993';
+      const targetDir = join(dir, relDir);
+      mkdirSync(targetDir, { recursive: true });
+      writeFileSync(
+        join(targetDir, 'sample.cso.py'),
+        [
+          'from typing import Annotated',
+          'from cso_python import CalculationResults, calculation, section, symbol, text',
+          '',
+          '@calculation(id="en1993-sample", title="Sample")',
+          '@section(id="sample", title="Sample", root=True)',
+          'def calculate(',
+          '    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm")] = 1.0,',
+          ') -> CalculationResults:',
+          ...textCallSource.split('\n').map((line) => `    ${line}`),
+          '    return {"x": x}',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      const reports =
+        options?.registerReport === false
+          ? []
+          : [
+              {
+                id: 'en1993-sample',
+                title: 'Sample',
+                source: `${relDir}/sample.cso.py`,
+                function: 'calculate',
+                kind: 'shared',
+                group: 'Shared · EN 1993',
+              },
+            ];
+      return { dir, reports };
+    };
+
+    const bad = buildSyntheticLibrary(
+      `text(\n    id="scope",\n    content=${JSON.stringify('Normal stress σ_⊥ > 0 and shear stress τ_∥ govern.')},\n)`,
+    );
+    expect(() => checkArchitectureContract(bad.dir, bad.reports)).toThrow(
+      /unbraced non-ASCII\/non-Greek subscript in text\(\).*"σ_⊥" -> "σ_\{⊥\}".*"τ_∥" -> "τ_\{∥\}"/u,
+    );
+
+    const commentedKwargs = buildSyntheticLibrary(
+      [
+        'text(',
+        '    # prose',
+        '    content="stress σ_⊥",',
+        '    # identifier',
+        '    id="scope",',
+        ')',
+      ].join('\n'),
+    );
+    expect(() =>
+      checkArchitectureContract(commentedKwargs.dir, commentedKwargs.reports),
+    ).toThrow(/unbraced non-ASCII\/non-Greek subscript in text\(\).*"σ_⊥"/u);
+
+    const crlfContinuation = buildSyntheticLibrary(
+      'text(id="scope", content="line1 \\\r\nσ_⊥")',
+    );
+    expect(() =>
+      checkArchitectureContract(crlfContinuation.dir, crlfContinuation.reports),
+    ).toThrow(/unbraced non-ASCII\/non-Greek subscript in text\(\).*"σ_⊥"/u);
+
+    const layerAGeometry = buildSyntheticLibrary(
+      'text(id="scope", content="Layer A geometry stress σ_⊥")',
+      {
+        relDir: 'calculations/shared/geometry/sections',
+        registerReport: false,
+      },
+    );
+    expect(() =>
+      checkArchitectureContract(layerAGeometry.dir, layerAGeometry.reports),
+    ).toThrow(/unbraced non-ASCII\/non-Greek subscript in text\(\).*"σ_⊥"/u);
+
+    const good = buildSyntheticLibrary(
+      `text(\n    id="scope",\n    content=${JSON.stringify('Normal stress σ_{⊥} > 0, τ_{∥}, a_w, γ_M2, α_θ, weld_throat_area, a_\\, a_–, a_—, and https://example.com/a_⊥.')},\n)`,
+    );
+    expect(checkArchitectureContract(good.dir, good.reports).ok).toBe(true);
+  });
+
+  test('temp-artifacts cleans passing local dirs while preserving CI, CSO_KEEP_ARTIFACTS, and failures', () => {
+    expect(shouldKeepTempArtifacts({})).toBe(false);
+    expect(
+      shouldKeepTempArtifacts({ CI: 'false', CSO_KEEP_ARTIFACTS: '0' }),
+    ).toBe(false);
+    expect(shouldKeepTempArtifacts({ CI: 'true' })).toBe(true);
+    expect(shouldKeepTempArtifacts({ CSO_KEEP_ARTIFACTS: '1' })).toBe(true);
+    expect(shouldKeepTempArtifacts({ CSO_KEEP_ARTIFACTS: 'true' })).toBe(true);
+
+    const localPassDir = makeTempDir('cso-temp-cleanup-pass-');
+    expect(cleanupTempDir(localPassDir, { passed: true, env: {} })).toBe(true);
+    expect(existsSync(localPassDir)).toBe(false);
+
+    const localFailDir = makeTempDir('cso-temp-cleanup-fail-');
+    expect(cleanupTempDir(localFailDir, { passed: false, env: {} })).toBe(
+      false,
+    );
+    expect(existsSync(localFailDir)).toBe(true);
+
+    const ciPassDir = makeTempDir('cso-temp-cleanup-ci-');
+    expect(
+      cleanupTempDir(ciPassDir, { passed: true, env: { CI: 'true' } }),
+    ).toBe(false);
+    expect(existsSync(ciPassDir)).toBe(true);
+
+    const keepPassDir = makeTempDir('cso-temp-cleanup-keep-');
+    expect(
+      cleanupTempDir(keepPassDir, {
+        passed: true,
+        env: { CSO_KEEP_ARTIFACTS: '1' },
+      }),
+    ).toBe(false);
+    expect(existsSync(keepPassDir)).toBe(true);
+
+    const busyDir = makeTempDir('cso-temp-cleanup-busy-');
+    const stderrSpy = vi
+      .spyOn(process.stderr, 'write')
+      .mockImplementation(() => true);
+    const failingRemove = vi.fn(() => {
+      throw new Error('EBUSY: resource busy or locked');
+    });
+    try {
+      expect(
+        cleanupTempDir(busyDir, {
+          passed: true,
+          label: 'locked temp dir',
+          env: {},
+          remove: failingRemove,
+        }),
+      ).toBe(false);
+      expect(failingRemove).toHaveBeenCalledWith(busyDir, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 100,
+      });
+      expect(stderrSpy).toHaveBeenCalledWith(
+        expect.stringContaining('EBUSY: resource busy or locked'),
+      );
+    } finally {
+      stderrSpy.mockRestore();
+    }
+  });
+
+  test('resolvePython honors PYTHON override, local .venv, linked worktree common-dir fallback, and non-git fallback', () => {
+    const venvRel =
+      process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python';
+    const expectedDefault = process.platform === 'win32' ? 'python' : 'python3';
+
+    const nonGitDir = realpathSync(makeTempDir('cso-resolve-py-nongit-'));
+    expect(resolvePython(nonGitDir, { PYTHON: '  /custom/python3.12  ' })).toBe(
+      '/custom/python3.12',
+    );
+    expect(resolvePython(nonGitDir, {})).toBe(expectedDefault);
+
+    const localVenvDir = realpathSync(makeTempDir('cso-resolve-py-local-'));
+    const localVenvPython = join(localVenvDir, '.venv', venvRel);
+    mkdirSync(
+      join(
+        localVenvDir,
+        '.venv',
+        process.platform === 'win32' ? 'Scripts' : 'bin',
+      ),
+      {
+        recursive: true,
+      },
+    );
+    writeFileSync(localVenvPython, '', 'utf8');
+    expect(resolvePython(localVenvDir, {})).toBe(localVenvPython);
+
+    const worktreeSandbox = realpathSync(makeTempDir('cso-resolve-py-wt-'));
+    const mainRepo = join(worktreeSandbox, 'main');
+    const linkedWorktree = join(worktreeSandbox, 'linked');
+    mkdirSync(mainRepo, { recursive: true });
+    const runGit = (cwd: string, args: string[]) => {
+      const res = spawnSync('git', args, { cwd, encoding: 'utf8' });
+      expect(res.status, res.stdout + res.stderr).toBe(0);
+    };
+    runGit(mainRepo, ['init']);
+    writeFileSync(join(mainRepo, 'README.md'), 'init\n', 'utf8');
+    runGit(mainRepo, ['add', 'README.md']);
+    runGit(mainRepo, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '-m',
+      'init',
+    ]);
+    runGit(mainRepo, ['worktree', 'add', linkedWorktree, '-b', 'wt-branch']);
+
+    const sharedVenvPython = join(mainRepo, '.venv', venvRel);
+    mkdirSync(
+      join(mainRepo, '.venv', process.platform === 'win32' ? 'Scripts' : 'bin'),
+      {
+        recursive: true,
+      },
+    );
+    writeFileSync(sharedVenvPython, '', 'utf8');
+    expect(resolvePython(linkedWorktree, {})).toBe(sharedVenvPython);
   });
 });

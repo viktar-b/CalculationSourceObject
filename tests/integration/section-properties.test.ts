@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ExecutionResponseSchema,
   PreparedDocumentSchema,
@@ -11,6 +12,10 @@ import {
   verifyExecution,
 } from '@cs-object/core';
 import { afterEach, expect, it } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
+
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const python = resolvePython(repoRoot);
 
 const temporaryDirectories: string[] = [];
 afterEach(() => {
@@ -21,7 +26,7 @@ function capture(path: string, inputs = {}) {
   const response = ExecutionResponseSchema.parse(
     JSON.parse(
       execFileSync(
-        process.env.PYTHON ?? 'python3',
+        python,
         [
           '-I',
           '-m',

@@ -15,7 +15,10 @@ import { afterEach, expect, it } from 'vitest';
 import { startDevServer } from '../../packages/cso-cli/src/dev-server.ts';
 import { executeAndVerify } from '../../packages/cso-cli/src/verification.ts';
 import { parseVerifiedArgs } from '../../packages/cso-cli/src/verified-arguments.ts';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
+const repoRoot = join(import.meta.dirname, '../..');
+const python = resolvePython(repoRoot);
 const directories: string[] = [];
 afterEach(() => {
   for (const directory of directories.splice(0))
@@ -40,7 +43,7 @@ def calculate(quantity: Annotated[float, symbol(glyph="Q_{in}", description="Inp
   const response = ExecutionResponseSchema.parse(
     JSON.parse(
       execFileSync(
-        process.env.PYTHON ?? 'python3',
+        python,
         [
           '-I',
           '-m',

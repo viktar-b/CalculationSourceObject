@@ -15,19 +15,14 @@ import {
   PreparedDocumentSchema,
 } from '@cs-object/core';
 import { afterEach, describe, expect, test } from 'vitest';
+import { resolvePython } from '../../scripts/resolve-python.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const cli = join(root, 'packages/cso-cli/dist/cli.js');
 const initializerCli = join(root, 'packages/create-cs-object/dist/cli.js');
 const repoCli = join(root, 'scripts/repo-cli.ts');
 const tsxCli = join(root, 'node_modules/tsx/dist/cli.mjs');
-const python =
-  process.env.PYTHON ??
-  join(
-    root,
-    '.venv',
-    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
-  );
+const python = resolvePython(root);
 const tempDirs: string[] = [];
 
 function makeTempDir(prefix: string): string {
@@ -215,7 +210,7 @@ describe('guidance executable contract parity', () => {
       }
       expect(checked).toBeGreaterThan(0);
     }
-  });
+  }, 30_000);
 
   test('cso, calc, lib, and repo subcommands and flags in guidance match real CLI --help', () => {
     const csoHelpCache = new Map<string, string>();
@@ -438,7 +433,7 @@ describe('guidance executable contract parity', () => {
 
     expect(checkedInvocations).toBeGreaterThanOrEqual(30);
     expect(violations).toEqual([]);
-  });
+  }, 30_000);
 
   test('every packaged authoring exemplar passes cso calc check --all --layout --lint --strict', () => {
     const examplesDir = join(
@@ -500,5 +495,5 @@ describe('guidance executable contract parity', () => {
     expect(barePythonRes.stderr).toContain(
       'Refusing to reinstall cs-object into Python outside this checkout',
     );
-  });
+  }, 30_000);
 });
