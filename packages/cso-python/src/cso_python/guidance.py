@@ -365,8 +365,17 @@ def _atomic_write_bytes(target: Path, data: bytes) -> None:
         raise
 
 
-def _atomic_write_text(target: Path, content: str) -> None:
-    _atomic_write_bytes(target, content.encode("utf-8"))
+def _export_bytes_match(actual: bytes, expected: bytes, relative: str) -> bool:
+    if actual == expected:
+        return True
+    if relative.endswith(".py"):
+        return False
+    try:
+        expected.decode("utf-8")
+        actual_text = actual.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return actual_text.replace("\r\n", "\n").encode("utf-8") == expected
 
 
 def sync_export(directory: Path, *, force: bool = False) -> SyncExportResult:
@@ -410,7 +419,7 @@ def sync_export(directory: Path, *, force: bool = False) -> SyncExportResult:
                         raise OSError(
                             f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
                         )
-                elif target.read_bytes() != expected_bytes:
+                elif not _export_bytes_match(target.read_bytes(), expected_bytes, rel):
                     raise OSError(
                         f"Refusing to overwrite non-generated file {rel}; pass --force to replace it"
                     )
@@ -455,9 +464,7 @@ def check_export(directory: Path) -> ExportCheckResult:
             continue
         expected_bytes = _expected_export_bytes(root, item)
         actual_bytes = target.read_bytes()
-        if rel.endswith(".md"):
-            actual_bytes = actual_bytes.replace(b"\r\n", b"\n")
-        if actual_bytes != expected_bytes:
+        if not _export_bytes_match(actual_bytes, expected_bytes, rel):
             stale.append(rel)
     expected = {item["export"] for item in topics}
     extra = _managed_stale_files(directory, expected)
@@ -521,7 +528,9 @@ def authoring_from_argv(argv: list[str]) -> int:
     )
     target = parser.add_mutually_exclusive_group()
     target.add_argument(
-        "--out", type=Path, help="Write one topic as UTF-8/LF instead of stdout."
+        "--out",
+        type=Path,
+        help="Write one topic to a file instead of stdout (UTF-8/LF for text, raw bytes for binary assets).",
     )
     target.add_argument(
         "--out-dir",

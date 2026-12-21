@@ -30,7 +30,7 @@ Generate documented formulas and numerical results from the same constrained Pyt
 
 Packages and apps build and test with their own files and declared dependencies. Apps may depend on packages. Keep root `examples/`, `library/`, and shared fixtures out of package/app implementation, configuration, and tests. Generic user-supplied data paths remain supported.
 
-Keep engineering examples in one canonical location. Cross-project checks belong in `tests/integration/`. Copy canonical inputs into temporary consumers when mutation is needed. Package fixtures are small synthetic behavior cases; generate their bindings in temporary directories.
+Keep engineering examples in one canonical location. Cross-project checks and Playwright/Chromium browser tests belong in `tests/integration/` (never under `packages/*/tests/`, which CI runs without Chromium in `isolation`). Copy canonical inputs into temporary consumers when mutation is needed. Package fixtures are small synthetic behavior cases; generate their bindings in temporary directories.
 
 ## Calculation review
 
