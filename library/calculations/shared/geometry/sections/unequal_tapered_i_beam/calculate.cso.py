@@ -27,7 +27,7 @@ from cso_python import (
             "elastic_section_modulus_about_x_axis",
             "elastic_section_modulus_about_y_axis",
             "plastic_section_modulus_about_x_axis",
-            "plastic_section_mosulus_about_y_axis",
+            "plastic_section_modulus_about_y_axis",
         ],
     },
 )
@@ -541,7 +541,7 @@ def calculate(
             1 / 12 * outer_bot_flange_thickness * width_of_bot_flange**3
         )
 
-        second_moment_if_area_about_the_y_axis_for_the_web: Annotated[
+        second_moment_of_area_about_the_y_axis_for_the_web: Annotated[
             float,
             symbol(
                 id="I_yy_web",
@@ -618,7 +618,7 @@ def calculate(
         ] = (
             second_moment_of_area_about_the_y_axis_for_the_major_flange
             + second_moment_of_area_about_the_y_axis_for_the_minor_flange
-            + second_moment_if_area_about_the_y_axis_for_the_web
+            + second_moment_of_area_about_the_y_axis_for_the_web
             + second_moment_of_area_about_the_y_axis_for_the_top_tapered_section
             + second_moment_of_area_about_the_y_axis_for_the_bottom_tapered_section
         )
@@ -1617,7 +1617,7 @@ def calculate(
             * (web_thickness / 2 + tapered_bottom_flange_segment_horizontal_length / 3)
         )
 
-        plastic_section_mosulus_about_y_axis: Annotated[
+        plastic_section_modulus_about_y_axis: Annotated[
             float,
             symbol(
                 id="Z_y",
@@ -1662,7 +1662,7 @@ def calculate(
         "second_moment_of_area_about_the_x1_axis": second_moment_of_area_about_the_x1_axis,
         "second_moment_of_area_about_the_y_axis_for_the_major_flange": second_moment_of_area_about_the_y_axis_for_the_major_flange,
         "second_moment_of_area_about_the_y_axis_for_the_minor_flange": second_moment_of_area_about_the_y_axis_for_the_minor_flange,
-        "second_moment_if_area_about_the_y_axis_for_the_web": second_moment_if_area_about_the_y_axis_for_the_web,
+        "second_moment_of_area_about_the_y_axis_for_the_web": second_moment_of_area_about_the_y_axis_for_the_web,
         "second_moment_of_area_about_the_y_axis_for_the_top_tapered_section": second_moment_of_area_about_the_y_axis_for_the_top_tapered_section,
         "second_moment_of_area_about_the_y_axis_for_the_bottom_tapered_section": second_moment_of_area_about_the_y_axis_for_the_bottom_tapered_section,
         "second_moment_of_area_about_y_axis": second_moment_of_area_about_y_axis,
@@ -1723,5 +1723,5 @@ def calculate(
         "central_web_term": central_web_term,
         "top_wings_term": top_wings_term,
         "bottom_wings_term": bottom_wings_term,
-        "plastic_section_mosulus_about_y_axis": plastic_section_mosulus_about_y_axis,
+        "plastic_section_modulus_about_y_axis": plastic_section_modulus_about_y_axis,
     }

@@ -240,6 +240,25 @@
         { "kind": "bound", "left": "plastic_modulus_z", "op": ">=", "right": "elastic_modulus_z" },
         { "kind": "bound", "left": "plastic_modulus_y", "op": ">=", "right": "elastic_modulus_y" }
       ]
+    },
+    {
+      "id": "unequal-tapered-i-beam-default",
+      "target": "unequal-tapered-i-beam-section-properties",
+      "branch": "Default unequal tapered I-beam verifying corrected y-axis plastic modulus and web second-moment keys",
+      "inputs": {},
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "plastic_section_modulus_about_y_axis",
+          "op": ">",
+          "right": "elastic_section_modulus_about_y_axis"
+        },
+        {
+          "kind": "range",
+          "output": "second_moment_of_area_about_the_y_axis_for_the_web",
+          "gt": 0.0
+        }
+      ]
     }
   ],
   "rejections": [

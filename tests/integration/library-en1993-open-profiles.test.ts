@@ -523,6 +523,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       source: string;
       composed?: boolean;
       inputs: Record<string, number>;
+      messageIncludes?: string;
     }[] = [
       {
         label: 'hot_rolled_i properties h <= 2*(t_f + r)',
@@ -540,6 +541,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
           web_thickness: 30,
           root_radius: 20,
         },
+        messageIncludes: '2005 edition coverage boundary',
       },
       {
         label: 'hot_rolled_i summary invalid grade/part S420 EN 10025-2',
@@ -596,6 +598,10 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       expect(outcome.parsed.ok, `${tc.label} should report ok=false`).toBe(
         false,
       );
+      if (tc.messageIncludes) {
+        const text = outcome.parsed.diagnostics.map((d) => d.message).join(' ');
+        expect(text, tc.label).toContain(tc.messageIncludes);
+      }
     }
   }, 120_000);
 
