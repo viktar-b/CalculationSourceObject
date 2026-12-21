@@ -1,6 +1,8 @@
 # Development
 
-Use Node 24 LTS, selected by [`.nvmrc`](../.nvmrc), and Python 3.11+.
+Use Node 24 LTS, selected by [`.nvmrc`](../.nvmrc), TypeScript 7.1 (`typescript@^7.1.2`), and Python 3.11+.
+The declaration-emitting libraries (`@cs-object/core` and `@cs-object/react`) build with `tsdown` and TypeScript 7.1 native declaration emit.
+The CLI (`@cs-object/cli`) builds with `tsdown`, `create-cs-object` builds its CLI with `tsdown` and its offline artifact bundle with `esbuild`, and `apps/demo` runs Next.js 16.5 with CLI typechecking.
 [Root scripts](../package.json) orchestrate the
 workspace; each package/app owns its build, dependencies and behavior tests.
 The [code map](code-map.md) explains responsibility and execution order.
@@ -187,13 +189,6 @@ Fresh archive and isolated installs must resolve the same browser package as the
 locked workspace; update both manifests and the lockfile together. This avoids
 selecting a newly published Playwright version before its matching core package
 is available.
-
-The workspace and React package override the Tailwind CLI's Parcel watcher to
-`2.6.0`. Tailwind CLI `4.3.3` pins watcher `2.5.1`, which depends on vulnerable
-`braces` through `micromatch`. Watcher `2.6.0` uses `picomatch` instead. Keep the
-package override for isolated builds. Remove these overrides when Tailwind's
-published dependency permits watcher `2.6.0` or later and fresh workspace and
-isolated installs pass the dependency audit and CSS build checks.
 
 Isolation, installed-package and Windows jobs retain logs and evidence for 14 days,
 including generated PDFs and their hashes. Passing automated PDF checks leaves

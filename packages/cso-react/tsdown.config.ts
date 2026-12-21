@@ -1,6 +1,6 @@
-import { defineConfig } from 'tsup';
+import { defineConfig } from 'tsdown';
 
-const sharedExternal = [
+const sharedNeverBundle = [
   'react',
   'react-dom',
   'react/jsx-runtime',
@@ -16,22 +16,25 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     clean: false,
-    external: sharedExternal,
+    fixedExtension: false,
+    checks: { moduleLevelDirective: false },
+    deps: { neverBundle: sharedNeverBundle, onlyBundle: false },
   },
   {
     entry: { workspace: 'src/workspace/index.ts' },
     format: ['esm', 'cjs'],
     dts: true,
     clean: false,
-    splitting: false,
-    external: sharedExternal,
+    fixedExtension: false,
+    checks: { moduleLevelDirective: false },
+    deps: { neverBundle: sharedNeverBundle, onlyBundle: false },
   },
   {
     entry: { print: 'src/print.ts' },
     format: ['esm', 'cjs'],
     dts: true,
     clean: false,
-    splitting: false,
-    external: sharedExternal,
+    fixedExtension: false,
+    deps: { neverBundle: sharedNeverBundle, onlyBundle: [] },
   },
 ]);

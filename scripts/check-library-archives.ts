@@ -154,6 +154,7 @@ console.log('PASS core ESM/CJS validation, conversion, Python generation and dep
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CalculationSourceObjectSchema, createSheetFromCalculationSourceObject } from '@cs-object/core';
@@ -181,6 +182,11 @@ for (const dependency of ['@base-ui/react', 'next', 'playwright']) {
 }
 const css = readFileSync(require.resolve('@cs-object/react/style.css'), 'utf8');
 assert(css.includes('formula-sheet-printing'), 'Packaged CSS contains print rules');
+const reactPackageRoot = dirname(require.resolve('@cs-object/react/package.json'));
+for (const entry of ['artifact.js', 'artifact.cjs', 'workspace.js', 'workspace.cjs']) {
+  const bundle = readFileSync(join(reactPackageRoot, 'dist', entry), 'utf8');
+  assert(bundle.startsWith('"use client";') || bundle.startsWith("'use client';"), entry + ' preserves use client directive');
+}
 assert.throws(() => require.resolve('@cs-object/react/src/FormulaSheet.tsx'), 'React private source is not exported');
 writeFileSync('style.css', css);
 writeFileSync('index.html', '<!doctype html><title>Installed CSO React archive</title><link rel="stylesheet" href="./style.css"><div id="root"></div><script src="./browser.js"></script>');
@@ -251,10 +257,7 @@ export const printHelpers = {
     }),
   );
   run(reactDirectory, process.execPath, ['check.mjs']);
-  const tsc = join(reactDirectory, 'node_modules/typescript/bin/tsc');
-  run(reactDirectory, process.execPath, [tsc, '--pretty', 'false']);
-  run(reactDirectory, process.execPath, [
-    tsc,
+  const tsxFlags = [
     '--noEmit',
     '--strict',
     '--skipLibCheck',
@@ -270,7 +273,16 @@ export const printHelpers = {
     '--target',
     'ES2022',
     'consumer.tsx',
-  ]);
+  ];
+  const consumerTsc = join(reactDirectory, 'node_modules/typescript/bin/tsc');
+  const workspaceTsc = join(repoRoot, 'node_modules/typescript/bin/tsc');
+  for (const [tsc, extraTsxFlags] of [
+    [consumerTsc, []],
+    [workspaceTsc, ['--ignoreConfig']],
+  ] as const) {
+    run(reactDirectory, process.execPath, [tsc, '--pretty', 'false']);
+    run(reactDirectory, process.execPath, [tsc, ...extraTsxFlags, ...tsxFlags]);
+  }
   run(reactDirectory, join(reactDirectory, 'node_modules/.bin/esbuild'), [
     'consumer.tsx',
     '--bundle',

@@ -1,7 +1,16 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { type Node, SyntaxKind } from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isImportDeclaration,
+  isImportTypeNode,
+  isLiteralTypeNode,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { API } from 'typescript/sync';
 import { describe, expect, test } from 'vitest';
 
 const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
@@ -13,13 +22,8 @@ const collectTsFiles = (directory: string): string[] =>
     return entry.name.endsWith('.ts') ? [fullPath] : [];
   });
 
-const staticRelativeImports = (filePath: string): string[] => {
-  const source = ts.createSourceFile(
-    filePath,
-    readFileSync(filePath, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+const staticRelativeImports = (api: API, filePath: string): string[] => {
+  using retained = api.createSourceFileFromFile(filePath);
   const resolved = new Set<string>();
   const addSpecifier = (specifier: string): void => {
     if (!specifier.startsWith('.')) return;
@@ -27,30 +31,30 @@ const staticRelativeImports = (filePath: string): string[] => {
     if (!target.endsWith('.ts')) target += '.ts';
     resolved.add(target);
   };
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      (isImportDeclaration(node) || isExportDeclaration(node)) &&
       node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier)
+      isStringLiteral(node.moduleSpecifier)
     ) {
       addSpecifier(node.moduleSpecifier.text);
     } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      isCallExpression(node) &&
+      node.expression.kind === SyntaxKind.ImportKeyword &&
       node.arguments.length === 1 &&
-      ts.isStringLiteral(node.arguments[0])
+      isStringLiteral(node.arguments[0])
     ) {
       addSpecifier(node.arguments[0].text);
     } else if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteral(node.argument.literal)
+      isImportTypeNode(node) &&
+      isLiteralTypeNode(node.argument) &&
+      isStringLiteral(node.argument.literal)
     ) {
       addSpecifier(node.argument.literal.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  visit(source);
+  visit(retained.sourceFile);
   return [...resolved];
 };
 
@@ -112,11 +116,18 @@ const findCycles = (graph: ReadonlyMap<string, readonly string[]>): string[][] =
   return cycles;
 };
 
+const buildDependencyGraph = (
+  files: readonly string[],
+): Map<string, string[]> => {
+  using api = new API();
+  return new Map(
+    files.map((file) => [file, staticRelativeImports(api, file)] as const),
+  );
+};
+
 describe('@cs-object/core module dependency graph', () => {
   const files = collectTsFiles(srcRoot);
-  const graph = new Map(
-    files.map((file) => [file, staticRelativeImports(file)] as const),
-  );
+  const graph = buildDependencyGraph(files);
 
   test('has zero static ESM import cycles across src/**/*.ts', () => {
     expect(files.length).toBeGreaterThan(0);

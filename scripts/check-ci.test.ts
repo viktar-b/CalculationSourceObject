@@ -158,3 +158,30 @@ test('release runs full reusable CI before both registries publish', () => {
   assert.equal(release.jobs.npm.needs, 'checks');
   assert.equal(release.jobs.python.needs, 'checks');
 });
+
+test('package-lock.json retains cross-platform native binaries for TypeScript, Rolldown, and esbuild', () => {
+  const lockfile = z
+    .object({ packages: z.record(z.string(), z.unknown()) })
+    .parse(
+      JSON.parse(
+        readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'),
+      ),
+    );
+  const installed = new Set(Object.keys(lockfile.packages));
+  for (const required of [
+    'node_modules/@typescript/typescript-linux-x64',
+    'node_modules/@typescript/typescript-win32-x64',
+    'node_modules/@typescript/typescript-darwin-arm64',
+    'node_modules/@rolldown/binding-linux-x64-gnu',
+    'node_modules/@rolldown/binding-win32-x64-msvc',
+    'node_modules/@rolldown/binding-darwin-arm64',
+    'node_modules/@esbuild/linux-x64',
+    'node_modules/@esbuild/win32-x64',
+    'node_modules/@esbuild/darwin-arm64',
+  ]) {
+    assert.ok(
+      installed.has(required),
+      `package-lock.json is missing ${required}`,
+    );
+  }
+});

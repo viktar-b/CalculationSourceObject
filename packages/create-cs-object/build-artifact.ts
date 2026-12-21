@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { defineConfig } from 'tsup';
+import { build } from 'esbuild';
 
 const resolvePackage = createRequire(import.meta.url).resolve;
 const core = resolvePackage('@cs-object/core/package.json');
@@ -48,41 +48,33 @@ const files = [
   resolvePackage('@fontsource-variable/geist-mono/LICENSE'),
   resolvePackage('@fontsource-variable/raleway/LICENSE'),
 ];
-// The generated HTML and the standalone builder can each leave the npm package.
 const notices = [
   ...new Set(files.map((path) => readFileSync(path, 'utf8'))),
 ].join('\n');
 const banner = { js: `/*!\n${notices}\n*/` };
 
-export default defineConfig([
-  {
-    entry: { artifact: 'src/artifact-browser.ts' },
+await Promise.all([
+  build({
+    entryPoints: { artifact: 'src/artifact-browser.ts' },
+    bundle: true,
     platform: 'browser',
-    format: ['iife'],
-    outDir: 'dist/artifact/browser',
-    outExtension: () => ({ js: '.js' }),
+    format: 'iife',
+    outdir: 'dist/artifact/browser',
     target: 'es2022',
-    clean: false,
-    noExternal: [/.*/],
     banner,
     minify: true,
     loader: { '.woff2': 'dataurl' },
     define: { 'process.env.NODE_ENV': '"production"' },
-    esbuildOptions(options) {
-      options.legalComments = 'inline';
-    },
-  },
-  {
-    entry: { 'artifact-cli': 'src/artifact-cli.ts' },
+    legalComments: 'inline',
+  }),
+  build({
+    entryPoints: ['src/artifact-cli.ts'],
+    bundle: true,
     platform: 'node',
-    format: ['esm'],
-    outDir: 'dist/artifact',
-    outExtension: () => ({ js: '.mjs' }),
+    format: 'esm',
+    outfile: 'dist/artifact/artifact-cli.mjs',
     target: 'node20',
-    clean: false,
-    noExternal: [/.*/],
     banner,
-    splitting: false,
     minify: true,
-  },
+  }),
 ]);

@@ -1,6 +1,14 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import ts from 'typescript';
+import { type Node, SyntaxKind } from 'typescript/ast';
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isStringLiteral,
+} from 'typescript/ast/is';
+import { API } from 'typescript/sync';
 import { describe, expect, test } from 'vitest';
 
 const repoRoot = new URL('../..', import.meta.url).pathname;
@@ -31,37 +39,38 @@ const collectSourceFiles = (directory: string): string[] =>
         : [];
   });
 
-const moduleSpecifiers = (file: string): string[] => {
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(file, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+const moduleSpecifiers = (api: API, file: string): string[] => {
+  using retained = api.createSourceFileFromFile(file);
   const imports: string[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: Node): void => {
     if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      (isImportDeclaration(node) || isExportDeclaration(node)) &&
       node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier)
+      isStringLiteral(node.moduleSpecifier)
     ) {
       imports.push(node.moduleSpecifier.text);
     }
     if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) &&
-          node.expression.text === 'require'))
+      isCallExpression(node) &&
+      (node.expression.kind === SyntaxKind.ImportKeyword ||
+        (isIdentifier(node.expression) && node.expression.text === 'require'))
     ) {
       const argument = node.arguments[0];
-      if (argument && ts.isStringLiteral(argument)) {
+      if (argument && isStringLiteral(argument)) {
         imports.push(argument.text);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  visit(source);
+  visit(retained.sourceFile);
   return imports;
+};
+
+const collectFileSpecifiers = (
+  files: readonly string[],
+): [string, string[]][] => {
+  using api = new API();
+  return files.map((file) => [file, moduleSpecifiers(api, file)]);
 };
 
 const packageImportViolations = (
@@ -69,18 +78,19 @@ const packageImportViolations = (
   allowedExternal: (specifier: string, file: string) => boolean,
 ): string[] => {
   const sourceRoot = join(repoRoot, 'packages', packageName, 'src');
-  return collectSourceFiles(sourceRoot).flatMap((file) =>
-    moduleSpecifiers(file).flatMap((specifier) => {
-      const allowed = specifier.startsWith('.')
-        ? !relative(sourceRoot, resolve(dirname(file), specifier)).startsWith(
-            '..',
-          )
-        : allowedExternal(
-            specifier,
-            relative(sourceRoot, file).split('\\').join('/'),
-          );
-      return allowed ? [] : [`${relative(repoRoot, file)}: ${specifier}`];
-    }),
+  return collectFileSpecifiers(collectSourceFiles(sourceRoot)).flatMap(
+    ([file, specifiers]) =>
+      specifiers.flatMap((specifier) => {
+        const allowed = specifier.startsWith('.')
+          ? !relative(sourceRoot, resolve(dirname(file), specifier)).startsWith(
+              '..',
+            )
+          : allowedExternal(
+              specifier,
+              relative(sourceRoot, file).split('\\').join('/'),
+            );
+        return allowed ? [] : [`${relative(repoRoot, file)}: ${specifier}`];
+      }),
   );
 };
 
@@ -111,14 +121,15 @@ describe('FormulaSheet package boundaries', () => {
       ...collectSourceFiles(join(repoRoot, 'apps/demo/src')),
       ...collectSourceFiles(join(repoRoot, 'scripts')),
     ];
-    const violations = files.flatMap((file) =>
-      moduleSpecifiers(file).flatMap((specifier) => {
-        const target = specifier.startsWith('.')
-          ? relative(repoRoot, resolve(dirname(file), specifier))
-          : specifier;
-        const forbidden = privateLibrarySourcePattern.test(target);
-        return forbidden ? [`${relative(repoRoot, file)}: ${specifier}`] : [];
-      }),
+    const violations = collectFileSpecifiers(files).flatMap(
+      ([file, specifiers]) =>
+        specifiers.flatMap((specifier) => {
+          const target = specifier.startsWith('.')
+            ? relative(repoRoot, resolve(dirname(file), specifier))
+            : specifier;
+          const forbidden = privateLibrarySourcePattern.test(target);
+          return forbidden ? [`${relative(repoRoot, file)}: ${specifier}`] : [];
+        }),
     );
     expect(violations).toEqual([]);
   });
