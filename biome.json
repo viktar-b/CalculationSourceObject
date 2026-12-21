@@ -77,7 +77,7 @@
     }
   },
   "files": {
-    "includes": ["**", "!**/node_modules", "!**/.next", "!**/dist"]
+    "includes": ["**", "!**/node_modules", "!**/.next", "!**/dist", "!**/_generated", "!**/_py_vendor"]
   },
   "overrides": [
     {

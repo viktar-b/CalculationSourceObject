@@ -18,6 +18,7 @@ import types
 import uuid
 import warnings
 import importlib.metadata
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -2093,6 +2094,117 @@ def _open_ndjson_stdout() -> tuple[Any, bool]:
     return stream, True
 
 
+def iter_batch_frames(
+    source: Path,
+    function_name: str,
+    raw_batch_json: str,
+    *,
+    supports_external: bool = True,
+    supports_booleans: bool = True,
+    root: Path | None = None,
+    delta_format: str = "packed",
+) -> Iterator[Json]:
+    """Capture constrained source once and yield NDJSON-ready batch verification frames."""
+    try:
+        if not function_name.isidentifier():
+            raise SourceError(
+                "INVALID_USAGE", "Function must be an identifier", stage="usage"
+            )
+        rows, on_error = _parse_batch_stdin(raw_batch_json)
+        engine = Execution(
+            source,
+            function_name,
+            {},
+            supports_external=supports_external,
+            supports_booleans=supports_booleans,
+            root=root,
+            batch=True,
+        )
+        yield {
+            "kind": "header",
+            "sourceClosureHash": engine.planner.capture.closure_hash(),
+        }
+        use_packed = delta_format == "packed"
+        can_fast_packed = (
+            use_packed
+            and not engine.has_comparisons
+            and not engine.has_external
+        )
+        base_emitted = False
+        base_supplied_keys: frozenset[str] = frozenset()
+        for row_index, row_inputs in rows:
+            row_supplied_keys = frozenset(row_inputs.keys())
+            fast_row = base_emitted and can_fast_packed
+            try:
+                engine.run_batch_row(row_inputs, fast_packed=fast_row)
+                if not base_emitted:
+                    row_frame: Json = {
+                        "kind": "base",
+                        "row": row_index,
+                        "response": engine.build_response(),
+                    }
+                elif use_packed:
+                    row_frame = {
+                        "kind": "packed_delta",
+                        "row": row_index,
+                        "delta": engine.build_packed_row_delta(
+                            row_supplied_keys, base_supplied_keys
+                        ),
+                    }
+                else:
+                    row_frame = {
+                        "kind": "delta",
+                        "row": row_index,
+                        "delta": engine.build_row_delta(
+                            row_supplied_keys, base_supplied_keys
+                        ),
+                    }
+            except SourceError as error:
+                engine._reset_run_state(fast_only=fast_row)
+                diagnostics = [error.diagnostic, *error.additional_diagnostics]
+                if _is_collectable_batch_row_error(error):
+                    yield {
+                        "kind": "row_error",
+                        "row": row_index,
+                        "diagnostics": diagnostics,
+                    }
+                    if on_error == "fail-fast":
+                        break
+                    continue
+                yield {
+                    "kind": "error",
+                    "row": row_index,
+                    "diagnostics": diagnostics,
+                }
+                return
+            yield row_frame
+            if not base_emitted:
+                base_emitted = True
+                base_supplied_keys = row_supplied_keys
+                if use_packed:
+                    engine.prepare_packed_layout()
+        yield {"kind": "done", "unchanged": engine.unchanged()}
+    except (SourceError, OSError, ValueError, UnicodeError, RuntimeError) as error:
+        diagnostic = (
+            error.diagnostic
+            if isinstance(error, SourceError)
+            else {
+                "code": "SOURCE_READ_FAILED",
+                "message": str(error),
+                "stage": "source",
+            }
+        )
+        diagnostics = [
+            diagnostic,
+            *(
+                error.additional_diagnostics
+                if isinstance(error, SourceError)
+                else []
+            ),
+        ]
+        yield {"kind": "error", "diagnostics": diagnostics}
+
+
 def execute_batch_from_argv(argv: list[str]) -> int:
     parser = ExecuteBatchParser(
         prog="python -m cso_python execute-batch",
@@ -2146,7 +2258,6 @@ def execute_batch_from_argv(argv: list[str]) -> int:
                 f"Invalid UTF-8 batch payload on stdin: {error}",
                 stage="usage",
             ) from error
-        rows, on_error = _parse_batch_stdin(raw_stdin)
         supports_external = any(
             version in args.supported_execution_protocol for version in ("4", "5")
         )
@@ -2154,93 +2265,24 @@ def execute_batch_from_argv(argv: list[str]) -> int:
         project_root = args.project_root[0] if args.project_root else None
 
         with authored_output_to_stderr():
-            engine = Execution(
+            for frame in iter_batch_frames(
                 args.source,
                 function_name,
-                {},
+                raw_stdin,
                 supports_external=supports_external,
                 supports_booleans=supports_booleans,
                 root=project_root,
-                batch=True,
-            )
-            if not emit(
-                {
-                    "kind": "header",
-                    "sourceClosureHash": engine.planner.capture.closure_hash(),
-                }
+                delta_format=args.delta_format,
             ):
-                return 1
-            use_packed = args.delta_format == "packed"
-            can_fast_packed = (
-                use_packed
-                and not engine.has_comparisons
-                and not engine.has_external
-            )
-            base_emitted = False
-            base_supplied_keys: frozenset[str] = frozenset()
-            for row_index, row_inputs in rows:
-                row_supplied_keys = frozenset(row_inputs.keys())
-                fast_row = base_emitted and can_fast_packed
-                try:
-                    engine.run_batch_row(row_inputs, fast_packed=fast_row)
-                    if not base_emitted:
-                        row_frame: Json = {
-                            "kind": "base",
-                            "row": row_index,
-                            "response": engine.build_response(),
-                        }
-                    elif use_packed:
-                        row_frame = {
-                            "kind": "packed_delta",
-                            "row": row_index,
-                            "delta": engine.build_packed_row_delta(
-                                row_supplied_keys, base_supplied_keys
-                            ),
-                        }
-                    else:
-                        row_frame = {
-                            "kind": "delta",
-                            "row": row_index,
-                            "delta": engine.build_row_delta(
-                                row_supplied_keys, base_supplied_keys
-                            ),
-                        }
-                except SourceError as error:
-                    engine._reset_run_state(fast_only=fast_row)
-                    diagnostics = [error.diagnostic, *error.additional_diagnostics]
-                    if _is_collectable_batch_row_error(error):
-                        if not emit(
-                            {
-                                "kind": "row_error",
-                                "row": row_index,
-                                "diagnostics": diagnostics,
-                            }
-                        ):
-                            return 1
-                        if on_error == "fail-fast":
-                            break
-                        continue
-                    emit(
-                        {
-                            "kind": "error",
-                            "row": row_index,
-                            "diagnostics": diagnostics,
-                        }
-                    )
+                if not emit(frame):
+                    return 1
+                if frame.get("kind") == "error":
+                    diagnostics = frame.get("diagnostics", [])
                     return (
                         2
-                        if any(d["stage"] == "usage" for d in diagnostics)
+                        if any(d.get("stage") == "usage" for d in diagnostics)
                         else 1
                     )
-                if not emit(row_frame):
-                    return 1
-                if not base_emitted:
-                    base_emitted = True
-                    base_supplied_keys = row_supplied_keys
-                    if use_packed:
-                        engine.prepare_packed_layout()
-            if not emit({"kind": "done", "unchanged": engine.unchanged()}):
-                return 1
             return 0
     except (SourceError, OSError, ValueError, UnicodeError, RuntimeError) as error:
         diagnostic = (

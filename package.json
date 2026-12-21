@@ -26,7 +26,7 @@
     "test": "npm run test:projects && npm run test:python && npm run test:integration",
     "test:packages": "tsx tests/integration/installed/acceptance.ts",
     "test:initializer": "tsx tests/integration/installed/initializer-acceptance.ts",
-    "typecheck": "npm run build:lib && tsc --noEmit --pretty false && npm run typecheck --workspaces",
+    "typecheck": "npm run build:cli && tsc --noEmit --pretty false && npm run typecheck --workspaces",
     "lint": "npm run lint --workspaces && biome lint tests scripts",
     "format": "biome format --write ./apps/demo/app ./apps/demo/src ./packages/cso-core/src ./packages/cso-react/src ./packages/cso-core/tests ./packages/cso-react/tests ./packages/cso-cli/src ./packages/cso-cli/tests ./packages/create-cs-object/src ./packages/create-cs-object/tests ./packages/create-cs-object/template/scripts ./library/src ./library/scripts ./scripts ./tests",
     "test:library-archives": "tsx scripts/check-library-archives.ts",

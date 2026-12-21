@@ -40,8 +40,10 @@ test-results/
 .env
 .env*.local
 
-# Vercel local project link
+# Vercel local project link & generated hosted-library build artifacts
 .vercel/
+library/api/_generated/
+library/api/_py_vendor/
 
 /prototypes/
 

@@ -596,6 +596,7 @@ async function withPreparedPage<T>(
   usePage: (page: Page, presentation: PresentationMapping[]) => Promise<T>,
   signal?: AbortSignal,
   sharedBrowser?: Browser,
+  printHelperScript?: string,
 ): Promise<T> {
   const ownsBrowser = sharedBrowser === undefined;
   const browser = sharedBrowser ?? (await launchSharedBrowser());
@@ -622,7 +623,7 @@ async function withPreparedPage<T>(
     // Inject the bundled print helper into the blank page before setContent(html)
     // so window.__csoPrintHelper persists without disabling the document's strict CSP.
     await page.addScriptTag({
-      content: loadPrintHelperScript(),
+      content: printHelperScript ?? loadPrintHelperScript(),
     });
     await page.setContent(html, { waitUntil: 'load', timeout: 15_000 });
     const diagnostics: Diagnostic[] = [];
@@ -676,6 +677,7 @@ export function inspectPreparedHtml(
   document: PreparedDocument,
   html: string,
   browser?: Browser,
+  printHelperScript?: string,
 ): Promise<PresentationMapping[]> {
   return withPreparedPage(
     document,
@@ -683,6 +685,7 @@ export function inspectPreparedHtml(
     async (_page, presentation) => presentation,
     undefined,
     browser,
+    printHelperScript,
   );
 }
 
@@ -691,6 +694,7 @@ export function renderPreparedPdf(
   html = buildPreparedHtml(document),
   signal?: AbortSignal,
   browser?: Browser,
+  printHelperScript?: string,
 ): Promise<{ pdf: Buffer; presentation: PresentationMapping[] }> {
   return withPreparedPage(
     document,
@@ -718,5 +722,6 @@ export function renderPreparedPdf(
     },
     signal,
     browser,
+    printHelperScript,
   );
 }

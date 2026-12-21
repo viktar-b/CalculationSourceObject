@@ -1,0 +1,109 @@
+import { HttpError } from '@cs-object/cli/server';
+import { errorResponse } from './_lib/http.ts';
+import { getDefinition, getManifestEntry } from './_lib/manifest.ts';
+import { renderVerifiedPdf } from './_lib/pdf-renderer.ts';
+import {
+  buildPdfStatusCookieHeader,
+  verifyRunToken,
+} from './_lib/run-token.ts';
+import { decodeSignedInputs, prepareRunArtifacts } from './_lib/runtime.ts';
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function extractRouteIds(url: URL): {
+  readonly reportId: string;
+  readonly runId: string;
+} {
+  const fromQueryReport = url.searchParams.get('__reportId');
+  const fromQueryRun = url.searchParams.get('__runId');
+  if (fromQueryReport && fromQueryRun) {
+    return { reportId: fromQueryReport, runId: fromQueryRun };
+  }
+  const match = /^\/api\/reports\/([^/]+)\/runs\/([^/]+)\/report\.pdf$/.exec(
+    url.pathname,
+  );
+  if (!match) {
+    throw new HttpError(404, 'Not found');
+  }
+  try {
+    return {
+      reportId: decodeURIComponent(match[1]),
+      runId: decodeURIComponent(match[2]),
+    };
+  } catch {
+    throw new HttpError(400, 'Invalid path encoding');
+  }
+}
+
+export async function GET(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const secure = url.protocol === 'https:' || process.env.VERCEL === '1';
+  let reportId = '';
+  let runId = '';
+  try {
+    const ids = extractRouteIds(url);
+    reportId = ids.reportId;
+    runId = ids.runId;
+    if (!UUID_PATTERN.test(runId)) {
+      throw new HttpError(404, 'Not found');
+    }
+    const entry = getManifestEntry(reportId);
+    const definition = getDefinition(reportId);
+    if (!entry || !definition) {
+      throw new HttpError(404, `Unknown report ${reportId}`);
+    }
+    const token = url.searchParams.get('t');
+    if (!token) {
+      throw new HttpError(
+        404,
+        'Run expired or does not exist; calculate again',
+      );
+    }
+    const signed = verifyRunToken(
+      token,
+      entry.id,
+      runId,
+      definition.sourceClosureHash.slice(0, 16),
+    );
+    const { inputs, inputTokens } = decodeSignedInputs(definition, signed.i);
+    const artifacts = await prepareRunArtifacts(
+      entry,
+      definition,
+      inputs,
+      inputTokens,
+    );
+    const rendered = await renderVerifiedPdf(
+      artifacts.document,
+      artifacts.html.toString('utf8'),
+    );
+    const cookie = buildPdfStatusCookieHeader(
+      { r: entry.id, u: runId, s: 'passed', p: rendered.sha256 },
+      secure,
+    );
+    return new Response(new Uint8Array(rendered.bytes), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': 'attachment; filename="calculation.pdf"',
+        'X-CSO-PDF-SHA256': rendered.sha256,
+        'Cache-Control': 'private, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+        'Set-Cookie': cookie,
+      },
+    });
+  } catch (error) {
+    const extraHeaders: Record<string, string> = {};
+    if (reportId && runId && UUID_PATTERN.test(runId)) {
+      try {
+        extraHeaders['Set-Cookie'] = buildPdfStatusCookieHeader(
+          { r: reportId, u: runId, s: 'failed' },
+          secure,
+        );
+      } catch {
+        // Omit status cookie if signing secret is unavailable.
+      }
+    }
+    return errorResponse(error, extraHeaders);
+  }
+}

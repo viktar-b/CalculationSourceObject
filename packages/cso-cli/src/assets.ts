@@ -1,11 +1,11 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { createHash } from 'node:crypto';
 import {
   DocumentPreparationError,
-  ResolvedAssetSchema,
   type ExecutionPayload,
   type ResolvedAsset,
+  ResolvedAssetSchema,
 } from '@cs-object/core';
 import { assertContainedPath } from './path-containment.ts';
 
@@ -25,26 +25,23 @@ export function resolveProjectRoot(
   return root;
 }
 
-export function captureAssets(
-  sourcePath: string,
+export function captureAssetsFromRoot(
+  assetRoot: string,
   execution: ExecutionPayload,
-  projectRoot?: string,
+  containmentLabel = 'the project root',
 ): ResolvedAsset[] {
-  const root = resolveProjectRoot(sourcePath, projectRoot);
+  if (execution.assets.length === 0) return [];
+  const root = realpathSync(assetRoot);
+  if (!statSync(root).isDirectory()) {
+    throw new Error('Asset root must be a directory');
+  }
   const captures = new Map<string, Buffer>();
   return execution.assets.map((asset) => {
     try {
       const path = realpathSync(
         resolve(root, dirname(asset.moduleId), asset.path),
       );
-      assertContainedPath(
-        root,
-        path,
-        'Asset',
-        projectRoot === undefined
-          ? 'the entry source directory'
-          : 'the project root',
-      );
+      assertContainedPath(root, path, 'Asset', containmentLabel);
       if (!statSync(path).isFile())
         throw new Error('Asset is not a regular file');
       let bytes = captures.get(path);
@@ -93,4 +90,19 @@ export function captureAssets(
       ]);
     }
   });
+}
+
+export function captureAssets(
+  sourcePath: string,
+  execution: ExecutionPayload,
+  projectRoot?: string,
+): ResolvedAsset[] {
+  const root = resolveProjectRoot(sourcePath, projectRoot);
+  return captureAssetsFromRoot(
+    root,
+    execution,
+    projectRoot === undefined
+      ? 'the entry source directory'
+      : 'the project root',
+  );
 }
