@@ -645,18 +645,13 @@ test('template Vite config disables CORS, checks Host and Origin, proxies /api t
       'const react = () => [];',
     )
     .replace("from 'vite';", `from ${JSON.stringify(viteUrl)};`);
-  let compiled: string;
-  const api = new API();
-  try {
-    compiled = api.transpileModule(rawConfig, {
-      compilerOptions: {
-        target: ScriptTarget.ES2023,
-        module: ModuleKind.ESNext,
-      },
-    }).outputText;
-  } finally {
-    api[Symbol.dispose]();
-  }
+  using api = new API();
+  const compiled = api.transpileModule(rawConfig, {
+    compilerOptions: {
+      target: ScriptTarget.ES2023,
+      module: ModuleKind.ESNext,
+    },
+  }).outputText;
   const configPath = join(temporary, 'template-vite-config.mjs');
   writeFileSync(configPath, compiled, 'utf8');
   const previousOrigin = process.env.CSO_API_ORIGIN;

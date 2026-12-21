@@ -23,7 +23,7 @@ const collectTsFiles = (directory: string): string[] =>
   });
 
 const staticRelativeImports = (api: API, filePath: string): string[] => {
-  const retained = api.createSourceFileFromFile(filePath);
+  using retained = api.createSourceFileFromFile(filePath);
   const resolved = new Set<string>();
   const addSpecifier = (specifier: string): void => {
     if (!specifier.startsWith('.')) return;
@@ -54,11 +54,7 @@ const staticRelativeImports = (api: API, filePath: string): string[] => {
     }
     node.forEachChild(visit);
   };
-  try {
-    visit(retained.sourceFile);
-  } finally {
-    retained.dispose();
-  }
+  visit(retained.sourceFile);
   return [...resolved];
 };
 
@@ -123,14 +119,10 @@ const findCycles = (graph: ReadonlyMap<string, readonly string[]>): string[][] =
 const buildDependencyGraph = (
   files: readonly string[],
 ): Map<string, string[]> => {
-  const api = new API();
-  try {
-    return new Map(
-      files.map((file) => [file, staticRelativeImports(api, file)] as const),
-    );
-  } finally {
-    api[Symbol.dispose]();
-  }
+  using api = new API();
+  return new Map(
+    files.map((file) => [file, staticRelativeImports(api, file)] as const),
+  );
 };
 
 describe('@cs-object/core module dependency graph', () => {

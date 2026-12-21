@@ -40,7 +40,7 @@ const collectSourceFiles = (directory: string): string[] =>
   });
 
 const moduleSpecifiers = (api: API, file: string): string[] => {
-  const retained = api.createSourceFileFromFile(file);
+  using retained = api.createSourceFileFromFile(file);
   const imports: string[] = [];
   const visit = (node: Node): void => {
     if (
@@ -62,23 +62,15 @@ const moduleSpecifiers = (api: API, file: string): string[] => {
     }
     node.forEachChild(visit);
   };
-  try {
-    visit(retained.sourceFile);
-  } finally {
-    retained.dispose();
-  }
+  visit(retained.sourceFile);
   return imports;
 };
 
 const collectFileSpecifiers = (
   files: readonly string[],
 ): [string, string[]][] => {
-  const api = new API();
-  try {
-    return files.map((file) => [file, moduleSpecifiers(api, file)]);
-  } finally {
-    api[Symbol.dispose]();
-  }
+  using api = new API();
+  return files.map((file) => [file, moduleSpecifiers(api, file)]);
 };
 
 const packageImportViolations = (
