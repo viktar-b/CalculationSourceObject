@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,7 @@ import {
   renderHomeFallbackMarkup,
 } from '../../library/api/_lib/site-content.ts';
 import * as gateway from '../../library/api/gateway.ts';
+import * as mcp from '../../library/api/mcp.ts';
 import * as pdfHandler from '../../library/api/pdf.ts';
 import * as site from '../../library/api/site.ts';
 
@@ -202,7 +204,8 @@ describe('1. Content available without JavaScript', () => {
     const markup = renderHomeFallbackMarkup(catalog);
     expect(markup).toContain(`${catalog.length} calculations`);
     const jsonLd = buildHomeJsonLd(catalog);
-    expect(jsonLd['@graph']).toHaveLength(3);
+    expect(jsonLd['@graph']).toHaveLength(4);
+    expect(jsonLd['@graph'][0]?.['@type']).toBe('Organization');
     const docsHtml = renderDocsHtml(catalog);
     expect(docsHtml).toContain(String(catalog.length));
   });
@@ -575,5 +578,288 @@ describe('5. Markdown content negotiation on homepage and docs', () => {
     expect(directMd.headers.get('content-type')).toBe(
       'text/markdown; charset=utf-8',
     );
+  });
+});
+
+describe('6. Trust anchor pages, developer portal, and Organization JSON-LD', () => {
+  test.each([
+    ['/about', 'About CSO Calculation Library'],
+    ['/contact', 'https://github.com/viktar-b/CalculationSourceObject/issues'],
+    ['/privacy', 'cso_pdf_status'],
+    ['/developers', '@cs-object/cli'],
+  ])(
+    '%s serves >=500 chars raw HTML without JS and negotiates Markdown with Vary: Accept',
+    async (path, expectedToken) => {
+      const htmlRes = site.GET(
+        new Request(`https://library.cs-object.com${path}`, {
+          headers: { Accept: 'text/html' },
+        }),
+      );
+      expect(htmlRes.status).toBe(200);
+      expect(htmlRes.headers.get('content-type')).toBe(
+        'text/html; charset=utf-8',
+      );
+      expect(htmlRes.headers.get('vary')).toBe('Accept');
+      const html = await htmlRes.text();
+      expect(stripHtmlText(html).length).toBeGreaterThan(500);
+      assertSequentialHeadings(html);
+      expect(html).not.toContain('<script');
+      expect(html).toContain(expectedToken);
+
+      const mdRes = site.GET(
+        new Request(`https://library.cs-object.com${path}`, {
+          headers: { Accept: 'text/markdown' },
+        }),
+      );
+      expect(mdRes.status).toBe(200);
+      expect(mdRes.headers.get('content-type')).toBe(
+        'text/markdown; charset=utf-8',
+      );
+      expect(mdRes.headers.get('vary')).toBe('Accept');
+      const md = await mdRes.text();
+      expect(md.length).toBeGreaterThan(500);
+      expect(md).toContain(expectedToken);
+    },
+  );
+
+  test('sitemap lists trust anchors, developer portal, and MCP page', async () => {
+    const sitemap = await site
+      .GET(new Request('https://library.cs-object.com/sitemap.xml'))
+      .text();
+    for (const path of [
+      '/developers',
+      '/mcp',
+      '/about',
+      '/contact',
+      '/privacy',
+    ]) {
+      expect(sitemap).toContain(
+        `<loc>https://library.cs-object.com${path}</loc>`,
+      );
+    }
+  });
+});
+
+describe('7. Streamable HTTP MCP server, discovery cards, and agent skills index', () => {
+  test('serves MCP server cards, registry server.json, AI catalog, and verified SHA-256 agent skill index', async () => {
+    for (const cardPath of [
+      '/mcp/server-card',
+      '/.well-known/mcp/server-card.json',
+    ]) {
+      const res = site.GET(
+        new Request(`https://library.cs-object.com${cardPath}`),
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe(
+        'application/mcp-server-card+json; charset=utf-8',
+      );
+      const card = (await res.json()) as {
+        remotes: { type: string; url: string }[];
+      };
+      expect(card.remotes[0]).toMatchObject({
+        type: 'streamable-http',
+        url: 'https://library.cs-object.com/mcp',
+      });
+    }
+
+    const serverJson = (await site
+      .GET(new Request('https://library.cs-object.com/server.json'))
+      .json()) as { remotes: { type: string; url: string }[] };
+    expect(serverJson.remotes[0]?.url).toBe(
+      'https://library.cs-object.com/mcp',
+    );
+
+    const aiCatalog = (await site
+      .GET(
+        new Request(
+          'https://library.cs-object.com/.well-known/ai-catalog.json',
+        ),
+      )
+      .json()) as {
+      specVersion: string;
+      entries: { type: string; url: string }[];
+    };
+    expect(aiCatalog.specVersion).toBe('1.0');
+    expect(aiCatalog.entries[0]?.url).toBe(
+      'https://library.cs-object.com/mcp/server-card',
+    );
+
+    const skillsIndex = (await site
+      .GET(
+        new Request(
+          'https://library.cs-object.com/.well-known/agent-skills/index.json',
+        ),
+      )
+      .json()) as {
+      $schema: string;
+      skills: { name: string; url: string; digest: string }[];
+    };
+    expect(skillsIndex.$schema).toContain('schemas.agentskills.io');
+    const skillEntry = skillsIndex.skills[0];
+    expect(skillEntry?.name).toBe('cso-library');
+
+    const skillRes = site.GET(new Request(skillEntry.url));
+    expect(skillRes.status).toBe(200);
+    expect(skillRes.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    const skillText = await skillRes.text();
+    const expectedDigest = `sha256:${createHash('sha256').update(skillText, 'utf8').digest('hex')}`;
+    expect(skillEntry.digest).toBe(expectedDigest);
+  });
+
+  test('GET /mcp negotiates HTML and Markdown and rejects pure SSE listener', async () => {
+    const htmlRes = mcp.GET(
+      new Request('https://library.cs-object.com/mcp', {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(htmlRes.status).toBe(200);
+    expect(htmlRes.headers.get('content-type')).toBe(
+      'text/html; charset=utf-8',
+    );
+    expect(htmlRes.headers.get('vary')).toBe('Accept');
+    const html = await htmlRes.text();
+    expect(stripHtmlText(html).length).toBeGreaterThan(500);
+    assertSequentialHeadings(html);
+
+    const mdRes = mcp.GET(
+      new Request('https://library.cs-object.com/mcp', {
+        headers: { Accept: 'text/markdown' },
+      }),
+    );
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    expect(mdRes.headers.get('vary')).toBe('Accept');
+
+    const sseRes = mcp.GET(
+      new Request('https://library.cs-object.com/mcp', {
+        headers: { Accept: 'text/event-stream' },
+      }),
+    );
+    expect(sseRes.status).toBe(405);
+  });
+
+  test('POST /mcp handles initialize, notifications, tools/list, cso_search_calculations, resources, SSE, and errors', async () => {
+    const rpcPost = (
+      body: unknown,
+      accept = 'application/json, text/event-stream',
+    ) =>
+      mcp.POST(
+        new Request('https://library.cs-object.com/mcp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: accept,
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const initRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'test-client', version: '1.0.0' },
+      },
+    });
+    expect(initRes.status).toBe(200);
+    const initBody = (await initRes.json()) as {
+      result: { protocolVersion: string; serverInfo: { name: string } };
+    };
+    expect(initBody.result.protocolVersion).toBe('2025-06-18');
+    expect(initBody.result.serverInfo.name).toBe(
+      'io.github.viktar-b/cso-library',
+    );
+
+    const notifRes = await rpcPost({
+      jsonrpc: '2.0',
+      method: 'notifications/initialized',
+    });
+    expect(notifRes.status).toBe(202);
+
+    const toolsRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/list',
+      params: {},
+    });
+    const toolsBody = (await toolsRes.json()) as {
+      result: { tools: { name: string }[] };
+    };
+    expect(toolsBody.result.tools.map((t) => t.name)).toEqual([
+      'cso_search_calculations',
+      'cso_get_definition',
+      'cso_calculate',
+      'cso_calculate_batch',
+    ]);
+
+    const searchRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: {
+        name: 'cso_search_calculations',
+        arguments: { query: 'beam', standard: 'EN 1993-1-1', limit: 5 },
+      },
+    });
+    const searchBody = (await searchRes.json()) as {
+      result: {
+        isError: boolean;
+        structuredContent: {
+          matched: number;
+          returned: number;
+          reports: { id: string }[];
+        };
+      };
+    };
+    expect(searchBody.result.isError).toBe(false);
+    expect(searchBody.result.structuredContent.matched).toBeGreaterThan(0);
+    expect(searchBody.result.structuredContent.returned).toBeLessThanOrEqual(5);
+
+    const resRead = await rpcPost({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'resources/read',
+      params: { uri: 'mcp://server-card.json' },
+    });
+    const resReadBody = (await resRead.json()) as {
+      result: { contents: { uri: string; text: string }[] };
+    };
+    expect(resReadBody.result.contents[0]?.uri).toBe('mcp://server-card.json');
+    expect(resReadBody.result.contents[0]?.text).toContain(
+      'https://library.cs-object.com/mcp',
+    );
+
+    const sseOnlyRes = await rpcPost(
+      { jsonrpc: '2.0', id: 5, method: 'ping' },
+      'text/event-stream',
+    );
+    expect(sseOnlyRes.status).toBe(200);
+    expect(sseOnlyRes.headers.get('content-type')).toContain(
+      'text/event-stream',
+    );
+    expect(await sseOnlyRes.text()).toContain('event: message\ndata: ');
+
+    const unknownMethod = await rpcPost({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'does/not/exist',
+    });
+    const unknownBody = (await unknownMethod.json()) as {
+      error: { code: number };
+    };
+    expect(unknownBody.error.code).toBe(-32601);
+
+    const delMcp = mcp.DELETE(
+      new Request('https://library.cs-object.com/mcp', { method: 'DELETE' }),
+    );
+    expect(delMcp.status).toBe(405);
+    expect(delMcp.headers.get('allow')).toBe('GET, HEAD, POST, OPTIONS');
   });
 });

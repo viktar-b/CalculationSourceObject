@@ -1,10 +1,19 @@
 import type { CatalogReportSummary } from '@cs-object/core';
 import {
+  DISCUSSIONS_URL,
+  GITHUB_PROFILE_URL,
+  ISSUES_URL,
   LEGAL_URL,
   LICENSE_URL,
   MAIN_SITE_URL,
+  NPM_CLI_URL,
+  NPM_CORE_URL,
+  NPM_CREATE_URL,
+  NPM_REACT_URL,
   OG_IMAGE_URL,
+  PYPI_PACKAGE_URL,
   REPOSITORY_URL,
+  SECURITY_URL,
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_ORIGIN,
@@ -62,6 +71,67 @@ function summarizeGroups(
   }));
 }
 
+function renderStandardPageShell(options: {
+  readonly title: string;
+  readonly description: string;
+  readonly canonicalUrl: string;
+  readonly siteType: 'content' | 'app';
+  readonly bodyHtml: string;
+}): string {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(options.title)}</title>
+    <meta name="description" content="${escapeHtml(options.description)}" />
+    <meta name="is-agentic-site-type" content="${options.siteType}" />
+    <link rel="canonical" href="${escapeHtml(options.canonicalUrl)}" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="api-catalog" href="${escapeHtml(new URL('/.well-known/api-catalog', options.canonicalUrl).toString())}" />
+    <link rel="describedby" href="${escapeHtml(new URL('/openapi.json', options.canonicalUrl).toString())}" type="application/vnd.oai.openapi+json" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${escapeHtml(options.title)}" />
+    <meta property="og:description" content="${escapeHtml(options.description)}" />
+    <meta property="og:url" content="${escapeHtml(options.canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtml(OG_IMAGE_URL)}" />
+    <style>
+      body{margin:0;background:#f6f5f1;color:#111827;font-family:system-ui,-apple-system,sans-serif;line-height:1.6}
+      main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem 4rem}
+      header{border-bottom:1px solid #d1d5db;padding-bottom:1.25rem;margin-bottom:2rem}
+      nav a{margin-right:1rem;color:#111827}
+      h1{font-size:2rem;line-height:1.2;margin:.5rem 0}
+      h2{font-size:1.35rem;margin:2rem 0 .75rem;border-bottom:1px solid #e5e7eb;padding-bottom:.25rem}
+      h3{font-size:1.05rem;margin:1.25rem 0 .5rem}
+      code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#e5e7eb;padding:.1rem .3rem;border-radius:3px}
+      pre{background:#111827;color:#f9fafb;padding:1rem;overflow-x:auto;border-radius:6px}
+      pre code{background:transparent;padding:0;color:inherit}
+      table{width:100%;border-collapse:collapse;background:#fff;margin:1rem 0}
+      th,td{border:1px solid #d1d5db;padding:.55rem .7rem;text-align:left;vertical-align:top}
+      th{background:#f3f4f6}
+      footer{margin-top:3rem;padding-top:1rem;border-top:1px solid #d1d5db;font-size:.9rem;color:#374151}
+      footer a{margin-right:1rem;color:#111827}
+    </style>
+  </head>
+  <body>
+    <main>
+${options.bodyHtml}
+      <footer>
+        <a href="/">Library</a>
+        <a href="/developers">Developers</a>
+        <a href="/docs">API Docs</a>
+        <a href="/mcp">MCP Server</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+        <a href="/privacy">Privacy</a>
+        <a href="${escapeHtml(REPOSITORY_URL)}">GitHub</a>
+      </footer>
+    </main>
+  </body>
+</html>
+`;
+}
+
 export function buildHomeJsonLd(
   catalog: readonly CatalogReportSummary[],
   origin = SITE_ORIGIN,
@@ -71,25 +141,45 @@ export function buildHomeJsonLd(
     '@context': 'https://schema.org',
     '@graph': [
       {
+        '@type': 'Organization',
+        '@id': `${base}/#organization`,
+        name: 'CalculationSourceObject',
+        url: MAIN_SITE_URL,
+        sameAs: [
+          GITHUB_PROFILE_URL,
+          REPOSITORY_URL,
+          NPM_CLI_URL,
+          NPM_CREATE_URL,
+          PYPI_PACKAGE_URL,
+        ],
+        contactPoint: {
+          '@type': 'ContactPoint',
+          contactType: 'technical support and issue tracker',
+          url: ISSUES_URL,
+        },
+      },
+      {
         '@type': 'WebSite',
         '@id': `${base}/#website`,
         name: SITE_NAME,
         url: `${base}/`,
         description: SITE_DESCRIPTION,
         inLanguage: 'en',
+        publisher: { '@id': `${base}/#organization` },
       },
       {
         '@type': 'SoftwareApplication',
         '@id': `${base}/#app`,
         name: SITE_NAME,
         applicationCategory: 'EngineeringApplication',
-        operatingSystem: 'Web, HTTP REST API',
+        operatingSystem: 'Web, HTTP REST API, MCP',
         url: `${base}/`,
-        description: `${SITE_DESCRIPTION} Serves ${catalog.length} independently verified engineering calculations with static input/output schemas, batch evaluation, and verifiable HTML/PDF/JSON reports.`,
+        description: `${SITE_DESCRIPTION} Serves ${catalog.length} independently verified engineering calculations with static input/output schemas, batch evaluation, Streamable HTTP MCP tools, and verifiable HTML/PDF/JSON reports.`,
         isAccessibleForFree: true,
         license: LICENSE_URL,
         softwareHelp: `${base}/docs`,
-        sameAs: [MAIN_SITE_URL, REPOSITORY_URL],
+        author: { '@id': `${base}/#organization` },
+        sameAs: [MAIN_SITE_URL, REPOSITORY_URL, NPM_CLI_URL, PYPI_PACKAGE_URL],
         keywords: [
           'Eurocode 3',
           'EN 1993',
@@ -97,6 +187,7 @@ export function buildHomeJsonLd(
           'section properties',
           'CalculationSourceObject',
           'engineering calculation API',
+          'MCP server',
         ],
       },
       {
@@ -106,6 +197,7 @@ export function buildHomeJsonLd(
         url: `${base}/api`,
         documentation: `${base}/docs`,
         termsOfService: LEGAL_URL,
+        provider: { '@id': `${base}/#organization` },
       },
     ],
   };
@@ -138,14 +230,17 @@ export function renderHomeFallbackMarkup(
     '<div style="max-width:56rem;margin:0 auto;padding:2rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">',
     '  <header>',
     '    <h1>CSO Calculation Library</h1>',
-    `    <p>${escapeHtml(SITE_DESCRIPTION)} Browse ${reportCount} maintained calculations interactively in this workspace or call them programmatically through the public REST API with zero authentication.</p>`,
+    `    <p>${escapeHtml(SITE_DESCRIPTION)} Browse ${reportCount} maintained calculations interactively in this workspace or call them programmatically through the public REST API and Streamable HTTP MCP server with zero authentication.</p>`,
     '    <nav aria-label="Library documentation and machine-readable indexes">',
     '      <ul>',
+    '        <li><a href="/developers">Developer Portal (REST API, MCP, CLI)</a></li>',
     '        <li><a href="/docs">API Documentation and Quickstart</a></li>',
+    '        <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>',
     '        <li><a href="/api">JSON API Directory (<code>GET /api</code>)</a></li>',
     '        <li><a href="/api/reports">Full Calculation Catalog (<code>GET /api/reports</code>)</a></li>',
     '        <li><a href="/openapi.json">OpenAPI 3.1 Specification (<code>/openapi.json</code>)</a></li>',
     '        <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog (<code>/.well-known/api-catalog</code>)</a></li>',
+    '        <li><a href="/.well-known/agent-skills/index.json">Agent Skill Discovery (<code>/.well-known/agent-skills/index.json</code>)</a></li>',
     '        <li><a href="/llms.txt">Agent Guide (<code>/llms.txt</code>)</a></li>',
     '        <li><a href="/sitemap.xml">XML Sitemap (<code>/sitemap.xml</code>)</a></li>',
     '      </ul>',
@@ -153,10 +248,14 @@ export function renderHomeFallbackMarkup(
     '  </header>',
     '  <main>',
     '    <section>',
-    '      <h2>API and agent workflow</h2>',
-    '      <p>Every calculation is authored in constrained Python (<code>.cso.py</code>) and independently verified by <code>@cs-object/core</code> before outputs, step traces, HTML reports, or PDFs are returned. Agents and scripts can discover and execute calculations in three calls:</p>',
+    '      <h2>API, MCP, and CLI quickstart</h2>',
+    '      <p>Every calculation is authored in constrained Python (<code>.cso.py</code>) and independently verified by <code>@cs-object/core</code> before outputs, step traces, HTML reports, or PDFs are returned. Agents and scripts can discover and execute calculations via REST, MCP (<code>POST /mcp</code>), or the official <a href="' +
+      escapeHtml(NPM_CLI_URL) +
+      '">@cs-object/cli</a> and <a href="' +
+      escapeHtml(PYPI_PACKAGE_URL) +
+      '">cs-object</a> packages:</p>',
     '      <ol>',
-    '        <li>List calculations at <code>GET /api/reports</code> to choose a report ID.</li>',
+    '        <li>List calculations at <code>GET /api/reports</code> (or call MCP tool <code>cso_search_calculations</code>).</li>',
     '        <li>Inspect static inputs, units, defaults, choices, bounds, and outputs at <code>GET /api/reports/{id}/definition</code>.</li>',
     '        <li>Execute single runs via <code>POST /api/reports/{id}/calculate</code>, evaluate up to 10,000 rows via <code>POST /api/reports/{id}/calculate/batch</code>, or create a verified report run via <code>POST /api/reports/{id}/runs</code> (which returns signed links for <code>steps.json</code>, <code>evidence.json</code>, <code>report.html</code>, and <code>report.pdf</code>).</li>',
     '      </ol>',
@@ -172,13 +271,7 @@ export function renderHomeFallbackMarkup(
     '    <section>',
     '      <h2>Verification and engineering responsibility</h2>',
     '      <p>CalculationSourceObject separates source-to-document consistency, independent numerical reference agreement, and human engineering approval. Automated verification confirms that generated reports match executed Python formulas; qualified structural engineer review and sign-off remain required before any result is used in design, fabrication, or construction.</p>',
-    '      <p>Provided under the <a href="' +
-      escapeHtml(LICENSE_URL) +
-      '">Apache License 2.0</a> ("AS IS", without warranty). See <a href="' +
-      escapeHtml(LEGAL_URL) +
-      '">LEGAL.md</a> and <a href="' +
-      escapeHtml(MAIN_SITE_URL) +
-      '">cs-object.com</a> for full project details.</p>',
+    `      <p>Provided under the <a href="${escapeHtml(LICENSE_URL)}">Apache License 2.0</a> ("AS IS", without warranty). Read <a href="/about">About</a>, <a href="/contact">Contact</a>, <a href="/privacy">Privacy</a>, <a href="${escapeHtml(LEGAL_URL)}">LEGAL.md</a>, <a href="${escapeHtml(MAIN_SITE_URL)}">cs-object.com</a>, or the <a href="${escapeHtml(REPOSITORY_URL)}">GitHub repository</a>.</p>`,
     '    </section>',
     '  </main>',
     '</div>',
@@ -224,27 +317,34 @@ export function renderHomeMarkdown(
   return [
     `# ${SITE_NAME}`,
     '',
-    `${SITE_DESCRIPTION} Currently serves **${catalog.length} verified calculations** over a public, unauthenticated REST API.`,
+    `${SITE_DESCRIPTION} Currently serves **${catalog.length} verified calculations** over a public, unauthenticated REST API and Streamable HTTP MCP server.`,
     '',
     '## Key links',
     '',
+    `- Developer Portal (API, MCP, CLI): ${base}/developers`,
     `- API Documentation (HTML / Markdown): ${base}/docs`,
     `- API Documentation (Markdown): ${base}/docs.md`,
+    `- Streamable HTTP MCP Server: ${base}/mcp`,
+    `- MCP Server Card: ${base}/mcp/server-card`,
+    `- MCP Registry Manifest: ${base}/server.json`,
+    `- AI Catalog: ${base}/.well-known/ai-catalog.json`,
+    `- Agent Skill Discovery: ${base}/.well-known/agent-skills/index.json`,
     `- Agent Guide: ${base}/llms.txt`,
     `- OpenAPI 3.1 Specification: ${base}/openapi.json`,
     `- RFC 9727 API Catalog: ${base}/.well-known/api-catalog`,
     `- API Directory: ${base}/api`,
     `- Full Calculation Catalog: ${base}/api/reports`,
+    `- About / Contact / Privacy: ${base}/about · ${base}/contact · ${base}/privacy`,
     `- XML Sitemap: ${base}/sitemap.xml`,
-    `- Project Home: ${MAIN_SITE_URL}`,
-    `- Source Repository: ${REPOSITORY_URL}`,
+    `- Official CLI & Packages: ${NPM_CLI_URL} · ${NPM_CREATE_URL} · ${PYPI_PACKAGE_URL}`,
+    `- Project Home & Source: ${MAIN_SITE_URL} · ${REPOSITORY_URL}`,
     '',
     '## Quickstart for agents',
     '',
-    `1. List available calculations: \`GET ${base}/api/reports\``,
-    `2. Inspect static inputs, units, defaults, choices, bounds, and outputs: \`GET ${base}/api/reports/{id}/definition\``,
-    `3. Calculate verified outputs: \`POST ${base}/api/reports/{id}/calculate\` with \`{"inputs":{...}}\``,
-    `4. For engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, units, and full formula steps, create a run with \`POST ${base}/api/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`).`,
+    `1. List available calculations: \`GET ${base}/api/reports\` (or connect MCP to \`${base}/mcp\` and call \`cso_search_calculations\`).`,
+    `2. Inspect static inputs, units, defaults, choices, bounds, and outputs: \`GET ${base}/api/reports/{id}/definition\`.`,
+    `3. Calculate verified outputs: \`POST ${base}/api/reports/{id}/calculate\` with \`{"inputs":{...}}\`.`,
+    `4. For engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, units, and full formula steps, call MCP tool \`cso_calculate\` or create a run with \`POST ${base}/api/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`).`,
     `5. For parametric sweeps (up to 10,000 rows), call \`POST ${base}/api/reports/{id}/calculate/batch\`.`,
     '',
     '```sh',
@@ -272,15 +372,25 @@ export function renderDocsMarkdown(
   return [
     `# ${SITE_NAME} API Documentation`,
     '',
-    `Public REST API serving **${catalog.length}** independently verified Eurocode 3 (EN 1993) and 2D cross-section calculations. No authentication or API key is required.`,
+    `Public REST API and Streamable HTTP MCP server serving **${catalog.length}** independently verified Eurocode 3 (EN 1993) and 2D cross-section calculations. No authentication or API key is required.`,
     '',
     '## Discovery and machine-readable specs',
     '',
     `- **OpenAPI 3.1.0**: ${base}/openapi.json`,
     `- **RFC 9727 API Catalog**: ${base}/.well-known/api-catalog`,
+    `- **Streamable HTTP MCP Server**: ${base}/mcp (Server Card: ${base}/mcp/server-card, AI Catalog: ${base}/.well-known/ai-catalog.json)`,
+    `- **Agent Skill Discovery**: ${base}/.well-known/agent-skills/index.json`,
     `- **Agent Guide**: ${base}/llms.txt`,
+    `- **Developer Portal**: ${base}/developers`,
     `- **JSON Route Directory**: ${base}/api`,
-    '- **Markdown Content Negotiation**: Send `Accept: text/markdown` to `/`, `/docs`, or any unknown path (returns `Vary: Accept`).',
+    '- **Markdown Content Negotiation**: Send `Accept: text/markdown` to `/`, `/docs`, `/developers`, `/mcp`, `/about`, `/contact`, `/privacy`, or any unknown path (returns `Vary: Accept`).',
+    '',
+    '## Official CLI and packages',
+    '',
+    `- **CLI (npm)**: \`@cs-object/cli\` (${NPM_CLI_URL}) — run local verification, HTML/PDF generation, and local dev API servers (\`cso verify\`, \`cso html\`, \`cso pdf\`, \`cso dev\`).`,
+    `- **Project scaffold (npm)**: \`npx create-cs-object@latest my-calculation\` (${NPM_CREATE_URL}).`,
+    `- **Python runtime (PyPI)**: \`pip install cs-object\` (${PYPI_PACKAGE_URL}).`,
+    `- **Core verifier & React sheet**: \`@cs-object/core\` (${NPM_CORE_URL}) and \`@cs-object/react\` (${NPM_REACT_URL}).`,
     '',
     '## Endpoints',
     '',
@@ -298,6 +408,7 @@ export function renderDocsMarkdown(
     '| `GET` | `/api/reports/{id}/runs/{runId}/evidence.json?t=...` | Full verification evidence bundle with SHA-256 hashes |',
     '| `GET` | `/api/reports/{id}/runs/{runId}/report.html?t=...` | Standalone HTML FormulaSheet report with embedded CSS and SVG diagrams |',
     '| `GET` | `/api/reports/{id}/runs/{runId}/report.pdf?t=...` | Verified PDF rendered via headless Chromium after layout checks (`X-CSO-PDF-SHA256` header) |',
+    '| `POST` | `/mcp` | Streamable HTTP MCP JSON-RPC 2.0 endpoint (`cso_search_calculations`, `cso_get_definition`, `cso_calculate`, `cso_calculate_batch`) |',
     '',
     '## Request rules and strict JSON',
     '',
@@ -309,7 +420,7 @@ export function renderDocsMarkdown(
     '',
     '## Checking engineering pass/fail and applicability',
     '',
-    '`POST /api/reports/{id}/calculate` and `POST /api/reports/{id}/calculate/batch` return numeric outputs only. Member design checks (such as `en1993-hot-formed-i-beam-check`) also evaluate Eurocode engineering `check()` predicates and `applicable()` gates (for example web shear-buckling exemption limits). To inspect whether every check passed and whether any output is qualified as `not-applicable`, create a run with `POST /api/reports/{id}/runs` and fetch the returned `steps` URL (`GET .../steps.json?t=...`).',
+    '`POST /api/reports/{id}/calculate` and `POST /api/reports/{id}/calculate/batch` return numeric outputs only. Member design checks (such as `en1993-hot-formed-i-beam-check`) also evaluate Eurocode engineering `check()` predicates and `applicable()` gates (for example web shear-buckling exemption limits). To inspect whether every check passed and whether any output is qualified as `not-applicable`, either use the `cso_calculate` MCP tool or create a run with `POST /api/reports/{id}/runs` and fetch the returned `steps` URL (`GET .../steps.json?t=...`).',
     '',
     '## Batch evaluation (`POST /api/reports/{id}/calculate/batch`)',
     '',
@@ -355,52 +466,23 @@ export function renderDocsHtml(
   const exampleCalc = `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate \\\n  -H 'Content-Type: application/json' \\\n  -d '{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}'`;
   const exampleBatch = `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate/batch \\\n  -H 'Content-Type: application/json' \\\n  -d '{"fixed":{"steel_grade":355},"columns":["section_depth","applied_moment_y"],"rows":[[450,200],[450,350]],"outputs":["governing_utilization","bending_resistance"]}'`;
 
-  return `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>API Documentation — ${escapeHtml(SITE_NAME)}</title>
-    <meta name="description" content="Complete REST API documentation, OpenAPI 3.1 specification, strict JSON rules, batch evaluation, and error reference for the hosted CSO Calculation Library." />
-    <meta name="is-agentic-site-type" content="content" />
-    <link rel="canonical" href="${escapeHtml(base)}/docs" />
-    <link rel="api-catalog" href="${escapeHtml(base)}/.well-known/api-catalog" />
-    <link rel="describedby" href="${escapeHtml(base)}/openapi.json" type="application/vnd.oai.openapi+json" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="API Documentation — ${escapeHtml(SITE_NAME)}" />
-    <meta property="og:description" content="Public REST API for ${catalog.length} verified Eurocode 3 and cross-section structural engineering calculations." />
-    <meta property="og:url" content="${escapeHtml(base)}/docs" />
-    <meta property="og:image" content="${escapeHtml(OG_IMAGE_URL)}" />
-    <style>
-      body{margin:0;background:#f6f5f1;color:#111827;font-family:system-ui,-apple-system,sans-serif;line-height:1.6}
-      main{max-width:56rem;margin:0 auto;padding:2rem 1.25rem 4rem}
-      header{border-bottom:1px solid #d1d5db;padding-bottom:1.25rem;margin-bottom:2rem}
-      nav a{margin-right:1rem;color:#111827}
-      h1{font-size:2rem;line-height:1.2;margin:.5rem 0}
-      h2{font-size:1.35rem;margin:2rem 0 .75rem;border-bottom:1px solid #e5e7eb;padding-bottom:.25rem}
-      h3{font-size:1.05rem;margin:1.25rem 0 .5rem}
-      code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#e5e7eb;padding:.1rem .3rem;border-radius:3px}
-      pre{background:#111827;color:#f9fafb;padding:1rem;overflow-x:auto;border-radius:6px}
-      pre code{background:transparent;padding:0;color:inherit}
-      table{width:100%;border-collapse:collapse;background:#fff;margin:1rem 0}
-      th,td{border:1px solid #d1d5db;padding:.55rem .7rem;text-align:left;vertical-align:top}
-      th{background:#f3f4f6}
-    </style>
-  </head>
-  <body>
-    <main>
-      <header>
+  return renderStandardPageShell({
+    title: `API Documentation — ${SITE_NAME}`,
+    description: `Complete REST API documentation, OpenAPI 3.1 specification, Streamable HTTP MCP server, strict JSON rules, batch evaluation, and error reference for ${SITE_NAME}.`,
+    canonicalUrl: `${base}/docs`,
+    siteType: 'content',
+    bodyHtml: `      <header>
         <nav aria-label="Primary navigation">
           <a href="/">Interactive Library</a>
+          <a href="/developers">Developers</a>
           <a href="/docs">API Docs</a>
           <a href="/docs.md">Docs (Markdown)</a>
+          <a href="/mcp">MCP Server</a>
           <a href="/openapi.json">OpenAPI 3.1</a>
-          <a href="/.well-known/api-catalog">API Catalog</a>
           <a href="/llms.txt">llms.txt</a>
-          <a href="/api">API Directory</a>
         </nav>
         <h1>${escapeHtml(SITE_NAME)} API Documentation</h1>
-        <p>Public, unauthenticated REST API serving <strong>${catalog.length}</strong> independently verified Eurocode 3 (EN 1993) and 2D cross-section engineering calculations. Every response is checked by <code>@cs-object/core</code> against the constrained Python calculation source.</p>
+        <p>Public, unauthenticated REST API and MCP server serving <strong>${catalog.length}</strong> independently verified Eurocode 3 (EN 1993) and 2D cross-section engineering calculations. Every response is checked by <code>@cs-object/core</code> against the constrained Python calculation source.</p>
       </header>
 
       <section id="discovery">
@@ -408,9 +490,20 @@ export function renderDocsHtml(
         <ul>
           <li><a href="/openapi.json">OpenAPI 3.1.0 specification (<code>/openapi.json</code>)</a> — complete operation IDs, request/response schemas, and examples.</li>
           <li><a href="/.well-known/api-catalog">RFC 9727 API catalog (<code>/.well-known/api-catalog</code>)</a> — links the API root to its OpenAPI description and documentation.</li>
+          <li><a href="/mcp">Streamable HTTP MCP server (<code>/mcp</code>)</a> — tool-based access with <a href="/mcp/server-card">server card</a>, <a href="/server.json">registry manifest</a>, and <a href="/.well-known/ai-catalog.json">AI catalog</a>.</li>
+          <li><a href="/.well-known/agent-skills/index.json">Agent Skills discovery index (<code>/.well-known/agent-skills/index.json</code>)</a> — signed SHA-256 pointer to <code>SKILL.md</code>.</li>
           <li><a href="/llms.txt">Agent guide (<code>/llms.txt</code>)</a> — concise instructions on when and how agents should call the library.</li>
           <li><a href="/api">API route directory (<code>GET /api</code>)</a> — live route templates for manifest mode.</li>
-          <li><strong>Markdown negotiation</strong> — send <code>Accept: text/markdown</code> to <code>/</code>, <code>/docs</code>, or any unknown path (returns <code>Content-Type: text/markdown; charset=utf-8</code> and <code>Vary: Accept</code>).</li>
+          <li><strong>Markdown negotiation</strong> — send <code>Accept: text/markdown</code> to <code>/</code>, <code>/docs</code>, <code>/developers</code>, <code>/mcp</code>, <code>/about</code>, <code>/contact</code>, <code>/privacy</code>, or any unknown path (returns <code>Content-Type: text/markdown; charset=utf-8</code> and <code>Vary: Accept</code>).</li>
+        </ul>
+      </section>
+
+      <section id="cli">
+        <h2>Official CLI and packages</h2>
+        <ul>
+          <li><a href="${escapeHtml(NPM_CLI_URL)}"><code>@cs-object/cli</code> (npm)</a> — local verification, HTML/PDF report generation, and local HTTP API server (<code>cso dev</code>, <code>cso verify</code>, <code>cso html</code>, <code>cso pdf</code>).</li>
+          <li><a href="${escapeHtml(NPM_CREATE_URL)}"><code>create-cs-object</code> (npm)</a> — scaffold a local calculation workspace with <code>npx create-cs-object@latest my-calculation</code>.</li>
+          <li><a href="${escapeHtml(PYPI_PACKAGE_URL)}"><code>cs-object</code> (PyPI)</a> — Python authoring and capture runtime (<code>pip install cs-object</code>).</li>
         </ul>
       </section>
 
@@ -433,6 +526,7 @@ export function renderDocsHtml(
             <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}/evidence.json?t=...</code></td><td>Complete verification evidence JSON with artifact SHA-256 digests.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}/report.html?t=...</code></td><td>Self-contained HTML FormulaSheet report.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}/report.pdf?t=...</code></td><td>Verified PDF report with <code>X-CSO-PDF-SHA256</code> header (requires signed <code>?t=</code> token).</td></tr>
+            <tr><td><code>POST</code></td><td><code>/mcp</code></td><td>Streamable HTTP MCP JSON-RPC 2.0 server for agent tool calling.</td></tr>
           </tbody>
         </table>
       </section>
@@ -451,7 +545,7 @@ export function renderDocsHtml(
           <li>All <code>POST</code> requests must send <code>Content-Type: application/json</code>.</li>
           <li><code>POST /calculate</code> and <code>POST /runs</code> require strictly <code>{"inputs":{...}}</code> (64 KiB max). All ${catalog.length} calculations declare defaults for every parameter, so <code>{"inputs":{}}</code> succeeds with defaults.</li>
           <li>Integer inputs (<code>numericType: "int"</code>) require integer JSON tokens without decimals or exponents (e.g. <code>355</code>, not <code>355.0</code>). Duplicate keys and non-finite values are rejected.</li>
-          <li>Member design checks also evaluate engineering <code>check()</code> and <code>applicable()</code> gates that are omitted from the flat numeric map of <code>POST /calculate</code>. Call <code>POST /runs</code> and fetch the returned <code>steps.json?t=...</code> link to verify pass/fail and applicability.</li>
+          <li>Member design checks also evaluate engineering <code>check()</code> and <code>applicable()</code> gates that are omitted from the flat numeric map of <code>POST /calculate</code>. Call MCP <code>cso_calculate</code> or <code>POST /runs</code> + <code>steps.json?t=...</code> to verify pass/fail and applicability.</li>
           <li>Follow the exact artifact URLs (including <code>?t=...</code>) returned by <code>POST /runs</code> so requests succeed across serverless cold starts and the separate PDF renderer.</li>
         </ul>
       </section>
@@ -471,7 +565,7 @@ export function renderDocsHtml(
             <tr><td><code>413</code></td><td><code>payload_too_large</code></td><td>Keep bodies within 64 KiB (single/run) or 4 MiB (batch).</td></tr>
             <tr><td><code>415</code></td><td><code>unsupported_media_type</code></td><td>Set <code>Content-Type: application/json</code>.</td></tr>
             <tr><td><code>422</code></td><td><code>verification_failed</code>, <code>layout_failed</code></td><td>Inspect <code>diagnostics</code> for verification or PDF layout findings.</td></tr>
-            <tr><td><code>502</code> / <code>503</code></td><td><code>runtime_failed</code>, <code>service_unavailable</code></td><td>Retry later or report an issue at the repository.</td></tr>
+            <tr><td><code>502</code> / <code>503</code></td><td><code>runtime_failed</code>, <code>service_unavailable</code></td><td>Retry later or open an issue on <a href="${escapeHtml(ISSUES_URL)}">GitHub</a>.</td></tr>
           </tbody>
         </table>
       </section>
@@ -479,11 +573,314 @@ export function renderDocsHtml(
       <section id="responsibility">
         <h2>License and engineering responsibility</h2>
         <p>Distributed under the <a href="${escapeHtml(LICENSE_URL)}">Apache License 2.0</a> ("AS IS", without warranty). Automated source-to-document consistency checks do not constitute design certification; qualified structural engineer review and sign-off are always required. See <a href="${escapeHtml(LEGAL_URL)}">LEGAL.md</a>.</p>
+      </section>`,
+  });
+}
+
+export function renderDevelopersMarkdown(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  return [
+    `# ${SITE_NAME} Developer Portal`,
+    '',
+    `Build structural engineering workflows, AI agent integrations, and parametric design scripts on top of **${catalog.length}** independently verified Eurocode 3 (EN 1993) and 2D cross-section calculations. Every hosted endpoint is public, free, and requires no API key.`,
+    '',
+    '## Integration surfaces',
+    '',
+    `1. **REST API** — Start at ${base}/api, inspect schemas in ${base}/openapi.json (OpenAPI 3.1.0), and read the full guide at ${base}/docs.`,
+    `2. **Streamable HTTP MCP Server** — Connect MCP clients directly to ${base}/mcp (Server Card at ${base}/mcp/server-card, AI Catalog at ${base}/.well-known/ai-catalog.json, Registry manifest at ${base}/server.json).`,
+    `3. **Agent Skill** — Discover machine-readable agent instructions via ${base}/.well-known/agent-skills/index.json or ${base}/llms.txt.`,
+    `4. **Official CLI & Local Packages** — Run locally or author custom \`.cso.py\` calculations using \`@cs-object/cli\` (${NPM_CLI_URL}), \`create-cs-object\` (${NPM_CREATE_URL}), and \`cs-object\` on PyPI (${PYPI_PACKAGE_URL}).`,
+    '',
+    '## Quickstart: REST API',
+    '',
+    '```sh',
+    `curl -sS ${base}/api/reports/en1993-hot-formed-i-beam-check/definition`,
+    `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate \\`,
+    "  -H 'Content-Type: application/json' \\",
+    '  -d \'{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}\'',
+    '```',
+    '',
+    '## Quickstart: Official CLI (local projects)',
+    '',
+    '```sh',
+    'npx create-cs-object@latest my-calculation',
+    'pip install cs-object',
+    'npx @cs-object/cli verify calculations/report.cso.py --function calculate --format json',
+    '```',
+    '',
+    '## Support and source code',
+    '',
+    `- GitHub repository: ${REPOSITORY_URL}`,
+    `- Issues and bug reports: ${ISSUES_URL}`,
+    `- Contact page: ${base}/contact`,
+    '',
+  ].join('\n');
+}
+
+export function renderDevelopersHtml(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  return renderStandardPageShell({
+    title: `Developer Portal — ${SITE_NAME}`,
+    description: `Developer portal for ${SITE_NAME}: REST API, OpenAPI 3.1, Streamable HTTP MCP server, Agent Skill discovery, and official npm/PyPI CLI tools.`,
+    canonicalUrl: `${base}/developers`,
+    siteType: 'content',
+    bodyHtml: `      <header>
+        <nav aria-label="Primary navigation">
+          <a href="/">Interactive Library</a>
+          <a href="/developers">Developers</a>
+          <a href="/docs">API Docs</a>
+          <a href="/mcp">MCP Server</a>
+          <a href="/openapi.json">OpenAPI 3.1</a>
+          <a href="/about">About</a>
+          <a href="/contact">Contact</a>
+        </nav>
+        <h1>${escapeHtml(SITE_NAME)} Developer Portal</h1>
+        <p>Integrate <strong>${catalog.length}</strong> independently verified Eurocode 3 (EN 1993) steel design and 2D cross-section calculations into scripts, services, and AI agents. All hosted endpoints are public, stateless, and require no API key.</p>
+      </header>
+
+      <section>
+        <h2>REST API and OpenAPI specification</h2>
+        <p>Use the REST API for single verified calculations, up to 10,000-row batch sweeps, and signed HTML/PDF/JSON calculation reports.</p>
+        <ul>
+          <li><a href="/docs">API Documentation</a> (<a href="/docs.md">Markdown</a>)</li>
+          <li><a href="/openapi.json">OpenAPI 3.1.0 Specification</a></li>
+          <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog</a></li>
+          <li><a href="/api">Live API Directory (<code>GET /api</code>)</a> and <a href="/api/reports">Report Catalog</a></li>
+        </ul>
       </section>
-    </main>
-  </body>
-</html>
-`;
+
+      <section>
+        <h2>Streamable HTTP MCP server and agent discovery</h2>
+        <p>Connect MCP-compatible agents directly to <code>${escapeHtml(base)}/mcp</code> for filtered search, static definitions, and safety-annotated calculation execution (including engineering checks and applicability qualifications).</p>
+        <ul>
+          <li><a href="/mcp">MCP Server Guide (<code>/mcp</code>)</a></li>
+          <li><a href="/mcp/server-card">MCP Server Card</a> · <a href="/server.json">MCP Registry Manifest</a> · <a href="/.well-known/ai-catalog.json">AI Catalog</a></li>
+          <li><a href="/.well-known/agent-skills/index.json">Agent Skills Discovery Index</a> · <a href="/llms.txt">llms.txt</a></li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Official CLI and local packages</h2>
+        <p>Author, verify, and publish your own CalculationSourceObject reports locally with the published npm and PyPI packages:</p>
+        <pre><code>npx create-cs-object@latest my-calculation
+pip install cs-object
+npx @cs-object/cli verify calculations/report.cso.py --function calculate --format json</code></pre>
+        <ul>
+          <li><a href="${escapeHtml(NPM_CLI_URL)}">@cs-object/cli on npm</a></li>
+          <li><a href="${escapeHtml(NPM_CREATE_URL)}">create-cs-object on npm</a></li>
+          <li><a href="${escapeHtml(NPM_CORE_URL)}">@cs-object/core on npm</a> · <a href="${escapeHtml(NPM_REACT_URL)}">@cs-object/react on npm</a></li>
+          <li><a href="${escapeHtml(PYPI_PACKAGE_URL)}">cs-object on PyPI</a></li>
+        </ul>
+      </section>`,
+  });
+}
+
+export function renderAboutMarkdown(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  return [
+    `# About ${SITE_NAME}`,
+    '',
+    `${SITE_NAME} is the hosted open-source structural engineering calculation library built on **CalculationSourceObject** (${MAIN_SITE_URL}). It currently provides **${catalog.length}** inspectable \`.cso.py\` calculations covering pure 2D section geometry and Eurocode 3 (BS EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.`,
+    '',
+    '## Three separate engineering verification judgments',
+    '',
+    'CalculationSourceObject deliberately separates three distinct judgments that must never be conflated:',
+    '',
+    '1. **Source-to-document consistency**: `@cs-object/core` independently parses and evaluates the documented symbolic formulas from the constrained Python source and confirms numerical agreement with Python execution observations before any response, HTML sheet, or PDF is returned.',
+    '2. **Independent numerical reference agreement**: Optional reference cases compare outputs against independently established expected values.',
+    '3. **Human engineering approval**: Always required before any result is used in design, fabrication, or construction. Automated checks do not constitute design certification.',
+    '',
+    '## Open-source provenance and non-affiliation',
+    '',
+    `All calculations and supporting code are authored clean-room and published under the Apache License 2.0 (${LICENSE_URL}) on GitHub (${REPOSITORY_URL}), provided "AS IS" without warranty. ${SITE_NAME} is an independent open-source project and is not affiliated with, endorsed by, or sponsored by SCI, Steel for Life, BCSA, BSI, or CEN. See ${LEGAL_URL} for full legal and provenance terms.`,
+    '',
+    `For developer integration details visit ${base}/developers or ${base}/docs. For support and issues visit ${base}/contact.`,
+    '',
+  ].join('\n');
+}
+
+export function renderAboutHtml(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  return renderStandardPageShell({
+    title: `About — ${SITE_NAME}`,
+    description: `About ${SITE_NAME}: open-source Eurocode 3 and cross-section calculation library built on CalculationSourceObject under Apache-2.0.`,
+    canonicalUrl: `${base}/about`,
+    siteType: 'content',
+    bodyHtml: `      <header>
+        <nav aria-label="Primary navigation">
+          <a href="/">Interactive Library</a>
+          <a href="/developers">Developers</a>
+          <a href="/docs">API Docs</a>
+          <a href="/mcp">MCP Server</a>
+          <a href="/about">About</a>
+          <a href="/contact">Contact</a>
+          <a href="/privacy">Privacy</a>
+        </nav>
+        <h1>About ${escapeHtml(SITE_NAME)}</h1>
+        <p>${escapeHtml(SITE_NAME)} is the hosted open-source structural engineering calculation library built on <a href="${escapeHtml(MAIN_SITE_URL)}">CalculationSourceObject</a>. It serves <strong>${catalog.length}</strong> inspectable constrained-Python (<code>.cso.py</code>) calculations spanning 2D cross-section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.</p>
+      </header>
+
+      <section>
+        <h2>Three separate verification judgments</h2>
+        <p>Every calculation run separates verification into three explicit judgments that must never be conflated:</p>
+        <ol>
+          <li><strong>Source-to-document consistency:</strong> <code>@cs-object/core</code> independently evaluates the documented formulas and checks numerical agreement with Python observations before returning outputs or generating HTML/PDF reports.</li>
+          <li><strong>Independent numerical reference agreement:</strong> Optional reference suites compare outputs against independently derived benchmarks.</li>
+          <li><strong>Human engineering approval:</strong> Always required from a qualified structural engineer before relying on any output in design, fabrication, or construction.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>Open-source provenance and non-affiliation</h2>
+        <p>All calculations, diagrams, and services are authored clean-room and released under the <a href="${escapeHtml(LICENSE_URL)}">Apache License 2.0</a> ("AS IS", without warranty) in the <a href="${escapeHtml(REPOSITORY_URL)}">CalculationSourceObject GitHub repository</a>. This library is an independent open-source implementation and is not affiliated with, endorsed by, or sponsored by SCI, Steel for Life, BCSA, BSI, or CEN. Read <a href="${escapeHtml(LEGAL_URL)}">LEGAL.md</a> for complete provenance and licensing terms.</p>
+      </section>`,
+  });
+}
+
+export function renderContactMarkdown(origin = SITE_ORIGIN): string {
+  const base = origin.replace(/\/+$/, '');
+  return [
+    `# Contact — ${SITE_NAME}`,
+    '',
+    `${SITE_NAME} is an open-source project maintained on GitHub. All bug reports, calculation corrections, API questions, and security disclosures are handled through GitHub:`,
+    '',
+    `- **Maintainer GitHub profile**: ${GITHUB_PROFILE_URL}`,
+    `- **Source repository**: ${REPOSITORY_URL}`,
+    `- **Bug reports & calculation issues**: ${ISSUES_URL}`,
+    `- **Questions & design discussions**: ${DISCUSSIONS_URL}`,
+    `- **Security vulnerability reporting**: ${SECURITY_URL}`,
+    '',
+    '## Reporting a calculation or API issue',
+    '',
+    'When reporting a calculation or API problem on GitHub Issues, please include:',
+    '',
+    '1. The report ID (for example `en1993-hot-formed-i-beam-check`) and the endpoint or MCP tool called.',
+    '2. The exact input JSON payload or curl command that reproduced the issue.',
+    '3. The observed response (`diagnostics[]`, HTTP status, or `steps.json` excerpt) and the governing Eurocode clause or independent hand check supporting the expected behavior.',
+    '',
+    `For API integration instructions see ${base}/docs and ${base}/developers.`,
+    '',
+  ].join('\n');
+}
+
+export function renderContactHtml(origin = SITE_ORIGIN): string {
+  const base = origin.replace(/\/+$/, '');
+  return renderStandardPageShell({
+    title: `Contact — ${SITE_NAME}`,
+    description: `Contact the ${SITE_NAME} maintainer on GitHub for bug reports, calculation feedback, API questions, and security disclosures.`,
+    canonicalUrl: `${base}/contact`,
+    siteType: 'content',
+    bodyHtml: `      <header>
+        <nav aria-label="Primary navigation">
+          <a href="/">Interactive Library</a>
+          <a href="/developers">Developers</a>
+          <a href="/docs">API Docs</a>
+          <a href="/mcp">MCP Server</a>
+          <a href="/about">About</a>
+          <a href="/contact">Contact</a>
+          <a href="/privacy">Privacy</a>
+        </nav>
+        <h1>Contact ${escapeHtml(SITE_NAME)}</h1>
+        <p>${escapeHtml(SITE_NAME)} is an open-source engineering calculation project maintained on GitHub. Please use the GitHub channels below for support, bug reports, calculation review feedback, and security disclosures.</p>
+      </header>
+
+      <section>
+        <h2>Official contact channels (GitHub)</h2>
+        <ul>
+          <li><strong>Maintainer GitHub profile:</strong> <a href="${escapeHtml(GITHUB_PROFILE_URL)}">${escapeHtml(GITHUB_PROFILE_URL)}</a></li>
+          <li><strong>Repository:</strong> <a href="${escapeHtml(REPOSITORY_URL)}">${escapeHtml(REPOSITORY_URL)}</a></li>
+          <li><strong>Issue tracker (bugs &amp; calculation corrections):</strong> <a href="${escapeHtml(ISSUES_URL)}">${escapeHtml(ISSUES_URL)}</a></li>
+          <li><strong>Discussions (questions &amp; proposals):</strong> <a href="${escapeHtml(DISCUSSIONS_URL)}">${escapeHtml(DISCUSSIONS_URL)}</a></li>
+          <li><strong>Security policy:</strong> <a href="${escapeHtml(SECURITY_URL)}">${escapeHtml(SECURITY_URL)}</a></li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>What to include in an issue</h2>
+        <p>To help reproduce and verify engineering or API reports quickly, include the calculation report ID (from <code>GET /api/reports</code>), the exact JSON input payload or curl request, the response body or <code>diagnostics</code>, and the relevant Eurocode clause or independent numerical check.</p>
+      </section>`,
+  });
+}
+
+export function renderPrivacyMarkdown(origin = SITE_ORIGIN): string {
+  const base = origin.replace(/\/+$/, '');
+  return [
+    `# Privacy Policy — ${SITE_NAME}`,
+    '',
+    `${SITE_NAME} (${base}/) is a public, unauthenticated structural engineering calculation library and API. We collect the minimum technical data needed to serve HTTP requests and do not sell or profile user data.`,
+    '',
+    '## No accounts or tracking cookies',
+    '',
+    '- No user registration, sign-in, API key, or personal profile is required to use the interactive workspace, REST API, or MCP server.',
+    '- We do not set advertising, cross-site tracking, or behavioral analytics cookies.',
+    '',
+    '## Calculation inputs and stateless processing',
+    '',
+    '- Numeric inputs sent to `/api/reports/{id}/calculate`, `/calculate/batch`, `/runs`, or `/mcp` are evaluated statelessly in serverless functions and are not stored in a user database.',
+    '- Creating a run via `POST /api/reports/{id}/runs` keeps prepared run artifacts in ephemeral serverless instance memory for up to 15 minutes (max 24 entries) and embeds the signed numeric inputs in the `?t=` query token returned to your client.',
+    '- Do not submit confidential personal data or secrets to public calculation endpoints.',
+    '',
+    '## Technical cookies and infrastructure logs',
+    '',
+    '- Downloading a PDF from `/api/reports/{id}/runs/{runId}/report.pdf` sets one strictly necessary `HttpOnly`, `SameSite=Lax` cookie (`cso_pdf_status`, Path `/api`, 30-minute expiry) recording whether the PDF layout check passed or failed for the current run.',
+    '- The service is hosted on Vercel, which processes standard HTTP request metadata (such as IP address, timestamp, request path, and status code) for network delivery, abuse prevention, and operational reliability.',
+    '',
+    `For privacy questions or removal inquiries, contact the maintainer on GitHub at ${GITHUB_PROFILE_URL} or open an issue at ${ISSUES_URL}.`,
+    '',
+  ].join('\n');
+}
+
+export function renderPrivacyHtml(origin = SITE_ORIGIN): string {
+  const base = origin.replace(/\/+$/, '');
+  return renderStandardPageShell({
+    title: `Privacy Policy — ${SITE_NAME}`,
+    description: `Privacy policy for ${SITE_NAME}: no accounts, no tracking cookies, stateless calculation processing, and minimal technical logging.`,
+    canonicalUrl: `${base}/privacy`,
+    siteType: 'content',
+    bodyHtml: `      <header>
+        <nav aria-label="Primary navigation">
+          <a href="/">Interactive Library</a>
+          <a href="/developers">Developers</a>
+          <a href="/docs">API Docs</a>
+          <a href="/mcp">MCP Server</a>
+          <a href="/about">About</a>
+          <a href="/contact">Contact</a>
+          <a href="/privacy">Privacy</a>
+        </nav>
+        <h1>Privacy Policy — ${escapeHtml(SITE_NAME)}</h1>
+        <p>${escapeHtml(SITE_NAME)} is a public, unauthenticated structural engineering calculation workspace, REST API, and MCP server. We do not require accounts, do not run advertising trackers, and do not store submitted calculation inputs in a user database.</p>
+      </header>
+
+      <section>
+        <h2>Calculation inputs and stateless execution</h2>
+        <p>Numeric parameters submitted to <code>/api/reports/{id}/calculate</code>, <code>/calculate/batch</code>, <code>/runs</code>, or <code>/mcp</code> are processed transiently to compute and verify results. Run artifacts from <code>POST /runs</code> are held briefly in ephemeral serverless memory (up to 15 minutes, capped at 24 entries) and encoded in signed <code>?t=</code> links returned directly to the caller. Do not submit personal data or secrets in calculation requests.</p>
+      </section>
+
+      <section>
+        <h2>Cookies and hosting logs</h2>
+        <ul>
+          <li><strong>Technical PDF status cookie:</strong> Downloading a PDF sets a single strictly necessary <code>HttpOnly</code>, <code>SameSite=Lax</code> cookie (<code>cso_pdf_status</code>, path <code>/api</code>, 30-minute max-age) indicating whether automated PDF layout verification succeeded for that run.</li>
+          <li><strong>Hosting infrastructure:</strong> Requests are served through Vercel, which processes standard HTTP access metadata (IP address, request path, status code, user agent) for routing, reliability, and abuse mitigation.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Contact</h2>
+        <p>Questions about privacy can be raised with the maintainer on GitHub at <a href="${escapeHtml(GITHUB_PROFILE_URL)}">${escapeHtml(GITHUB_PROFILE_URL)}</a> or via <a href="${escapeHtml(ISSUES_URL)}">${escapeHtml(ISSUES_URL)}</a>.</p>
+      </section>`,
+  });
 }
 
 export function renderLlmsTxt(
@@ -500,34 +897,39 @@ export function renderLlmsTxt(
   return [
     `# ${SITE_NAME}`,
     '',
-    `> ${SITE_DESCRIPTION} Serves ${catalog.length} verified calculations with zero authentication required.`,
+    `> ${SITE_DESCRIPTION} Serves ${catalog.length} verified calculations over REST API and Streamable HTTP MCP with zero authentication required.`,
     '',
     '## When to use CSO Calculation Library',
     '',
-    'Use this API when you need deterministic, auditable Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) structural steel calculations or exact 2D cross-section properties, including traceable symbolic formulas, substituted numerical steps, and verified HTML/PDF engineering reports. Supports UK National Annex (default) and CEN recommended parameters.',
+    'Use this service when you need deterministic, auditable Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) structural steel calculations or exact 2D cross-section properties, including traceable symbolic formulas, substituted numerical steps, engineering check outcomes, applicability qualifications, and verified HTML/PDF engineering reports. Supports UK National Annex (default) and CEN recommended parameters.',
     '',
     'Do not use automated outputs as final design sign-off without qualified structural engineer review. Legacy BS 5950 methods are out of scope.',
     '',
     '## Primary endpoints and docs',
     '',
     `- [Interactive Library Home](${base}/) — supports \`Accept: text/markdown\` content negotiation`,
+    `- [Developer Portal](${base}/developers) — REST API, MCP server, Agent Skill, and official CLI`,
     `- [API Documentation (HTML)](${base}/docs) — endpoints, strict JSON rules, batch format, and error codes`,
     `- [API Documentation (Markdown)](${base}/docs.md) — plain Markdown reference`,
+    `- [Streamable HTTP MCP Server](${base}/mcp) — direct MCP JSON-RPC 2.0 endpoint (\`cso_search_calculations\`, \`cso_get_definition\`, \`cso_calculate\`, \`cso_calculate_batch\`)`,
+    `- [MCP Server Card](${base}/mcp/server-card) and [Well-known Server Card](${base}/.well-known/mcp/server-card.json)`,
+    `- [MCP Registry Manifest](${base}/server.json) and [AI Catalog](${base}/.well-known/ai-catalog.json)`,
+    `- [Agent Skills Discovery Index](${base}/.well-known/agent-skills/index.json) — SHA-256 indexed \`SKILL.md\``,
     `- [OpenAPI 3.1 Specification](${base}/openapi.json) — full operation schemas and examples`,
     `- [RFC 9727 API Catalog](${base}/.well-known/api-catalog) — machine-readable service-desc and service-doc linkset`,
     `- [JSON API Directory](${base}/api) — live manifest routes`,
     `- [Calculation Catalog](${base}/api/reports) — JSON list of all ${catalog.length} report IDs`,
+    `- [Official CLI on npm (@cs-object/cli)](${NPM_CLI_URL}) and [Python package on PyPI (cs-object)](${PYPI_PACKAGE_URL})`,
+    `- [About](${base}/about) · [Contact (GitHub)](${base}/contact) · [Privacy](${base}/privacy)`,
     `- [XML Sitemap](${base}/sitemap.xml)`,
-    `- [Project Home](${MAIN_SITE_URL})`,
-    `- [Source Repository](${REPOSITORY_URL})`,
+    `- [Project Home](${MAIN_SITE_URL}) · [Source Repository](${REPOSITORY_URL})`,
     '',
     '## Recommended agent workflow',
     '',
-    `1. Call \`GET ${base}/api/reports\` to find the matching report \`id\`.`,
-    `2. Call \`GET ${base}/api/reports/{id}/definition\` to read exact input names, \`numericType\` (\`int\` vs \`float\`), units, defaults, \`choices\`, \`bounds\`, and declared outputs.`,
-    `3. Call \`POST ${base}/api/reports/{id}/calculate\` with \`Content-Type: application/json\` and body \`{"inputs":{...}}\` for fast numeric outputs (all ${catalog.length} reports have defaults for every input; send integer tokens without decimals for \`int\` inputs).`,
-    `4. For member design checks or auditable reports, call \`POST ${base}/api/reports/{id}/runs\` and fetch the returned \`steps\` URL (\`steps.json?t=...\`) to inspect engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, scope notes, and units.`,
-    `5. For parametric studies (up to 10,000 rows), call \`POST ${base}/api/reports/{id}/calculate/batch\`.`,
+    `1. **Via MCP**: Connect to \`${base}/mcp\`, call \`cso_search_calculations\` to find a report ID, \`cso_get_definition\` for exact input bounds/choices/units, and \`cso_calculate\` to run the verified calculation with engineering checks and applicability notes included.`,
+    `2. **Via REST API**: Call \`GET ${base}/api/reports\` to find the matching report \`id\`, \`GET ${base}/api/reports/{id}/definition\` for exact input \`numericType\` (\`int\` vs \`float\`), units, defaults, \`choices\`, and \`bounds\`, and \`POST ${base}/api/reports/{id}/calculate\` with \`Content-Type: application/json\` and \`{"inputs":{...}}\`.`,
+    `3. For member design checks over REST, call \`POST ${base}/api/reports/{id}/runs\` and fetch the returned \`steps\` URL (\`steps.json?t=...\`) to inspect engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, scope notes, and units.`,
+    `4. For parametric studies (up to 10,000 rows), call \`POST ${base}/api/reports/{id}/calculate/batch\` or MCP tool \`cso_calculate_batch\`.`,
     '',
     `## Calculation categories (${catalog.length} reports)`,
     '',
@@ -549,13 +951,16 @@ export function renderNotFoundMarkdown(
     'Use one of these public resources to continue:',
     '',
     `- Interactive library homepage: ${base}/`,
+    `- Developer portal: ${base}/developers`,
     `- API documentation: ${base}/docs`,
     `- API documentation (Markdown): ${base}/docs.md`,
+    `- Streamable HTTP MCP server: ${base}/mcp`,
     `- Agent guide (llms.txt): ${base}/llms.txt`,
     `- OpenAPI 3.1 specification: ${base}/openapi.json`,
     `- RFC 9727 API catalog: ${base}/.well-known/api-catalog`,
     `- JSON API directory: ${base}/api`,
     `- Calculation catalog: ${base}/api/reports`,
+    `- About / Contact / Privacy: ${base}/about · ${base}/contact · ${base}/privacy`,
     `- XML sitemap: ${base}/sitemap.xml`,
     '',
     'Individual calculations in the interactive browser workspace are addressed by URL fragment (for example `/#en1993-hot-formed-i-beam-check`) and programmatically under `/api/reports/{id}`.',
@@ -588,7 +993,9 @@ export function renderNotFoundHtml(
       <p>Use one of these public entry points instead:</p>
       <ul>
         <li><a href="${escapeHtml(base)}/">Interactive library homepage</a></li>
+        <li><a href="${escapeHtml(base)}/developers">Developer portal</a></li>
         <li><a href="${escapeHtml(base)}/docs">API documentation</a></li>
+        <li><a href="${escapeHtml(base)}/mcp">MCP server</a></li>
         <li><a href="${escapeHtml(base)}/llms.txt">Agent guide (<code>/llms.txt</code>)</a></li>
         <li><a href="${escapeHtml(base)}/openapi.json">OpenAPI 3.1 specification</a></li>
         <li><a href="${escapeHtml(base)}/sitemap.xml">XML sitemap</a></li>
@@ -604,9 +1011,14 @@ export function renderSitemapXml(origin = SITE_ORIGIN): string {
   const base = origin.replace(/\/+$/, '');
   const urls = [
     { loc: `${base}/`, priority: '1.0' },
+    { loc: `${base}/developers`, priority: '0.9' },
     { loc: `${base}/docs`, priority: '0.9' },
+    { loc: `${base}/mcp`, priority: '0.9' },
     { loc: `${base}/llms.txt`, priority: '0.8' },
     { loc: `${base}/openapi.json`, priority: '0.8' },
+    { loc: `${base}/about`, priority: '0.7' },
+    { loc: `${base}/contact`, priority: '0.7' },
+    { loc: `${base}/privacy`, priority: '0.6' },
   ];
   const entries = urls
     .map(

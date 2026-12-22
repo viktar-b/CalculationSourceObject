@@ -1,0 +1,841 @@
+import {
+  BATCH_MAX_BODY_BYTES,
+  HttpError,
+  parseDevBatchRequest,
+  parseDevInputRequest,
+} from '@cs-object/cli/server';
+import type { CatalogReportSummary } from '@cs-object/core';
+import {
+  buildMcpServerCard,
+  renderMcpGuideHtml,
+  renderMcpGuideMarkdown,
+} from './_lib/agent-discovery.ts';
+import {
+  buildProblemDetails,
+  methodNotAllowedResponse,
+  readUtf8Body,
+  toHeadResponse,
+} from './_lib/http.ts';
+import {
+  getCatalog,
+  getCatalogEntry,
+  getDefinition,
+  getManifestEntry,
+} from './_lib/manifest.ts';
+import { negotiateContentType, prefersMarkdown } from './_lib/negotiate.ts';
+import {
+  buildStepsPayload,
+  executeBatchVerified,
+  prepareRunArtifacts,
+} from './_lib/runtime.ts';
+import {
+  apiCatalogLinkHeader,
+  HTML_CONTENT_TYPE,
+  MARKDOWN_CONTENT_TYPE,
+  MCP_PROTOCOL_VERSIONS,
+  MCP_SERVER_CARD_CONTENT_TYPE,
+  MCP_SERVER_NAME,
+  MCP_SERVER_VERSION,
+  resolveSiteOrigin,
+} from './_lib/site-config.ts';
+import { renderDocsMarkdown } from './_lib/site-content.ts';
+
+interface JsonRpcRequest {
+  readonly jsonrpc?: unknown;
+  readonly id?: string | number | null;
+  readonly method?: unknown;
+  readonly params?: unknown;
+}
+
+const MCP_CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+  'Access-Control-Allow-Headers':
+    'Accept, Content-Type, MCP-Protocol-Version, Mcp-Session-Id',
+};
+
+const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
+const MCP_TOOLS = [
+  {
+    name: 'cso_search_calculations',
+    title: 'Search CSO library calculations',
+    description:
+      'Filter the hosted Eurocode 3 (EN 1993) and 2D cross-section calculation catalog by keyword query, category group, governing standard, tag, or kind ("report" or "shared").',
+    inputSchema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description:
+            'Space-separated search terms matched against ID, title, group, description, standards, and tags.',
+        },
+        group: {
+          type: 'string',
+          description:
+            'Optional substring filter on category group (for example "Member Design Checks" or "Shared · Geometry").',
+        },
+        standard: {
+          type: 'string',
+          description:
+            'Optional substring filter on governing standard (for example "EN 1993-1-8" or "EN 10025").',
+        },
+        tag: {
+          type: 'string',
+          description:
+            'Optional exact tag filter (for example "bolts" or "ltb").',
+        },
+        kind: {
+          type: 'string',
+          enum: ['all', 'report', 'shared'],
+          default: 'all',
+          description: 'Filter by report kind.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          default: 25,
+          description: 'Maximum number of matching calculations to return.',
+        },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'cso_get_definition',
+    title: 'Get static calculation definition',
+    description:
+      'Retrieve the complete static CalculationDefinition for one calculation report ID, including all input parameter names, numericType ("int" or "float"), units, defaults, allowed choices, bounds, declared outputs, and source hashes.',
+    inputSchema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      required: ['report_id'],
+      properties: {
+        report_id: {
+          type: 'string',
+          pattern: '^[a-z][a-z0-9-]*$',
+          description:
+            'Calculation slug from cso_search_calculations (for example "en1993-hot-formed-i-beam-check").',
+        },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'cso_calculate',
+    title: 'Run a verified calculation with checks and applicability',
+    description:
+      'Execute one hosted CalculationSourceObject calculation with independent @cs-object/core verification. Returns outputs with units, engineering pass/fail check outcomes, applicability qualifications (not-applicable warnings), scope notes, and verification status. Omitted inputs use their declared defaults.',
+    inputSchema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      required: ['report_id'],
+      properties: {
+        report_id: {
+          type: 'string',
+          pattern: '^[a-z][a-z0-9-]*$',
+          description: 'Calculation slug from cso_search_calculations.',
+        },
+        inputs: {
+          type: 'object',
+          default: {},
+          description:
+            'Map of input parameter names (from cso_get_definition) to finite numbers. Omitted inputs fall back to defaults.',
+          additionalProperties: { type: 'number' },
+        },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'cso_calculate_batch',
+    title: 'Run a verified batch calculation',
+    description:
+      'Evaluate up to 10,000 verified input rows for one calculation in a single request. Supply either columnar arrays (columns + array rows) or object rows (rows without columns), with optional fixed shared parameters, outputs subset, and on_error mode ("collect" or "fail-fast").',
+    inputSchema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      required: ['report_id', 'rows'],
+      properties: {
+        report_id: {
+          type: 'string',
+          pattern: '^[a-z][a-z0-9-]*$',
+          description: 'Calculation slug from cso_search_calculations.',
+        },
+        columns: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Input parameter names when rows are positional arrays (omit when rows are objects).',
+        },
+        rows: {
+          type: 'array',
+          maxItems: 10000,
+          description:
+            'Array of positional numeric arrays or input objects (up to 10,000 rows).',
+          items: {
+            oneOf: [
+              { type: 'array', items: { type: 'number' } },
+              { type: 'object', additionalProperties: { type: 'number' } },
+            ],
+          },
+        },
+        fixed: {
+          type: 'object',
+          additionalProperties: { type: 'number' },
+          description: 'Shared input values applied to every row.',
+        },
+        outputs: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'string' },
+          description: 'Optional subset of output names to return.',
+        },
+        on_error: {
+          type: 'string',
+          enum: ['collect', 'fail-fast'],
+          default: 'collect',
+        },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+] as const;
+
+const MCP_RESOURCES = [
+  {
+    uri: 'mcp://server-card.json',
+    name: 'MCP Server Card',
+    description:
+      'Canonical MCP server card metadata for CSO Calculation Library.',
+    mimeType: MCP_SERVER_CARD_CONTENT_TYPE.split(';')[0],
+  },
+  {
+    uri: 'cso://catalog',
+    name: 'Calculation Catalog',
+    description: 'Full JSON list of all hosted calculation summaries.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'cso://docs',
+    name: 'API and Agent Documentation',
+    description:
+      'Markdown guide covering endpoints, strict JSON rules, batch format, and error codes.',
+    mimeType: 'text/markdown',
+  },
+] as const;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function prefersEventStreamOnly(acceptHeader: string | null): boolean {
+  if (!acceptHeader?.trim()) return false;
+  const chosen = negotiateContentType(acceptHeader, [
+    'application/json',
+    'text/event-stream',
+  ]);
+  return chosen === 'text/event-stream';
+}
+
+function sendJsonRpc(
+  request: Request,
+  payload: Record<string, unknown>,
+  status = 200,
+): Response {
+  const serialized = JSON.stringify(payload);
+  if (prefersEventStreamOnly(request.headers.get('accept'))) {
+    return new Response(`event: message\ndata: ${serialized}\n\n`, {
+      status,
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'X-Content-Type-Options': 'nosniff',
+        ...MCP_CORS_HEADERS,
+      },
+    });
+  }
+  return new Response(serialized, {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...MCP_CORS_HEADERS,
+    },
+  });
+}
+
+function jsonRpcResult(
+  request: Request,
+  id: string | number | null,
+  result: unknown,
+): Response {
+  return sendJsonRpc(request, { jsonrpc: '2.0', id, result });
+}
+
+function jsonRpcError(
+  request: Request,
+  id: string | number | null,
+  code: number,
+  message: string,
+  status = 200,
+  data?: unknown,
+): Response {
+  return sendJsonRpc(
+    request,
+    {
+      jsonrpc: '2.0',
+      id,
+      error: {
+        code,
+        message,
+        ...(data !== undefined ? { data } : {}),
+      },
+    },
+    status,
+  );
+}
+
+function toolSuccess(
+  structured: Record<string, unknown>,
+  summaryText?: string,
+) {
+  return {
+    content: [
+      {
+        type: 'text',
+        text: summaryText ?? JSON.stringify(structured, null, 2),
+      },
+    ],
+    structuredContent: structured,
+    isError: false,
+  };
+}
+
+function toolFailure(
+  error: unknown,
+  origin: string,
+): {
+  readonly content: readonly { readonly type: 'text'; readonly text: string }[];
+  readonly structuredContent: Record<string, unknown>;
+  readonly isError: true;
+} {
+  const { body } = buildProblemDetails(error, origin);
+  return {
+    content: [
+      {
+        type: 'text',
+        text: `${body.error} (${body.code}). ${body.resolution}`,
+      },
+    ],
+    structuredContent: body as unknown as Record<string, unknown>,
+    isError: true,
+  };
+}
+
+function searchCatalog(
+  catalog: readonly CatalogReportSummary[],
+  args: Record<string, unknown>,
+) {
+  const query = typeof args.query === 'string' ? args.query.trim() : '';
+  const groupFilter =
+    typeof args.group === 'string' ? args.group.trim().toLowerCase() : '';
+  const standardFilter =
+    typeof args.standard === 'string' ? args.standard.trim().toLowerCase() : '';
+  const tagFilter =
+    typeof args.tag === 'string' ? args.tag.trim().toLowerCase() : '';
+  const kind =
+    args.kind === 'report' || args.kind === 'shared' ? args.kind : 'all';
+  const rawLimit =
+    typeof args.limit === 'number' && Number.isInteger(args.limit)
+      ? args.limit
+      : 25;
+  const limit = Math.min(200, Math.max(1, rawLimit));
+
+  const tokens = query
+    ? query
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((token) => token.length > 0)
+    : [];
+
+  const matched = catalog.filter((item) => {
+    const effectiveKind = item.kind === 'shared' ? 'shared' : 'report';
+    if (kind !== 'all' && effectiveKind !== kind) return false;
+    if (
+      groupFilter &&
+      !(item.group ?? '').toLowerCase().includes(groupFilter)
+    ) {
+      return false;
+    }
+    if (
+      standardFilter &&
+      !(item.standards ?? []).some((s) =>
+        s.toLowerCase().includes(standardFilter),
+      )
+    ) {
+      return false;
+    }
+    if (
+      tagFilter &&
+      !(item.tags ?? []).some((t) => t.toLowerCase() === tagFilter)
+    ) {
+      return false;
+    }
+    if (tokens.length > 0) {
+      const haystack = [
+        item.id,
+        item.title,
+        item.group ?? '',
+        item.description ?? '',
+        ...(item.standards ?? []),
+        ...(item.tags ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!tokens.every((token) => haystack.includes(token))) return false;
+    }
+    return true;
+  });
+
+  const groups = Array.from(
+    new Set(catalog.map((item) => item.group).filter(Boolean)),
+  );
+  const sliced = matched.slice(0, limit).map((item) => ({
+    id: item.id,
+    title: item.title,
+    group: item.group,
+    kind: item.kind ?? 'report',
+    description: item.description,
+    standards: item.standards,
+    tags: item.tags,
+  }));
+
+  return {
+    total_catalog: catalog.length,
+    matched: matched.length,
+    returned: sliced.length,
+    available_groups: groups,
+    reports: sliced,
+  };
+}
+
+async function handleToolCall(
+  name: string,
+  args: Record<string, unknown>,
+  origin: string,
+) {
+  if (name === 'cso_search_calculations') {
+    const result = searchCatalog(getCatalog(), args);
+    return toolSuccess(result);
+  }
+
+  if (name === 'cso_get_definition') {
+    const reportId = args.report_id;
+    if (typeof reportId !== 'string' || !reportId.trim()) {
+      return toolFailure(
+        new HttpError(400, 'report_id must be a non-empty string'),
+        origin,
+      );
+    }
+    const summary = getCatalogEntry(reportId);
+    const definition = getDefinition(reportId);
+    if (!summary || !definition) {
+      return toolFailure(
+        new HttpError(404, `Unknown report ${reportId}`),
+        origin,
+      );
+    }
+    return toolSuccess({
+      report: summary,
+      definition,
+    });
+  }
+
+  if (name === 'cso_calculate') {
+    const reportId = args.report_id;
+    if (typeof reportId !== 'string' || !reportId.trim()) {
+      return toolFailure(
+        new HttpError(400, 'report_id must be a non-empty string'),
+        origin,
+      );
+    }
+    const entry = getManifestEntry(reportId);
+    const definition = getDefinition(reportId);
+    if (!entry || !definition) {
+      return toolFailure(
+        new HttpError(404, `Unknown report ${reportId}`),
+        origin,
+      );
+    }
+    const rawInputs = args.inputs === undefined ? {} : args.inputs;
+    if (!isRecord(rawInputs)) {
+      return toolFailure(
+        new HttpError(400, 'inputs must be an object'),
+        origin,
+      );
+    }
+    try {
+      const parsed = parseDevInputRequest(
+        JSON.stringify({ inputs: rawInputs }),
+        definition,
+      );
+      const artifacts = await prepareRunArtifacts(
+        entry,
+        definition,
+        parsed.inputs,
+        parsed.inputTokens,
+      );
+      const steps = buildStepsPayload('mcp-run', artifacts);
+      const engineeringChecks = steps.sections.flatMap(
+        (section) => section.engineeringChecks ?? [],
+      );
+      const applicabilityNotes = steps.sections.flatMap(
+        (section) => section.applicabilityNotes ?? [],
+      );
+      const scopeNotes = steps.sections
+        .flatMap((section) => section.items)
+        .filter((item) => item.kind === 'text')
+        .slice(0, 6)
+        .map((item) => item.content);
+
+      const outputs = steps.outputs.map((out) => ({
+        name: out.name,
+        value: out.value,
+        unit: out.unit,
+        glyph: out.glyph,
+        description: out.description,
+        ...(out.isKeyOutput ? { isKeyOutput: true } : {}),
+        ...(out.applicability ? { applicability: out.applicability } : {}),
+      }));
+
+      return toolSuccess({
+        report_id: entry.id,
+        title: steps.title,
+        source_closure_hash: steps.sourceClosureHash,
+        any_check_failed: engineeringChecks.some((chk) => !chk.value),
+        any_output_not_applicable: outputs.some(
+          (out) => out.applicability !== undefined,
+        ),
+        outputs,
+        engineering_checks: engineeringChecks,
+        applicability_notes: applicabilityNotes,
+        scope_notes: scopeNotes,
+        verification_checks: artifacts.checks,
+      });
+    } catch (error) {
+      return toolFailure(error, origin);
+    }
+  }
+
+  if (name === 'cso_calculate_batch') {
+    const reportId = args.report_id;
+    if (typeof reportId !== 'string' || !reportId.trim()) {
+      return toolFailure(
+        new HttpError(400, 'report_id must be a non-empty string'),
+        origin,
+      );
+    }
+    const entry = getManifestEntry(reportId);
+    const definition = getDefinition(reportId);
+    if (!entry || !definition) {
+      return toolFailure(
+        new HttpError(404, `Unknown report ${reportId}`),
+        origin,
+      );
+    }
+    const batchBody: Record<string, unknown> = {
+      rows: args.rows,
+    };
+    if (args.columns !== undefined) batchBody.columns = args.columns;
+    if (args.fixed !== undefined) batchBody.fixed = args.fixed;
+    if (args.outputs !== undefined) batchBody.outputs = args.outputs;
+    const onError = args.on_error ?? args.onError;
+    if (onError !== undefined) batchBody.onError = onError;
+
+    try {
+      const parsedBatch = parseDevBatchRequest(
+        JSON.stringify(batchBody),
+        definition,
+      );
+      const batchResult = await executeBatchVerified(
+        entry,
+        definition,
+        parsedBatch,
+      );
+      return toolSuccess({
+        report_id: entry.id,
+        ...batchResult,
+      });
+    } catch (error) {
+      return toolFailure(error, origin);
+    }
+  }
+
+  return null;
+}
+
+function handleResourceRead(uri: string, origin: string) {
+  if (uri === 'mcp://server-card.json') {
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: MCP_SERVER_CARD_CONTENT_TYPE.split(';')[0],
+          text: `${JSON.stringify(buildMcpServerCard(origin), null, 2)}\n`,
+        },
+      ],
+    };
+  }
+  if (uri === 'cso://catalog') {
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: 'application/json',
+          text: JSON.stringify(getCatalog()),
+        },
+      ],
+    };
+  }
+  if (uri === 'cso://docs') {
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: 'text/markdown',
+          text: renderDocsMarkdown(getCatalog(), origin),
+        },
+      ],
+    };
+  }
+  return null;
+}
+
+export function GET(request: Request): Response {
+  const origin = resolveSiteOrigin(request);
+  const accept = request.headers.get('accept');
+  // Stateless MCP server does not hold long-lived GET SSE streams.
+  if (
+    accept &&
+    negotiateContentType(accept, [
+      'text/html',
+      'text/markdown',
+      'text/event-stream',
+    ]) === 'text/event-stream'
+  ) {
+    return methodNotAllowedResponse(['GET', 'HEAD', 'POST', 'OPTIONS'], origin);
+  }
+  const catalog = getCatalog();
+  const link = apiCatalogLinkHeader(origin);
+  if (prefersMarkdown(accept)) {
+    return new Response(renderMcpGuideMarkdown(catalog, origin), {
+      status: 200,
+      headers: {
+        'Content-Type': MARKDOWN_CONTENT_TYPE,
+        'Cache-Control': 'public, max-age=300, s-maxage=3600',
+        Vary: 'Accept',
+        Link: link,
+        'X-Content-Type-Options': 'nosniff',
+        ...MCP_CORS_HEADERS,
+      },
+    });
+  }
+  return new Response(renderMcpGuideHtml(catalog, origin), {
+    status: 200,
+    headers: {
+      'Content-Type': HTML_CONTENT_TYPE,
+      'Cache-Control': 'public, max-age=300, s-maxage=3600',
+      Vary: 'Accept',
+      Link: link,
+      'X-Content-Type-Options': 'nosniff',
+      ...MCP_CORS_HEADERS,
+    },
+  });
+}
+
+export function HEAD(request: Request): Response {
+  return toHeadResponse(GET(request));
+}
+
+export function OPTIONS(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      Allow: 'GET, HEAD, POST, OPTIONS',
+      ...MCP_CORS_HEADERS,
+      'Cache-Control': 'public, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const origin = resolveSiteOrigin(request);
+  const contentType = request.headers.get('content-type') ?? '';
+  if (!/^application\/json(?:\s*;.*)?$/i.test(contentType)) {
+    return jsonRpcError(
+      request,
+      null,
+      -32600,
+      'Content-Type must be application/json',
+      415,
+    );
+  }
+
+  let rawBody: string;
+  try {
+    rawBody = await readUtf8Body(request, BATCH_MAX_BODY_BYTES);
+  } catch (error) {
+    const status = error instanceof HttpError ? error.status : 400;
+    const message = error instanceof Error ? error.message : 'Invalid request';
+    return jsonRpcError(request, null, -32700, message, status);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return jsonRpcError(
+      request,
+      null,
+      -32700,
+      'Parse error: invalid JSON',
+      400,
+    );
+  }
+
+  if (!isRecord(parsed)) {
+    return jsonRpcError(
+      request,
+      null,
+      -32600,
+      'Invalid Request: body must be a JSON-RPC 2.0 object',
+      400,
+    );
+  }
+
+  const rpc = parsed as JsonRpcRequest;
+  const hasId = Object.hasOwn(parsed, 'id') && rpc.id !== undefined;
+  const id =
+    typeof rpc.id === 'string' || typeof rpc.id === 'number' || rpc.id === null
+      ? rpc.id
+      : null;
+
+  if (rpc.jsonrpc !== '2.0' || typeof rpc.method !== 'string') {
+    return jsonRpcError(
+      request,
+      id,
+      -32600,
+      'Invalid Request: jsonrpc "2.0" and method string are required',
+      400,
+    );
+  }
+
+  // Notifications receive 202 Accepted with no body per MCP Streamable HTTP spec.
+  if (!hasId) {
+    return new Response(null, {
+      status: 202,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        ...MCP_CORS_HEADERS,
+      },
+    });
+  }
+
+  const params = isRecord(rpc.params) ? rpc.params : {};
+
+  if (rpc.method === 'initialize') {
+    const requestedVersion =
+      typeof params.protocolVersion === 'string'
+        ? params.protocolVersion
+        : undefined;
+    const protocolVersion =
+      requestedVersion &&
+      (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requestedVersion)
+        ? requestedVersion
+        : '2025-06-18';
+    return jsonRpcResult(request, id, {
+      protocolVersion,
+      capabilities: {
+        tools: { listChanged: false },
+        resources: { listChanged: false },
+      },
+      serverInfo: {
+        name: MCP_SERVER_NAME,
+        version: MCP_SERVER_VERSION,
+      },
+      instructions:
+        'Use cso_search_calculations to find a Eurocode 3 or section-property report ID, cso_get_definition to inspect exact input types, units, choices, and bounds, cso_calculate to execute one verified calculation (with engineering checks and applicability notes included), and cso_calculate_batch for up to 10,000 rows. All tools are public and stateless; human structural engineer sign-off remains required before design use.',
+    });
+  }
+
+  if (rpc.method === 'ping') {
+    return jsonRpcResult(request, id, {});
+  }
+
+  if (rpc.method === 'tools/list') {
+    return jsonRpcResult(request, id, { tools: MCP_TOOLS });
+  }
+
+  if (rpc.method === 'tools/call') {
+    const toolName = typeof params.name === 'string' ? params.name : '';
+    const toolArgs = isRecord(params.arguments) ? params.arguments : {};
+    if (!toolName) {
+      return jsonRpcError(
+        request,
+        id,
+        -32602,
+        'Invalid params: tool name is required',
+      );
+    }
+    const result = await handleToolCall(toolName, toolArgs, origin);
+    if (!result) {
+      return jsonRpcError(request, id, -32602, `Unknown tool: ${toolName}`);
+    }
+    return jsonRpcResult(request, id, result);
+  }
+
+  if (rpc.method === 'resources/list') {
+    return jsonRpcResult(request, id, { resources: MCP_RESOURCES });
+  }
+
+  if (rpc.method === 'resources/read') {
+    const uri = typeof params.uri === 'string' ? params.uri : '';
+    if (!uri) {
+      return jsonRpcError(
+        request,
+        id,
+        -32602,
+        'Invalid params: resource uri is required',
+      );
+    }
+    const resource = handleResourceRead(uri, origin);
+    if (!resource) {
+      return jsonRpcError(request, id, -32002, `Resource not found: ${uri}`);
+    }
+    return jsonRpcResult(request, id, resource);
+  }
+
+  return jsonRpcError(request, id, -32601, `Method not found: ${rpc.method}`);
+}
+
+function rejectMethod(request: Request): Response {
+  return methodNotAllowedResponse(
+    ['GET', 'HEAD', 'POST', 'OPTIONS'],
+    resolveSiteOrigin(request),
+  );
+}
+
+export const PUT = rejectMethod;
+export const PATCH = rejectMethod;
+export const DELETE = rejectMethod;
