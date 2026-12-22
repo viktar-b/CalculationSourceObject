@@ -1,9 +1,19 @@
 export const SITE_ORIGIN = 'https://library.cs-object.com';
 export const MAIN_SITE_URL = 'https://www.cs-object.com';
+export const GITHUB_PROFILE_URL = 'https://github.com/viktar-b';
 export const REPOSITORY_URL =
   'https://github.com/viktar-b/CalculationSourceObject';
+export const ISSUES_URL = `${REPOSITORY_URL}/issues`;
+export const DISCUSSIONS_URL = `${REPOSITORY_URL}/discussions`;
+export const SECURITY_URL = `${REPOSITORY_URL}/blob/main/SECURITY.md`;
 export const LICENSE_URL = `${REPOSITORY_URL}/blob/main/LICENSE`;
 export const LEGAL_URL = `${REPOSITORY_URL}/blob/main/library/LEGAL.md`;
+
+export const NPM_CLI_URL = 'https://www.npmjs.com/package/@cs-object/cli';
+export const NPM_CREATE_URL = 'https://www.npmjs.com/package/create-cs-object';
+export const NPM_CORE_URL = 'https://www.npmjs.com/package/@cs-object/core';
+export const NPM_REACT_URL = 'https://www.npmjs.com/package/@cs-object/react';
+export const PYPI_PACKAGE_URL = 'https://pypi.org/project/cs-object/';
 
 export const SITE_NAME = 'CSO Calculation Library';
 export const SITE_DESCRIPTION =
@@ -13,15 +23,37 @@ export const API_CATALOG_URL = `${SITE_ORIGIN}/.well-known/api-catalog`;
 export const OPENAPI_URL = `${SITE_ORIGIN}/openapi.json`;
 export const DOCS_URL = `${SITE_ORIGIN}/docs`;
 export const DOCS_MD_URL = `${SITE_ORIGIN}/docs.md`;
+export const DEVELOPERS_URL = `${SITE_ORIGIN}/developers`;
+export const ABOUT_URL = `${SITE_ORIGIN}/about`;
+export const CONTACT_URL = `${SITE_ORIGIN}/contact`;
+export const PRIVACY_URL = `${SITE_ORIGIN}/privacy`;
 export const LLMS_TXT_URL = `${SITE_ORIGIN}/llms.txt`;
 export const SITEMAP_URL = `${SITE_ORIGIN}/sitemap.xml`;
 export const API_ROOT_URL = `${SITE_ORIGIN}/api`;
+export const MCP_URL = `${SITE_ORIGIN}/mcp`;
+export const MCP_SERVER_CARD_URL = `${SITE_ORIGIN}/mcp/server-card`;
+export const MCP_WELL_KNOWN_SERVER_CARD_URL = `${SITE_ORIGIN}/.well-known/mcp/server-card.json`;
+export const MCP_SERVER_JSON_URL = `${SITE_ORIGIN}/server.json`;
+export const AI_CATALOG_URL = `${SITE_ORIGIN}/.well-known/ai-catalog.json`;
+export const AGENT_SKILLS_INDEX_URL = `${SITE_ORIGIN}/.well-known/agent-skills/index.json`;
+export const AGENT_SKILL_URL = `${SITE_ORIGIN}/.well-known/agent-skills/cso-library/SKILL.md`;
 export const OG_IMAGE_URL = `${SITE_ORIGIN}/og-image.png`;
+
+export const MCP_SERVER_NAME = 'io.github.viktar-b/cso-library';
+export const MCP_SERVER_VERSION = '1.0.0';
+export const MCP_PROTOCOL_VERSIONS = [
+  '2026-07-28',
+  '2025-11-25',
+  '2025-06-18',
+  '2025-03-26',
+] as const;
 
 export const OPENAPI_CONTENT_TYPE =
   'application/vnd.oai.openapi+json;version=3.1; charset=utf-8';
 export const API_CATALOG_CONTENT_TYPE =
   'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"; charset=utf-8';
+export const MCP_SERVER_CARD_CONTENT_TYPE =
+  'application/mcp-server-card+json; charset=utf-8';
 export const PROBLEM_JSON_CONTENT_TYPE =
   'application/problem+json; charset=utf-8';
 export const MARKDOWN_CONTENT_TYPE = 'text/markdown; charset=utf-8';

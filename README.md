@@ -17,7 +17,8 @@ Give your coding agent this prompt:
 > experiment with the inputs.
 
 **[Explore the worked example](https://www.cs-object.com/examples)** ·
-[See the agent workflow](https://www.cs-object.com/docs)
+[See the agent workflow](https://www.cs-object.com/docs) ·
+**[Hosted Calculation Library & API](https://library.cs-object.com)** ([API Docs](https://library.cs-object.com/docs) · [OpenAPI 3.1](https://library.cs-object.com/openapi.json) · [MCP](https://library.cs-object.com/mcp))
 
 ### Make your own calculator in Claude Desktop
 

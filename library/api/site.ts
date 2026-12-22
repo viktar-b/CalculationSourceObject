@@ -1,5 +1,12 @@
 import { HttpError } from '@cs-object/cli/server';
 import {
+  buildAgentSkillsIndex,
+  buildAiCatalog,
+  buildMcpRegistryServer,
+  buildMcpServerCard,
+  renderAgentSkillMarkdown,
+} from './_lib/agent-discovery.ts';
+import {
   buildProblemDetails,
   corsHeaders,
   methodNotAllowedResponse,
@@ -14,6 +21,7 @@ import {
   apiCatalogLinkHeader,
   HTML_CONTENT_TYPE,
   MARKDOWN_CONTENT_TYPE,
+  MCP_SERVER_CARD_CONTENT_TYPE,
   OPENAPI_CONTENT_TYPE,
   PROBLEM_JSON_CONTENT_TYPE,
   resolveSiteOrigin,
@@ -22,15 +30,44 @@ import {
 } from './_lib/site-config.ts';
 import {
   injectPrerenderIntoHtml,
+  renderAboutHtml,
+  renderAboutMarkdown,
+  renderContactHtml,
+  renderContactMarkdown,
+  renderDevelopersHtml,
+  renderDevelopersMarkdown,
   renderDocsHtml,
   renderDocsMarkdown,
   renderHomeMarkdown,
   renderLlmsTxt,
   renderNotFoundHtml,
   renderNotFoundMarkdown,
+  renderPrivacyHtml,
+  renderPrivacyMarkdown,
   renderRobotsTxt,
   renderSitemapXml,
 } from './_lib/site-content.ts';
+
+const KNOWN_SITE_PATHS = new Set([
+  '/',
+  '/docs',
+  '/docs.md',
+  '/developers',
+  '/about',
+  '/contact',
+  '/privacy',
+  '/llms.txt',
+  '/openapi.json',
+  '/.well-known/api-catalog',
+  '/mcp/server-card',
+  '/.well-known/mcp/server-card.json',
+  '/server.json',
+  '/.well-known/ai-catalog.json',
+  '/.well-known/agent-skills/index.json',
+  '/.well-known/agent-skills/cso-library/SKILL.md',
+  '/sitemap.xml',
+  '/robots.txt',
+]);
 
 function resolveSitePath(request: Request): string | undefined {
   const url = new URL(request.url);
@@ -96,6 +133,26 @@ function buildNotFoundResponse(
   });
 }
 
+function negotiatedPageResponse(
+  accept: string | null,
+  markdown: string,
+  html: string,
+  catalogLink: string,
+  cacheControl = 'public, max-age=300, s-maxage=3600',
+): Response {
+  const isMarkdown = prefersMarkdown(accept);
+  return new Response(isMarkdown ? markdown : html, {
+    status: 200,
+    headers: {
+      'Content-Type': isMarkdown ? MARKDOWN_CONTENT_TYPE : HTML_CONTENT_TYPE,
+      'Cache-Control': cacheControl,
+      Vary: 'Accept',
+      Link: catalogLink,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 function handleSiteGet(request: Request): Response {
   const origin = resolveSiteOrigin(request);
   const pathname = resolveSitePath(request);
@@ -138,28 +195,12 @@ function handleSiteGet(request: Request): Response {
   }
 
   if (pathname === '/docs') {
-    if (prefersMarkdown(accept)) {
-      return new Response(renderDocsMarkdown(catalog, origin), {
-        status: 200,
-        headers: {
-          'Content-Type': MARKDOWN_CONTENT_TYPE,
-          'Cache-Control': 'public, max-age=300, s-maxage=3600',
-          Vary: 'Accept',
-          Link: catalogLink,
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
-    }
-    return new Response(renderDocsHtml(catalog, origin), {
-      status: 200,
-      headers: {
-        'Content-Type': HTML_CONTENT_TYPE,
-        'Cache-Control': 'public, max-age=300, s-maxage=3600',
-        Vary: 'Accept',
-        Link: catalogLink,
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
+    return negotiatedPageResponse(
+      accept,
+      renderDocsMarkdown(catalog, origin),
+      renderDocsHtml(catalog, origin),
+      catalogLink,
+    );
   }
 
   if (pathname === '/docs.md') {
@@ -173,6 +214,42 @@ function handleSiteGet(request: Request): Response {
         'X-Content-Type-Options': 'nosniff',
       },
     });
+  }
+
+  if (pathname === '/developers') {
+    return negotiatedPageResponse(
+      accept,
+      renderDevelopersMarkdown(catalog, origin),
+      renderDevelopersHtml(catalog, origin),
+      catalogLink,
+    );
+  }
+
+  if (pathname === '/about') {
+    return negotiatedPageResponse(
+      accept,
+      renderAboutMarkdown(catalog, origin),
+      renderAboutHtml(catalog, origin),
+      catalogLink,
+    );
+  }
+
+  if (pathname === '/contact') {
+    return negotiatedPageResponse(
+      accept,
+      renderContactMarkdown(origin),
+      renderContactHtml(origin),
+      catalogLink,
+    );
+  }
+
+  if (pathname === '/privacy') {
+    return negotiatedPageResponse(
+      accept,
+      renderPrivacyMarkdown(origin),
+      renderPrivacyHtml(origin),
+      catalogLink,
+    );
   }
 
   if (pathname === '/llms.txt') {
@@ -222,6 +299,73 @@ function handleSiteGet(request: Request): Response {
     });
   }
 
+  if (
+    pathname === '/mcp/server-card' ||
+    pathname === '/.well-known/mcp/server-card.json'
+  ) {
+    const card = buildMcpServerCard(origin);
+    return new Response(`${JSON.stringify(card, null, 2)}\n`, {
+      status: 200,
+      headers: {
+        'Content-Type': MCP_SERVER_CARD_CONTENT_TYPE,
+        'Cache-Control': 'public, max-age=300, s-maxage=3600',
+        ...corsHeaders('GET, HEAD, OPTIONS'),
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (pathname === '/server.json') {
+    const manifest = buildMcpRegistryServer(origin);
+    return new Response(`${JSON.stringify(manifest, null, 2)}\n`, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300, s-maxage=3600',
+        ...corsHeaders('GET, HEAD, OPTIONS'),
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (pathname === '/.well-known/ai-catalog.json') {
+    const aiCatalog = buildAiCatalog(origin);
+    return new Response(`${JSON.stringify(aiCatalog, null, 2)}\n`, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300, s-maxage=3600',
+        ...corsHeaders('GET, HEAD, OPTIONS'),
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (pathname === '/.well-known/agent-skills/index.json') {
+    const index = buildAgentSkillsIndex(catalog, origin);
+    return new Response(`${JSON.stringify(index, null, 2)}\n`, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300, s-maxage=3600',
+        ...corsHeaders('GET, HEAD, OPTIONS'),
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (pathname === '/.well-known/agent-skills/cso-library/SKILL.md') {
+    return new Response(renderAgentSkillMarkdown(catalog, origin), {
+      status: 200,
+      headers: {
+        'Content-Type': MARKDOWN_CONTENT_TYPE,
+        'Cache-Control': 'public, max-age=300, s-maxage=3600',
+        ...corsHeaders('GET, HEAD, OPTIONS'),
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
   if (pathname === '/sitemap.xml') {
     return new Response(renderSitemapXml(origin), {
       status: 200,
@@ -262,16 +406,7 @@ export function OPTIONS(): Response {
 function rejectMethod(request: Request): Response {
   const origin = resolveSiteOrigin(request);
   const pathname = resolveSitePath(request);
-  if (
-    pathname !== '/' &&
-    pathname !== '/docs' &&
-    pathname !== '/docs.md' &&
-    pathname !== '/llms.txt' &&
-    pathname !== '/openapi.json' &&
-    pathname !== '/.well-known/api-catalog' &&
-    pathname !== '/sitemap.xml' &&
-    pathname !== '/robots.txt'
-  ) {
+  if (!pathname || !KNOWN_SITE_PATHS.has(pathname)) {
     return buildNotFoundResponse(request, pathname ?? '/api/site', origin);
   }
   return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);

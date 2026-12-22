@@ -57,27 +57,53 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "@id": "https://library.cs-object.com/#organization",
+            "name": "CalculationSourceObject",
+            "url": "https://www.cs-object.com",
+            "sameAs": [
+              "https://github.com/viktar-b",
+              "https://github.com/viktar-b/CalculationSourceObject",
+              "https://www.npmjs.com/package/@cs-object/cli",
+              "https://www.npmjs.com/package/create-cs-object",
+              "https://pypi.org/project/cs-object/"
+            ],
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "technical support and issue tracker",
+              "url": "https://github.com/viktar-b/CalculationSourceObject/issues"
+            }
+          },
+          {
             "@type": "WebSite",
             "@id": "https://library.cs-object.com/#website",
             "name": "CSO Calculation Library",
             "url": "https://library.cs-object.com/",
             "description": "Hosted CalculationSourceObject structural engineering calculation library and verified REST API for Eurocode 3 (EN 1993) steel design and 2D cross-section properties.",
-            "inLanguage": "en"
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://library.cs-object.com/#organization"
+            }
           },
           {
             "@type": "SoftwareApplication",
             "@id": "https://library.cs-object.com/#app",
             "name": "CSO Calculation Library",
             "applicationCategory": "EngineeringApplication",
-            "operatingSystem": "Web, HTTP REST API",
+            "operatingSystem": "Web, HTTP REST API, MCP",
             "url": "https://library.cs-object.com/",
-            "description": "Maintained Eurocode 3 (EN 1993) structural steelwork and 2D cross-section calculation workspace with an unauthenticated verified REST API, batch evaluation, and FormulaSheet HTML/PDF/JSON reports.",
+            "description": "Maintained Eurocode 3 (EN 1993) structural steelwork and 2D cross-section calculation workspace with an unauthenticated verified REST API, Streamable HTTP MCP server, batch evaluation, and FormulaSheet HTML/PDF/JSON reports.",
             "isAccessibleForFree": true,
             "license": "https://github.com/viktar-b/CalculationSourceObject/blob/main/LICENSE",
             "softwareHelp": "https://library.cs-object.com/docs",
+            "author": {
+              "@id": "https://library.cs-object.com/#organization"
+            },
             "sameAs": [
               "https://www.cs-object.com",
-              "https://github.com/viktar-b/CalculationSourceObject"
+              "https://github.com/viktar-b/CalculationSourceObject",
+              "https://www.npmjs.com/package/@cs-object/cli",
+              "https://pypi.org/project/cs-object/"
             ],
             "keywords": [
               "Eurocode 3",
@@ -85,7 +111,8 @@
               "structural steel calculations",
               "section properties",
               "CalculationSourceObject",
-              "engineering calculation API"
+              "engineering calculation API",
+              "MCP server"
             ]
           },
           {
@@ -94,7 +121,10 @@
             "name": "CSO Calculation Library REST API",
             "url": "https://library.cs-object.com/api",
             "documentation": "https://library.cs-object.com/docs",
-            "termsOfService": "https://github.com/viktar-b/CalculationSourceObject/blob/main/library/LEGAL.md"
+            "termsOfService": "https://github.com/viktar-b/CalculationSourceObject/blob/main/library/LEGAL.md",
+            "provider": {
+              "@id": "https://library.cs-object.com/#organization"
+            }
           }
         ]
       }
@@ -108,12 +138,16 @@
           <p>Hosted CalculationSourceObject structural engineering calculation library and verified REST API for Eurocode 3 (EN 1993) steel design and 2D cross-section properties. Browse maintained calculations interactively or call them programmatically with zero authentication.</p>
           <nav aria-label="Library documentation and machine-readable indexes">
             <ul>
+              <li><a href="/developers">Developer Portal (API, MCP, CLI)</a></li>
               <li><a href="/docs">API Documentation and Quickstart</a></li>
+              <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>
               <li><a href="/api">JSON API Directory (<code>GET /api</code>)</a></li>
               <li><a href="/api/reports">Full Calculation Catalog (<code>GET /api/reports</code>)</a></li>
               <li><a href="/openapi.json">OpenAPI 3.1 Specification (<code>/openapi.json</code>)</a></li>
               <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog (<code>/.well-known/api-catalog</code>)</a></li>
+              <li><a href="/.well-known/agent-skills/index.json">Agent Skill Discovery</a></li>
               <li><a href="/llms.txt">Agent Guide (<code>/llms.txt</code>)</a></li>
+              <li><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a></li>
               <li><a href="/sitemap.xml">XML Sitemap (<code>/sitemap.xml</code>)</a></li>
             </ul>
           </nav>
