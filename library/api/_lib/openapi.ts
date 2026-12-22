@@ -1,6 +1,13 @@
 import type { CatalogReportSummary } from '@cs-object/core';
 import {
+  DEFAULT_RATE_LIMIT_MAX,
+  DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+  RATE_LIMIT_POLICY_NAME,
+} from './rate-limit.ts';
+import {
   API_ROOT_URL,
+  API_V1_ROOT_URL,
+  API_VERSION,
   DOCS_MD_URL,
   DOCS_URL,
   LICENSE_URL,
@@ -8,11 +15,40 @@ import {
   REPOSITORY_URL,
   SITE_NAME,
   SITE_ORIGIN,
+  VERSIONING_DOCS_URL,
 } from './site-config.ts';
+
+function standardResponseHeaders(
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    'API-Version': { $ref: '#/components/headers/ApiVersion' },
+    'RateLimit-Policy': { $ref: '#/components/headers/RateLimitPolicy' },
+    RateLimit: { $ref: '#/components/headers/RateLimit' },
+    'RateLimit-Limit': { $ref: '#/components/headers/RateLimitLimit' },
+    'RateLimit-Remaining': { $ref: '#/components/headers/RateLimitRemaining' },
+    'RateLimit-Reset': { $ref: '#/components/headers/RateLimitReset' },
+    ...extra,
+  };
+}
 
 function errorResponseRef(description: string) {
   return {
     description,
+    content: {
+      'application/problem+json': {
+        schema: { $ref: '#/components/schemas/ErrorResponse' },
+      },
+    },
+  };
+}
+
+function rateLimitErrorResponseRef() {
+  return {
+    description: `Per-IP rate limit exceeded (${DEFAULT_RATE_LIMIT_MAX} requests per ${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}s window). Retry after Retry-After seconds.`,
+    headers: standardResponseHeaders({
+      'Retry-After': { $ref: '#/components/headers/RetryAfter' },
+    }),
     content: {
       'application/problem+json': {
         schema: { $ref: '#/components/schemas/ErrorResponse' },
@@ -26,7 +62,7 @@ export function buildApiCatalog(origin = SITE_ORIGIN) {
   return {
     linkset: [
       {
-        anchor: `${base}/api`,
+        anchor: `${base}/api/v1`,
         'service-desc': [
           {
             href: `${base}/openapi.json`,
@@ -41,6 +77,12 @@ export function buildApiCatalog(origin = SITE_ORIGIN) {
           {
             href: `${base}/docs.md`,
             type: 'text/markdown',
+          },
+        ],
+        deprecation: [
+          {
+            href: `${base}/docs#versioning-and-deprecation`,
+            type: 'text/html',
           },
         ],
       },
@@ -70,6 +112,9 @@ export function buildOpenApiSpec(
       description: [
         `Programmatic REST API serving ${reportCount} maintained CalculationSourceObject (.cso.py) structural engineering calculations (Eurocode 3 / EN 1993 steel design and pure 2D section properties).`,
         'Every calculation executes constrained Python and is independently verified by @cs-object/core before returning outputs or generating reports.',
+        `Canonical versioned routes live under /api/v1/* (API-Version: ${API_VERSION}); unversioned /api/* routes remain available as a stable backward-compatible alias with Link rel="successor-version" headers and no scheduled sunset.`,
+        `Breaking changes are introduced under a new major path prefix (/api/v2/*), and any future deprecation will emit RFC 9745 Deprecation and RFC 8594 Sunset headers with at least 90 days notice (see ${base}/docs#versioning-and-deprecation).`,
+        `Public endpoints enforce a per-IP fixed-window rate limit (${DEFAULT_RATE_LIMIT_MAX} requests / ${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}s per serverless instance) advertised via IETF RateLimit-Policy and RateLimit headers (429 with Retry-After when exceeded).`,
         'No authentication or API key is required. All calculations are provided under Apache-2.0 ("AS IS") and require qualified structural engineer review before design use.',
       ].join(' '),
       license: {
@@ -110,16 +155,17 @@ export function buildOpenApiSpec(
       },
     ],
     paths: {
-      '/api': {
+      '/api/v1': {
         get: {
           operationId: 'getApiDirectory',
           tags: ['Discovery'],
           summary: 'Get API route directory',
           description:
-            'Returns the server mode ("manifest"), API version, and route templates for discovering reports, definitions, calculations, batch evaluation, and verified runs.',
+            'Returns the server mode ("manifest"), API version, and /api/v1 route templates for discovering reports, definitions, calculations, batch evaluation, and verified runs. Unversioned GET /api returns the same shape with /api/* templates.',
           responses: {
             '200': {
               description: 'Manifest API directory',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/ApiDirectory' },
@@ -127,10 +173,11 @@ export function buildOpenApiSpec(
               },
             },
             '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports': {
+      '/api/v1/reports': {
         get: {
           operationId: 'listReports',
           tags: ['Discovery'],
@@ -139,6 +186,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Array of catalog report summaries',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: {
@@ -151,10 +199,11 @@ export function buildOpenApiSpec(
               },
             },
             '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}': {
+      '/api/v1/reports/{id}': {
         get: {
           operationId: 'getReport',
           tags: ['Discovery'],
@@ -165,6 +214,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Report summary with action links',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/CatalogReportDetail' },
@@ -173,10 +223,11 @@ export function buildOpenApiSpec(
             },
             '404': errorResponseRef('Unknown report ID'),
             '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}/definition': {
+      '/api/v1/reports/{id}/definition': {
         get: {
           operationId: 'getReportDefinition',
           tags: ['Discovery'],
@@ -187,6 +238,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Static calculation definition',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: {
@@ -197,16 +249,17 @@ export function buildOpenApiSpec(
             },
             '404': errorResponseRef('Unknown report ID'),
             '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}/calculate': {
+      '/api/v1/reports/{id}/calculate': {
         post: {
           operationId: 'calculateReport',
           tags: ['Execution'],
           summary: 'Execute a calculation and return verified outputs',
           description:
-            'Executes the calculation once, independently verifies every formula against Python observations, and returns a map of named public output values. Omitted parameters fall back to their declared defaults. Use POST /api/reports/{id}/runs followed by GET .../steps.json when you also need engineering check pass/fail outcomes, applicability qualifications, units, or formula traces.',
+            'Executes the calculation once, independently verifies every formula against Python observations, and returns a map of named public output values. Omitted parameters fall back to their declared defaults. Use POST /api/v1/reports/{id}/runs followed by GET .../steps.json when you also need engineering check pass/fail outcomes, applicability qualifications, units, or formula traces.',
           parameters: [{ $ref: '#/components/parameters/ReportId' }],
           requestBody: {
             required: true,
@@ -238,7 +291,8 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description:
-                'Verified named public output values (units are declared in GET /api/reports/{id}/definition)',
+                'Verified named public output values (units are declared in GET /api/v1/reports/{id}/definition)',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/CalculateResponse' },
@@ -254,12 +308,13 @@ export function buildOpenApiSpec(
             '413': errorResponseRef('Request body exceeds 64 KiB'),
             '415': errorResponseRef('Content-Type must be application/json'),
             '422': errorResponseRef('Calculation failed verification'),
+            '429': rateLimitErrorResponseRef(),
             '502': errorResponseRef('Python calculation runtime failed'),
             '503': errorResponseRef('Runtime not configured'),
           },
         },
       },
-      '/api/reports/{id}/calculate/batch': {
+      '/api/v1/reports/{id}/calculate/batch': {
         post: {
           operationId: 'calculateReportBatch',
           tags: ['Execution'],
@@ -299,6 +354,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Columnar verified batch response',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/BatchResponse' },
@@ -314,11 +370,12 @@ export function buildOpenApiSpec(
             '413': errorResponseRef('Request body exceeds 4 MiB'),
             '415': errorResponseRef('Content-Type must be application/json'),
             '422': errorResponseRef('Batch verification failed'),
+            '429': rateLimitErrorResponseRef(),
             '502': errorResponseRef('Python batch runtime failed'),
           },
         },
       },
-      '/api/reports/{id}/runs': {
+      '/api/v1/reports/{id}/runs': {
         post: {
           operationId: 'createReportRun',
           tags: ['Runs & Artifacts'],
@@ -339,6 +396,7 @@ export function buildOpenApiSpec(
           responses: {
             '201': {
               description: 'Verified run created with signed artifact links',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/CreateRunResponse' },
@@ -353,10 +411,11 @@ export function buildOpenApiSpec(
             '422': errorResponseRef(
               'Calculation or document preparation failed',
             ),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}/runs/{runId}': {
+      '/api/v1/reports/{id}/runs/{runId}': {
         get: {
           operationId: 'getReportRun',
           tags: ['Runs & Artifacts'],
@@ -371,6 +430,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Run summary',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/CreateRunResponse' },
@@ -382,10 +442,11 @@ export function buildOpenApiSpec(
             '409': errorResponseRef(
               'Calculation source changed since run token was issued',
             ),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}/runs/{runId}/steps.json': {
+      '/api/v1/reports/{id}/runs/{runId}/steps.json': {
         get: {
           operationId: 'getReportRunSteps',
           tags: ['Runs & Artifacts'],
@@ -401,6 +462,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Structured calculation steps JSON',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/RunSteps' },
@@ -409,10 +471,11 @@ export function buildOpenApiSpec(
             },
             '404': errorResponseRef('Run expired, unknown, or invalid token'),
             '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}/runs/{runId}/evidence.json': {
+      '/api/v1/reports/{id}/runs/{runId}/evidence.json': {
         get: {
           operationId: 'getReportRunEvidence',
           tags: ['Runs & Artifacts'],
@@ -427,6 +490,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Complete calculation evidence JSON',
+              headers: standardResponseHeaders(),
               content: {
                 'application/json': {
                   schema: { type: 'object', additionalProperties: true },
@@ -435,10 +499,11 @@ export function buildOpenApiSpec(
             },
             '404': errorResponseRef('Run expired, unknown, or invalid token'),
             '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}/runs/{runId}/report.html': {
+      '/api/v1/reports/{id}/runs/{runId}/report.html': {
         get: {
           operationId: 'getReportRunHtml',
           tags: ['Runs & Artifacts'],
@@ -453,6 +518,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Standalone HTML report',
+              headers: standardResponseHeaders(),
               content: {
                 'text/html': {
                   schema: { type: 'string' },
@@ -461,10 +527,11 @@ export function buildOpenApiSpec(
             },
             '404': errorResponseRef('Run expired, unknown, or invalid token'),
             '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/reports/{id}/runs/{runId}/report.pdf': {
+      '/api/v1/reports/{id}/runs/{runId}/report.pdf': {
         get: {
           operationId: 'getReportRunPdf',
           tags: ['Runs & Artifacts'],
@@ -479,12 +546,12 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Verified PDF report',
-              headers: {
+              headers: standardResponseHeaders({
                 'X-CSO-PDF-SHA256': {
                   description: 'SHA-256 hex digest of the rendered PDF bytes',
                   schema: { type: 'string' },
                 },
-              },
+              }),
               content: {
                 'application/pdf': {
                   schema: { type: 'string', format: 'binary' },
@@ -494,18 +561,64 @@ export function buildOpenApiSpec(
             '404': errorResponseRef('Missing or invalid signed run token'),
             '405': errorResponseRef('HTTP method not allowed'),
             '422': errorResponseRef('Automated PDF layout inspection failed'),
+            '429': rateLimitErrorResponseRef(),
           },
         },
       },
     },
     components: {
+      headers: {
+        ApiVersion: {
+          description: 'Active major REST API version serving this response.',
+          schema: { type: 'string', example: API_VERSION },
+        },
+        RateLimitPolicy: {
+          description:
+            'IETF draft-ietf-httpapi-ratelimit-headers policy descriptor.',
+          schema: {
+            type: 'string',
+            example: `"${RATE_LIMIT_POLICY_NAME}";q=${DEFAULT_RATE_LIMIT_MAX};w=${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}`,
+          },
+        },
+        RateLimit: {
+          description:
+            'IETF draft-ietf-httpapi-ratelimit-headers remaining quota and reset delta in seconds.',
+          schema: {
+            type: 'string',
+            example: `"${RATE_LIMIT_POLICY_NAME}";r=${DEFAULT_RATE_LIMIT_MAX - 1};t=${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}`,
+          },
+        },
+        RateLimitLimit: {
+          description: 'Maximum requests allowed in the current window.',
+          schema: { type: 'integer', example: DEFAULT_RATE_LIMIT_MAX },
+        },
+        RateLimitRemaining: {
+          description: 'Remaining requests in the current fixed window.',
+          schema: { type: 'integer', example: DEFAULT_RATE_LIMIT_MAX - 1 },
+        },
+        RateLimitReset: {
+          description: 'Seconds until the current fixed window resets.',
+          schema: {
+            type: 'integer',
+            example: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+          },
+        },
+        RetryAfter: {
+          description:
+            'Seconds to wait before retrying after a 429 Too Many Requests response.',
+          schema: {
+            type: 'integer',
+            example: DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+          },
+        },
+      },
       parameters: {
         ReportId: {
           name: 'id',
           in: 'path',
           required: true,
           description:
-            'Slug identifier of a calculation report from GET /api/reports.',
+            'Slug identifier of a calculation report from GET /api/v1/reports.',
           schema: {
             type: 'string',
             pattern: '^[a-z][a-z0-9-]*$',
@@ -516,7 +629,7 @@ export function buildOpenApiSpec(
           name: 'runId',
           in: 'path',
           required: true,
-          description: 'UUID returned by POST /api/reports/{id}/runs.',
+          description: 'UUID returned by POST /api/v1/reports/{id}/runs.',
           schema: { type: 'string', format: 'uuid' },
         },
         RunTokenOptional: {
@@ -524,7 +637,7 @@ export function buildOpenApiSpec(
           in: 'query',
           required: false,
           description:
-            'Signed HMAC run token included in URLs returned by POST /api/reports/{id}/runs. Required if the serverless instance has cold-started.',
+            'Signed HMAC run token included in URLs returned by POST /api/v1/reports/{id}/runs. Required if the serverless instance has cold-started.',
           schema: { type: 'string' },
         },
         RunTokenRequired: {
@@ -532,7 +645,7 @@ export function buildOpenApiSpec(
           in: 'query',
           required: true,
           description:
-            'Signed HMAC run token from the pdf URL returned by POST /api/reports/{id}/runs.',
+            'Signed HMAC run token from the pdf URL returned by POST /api/v1/reports/{id}/runs.',
           schema: { type: 'string' },
         },
       },
@@ -926,9 +1039,14 @@ export function buildOpenApiSpec(
       },
     },
     'x-discovery': {
-      apiRoot: base === SITE_ORIGIN ? API_ROOT_URL : `${base}/api`,
+      apiRoot: base === SITE_ORIGIN ? API_V1_ROOT_URL : `${base}/api/v1`,
+      apiCompatRoot: base === SITE_ORIGIN ? API_ROOT_URL : `${base}/api`,
       openapi: base === SITE_ORIGIN ? OPENAPI_URL : `${base}/openapi.json`,
       docsMarkdown: base === SITE_ORIGIN ? DOCS_MD_URL : `${base}/docs.md`,
+      versioningPolicy:
+        base === SITE_ORIGIN
+          ? VERSIONING_DOCS_URL
+          : `${base}/docs#versioning-and-deprecation`,
     },
   };
 }

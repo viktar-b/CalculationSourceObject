@@ -121,10 +121,10 @@ export function renderAgentSkillMarkdown(
     `- API catalog (RFC 9727): ${base}/.well-known/api-catalog`,
     '',
     'Workflow:',
-    `1. \`GET ${base}/api/reports\` to discover report IDs.`,
-    `2. \`GET ${base}/api/reports/{id}/definition\` to inspect inputs, units, defaults, choices, and bounds.`,
-    `3. \`POST ${base}/api/reports/{id}/calculate\` with \`Content-Type: application/json\` and body \`{"inputs":{...}}\` (send bare integer tokens for \`int\` inputs; all ${catalog.length} reports declare defaults).`,
-    `4. For member checks that declare \`check()\` or \`applicable()\` gates, call \`POST ${base}/api/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`) so you never miss a \`not-applicable\` qualification or failed check.`,
+    `1. \`GET ${base}/api/v1/reports\` to discover report IDs (unversioned \`/api/*\` aliases remain supported).`,
+    `2. \`GET ${base}/api/v1/reports/{id}/definition\` to inspect inputs, units, defaults, choices, and bounds.`,
+    `3. \`POST ${base}/api/v1/reports/{id}/calculate\` with \`Content-Type: application/json\` and body \`{"inputs":{...}}\` (send bare integer tokens for \`int\` inputs; all ${catalog.length} reports declare defaults).`,
+    `4. For member checks that declare \`check()\` or \`applicable()\` gates, call \`POST ${base}/api/v1/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`) so you never miss a \`not-applicable\` qualification or failed check.`,
     '',
     '## Local CLI alternative',
     '',
@@ -180,6 +180,8 @@ export function renderMcpGuideMarkdown(
     `- **AI Catalog**: ${base}/.well-known/ai-catalog.json`,
     `- **Agent Skill Index**: ${base}/.well-known/agent-skills/index.json`,
     `- **Supported Protocol Versions**: ${MCP_PROTOCOL_VERSIONS.join(', ')}`,
+    '- **Transport**: Stateless Streamable HTTP (`POST /mcp` only; `GET /mcp` with `Accept: text/event-stream` returns `405 Method Not Allowed` with `Allow: POST, OPTIONS`)',
+    `- **Rate Limits**: 120 requests / 60s per IP with IETF \`RateLimit-Policy\` / \`RateLimit\` headers (${base}/docs#rate-limits)`,
     '',
     '## Available MCP tools',
     '',
@@ -262,7 +264,7 @@ export function renderMcpGuideHtml(
       <section>
         <h2>Discovery endpoints</h2>
         <ul>
-          <li><strong>Streamable HTTP endpoint:</strong> <code>POST ${escapeHtml(base)}/mcp</code></li>
+          <li><strong>Streamable HTTP endpoint:</strong> <code>POST ${escapeHtml(base)}/mcp</code> (stateless; <code>GET /mcp</code> with <code>Accept: text/event-stream</code> returns <code>405</code> with <code>Allow: POST, OPTIONS</code>)</li>
           <li><a href="/mcp/server-card">MCP Server Card (<code>/mcp/server-card</code>)</a> and <a href="/.well-known/mcp/server-card.json"><code>/.well-known/mcp/server-card.json</code></a></li>
           <li><a href="/server.json">MCP Registry Manifest (<code>/server.json</code>)</a></li>
           <li><a href="/.well-known/ai-catalog.json">AI Catalog (<code>/.well-known/ai-catalog.json</code>)</a></li>

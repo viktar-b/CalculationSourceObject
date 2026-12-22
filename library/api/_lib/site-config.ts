@@ -29,7 +29,11 @@ export const CONTACT_URL = `${SITE_ORIGIN}/contact`;
 export const PRIVACY_URL = `${SITE_ORIGIN}/privacy`;
 export const LLMS_TXT_URL = `${SITE_ORIGIN}/llms.txt`;
 export const SITEMAP_URL = `${SITE_ORIGIN}/sitemap.xml`;
+export const API_VERSION = '1';
 export const API_ROOT_URL = `${SITE_ORIGIN}/api`;
+export const API_V1_ROOT_URL = `${SITE_ORIGIN}/api/v1`;
+export const VERSIONING_DOCS_URL = `${DOCS_URL}#versioning-and-deprecation`;
+export const RATE_LIMITS_DOCS_URL = `${DOCS_URL}#rate-limits`;
 export const MCP_URL = `${SITE_ORIGIN}/mcp`;
 export const MCP_SERVER_CARD_URL = `${SITE_ORIGIN}/mcp/server-card`;
 export const MCP_WELL_KNOWN_SERVER_CARD_URL = `${SITE_ORIGIN}/.well-known/mcp/server-card.json`;
@@ -66,6 +70,26 @@ export const API_CATALOG_LINK_HEADER = `<${API_CATALOG_URL}>; rel="api-catalog"`
 export function apiCatalogLinkHeader(origin = SITE_ORIGIN): string {
   const base = origin.replace(/\/+$/, '');
   return `<${base}/.well-known/api-catalog>; rel="api-catalog"`;
+}
+
+export function apiDiscoveryLinkHeader(
+  origin = SITE_ORIGIN,
+  options?: { readonly successorVersionPath?: string },
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const links = [
+    `<${base}/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"`,
+    `<${base}/.well-known/api-catalog>; rel="api-catalog"`,
+    `<${base}/docs>; rel="service-doc"; type="text/html"`,
+    `<${base}/docs#versioning-and-deprecation>; rel="deprecation"; type="text/html"`,
+  ];
+  if (options?.successorVersionPath) {
+    const normalized = options.successorVersionPath.startsWith('/')
+      ? options.successorVersionPath
+      : `/${options.successorVersionPath}`;
+    links.push(`<${base}${normalized}>; rel="successor-version"`);
+  }
+  return links.join(', ');
 }
 
 export function resolveSiteOrigin(request?: Request): string {

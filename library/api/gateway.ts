@@ -22,13 +22,13 @@ import {
   readUtf8Body,
   toHeadResponse,
 } from './_lib/http.ts';
-import { apiCatalogLinkHeader, resolveSiteOrigin } from './_lib/site-config.ts';
 import {
   getCatalog,
   getCatalogEntry,
   getDefinition,
   getManifestEntry,
 } from './_lib/manifest.ts';
+import { consumeRateLimit } from './_lib/rate-limit.ts';
 import {
   readPdfStatusCookie,
   signRunToken,
@@ -43,6 +43,11 @@ import {
   type PreparedRunArtifacts,
   prepareRunArtifacts,
 } from './_lib/runtime.ts';
+import {
+  API_VERSION,
+  apiDiscoveryLinkHeader,
+  resolveSiteOrigin,
+} from './_lib/site-config.ts';
 
 interface CachedRun {
   readonly id: string;
@@ -80,8 +85,44 @@ function getCachedRun(reportId: string, runId: string): CachedRun | undefined {
   return entry;
 }
 
-function buildRunLinks(reportId: string, runId: string, token?: string) {
-  const base = `${reportTargetBasePath(reportId)}/${TARGET_ROUTE_SEGMENTS.runs}/${runId}`;
+type ApiPrefix = '/api' | '/api/v1';
+
+interface ResolvedApiRoute {
+  readonly apiPrefix: ApiPrefix;
+  readonly route: string;
+  readonly url: URL;
+}
+
+const SAFE_SUCCESSOR_ROUTE_PATTERN =
+  /^\/(?:events|reports(?:\/[a-z0-9-]+(?:\/(?:definition|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
+
+function targetBasePath(reportId: string, apiPrefix: ApiPrefix): string {
+  if (apiPrefix === '/api') {
+    return reportTargetBasePath(reportId);
+  }
+  return `/api/v1/reports/${encodeURIComponent(reportId)}`;
+}
+
+function buildVersionedApiDirectory(apiPrefix: ApiPrefix) {
+  const directory = buildApiDirectory('manifest');
+  if (apiPrefix === '/api') return directory;
+  const routes: Record<string, string> = {};
+  for (const [key, value] of Object.entries(directory.routes)) {
+    routes[key] = value.replace(/^\/api(?=\/|$)/, '/api/v1');
+  }
+  return {
+    ...directory,
+    routes,
+  };
+}
+
+function buildRunLinks(
+  reportId: string,
+  runId: string,
+  apiPrefix: ApiPrefix,
+  token?: string,
+) {
+  const base = `${targetBasePath(reportId, apiPrefix)}/${TARGET_ROUTE_SEGMENTS.runs}/${runId}`;
   const suffix = token ? `?t=${encodeURIComponent(token)}` : '';
   return {
     html: `${base}/${TARGET_ROUTE_SEGMENTS.reportHtml}${suffix}`,
@@ -91,21 +132,67 @@ function buildRunLinks(reportId: string, runId: string, token?: string) {
   };
 }
 
-function resolveApiRoute(request: Request): {
-  readonly route: string;
-  readonly url: URL;
-} {
+function resolveApiRoute(request: Request): ResolvedApiRoute {
   const url = new URL(request.url);
-  const rewritten = url.searchParams.get('__route');
-  const rawPath =
-    rewritten !== null
-      ? rewritten
-      : url.pathname.replace(/^\/api(?:\/|$)/, '/');
+  const rewrittenPrefix = url.searchParams.get('__prefix');
+  const rewrittenRoute = url.searchParams.get('__route');
+
+  let apiPrefix: ApiPrefix = '/api';
+  let rawPath: string;
+
+  if (rewrittenRoute !== null) {
+    if (rewrittenPrefix === '/api/v1') {
+      apiPrefix = '/api/v1';
+      rawPath = rewrittenRoute;
+    } else if (
+      rewrittenPrefix === null &&
+      /^\/v1(?:\/|$)/.test(rewrittenRoute)
+    ) {
+      apiPrefix = '/api/v1';
+      rawPath = rewrittenRoute.replace(/^\/v1(?:\/|$)/, '/');
+    } else {
+      rawPath = rewrittenRoute;
+    }
+  } else if (/^\/api\/v1(?:\/|$)/.test(url.pathname)) {
+    apiPrefix = '/api/v1';
+    rawPath = url.pathname.replace(/^\/api\/v1(?:\/|$)/, '/');
+  } else {
+    rawPath = url.pathname.replace(/^\/api(?:\/|$)/, '/');
+  }
+
   const normalized = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
   return {
+    apiPrefix,
     route: normalized.length > 1 ? normalized.replace(/\/+$/, '') : '/',
     url,
   };
+}
+
+function resolveSuccessorVersionPath(
+  apiPrefix: ApiPrefix,
+  route: string,
+): string | undefined {
+  if (apiPrefix !== '/api') return undefined;
+  if (route === '/') return '/api/v1';
+  if (SAFE_SUCCESSOR_ROUTE_PATTERN.test(route)) {
+    return `/api/v1${route}`;
+  }
+  return '/api/v1';
+}
+
+function withExtraHeaders(
+  response: Response,
+  extraHeaders: Record<string, string>,
+): Response {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(extraHeaders)) {
+    headers.set(key, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function requireReport(reportId: string): {
@@ -175,12 +262,15 @@ async function resolveRunArtifacts(
   return artifacts;
 }
 
-async function handleRequest(request: Request): Promise<Response> {
+async function handleRequest(
+  request: Request,
+  resolved: ResolvedApiRoute,
+  origin: string,
+): Promise<Response> {
   const method = request.method.toUpperCase();
   const isHead = method === 'HEAD';
   const effectiveMethod = isHead ? 'GET' : method;
-  const { route, url } = resolveApiRoute(request);
-  const origin = resolveSiteOrigin(request);
+  const { apiPrefix, route, url } = resolved;
 
   if (route === '/') {
     if (method === 'OPTIONS')
@@ -188,9 +278,8 @@ async function handleRequest(request: Request): Promise<Response> {
     if (effectiveMethod !== 'GET') {
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
-    const response = jsonResponse(buildApiDirectory('manifest'), 200, {
-      'Cache-Control': 'public, max-age=300, s-maxage=3600',
-      Link: apiCatalogLinkHeader(origin),
+    const response = jsonResponse(buildVersionedApiDirectory(apiPrefix), 200, {
+      'Cache-Control': 'private, max-age=0, must-revalidate',
     });
     return isHead ? toHeadResponse(response) : response;
   }
@@ -204,7 +293,7 @@ async function handleRequest(request: Request): Promise<Response> {
     return new Response(null, {
       status: 204,
       headers: {
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': 'private, max-age=0, must-revalidate',
         'X-Content-Type-Options': 'nosniff',
       },
     });
@@ -217,7 +306,7 @@ async function handleRequest(request: Request): Promise<Response> {
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
     const response = jsonResponse(getCatalog(), 200, {
-      'Cache-Control': 'public, max-age=300, s-maxage=86400',
+      'Cache-Control': 'private, max-age=0, must-revalidate',
     });
     return isHead ? toHeadResponse(response) : response;
   }
@@ -241,10 +330,10 @@ async function handleRequest(request: Request): Promise<Response> {
     const response = jsonResponse(
       {
         ...summary,
-        links: buildTargetLinks(reportTargetBasePath(reportId)),
+        links: buildTargetLinks(targetBasePath(reportId, apiPrefix)),
       },
       200,
-      { 'Cache-Control': 'public, max-age=300, s-maxage=86400' },
+      { 'Cache-Control': 'private, max-age=0, must-revalidate' },
     );
     return isHead ? toHeadResponse(response) : response;
   }
@@ -258,7 +347,7 @@ async function handleRequest(request: Request): Promise<Response> {
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
     const response = jsonResponse(definition, 200, {
-      'Cache-Control': 'public, max-age=300, s-maxage=86400',
+      'Cache-Control': 'private, max-age=0, must-revalidate',
     });
     return isHead ? toHeadResponse(response) : response;
   }
@@ -326,7 +415,7 @@ async function handleRequest(request: Request): Promise<Response> {
         id: runId,
         outputs: artifacts.outputs,
         checks: artifacts.checks,
-        ...buildRunLinks(entry.id, runId, token),
+        ...buildRunLinks(entry.id, runId, apiPrefix, token),
       },
       201,
     );
@@ -366,7 +455,7 @@ async function handleRequest(request: Request): Promise<Response> {
           id: runId,
           outputs: cached.artifacts.outputs,
           checks,
-          ...buildRunLinks(entry.id, runId, cached.token),
+          ...buildRunLinks(entry.id, runId, apiPrefix, cached.token),
         });
         return isHead ? toHeadResponse(response) : response;
       }
@@ -384,7 +473,7 @@ async function handleRequest(request: Request): Promise<Response> {
           id: runId,
           outputs: artifacts.outputs,
           checks,
-          ...buildRunLinks(entry.id, runId, token),
+          ...buildRunLinks(entry.id, runId, apiPrefix, token),
         });
         return isHead ? toHeadResponse(response) : response;
       }
@@ -403,7 +492,7 @@ async function handleRequest(request: Request): Promise<Response> {
             rendering: { status: pdfStatus.s },
             visualInspection: { status: 'pending' },
           },
-          ...buildRunLinks(entry.id, runId),
+          ...buildRunLinks(entry.id, runId, apiPrefix),
         });
         return isHead ? toHeadResponse(response) : response;
       }
@@ -473,13 +562,57 @@ async function handleRequest(request: Request): Promise<Response> {
 
 async function dispatch(request: Request): Promise<Response> {
   const origin = resolveSiteOrigin(request);
+  const method = request.method.toUpperCase();
+  const isHead = method === 'HEAD';
+  const resolved = resolveApiRoute(request);
+
+  const apiMetaHeaders: Record<string, string> = {
+    'API-Version': API_VERSION,
+    Link: apiDiscoveryLinkHeader(origin, {
+      successorVersionPath: resolveSuccessorVersionPath(
+        resolved.apiPrefix,
+        resolved.route,
+      ),
+    }),
+  };
+
+  if (method === 'OPTIONS') {
+    try {
+      return withExtraHeaders(
+        await handleRequest(request, resolved, origin),
+        apiMetaHeaders,
+      );
+    } catch (error) {
+      return errorResponse(error, apiMetaHeaders, origin);
+    }
+  }
+
+  const rateLimit = consumeRateLimit(request);
+  const combinedHeaders: Record<string, string> = {
+    ...apiMetaHeaders,
+    ...rateLimit.headers,
+  };
+
+  if (!rateLimit.allowed) {
+    const limited = errorResponse(
+      new HttpError(
+        429,
+        `Rate limit exceeded (${rateLimit.limit} requests per window). Retry after ${rateLimit.resetSeconds}s.`,
+      ),
+      combinedHeaders,
+      origin,
+    );
+    return isHead ? toHeadResponse(limited) : limited;
+  }
+
   try {
-    return await handleRequest(request);
+    return withExtraHeaders(
+      await handleRequest(request, resolved, origin),
+      combinedHeaders,
+    );
   } catch (error) {
-    const response = errorResponse(error, {}, origin);
-    return request.method.toUpperCase() === 'HEAD'
-      ? toHeadResponse(response)
-      : response;
+    const response = errorResponse(error, combinedHeaders, origin);
+    return isHead ? toHeadResponse(response) : response;
   }
 }
 

@@ -29,6 +29,8 @@ export function corsHeaders(
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': allowMethods,
     'Access-Control-Allow-Headers': 'Accept, Content-Type',
+    'Access-Control-Expose-Headers':
+      'API-Version, Link, RateLimit, RateLimit-Policy, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, X-CSO-PDF-SHA256',
   };
 }
 
@@ -128,7 +130,7 @@ function classifyFailure(
         return {
           code: 'report_not_found',
           title: 'Report not found',
-          resolution: `List valid report IDs at GET ${base}/api/reports.`,
+          resolution: `List valid report IDs at GET ${base}/api/v1/reports (or ${base}/api/reports).`,
         };
       }
       if (message.startsWith('Run expired')) {
@@ -136,13 +138,13 @@ function classifyFailure(
           code: 'run_not_found',
           title: 'Run not found or expired',
           resolution:
-            'Call POST /api/reports/{id}/runs again and follow the returned artifact URLs including their signed ?t= token.',
+            'Call POST /api/v1/reports/{id}/runs again and follow the returned artifact URLs including their signed ?t= token.',
         };
       }
       return {
         code: 'not_found',
         title: 'Resource not found',
-        resolution: `Inspect available routes at GET ${base}/api or read ${base}/openapi.json.`,
+        resolution: `Inspect available routes at GET ${base}/api/v1 (or ${base}/api) or read ${base}/openapi.json.`,
       };
     }
     case 405:
@@ -189,6 +191,12 @@ function classifyFailure(
         title: 'Calculation failed verification',
         resolution:
           'Inspect diagnostics[] for exact verification or execution failure details.',
+      };
+    case 429:
+      return {
+        code: 'rate_limit_exceeded',
+        title: 'Rate limit exceeded',
+        resolution: `Wait for the duration in the Retry-After or RateLimit response headers before retrying. See ${base}/docs#rate-limits for public rate limit details.`,
       };
     case 502:
       return {
@@ -264,6 +272,7 @@ export function errorResponse(
 export function methodNotAllowedResponse(
   allowedMethods: readonly string[],
   origin = SITE_ORIGIN,
+  extraHeaders: Record<string, string> = {},
 ): Response {
   const allow = allowedMethods.join(', ');
   return errorResponse(
@@ -271,6 +280,7 @@ export function methodNotAllowedResponse(
     {
       Allow: allow,
       ...corsHeaders(allow),
+      ...extraHeaders,
     },
     origin,
   );
