@@ -3,10 +3,133 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CSO Calculation Library</title>
+    <title>CSO Calculation Library — Verifiable Eurocode 3 &amp; Section Properties API</title>
+    <meta
+      name="description"
+      content="Hosted CalculationSourceObject structural engineering calculation library and verified REST API for Eurocode 3 (EN 1993) steel design and 2D cross-section properties."
+    />
+    <meta name="is-agentic-site-type" content="app" />
+    <meta
+      name="keywords"
+      content="Eurocode 3, EN 1993, structural steel calculations, section properties, CalculationSourceObject, engineering calculation API"
+    />
+    <link rel="canonical" href="https://library.cs-object.com/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link
+      rel="api-catalog"
+      href="https://library.cs-object.com/.well-known/api-catalog"
+    />
+    <link
+      rel="describedby"
+      href="https://library.cs-object.com/openapi.json"
+      type="application/vnd.oai.openapi+json"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CSO Calculation Library" />
+    <meta
+      property="og:title"
+      content="CSO Calculation Library — Verifiable Eurocode 3 &amp; Section Properties API"
+    />
+    <meta
+      property="og:description"
+      content="Hosted CalculationSourceObject structural engineering calculation library and verified REST API for Eurocode 3 (EN 1993) steel design and 2D cross-section properties."
+    />
+    <meta property="og:url" content="https://library.cs-object.com/" />
+    <meta
+      property="og:image"
+      content="https://library.cs-object.com/og-image.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="CSO Calculation Library — Verifiable Eurocode 3 &amp; Section Properties API"
+    />
+    <meta
+      name="twitter:description"
+      content="Public REST API and interactive workspace for verified Eurocode 3 and 2D section-property calculations."
+    />
+    <meta
+      name="twitter:image"
+      content="https://library.cs-object.com/og-image.png"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://library.cs-object.com/#website",
+            "name": "CSO Calculation Library",
+            "url": "https://library.cs-object.com/",
+            "description": "Hosted CalculationSourceObject structural engineering calculation library and verified REST API for Eurocode 3 (EN 1993) steel design and 2D cross-section properties.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://library.cs-object.com/#app",
+            "name": "CSO Calculation Library",
+            "applicationCategory": "EngineeringApplication",
+            "operatingSystem": "Web, HTTP REST API",
+            "url": "https://library.cs-object.com/",
+            "description": "Maintained Eurocode 3 (EN 1993) structural steelwork and 2D cross-section calculation workspace with an unauthenticated verified REST API, batch evaluation, and FormulaSheet HTML/PDF/JSON reports.",
+            "isAccessibleForFree": true,
+            "license": "https://github.com/viktar-b/CalculationSourceObject/blob/main/LICENSE",
+            "softwareHelp": "https://library.cs-object.com/docs",
+            "sameAs": [
+              "https://www.cs-object.com",
+              "https://github.com/viktar-b/CalculationSourceObject"
+            ],
+            "keywords": [
+              "Eurocode 3",
+              "EN 1993",
+              "structural steel calculations",
+              "section properties",
+              "CalculationSourceObject",
+              "engineering calculation API"
+            ]
+          },
+          {
+            "@type": "WebAPI",
+            "@id": "https://library.cs-object.com/#api",
+            "name": "CSO Calculation Library REST API",
+            "url": "https://library.cs-object.com/api",
+            "documentation": "https://library.cs-object.com/docs",
+            "termsOfService": "https://github.com/viktar-b/CalculationSourceObject/blob/main/library/LEGAL.md"
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><!--cso-prerender-start-->
+      <div style="max-width:56rem;margin:0 auto;padding:2rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">
+        <header>
+          <h1>CSO Calculation Library</h1>
+          <p>Hosted CalculationSourceObject structural engineering calculation library and verified REST API for Eurocode 3 (EN 1993) steel design and 2D cross-section properties. Browse maintained calculations interactively or call them programmatically with zero authentication.</p>
+          <nav aria-label="Library documentation and machine-readable indexes">
+            <ul>
+              <li><a href="/docs">API Documentation and Quickstart</a></li>
+              <li><a href="/api">JSON API Directory (<code>GET /api</code>)</a></li>
+              <li><a href="/api/reports">Full Calculation Catalog (<code>GET /api/reports</code>)</a></li>
+              <li><a href="/openapi.json">OpenAPI 3.1 Specification (<code>/openapi.json</code>)</a></li>
+              <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog (<code>/.well-known/api-catalog</code>)</a></li>
+              <li><a href="/llms.txt">Agent Guide (<code>/llms.txt</code>)</a></li>
+              <li><a href="/sitemap.xml">XML Sitemap (<code>/sitemap.xml</code>)</a></li>
+            </ul>
+          </nav>
+        </header>
+        <main>
+          <section>
+            <h2>API and agent workflow</h2>
+            <p>Every calculation executes constrained Python (<code>.cso.py</code>) and is independently verified by <code>@cs-object/core</code> before outputs, step traces, HTML reports, or PDFs are returned. List calculations at <code>GET /api/reports</code>, inspect static inputs, units, defaults, choices, and bounds at <code>GET /api/reports/{id}/definition</code>, and run single calculations via <code>POST /api/reports/{id}/calculate</code>, batch sweeps via <code>POST /api/reports/{id}/calculate/batch</code>, or full report runs via <code>POST /api/reports/{id}/runs</code>.</p>
+          </section>
+          <section>
+            <h2>Verification and engineering responsibility</h2>
+            <p>CalculationSourceObject separates source-to-document consistency, independent numerical reference agreement, and human engineering approval. Distributed under the Apache License 2.0 ("AS IS", without warranty); qualified structural engineer sign-off is required before design use.</p>
+          </section>
+        </main>
+      </div>
+      <!--cso-prerender-end--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

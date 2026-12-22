@@ -3,6 +3,34 @@ import {
   HttpError,
   jsonBytes,
 } from '@cs-object/cli/server';
+import type { Diagnostic } from '@cs-object/core';
+import {
+  DOCS_URL,
+  PROBLEM_JSON_CONTENT_TYPE,
+  SITE_ORIGIN,
+} from './site-config.ts';
+
+export interface ProblemDetailsBody {
+  readonly type: string;
+  readonly title: string;
+  readonly status: number;
+  readonly code: string;
+  readonly error: string;
+  readonly detail: string;
+  readonly resolution: string;
+  readonly documentation_url: string;
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+export function corsHeaders(
+  allowMethods = 'GET, HEAD, POST, OPTIONS',
+): Record<string, string> {
+  return {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': allowMethods,
+    'Access-Control-Allow-Headers': 'Accept, Content-Type',
+  };
+}
 
 export function assertJsonContentType(request: Request): void {
   const header = request.headers.get('content-type') ?? '';
@@ -45,15 +73,149 @@ export function jsonResponse(
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
+      ...corsHeaders(),
       ...extraHeaders,
     },
   });
 }
 
-export function errorResponse(
+function classifyFailure(
+  failure: HttpError,
+  origin: string,
+): {
+  readonly code: string;
+  readonly title: string;
+  readonly resolution: string;
+} {
+  const base = origin.replace(/\/+$/, '');
+  const message = failure.message;
+  const diagCodes = new Set(failure.diagnostics.map((item) => item.code));
+
+  switch (failure.status) {
+    case 400: {
+      if (diagCodes.has('INPUT_PRECONDITION_FAILED')) {
+        return {
+          code: 'input_precondition_failed',
+          title: 'Input precondition failed',
+          resolution:
+            'Adjust the conflicting input values to satisfy the precondition described in diagnostics[].message, or inspect defaults at GET /api/reports/{id}/definition.',
+        };
+      }
+      if (
+        message.startsWith('Request must contain only') ||
+        message.startsWith('Unknown input') ||
+        message.startsWith('Missing input') ||
+        message.includes('must be one of:') ||
+        message.includes('must satisfy') ||
+        message.includes('requires a finite') ||
+        message.includes('requires an integer token') ||
+        message === 'Invalid calculation inputs'
+      ) {
+        return {
+          code: 'invalid_inputs',
+          title: 'Invalid calculation inputs',
+          resolution: `Inspect required parameter names, numericType ("int" or "float"), choices, bounds, and defaults at GET ${base}/api/reports/{id}/definition, and wrap inputs in {"inputs":{...}}.`,
+        };
+      }
+      return {
+        code: 'invalid_request',
+        title: 'Invalid request',
+        resolution: `Send valid UTF-8 JSON matching the schema documented in ${base}/openapi.json and ${base}/docs.`,
+      };
+    }
+    case 404: {
+      if (message.startsWith('Unknown report')) {
+        return {
+          code: 'report_not_found',
+          title: 'Report not found',
+          resolution: `List valid report IDs at GET ${base}/api/reports.`,
+        };
+      }
+      if (message.startsWith('Run expired')) {
+        return {
+          code: 'run_not_found',
+          title: 'Run not found or expired',
+          resolution:
+            'Call POST /api/reports/{id}/runs again and follow the returned artifact URLs including their signed ?t= token.',
+        };
+      }
+      return {
+        code: 'not_found',
+        title: 'Resource not found',
+        resolution: `Inspect available routes at GET ${base}/api or read ${base}/openapi.json.`,
+      };
+    }
+    case 405:
+      return {
+        code: 'method_not_allowed',
+        title: 'Method not allowed',
+        resolution: `Use one of the HTTP methods listed in the Allow response header. See ${base}/openapi.json for supported operations.`,
+      };
+    case 409:
+      return {
+        code: 'source_conflict',
+        title: 'Calculation source changed',
+        resolution:
+          'Re-fetch GET /api/reports/{id}/definition and repeat the calculation request.',
+      };
+    case 413:
+      return {
+        code: 'payload_too_large',
+        title: 'Request body too large',
+        resolution:
+          'Keep single calculation/run payloads within 64 KiB and batch payloads within 4 MiB (up to 10,000 rows).',
+      };
+    case 415:
+      return {
+        code: 'unsupported_media_type',
+        title: 'Unsupported media type',
+        resolution:
+          'Send header "Content-Type: application/json" with a UTF-8 JSON request body.',
+      };
+    case 422:
+      if (
+        diagCodes.has('DOCUMENT_LAYOUT_OVERFLOW') ||
+        message.toLowerCase().includes('layout')
+      ) {
+        return {
+          code: 'layout_failed',
+          title: 'Report layout verification failed',
+          resolution:
+            'Inspect diagnostics[] for layout findings or retrieve the structured calculation trace at GET .../steps.json.',
+        };
+      }
+      return {
+        code: 'verification_failed',
+        title: 'Calculation failed verification',
+        resolution:
+          'Inspect diagnostics[] for exact verification or execution failure details.',
+      };
+    case 502:
+      return {
+        code: 'runtime_failed',
+        title: 'Calculation runtime error',
+        resolution:
+          'Retry the request shortly. If the error persists, verify inputs against GET /api/reports/{id}/definition.',
+      };
+    case 503:
+      return {
+        code: 'service_unavailable',
+        title: 'Service unavailable',
+        resolution: 'Retry the request shortly.',
+      };
+    default:
+      return {
+        code: 'internal_error',
+        title: 'Internal server error',
+        resolution: `Retry the request or consult ${base}/docs#errors.`,
+      };
+  }
+}
+
+export function buildProblemDetails(
   error: unknown,
-  extraHeaders: Record<string, string> = {},
-): Response {
+  origin = SITE_ORIGIN,
+): { readonly status: number; readonly body: ProblemDetailsBody } {
   const failure =
     error instanceof HttpError
       ? error
@@ -61,9 +223,76 @@ export function errorResponse(
           500,
           error instanceof Error ? error.message : 'Request failed',
         );
-  return jsonResponse(
-    { error: failure.message, diagnostics: failure.diagnostics },
-    failure.status,
-    extraHeaders,
+  const base = origin.replace(/\/+$/, '');
+  const docsBase = base === SITE_ORIGIN ? DOCS_URL : `${base}/docs`;
+  const classified = classifyFailure(failure, base);
+  const detail =
+    failure.diagnostics.length > 0 &&
+    failure.diagnostics[0]?.message &&
+    failure.diagnostics[0].message !== failure.message
+      ? `${failure.message}: ${failure.diagnostics[0].message}`
+      : failure.message;
+
+  return {
+    status: failure.status,
+    body: {
+      type: `${docsBase}#error-${classified.code.replaceAll('_', '-')}`,
+      title: classified.title,
+      status: failure.status,
+      code: classified.code,
+      error: failure.message,
+      detail,
+      resolution: classified.resolution,
+      documentation_url: `${docsBase}#errors`,
+      diagnostics: failure.diagnostics,
+    },
+  };
+}
+
+export function errorResponse(
+  error: unknown,
+  extraHeaders: Record<string, string> = {},
+  origin = SITE_ORIGIN,
+): Response {
+  const { status, body } = buildProblemDetails(error, origin);
+  return jsonResponse(body, status, {
+    'Content-Type': PROBLEM_JSON_CONTENT_TYPE,
+    ...extraHeaders,
+  });
+}
+
+export function methodNotAllowedResponse(
+  allowedMethods: readonly string[],
+  origin = SITE_ORIGIN,
+): Response {
+  const allow = allowedMethods.join(', ');
+  return errorResponse(
+    new HttpError(405, `Method not allowed; use ${allow}`),
+    {
+      Allow: allow,
+      ...corsHeaders(allow),
+    },
+    origin,
   );
+}
+
+export function optionsResponse(allowedMethods: readonly string[]): Response {
+  const allow = allowedMethods.join(', ');
+  return new Response(null, {
+    status: 204,
+    headers: {
+      Allow: allow,
+      ...corsHeaders(allow),
+      'Cache-Control': 'public, max-age=86400',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+export function toHeadResponse(response: Response): Response {
+  return new Response(null, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: new Headers(response.headers),
+  });
 }

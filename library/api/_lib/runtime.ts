@@ -108,11 +108,16 @@ export async function executeAndVerify(
     const diagnostics = parsedResponse.data.diagnostics;
     const isUsage =
       diagnostics.length > 0 && diagnostics.every((d) => d.stage === 'usage');
+    const isPrecondition =
+      diagnostics.length > 0 &&
+      diagnostics.every((d) => d.code === 'INPUT_PRECONDITION_FAILED');
     throw new HttpError(
-      isUsage ? 400 : 422,
-      isUsage
-        ? 'Invalid calculation inputs'
-        : 'Calculation failed verification',
+      isUsage || isPrecondition ? 400 : 422,
+      isPrecondition
+        ? (diagnostics[0]?.message ?? 'Input precondition failed')
+        : isUsage
+          ? 'Invalid calculation inputs'
+          : 'Calculation failed verification',
       diagnostics,
     );
   }

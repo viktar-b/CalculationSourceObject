@@ -320,8 +320,23 @@ async function main() {
   );
   runOrThrow(npmCommand, ['run', 'build'], { cwd: libraryDir });
 
+  const builtIndexPath = join(libraryDir, 'dist', 'index.html');
+  if (!existsSync(builtIndexPath)) {
+    throw new Error(`Missing built Vite index at ${builtIndexPath}`);
+  }
+  const { injectPrerenderIntoHtml } = await import(
+    '../api/_lib/site-content.ts'
+  );
+  const builtIndexHtml = readFileSync(builtIndexPath, 'utf8');
+  const prerenderedHtml = injectPrerenderIntoHtml(builtIndexHtml, catalog);
+  writeFileSync(join(generatedDir, 'index.html'), prerenderedHtml, 'utf8');
+  // Remove dist/index.html so Vercel routes "/" through api/site.ts for
+  // Accept: text/markdown content negotiation and Vary: Accept headers
+  // instead of serving the static file ahead of rewrites.
+  rmSync(builtIndexPath, { force: true });
+
   process.stdout.write(
-    `[build:vercel] Done (${manifest.length} reports, definitions + static assets ready).\n`,
+    `[build:vercel] Done (${manifest.length} reports, definitions + prerendered index + static assets ready).\n`,
   );
 }
 

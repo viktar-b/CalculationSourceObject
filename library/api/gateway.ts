@@ -17,8 +17,12 @@ import {
   assertJsonContentType,
   errorResponse,
   jsonResponse,
+  methodNotAllowedResponse,
+  optionsResponse,
   readUtf8Body,
+  toHeadResponse,
 } from './_lib/http.ts';
+import { apiCatalogLinkHeader, resolveSiteOrigin } from './_lib/site-config.ts';
 import {
   getCatalog,
   getCatalogEntry,
@@ -173,15 +177,30 @@ async function resolveRunArtifacts(
 
 async function handleRequest(request: Request): Promise<Response> {
   const method = request.method.toUpperCase();
+  const isHead = method === 'HEAD';
+  const effectiveMethod = isHead ? 'GET' : method;
   const { route, url } = resolveApiRoute(request);
+  const origin = resolveSiteOrigin(request);
 
-  if (method === 'GET' && route === '/') {
-    return jsonResponse(buildApiDirectory('manifest'), 200, {
+  if (route === '/') {
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
+    const response = jsonResponse(buildApiDirectory('manifest'), 200, {
       'Cache-Control': 'public, max-age=300, s-maxage=3600',
+      Link: apiCatalogLinkHeader(origin),
     });
+    return isHead ? toHeadResponse(response) : response;
   }
 
-  if (method === 'GET' && route === '/events') {
+  if (route === '/events') {
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
     return new Response(null, {
       status: 204,
       headers: {
@@ -191,10 +210,16 @@ async function handleRequest(request: Request): Promise<Response> {
     });
   }
 
-  if (method === 'GET' && route === '/reports') {
-    return jsonResponse(getCatalog(), 200, {
+  if (route === '/reports') {
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
+    const response = jsonResponse(getCatalog(), 200, {
       'Cache-Control': 'public, max-age=300, s-maxage=86400',
     });
+    return isHead ? toHeadResponse(response) : response;
   }
 
   const segments = route.split('/').filter((segment) => segment.length > 0);
@@ -205,10 +230,15 @@ async function handleRequest(request: Request): Promise<Response> {
   const reportId = decodeSegment(segments[1]);
   const subpath = segments.slice(2).join('/');
 
-  if (method === 'GET' && subpath === '') {
+  if (subpath === '') {
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
     const summary = getCatalogEntry(reportId);
     if (!summary) throw new HttpError(404, `Unknown report ${reportId}`);
-    return jsonResponse(
+    const response = jsonResponse(
       {
         ...summary,
         links: buildTargetLinks(reportTargetBasePath(reportId)),
@@ -216,17 +246,28 @@ async function handleRequest(request: Request): Promise<Response> {
       200,
       { 'Cache-Control': 'public, max-age=300, s-maxage=86400' },
     );
+    return isHead ? toHeadResponse(response) : response;
   }
 
   const { entry, definition } = requireReport(reportId);
 
-  if (method === 'GET' && subpath === TARGET_ROUTE_SEGMENTS.definition) {
-    return jsonResponse(definition, 200, {
+  if (subpath === TARGET_ROUTE_SEGMENTS.definition) {
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
+    const response = jsonResponse(definition, 200, {
       'Cache-Control': 'public, max-age=300, s-maxage=86400',
     });
+    return isHead ? toHeadResponse(response) : response;
   }
 
-  if (method === 'POST' && subpath === TARGET_ROUTE_SEGMENTS.calculate) {
+  if (subpath === TARGET_ROUTE_SEGMENTS.calculate) {
+    if (method === 'OPTIONS') return optionsResponse(['POST', 'OPTIONS']);
+    if (effectiveMethod !== 'POST') {
+      return methodNotAllowedResponse(['POST', 'OPTIONS'], origin);
+    }
     assertJsonContentType(request);
     const body = await readUtf8Body(request);
     const { inputs, inputTokens } = parseDevInputRequest(body, definition);
@@ -239,7 +280,11 @@ async function handleRequest(request: Request): Promise<Response> {
     return jsonResponse(verified.outputs, 200);
   }
 
-  if (method === 'POST' && subpath === TARGET_ROUTE_SEGMENTS.calculateBatch) {
+  if (subpath === TARGET_ROUTE_SEGMENTS.calculateBatch) {
+    if (method === 'OPTIONS') return optionsResponse(['POST', 'OPTIONS']);
+    if (effectiveMethod !== 'POST') {
+      return methodNotAllowedResponse(['POST', 'OPTIONS'], origin);
+    }
     assertJsonContentType(request);
     const body = await readUtf8Body(request, BATCH_MAX_BODY_BYTES);
     const parsedBatch = parseDevBatchRequest(body, definition);
@@ -247,7 +292,11 @@ async function handleRequest(request: Request): Promise<Response> {
     return jsonResponse(result, 200);
   }
 
-  if (method === 'POST' && subpath === TARGET_ROUTE_SEGMENTS.runs) {
+  if (subpath === TARGET_ROUTE_SEGMENTS.runs) {
+    if (method === 'OPTIONS') return optionsResponse(['POST', 'OPTIONS']);
+    if (effectiveMethod !== 'POST') {
+      return methodNotAllowedResponse(['POST', 'OPTIONS'], origin);
+    }
     assertJsonContentType(request);
     const body = await readUtf8Body(request);
     const { inputs, inputTokens } = parseDevInputRequest(body, definition);
@@ -283,16 +332,24 @@ async function handleRequest(request: Request): Promise<Response> {
     );
   }
 
-  if (
-    method === 'GET' &&
-    segments[2] === TARGET_ROUTE_SEGMENTS.runs &&
-    segments.length >= 4
-  ) {
+  if (segments[2] === TARGET_ROUTE_SEGMENTS.runs && segments.length >= 4) {
     const runId = segments[3];
-    if (!UUID_PATTERN.test(runId)) {
+    const artifact = segments[4];
+    const isKnownRunRoute =
+      UUID_PATTERN.test(runId) &&
+      (segments.length === 4 ||
+        (segments.length === 5 &&
+          (artifact === TARGET_ROUTE_SEGMENTS.reportHtml ||
+            artifact === TARGET_ROUTE_SEGMENTS.evidence ||
+            artifact === TARGET_ROUTE_SEGMENTS.steps)));
+    if (!isKnownRunRoute) {
       throw new HttpError(404, 'Not found');
     }
-    const artifact = segments[4];
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
     const token = url.searchParams.get('t');
 
     if (artifact === undefined && segments.length === 4) {
@@ -305,12 +362,13 @@ async function handleRequest(request: Request): Promise<Response> {
               rendering: { status: pdfStatus.s },
             }
           : cached.artifacts.checks;
-        return jsonResponse({
+        const response = jsonResponse({
           id: runId,
           outputs: cached.artifacts.outputs,
           checks,
           ...buildRunLinks(entry.id, runId, cached.token),
         });
+        return isHead ? toHeadResponse(response) : response;
       }
       if (token) {
         const artifacts = await resolveRunArtifacts(
@@ -322,15 +380,16 @@ async function handleRequest(request: Request): Promise<Response> {
         const checks = pdfStatus
           ? { ...artifacts.checks, rendering: { status: pdfStatus.s } }
           : artifacts.checks;
-        return jsonResponse({
+        const response = jsonResponse({
           id: runId,
           outputs: artifacts.outputs,
           checks,
           ...buildRunLinks(entry.id, runId, token),
         });
+        return isHead ? toHeadResponse(response) : response;
       }
       if (pdfStatus) {
-        return jsonResponse({
+        const response = jsonResponse({
           id: runId,
           outputs: {},
           checks: {
@@ -346,6 +405,7 @@ async function handleRequest(request: Request): Promise<Response> {
           },
           ...buildRunLinks(entry.id, runId),
         });
+        return isHead ? toHeadResponse(response) : response;
       }
       throw new HttpError(
         404,
@@ -363,7 +423,7 @@ async function handleRequest(request: Request): Promise<Response> {
         runId,
         token,
       );
-      return new Response(new Uint8Array(artifacts.html), {
+      const response = new Response(new Uint8Array(artifacts.html), {
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
@@ -371,6 +431,7 @@ async function handleRequest(request: Request): Promise<Response> {
           'X-Content-Type-Options': 'nosniff',
         },
       });
+      return isHead ? toHeadResponse(response) : response;
     }
 
     if (segments.length === 5 && artifact === TARGET_ROUTE_SEGMENTS.evidence) {
@@ -388,10 +449,11 @@ async function handleRequest(request: Request): Promise<Response> {
           ? { sha256: pdfStatus.p }
           : undefined,
       );
-      return jsonResponse(evidence, 200, {
+      const response = jsonResponse(evidence, 200, {
         'Content-Disposition':
           'attachment; filename="calculation-evidence.json"',
       });
+      return isHead ? toHeadResponse(response) : response;
     }
 
     if (segments.length === 5 && artifact === TARGET_ROUTE_SEGMENTS.steps) {
@@ -401,25 +463,30 @@ async function handleRequest(request: Request): Promise<Response> {
         runId,
         token,
       );
-      return jsonResponse(buildStepsPayload(runId, artifacts), 200);
+      const response = jsonResponse(buildStepsPayload(runId, artifacts), 200);
+      return isHead ? toHeadResponse(response) : response;
     }
   }
 
   throw new HttpError(404, 'Not found');
 }
 
-export async function GET(request: Request): Promise<Response> {
+async function dispatch(request: Request): Promise<Response> {
+  const origin = resolveSiteOrigin(request);
   try {
     return await handleRequest(request);
   } catch (error) {
-    return errorResponse(error);
+    const response = errorResponse(error, {}, origin);
+    return request.method.toUpperCase() === 'HEAD'
+      ? toHeadResponse(response)
+      : response;
   }
 }
 
-export async function POST(request: Request): Promise<Response> {
-  try {
-    return await handleRequest(request);
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
+export const GET = dispatch;
+export const HEAD = dispatch;
+export const POST = dispatch;
+export const PUT = dispatch;
+export const PATCH = dispatch;
+export const DELETE = dispatch;
+export const OPTIONS = dispatch;

@@ -1,0 +1,934 @@
+import type { CatalogReportSummary } from '@cs-object/core';
+import {
+  API_ROOT_URL,
+  DOCS_MD_URL,
+  DOCS_URL,
+  LICENSE_URL,
+  OPENAPI_URL,
+  REPOSITORY_URL,
+  SITE_NAME,
+  SITE_ORIGIN,
+} from './site-config.ts';
+
+function errorResponseRef(description: string) {
+  return {
+    description,
+    content: {
+      'application/problem+json': {
+        schema: { $ref: '#/components/schemas/ErrorResponse' },
+      },
+    },
+  };
+}
+
+export function buildApiCatalog(origin = SITE_ORIGIN) {
+  const base = origin.replace(/\/+$/, '');
+  return {
+    linkset: [
+      {
+        anchor: `${base}/api`,
+        'service-desc': [
+          {
+            href: `${base}/openapi.json`,
+            type: 'application/vnd.oai.openapi+json',
+          },
+        ],
+        'service-doc': [
+          {
+            href: `${base}/docs`,
+            type: 'text/html',
+          },
+          {
+            href: `${base}/docs.md`,
+            type: 'text/markdown',
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export function buildOpenApiSpec(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+) {
+  const base = origin.replace(/\/+$/, '');
+  const exampleReportId =
+    catalog.find((entry) => entry.id === 'en1993-hot-formed-i-beam-check')
+      ?.id ??
+    catalog[0]?.id ??
+    'square';
+  const reportCount = catalog.length;
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: `${SITE_NAME} API`,
+      version: '1.0.0',
+      summary:
+        'Public read and stateless calculation API for verified Eurocode 3 and cross-section calculations.',
+      description: [
+        `Programmatic REST API serving ${reportCount} maintained CalculationSourceObject (.cso.py) structural engineering calculations (Eurocode 3 / EN 1993 steel design and pure 2D section properties).`,
+        'Every calculation executes constrained Python and is independently verified by @cs-object/core before returning outputs or generating reports.',
+        'No authentication or API key is required. All calculations are provided under Apache-2.0 ("AS IS") and require qualified structural engineer review before design use.',
+      ].join(' '),
+      license: {
+        name: 'Apache-2.0',
+        identifier: 'Apache-2.0',
+        url: LICENSE_URL,
+      },
+      contact: {
+        name: 'CalculationSourceObject repository',
+        url: REPOSITORY_URL,
+      },
+    },
+    externalDocs: {
+      description: 'API documentation, strict JSON rules, and error reference',
+      url: base === SITE_ORIGIN ? DOCS_URL : `${base}/docs`,
+    },
+    servers: [
+      {
+        url: base,
+        description: 'Hosted CSO Calculation Library',
+      },
+    ],
+    tags: [
+      {
+        name: 'Discovery',
+        description:
+          'Discover routes, catalog entries, and static input/output definitions.',
+      },
+      {
+        name: 'Execution',
+        description:
+          'Execute single or batch calculations with independent AST verification.',
+      },
+      {
+        name: 'Runs & Artifacts',
+        description:
+          'Create verified calculation runs and download HTML, PDF, structured steps, and evidence bundles.',
+      },
+    ],
+    paths: {
+      '/api': {
+        get: {
+          operationId: 'getApiDirectory',
+          tags: ['Discovery'],
+          summary: 'Get API route directory',
+          description:
+            'Returns the server mode ("manifest"), API version, and route templates for discovering reports, definitions, calculations, batch evaluation, and verified runs.',
+          responses: {
+            '200': {
+              description: 'Manifest API directory',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiDirectory' },
+                },
+              },
+            },
+            '405': errorResponseRef('HTTP method not allowed'),
+          },
+        },
+      },
+      '/api/reports': {
+        get: {
+          operationId: 'listReports',
+          tags: ['Discovery'],
+          summary: 'List all available calculations',
+          description: `Returns the full catalog of ${reportCount} calculations with IDs, titles, groups, descriptions, governing standards, tags, and kind ("report" or "shared").`,
+          responses: {
+            '200': {
+              description: 'Array of catalog report summaries',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'array',
+                    items: {
+                      $ref: '#/components/schemas/CatalogReportSummary',
+                    },
+                  },
+                },
+              },
+            },
+            '405': errorResponseRef('HTTP method not allowed'),
+          },
+        },
+      },
+      '/api/reports/{id}': {
+        get: {
+          operationId: 'getReport',
+          tags: ['Discovery'],
+          summary: 'Get metadata and links for one calculation',
+          description:
+            'Returns catalog metadata for a single report together with concrete action links (definition, calculate, calculateBatch, runs).',
+          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          responses: {
+            '200': {
+              description: 'Report summary with action links',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CatalogReportDetail' },
+                },
+              },
+            },
+            '404': errorResponseRef('Unknown report ID'),
+            '405': errorResponseRef('HTTP method not allowed'),
+          },
+        },
+      },
+      '/api/reports/{id}/definition': {
+        get: {
+          operationId: 'getReportDefinition',
+          tags: ['Discovery'],
+          summary: 'Get static input and output schema for a calculation',
+          description:
+            'Returns the complete static CalculationDefinition including every input name, numericType ("int" or "float"), glyph, description, unit, default value, allowed choices or bounds, declared outputs, and source closure hashes.',
+          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          responses: {
+            '200': {
+              description: 'Static calculation definition',
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/CalculationDefinition',
+                  },
+                },
+              },
+            },
+            '404': errorResponseRef('Unknown report ID'),
+            '405': errorResponseRef('HTTP method not allowed'),
+          },
+        },
+      },
+      '/api/reports/{id}/calculate': {
+        post: {
+          operationId: 'calculateReport',
+          tags: ['Execution'],
+          summary: 'Execute a calculation and return verified outputs',
+          description:
+            'Executes the calculation once, independently verifies every formula against Python observations, and returns a map of named public output values. Omitted parameters fall back to their declared defaults. Use POST /api/reports/{id}/runs followed by GET .../steps.json when you also need engineering check pass/fail outcomes, applicability qualifications, units, or formula traces.',
+          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          requestBody: {
+            required: true,
+            description:
+              'Strict JSON object containing only an "inputs" object mapping parameter names to finite JSON numbers. Integer inputs require integer JSON tokens (no decimal point or exponent); duplicate keys are rejected. Max body size: 64 KiB.',
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CalculateRequest' },
+                examples: {
+                  defaults: {
+                    summary: 'Run with declared default inputs',
+                    value: { inputs: {} },
+                  },
+                  customBeam: {
+                    summary: 'Override selected inputs on a beam check',
+                    value: {
+                      inputs: {
+                        section_depth: 450.0,
+                        section_width: 190.0,
+                        steel_grade: 355,
+                        applied_moment_y: 250.0,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description:
+                'Verified named public output values (units are declared in GET /api/reports/{id}/definition)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CalculateResponse' },
+                },
+              },
+            },
+            '400': errorResponseRef(
+              'Invalid JSON, unknown/missing inputs, invalid numeric token, out-of-bounds/choice violation, or failed input precondition',
+            ),
+            '404': errorResponseRef('Unknown report ID'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '409': errorResponseRef('Source hash changed during request'),
+            '413': errorResponseRef('Request body exceeds 64 KiB'),
+            '415': errorResponseRef('Content-Type must be application/json'),
+            '422': errorResponseRef('Calculation failed verification'),
+            '502': errorResponseRef('Python calculation runtime failed'),
+            '503': errorResponseRef('Runtime not configured'),
+          },
+        },
+      },
+      '/api/reports/{id}/calculate/batch': {
+        post: {
+          operationId: 'calculateReportBatch',
+          tags: ['Execution'],
+          summary: 'Evaluate up to 10,000 verified input rows in one request',
+          description:
+            'Compiles the calculation once and verifies up to 10,000 rows in a single stateless request (4 MiB max body size). Supply either columnar arrays ("columns" + array "rows") or object rows ("rows" without "columns"), plus optional "fixed" inputs, "outputs" projection, and "onError" ("collect" default or "fail-fast").',
+          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/BatchRequest' },
+                examples: {
+                  columnar: {
+                    summary: 'Columnar batch with shared fixed parameters',
+                    value: {
+                      fixed: { steel_grade: 355 },
+                      columns: ['section_depth', 'applied_moment_y'],
+                      rows: [
+                        [450.0, 200.0],
+                        [450.0, 350.0],
+                      ],
+                      outputs: ['governing_utilization', 'bending_resistance'],
+                      onError: 'collect',
+                    },
+                  },
+                  objectRows: {
+                    summary: 'Object-row batch',
+                    value: {
+                      rows: [{ side_length: 100.0 }, { side_length: 200.0 }],
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Columnar verified batch response',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/BatchResponse' },
+                },
+              },
+            },
+            '400': errorResponseRef(
+              'Invalid batch structure, row limit exceeded, or fail-fast input error',
+            ),
+            '404': errorResponseRef('Unknown report ID'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '409': errorResponseRef('Source hash changed during request'),
+            '413': errorResponseRef('Request body exceeds 4 MiB'),
+            '415': errorResponseRef('Content-Type must be application/json'),
+            '422': errorResponseRef('Batch verification failed'),
+            '502': errorResponseRef('Python batch runtime failed'),
+          },
+        },
+      },
+      '/api/reports/{id}/runs': {
+        post: {
+          operationId: 'createReportRun',
+          tags: ['Runs & Artifacts'],
+          summary:
+            'Create a verified calculation run with report artifact URLs',
+          description:
+            'Executes and verifies the calculation, prepares the full FormulaSheet document, and returns outputs, verification checks, and signed artifact URLs (html, pdf, evidence, steps) containing the "?t=" run token needed across serverless invocations.',
+          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CalculateRequest' },
+                example: { inputs: {} },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Verified run created with signed artifact links',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CreateRunResponse' },
+                },
+              },
+            },
+            '400': errorResponseRef('Invalid calculation inputs'),
+            '404': errorResponseRef('Unknown report ID'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '413': errorResponseRef('Request body exceeds 64 KiB'),
+            '415': errorResponseRef('Content-Type must be application/json'),
+            '422': errorResponseRef(
+              'Calculation or document preparation failed',
+            ),
+          },
+        },
+      },
+      '/api/reports/{id}/runs/{runId}': {
+        get: {
+          operationId: 'getReportRun',
+          tags: ['Runs & Artifacts'],
+          summary: 'Retrieve run summary and artifact links',
+          description:
+            'Returns outputs, verification checks, and signed artifact URLs for an existing run. Supply the signed "t" query token from createReportRun to survive serverless cold starts.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/RunId' },
+            { $ref: '#/components/parameters/RunTokenOptional' },
+          ],
+          responses: {
+            '200': {
+              description: 'Run summary',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CreateRunResponse' },
+                },
+              },
+            },
+            '404': errorResponseRef('Run expired, unknown, or invalid token'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '409': errorResponseRef(
+              'Calculation source changed since run token was issued',
+            ),
+          },
+        },
+      },
+      '/api/reports/{id}/runs/{runId}/steps.json': {
+        get: {
+          operationId: 'getReportRunSteps',
+          tags: ['Runs & Artifacts'],
+          summary:
+            'Get lightweight JSON calculation trace, checks, and applicability',
+          description:
+            'Returns structured calculation inputs, ordered sections with plaintext symbolic formulas and substituted values, scope text notes, engineering check pass/fail outcomes, applicability qualifications, and annotated outputs with units and isKeyOutput flags.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/RunId' },
+            { $ref: '#/components/parameters/RunTokenOptional' },
+          ],
+          responses: {
+            '200': {
+              description: 'Structured calculation steps JSON',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/RunSteps' },
+                },
+              },
+            },
+            '404': errorResponseRef('Run expired, unknown, or invalid token'),
+            '405': errorResponseRef('HTTP method not allowed'),
+          },
+        },
+      },
+      '/api/reports/{id}/runs/{runId}/evidence.json': {
+        get: {
+          operationId: 'getReportRunEvidence',
+          tags: ['Runs & Artifacts'],
+          summary: 'Download full verification evidence JSON bundle',
+          description:
+            'Returns the complete machine-readable evidence bundle binding execution observations, prepared document, verification report, and artifact SHA-256 hashes.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/RunId' },
+            { $ref: '#/components/parameters/RunTokenOptional' },
+          ],
+          responses: {
+            '200': {
+              description: 'Complete calculation evidence JSON',
+              content: {
+                'application/json': {
+                  schema: { type: 'object', additionalProperties: true },
+                },
+              },
+            },
+            '404': errorResponseRef('Run expired, unknown, or invalid token'),
+            '405': errorResponseRef('HTTP method not allowed'),
+          },
+        },
+      },
+      '/api/reports/{id}/runs/{runId}/report.html': {
+        get: {
+          operationId: 'getReportRunHtml',
+          tags: ['Runs & Artifacts'],
+          summary: 'Retrieve standalone verified HTML calculation report',
+          description:
+            'Returns the self-contained HTML FormulaSheet report with embedded CSS, MathML equations, and passive SVG diagrams.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/RunId' },
+            { $ref: '#/components/parameters/RunTokenOptional' },
+          ],
+          responses: {
+            '200': {
+              description: 'Standalone HTML report',
+              content: {
+                'text/html': {
+                  schema: { type: 'string' },
+                },
+              },
+            },
+            '404': errorResponseRef('Run expired, unknown, or invalid token'),
+            '405': errorResponseRef('HTTP method not allowed'),
+          },
+        },
+      },
+      '/api/reports/{id}/runs/{runId}/report.pdf': {
+        get: {
+          operationId: 'getReportRunPdf',
+          tags: ['Runs & Artifacts'],
+          summary: 'Render and download verified PDF calculation report',
+          description:
+            'Renders the verified HTML report through headless Chromium after automated MathML/layout checks pass. Always requires the signed "t" query token returned by createReportRun. Includes X-CSO-PDF-SHA256 header.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/RunId' },
+            { $ref: '#/components/parameters/RunTokenRequired' },
+          ],
+          responses: {
+            '200': {
+              description: 'Verified PDF report',
+              headers: {
+                'X-CSO-PDF-SHA256': {
+                  description: 'SHA-256 hex digest of the rendered PDF bytes',
+                  schema: { type: 'string' },
+                },
+              },
+              content: {
+                'application/pdf': {
+                  schema: { type: 'string', format: 'binary' },
+                },
+              },
+            },
+            '404': errorResponseRef('Missing or invalid signed run token'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '422': errorResponseRef('Automated PDF layout inspection failed'),
+          },
+        },
+      },
+    },
+    components: {
+      parameters: {
+        ReportId: {
+          name: 'id',
+          in: 'path',
+          required: true,
+          description:
+            'Slug identifier of a calculation report from GET /api/reports.',
+          schema: {
+            type: 'string',
+            pattern: '^[a-z][a-z0-9-]*$',
+            example: exampleReportId,
+          },
+        },
+        RunId: {
+          name: 'runId',
+          in: 'path',
+          required: true,
+          description: 'UUID returned by POST /api/reports/{id}/runs.',
+          schema: { type: 'string', format: 'uuid' },
+        },
+        RunTokenOptional: {
+          name: 't',
+          in: 'query',
+          required: false,
+          description:
+            'Signed HMAC run token included in URLs returned by POST /api/reports/{id}/runs. Required if the serverless instance has cold-started.',
+          schema: { type: 'string' },
+        },
+        RunTokenRequired: {
+          name: 't',
+          in: 'query',
+          required: true,
+          description:
+            'Signed HMAC run token from the pdf URL returned by POST /api/reports/{id}/runs.',
+          schema: { type: 'string' },
+        },
+      },
+      schemas: {
+        ApiDirectory: {
+          type: 'object',
+          required: ['mode', 'apiVersion', 'routes'],
+          properties: {
+            mode: { type: 'string', const: 'manifest' },
+            apiVersion: { type: 'integer', const: 1 },
+            routes: {
+              type: 'object',
+              additionalProperties: { type: 'string' },
+            },
+          },
+        },
+        CatalogReportSummary: {
+          type: 'object',
+          required: ['id', 'title'],
+          properties: {
+            id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
+            title: { type: 'string' },
+            source: { type: 'string' },
+            group: { type: 'string' },
+            description: { type: 'string' },
+            standards: { type: 'array', items: { type: 'string' } },
+            tags: { type: 'array', items: { type: 'string' } },
+            kind: { type: 'string', enum: ['report', 'shared'] },
+          },
+        },
+        CatalogReportDetail: {
+          allOf: [
+            { $ref: '#/components/schemas/CatalogReportSummary' },
+            {
+              type: 'object',
+              required: ['links'],
+              properties: {
+                links: {
+                  type: 'object',
+                  required: [
+                    'definition',
+                    'calculate',
+                    'calculateBatch',
+                    'runs',
+                  ],
+                  properties: {
+                    definition: { type: 'string' },
+                    calculate: { type: 'string' },
+                    calculateBatch: { type: 'string' },
+                    runs: { type: 'string' },
+                  },
+                },
+              },
+            },
+          ],
+        },
+        InputChoice: {
+          type: 'object',
+          required: ['value'],
+          properties: {
+            value: { type: 'number' },
+            label: { type: 'string' },
+          },
+        },
+        InputBounds: {
+          type: 'object',
+          properties: {
+            gt: { type: 'number' },
+            ge: { type: 'number' },
+            lt: { type: 'number' },
+            le: { type: 'number' },
+            reason: { type: 'string' },
+          },
+        },
+        InputParameter: {
+          type: 'object',
+          required: ['name', 'numericType', 'glyph', 'description', 'unit'],
+          properties: {
+            name: { type: 'string' },
+            numericType: { type: 'string', enum: ['int', 'float'] },
+            glyph: { type: 'string' },
+            description: { type: 'string' },
+            unit: { type: 'string' },
+            default: { type: 'number' },
+            defaultNumericKind: { type: 'string', enum: ['int', 'float'] },
+            choices: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/InputChoice' },
+            },
+            bounds: { $ref: '#/components/schemas/InputBounds' },
+          },
+        },
+        OutputParameter: {
+          type: 'object',
+          required: ['name', 'numericType', 'glyph', 'description', 'unit'],
+          properties: {
+            name: { type: 'string' },
+            numericType: { type: 'string', enum: ['int', 'float'] },
+            glyph: { type: 'string' },
+            description: { type: 'string' },
+            unit: { type: 'string' },
+          },
+        },
+        CalculationDefinition: {
+          type: 'object',
+          required: [
+            'version',
+            'function',
+            'fingerprint',
+            'entryModuleId',
+            'entrySourceHash',
+            'sourceManifest',
+            'sourceClosureHash',
+            'inputs',
+            'outputs',
+          ],
+          properties: {
+            version: { type: 'string', const: '1' },
+            function: { type: 'string' },
+            fingerprint: { type: 'string' },
+            entryModuleId: { type: 'string' },
+            entrySourceHash: { type: 'string' },
+            sourceManifest: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['moduleId', 'sha256'],
+                properties: {
+                  moduleId: { type: 'string' },
+                  sha256: { type: 'string' },
+                },
+              },
+            },
+            sourceClosureHash: { type: 'string' },
+            inputs: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/InputParameter' },
+            },
+            outputs: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/OutputParameter' },
+            },
+          },
+        },
+        CalculateRequest: {
+          type: 'object',
+          required: ['inputs'],
+          additionalProperties: false,
+          properties: {
+            inputs: {
+              type: 'object',
+              description:
+                'Map of input parameter names (from /definition) to finite JSON numbers. Omitted inputs with defaults use their default values.',
+              additionalProperties: { type: 'number' },
+            },
+          },
+        },
+        CalculateResponse: {
+          type: 'object',
+          description: 'Map of public output names to verified numeric values.',
+          additionalProperties: { type: 'number' },
+        },
+        BatchRequest: {
+          type: 'object',
+          required: ['rows'],
+          additionalProperties: false,
+          properties: {
+            columns: {
+              type: 'array',
+              description:
+                'Parameter names corresponding to positional elements when rows are arrays. Must be omitted when rows are objects.',
+              items: { type: 'string' },
+            },
+            rows: {
+              type: 'array',
+              maxItems: 10000,
+              description:
+                'Up to 10,000 rows, either positional number arrays (requiring columns) or input objects (without columns).',
+              items: {
+                oneOf: [
+                  { type: 'array', items: { type: 'number' } },
+                  {
+                    type: 'object',
+                    additionalProperties: { type: 'number' },
+                  },
+                ],
+              },
+            },
+            fixed: {
+              type: 'object',
+              description:
+                'Shared input overrides applied to every row (must be disjoint from columns/row keys).',
+              additionalProperties: { type: 'number' },
+            },
+            outputs: {
+              type: 'array',
+              minItems: 1,
+              description:
+                'Optional subset of declared output names to return in order.',
+              items: { type: 'string' },
+            },
+            onError: {
+              type: 'string',
+              enum: ['collect', 'fail-fast'],
+              default: 'collect',
+            },
+          },
+        },
+        BatchRowError: {
+          type: 'object',
+          required: ['row', 'stage', 'code', 'message', 'diagnostics'],
+          properties: {
+            row: { type: 'integer', minimum: 0 },
+            stage: { type: 'string' },
+            code: { type: 'string' },
+            message: { type: 'string' },
+            diagnostics: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/Diagnostic' },
+            },
+          },
+        },
+        BatchResponse: {
+          type: 'object',
+          required: ['columns', 'rows', 'errors', 'summary'],
+          properties: {
+            columns: { type: 'array', items: { type: 'string' } },
+            rows: {
+              type: 'array',
+              items: {
+                oneOf: [
+                  { type: 'array', items: { type: 'number' } },
+                  { type: 'null' },
+                ],
+              },
+            },
+            errors: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/BatchRowError' },
+            },
+            summary: {
+              type: 'object',
+              required: [
+                'total',
+                'succeeded',
+                'failed',
+                'sourceClosureHash',
+                'verification',
+                'independentReferenceAgreement',
+              ],
+              properties: {
+                total: { type: 'integer' },
+                succeeded: { type: 'integer' },
+                failed: { type: 'integer' },
+                sourceClosureHash: { type: 'string' },
+                verification: {
+                  type: 'object',
+                  properties: {
+                    status: {
+                      type: 'string',
+                      enum: ['passed', 'not_applicable'],
+                    },
+                    numericPolicy: { type: 'string' },
+                  },
+                },
+                independentReferenceAgreement: {
+                  type: 'object',
+                  properties: {
+                    status: {
+                      type: 'string',
+                      enum: ['passed', 'not_applicable'],
+                    },
+                    matched: { type: 'integer' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        CheckStatus: {
+          type: 'object',
+          required: ['status'],
+          properties: {
+            status: {
+              type: 'string',
+              enum: ['passed', 'failed', 'not_applicable', 'pending'],
+            },
+          },
+        },
+        CreateRunResponse: {
+          type: 'object',
+          required: [
+            'id',
+            'outputs',
+            'checks',
+            'html',
+            'pdf',
+            'evidence',
+            'steps',
+          ],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            outputs: { $ref: '#/components/schemas/CalculateResponse' },
+            checks: {
+              type: 'object',
+              description:
+                'Verification and artifact status checks (distinct from calculation engineering checks in steps.json).',
+              additionalProperties: {
+                $ref: '#/components/schemas/CheckStatus',
+              },
+            },
+            html: { type: 'string' },
+            pdf: { type: 'string' },
+            evidence: { type: 'string' },
+            steps: { type: 'string' },
+          },
+        },
+        RunSteps: {
+          type: 'object',
+          required: [
+            'title',
+            'sourceClosureHash',
+            'inputs',
+            'sections',
+            'outputs',
+          ],
+          properties: {
+            runId: { type: 'string' },
+            title: { type: 'string' },
+            sourceClosureHash: { type: 'string' },
+            checks: { type: 'object', additionalProperties: true },
+            inputs: {
+              type: 'array',
+              items: { type: 'object', additionalProperties: true },
+            },
+            sections: {
+              type: 'array',
+              items: { type: 'object', additionalProperties: true },
+            },
+            outputs: {
+              type: 'array',
+              items: { type: 'object', additionalProperties: true },
+            },
+          },
+        },
+        Diagnostic: {
+          type: 'object',
+          required: ['code', 'stage', 'message'],
+          properties: {
+            code: { type: 'string' },
+            stage: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        ErrorResponse: {
+          type: 'object',
+          required: [
+            'type',
+            'title',
+            'status',
+            'code',
+            'error',
+            'detail',
+            'resolution',
+            'documentation_url',
+            'diagnostics',
+          ],
+          properties: {
+            type: { type: 'string', format: 'uri' },
+            title: { type: 'string' },
+            status: { type: 'integer' },
+            code: { type: 'string' },
+            error: {
+              type: 'string',
+              description:
+                'Human-readable summary message (compatible with CSO workspace clients).',
+            },
+            detail: { type: 'string' },
+            resolution: {
+              type: 'string',
+              description:
+                'Actionable hint describing how to resolve the error.',
+            },
+            documentation_url: { type: 'string', format: 'uri' },
+            diagnostics: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/Diagnostic' },
+            },
+          },
+        },
+      },
+    },
+    'x-discovery': {
+      apiRoot: base === SITE_ORIGIN ? API_ROOT_URL : `${base}/api`,
+      openapi: base === SITE_ORIGIN ? OPENAPI_URL : `${base}/openapi.json`,
+      docsMarkdown: base === SITE_ORIGIN ? DOCS_MD_URL : `${base}/docs.md`,
+    },
+  };
+}
