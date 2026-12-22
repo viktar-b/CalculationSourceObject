@@ -3,7 +3,7 @@
   "framework": "vite",
   "installCommand": "cd .. && npm ci",
   "buildCommand": "node scripts/build-vercel.mjs",
-  "ignoreCommand": "test -n \"$VERCEL_GIT_PREVIOUS_SHA\" && git diff \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD --quiet -- . ../packages ../package.json ../package-lock.json",
+  "ignoreCommand": "test -n \"$VERCEL_GIT_PREVIOUS_SHA\" && git cat-file -e \"$VERCEL_GIT_PREVIOUS_SHA^{commit}\" 2>/dev/null && git diff \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD --quiet -- . ../packages ../package.json ../package-lock.json || exit 1",
   "outputDirectory": "dist",
   "functions": {
     "api/py/execute.py": {
@@ -20,6 +20,11 @@
       "maxDuration": 60,
       "memory": 2048,
       "includeFiles": "{calculations/**/*.svg,calculations/**/*.png,calculations/**/*.jpg,calculations/**/*.jpeg,api/_generated/**}"
+    },
+    "api/site.ts": {
+      "maxDuration": 15,
+      "memory": 512,
+      "includeFiles": "{api/_generated/catalog.json,api/_generated/index.html}"
     }
   },
   "rewrites": [
@@ -40,8 +45,12 @@
       "destination": "/api/gateway?__route=/:path*"
     },
     {
+      "source": "/",
+      "destination": "/api/site?__path=/"
+    },
+    {
       "source": "/((?!api(?:/|$)).*)",
-      "destination": "/index.html"
+      "destination": "/api/site?__path=/$1"
     }
   ]
 }

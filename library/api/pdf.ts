@@ -1,5 +1,11 @@
 import { HttpError } from '@cs-object/cli/server';
-import { errorResponse } from './_lib/http.ts';
+import {
+  corsHeaders,
+  errorResponse,
+  methodNotAllowedResponse,
+  optionsResponse,
+  toHeadResponse,
+} from './_lib/http.ts';
 import { getDefinition, getManifestEntry } from './_lib/manifest.ts';
 import { renderVerifiedPdf } from './_lib/pdf-renderer.ts';
 import {
@@ -7,6 +13,7 @@ import {
   verifyRunToken,
 } from './_lib/run-token.ts';
 import { decodeSignedInputs, prepareRunArtifacts } from './_lib/runtime.ts';
+import { resolveSiteOrigin } from './_lib/site-config.ts';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +45,7 @@ function extractRouteIds(url: URL): {
 
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
+  const origin = resolveSiteOrigin(request);
   const secure = url.protocol === 'https:' || process.env.VERCEL === '1';
   let reportId = '';
   let runId = '';
@@ -89,6 +97,7 @@ export async function GET(request: Request): Promise<Response> {
         'X-CSO-PDF-SHA256': rendered.sha256,
         'Cache-Control': 'private, max-age=300',
         'X-Content-Type-Options': 'nosniff',
+        ...corsHeaders('GET, HEAD, OPTIONS'),
         'Set-Cookie': cookie,
       },
     });
@@ -104,6 +113,26 @@ export async function GET(request: Request): Promise<Response> {
         // Omit status cookie if signing secret is unavailable.
       }
     }
-    return errorResponse(error, extraHeaders);
+    return errorResponse(error, extraHeaders, origin);
   }
 }
+
+export async function HEAD(request: Request): Promise<Response> {
+  return toHeadResponse(await GET(request));
+}
+
+export function OPTIONS(): Response {
+  return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+}
+
+function rejectMethod(request: Request): Response {
+  return methodNotAllowedResponse(
+    ['GET', 'HEAD', 'OPTIONS'],
+    resolveSiteOrigin(request),
+  );
+}
+
+export const POST = rejectMethod;
+export const PUT = rejectMethod;
+export const PATCH = rejectMethod;
+export const DELETE = rejectMethod;

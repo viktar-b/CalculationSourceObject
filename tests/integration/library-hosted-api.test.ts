@@ -1,0 +1,579 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HttpError } from '@cs-object/cli/server';
+import { describe, expect, test } from 'vitest';
+import { buildProblemDetails } from '../../library/api/_lib/http.ts';
+import { getCatalog } from '../../library/api/_lib/manifest.ts';
+import {
+  negotiateContentType,
+  prefersMarkdown,
+} from '../../library/api/_lib/negotiate.ts';
+import type {
+  buildApiCatalog,
+  buildOpenApiSpec,
+} from '../../library/api/_lib/openapi.ts';
+import {
+  buildHomeJsonLd,
+  renderDocsHtml,
+  renderHomeFallbackMarkup,
+} from '../../library/api/_lib/site-content.ts';
+import * as gateway from '../../library/api/gateway.ts';
+import * as pdfHandler from '../../library/api/pdf.ts';
+import * as site from '../../library/api/site.ts';
+
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+const libraryDir = join(repoRoot, 'library');
+
+function stripHtmlText(html: string): string {
+  const out: string[] = [];
+  let i = 0;
+  const len = html.length;
+  let skipUntilTag: 'script' | 'style' | undefined;
+
+  while (i < len) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) {
+      if (skipUntilTag === undefined) {
+        out.push(html.slice(i));
+      }
+      break;
+    }
+    if (skipUntilTag === undefined && lt > i) {
+      out.push(html.slice(i, lt));
+    }
+    const gt = html.indexOf('>', lt + 1);
+    if (gt === -1) break;
+
+    const rawTag = html
+      .slice(lt + 1, gt)
+      .trim()
+      .toLowerCase();
+    if (skipUntilTag !== undefined) {
+      if (
+        rawTag.startsWith(`/${skipUntilTag}`) &&
+        (rawTag.length === skipUntilTag.length + 1 ||
+          /[\s/]/.test(rawTag[skipUntilTag.length + 1] ?? ''))
+      ) {
+        skipUntilTag = undefined;
+      }
+    } else {
+      const tagName = rawTag.split(/[\s/]/, 1)[0];
+      if (tagName === 'script' || tagName === 'style') {
+        skipUntilTag = tagName;
+      } else {
+        out.push(' ');
+      }
+    }
+    i = gt + 1;
+  }
+
+  return out.join('').replace(/\s+/g, ' ').trim();
+}
+
+function headingLevels(html: string): number[] {
+  const levels: number[] = [];
+  for (const match of html.matchAll(/<h([1-6])\b/gi)) {
+    levels.push(Number(match[1]));
+  }
+  return levels;
+}
+
+function assertSequentialHeadings(html: string): void {
+  const levels = headingLevels(html);
+  expect(levels.length).toBeGreaterThanOrEqual(2);
+  expect(levels[0]).toBe(1);
+  expect(levels.filter((level) => level === 1).length).toBe(1);
+  for (let i = 1; i < levels.length; i += 1) {
+    expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1);
+  }
+}
+
+describe('Accept header content negotiation', () => {
+  test('prefers Markdown only when negotiated by RFC 9110 Accept rules', () => {
+    expect(prefersMarkdown(null)).toBe(false);
+    expect(prefersMarkdown('')).toBe(false);
+    expect(prefersMarkdown('*/*')).toBe(false);
+    expect(
+      prefersMarkdown(
+        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      ),
+    ).toBe(false);
+    expect(prefersMarkdown('text/html')).toBe(false);
+    expect(prefersMarkdown('text/markdown;q=0.5, text/html;q=0.9')).toBe(false);
+    expect(prefersMarkdown('text/markdown;q=0, */*')).toBe(false);
+    expect(prefersMarkdown('text/html, text/markdown')).toBe(false);
+
+    expect(prefersMarkdown('text/markdown')).toBe(true);
+    expect(prefersMarkdown('text/markdown; charset=utf-8')).toBe(true);
+    expect(prefersMarkdown('text/markdown, */*;q=0.8')).toBe(true);
+    expect(prefersMarkdown('text/markdown, */*')).toBe(true);
+    expect(prefersMarkdown('text/markdown, text/html;q=0.9')).toBe(true);
+    expect(prefersMarkdown('text/markdown, text/html')).toBe(true);
+  });
+
+  test('negotiates JSON problem details on 404 when requested', () => {
+    expect(
+      negotiateContentType('application/json', [
+        'text/html',
+        'text/markdown',
+        'application/problem+json',
+        'application/json',
+      ]),
+    ).toBe('application/json');
+    expect(
+      negotiateContentType('application/problem+json, */*;q=0.1', [
+        'text/html',
+        'text/markdown',
+        'application/problem+json',
+        'application/json',
+      ]),
+    ).toBe('application/problem+json');
+  });
+});
+
+describe('1. Content available without JavaScript', () => {
+  test('homepage HTML serves rich semantic content inside #root with sequential headings and metadata', async () => {
+    const res = site.GET(
+      new Request('https://library.cs-object.com/', {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(res.headers.get('vary')).toBe('Accept');
+
+    const html = await res.text();
+    const visibleText = stripHtmlText(html);
+    expect(visibleText.length).toBeGreaterThan(1500);
+    assertSequentialHeadings(html);
+
+    // Mount node is populated (not empty) and Vite script remains intact
+    expect(html).not.toContain('<div id="root"></div>');
+    expect(html).toContain('<h1>CSO Calculation Library</h1>');
+    expect(html).toContain('<script type="module"');
+
+    // Discovery and metadata links
+    expect(html).toContain('<html lang="en">');
+    expect(html).toContain(
+      '<link rel="canonical" href="https://library.cs-object.com/"',
+    );
+    expect(html).toContain('<meta name="is-agentic-site-type" content="app"');
+    expect(html).toContain('property="og:type"');
+    expect(html).toContain('property="og:image"');
+    expect(html).toContain('application/ld+json');
+    expect(html).toContain('/docs');
+    expect(html).toContain('/openapi.json');
+    expect(html).toContain('/llms.txt');
+    expect(html).toContain('/.well-known/api-catalog');
+
+    // Public OG image & favicon assets exist for Vite to copy into dist/
+    expect(existsSync(join(libraryDir, 'public', 'og-image.png'))).toBe(true);
+    expect(existsSync(join(libraryDir, 'public', 'favicon.svg'))).toBe(true);
+  });
+
+  test('inner /docs page serves complete raw HTML without JavaScript', async () => {
+    const res = site.GET(
+      new Request('https://library.cs-object.com/docs', {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(res.headers.get('vary')).toBe('Accept');
+
+    const html = await res.text();
+    expect(stripHtmlText(html).length).toBeGreaterThan(1500);
+    assertSequentialHeadings(html);
+    expect(html).not.toContain('<script');
+    expect(html).toContain('/openapi.json');
+    expect(html).toContain('id="errors"');
+  });
+
+  test('stripHtmlText ignores script/style bodies even with whitespace in end tags', () => {
+    const sample =
+      '<h1>Title</h1><script type="text/javascript">secret()</script ><style>body{color:red}</style ><p>Visible text</p>';
+    expect(stripHtmlText(sample)).toBe('Title Visible text');
+  });
+
+  test('fallback markup and JSON-LD builders reflect live catalog count', () => {
+    const catalog = getCatalog();
+    expect(catalog.length).toBeGreaterThan(100);
+    const markup = renderHomeFallbackMarkup(catalog);
+    expect(markup).toContain(`${catalog.length} calculations`);
+    const jsonLd = buildHomeJsonLd(catalog);
+    expect(jsonLd['@graph']).toHaveLength(3);
+    const docsHtml = renderDocsHtml(catalog);
+    expect(docsHtml).toContain(String(catalog.length));
+  });
+});
+
+describe('2. Agent-friendly 404s', () => {
+  test('unknown path returns real HTTP 404 with Markdown body for Accept: text/markdown', async () => {
+    const res = site.GET(
+      new Request(
+        'https://library.cs-object.com/api/site?__path=/some-path-that-does-not-exist',
+        { headers: { Accept: 'text/markdown' } },
+      ),
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    expect(res.headers.get('vary')).toBe('Accept');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+
+    const body = await res.text();
+    expect(body.length).toBeGreaterThan(100);
+    expect(body).toContain('# 404');
+    expect(body).toContain('/some-path-that-does-not-exist');
+    expect(body).toContain('https://library.cs-object.com/docs');
+    expect(body).toContain('https://library.cs-object.com/llms.txt');
+    expect(body).toContain('https://library.cs-object.com/sitemap.xml');
+    expect(body).toContain('https://library.cs-object.com/openapi.json');
+  });
+
+  test('unknown path returns real HTTP 404 HTML for browsers and Problem JSON for JSON clients', async () => {
+    const htmlRes = site.GET(
+      new Request('https://library.cs-object.com/nonexistent-page', {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(htmlRes.status).toBe(404);
+    expect(htmlRes.headers.get('content-type')).toBe(
+      'text/html; charset=utf-8',
+    );
+    expect(htmlRes.headers.get('vary')).toBe('Accept');
+    expect(await htmlRes.text()).toContain('404 — Page not found');
+
+    const jsonRes = site.GET(
+      new Request('https://library.cs-object.com/nonexistent-page', {
+        headers: { Accept: 'application/json' },
+      }),
+    );
+    expect(jsonRes.status).toBe(404);
+    expect(jsonRes.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const problem = (await jsonRes.json()) as Record<string, unknown>;
+    expect(problem.status).toBe(404);
+    expect(problem.code).toBe('not_found');
+    expect(typeof problem.resolution).toBe('string');
+  });
+
+  test('direct un-rewritten /api/site returns real 404 and vercel.json does not soft-404 to index.html', () => {
+    const directRes = site.GET(
+      new Request('https://library.cs-object.com/api/site', {
+        headers: { Accept: 'text/markdown' },
+      }),
+    );
+    expect(directRes.status).toBe(404);
+
+    const vercelConfig = JSON.parse(
+      readFileSync(join(libraryDir, 'vercel.json'), 'utf8'),
+    ) as { rewrites: { source: string; destination: string }[] };
+    expect(
+      vercelConfig.rewrites.some((rule) => rule.destination === '/index.html'),
+    ).toBe(false);
+    expect(
+      vercelConfig.rewrites.some(
+        (rule) =>
+          rule.source === '/' && rule.destination === '/api/site?__path=/',
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('3. OpenAPI 3.1 spec, RFC 9727 API catalog, llms.txt, sitemap, robots', () => {
+  test('/openapi.json returns a complete OpenAPI 3.1.0 specification', async () => {
+    const res = site.GET(
+      new Request('https://library.cs-object.com/openapi.json'),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain(
+      'application/vnd.oai.openapi+json',
+    );
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(res.headers.get('link')).toContain('rel="api-catalog"');
+
+    const spec = (await res.json()) as ReturnType<typeof buildOpenApiSpec>;
+    expect(spec.openapi).toBe('3.1.0');
+    expect(spec.servers[0]?.url).toBe('https://library.cs-object.com');
+
+    const opIds = new Set<string>();
+    const paths = Object.entries(spec.paths);
+    expect(paths.length).toBeGreaterThanOrEqual(12);
+    for (const [, pathItem] of paths) {
+      for (const op of Object.values(pathItem)) {
+        expect(typeof op.operationId).toBe('string');
+        expect(opIds.has(op.operationId)).toBe(false);
+        opIds.add(op.operationId);
+        expect(typeof op.description).toBe('string');
+        expect(op.description.length).toBeGreaterThan(20);
+      }
+    }
+    expect(opIds.has('listReports')).toBe(true);
+    expect(opIds.has('getReportDefinition')).toBe(true);
+    expect(opIds.has('calculateReport')).toBe(true);
+    expect(opIds.has('calculateReportBatch')).toBe(true);
+    expect(opIds.has('createReportRun')).toBe(true);
+    expect(opIds.has('getReportRunSteps')).toBe(true);
+  });
+
+  test('/.well-known/api-catalog conforms to RFC 9727', async () => {
+    const res = site.GET(
+      new Request('https://library.cs-object.com/.well-known/api-catalog'),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe(
+      'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"; charset=utf-8',
+    );
+    expect(res.headers.get('link')).toContain('rel="api-catalog"');
+
+    const catalog = (await res.json()) as ReturnType<typeof buildApiCatalog>;
+    expect(catalog.linkset).toHaveLength(1);
+    expect(catalog.linkset[0]?.anchor).toBe(
+      'https://library.cs-object.com/api',
+    );
+    expect(catalog.linkset[0]?.['service-desc'][0]?.href).toBe(
+      'https://library.cs-object.com/openapi.json',
+    );
+    expect(catalog.linkset[0]?.['service-doc'][0]?.href).toBe(
+      'https://library.cs-object.com/docs',
+    );
+  });
+
+  test('/llms.txt, /sitemap.xml, and /robots.txt are valid and cross-linked', async () => {
+    const llmsRes = site.GET(
+      new Request('https://library.cs-object.com/llms.txt'),
+    );
+    expect(llmsRes.status).toBe(200);
+    const llms = await llmsRes.text();
+    expect(llms).toContain('# CSO Calculation Library');
+    expect(llms).toContain('## When to use CSO Calculation Library');
+    expect(llms).toContain('https://library.cs-object.com/openapi.json');
+    expect(llms).toContain(
+      'https://library.cs-object.com/.well-known/api-catalog',
+    );
+    expect(llms).toContain('https://library.cs-object.com/docs');
+
+    const sitemapRes = site.GET(
+      new Request('https://library.cs-object.com/sitemap.xml'),
+    );
+    expect(sitemapRes.status).toBe(200);
+    expect(sitemapRes.headers.get('content-type')).toBe(
+      'application/xml; charset=utf-8',
+    );
+    const sitemap = await sitemapRes.text();
+    expect(sitemap).toContain('<urlset');
+    expect(sitemap).toContain('<loc>https://library.cs-object.com/</loc>');
+    expect(sitemap).toContain('<loc>https://library.cs-object.com/docs</loc>');
+
+    const robotsRes = site.GET(
+      new Request('https://library.cs-object.com/robots.txt'),
+    );
+    expect(robotsRes.status).toBe(200);
+    expect(await robotsRes.text()).toContain(
+      'Sitemap: https://library.cs-object.com/sitemap.xml',
+    );
+  });
+});
+
+describe('4. Structured JSON error responses and HTTP method handling on /api', () => {
+  test('GET /api advertises api-catalog Link header and CORS', async () => {
+    const res = await gateway.GET(
+      new Request('https://library.cs-object.com/api/gateway?__route=/'),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('link')).toContain('rel="api-catalog"');
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+  });
+
+  test('unknown /api route returns structured RFC 9457 JSON error with code and resolution', async () => {
+    const res = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/gateway?__route=/nonexistent',
+      ),
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.status).toBe(404);
+    expect(body.code).toBe('not_found');
+    expect(typeof body.error).toBe('string');
+    expect(typeof body.detail).toBe('string');
+    expect(typeof body.resolution).toBe('string');
+    expect(body.documentation_url).toBe(
+      'https://library.cs-object.com/docs#errors',
+    );
+    expect(Array.isArray(body.diagnostics)).toBe(true);
+  });
+
+  test('unknown report ID returns structured 404 report_not_found JSON error', async () => {
+    const res = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/gateway?__route=/reports/does-not-exist',
+      ),
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.code).toBe('report_not_found');
+    expect(body.error).toBe('Unknown report does-not-exist');
+    expect(String(body.resolution)).toContain('/api/reports');
+  });
+
+  test('unsupported HTTP methods on /api and /api/pdf return structured 405 JSON with Allow', async () => {
+    const putApi = await gateway.PUT(
+      new Request('https://library.cs-object.com/api/gateway?__route=/', {
+        method: 'PUT',
+      }),
+    );
+    expect(putApi.status).toBe(405);
+    expect(putApi.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    expect(putApi.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+    const putBody = (await putApi.json()) as Record<string, unknown>;
+    expect(putBody.code).toBe('method_not_allowed');
+    expect(typeof putBody.resolution).toBe('string');
+
+    const delReports = await gateway.DELETE(
+      new Request(
+        'https://library.cs-object.com/api/gateway?__route=/reports',
+        { method: 'DELETE' },
+      ),
+    );
+    expect(delReports.status).toBe(405);
+    expect(delReports.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+
+    const postPdf = pdfHandler.POST(
+      new Request('https://library.cs-object.com/api/pdf', { method: 'POST' }),
+    );
+    expect(postPdf.status).toBe(405);
+    expect(postPdf.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    expect(postPdf.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+
+    const optsApi = await gateway.OPTIONS(
+      new Request(
+        'https://library.cs-object.com/api/gateway?__route=/reports',
+        { method: 'OPTIONS' },
+      ),
+    );
+    expect(optsApi.status).toBe(204);
+    expect(optsApi.headers.get('access-control-allow-origin')).toBe('*');
+
+    const headApi = await gateway.HEAD(
+      new Request('https://library.cs-object.com/api/gateway?__route=/', {
+        method: 'HEAD',
+      }),
+    );
+    expect(headApi.status).toBe(200);
+    expect(await headApi.text()).toBe('');
+  });
+
+  test('buildProblemDetails classifies input preconditions, media type, payload limits, and verification errors', () => {
+    const precondition = buildProblemDetails(
+      new HttpError(400, 'Section depth must exceed flange thickness', [
+        {
+          code: 'INPUT_PRECONDITION_FAILED',
+          stage: 'execution',
+          message: 'Section depth must exceed flange thickness',
+        },
+      ]),
+    );
+    expect(precondition.status).toBe(400);
+    expect(precondition.body.code).toBe('input_precondition_failed');
+
+    const media = buildProblemDetails(
+      new HttpError(415, 'Content-Type must be application/json'),
+    );
+    expect(media.body.code).toBe('unsupported_media_type');
+    expect(media.body.resolution).toContain('application/json');
+
+    const tooLarge = buildProblemDetails(
+      new HttpError(413, 'Request body exceeds 65536 bytes'),
+    );
+    expect(tooLarge.body.code).toBe('payload_too_large');
+
+    const verifyFail = buildProblemDetails(
+      new HttpError(422, 'Calculation failed verification'),
+    );
+    expect(verifyFail.body.code).toBe('verification_failed');
+  });
+});
+
+describe('5. Markdown content negotiation on homepage and docs', () => {
+  test('GET / returns Markdown with Vary: Accept for Accept: text/markdown and HTML with Vary: Accept for Accept: text/html', async () => {
+    const mdRes = site.GET(
+      new Request('https://library.cs-object.com/api/site?__path=/', {
+        headers: { Accept: 'text/markdown' },
+      }),
+    );
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    expect(mdRes.headers.get('vary')).toBe('Accept');
+    const mdBody = await mdRes.text();
+    expect(mdBody.startsWith('# CSO Calculation Library')).toBe(true);
+    expect(mdBody).toContain('https://library.cs-object.com/openapi.json');
+    expect(mdBody).toContain('https://library.cs-object.com/docs');
+
+    const htmlRes = site.GET(
+      new Request('https://library.cs-object.com/api/site?__path=/', {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(htmlRes.status).toBe(200);
+    expect(htmlRes.headers.get('content-type')).toBe(
+      'text/html; charset=utf-8',
+    );
+    expect(htmlRes.headers.get('vary')).toBe('Accept');
+    const htmlBody = await htmlRes.text();
+    expect(htmlBody.toLowerCase()).toContain('<!doctype html>');
+    expect(htmlBody).toContain('<div id="root">');
+
+    const headMd = site.HEAD(
+      new Request('https://library.cs-object.com/', {
+        headers: { Accept: 'text/markdown' },
+      }),
+    );
+    expect(headMd.status).toBe(200);
+    expect(headMd.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    expect(headMd.headers.get('vary')).toBe('Accept');
+    expect(await headMd.text()).toBe('');
+  });
+
+  test('GET /docs negotiates Markdown and HTML with Vary: Accept, and /docs.md serves Markdown', async () => {
+    const mdRes = site.GET(
+      new Request('https://library.cs-object.com/docs', {
+        headers: { Accept: 'text/markdown' },
+      }),
+    );
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    expect(mdRes.headers.get('vary')).toBe('Accept');
+    expect(await mdRes.text()).toContain(
+      '# CSO Calculation Library API Documentation',
+    );
+
+    const directMd = site.GET(
+      new Request('https://library.cs-object.com/docs.md'),
+    );
+    expect(directMd.status).toBe(200);
+    expect(directMd.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+  });
+});
