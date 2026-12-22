@@ -3,7 +3,7 @@
   "framework": "vite",
   "installCommand": "cd .. && npm ci",
   "buildCommand": "node scripts/build-vercel.mjs",
-  "ignoreCommand": "test -n \"$VERCEL_GIT_PREVIOUS_SHA\" && git diff \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD --quiet -- . ../packages ../package.json ../package-lock.json",
+  "ignoreCommand": "test -n \"$VERCEL_GIT_PREVIOUS_SHA\" && git cat-file -e \"$VERCEL_GIT_PREVIOUS_SHA^{commit}\" 2>/dev/null && git diff \"$VERCEL_GIT_PREVIOUS_SHA\" HEAD --quiet -- . ../packages ../package.json ../package-lock.json || exit 1",
   "outputDirectory": "dist",
   "functions": {
     "api/py/execute.py": {
