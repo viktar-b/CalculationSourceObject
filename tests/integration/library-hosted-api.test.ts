@@ -26,12 +26,49 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const libraryDir = join(repoRoot, 'library');
 
 function stripHtmlText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const out: string[] = [];
+  let i = 0;
+  const len = html.length;
+  let skipUntilTag: 'script' | 'style' | undefined;
+
+  while (i < len) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) {
+      if (skipUntilTag === undefined) {
+        out.push(html.slice(i));
+      }
+      break;
+    }
+    if (skipUntilTag === undefined && lt > i) {
+      out.push(html.slice(i, lt));
+    }
+    const gt = html.indexOf('>', lt + 1);
+    if (gt === -1) break;
+
+    const rawTag = html
+      .slice(lt + 1, gt)
+      .trim()
+      .toLowerCase();
+    if (skipUntilTag !== undefined) {
+      if (
+        rawTag.startsWith(`/${skipUntilTag}`) &&
+        (rawTag.length === skipUntilTag.length + 1 ||
+          /[\s/]/.test(rawTag[skipUntilTag.length + 1] ?? ''))
+      ) {
+        skipUntilTag = undefined;
+      }
+    } else {
+      const tagName = rawTag.split(/[\s/]/, 1)[0];
+      if (tagName === 'script' || tagName === 'style') {
+        skipUntilTag = tagName;
+      } else {
+        out.push(' ');
+      }
+    }
+    i = gt + 1;
+  }
+
+  return out.join('').replace(/\s+/g, ' ').trim();
 }
 
 function headingLevels(html: string): number[] {
@@ -151,6 +188,12 @@ describe('1. Content available without JavaScript', () => {
     expect(html).not.toContain('<script');
     expect(html).toContain('/openapi.json');
     expect(html).toContain('id="errors"');
+  });
+
+  test('stripHtmlText ignores script/style bodies even with whitespace in end tags', () => {
+    const sample =
+      '<h1>Title</h1><script type="text/javascript">secret()</script ><style>body{color:red}</style ><p>Visible text</p>';
+    expect(stripHtmlText(sample)).toBe('Title Visible text');
   });
 
   test('fallback markup and JSON-LD builders reflect live catalog count', () => {
