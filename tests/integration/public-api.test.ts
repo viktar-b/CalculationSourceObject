@@ -135,6 +135,8 @@ describe('public API', () => {
       '@cs-object/react/workspace': 'packages/cso-react/dist/workspace.js',
       '@cs-object/cli': 'packages/cso-cli/dist/development.js',
       '@cs-object/cli/artifact': 'packages/cso-cli/dist/artifact.js',
+      '@cs-object/cli/pdf': 'packages/cso-cli/dist/pdf-api.js',
+      '@cs-object/cli/server': 'packages/cso-cli/dist/server.js',
     };
     for (const [specifier, relDist] of Object.entries(entrypoints)) {
       const mod = (await import(

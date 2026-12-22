@@ -11,7 +11,7 @@
       "./workspace-theme.css",
       "./workspace.css"
     ],
-    "@cs-object/cli": [".", "./artifact", "./package.json"]
+    "@cs-object/cli": [".", "./artifact", "./package.json", "./pdf", "./server"]
   },
   "runtimeExports": {
     "@cs-object/core": [
@@ -286,6 +286,38 @@
       "buildArtifactHtml",
       "buildArtifactProject",
       "compileManifest"
+    ],
+    "@cs-object/cli/pdf": [
+      "LayoutInspectionError",
+      "inspectPreparedHtml",
+      "renderPreparedPdf"
+    ],
+    "@cs-object/cli/server": [
+      "BATCH_MAX_BODY_BYTES",
+      "DEFAULT_MAX_BODY_BYTES",
+      "DEV_API_VERSION",
+      "HttpError",
+      "MAX_BATCH_ROWS",
+      "TARGET_ROUTE_SEGMENTS",
+      "buildApiDirectory",
+      "buildPreparedHtml",
+      "buildTargetLinks",
+      "captureAssets",
+      "captureAssetsFromRoot",
+      "executeDevBatch",
+      "floatTokenPattern",
+      "jsonBytes",
+      "jsonNumberPattern",
+      "parseDevBatchRequest",
+      "parseDevInputRequest",
+      "parseStrictJson",
+      "parseStrictJsonWithTokens",
+      "reportTargetBasePath",
+      "serializeBatchStdinPayload",
+      "sha256",
+      "stringifyInputJson",
+      "stringifyJson",
+      "validateJsonInputNumber"
     ],
     "cso_python": [
       "BoundsSpec",
