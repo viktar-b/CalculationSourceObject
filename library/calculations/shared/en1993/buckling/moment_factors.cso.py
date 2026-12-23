@@ -1,9 +1,11 @@
 """Standard LTB moment gradient factors C_1, C_2, C_3 and EN 1993-1-1 Table 6.6 k_c."""
 
+import math
 from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    applicable,
     calculation,
     document_section,
     section,
@@ -18,7 +20,7 @@ from .ltb_types import EndMomentRatioPsi, LtbLoadingCase
     id="en1993-ltb-moment-factors",
     title="EN 1993-1-1 LTB moment factors C_1, C_2, C_3 and k_c",
     metadata={
-        "standard": "BS EN 1993-1-1 Table 6.6 / NCCI SN003a",
+        "standard": "BS EN 1993-1-1 Table 6.6 / NCCI SN003a / ENV 1993-1-1 Annex F",
         "keyOutputs": [
             "moment_factor_c1",
             "moment_factor_c2",
@@ -39,30 +41,41 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Applies to laterally unrestrained spans with fork lateral/warping supports (k_{lt} = k_{w} = 1.0); ψ_{bm} is unused for transverse load cases 2–5.\n"
-            "- Linear end moments use the continuous capped quadratic fit C_{1,lin} <= 2.70 to NCCI SN003a Table 1 and Wagner-weighted C_{3,lin} = 0.5 (1 + ψ_{bm}) C_{1,lin}.\n"
-            "- Correction factor k_{c} applies only to Cl. 6.3.2.3 f_{LT} modification (disabled under Cl. 6.3.2.2 general case)."
+            "- Assumes fork lateral/warping supports (k_{lt} = k_{w} = 1.0); ψ_{bm} is unused for transverse cases 2–5.\n"
+            "- Fixed-end UDL (case 5) has governing hogging peak moments at the ends (M_{end} = -q L^2 / 12) and sagging at midspan; under moment reversal (case 5 or ψ_{bm} < 0), monosymmetric sections compress opposite flanges along the span and require direct eigenvalue LTB analysis.\n"
+            "- Correction factor k_{c} applies only to Cl. 6.3.2.3 f_{LT} modification (disabled in Cl. 6.3.2.2); case 4 uses Cl. 6.3.2.3(2) k_{c} = 1 / sqrt(C_{1})."
         ),
     )
 
     with document_section(
         id="linear-end-moments",
-        title="Linear end-moment continuous expressions",
+        title="Linear end-moment factors",
     ):
         linear_moment_factor_c1: Annotated[
             float,
             symbol(
                 id="C_1_lin",
                 glyph="C_{1,lin}",
-                description="Moment gradient factor for linear end moments (capped at 2.70)",
+                description="Moment gradient factor for linear end moments (NCCI SN003a Table 1 piecewise-linear interpolation)",
                 unit="",
-                comment="Continuous quadratic fit to NCCI SN003a Table 1",
+                comment="I_w = 0 lower-bound envelope across ψ_bm in [-1.0, +1.0]",
             ),
-        ] = min(
-            2.70,
-            1.88
-            - 1.40 * end_moment_ratio_psi
-            + 0.52 * end_moment_ratio_psi**2,
+        ] = (
+            1.00 + (1.14 - 1.00) * (1.00 - end_moment_ratio_psi) / 0.25
+            if end_moment_ratio_psi >= 0.75
+            else 1.14 + (1.31 - 1.14) * (0.75 - end_moment_ratio_psi) / 0.25
+            if end_moment_ratio_psi >= 0.50
+            else 1.31 + (1.52 - 1.31) * (0.50 - end_moment_ratio_psi) / 0.25
+            if end_moment_ratio_psi >= 0.25
+            else 1.52 + (1.77 - 1.52) * (0.25 - end_moment_ratio_psi) / 0.25
+            if end_moment_ratio_psi >= 0.0
+            else 1.77 + (2.05 - 1.77) * (-end_moment_ratio_psi) / 0.25
+            if end_moment_ratio_psi >= -0.25
+            else 2.05 + (2.33 - 2.05) * (-0.25 - end_moment_ratio_psi) / 0.25
+            if end_moment_ratio_psi >= -0.50
+            else 2.33 + (2.57 - 2.33) * (-0.50 - end_moment_ratio_psi) / 0.25
+            if end_moment_ratio_psi >= -0.75
+            else 2.55 + (2.57 - 2.55) * (end_moment_ratio_psi + 1.00) / 0.25
         )
 
         linear_moment_factor_c3: Annotated[
@@ -70,11 +83,11 @@ def calculate(
             symbol(
                 id="C_3_lin",
                 glyph="C_{3,lin}",
-                description="Monosymmetry factor for linear end moments",
+                description="Monosymmetry factor for linear end moments (ENV 1993-1-1 Table F.1.1; 0 under moment reversal)",
                 unit="",
-                comment="Average-moment Wagner weighting 0.5 (1 + ψ_bm) C_1,lin",
+                comment="1.000 for single curvature (ψ_bm >= 0, k = 1.0)",
             ),
-        ] = 0.5 * (1.0 + end_moment_ratio_psi) * linear_moment_factor_c1
+        ] = 1.0 if end_moment_ratio_psi >= 0.0 else 0.0
 
         linear_modification_kc: Annotated[
             float,
@@ -138,7 +151,7 @@ def calculate(
             symbol(
                 id="C_3",
                 glyph="C_{3}",
-                description="Monosymmetry factor for M_cr",
+                description="Monosymmetry factor for M_cr (single-curvature bending without moment reversal)",
                 unit="",
                 conditional="table",
             ),
@@ -151,7 +164,20 @@ def calculate(
             if loading_case == 3
             else 0.50
             if loading_case == 4
-            else 0.753
+            else 0.0
+        )
+        applicable(
+            id="monosymmetric-single-curvature",
+            targets=("moment_factor_c3",),
+            explanation=(
+                "Single-curvature bending without moment reversal "
+                "(excludes linear end moments with ψ_bm < 0 and fixed-end UDL); "
+                "use direct eigenvalue LTB analysis for monosymmetric sections under moment reversal"
+            ),
+            predicate=(
+                loading_case != 5
+                and (loading_case != 1 or end_moment_ratio_psi >= 0.0)
+            ),
         )
 
         moment_modification_kc: Annotated[
@@ -159,7 +185,7 @@ def calculate(
             symbol(
                 id="k_c",
                 glyph="k_{c}",
-                description="Moment distribution correction factor (BS EN 1993-1-1 Table 6.6)",
+                description="Moment distribution correction factor (BS EN 1993-1-1 Table 6.6 / Cl. 6.3.2.3(2))",
                 unit="",
                 conditional="table",
             ),
@@ -170,7 +196,7 @@ def calculate(
             if loading_case == 2
             else 0.86
             if loading_case == 3
-            else 0.94
+            else 1.0 / math.sqrt(1.04)
             if loading_case == 4
             else 0.90
         )

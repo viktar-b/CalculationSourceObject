@@ -9,7 +9,18 @@
       "branch": "Linear end moments uniform sagging (psi = +1.0)",
       "inputs": { "loading_case": 1, "end_moment_ratio_psi": 1.0 },
       "checks": [
-        { "kind": "range", "output": "moment_factor_c1", "ge": 1.0, "le": 3.0 },
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "ge": 1.0,
+          "lt": 1.01
+        },
+        {
+          "kind": "range",
+          "output": "moment_factor_c3",
+          "gt": 0.99,
+          "le": 1.0
+        },
         {
           "kind": "range",
           "output": "moment_modification_kc",
@@ -22,25 +33,76 @@
       "id": "mf-linear-psi-pos05",
       "target": "en1993-ltb-moment-factors",
       "branch": "Linear end moments gradient (psi = +0.5)",
-      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 0.5 }
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 0.5 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 1.3,
+          "lt": 1.32
+        },
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.99, "le": 1.0 }
+      ]
     },
     {
       "id": "mf-linear-psi-zero",
       "target": "en1993-ltb-moment-factors",
       "branch": "Linear end moments triangular (psi = 0.0)",
-      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 0.0 }
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 0.0 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 1.76,
+          "lt": 1.78
+        },
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.99, "le": 1.0 }
+      ]
     },
     {
       "id": "mf-linear-psi-neg05",
       "target": "en1993-ltb-moment-factors",
       "branch": "Linear end moments double curvature (psi = -0.5)",
-      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -0.5 }
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -0.5 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 2.32,
+          "lt": 2.34
+        },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
+      ]
+    },
+    {
+      "id": "mf-linear-psi-neg075",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Linear end moments double curvature peak (psi = -0.75)",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -0.75 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 2.56,
+          "lt": 2.58
+        },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
+      ]
     },
     {
       "id": "mf-linear-psi-neg1",
       "target": "en1993-ltb-moment-factors",
       "branch": "Linear end moments antisymmetric (psi = -1.0)",
-      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -1.0 }
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -1.0 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 2.54,
+          "lt": 2.56
+        },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
+      ]
     },
     {
       "id": "mf-udl-ss",
@@ -69,7 +131,13 @@
       "inputs": { "loading_case": 4 },
       "checks": [
         { "kind": "range", "output": "moment_factor_c2", "gt": 0.0, "lt": 2.0 },
-        { "kind": "range", "output": "moment_factor_c3", "gt": 0.0, "lt": 1.0 }
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.0, "lt": 1.0 },
+        {
+          "kind": "range",
+          "output": "moment_modification_kc",
+          "ge": 0.98,
+          "le": 1.0
+        }
       ]
     },
     {
@@ -79,7 +147,8 @@
       "inputs": { "loading_case": 5 },
       "checks": [
         { "kind": "range", "output": "moment_factor_c1", "gt": 2.0, "lt": 3.0 },
-        { "kind": "range", "output": "moment_factor_c2", "gt": 1.0, "lt": 2.0 }
+        { "kind": "range", "output": "moment_factor_c2", "gt": 1.0, "lt": 2.0 },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
       ]
     },
     {
@@ -465,6 +534,12 @@
       },
       "checks": [
         {
+          "kind": "range",
+          "output": "ltb_slenderness",
+          "ge": 0.0,
+          "lt": 0.001
+        },
+        {
           "kind": "bound",
           "left": "buckling_moment_resistance",
           "op": "==",
@@ -490,6 +565,12 @@
         "buckling_length_lt": 20000.0
       },
       "checks": [
+        {
+          "kind": "range",
+          "output": "ltb_slenderness",
+          "ge": 0.0,
+          "lt": 0.001
+        },
         {
           "kind": "bound",
           "left": "buckling_moment_resistance",
@@ -521,6 +602,12 @@
       },
       "checks": [
         { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "range",
+          "output": "ltb_slenderness",
+          "ge": 0.0,
+          "lt": 0.001
+        },
         {
           "kind": "bound",
           "left": "buckling_moment_resistance",
@@ -647,7 +734,7 @@
     {
       "id": "mf-linear-c3-non-increasing-as-psi-drops",
       "kind": "monotonicity",
-      "description": "Linear end-moment monosymmetry factor C_3 decreases toward 0 as psi moves from +1 to -1",
+      "description": "Linear end-moment monosymmetry factor C_3 holds 1.0 for single curvature (psi >= 0) and drops to 0 under moment reversal (psi < 0)",
       "output": "moment_factor_c3",
       "direction": "non-increasing",
       "cases": [
@@ -655,8 +742,25 @@
         "mf-linear-psi-pos05",
         "mf-linear-psi-zero",
         "mf-linear-psi-neg05",
+        "mf-linear-psi-neg075",
         "mf-linear-psi-neg1"
       ]
+    },
+    {
+      "id": "mf-linear-c3-constant-single-curvature",
+      "kind": "identity",
+      "description": "ENV 1993-1-1 Table F.1.1 C_3 stays identical (1.000) across single-curvature linear end moments (psi = +1.0 and psi = 0.0)",
+      "leftCase": "mf-linear-psi-pos1",
+      "rightCase": "mf-linear-psi-zero",
+      "pairs": [["moment_factor_c3", "moment_factor_c3"]]
+    },
+    {
+      "id": "mf-two-point-kc-exceeds-udl",
+      "kind": "monotonicity",
+      "description": "Equal third-point loading has a fuller moment diagram than simply supported UDL, so its k_c is strictly greater",
+      "output": "moment_modification_kc",
+      "direction": "strictly-increasing",
+      "cases": ["mf-udl-ss", "mf-two-point"]
     },
     {
       "id": "mcr-zero-offsets-identity",

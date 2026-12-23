@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -165,12 +165,24 @@ describe('EN 1993-1-1 monosymmetric M_cr, C1/C2/C3/k_c helpers, and Tee/EHS bend
         inputs: { loading_case: 1, end_moment_ratio_psi: 1.0 },
       },
       {
-        label: 'moment_factors linear end moments psi = 0.0',
+        label:
+          'moment_factors linear end moments psi = 0.0 (NCCI SN003a Table 1)',
         source: 'shared/en1993/buckling/moment_factors.cso.py',
         inputs: { loading_case: 1, end_moment_ratio_psi: 0.0 },
       },
       {
-        label: 'moment_factors linear end moments psi = -1.0 (capped C_1)',
+        label: 'moment_factors linear end moments psi = -0.5 (moment reversal)',
+        source: 'shared/en1993/buckling/moment_factors.cso.py',
+        inputs: { loading_case: 1, end_moment_ratio_psi: -0.5 },
+      },
+      {
+        label: 'moment_factors linear end moments psi = -0.75 (SN003a peak)',
+        source: 'shared/en1993/buckling/moment_factors.cso.py',
+        inputs: { loading_case: 1, end_moment_ratio_psi: -0.75 },
+      },
+      {
+        label:
+          'moment_factors linear end moments psi = -1.0 (NCCI SN003a Table 1)',
         source: 'shared/en1993/buckling/moment_factors.cso.py',
         inputs: { loading_case: 1, end_moment_ratio_psi: -1.0 },
       },
@@ -379,24 +391,54 @@ assert mcr_fl["elastic_critical_moment"] > mcr_base["elastic_critical_moment"] >
 i_res = i_bltb()
 assert 0.0 < i_res["buckling_moment_resistance"] <= i_res["bending_resistance"]
 
-# 2. moment_factors monotonicity and bounds across cases
-prev_c1 = 0.0
+# 2. moment_factors NCCI SN003a Table 1 C_1, ENV Table F.1.1 C_3, and Table 6.6 / Cl. 6.3.2.3(2) k_c
+sn003a_table1 = (
+    (1.00, 1.00),
+    (0.75, 1.14),
+    (0.50, 1.31),
+    (0.25, 1.52),
+    (0.00, 1.77),
+    (-0.25, 2.05),
+    (-0.50, 2.33),
+    (-0.75, 2.57),
+    (-1.00, 2.55),
+)
 prev_kc = 2.0
-for psi in (1.0, 0.5, 0.0, -0.5, -1.0):
+for psi, expected_c1 in sn003a_table1:
     mf = calc_mf(loading_case=1, end_moment_ratio_psi=psi)
-    assert mf["moment_factor_c1"] >= prev_c1
+    assert math.isclose(mf["moment_factor_c1"], expected_c1, rel_tol=1e-12, abs_tol=1e-12), (psi, mf["moment_factor_c1"], expected_c1)
+    expected_c3 = 1.0 if psi >= 0.0 else 0.0
+    assert math.isclose(mf["moment_factor_c3"], expected_c3, rel_tol=1e-12, abs_tol=1e-12), (psi, mf["moment_factor_c3"], expected_c3)
     assert mf["moment_modification_kc"] < prev_kc
     assert 0.0 < mf["moment_modification_kc"] <= 1.0
     assert mf["moment_factor_c2"] == 0.0
-    prev_c1 = mf["moment_factor_c1"]
     prev_kc = mf["moment_modification_kc"]
 
-for case in (2, 3, 4, 5):
+# Piecewise-linear midpoint interpolation check between SN003a Table 1 knots
+mf_mid_pos = calc_mf(loading_case=1, end_moment_ratio_psi=0.125)
+assert math.isclose(mf_mid_pos["moment_factor_c1"], 1.645, rel_tol=1e-12, abs_tol=1e-12)
+mf_mid_neg = calc_mf(loading_case=1, end_moment_ratio_psi=-0.875)
+assert math.isclose(mf_mid_neg["moment_factor_c1"], 2.56, rel_tol=1e-12, abs_tol=1e-12)
+
+for case in (2, 3, 4):
     mf = calc_mf(loading_case=case)
     assert mf["moment_factor_c1"] > 1.0
     assert mf["moment_factor_c2"] > 0.0
     assert mf["moment_factor_c3"] > 0.0
     assert 0.0 < mf["moment_modification_kc"] <= 1.0
+
+# Case 4 third-point loads: k_c = 1 / sqrt(1.04) >= 0.98 (strictly fuller than UDL 0.94)
+mf_case4 = calc_mf(loading_case=4)
+assert mf_case4["moment_modification_kc"] >= 0.98
+assert math.isclose(mf_case4["moment_modification_kc"], 1.0 / math.sqrt(1.04), rel_tol=1e-12)
+assert mf_case4["moment_modification_kc"] > calc_mf(loading_case=2)["moment_modification_kc"]
+
+# Case 5 fixed-end UDL: hogging ends / moment reversal -> C_3 disabled (0.0)
+mf_case5 = calc_mf(loading_case=5)
+assert math.isclose(mf_case5["moment_factor_c1"], 2.578, rel_tol=1e-12)
+assert math.isclose(mf_case5["moment_factor_c2"], 1.554, rel_tol=1e-12)
+assert math.isclose(mf_case5["moment_factor_c3"], 0.0, abs_tol=1e-12)
+assert math.isclose(mf_case5["moment_modification_kc"], 0.90, rel_tol=1e-12)
 
 # 3. Tee monosymmetry: stem-in-compression < flange-in-compression (even with identical M_c,Rd)
 stocky = dict(section_breadth=180.0, section_depth=160.0, web_thickness=16.0, flange_thickness=18.0, root_radius=12.0, buckling_length_lt=6000.0)
@@ -429,6 +471,7 @@ assert e_short["buckling_moment_resistance"] >= e_mid["buckling_moment_resistanc
 assert e_c1["buckling_moment_resistance"] >= e_mid["buckling_moment_resistance"]
 
 e_min = ehs_bltb(bending_axis=2, buckling_length_lt=24000.0)
+assert math.isclose(e_min["ltb_slenderness"], 0.0, abs_tol=1e-12)
 assert math.isclose(e_min["ltb_reduction_factor"], 1.0, rel_tol=1e-12)
 assert math.isclose(e_min["buckling_moment_resistance"], e_min["bending_resistance"], rel_tol=1e-12)
 
@@ -436,6 +479,7 @@ for d, t in ((219.1, 6.3), (508.0, 5.0)):
     e_chs = ehs_bltb(major_outer_diameter=d, minor_outer_diameter=d, wall_thickness=t, buckling_length_lt=20000.0)
     c_chs = chs_bltb(outside_diameter=d, wall_thickness=t)
     assert e_chs["section_class"] == c_chs["section_class"]
+    assert math.isclose(e_chs["ltb_slenderness"], 0.0, abs_tol=1e-12)
     assert math.isclose(e_chs["bending_resistance"], c_chs["bending_resistance"], rel_tol=1e-12)
     assert math.isclose(e_chs["buckling_moment_resistance"], c_chs["buckling_moment_resistance"], rel_tol=1e-12)
     assert math.isclose(e_chs["governing_bending_resistance"], c_chs["governing_bending_resistance"], rel_tol=1e-12)
@@ -446,4 +490,153 @@ for d, t in ((219.1, 6.3), (508.0, 5.0)):
     });
     expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
   }, 60_000);
+
+  test('moment_factors applicability guard fires on moment_factor_c3 under moment reversal (psi < 0 and Case 5)', () => {
+    const mfSource = join(
+      workCalcs,
+      'shared/en1993/buckling/moment_factors.cso.py',
+    );
+    const applicabilityCases: {
+      label: string;
+      inputs: Record<string, number>;
+      expectedApplicable: boolean;
+    }[] = [
+      {
+        label: 'Case 1 uniform sagging (psi = +1.0)',
+        inputs: { loading_case: 1, end_moment_ratio_psi: 1.0 },
+        expectedApplicable: true,
+      },
+      {
+        label: 'Case 1 triangular single curvature (psi = 0.0)',
+        inputs: { loading_case: 1, end_moment_ratio_psi: 0.0 },
+        expectedApplicable: true,
+      },
+      {
+        label: 'Case 1 double curvature (psi = -0.5)',
+        inputs: { loading_case: 1, end_moment_ratio_psi: -0.5 },
+        expectedApplicable: false,
+      },
+      {
+        label: 'Case 1 antisymmetric (psi = -1.0)',
+        inputs: { loading_case: 1, end_moment_ratio_psi: -1.0 },
+        expectedApplicable: false,
+      },
+      {
+        label: 'Case 2 UDL with unused negative psi (-1.0)',
+        inputs: { loading_case: 2, end_moment_ratio_psi: -1.0 },
+        expectedApplicable: true,
+      },
+      {
+        label: 'Case 3 central point load',
+        inputs: { loading_case: 3 },
+        expectedApplicable: true,
+      },
+      {
+        label: 'Case 4 equal third-point loads',
+        inputs: { loading_case: 4 },
+        expectedApplicable: true,
+      },
+      {
+        label: 'Case 5 fixed-end UDL (moment reversal)',
+        inputs: { loading_case: 5, end_moment_ratio_psi: 1.0 },
+        expectedApplicable: false,
+      },
+    ];
+
+    for (const tc of applicabilityCases) {
+      const inputArgs = Object.entries(tc.inputs).flatMap(([key, value]) => [
+        '--input',
+        `${key}=${value}`,
+      ]);
+      const exec = spawnSync(
+        python,
+        [
+          '-I',
+          '-X',
+          'utf8',
+          '-m',
+          'cso_python',
+          'execute',
+          mfSource,
+          '--function',
+          'calculate',
+          ...inputArgs,
+        ],
+        { cwd: tempDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+      );
+      expect(exec.status, `${tc.label}: ${exec.stderr}`).toBe(0);
+      const payload = JSON.parse(exec.stdout) as {
+        ok: boolean;
+        execution: {
+          applicabilityOutcomes: {
+            applicabilityId: string;
+            value: boolean;
+          }[];
+        };
+      };
+      expect(payload.ok, tc.label).toBe(true);
+      const outcome = payload.execution.applicabilityOutcomes.find(
+        (item) => item.applicabilityId === 'monosymmetric-single-curvature',
+      );
+      expect(
+        outcome,
+        `${tc.label}: missing applicability outcome`,
+      ).toBeDefined();
+      expect(outcome?.value, tc.label).toBe(tc.expectedApplicable);
+    }
+
+    // Confirm rendered HTML carries the verified applicability status and passes layout check
+    for (const checkHtml of [
+      {
+        slug: 'mf-single-curvature',
+        inputs: [
+          '--input',
+          'loading_case=1',
+          '--input',
+          'end_moment_ratio_psi=0',
+        ],
+        expectedResult: 'applicable',
+      },
+      {
+        slug: 'mf-double-curvature',
+        inputs: [
+          '--input',
+          'loading_case=1',
+          '--input',
+          'end_moment_ratio_psi=-0.5',
+        ],
+        expectedResult: 'not-applicable',
+      },
+      {
+        slug: 'mf-fixed-udl',
+        inputs: ['--input', 'loading_case=5'],
+        expectedResult: 'not-applicable',
+      },
+    ]) {
+      const outPath = join(tempDir, `${checkHtml.slug}.html`);
+      const htmlRes = runCso([
+        'html',
+        mfSource,
+        '--function',
+        'calculate',
+        ...checkHtml.inputs,
+        '--out',
+        outPath,
+        '--check-layout',
+        '--format',
+        'json',
+      ]);
+      expect(
+        htmlRes.status,
+        `${checkHtml.slug}: ${htmlRes.stdout}\n${htmlRes.stderr}`,
+      ).toBe(0);
+      const rendered = readFileSync(outPath, 'utf8');
+      expect(rendered).toContain(
+        'data-applicability="monosymmetric-single-curvature"',
+      );
+      expect(rendered).toContain(
+        `data-applicability-result="${checkHtml.expectedResult}"`,
+      );
+    }
+  }, 120_000);
 });

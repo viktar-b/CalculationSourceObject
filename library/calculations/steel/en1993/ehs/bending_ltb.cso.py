@@ -200,6 +200,20 @@ def calculate(
         id="governing-resistance",
         title="Governing bending and LTB resistance",
     ):
+        ltb_slenderness: Annotated[
+            float,
+            symbol(
+                id="lambda_LT_gov",
+                glyph='bar(lambda)_{"LT,gov"}',
+                description="Governing non-dimensional LTB slenderness (0.0 when h_t = b_t or minor-axis bending per Cl. 6.3.2.1(2))",
+                unit="",
+            ),
+        ] = (
+            0.0
+            if (bending_axis == 2 or major_outer_diameter <= minor_outer_diameter)
+            else ltb["ltb_slenderness"]
+        )
+
         ltb_reduction_factor: Annotated[
             float,
             symbol(
@@ -252,7 +266,7 @@ def calculate(
         "elastic_critical_moment": critical_moment["elastic_critical_moment"],
         "imperfection_factor_lt": imperfection_factor_lt,
         "ltb_limiting_length": ltb_limiting_length,
-        "ltb_slenderness": ltb["ltb_slenderness"],
+        "ltb_slenderness": ltb_slenderness,
         "ltb_reduction_factor": ltb_reduction_factor,
         "buckling_moment_resistance": buckling_moment_resistance,
         "governing_bending_resistance": governing_bending_resistance,
