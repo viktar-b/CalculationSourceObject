@@ -112,6 +112,45 @@
       ]
     },
     {
+      "id": "hot-i-df-457x191x82",
+      "target": "en1993-hot-formed-i-detailing-fire",
+      "branch": "457x191x82 UB detailing clearances (N = 102 mm with fabrication/erection clearance)",
+      "inputs": {
+        "section_depth": 460.0,
+        "section_width": 191.3,
+        "web_thickness": 9.9,
+        "flange_thickness": 16.0,
+        "root_radius": 10.2,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "range", "output": "web_centre_clearance", "gt": 6, "lt": 8 },
+        { "kind": "range", "output": "notch_width", "gt": 101, "lt": 103 },
+        { "kind": "range", "output": "notch_depth", "gt": 27, "lt": 29 }
+      ]
+    },
+    {
+      "id": "hot-i-df-254x254x73",
+      "target": "en1993-hot-formed-i-detailing-fire",
+      "branch": "254x254x73 UC detailing clearances (N = 134 mm with fabrication/erection clearance)",
+      "inputs": {
+        "section_depth": 254.1,
+        "section_width": 254.6,
+        "web_thickness": 8.6,
+        "flange_thickness": 14.2,
+        "root_radius": 12.7,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "range", "output": "notch_width", "gt": 133, "lt": 135 },
+        { "kind": "range", "output": "notch_depth", "gt": 27, "lt": 29 }
+      ]
+    },
+    {
       "id": "hot-i-df-3b",
       "target": "en1993-hot-formed-i-detailing-fire",
       "branch": "Hot-rolled I-section 3-sided box-encased",
@@ -187,6 +226,26 @@
       ]
     },
     {
+      "id": "pfc-df-230x90x32",
+      "target": "en1993-pfc-detailing-fire",
+      "branch": "230x90x32 PFC detailing clearances (C = 10 mm from back of web, N = 90 mm from inner web face)",
+      "inputs": {
+        "section_depth": 230.0,
+        "section_width": 90.0,
+        "web_thickness": 7.5,
+        "flange_thickness": 14.0,
+        "root_radius": 12.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "range", "output": "web_back_clearance", "gt": 9, "lt": 11 },
+        { "kind": "range", "output": "notch_width", "gt": 89, "lt": 91 },
+        { "kind": "range", "output": "notch_depth", "gt": 25, "lt": 27 }
+      ]
+    },
+    {
       "id": "pfc-df-3b",
       "target": "en1993-pfc-detailing-fire",
       "branch": "PFC 3-sided box-encased",
@@ -224,6 +283,26 @@
       ]
     },
     {
+      "id": "tee-df-ex-457x191x82",
+      "target": "en1993-tee-split-from-i-detailing-fire",
+      "branch": "Split tee from 457x191x82 UB detailing clearances (N = 102 mm)",
+      "inputs": {
+        "section_breadth": 191.3,
+        "section_depth": 230.0,
+        "web_thickness": 9.9,
+        "flange_thickness": 16.0,
+        "root_radius": 10.2,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "range", "output": "web_centre_clearance", "gt": 6, "lt": 8 },
+        { "kind": "range", "output": "notch_width", "gt": 101, "lt": 103 },
+        { "kind": "range", "output": "notch_depth", "gt": 27, "lt": 29 }
+      ]
+    },
+    {
       "id": "chs-df-200x10",
       "target": "en1993-chs-detailing-fire",
       "branch": "CHS 200x10 4-sided unprotected (symmetry partner for EHS)",
@@ -237,6 +316,23 @@
       "checks": [
         { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
         { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "chs-df-168x63-3p",
+      "target": "en1993-chs-detailing-fire",
+      "branch": "CHS 168.3x6.3 3-sided unprotected retains full circumference (line contact only)",
+      "inputs": {
+        "outside_diameter": 168.3,
+        "wall_thickness": 6.3,
+        "exposure_sides": 3,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" },
+        { "kind": "bound", "left": "section_factor_3_profile", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "bound", "left": "section_factor_3_box", "op": "<", "right": "section_factor_4_box" }
       ]
     },
     {
@@ -254,6 +350,24 @@
       "checks": [
         { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
         { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "ehs-df-300x150-3p",
+      "target": "en1993-ehs-detailing-fire",
+      "branch": "EHS 300x150x8 3-sided unprotected retains full ellipse perimeter (line contact only)",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0,
+        "exposure_sides": 3,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" },
+        { "kind": "bound", "left": "section_factor_3_profile", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "bound", "left": "section_factor_3_box", "op": "<", "right": "section_factor_4_box" }
       ]
     },
     {
@@ -301,6 +415,24 @@
       }
     },
     {
+      "id": "shs-df-hf-150x8-3p",
+      "target": "en1993-shs-detailing-fire",
+      "branch": "Hot-finished SHS 150x8 3-sided unprotected deducts flat top b_flat only ([A_m/V]_{3,p} >= [A_m/V]_{3,b})",
+      "inputs": {
+        "section_depth": 150.0,
+        "wall_thickness": 8.0,
+        "manufacturing_process": 1,
+        "exposure_sides": 3,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" },
+        { "kind": "bound", "left": "section_factor_3_profile", "op": ">=", "right": "section_factor_3_box" },
+        { "kind": "range", "output": "section_factor_3_profile", "gt": 100.8, "lt": 102.0 }
+      ]
+    },
+    {
       "id": "shs-df-cf-150x8",
       "target": "en1993-shs-detailing-fire",
       "branch": "Cold-formed SHS 150x8 3-sided unprotected (symmetry partner for cold-formed RHS)",
@@ -313,7 +445,9 @@
         "utilization_degree": 0.50
       },
       "checks": [
-        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" }
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" },
+        { "kind": "bound", "left": "section_factor_3_profile", "op": ">=", "right": "section_factor_3_box" },
+        { "kind": "range", "output": "section_factor_3_profile", "gt": 104.8, "lt": 106.0 }
       ]
     },
     {
@@ -420,6 +554,66 @@
       ]
     },
     {
+      "id": "b2b-eq-df-100x10-s0",
+      "target": "en1993-back-to-back-equal-angles-detailing-fire",
+      "branch": "Back-to-back equal angles 100x100x10 touching (s = 0) deducts hidden vertical backs",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 0.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "surface_area_per_metre", "gt": 0.57, "lt": 0.59 },
+        { "kind": "range", "output": "section_factor_4_profile", "gt": 150.5, "lt": 152.0 },
+        { "kind": "range", "output": "section_factor_3_profile", "gt": 98.5, "lt": 99.6 },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "b2b-eq-df-100x10-s10-3p",
+      "target": "en1993-back-to-back-equal-angles-detailing-fire",
+      "branch": "Back-to-back equal angles 100x100x10 (s = 10) 3-sided unprotected deducts 2 h_t only",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "exposure_sides": 3,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" },
+        { "kind": "range", "output": "section_factor_3_profile", "gt": 150.5, "lt": 152.0 },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.69, "lt": 0.72 }
+      ]
+    },
+    {
+      "id": "b2b-eq-df-100x10-s20-3p",
+      "target": "en1993-back-to-back-equal-angles-detailing-fire",
+      "branch": "Back-to-back equal angles 100x100x10 (s = 20) 3-sided unprotected confirms gap invariance",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 20.0,
+        "exposure_sides": 3,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" }
+      ]
+    },
+    {
       "id": "b2b-uneq-df-150x90-o1",
       "target": "en1993-back-to-back-unequal-angles-detailing-fire",
       "branch": "Back-to-back unequal angles 150x90x12 long legs back-to-back",
@@ -476,6 +670,53 @@
         "exposure_sides": 4,
         "protection_type": 1,
         "utilization_degree": 0.50
+      }
+    },
+    {
+      "id": "b2b-uneq-df-equal-100x10-s0",
+      "target": "en1993-back-to-back-unequal-angles-detailing-fire",
+      "branch": "Back-to-back unequal angles touching (s = 0) degenerate equal limit h = b = 100 mm",
+      "inputs": {
+        "long_leg": 100.0,
+        "short_leg": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 0.0,
+        "angle_orientation": 1,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      }
+    },
+    {
+      "id": "props-b2b-eq-100x10-s0",
+      "target": "en1993-back-to-back-equal-angles",
+      "branch": "Back-to-back equal angle gross properties touching (s = 0) deducts touching vertical backs",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 0.0
+      },
+      "checks": [
+        { "kind": "range", "output": "surface_area_per_metre", "gt": 0.57, "lt": 0.59 },
+        { "kind": "range", "output": "surface_area_per_tonne", "gt": 19.0, "lt": 19.5 }
+      ]
+    },
+    {
+      "id": "props-b2b-uneq-100x10-s0",
+      "target": "en1993-back-to-back-unequal-angles",
+      "branch": "Back-to-back unequal angle gross properties touching (s = 0) degenerate equal limit h = b = 100 mm",
+      "inputs": {
+        "long_leg": 100.0,
+        "short_leg": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 0.0,
+        "angle_orientation": 1
       }
     },
     {
@@ -592,9 +833,9 @@
       ]
     },
     {
-      "id": "all-12-profiles-3sided-lt-4sided-profile",
+      "id": "all-12-profiles-3sided-le-4sided-profile",
       "kind": "bound",
-      "description": "3-sided unprotected/contour fire section factor is strictly less than 4-sided across all 12 EN 1993 profiles",
+      "description": "3-sided unprotected/contour fire section factor never exceeds 4-sided across all 12 EN 1993 profiles (equal for curved CHS/EHS line contact)",
       "cases": [
         "hot-i-df-4p",
         "welded-i-df-4p",
@@ -610,8 +851,57 @@
         "b2b-uneq-df-150x90-o1"
       ],
       "left": "section_factor_3_profile",
+      "op": "<=",
+      "right": "section_factor_4_profile"
+    },
+    {
+      "id": "flat-topped-10-profiles-3sided-lt-4sided-profile",
+      "kind": "bound",
+      "description": "3-sided unprotected/contour fire section factor is strictly less than 4-sided across all 10 flat-topped EN 1993 profiles",
+      "cases": [
+        "hot-i-df-4p",
+        "welded-i-df-4p",
+        "pfc-df-4p",
+        "tee-df-4p",
+        "shs-df-hf-200x10",
+        "rhs-df-200x100",
+        "eq-angle-df-100x10",
+        "uneq-angle-df-150x90",
+        "b2b-eq-df-100x10",
+        "b2b-uneq-df-150x90-o1"
+      ],
+      "left": "section_factor_3_profile",
       "op": "<",
       "right": "section_factor_4_profile"
+    },
+    {
+      "id": "curved-hollow-3sided-equals-4sided-profile",
+      "kind": "bound",
+      "description": "Curved CHS/EHS profiles retain full circumference under 3-sided unprotected exposure (line contact only)",
+      "cases": [
+        "chs-df-200x10",
+        "chs-df-168x63-3p",
+        "ehs-df-300x150",
+        "ehs-df-300x150-3p"
+      ],
+      "left": "section_factor_3_profile",
+      "op": "==",
+      "right": "section_factor_4_profile"
+    },
+    {
+      "id": "hollow-rect-3sided-profile-ge-3sided-box",
+      "kind": "bound",
+      "description": "SHS/RHS 3-sided unprotected section factor deducting b_flat only is at least the 3-sided box section factor",
+      "cases": [
+        "shs-df-hf-200x10",
+        "shs-df-hf-150x8-3p",
+        "shs-df-cf-150x8",
+        "rhs-df-200x100",
+        "rhs-df-cf-square-150x8"
+      ],
+      "left": "section_factor_3_profile",
+      "op": ">=",
+      "right": "section_factor_3_box"
     },
     {
       "id": "all-12-profiles-3sided-lt-4sided-box",
@@ -800,6 +1090,59 @@
         ["surface_area_per_metre", "surface_area_per_metre"],
         ["surface_area_per_tonne", "surface_area_per_tonne"],
         ["torsional_constant", "torsional_constant"]
+      ]
+    },
+    {
+      "id": "b2b-unequal-equals-b2b-equal-s0-properties",
+      "kind": "identity",
+      "description": "Touching (s = 0) back-to-back unequal angle(h=b) gross properties match back-to-back equal angle",
+      "leftCase": "props-b2b-uneq-100x10-s0",
+      "rightCase": "props-b2b-eq-100x10-s0",
+      "pairs": [
+        ["area", "area"],
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["torsional_constant", "torsional_constant"]
+      ]
+    },
+    {
+      "id": "b2b-unequal-equals-b2b-equal-s0-detailing-fire",
+      "kind": "identity",
+      "description": "Touching (s = 0) back-to-back unequal angles(h=b=100) detailing and fire outputs match back-to-back equal angles",
+      "leftCase": "b2b-uneq-df-equal-100x10-s0",
+      "rightCase": "b2b-eq-df-100x10-s0",
+      "pairs": [
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["section_factor_4_profile", "section_factor_4_profile"],
+        ["section_factor_3_profile", "section_factor_3_profile"],
+        ["section_factor_4_box", "section_factor_4_box"],
+        ["section_factor_3_box", "section_factor_3_box"],
+        ["shadow_factor", "shadow_factor"]
+      ]
+    },
+    {
+      "id": "b2b-eq-3sided-profile-gap-invariant",
+      "kind": "identity",
+      "description": "Separated (s > 0) back-to-back angle 3-sided unprotected section factor is invariant to air gap s_t",
+      "leftCase": "b2b-eq-df-100x10-s10-3p",
+      "rightCase": "b2b-eq-df-100x10-s20-3p",
+      "pairs": [
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["section_factor_4_profile", "section_factor_4_profile"],
+        ["section_factor_3_profile", "section_factor_3_profile"],
+        ["section_factor", "section_factor"]
+      ]
+    },
+    {
+      "id": "b2b-touching-lt-separated-surface-area",
+      "kind": "monotonicity",
+      "description": "Back-to-back angles in contact (s = 0) have strictly less exposed surface area than separated angles (s > 0)",
+      "output": "surface_area_per_metre",
+      "direction": "strictly-increasing",
+      "cases": [
+        "props-b2b-eq-100x10-s0",
+        "props-b2b-eq-100x10"
       ]
     }
   ]

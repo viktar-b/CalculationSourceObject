@@ -88,7 +88,7 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Channel detailing dimensions C_{det} and N_{det} are measured from the outer back of the web incorporating BS EN 10279 width tolerance Δ_{b}.\n"
+            "- Channel detailing clearance C_{det} is measured from the outer back of the web, whereas notch width N_{det} is measured from the inner web face incorporating BS EN 10279 width tolerance Δ_{b} and fabrication clearance (c_{N,det} >= 6 mm).\n"
             "- Shadow factor k_{sh} applies the EN 1993-1-2 Cl. 4.2.5.1 non-I-section formula [A_{m}/V]_{b} / [A_{m}/V]."
         ),
     )
@@ -143,16 +143,26 @@ def calculate(
             ),
         ] = math.ceil(web_thickness + 2.0)
 
+        notch_width_allowance: Annotated[
+            float,
+            symbol(
+                id="c_N_det",
+                glyph="c_{N,det}",
+                description="Notch width clearance combining EN 10279 width tolerance and fabrication clearance (min. 6 mm)",
+                unit="mm",
+            ),
+        ] = max(tolerances["width_tolerance"] + 4.0, 6.0)
+
         notch_width: Annotated[
             int,
             symbol(
                 id="N_det",
                 glyph="N_{det}",
-                description="Minimum notch width from outer back of web (b_t + Δ_b + 2 mm, rounded up to 2 mm)",
+                description="Minimum notch width from inner web face (rounded up to 2 mm)",
                 unit="mm",
             ),
         ] = 2 * math.ceil(
-            (section_width + tolerances["width_tolerance"] + 2.0) / 2.0
+            ((section_width - web_thickness) + notch_width_allowance) / 2.0
         )
 
         notch_depth: Annotated[

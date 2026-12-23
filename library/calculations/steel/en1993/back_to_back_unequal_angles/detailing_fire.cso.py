@@ -15,9 +15,6 @@ from cso_python import (
 from _cso_bindings.shared.en1993.fire.critical_temperature import (
     calculate as fire_critical_temperature,
 )
-from _cso_bindings.shared.en1993.fire.section_factor import (
-    calculate as fire_section_factor,
-)
 from _cso_bindings.shared.en1993.tolerances.en10056_angles import (
     calculate as en10056_tolerances,
 )
@@ -96,7 +93,7 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Unprotected fire perimeter P_{sec} includes all faces of both angles; 3-sided exposure shields top breadth b_{total} = 2 b_{h} + s_{t}.\n"
+            "- Exposed perimeter P_{sec} deducts the touching vertical backs (2 h_{v}) when s_{t} = 0 and includes all faces of both angles when s_{t} > 0; 3-sided unprotected exposure shields only the horizontal steel legs 2 b_{h} (excluding gap s_{t}), while 3-sided box encasement uses 2 h_{v} + b_{total}.\n"
             "- Reduces identically to back-to-back equal-angle detailing and fire properties when h_{t} = b_{t} for either leg orientation."
         ),
     )
@@ -198,30 +195,14 @@ def calculate(
             symbol(
                 id="P_sec",
                 glyph="P_{sec}",
-                description="Combined outer perimeter of both angles",
+                description="Exposed outer perimeter of the angle pair",
                 unit="mm",
             ),
         ] = 1000.0 * profile["surface_area_per_metre"]
 
-    fire_factor = fire_section_factor(
-        area=profile["area"],
-        full_perimeter=full_perimeter,
-        width=profile["overall_breadth"],
-        depth=profile["vertical_leg"],
-        exposure_sides=exposure_sides,
-        protection_type=protection_type,
-    )
-
-    fire_critical = fire_critical_temperature(
-        utilization_degree=utilization_degree,
-        profile_section_factor=fire_factor["profile_section_factor"],
-        box_section_factor=fire_factor["box_section_factor"],
-        shadow_section_type=2,
-    )
-
     with document_section(
         id="fire-section-factors",
-        title="Canonical fire section factors (EN 1993-1-2 Tables 4.2 & 4.3)",
+        title="Fire section factors (EN 1993-1-2 Tables 4.2 & 4.3)",
     ):
         section_factor_4_profile: Annotated[
             float,
@@ -238,10 +219,14 @@ def calculate(
             symbol(
                 id="A_m_V_3p",
                 glyph="[A_{m}/V]_{3,p}",
-                description="3-sided unprotected / contour-encased section factor (top breadth b_total shielded)",
+                description="3-sided unprotected / contour-encased section factor (top steel legs 2 b_h shielded)",
                 unit="m^-1",
             ),
-        ] = 1000.0 * (full_perimeter - profile["overall_breadth"]) / profile["area"]
+        ] = (
+            1000.0
+            * (full_perimeter - 2.0 * profile["horizontal_leg"])
+            / profile["area"]
+        )
 
         section_factor_4_box: Annotated[
             float,
@@ -272,6 +257,55 @@ def calculate(
             / profile["area"]
         )
 
+        profile_section_factor: Annotated[
+            float,
+            symbol(
+                id="A_m_V_p",
+                glyph='[A_{m}/V]_{"prof"}',
+                description="Unprotected profile section factor for selected exposure",
+                unit="m^-1",
+            ),
+        ] = (
+            section_factor_4_profile
+            if exposure_sides == 4
+            else section_factor_3_profile
+        )
+
+        box_section_factor: Annotated[
+            float,
+            symbol(
+                id="A_m_V_b",
+                glyph="[A_{m}/V]_{b}",
+                description="Box-encased section factor for selected exposure",
+                unit="m^-1",
+            ),
+        ] = (
+            section_factor_4_box
+            if exposure_sides == 4
+            else section_factor_3_box
+        )
+
+        section_factor: Annotated[
+            float,
+            symbol(
+                id="A_m_V",
+                glyph="A_{m}/V",
+                description="Selected fire section factor (A_m/V or A_p/V)",
+                unit="m^-1",
+            ),
+        ] = (
+            profile_section_factor
+            if protection_type == 1
+            else box_section_factor
+        )
+
+    fire_critical = fire_critical_temperature(
+        utilization_degree=utilization_degree,
+        profile_section_factor=profile_section_factor,
+        box_section_factor=box_section_factor,
+        shadow_section_type=2,
+    )
+
     return {
         "area": profile["area"],
         "mass_per_metre": profile["mass_per_metre"],
@@ -292,9 +326,9 @@ def calculate(
         "section_factor_3_profile": section_factor_3_profile,
         "section_factor_4_box": section_factor_4_box,
         "section_factor_3_box": section_factor_3_box,
-        "profile_section_factor": fire_factor["profile_section_factor"],
-        "box_section_factor": fire_factor["box_section_factor"],
-        "section_factor": fire_factor["section_factor"],
+        "profile_section_factor": profile_section_factor,
+        "box_section_factor": box_section_factor,
+        "section_factor": section_factor,
         "shadow_factor": fire_critical["shadow_factor"],
         "effective_section_factor": fire_critical["effective_section_factor"],
         "critical_temperature": fire_critical["critical_temperature"],

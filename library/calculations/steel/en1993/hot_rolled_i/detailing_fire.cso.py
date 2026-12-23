@@ -95,7 +95,7 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Notch clearances C_{det}, N_{det}, and n_{det} round nominal geometry plus BS EN 10034 rolling allowances up for fabrication detailing (C_{det} to 1 mm; N_{det} and n_{det} to 2 mm).\n"
+            "- Notch clearances C_{det}, N_{det}, and n_{det} round nominal geometry plus BS EN 10034 rolling and fabrication allowances (c_{N,det} >= 10 mm) up for detailing (C_{det} to 1 mm; N_{det} and n_{det} to 2 mm).\n"
             "- Shadow factor k_{sh} uses the EN 1993-1-2 Cl. 4.2.5.1 nominal-fire I-section factor 0.9 [A_{m}/V]_{b} / [A_{m}/V] for the selected exposure mode."
         ),
     )
@@ -150,17 +150,26 @@ def calculate(
             ),
         ] = math.ceil(web_thickness / 2.0 + 2.0)
 
+        notch_width_allowance: Annotated[
+            float,
+            symbol(
+                id="c_N_det",
+                glyph="c_{N,det}",
+                description="Notch width clearance combining EN 10034 width allowance and fabrication/erection clearance (min. 10 mm)",
+                unit="mm",
+            ),
+        ] = max(tolerances["tolerance_width_allowance"] + 2.5, 10.0)
+
         notch_width: Annotated[
             int,
             symbol(
                 id="N_det",
                 glyph="N_{det}",
-                description="Minimum notch width from web face including EN 10034 width allowance (rounded up to 2 mm)",
+                description="Minimum notch width from web face (rounded up to 2 mm)",
                 unit="mm",
             ),
         ] = 2 * math.ceil(
-            (0.5 * (section_width - web_thickness) + tolerances["tolerance_width_allowance"])
-            / 2.0
+            (0.5 * (section_width - web_thickness) + notch_width_allowance) / 2.0
         )
 
         notch_depth: Annotated[

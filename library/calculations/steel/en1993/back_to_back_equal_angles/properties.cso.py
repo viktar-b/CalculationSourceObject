@@ -157,22 +157,32 @@ def calculate(
             ),
         ] = area * STEEL_DENSITY / 1.0e6
 
+        single_angle_perimeter: Annotated[
+            float,
+            symbol(
+                id="P_1",
+                glyph="P_{1}",
+                description="Outer perimeter of one equal leg angle",
+                unit="mm",
+            ),
+        ] = (
+            4.0 * side_length
+            - (2.0 - math.pi / 2.0) * root_radius
+            - (4.0 - math.pi) * toe_radius
+        )
+
         surface_area_per_metre: Annotated[
             float,
             symbol(
                 id="A_m",
                 glyph="A_{m}",
-                description="Combined surface area per unit length of both angles",
+                description="Exposed outer surface area per unit length (deducts touching back faces when s_t = 0)",
                 unit="m^2/m",
             ),
         ] = (
-            2.0
-            * (
-                4.0 * side_length
-                - (2.0 - math.pi / 2.0) * root_radius
-                - (4.0 - math.pi) * toe_radius
-            )
-            / 1000.0
+            (2.0 * single_angle_perimeter - 2.0 * side_length) / 1000.0
+            if angle_spacing == 0.0
+            else 2.0 * single_angle_perimeter / 1000.0
         )
 
         surface_area_per_tonne: Annotated[

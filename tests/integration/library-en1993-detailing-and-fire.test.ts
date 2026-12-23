@@ -262,11 +262,27 @@ describe('EN 1993 unified gross properties, critical temperature, and profile de
           inputs: { exposure_sides: 4, protection_type: 1 },
         },
         {
+          label: `${mod.profile} 3-sided profile`,
+          source: mod.source,
+          inputs: { exposure_sides: 3, protection_type: 1 },
+        },
+        {
           label: `${mod.profile} 3-sided box`,
           source: mod.source,
           inputs: { exposure_sides: 3, protection_type: 2 },
         },
       ]),
+      {
+        label: 'back_to_back_equal_angles touching s=0 4-sided profile',
+        source: 'steel/en1993/back_to_back_equal_angles/detailing_fire.cso.py',
+        inputs: { angle_spacing: 0.0, exposure_sides: 4, protection_type: 1 },
+      },
+      {
+        label: 'back_to_back_unequal_angles touching s=0 3-sided profile',
+        source:
+          'steel/en1993/back_to_back_unequal_angles/detailing_fire.cso.py',
+        inputs: { angle_spacing: 0.0, exposure_sides: 3, protection_type: 1 },
+      },
     ];
 
     for (const tc of cases) {
@@ -354,9 +370,11 @@ for mu in (0.013, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1.0):
     assert 0.0 < res["yield_reduction_at_critical"] <= 1.0
     assert abs(res["yield_reduction_at_critical"] - mu) < 0.05
 
-# 4. All 12 detailing_fire modules satisfy 3-sided < 4-sided, canonical mode consistency, and shadow bounds
+# 4. All 12 detailing_fire modules satisfy 3-sided <= 4-sided (strict < on flat-topped, == on curved CHS/EHS), canonical mode consistency, and shadow bounds
 reentrant_fns = [df_hot_i, df_welded_i, df_pfc, df_b2b_eq, df_b2b_uneq]
-convex_hollow_fns = [df_chs, df_shs, df_rhs, df_ehs]
+curved_hollow_fns = [df_chs, df_ehs]
+flat_hollow_fns = [df_shs, df_rhs]
+convex_hollow_fns = curved_hollow_fns + flat_hollow_fns
 other_open_fns = [df_tee, df_eq_l, df_uneq_l]
 
 for fn in reentrant_fns + convex_hollow_fns + other_open_fns:
@@ -364,7 +382,10 @@ for fn in reentrant_fns + convex_hollow_fns + other_open_fns:
     r3p = fn(exposure_sides=3, protection_type=1)
     r4b = fn(exposure_sides=4, protection_type=2)
     r3b = fn(exposure_sides=3, protection_type=2)
-    assert r4p["section_factor_3_profile"] < r4p["section_factor_4_profile"]
+    if fn in curved_hollow_fns:
+        assert math.isclose(r4p["section_factor_3_profile"], r4p["section_factor_4_profile"], rel_tol=1e-12)
+    else:
+        assert r4p["section_factor_3_profile"] < r4p["section_factor_4_profile"]
     assert r4p["section_factor_3_box"] < r4p["section_factor_4_box"]
     assert math.isclose(r4p["section_factor"], r4p["section_factor_4_profile"], rel_tol=1e-12)
     assert math.isclose(r3p["section_factor"], r3p["section_factor_3_profile"], rel_tol=1e-12)
@@ -383,11 +404,31 @@ for fn in convex_hollow_fns:
     r = fn(exposure_sides=4, protection_type=1)
     assert math.isclose(r["shadow_factor"], 1.0, rel_tol=1e-12)
 
-# 5. Detailing clearance sanity checks
+# 5. Detailing clearance sanity checks and cross-check regressions
 hi = df_hot_i(section_depth=457.0, section_width=191.0, web_thickness=8.5, flange_thickness=12.7, root_radius=10.2)
 assert hi["web_centre_clearance"] >= 8.5 / 2.0 + 2.0
 assert hi["notch_depth"] >= 12.7 + 10.2
-assert hi["notch_width"] >= 0.5 * (191.0 - 8.5) + hi["tolerance_width_allowance"]
+assert hi["notch_width"] >= 0.5 * (191.0 - 8.5) + max(hi["tolerance_width_allowance"] + 2.5, 10.0)
+
+ub_457 = df_hot_i(section_depth=460.0, section_width=191.3, web_thickness=9.9, flange_thickness=16.0, root_radius=10.2)
+assert ub_457["web_centre_clearance"] == 7
+assert ub_457["notch_width"] == 102
+assert ub_457["notch_depth"] == 28
+
+uc_254 = df_hot_i(section_depth=254.1, section_width=254.6, web_thickness=8.6, flange_thickness=14.2, root_radius=12.7)
+assert uc_254["web_centre_clearance"] == 7
+assert uc_254["notch_width"] == 134
+assert uc_254["notch_depth"] == 28
+
+tee_ub_457 = df_tee(section_breadth=191.3, section_depth=230.0, web_thickness=9.9, flange_thickness=16.0, root_radius=10.2)
+assert tee_ub_457["web_centre_clearance"] == 7
+assert tee_ub_457["notch_width"] == 102
+assert tee_ub_457["notch_depth"] == 28
+
+# Extra-wide rolled H-section where EN 10034 rolling allowance + 2.5 mm exceeds the 10 mm floor
+wide_uc = df_hot_i(section_depth=390.0, section_width=395.0, web_thickness=18.0, flange_thickness=30.0, root_radius=15.0)
+assert math.isclose(wide_uc["tolerance_width_allowance"], 11.0, rel_tol=1e-12)
+assert wide_uc["notch_width"] == 202
 
 wi = df_welded_i(section_depth=600.0, section_width=250.0, web_thickness=10.0, flange_thickness=20.0, weld_throat=6.0)
 assert wi["web_centre_clearance"] >= 10.0 / 2.0 + 2.0
@@ -396,7 +437,64 @@ assert wi["notch_depth"] >= 20.0 + math.sqrt(2.0) * 6.0
 ch = df_pfc(section_depth=300.0, section_width=90.0, web_thickness=9.0, flange_thickness=15.5, root_radius=12.0)
 assert ch["web_back_clearance"] >= 9.0 + 2.0
 assert ch["notch_depth"] >= 15.5 + 12.0
-assert ch["notch_width"] >= 90.0 + ch["width_tolerance"] + 2.0
+assert ch["notch_width"] >= (90.0 - 9.0) + max(ch["width_tolerance"] + 4.0, 6.0)
+
+pfc_230 = df_pfc(section_depth=230.0, section_width=90.0, web_thickness=7.5, flange_thickness=14.0, root_radius=12.0)
+assert pfc_230["web_back_clearance"] == 10
+assert pfc_230["notch_width"] == 90
+assert pfc_230["web_back_clearance"] + pfc_230["notch_width"] == 100
+assert pfc_230["notch_depth"] == 26
+
+# 5b. Back-to-back angle touching (s_t = 0) and 3-sided steel perimeter regressions
+p_2l_s0 = prop_b2b_eq(side_length=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=0.0)
+assert math.isclose(p_2l_s0["surface_area_per_metre"], 0.5793982284793361, abs_tol=1e-4)
+assert math.isclose(p_2l_s0["surface_area_per_tonne"], 1000.0 * p_2l_s0["surface_area_per_metre"] / p_2l_s0["mass_per_metre"], rel_tol=1e-12)
+
+df_2l_s0_4 = df_b2b_eq(side_length=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=0.0, exposure_sides=4, protection_type=1)
+df_2l_s0_3 = df_b2b_eq(side_length=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=0.0, exposure_sides=3, protection_type=1)
+assert math.isclose(df_2l_s0_4["section_factor_4_profile"], 151.243267, abs_tol=0.01)
+assert math.isclose(df_2l_s0_4["shadow_factor"], 1.0, rel_tol=1e-12)
+assert math.isclose(df_2l_s0_3["section_factor_3_profile"], 99.03625, abs_tol=0.01)
+assert math.isclose(df_2l_s0_3["section_factor"], df_2l_s0_3["section_factor_3_profile"], rel_tol=1e-12)
+
+df_2l_s10_3 = df_b2b_eq(side_length=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=10.0, exposure_sides=3, protection_type=1)
+df_2l_s20_3 = df_b2b_eq(side_length=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=20.0, exposure_sides=3, protection_type=1)
+assert math.isclose(df_2l_s10_3["section_factor_3_profile"], 151.243267, abs_tol=0.01)
+assert math.isclose(df_2l_s10_3["section_factor"], df_2l_s10_3["section_factor_3_profile"], rel_tol=1e-12)
+assert math.isclose(df_2l_s10_3["section_factor_3_profile"], df_2l_s20_3["section_factor_3_profile"], rel_tol=1e-12)
+assert math.isclose(df_2l_s10_3["shadow_factor"], df_2l_s10_3["section_factor_3_box"] / df_2l_s10_3["section_factor_3_profile"], rel_tol=1e-12)
+
+df_2l_u_s0_o1 = df_b2b_uneq(long_leg=150.0, short_leg=90.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=0.0, angle_orientation=1, exposure_sides=3, protection_type=1)
+df_2l_u_s0_o2 = df_b2b_uneq(long_leg=150.0, short_leg=90.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=0.0, angle_orientation=2, exposure_sides=3, protection_type=1)
+df_2l_u_s10_o1 = df_b2b_uneq(long_leg=150.0, short_leg=90.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=10.0, angle_orientation=1, exposure_sides=3, protection_type=1)
+df_1l_u = df_uneq_l(long_leg=150.0, short_leg=90.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, exposure_sides=3, protection_type=1)
+assert math.isclose(df_2l_u_s0_o2["surface_area_per_metre"] - df_2l_u_s0_o1["surface_area_per_metre"], 2.0 * (150.0 - 90.0) / 1000.0, rel_tol=1e-12)
+assert math.isclose(df_2l_u_s10_o1["section_factor_3_profile"], df_1l_u["section_factor_3_profile"], rel_tol=1e-12)
+
+# 5c. Hollow section 3-sided profile regressions (SHS/RHS deduct b_flat; CHS/EHS retain full perimeter)
+shs_hf = df_shs(section_depth=150.0, wall_thickness=8.0, manufacturing_process=1, exposure_sides=3, protection_type=1)
+shs_cf = df_shs(section_depth=150.0, wall_thickness=8.0, manufacturing_process=2, exposure_sides=3, protection_type=1)
+assert math.isclose(shs_hf["section_factor_3_profile"], 101.311, abs_tol=0.01)
+assert shs_hf["section_factor_3_profile"] >= shs_hf["section_factor_3_box"]
+assert math.isclose(shs_cf["section_factor_3_profile"], 105.374, abs_tol=0.01)
+assert shs_cf["section_factor_3_profile"] >= shs_cf["section_factor_3_box"]
+
+rhs_hf = df_rhs(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, exposure_sides=3, protection_type=1)
+rhs_cf = df_rhs(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, exposure_sides=3, protection_type=1)
+assert math.isclose(rhs_hf["section_factor_3_profile"], 112.483, abs_tol=0.01)
+assert rhs_hf["section_factor_3_profile"] >= rhs_hf["section_factor_3_box"]
+assert math.isclose(rhs_cf["section_factor_3_profile"], 116.937, abs_tol=0.01)
+assert rhs_cf["section_factor_3_profile"] >= rhs_cf["section_factor_3_box"]
+
+chs_3p = df_chs(outside_diameter=168.3, wall_thickness=6.3, exposure_sides=3, protection_type=1)
+assert math.isclose(chs_3p["section_factor_3_profile"], chs_3p["section_factor_4_profile"], rel_tol=1e-12)
+assert math.isclose(chs_3p["section_factor"], chs_3p["section_factor_4_profile"], rel_tol=1e-12)
+assert chs_3p["section_factor_3_box"] < chs_3p["section_factor_4_box"]
+
+ehs_3p = df_ehs(major_outer_diameter=300.0, minor_outer_diameter=150.0, wall_thickness=8.0, exposure_sides=3, protection_type=1)
+assert math.isclose(ehs_3p["section_factor_3_profile"], ehs_3p["section_factor_4_profile"], rel_tol=1e-12)
+assert math.isclose(ehs_3p["section_factor"], ehs_3p["section_factor_4_profile"], rel_tol=1e-12)
+assert ehs_3p["section_factor_3_box"] < ehs_3p["section_factor_4_box"]
 
 # 6. Degenerate symmetry identities across detailing_fire
 for sides in (3, 4):
@@ -423,10 +521,11 @@ for sides in (3, 4):
         assert math.isclose(ua_eq["flat_short_leg_width"], ea_eq["flat_leg_width"], rel_tol=1e-12)
 
         for orient in (1, 2):
-            b2b_ua = df_b2b_uneq(long_leg=100.0, short_leg=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=10.0, angle_orientation=orient, exposure_sides=sides, protection_type=prot)
-            b2b_ea = df_b2b_eq(side_length=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=10.0, exposure_sides=sides, protection_type=prot)
-            for key in ("surface_area_per_metre", "surface_area_per_tonne", "stem_thickness_overall", "maximum_stem_envelope", "minimum_backmark_clearance", "section_factor", "section_factor_4_profile", "section_factor_3_profile", "section_factor_4_box", "section_factor_3_box", "shadow_factor", "critical_temperature"):
-                assert math.isclose(b2b_ua[key], b2b_ea[key], rel_tol=1e-12)
+            for spacing in (0.0, 10.0):
+                b2b_ua = df_b2b_uneq(long_leg=100.0, short_leg=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=spacing, angle_orientation=orient, exposure_sides=sides, protection_type=prot)
+                b2b_ea = df_b2b_eq(side_length=100.0, thickness=10.0, root_radius=12.0, toe_radius=6.0, angle_spacing=spacing, exposure_sides=sides, protection_type=prot)
+                for key in ("surface_area_per_metre", "surface_area_per_tonne", "stem_thickness_overall", "maximum_stem_envelope", "minimum_backmark_clearance", "section_factor", "section_factor_4_profile", "section_factor_3_profile", "section_factor_4_box", "section_factor_3_box", "shadow_factor", "critical_temperature"):
+                    assert math.isclose(b2b_ua[key], b2b_ea[key], rel_tol=1e-12)
 `;
 
     const res = spawnSync(python, ['-c', invariantScript], {
