@@ -50,6 +50,8 @@ import {
   getTotalSectionCount,
   isSectionSeriesId,
   listHostedSectionSeries,
+  projectInputsForReport,
+  resolveHostedSectionReportId,
   searchHostedSections,
 } from './_lib/sections.ts';
 import {
@@ -456,9 +458,14 @@ async function handleRequest(
       }
 
       const seriesSummary = getHostedSectionSeriesSummary(rawSeries);
+      const reportId = resolveHostedSectionReportId(
+        rawSeries,
+        url.searchParams.get('report_id'),
+      );
       const { total, matched, sections } = searchHostedSections({
         series: rawSeries,
         query: rawQuery,
+        reportId,
         limit,
       });
       const response = jsonResponse(
@@ -469,6 +476,7 @@ async function handleRequest(
               self: `${apiPrefix}/sections/${rawSeries}`,
             },
           },
+          ...(reportId ? { reportId } : {}),
           total,
           matched,
           returned: sections.length,
@@ -493,9 +501,19 @@ async function handleRequest(
         `Unknown section ${sectionId} in series ${rawSeries}`,
       );
     }
+    const reportId = resolveHostedSectionReportId(
+      rawSeries,
+      url.searchParams.get('report_id'),
+    );
+    const seriesSummary = getHostedSectionSeriesSummary(rawSeries);
     const response = jsonResponse(
       {
         ...entry,
+        inputs: reportId
+          ? projectInputsForReport(entry, reportId)
+          : entry.inputs,
+        ...(reportId ? { reportId } : {}),
+        ...(seriesSummary.notes ? { notes: seriesSummary.notes } : {}),
         links: {
           self: `${apiPrefix}/sections/${entry.series}/${encodeURIComponent(entry.id)}`,
           series: `${apiPrefix}/sections/${entry.series}`,
@@ -503,6 +521,7 @@ async function handleRequest(
             id: compatibleId,
             report: targetBasePath(compatibleId, apiPrefix),
             ...buildTargetLinks(targetBasePath(compatibleId, apiPrefix)),
+            inputs: projectInputsForReport(entry, compatibleId),
           })),
         },
       },

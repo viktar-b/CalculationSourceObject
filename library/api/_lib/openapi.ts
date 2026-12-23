@@ -248,11 +248,12 @@ export function buildOpenApiSpec(
           tags: ['Sections'],
           summary: 'List sections in a standard series',
           description:
-            'Returns nominal geometric designation entries for one standard steel section or ISO bolt series, with optional substring filter (?q=) and result limit (?limit=). Each entry provides ready-to-use .cso.py inputs and compatible report IDs. Cached at the edge for 24 hours.',
+            'Returns nominal geometric designation entries for one standard steel section or ISO bolt series, with optional substring filter (?q=), result limit (?limit=), and report-specific input projection (?report_id=). Supplying ?report_id= projects every returned section inputs object to the exact parameter subset accepted by POST /api/v1/reports/{report_id}/calculate. Cached at the edge for 24 hours.',
           parameters: [
             { $ref: '#/components/parameters/SectionSeries' },
             { $ref: '#/components/parameters/SectionQuery' },
             { $ref: '#/components/parameters/SectionLimit' },
+            { $ref: '#/components/parameters/SectionReportId' },
           ],
           responses: {
             '200': {
@@ -271,8 +272,10 @@ export function buildOpenApiSpec(
                 },
               },
             },
-            '400': errorResponseRef('Invalid query parameter'),
-            '404': errorResponseRef('Unknown section series'),
+            '400': errorResponseRef(
+              'Invalid query parameter or report_id incompatible with the requested section series',
+            ),
+            '404': errorResponseRef('Unknown section series or report_id'),
             '405': errorResponseRef('HTTP method not allowed'),
             '429': rateLimitErrorResponseRef(),
           },
@@ -284,15 +287,16 @@ export function buildOpenApiSpec(
           tags: ['Sections'],
           summary: 'Get one standard section designation and calculation links',
           description:
-            'Returns nominal geometric designation inputs for a single standard steel section or ISO bolt preset together with compatible report IDs and concrete REST action links for computing properties and resistances live. Cached at the edge for 24 hours.',
+            'Returns nominal geometric designation inputs for a single standard steel section or ISO bolt preset together with optional series notes, compatible report IDs, and concrete REST action links where each entry in links.reports[] includes its own report-projected inputs ready to POST directly to calculate, calculateBatch, or runs. Supply optional ?report_id= to also project the top-level inputs object for that compatible report. Cached at the edge for 24 hours.',
           parameters: [
             { $ref: '#/components/parameters/SectionSeries' },
             { $ref: '#/components/parameters/SectionId' },
+            { $ref: '#/components/parameters/SectionReportId' },
           ],
           responses: {
             '200': {
               description:
-                'Single section entry with inputs and concrete calculation action links',
+                'Single section entry with inputs, optional series notes, and per-report projected calculation action links',
               headers: {
                 'API-Version': { $ref: '#/components/headers/ApiVersion' },
                 'RateLimit-Policy': {
@@ -307,7 +311,12 @@ export function buildOpenApiSpec(
                 },
               },
             },
-            '404': errorResponseRef('Unknown section series or section ID'),
+            '400': errorResponseRef(
+              'Invalid query parameter or report_id incompatible with the requested section series',
+            ),
+            '404': errorResponseRef(
+              'Unknown section series, section ID, or report_id',
+            ),
             '405': errorResponseRef('HTTP method not allowed'),
             '429': rateLimitErrorResponseRef(),
           },
@@ -790,6 +799,18 @@ export function buildOpenApiSpec(
             'Optional maximum number of sections to return (integer between 1 and 500).',
           schema: { type: 'integer', minimum: 1, maximum: 500, example: 25 },
         },
+        SectionReportId: {
+          name: 'report_id',
+          in: 'query',
+          required: false,
+          description:
+            'Optional compatible report ID from GET /api/v1/reports (must belong to the series compatibleReportIds). Projects returned section inputs to the exact parameter subset accepted by that report (for example omitting manufacturing_process for en1993-chs or retaining tensile_stress_area only for en1993-bolt-preloaded).',
+          schema: {
+            type: 'string',
+            pattern: '^[a-z][a-z0-9-]*$',
+            example: 'en1993-chs',
+          },
+        },
       },
       schemas: {
         ApiDirectory: {
@@ -927,6 +948,11 @@ export function buildOpenApiSpec(
           required: ['series', 'total', 'matched', 'returned', 'sections'],
           properties: {
             series: { $ref: '#/components/schemas/SectionSeriesSummary' },
+            reportId: {
+              type: 'string',
+              description:
+                'Present when ?report_id= was supplied; indicates the compatible report for which section inputs were projected.',
+            },
             total: { type: 'integer', minimum: 0 },
             matched: { type: 'integer', minimum: 0 },
             returned: { type: 'integer', minimum: 0 },
@@ -956,7 +982,19 @@ export function buildOpenApiSpec(
             standard: { type: 'string' },
             inputs: {
               type: 'object',
+              description:
+                'Nominal geometric designation inputs mapped to .cso.py parameter names (projected for ?report_id= when supplied).',
               additionalProperties: { type: 'number' },
+            },
+            reportId: {
+              type: 'string',
+              description:
+                'Present when ?report_id= was supplied; indicates the compatible report for which top-level inputs were projected.',
+            },
+            notes: {
+              type: 'string',
+              description:
+                'Optional series-level engineering or input-mapping notes.',
             },
             compatibleReportIds: { type: 'array', items: { type: 'string' } },
             links: {
@@ -976,6 +1014,7 @@ export function buildOpenApiSpec(
                       'calculate',
                       'calculateBatch',
                       'runs',
+                      'inputs',
                     ],
                     properties: {
                       id: { type: 'string' },
@@ -984,6 +1023,12 @@ export function buildOpenApiSpec(
                       calculate: { type: 'string' },
                       calculateBatch: { type: 'string' },
                       runs: { type: 'string' },
+                      inputs: {
+                        type: 'object',
+                        description:
+                          'Exact .cso.py input object projected for this compatible report, ready to pass in {"inputs": ...} to calculate, calculateBatch, or runs.',
+                        additionalProperties: { type: 'number' },
+                      },
                     },
                   },
                 },

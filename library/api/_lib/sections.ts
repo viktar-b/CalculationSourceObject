@@ -1,3 +1,4 @@
+import { HttpError } from '@cs-object/cli/server';
 import {
   getSectionEntry,
   getSectionSeriesSummary,
@@ -14,7 +15,7 @@ import {
   type SectionSeriesSummary,
   searchSections,
 } from '../../catalog/index.ts';
-import { getCatalog } from './manifest.ts';
+import { getCatalog, getCatalogEntry } from './manifest.ts';
 
 export {
   getTotalSectionCount,
@@ -32,6 +33,31 @@ export function getHostedSectionSeriesSummary(
   seriesId: SectionSeriesId,
 ): SectionSeriesSummary {
   return getSectionSeriesSummary(seriesId, getCatalog());
+}
+
+export function resolveHostedSectionReportId(
+  seriesId: SectionSeriesId,
+  rawReportId: string | null | undefined,
+): string | undefined {
+  if (rawReportId === null || rawReportId === undefined) return undefined;
+  const reportId = rawReportId.trim();
+  if (!reportId) {
+    throw new HttpError(
+      400,
+      'Query parameter "report_id" must be a non-empty report ID',
+    );
+  }
+  if (!getCatalogEntry(reportId)) {
+    throw new HttpError(404, `Unknown report ${reportId}`);
+  }
+  const seriesSummary = getHostedSectionSeriesSummary(seriesId);
+  if (!seriesSummary.compatibleReportIds.includes(reportId)) {
+    throw new HttpError(
+      400,
+      `Report ${reportId} is not compatible with section series ${seriesId}; compatible reports: ${seriesSummary.compatibleReportIds.join(', ')}`,
+    );
+  }
+  return reportId;
 }
 
 export function getHostedSeriesSections(

@@ -10,7 +10,11 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { executeDevBatch, parseDevBatchRequest } from '@cs-object/cli/server';
+import {
+  executeDevBatch,
+  parseDevBatchRequest,
+  parseDevInputRequest,
+} from '@cs-object/cli/server';
 import {
   type CalculationDefinition,
   CalculationDefinitionSchema,
@@ -23,6 +27,7 @@ import * as mcp from '../../library/api/mcp.ts';
 import * as site from '../../library/api/site.ts';
 import {
   getAllSections,
+  getSectionEntry,
   getSeriesSections,
   getTotalSectionCount,
   listSectionSeries,
@@ -206,6 +211,64 @@ function describeCalc(
   return CalculationDefinitionSchema.parse(JSON.parse(res.stdout));
 }
 
+interface ReportManifestRef {
+  readonly id: string;
+  readonly source: string;
+  readonly function: string;
+  readonly projectRoot?: string;
+}
+
+function describeReportsBatch(
+  python: string,
+  tempDir: string,
+  entries: readonly ReportManifestRef[],
+): ReadonlyMap<string, CalculationDefinition> {
+  const payload = JSON.stringify(
+    entries.map((entry) => ({
+      id: entry.id,
+      source: join(tempDir, entry.source),
+      function: entry.function,
+      projectRoot: entry.projectRoot ? join(tempDir, entry.projectRoot) : null,
+    })),
+  );
+  const res = spawnSync(
+    python,
+    [
+      '-c',
+      [
+        'import json, sys',
+        'from pathlib import Path',
+        'from cso_python.describe import describe',
+        'items = json.loads(sys.argv[1])',
+        'defs = {}',
+        'errors = []',
+        'for item in items:',
+        '    root = Path(item["projectRoot"]) if item["projectRoot"] else None',
+        '    r = describe(Path(item["source"]), item["function"], root=root)',
+        '    if not r.get("ok"):',
+        '        errors.append({"id": item["id"], "diagnostics": r.get("diagnostics", [])})',
+        '    else:',
+        '        defs[item["id"]] = r["definition"]',
+        'if errors:',
+        '    sys.stderr.write(json.dumps(errors, indent=2))',
+        '    sys.exit(1)',
+        'print(json.dumps(defs))',
+      ].join('\n'),
+      payload,
+    ],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (res.error || res.status !== 0) {
+    throw new Error(`batch describe failed: ${res.error ?? res.stderr}`);
+  }
+  const raw = JSON.parse(res.stdout) as Record<string, unknown>;
+  const map = new Map<string, CalculationDefinition>();
+  for (const entry of entries) {
+    map.set(entry.id, CalculationDefinitionSchema.parse(raw[entry.id]));
+  }
+  return map;
+}
+
 function expectedNominalMass(entry: SectionCatalogEntry): {
   readonly mass: number;
   readonly tolerance: number;
@@ -356,6 +419,51 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     const uc = getSeriesSections('uc');
     const teeUc = getSeriesSections('tee_uc');
     expect(teeUc.length).toBe(uc.length);
+  });
+
+  test('nominal dimensions match BS EN 10056-1 Table 2 unequal angle radii and BS 4-1 1016x305x415 UB depth', () => {
+    const ua10 = getSectionEntry('unequal_angle', '150x75x10');
+    expect(ua10?.inputs).toEqual({
+      long_leg: 150,
+      short_leg: 75,
+      thickness: 10,
+      root_radius: 12.0,
+      toe_radius: 6.0,
+    });
+
+    const ua12 = getSectionEntry('unequal_angle', '150x75x12');
+    expect(ua12?.inputs).toEqual({
+      long_leg: 150,
+      short_leg: 75,
+      thickness: 12,
+      root_radius: 12.0,
+      toe_radius: 6.0,
+    });
+
+    const ua15 = getSectionEntry('unequal_angle', '150x75x15');
+    expect(ua15?.inputs).toEqual({
+      long_leg: 150,
+      short_leg: 75,
+      thickness: 15,
+      root_radius: 11.0,
+      toe_radius: 5.5,
+    });
+
+    const ub415 = getSectionEntry('ub', '1016x305x415');
+    expect(ub415?.inputs).toEqual({
+      section_depth: 1020.0,
+      section_width: 304.0,
+      web_thickness: 26.0,
+      flange_thickness: 46.0,
+      root_radius: 30.0,
+    });
+    expect(
+      (ub415?.inputs.section_depth ?? 0) -
+        2 * (ub415?.inputs.flange_thickness ?? 0),
+    ).toBeCloseTo(928.0, 6);
+
+    const teeUb415 = getSectionEntry('tee_ub', '305x508x207.5');
+    expect(teeUb415?.inputs.section_depth).toBe(510.0);
   });
 
   test('PROVENANCE.md documents clean-room standards and library/catalog has zero disallowed branding terms', () => {
@@ -671,7 +779,12 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
       links: {
         self: string;
         series: string;
-        reports: { id: string; calculate: string; calculateBatch: string }[];
+        reports: {
+          id: string;
+          calculate: string;
+          calculateBatch: string;
+          inputs: Record<string, number>;
+        }[];
       };
     };
     expect(detail.id).toBe('457x191x82');
@@ -691,6 +804,7 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
     expect(beamLink?.calculate).toBe(
       '/api/v1/reports/en1993-hot-formed-i-beam-check/calculate',
     );
+    expect(beamLink?.inputs).toEqual(detail.inputs);
 
     const compatDetailRes = await gateway.GET(
       new Request('https://library.cs-object.com/api/sections/ub/457x191x82'),
@@ -753,9 +867,276 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
     expect(unknownSectionRes.status).toBe(404);
     const unknownSection = (await unknownSectionRes.json()) as { code: string };
     expect(unknownSection.code).toBe('section_not_found');
+
+    for (const url of [
+      'https://library.cs-object.com/api/v1/sections/ub?report_id=does-not-exist',
+      'https://library.cs-object.com/api/v1/sections/ub/457x191x82?report_id=does-not-exist',
+    ]) {
+      const res = await gateway.GET(new Request(url));
+      expect(res.status, url).toBe(404);
+      expect(res.headers.get('content-type')).toBe(
+        'application/problem+json; charset=utf-8',
+      );
+      const body = (await res.json()) as { code: string };
+      expect(body.code, url).toBe('report_not_found');
+    }
+
+    for (const url of [
+      'https://library.cs-object.com/api/v1/sections/ub?report_id=en1993-chs',
+      'https://library.cs-object.com/api/v1/sections/ub/457x191x82?report_id=en1993-chs',
+      'https://library.cs-object.com/api/v1/sections/ub?report_id=',
+      'https://library.cs-object.com/api/v1/sections/ub/457x191x82?report_id=',
+    ]) {
+      const res = await gateway.GET(new Request(url));
+      expect(res.status, url).toBe(400);
+      expect(res.headers.get('content-type')).toBe(
+        'application/problem+json; charset=utf-8',
+      );
+      const body = (await res.json()) as { code: string };
+      expect(body.code, url).toBe('invalid_request');
+    }
   });
 
-  test('OpenAPI 3.1 spec and site docs publish /api/v1/sections operations', async () => {
+  test('every series x compatibleReportId passes parseDevInputRequest via ?report_id= and links.reports[].inputs', {
+    timeout: 60_000,
+  }, async () => {
+    const python = resolvePython(libraryDir);
+    const tempDir = mkdtempSync(join(tmpdir(), 'cso-section-rest-matrix-'));
+
+    try {
+      const calcsDst = join(tempDir, 'calculations');
+      cpSync(join(libraryDir, 'calculations'), calcsDst, {
+        recursive: true,
+        filter: (p) =>
+          !p.includes('__pycache__') && !p.includes('_cso_bindings'),
+      });
+      const bindRes = spawnSync(
+        python,
+        ['-m', 'cso_python', 'bindings', calcsDst],
+        { encoding: 'utf8' },
+      );
+      expect(bindRes.status, bindRes.stderr || bindRes.stdout).toBe(0);
+
+      const allReports = JSON.parse(
+        readFileSync(join(libraryDir, 'reports.json'), 'utf8'),
+      ) as readonly ReportManifestRef[];
+      const reportById = new Map(allReports.map((r) => [r.id, r]));
+
+      const seriesList = listSectionSeries();
+      const neededReportIds = new Set<string>();
+      for (const s of seriesList) {
+        for (const rid of s.compatibleReportIds) {
+          neededReportIds.add(rid);
+        }
+      }
+      const reportRefs = Array.from(neededReportIds).map((id) => {
+        const ref = reportById.get(id);
+        if (!ref) throw new Error(`Missing report manifest entry for ${id}`);
+        return ref;
+      });
+      const definitionsById = describeReportsBatch(python, tempDir, reportRefs);
+
+      const representativeIdBySeries: Readonly<Record<string, string>> = {
+        chs_hf: '168.3x6.3',
+        chs_cf: '168.3x6',
+        iso_bolts: 'm20',
+      };
+
+      let checkedPairs = 0;
+
+      for (const summary of seriesList) {
+        const entries = getSeriesSections(summary.id);
+        const sampleId =
+          representativeIdBySeries[summary.id] ?? entries[0]?.id ?? '';
+        const rawEntry = getSectionEntry(summary.id, sampleId);
+        expect(rawEntry, `${summary.id}/${sampleId}`).toBeDefined();
+
+        const unprojectedRes = await gateway.GET(
+          new Request(
+            `https://library.cs-object.com/api/v1/sections/${summary.id}/${encodeURIComponent(sampleId)}`,
+          ),
+        );
+        expect(unprojectedRes.status).toBe(200);
+        const unprojected = (await unprojectedRes.json()) as {
+          notes?: string;
+          inputs: Record<string, number>;
+          links: {
+            reports: {
+              id: string;
+              calculate: string;
+              inputs: Record<string, number>;
+            }[];
+          };
+        };
+        if (summary.notes) {
+          expect(unprojected.notes).toBe(summary.notes);
+        } else {
+          expect(unprojected.notes).toBeUndefined();
+        }
+        expect(unprojected.links.reports.map((r) => r.id)).toEqual(
+          summary.compatibleReportIds,
+        );
+        for (const link of unprojected.links.reports) {
+          const def = definitionsById.get(link.id);
+          expect(def, `missing definition for ${link.id}`).toBeDefined();
+          expect(() =>
+            parseDevInputRequest(
+              JSON.stringify({ inputs: link.inputs }),
+              def as CalculationDefinition,
+            ),
+          ).not.toThrow();
+          expect(link.inputs).toEqual(
+            projectInputsForReport(rawEntry as SectionCatalogEntry, link.id),
+          );
+        }
+
+        for (const reportId of summary.compatibleReportIds) {
+          const def = definitionsById.get(reportId) as CalculationDefinition;
+
+          const detailRes = await gateway.GET(
+            new Request(
+              `https://library.cs-object.com/api/v1/sections/${summary.id}/${encodeURIComponent(sampleId)}?report_id=${encodeURIComponent(reportId)}`,
+            ),
+          );
+          expect(
+            detailRes.status,
+            `${summary.id}/${sampleId}?report_id=${reportId}`,
+          ).toBe(200);
+          const detailBody = (await detailRes.json()) as {
+            reportId: string;
+            notes?: string;
+            inputs: Record<string, number>;
+            links: {
+              reports: {
+                id: string;
+                inputs: Record<string, number>;
+              }[];
+            };
+          };
+          expect(detailBody.reportId).toBe(reportId);
+          expect(() =>
+            parseDevInputRequest(
+              JSON.stringify({ inputs: detailBody.inputs }),
+              def,
+            ),
+          ).not.toThrow();
+          // Projecting top-level inputs must never strip sibling links.reports[].inputs
+          for (const link of detailBody.links.reports) {
+            const linkDef = definitionsById.get(
+              link.id,
+            ) as CalculationDefinition;
+            expect(link.inputs).toEqual(
+              projectInputsForReport(rawEntry as SectionCatalogEntry, link.id),
+            );
+            expect(() =>
+              parseDevInputRequest(
+                JSON.stringify({ inputs: link.inputs }),
+                linkDef,
+              ),
+            ).not.toThrow();
+          }
+
+          const listRes = await gateway.GET(
+            new Request(
+              `https://library.cs-object.com/api/v1/sections/${summary.id}?report_id=${encodeURIComponent(reportId)}&limit=3`,
+            ),
+          );
+          expect(listRes.status, `${summary.id}?report_id=${reportId}`).toBe(
+            200,
+          );
+          const listBody = (await listRes.json()) as {
+            reportId: string;
+            sections: { id: string; inputs: Record<string, number> }[];
+          };
+          expect(listBody.reportId).toBe(reportId);
+          expect(listBody.sections.length).toBeGreaterThan(0);
+          for (const item of listBody.sections) {
+            expect(() =>
+              parseDevInputRequest(
+                JSON.stringify({ inputs: item.inputs }),
+                def,
+              ),
+            ).not.toThrow();
+          }
+          checkedPairs += 1;
+        }
+      }
+
+      expect(checkedPairs).toBeGreaterThanOrEqual(40);
+
+      // Explicit projection checks for previously failing narrower schemas
+      const chsHfProj = (await (
+        await gateway.GET(
+          new Request(
+            'https://library.cs-object.com/api/v1/sections/chs_hf/168.3x6.3?report_id=en1993-chs',
+          ),
+        )
+      ).json()) as {
+        reportId: string;
+        notes?: string;
+        inputs: Record<string, number>;
+        links: { reports: { id: string; inputs: Record<string, number> }[] };
+      };
+      expect(chsHfProj.reportId).toBe('en1993-chs');
+      expect(chsHfProj.inputs).toEqual({
+        outside_diameter: 168.3,
+        wall_thickness: 6.3,
+      });
+      expect(chsHfProj.notes).toContain('en1993-chs');
+      expect(
+        chsHfProj.links.reports.find((r) => r.id === 'en1993-chs')?.inputs,
+      ).toEqual({ outside_diameter: 168.3, wall_thickness: 6.3 });
+
+      const chsCfProj = (await (
+        await gateway.GET(
+          new Request(
+            'https://library.cs-object.com/api/v1/sections/chs_cf/168.3x6?report_id=en1993-chs',
+          ),
+        )
+      ).json()) as {
+        inputs: Record<string, number>;
+        notes?: string;
+      };
+      expect(chsCfProj.inputs).toEqual({
+        outside_diameter: 168.3,
+        wall_thickness: 6.0,
+      });
+      expect(chsCfProj.notes).toContain('en1993-chs');
+
+      const boltProj = (await (
+        await gateway.GET(
+          new Request(
+            'https://library.cs-object.com/api/v1/sections/iso_bolts/m20?report_id=en1993-bolt-preloaded',
+          ),
+        )
+      ).json()) as {
+        reportId: string;
+        notes?: string;
+        inputs: Record<string, number>;
+        links: { reports: { id: string; inputs: Record<string, number> }[] };
+      };
+      expect(boltProj.reportId).toBe('en1993-bolt-preloaded');
+      expect(boltProj.inputs).toEqual({ tensile_stress_area: 245.0 });
+      expect(boltProj.notes).toContain('en1993-bolt-preloaded');
+      expect(
+        boltProj.links.reports.find((r) => r.id === 'en1993-bolt-preloaded')
+          ?.inputs,
+      ).toEqual({ tensile_stress_area: 245.0 });
+      expect(
+        boltProj.links.reports.find((r) => r.id === 'en1993-bolt-nonpreloaded')
+          ?.inputs,
+      ).toEqual({
+        bolt_diameter: 20.0,
+        tensile_stress_area: 245.0,
+        hole_diameter: 22.0,
+        mean_head_diameter: 31.5,
+      });
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('OpenAPI 3.1 spec and site docs publish /api/v1/sections operations and ?report_id= projection', async () => {
     const specRes = site.GET(
       new Request('https://library.cs-object.com/openapi.json'),
     );
@@ -770,18 +1151,46 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
     expect(spec.paths['/api/v1/sections/{series}/{id}']?.get?.operationId).toBe(
       'getSection',
     );
+    expect(spec.components.parameters.SectionReportId?.name).toBe('report_id');
+    expect(
+      spec.paths['/api/v1/sections/{series}']?.get?.parameters,
+    ).toContainEqual({ $ref: '#/components/parameters/SectionReportId' });
+    expect(
+      spec.paths['/api/v1/sections/{series}/{id}']?.get?.parameters,
+    ).toContainEqual({ $ref: '#/components/parameters/SectionReportId' });
+    expect(
+      spec.paths['/api/v1/sections/{series}/{id}']?.get?.responses['400'],
+    ).toBeDefined();
+    expect(
+      spec.components.schemas.SectionDetailResponse.properties.notes,
+    ).toBeDefined();
+    expect(
+      spec.components.schemas.SectionDetailResponse.properties.links.properties
+        .reports.items.required,
+    ).toContain('inputs');
 
     const docsMd = await site
       .GET(new Request('https://library.cs-object.com/docs.md'))
       .text();
     expect(docsMd).toContain('/api/v1/sections');
+    expect(docsMd).toContain('?report_id=');
     expect(docsMd).toContain('cso_list_section_series');
     expect(docsMd).toContain('cso_search_sections');
+
+    const docsHtml = await site
+      .GET(
+        new Request('https://library.cs-object.com/docs', {
+          headers: { Accept: 'text/html' },
+        }),
+      )
+      .text();
+    expect(docsHtml).toContain('?report_id=');
 
     const llms = await site
       .GET(new Request('https://library.cs-object.com/llms.txt'))
       .text();
     expect(llms).toContain('https://library.cs-object.com/api/v1/sections');
+    expect(llms).toContain('?report_id=');
     expect(llms).toContain('cso_search_sections');
   });
 });

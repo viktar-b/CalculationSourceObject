@@ -11,10 +11,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HttpError } from '@cs-object/cli/server';
+import { HttpError, parseDevInputRequest } from '@cs-object/cli/server';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { buildProblemDetails } from '../../library/api/_lib/http.ts';
-import { getCatalog } from '../../library/api/_lib/manifest.ts';
+import { getCatalog, getDefinition } from '../../library/api/_lib/manifest.ts';
 import {
   negotiateContentType,
   prefersMarkdown,
@@ -353,7 +353,11 @@ describe('3. OpenAPI 3.1 spec, RFC 9727 API catalog, llms.txt, sitemap, robots',
     expect(spec.components.headers.RateLimitPolicy).toBeDefined();
     expect(spec.components.headers.RateLimit).toBeDefined();
     expect(spec.components.headers.RetryAfter).toBeDefined();
+    expect(spec.components.parameters.SectionReportId?.name).toBe('report_id');
     expect(opIds.has('listReports')).toBe(true);
+    expect(opIds.has('listSectionSeries')).toBe(true);
+    expect(opIds.has('listSectionsInSeries')).toBe(true);
+    expect(opIds.has('getSection')).toBe(true);
     expect(opIds.has('getReportDefinition')).toBe(true);
     expect(opIds.has('getDefaultReportRun')).toBe(true);
     expect(opIds.has('calculateReport')).toBe(true);
@@ -1057,6 +1061,115 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(compatDetail.links.definition).toBe(
       `/api/reports/${firstReportId}/definition`,
     );
+  });
+
+  test('/api/v1/sections supports ?report_id= projection, per-report links.reports[].inputs, series notes, and problem+json errors', async () => {
+    const chsListRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/chs_hf?q=168.3x6.3&report_id=en1993-chs',
+      ),
+    );
+    expect(chsListRes.status).toBe(200);
+    const chsList = (await chsListRes.json()) as {
+      reportId: string;
+      sections: { id: string; inputs: Record<string, number> }[];
+    };
+    expect(chsList.reportId).toBe('en1993-chs');
+    expect(chsList.sections[0]?.inputs).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+    });
+
+    const boltDetailRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/iso_bolts/m20?report_id=en1993-bolt-preloaded',
+      ),
+    );
+    expect(boltDetailRes.status).toBe(200);
+    const boltDetail = (await boltDetailRes.json()) as {
+      reportId: string;
+      notes?: string;
+      inputs: Record<string, number>;
+      links: { reports: { id: string; inputs: Record<string, number> }[] };
+    };
+    expect(boltDetail.reportId).toBe('en1993-bolt-preloaded');
+    expect(boltDetail.inputs).toEqual({ tensile_stress_area: 245.0 });
+    expect(boltDetail.notes).toContain('en1993-bolt-preloaded');
+    expect(
+      boltDetail.links.reports.find((r) => r.id === 'en1993-bolt-preloaded')
+        ?.inputs,
+    ).toEqual({ tensile_stress_area: 245.0 });
+    expect(
+      boltDetail.links.reports.find((r) => r.id === 'en1993-bolt-nonpreloaded')
+        ?.inputs,
+    ).toEqual({
+      bolt_diameter: 20.0,
+      tensile_stress_area: 245.0,
+      hole_diameter: 22.0,
+      mean_head_diameter: 31.5,
+    });
+
+    if (existsSync(join(libraryDir, 'api', '_generated', 'definitions.json'))) {
+      const chsDef = getDefinition('en1993-chs');
+      const boltPreDef = getDefinition('en1993-bolt-preloaded');
+      const boltNpDef = getDefinition('en1993-bolt-nonpreloaded');
+      expect(chsDef).toBeDefined();
+      expect(boltPreDef).toBeDefined();
+      expect(boltNpDef).toBeDefined();
+      if (!chsDef || !boltPreDef || !boltNpDef) {
+        throw new Error(
+          'Expected generated definitions for CHS and bolt checks',
+        );
+      }
+      expect(() =>
+        parseDevInputRequest(
+          JSON.stringify({ inputs: chsList.sections[0]?.inputs }),
+          chsDef,
+        ),
+      ).not.toThrow();
+      expect(() =>
+        parseDevInputRequest(
+          JSON.stringify({ inputs: boltDetail.inputs }),
+          boltPreDef,
+        ),
+      ).not.toThrow();
+      expect(() =>
+        parseDevInputRequest(
+          JSON.stringify({
+            inputs: boltDetail.links.reports.find(
+              (r) => r.id === 'en1993-bolt-nonpreloaded',
+            )?.inputs,
+          }),
+          boltNpDef,
+        ),
+      ).not.toThrow();
+    }
+
+    const incompatibleRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/ub/457x191x82?report_id=en1993-chs',
+      ),
+    );
+    expect(incompatibleRes.status).toBe(400);
+    expect(incompatibleRes.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const incompatibleBody = (await incompatibleRes.json()) as { code: string };
+    expect(incompatibleBody.code).toBe('invalid_request');
+
+    const unknownReportRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/ub?report_id=does-not-exist',
+      ),
+    );
+    expect(unknownReportRes.status).toBe(404);
+    expect(unknownReportRes.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const unknownReportBody = (await unknownReportRes.json()) as {
+      code: string;
+    };
+    expect(unknownReportBody.code).toBe('report_not_found');
   });
 
   test('vercel.json drops api/pdf, enforces 15s maxDuration, rewrites /api/v1 before /api, and returns 410 Gone for report.pdf', async () => {
