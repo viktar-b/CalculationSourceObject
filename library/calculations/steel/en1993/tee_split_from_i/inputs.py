@@ -1,6 +1,6 @@
 """Shared geometric input aliases for structural tees split from rolled I- or H-sections."""
 
-from typing import Annotated, TypeAlias
+from typing import Annotated, Literal, TypeAlias
 
 from cso_python import bounds, symbol
 
@@ -62,4 +62,17 @@ BucklingLengthT: TypeAlias = Annotated[
         unit="mm",
     ),
     bounds(gt=0),
+]
+
+TeeBendingDirection: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="d_{bend}",
+        description="Major-axis (y-y) bending sense",
+        unit="",
+        labels={
+            1: "Flange in compression",
+            2: "Stem toe in compression",
+        },
+    ),
 ]

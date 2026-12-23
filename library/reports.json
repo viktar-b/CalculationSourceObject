@@ -260,7 +260,7 @@
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Closed-form elastic critical moment M_cr for lateral-torsional buckling of doubly symmetric beams (C_1, k, k_w, I_z, I_T, I_w) per BS EN 1993-1-1 Cl. 6.3.2.",
+    "description": "General 3-factor elastic critical moment M_cr for lateral-torsional buckling of doubly and monosymmetric beams (C_1, C_2, C_3, k, k_w, z_g, z_j, I_z, I_T, I_w) per BS EN 1993-1-1 Cl. 6.3.2 / NCCI SN003a.",
     "standards": [
       "BS EN 1993-1-1"
     ],
@@ -287,6 +287,25 @@
       "ec3",
       "buckling",
       "ltb",
+      "bending"
+    ]
+  },
+  {
+    "id": "en1993-ltb-moment-factors",
+    "title": "EN 1993-1-1 LTB moment factors C_1, C_2, C_3 and k_c",
+    "source": "calculations/shared/en1993/buckling/moment_factors.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Standard LTB moment gradient factors C_1, C_2, C_3 (NCCI SN003a) and BS EN 1993-1-1 Table 6.6 correction factor k_c for linear end moments, simply supported UDL, central point load, third-point loads, and fixed-end UDL.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "buckling",
+      "ltb",
+      "moment-factors",
       "bending"
     ]
   },
@@ -1929,6 +1948,55 @@
       "ec3",
       "ehs",
       "bending",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-tee-split-from-i-bending-ltb",
+    "title": "EN 1993: Tee split from I-section bending and LTB resistance",
+    "source": "calculations/steel/en1993/tee_split_from_i/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Major-axis cross-section bending M_c,Rd (flange or stem toe in compression, with optional Cl. 6.2.8 high-shear reduction), monosymmetric LTB capacity M_b,Rd (thin-walled z_j, NCCI SN003a M_cr, Cl. 6.3.2.2 curve d), and minor-axis bending M_c,z,Rd for tees split from rolled I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "tee",
+      "bending",
+      "ltb",
+      "monosymmetric"
+    ]
+  },
+  {
+    "id": "en1993-ehs-bending-ltb",
+    "title": "EN 1993: Elliptical hollow section bending and LTB resistance",
+    "source": "calculations/steel/en1993/ehs/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Bending & LTB",
+    "kind": "report",
+    "description": "Cross-section bending resistance M_c,Rd (major y-y or minor z-z, Classes 1–4 including EN 1993-1-6 shell buckling), LTB limiting length L_c,LT, and Cl. 6.3.2.2 curve d lateral-torsional buckling capacity M_b,Rd (I_w = 0; LTB inactive when h = b or minor axis) for elliptical hollow sections (EHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6:2007",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "bending",
+      "ltb",
       "hot-finished",
       "cold-formed"
     ]

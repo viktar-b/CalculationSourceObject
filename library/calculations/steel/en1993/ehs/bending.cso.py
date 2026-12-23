@@ -420,6 +420,12 @@ def calculate(
 
     return {
         "area": profile["area"],
+        "second_moment_y": profile["second_moment_y"],
+        "second_moment_z": profile["second_moment_z"],
+        "torsional_constant": profile["torsional_constant"],
+        "gamma_m1": annex["gamma_m1"],
+        "lambda_lt_0": annex["lambda_lt_0"],
+        "beta_lt": annex["beta_lt"],
         "equivalent_diameter_y": equivalent_diameter_y,
         "equivalent_diameter_z": equivalent_diameter_z,
         "equivalent_diameter": equivalent_diameter,

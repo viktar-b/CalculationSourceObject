@@ -56,3 +56,67 @@ ShearReductionFactor: TypeAlias = Annotated[
     ),
     bounds(ge=0.0, le=1.0, reason="EN 1993-1-1 Cl. 6.2.8(3)"),
 ]
+
+MomentFactorC2: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="C_{2}",
+        description="Transverse load-height distribution factor for elastic critical moment (0 without transverse load)",
+        unit="",
+    ),
+    bounds(ge=0.0),
+]
+
+MomentFactorC3: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="C_{3}",
+        description="Monosymmetry moment distribution factor for elastic critical moment",
+        unit="",
+    ),
+    bounds(ge=0.0),
+]
+
+LoadHeightZg: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="z_{g}",
+        description="Point of load application relative to shear centre (+ toward compression flange destabilizing; - toward tension flange stabilizing)",
+        unit="mm",
+    ),
+]
+
+MonosymmetryParameterZj: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="z_{j}",
+        description="Cross-section monosymmetry parameter (+ larger flange in compression; - smaller flange / stem toe in compression; 0 doubly symmetric)",
+        unit="mm",
+    ),
+]
+
+LtbLoadingCase: TypeAlias = Annotated[
+    Literal[1, 2, 3, 4, 5],
+    symbol(
+        glyph="c_{bm}",
+        description="Canonical bending-moment diagram case (NCCI SN003a / EN 1993-1-1 Table 6.6)",
+        unit="",
+        labels={
+            1: "Linear end moments (ratio ψ)",
+            2: "Uniformly distributed load (simply supported)",
+            3: "Central point load (simply supported)",
+            4: "Equal two-point loads at third points",
+            5: "Fixed-end UDL",
+        },
+    ),
+]
+
+EndMomentRatioPsi: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="ψ_{bm}",
+        description="End-moment ratio M_2 / M_1 for linear end moments (+1 uniform sagging, -1 antisymmetric)",
+        unit="",
+    ),
+    bounds(ge=-1.0, le=1.0, reason="EN 1993-1-1 Table 6.6"),
+]
