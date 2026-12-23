@@ -13,7 +13,11 @@ import {
   optionsResponse,
   toHeadResponse,
 } from './_lib/http.ts';
-import { getCatalog, getHomeHtmlTemplate } from './_lib/manifest.ts';
+import {
+  getCatalog,
+  getCatalogEntry,
+  getHomeHtmlTemplate,
+} from './_lib/manifest.ts';
 import { negotiateContentType, prefersMarkdown } from './_lib/negotiate.ts';
 import { buildApiCatalog, buildOpenApiSpec } from './_lib/openapi.ts';
 import {
@@ -24,6 +28,7 @@ import {
   MCP_SERVER_CARD_CONTENT_TYPE,
   OPENAPI_CONTENT_TYPE,
   PROBLEM_JSON_CONTENT_TYPE,
+  REPOSITORY_URL,
   resolveSiteOrigin,
   TEXT_CONTENT_TYPE,
   XML_CONTENT_TYPE,
@@ -50,6 +55,7 @@ import {
 
 const KNOWN_SITE_PATHS = new Set([
   '/',
+  '/changes',
   '/docs',
   '/docs.md',
   '/developers',
@@ -68,6 +74,80 @@ const KNOWN_SITE_PATHS = new Set([
   '/sitemap.xml',
   '/robots.txt',
 ]);
+
+type CalcSiteRoute =
+  | { readonly kind: 'calc'; readonly id: string }
+  | { readonly kind: 'calc-changes'; readonly id: string };
+
+function matchCalcSiteRoute(pathname: string): CalcSiteRoute | undefined {
+  const changesMatch = /^\/calc\/([^/]+)\/changes$/.exec(pathname);
+  if (changesMatch?.[1]) {
+    try {
+      const id = decodeURIComponent(changesMatch[1]);
+      if (getCatalogEntry(id)) return { kind: 'calc-changes', id };
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+  const calcMatch = /^\/calc\/([^/]+)$/.exec(pathname);
+  if (calcMatch?.[1]) {
+    try {
+      const id = decodeURIComponent(calcMatch[1]);
+      if (getCatalogEntry(id)) return { kind: 'calc', id };
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function renderChangesIndexMarkdown(
+  catalog: ReturnType<typeof getCatalog>,
+  origin: string,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const lines = [
+    '# CSO Calculation Library — Changes',
+    '',
+    `Per-calculation revision history for all ${catalog.length} maintained calculations.`,
+    '',
+    `- Static JSON index: \`${base}/history/index.json\``,
+    `- Repository history: ${REPOSITORY_URL}/commits/main/library/calculations`,
+    '',
+    '## Calculations',
+    '',
+    ...catalog.map(
+      (item) =>
+        `- **${item.title}** (\`${item.id}\`): [Changes](${base}/calc/${encodeURIComponent(item.id)}/changes) · [History JSON](${base}/history/${encodeURIComponent(item.id)}.json)`,
+    ),
+    '',
+  ];
+  return lines.join('\n');
+}
+
+function renderCalcRouteMarkdown(
+  id: string,
+  origin: string,
+  isChanges: boolean,
+): string {
+  const entry = getCatalogEntry(id);
+  const base = origin.replace(/\/+$/, '');
+  const encodedId = encodeURIComponent(id);
+  const title = entry?.title ?? id;
+  const lines = [
+    `# ${title}${isChanges ? ' — Git Changes' : ''}`,
+    '',
+    `- Calculation ID: \`${id}\``,
+    ...(entry?.group ? [`- Group: ${entry.group}`] : []),
+    `- Interactive calculator: ${base}/#${encodedId}`,
+    `- Git changes page: ${base}/calc/${encodedId}/changes`,
+    `- Git history JSON: ${base}/history/${encodedId}.json`,
+    `- REST API endpoint: ${base}/api/v1/reports/${encodedId}`,
+    '',
+  ];
+  return lines.join('\n');
+}
 
 function resolveSitePath(request: Request): string | undefined {
   const url = new URL(request.url);
@@ -176,6 +256,76 @@ function handleSiteGet(request: Request): Response {
           'X-Content-Type-Options': 'nosniff',
         },
       });
+    }
+    const html = injectPrerenderIntoHtml(
+      getHomeHtmlTemplate(),
+      catalog,
+      origin,
+    );
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'Content-Type': HTML_CONTENT_TYPE,
+        'Cache-Control':
+          'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400',
+        Vary: 'Accept',
+        Link: catalogLink,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (pathname === '/changes') {
+    if (prefersMarkdown(accept)) {
+      return new Response(renderChangesIndexMarkdown(catalog, origin), {
+        status: 200,
+        headers: {
+          'Content-Type': MARKDOWN_CONTENT_TYPE,
+          'Cache-Control': 'public, max-age=300, s-maxage=3600',
+          Vary: 'Accept',
+          Link: catalogLink,
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
+    const html = injectPrerenderIntoHtml(
+      getHomeHtmlTemplate(),
+      catalog,
+      origin,
+    );
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'Content-Type': HTML_CONTENT_TYPE,
+        'Cache-Control':
+          'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400',
+        Vary: 'Accept',
+        Link: catalogLink,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  const calcRoute = matchCalcSiteRoute(pathname);
+  if (calcRoute) {
+    if (prefersMarkdown(accept)) {
+      return new Response(
+        renderCalcRouteMarkdown(
+          calcRoute.id,
+          origin,
+          calcRoute.kind === 'calc-changes',
+        ),
+        {
+          status: 200,
+          headers: {
+            'Content-Type': MARKDOWN_CONTENT_TYPE,
+            'Cache-Control': 'public, max-age=300, s-maxage=3600',
+            Vary: 'Accept',
+            Link: catalogLink,
+            'X-Content-Type-Options': 'nosniff',
+          },
+        },
+      );
     }
     const html = injectPrerenderIntoHtml(
       getHomeHtmlTemplate(),
@@ -408,7 +558,10 @@ export function OPTIONS(): Response {
 function rejectMethod(request: Request): Response {
   const origin = resolveSiteOrigin(request);
   const pathname = resolveSitePath(request);
-  if (!pathname || !KNOWN_SITE_PATHS.has(pathname)) {
+  if (
+    !pathname ||
+    (!KNOWN_SITE_PATHS.has(pathname) && !matchCalcSiteRoute(pathname))
+  ) {
     return buildNotFoundResponse(request, pathname ?? '/api/site', origin);
   }
   return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
