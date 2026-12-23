@@ -194,7 +194,7 @@ export function buildHomeJsonLd(
         '@type': 'WebAPI',
         '@id': `${base}/#api`,
         name: `${SITE_NAME} REST API`,
-        url: `${base}/api`,
+        url: `${base}/api/v1`,
         documentation: `${base}/docs`,
         termsOfService: LEGAL_URL,
         provider: { '@id': `${base}/#organization` },
@@ -236,8 +236,8 @@ export function renderHomeFallbackMarkup(
     '        <li><a href="/developers">Developer Portal (REST API, MCP, CLI)</a></li>',
     '        <li><a href="/docs">API Documentation and Quickstart</a></li>',
     '        <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>',
-    '        <li><a href="/api">JSON API Directory (<code>GET /api</code>)</a></li>',
-    '        <li><a href="/api/reports">Full Calculation Catalog (<code>GET /api/reports</code>)</a></li>',
+    '        <li><a href="/api/v1">JSON API Directory (<code>GET /api/v1</code>)</a></li>',
+    '        <li><a href="/api/v1/reports">Full Calculation Catalog (<code>GET /api/v1/reports</code>)</a></li>',
     '        <li><a href="/openapi.json">OpenAPI 3.1 Specification (<code>/openapi.json</code>)</a></li>',
     '        <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog (<code>/.well-known/api-catalog</code>)</a></li>',
     '        <li><a href="/.well-known/agent-skills/index.json">Agent Skill Discovery (<code>/.well-known/agent-skills/index.json</code>)</a></li>',
@@ -255,11 +255,11 @@ export function renderHomeFallbackMarkup(
       escapeHtml(PYPI_PACKAGE_URL) +
       '">cs-object</a> packages:</p>',
     '      <ol>',
-    '        <li>List calculations at <code>GET /api/reports</code> (or call MCP tool <code>cso_search_calculations</code>).</li>',
-    '        <li>Inspect static inputs, units, defaults, choices, bounds, and outputs at <code>GET /api/reports/{id}/definition</code>.</li>',
-    '        <li>Execute single runs via <code>POST /api/reports/{id}/calculate</code>, evaluate up to 10,000 rows via <code>POST /api/reports/{id}/calculate/batch</code>, or create a verified report run via <code>POST /api/reports/{id}/runs</code> (which returns signed links for <code>steps.json</code>, <code>evidence.json</code>, <code>report.html</code>, and <code>report.pdf</code>).</li>',
+    '        <li>List calculations at <code>GET /api/v1/reports</code> (or call MCP tool <code>cso_search_calculations</code>; unversioned <code>/api/*</code> aliases also remain supported).</li>',
+    '        <li>Inspect static inputs, units, defaults, choices, bounds, and outputs at <code>GET /api/v1/reports/{id}/definition</code>.</li>',
+    '        <li>Execute single runs via <code>POST /api/v1/reports/{id}/calculate</code>, evaluate up to 10,000 rows via <code>POST /api/v1/reports/{id}/calculate/batch</code>, or create a verified report run via <code>POST /api/v1/reports/{id}/runs</code> (which returns signed links for <code>steps.json</code>, <code>evidence.json</code>, <code>report.html</code>, and <code>report.pdf</code>).</li>',
     '      </ol>',
-    `      <pre><code>curl -sS ${escapeHtml(base)}/api/reports/en1993-hot-formed-i-beam-check/calculate \\\n  -H 'Content-Type: application/json' \\\n  -d '{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}'</code></pre>`,
+    `      <pre><code>curl -sS ${escapeHtml(base)}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate \\\n  -H 'Content-Type: application/json' \\\n  -d '{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}'</code></pre>`,
     '    </section>',
     '    <section>',
     `      <h2>Calculation categories (${reportCount} calculations)</h2>`,
@@ -332,8 +332,9 @@ export function renderHomeMarkdown(
     `- Agent Guide: ${base}/llms.txt`,
     `- OpenAPI 3.1 Specification: ${base}/openapi.json`,
     `- RFC 9727 API Catalog: ${base}/.well-known/api-catalog`,
-    `- API Directory: ${base}/api`,
-    `- Full Calculation Catalog: ${base}/api/reports`,
+    `- API Directory (v1): ${base}/api/v1 (unversioned compatibility alias: ${base}/api)`,
+    `- Full Calculation Catalog: ${base}/api/v1/reports`,
+    `- Versioning & Rate Limit Policy: ${base}/docs#versioning-and-deprecation · ${base}/docs#rate-limits`,
     `- About / Contact / Privacy: ${base}/about · ${base}/contact · ${base}/privacy`,
     `- XML Sitemap: ${base}/sitemap.xml`,
     `- Official CLI & Packages: ${NPM_CLI_URL} · ${NPM_CREATE_URL} · ${PYPI_PACKAGE_URL}`,
@@ -341,14 +342,14 @@ export function renderHomeMarkdown(
     '',
     '## Quickstart for agents',
     '',
-    `1. List available calculations: \`GET ${base}/api/reports\` (or connect MCP to \`${base}/mcp\` and call \`cso_search_calculations\`).`,
-    `2. Inspect static inputs, units, defaults, choices, bounds, and outputs: \`GET ${base}/api/reports/{id}/definition\`.`,
-    `3. Calculate verified outputs: \`POST ${base}/api/reports/{id}/calculate\` with \`{"inputs":{...}}\`.`,
-    `4. For engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, units, and full formula steps, call MCP tool \`cso_calculate\` or create a run with \`POST ${base}/api/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`).`,
-    `5. For parametric sweeps (up to 10,000 rows), call \`POST ${base}/api/reports/{id}/calculate/batch\`.`,
+    `1. List available calculations: \`GET ${base}/api/v1/reports\` (or connect MCP to \`${base}/mcp\` and call \`cso_search_calculations\`).`,
+    `2. Inspect static inputs, units, defaults, choices, and outputs: \`GET ${base}/api/v1/reports/{id}/definition\`.`,
+    `3. Calculate verified outputs: \`POST ${base}/api/v1/reports/{id}/calculate\` with \`{"inputs":{...}}\`.`,
+    `4. For engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, units, and full formula steps, call MCP tool \`cso_calculate\` or create a run with \`POST ${base}/api/v1/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`).`,
+    `5. For parametric sweeps (up to 10,000 rows), call \`POST ${base}/api/v1/reports/{id}/calculate/batch\`.`,
     '',
     '```sh',
-    `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate \\`,
+    `curl -sS --fail-with-body ${base}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate \\`,
     "  -H 'Content-Type: application/json' \\",
     '  -d \'{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}\'',
     '```',
@@ -382,7 +383,9 @@ export function renderDocsMarkdown(
     `- **Agent Skill Discovery**: ${base}/.well-known/agent-skills/index.json`,
     `- **Agent Guide**: ${base}/llms.txt`,
     `- **Developer Portal**: ${base}/developers`,
-    `- **JSON Route Directory**: ${base}/api`,
+    `- **JSON Route Directory**: ${base}/api/v1 (unversioned compatibility alias: ${base}/api)`,
+    `- **Versioning & Deprecation Policy**: ${base}/docs#versioning-and-deprecation`,
+    `- **Rate Limits**: ${base}/docs#rate-limits`,
     '- **Markdown Content Negotiation**: Send `Accept: text/markdown` to `/`, `/docs`, `/developers`, `/mcp`, `/about`, `/contact`, `/privacy`, or any unknown path (returns `Vary: Accept`).',
     '',
     '## Official CLI and packages',
@@ -394,20 +397,22 @@ export function renderDocsMarkdown(
     '',
     '## Endpoints',
     '',
+    'Canonical versioned endpoints live under `/api/v1/*` (`API-Version: 1`). Every endpoint below is also available at the unversioned `/api/*` compatibility alias with no scheduled sunset.',
+    '',
     '| Method | Path | Purpose |',
     '| --- | --- | --- |',
-    '| `GET` | `/api` | Manifest mode, API version, and route templates |',
-    '| `GET` | `/api/reports` | Full catalog of calculations (`id`, `title`, `group`, `description`, `standards`, `tags`, `kind`) |',
-    '| `GET` | `/api/reports/{id}` | Single report metadata plus concrete action `links` |',
-    '| `GET` | `/api/reports/{id}/definition` | Static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and source hashes |',
-    '| `POST` | `/api/reports/{id}/calculate` | Stateless single execution returning verified `{ outputName: number }` |',
-    '| `POST` | `/api/reports/{id}/calculate/batch` | Stateless verified batch evaluation (up to 10,000 rows, 4 MiB body limit) |',
-    '| `POST` | `/api/reports/{id}/runs` | Create a verified run returning outputs, verification checks, and signed `?t=` URLs for HTML, PDF, evidence, and steps |',
-    '| `GET` | `/api/reports/{id}/runs/{runId}` | Retrieve run summary (append `?t=...` from `POST /runs` for cold-start durability) |',
-    '| `GET` | `/api/reports/{id}/runs/{runId}/steps.json?t=...` | Lightweight JSON trace with symbolic formulas, substitutions, scope notes, engineering checks, applicability qualifications, and units |',
-    '| `GET` | `/api/reports/{id}/runs/{runId}/evidence.json?t=...` | Full verification evidence bundle with SHA-256 hashes |',
-    '| `GET` | `/api/reports/{id}/runs/{runId}/report.html?t=...` | Standalone HTML FormulaSheet report with embedded CSS and SVG diagrams |',
-    '| `GET` | `/api/reports/{id}/runs/{runId}/report.pdf?t=...` | Verified PDF rendered via headless Chromium after layout checks (`X-CSO-PDF-SHA256` header) |',
+    '| `GET` | `/api/v1` | Manifest mode, API version, and route templates |',
+    '| `GET` | `/api/v1/reports` | Full catalog of calculations (`id`, `title`, `group`, `description`, `standards`, `tags`, `kind`) |',
+    '| `GET` | `/api/v1/reports/{id}` | Single report metadata plus concrete action `links` |',
+    '| `GET` | `/api/v1/reports/{id}/definition` | Static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and source hashes |',
+    '| `POST` | `/api/v1/reports/{id}/calculate` | Stateless single execution returning verified `{ outputName: number }` |',
+    '| `POST` | `/api/v1/reports/{id}/calculate/batch` | Stateless verified batch evaluation (up to 10,000 rows, 4 MiB body limit) |',
+    '| `POST` | `/api/v1/reports/{id}/runs` | Create a verified run returning outputs, verification checks, and signed `?t=` URLs for HTML, PDF, evidence, and steps |',
+    '| `GET` | `/api/v1/reports/{id}/runs/{runId}` | Retrieve run summary (append `?t=...` from `POST /runs` for cold-start durability) |',
+    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/steps.json?t=...` | Lightweight JSON trace with symbolic formulas, substitutions, scope notes, engineering checks, applicability qualifications, and units |',
+    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...` | Full verification evidence bundle with SHA-256 hashes |',
+    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/report.html?t=...` | Standalone HTML FormulaSheet report with embedded CSS and SVG diagrams |',
+    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/report.pdf?t=...` | Verified PDF rendered via headless Chromium after layout checks (`X-CSO-PDF-SHA256` header) |',
     '| `POST` | `/mcp` | Streamable HTTP MCP JSON-RPC 2.0 endpoint (`cso_search_calculations`, `cso_get_definition`, `cso_calculate`, `cso_calculate_batch`) |',
     '',
     '## Request rules and strict JSON',
@@ -422,12 +427,12 @@ export function renderDocsMarkdown(
     '',
     '`POST /api/reports/{id}/calculate` and `POST /api/reports/{id}/calculate/batch` return numeric outputs only. Member design checks (such as `en1993-hot-formed-i-beam-check`) also evaluate Eurocode engineering `check()` predicates and `applicable()` gates (for example web shear-buckling exemption limits). To inspect whether every check passed and whether any output is qualified as `not-applicable`, either use the `cso_calculate` MCP tool or create a run with `POST /api/reports/{id}/runs` and fetch the returned `steps` URL (`GET .../steps.json?t=...`).',
     '',
-    '## Batch evaluation (`POST /api/reports/{id}/calculate/batch`)',
+    '## Batch evaluation (`POST /api/v1/reports/{id}/calculate/batch`)',
     '',
     'Supply either columnar arrays (`columns` + array `rows`) or object rows (`rows` without `columns`), with optional `fixed` shared parameters, `outputs` column selection, and `onError` (`"collect"` default or `"fail-fast"`):',
     '',
     '```sh',
-    `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate/batch \\`,
+    `curl -sS --fail-with-body ${base}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch \\`,
     "  -H 'Content-Type: application/json' \\",
     '  -d \'{"fixed":{"steel_grade":355},"columns":["section_depth","applied_moment_y"],"rows":[[450,200],[450,350]],"outputs":["governing_utilization","bending_resistance"]}\'',
     '```',
@@ -436,6 +441,20 @@ export function renderDocsMarkdown(
     '',
     'Hosted artifact URLs returned by `POST /api/reports/{id}/runs` embed an HMAC-signed `?t=` query token encoding the verified inputs and source closure hash. Always follow those exact returned URLs so `steps.json`, `evidence.json`, `report.html`, and `report.pdf` work reliably across stateless serverless invocations.',
     '',
+    '## Versioning and deprecation policy {#versioning-and-deprecation}',
+    '',
+    '- **Canonical path prefix**: All stable REST endpoints are versioned under `/api/v1/*` and return `API-Version: 1` together with `Link` relations for `service-desc`, `api-catalog`, `service-doc`, and `deprecation`.',
+    '- **Unversioned compatibility alias**: `/api/*` mirrors `/api/v1/*` for existing clients and `@cs-object/react` workspaces, emits `Link: <.../api/v1...>; rel="successor-version"`, and has no scheduled sunset.',
+    '- **Non-breaking vs. breaking changes**: Adding new calculations, optional request parameters, or additive response fields happens within `v1`. Removing fields, changing response shapes, or tightening validation rules requires a new major path prefix (`/api/v2/*`).',
+    '- **RFC 9745 & RFC 8594 deprecation lifecycle**: Before retiring any deprecated major version or endpoint, responses will advertise `Deprecation` (RFC 9745), `Sunset` (RFC 8594), and `Link` (`rel="deprecation"`, `rel="successor-version"`) headers with at least **90 days** advance notice.',
+    '',
+    '## Rate limits {#rate-limits}',
+    '',
+    '- **Public quota**: **120 requests per 60-second fixed window per client IP**, enforced per warm serverless instance across `/api/v1/*`, `/api/*`, and `POST /mcp` (`OPTIONS` preflights are exempt).',
+    '- **Standard headers**: Every API response includes IETF `RateLimit-Policy` (`"public-api";q=120;w=60`), `RateLimit` (`"public-api";r=<remaining>;t=<resetSeconds>`), `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`.',
+    '- **Exceeded limit (`429`)**: Requests beyond the quota receive HTTP `429 Too Many Requests` (`code: "rate_limit_exceeded"` on REST; JSON-RPC error `-32029` on `POST /mcp`) with a `Retry-After` header in seconds.',
+    '- **High-volume sweeps**: Use `POST /api/v1/reports/{id}/calculate/batch` (or MCP `cso_calculate_batch`) to evaluate up to 10,000 rows in a single request.',
+    '',
     '## Error responses {#errors}',
     '',
     'All API errors return RFC 9457 `application/problem+json` with stable machine-readable fields: `type`, `title`, `status`, `code`, `error`, `detail`, `resolution`, `documentation_url`, and `diagnostics`.',
@@ -443,12 +462,13 @@ export function renderDocsMarkdown(
     '| HTTP Status | `code` | Meaning and resolution |',
     '| --- | --- | --- |',
     '| `400` | `invalid_inputs`, `input_precondition_failed`, `invalid_request` | Malformed JSON, unknown/invalid input, violated bounds/choices, or failed cross-parameter precondition (`diagnostics[].message` gives the exact rule). |',
-    '| `404` | `report_not_found`, `run_not_found`, `not_found` | Unknown route, unknown report ID (check `GET /api/reports`), or missing/expired run token (re-run `POST /runs`). |',
+    '| `404` | `report_not_found`, `run_not_found`, `not_found` | Unknown route, unknown report ID (check `GET /api/v1/reports`), or missing/expired run token (re-run `POST /runs`). |',
     '| `405` | `method_not_allowed` | Unsupported HTTP method for the route; check the `Allow` response header. |',
     '| `409` | `source_conflict` | Calculation source hash changed since the run token was issued; re-fetch `/definition` and re-run. |',
     '| `413` | `payload_too_large` | Body exceeds 64 KiB (single/run) or 4 MiB (batch). |',
     '| `415` | `unsupported_media_type` | Set `Content-Type: application/json`. |',
     '| `422` | `verification_failed`, `layout_failed` | Independent formula verification or PDF layout inspection failed; inspect `diagnostics[]`. |',
+    '| `429` | `rate_limit_exceeded` | Per-IP rate limit exceeded; wait for `Retry-After` seconds or batch sweeps with `/calculate/batch`. |',
     '| `502` / `503` | `runtime_failed`, `service_unavailable` | Upstream Python runtime error or unconfigured environment. |',
     '',
     '## License and engineering responsibility',
@@ -463,8 +483,8 @@ export function renderDocsHtml(
   origin = SITE_ORIGIN,
 ): string {
   const base = origin.replace(/\/+$/, '');
-  const exampleCalc = `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate \\\n  -H 'Content-Type: application/json' \\\n  -d '{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}'`;
-  const exampleBatch = `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate/batch \\\n  -H 'Content-Type: application/json' \\\n  -d '{"fixed":{"steel_grade":355},"columns":["section_depth","applied_moment_y"],"rows":[[450,200],[450,350]],"outputs":["governing_utilization","bending_resistance"]}'`;
+  const exampleCalc = `curl -sS --fail-with-body ${base}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate \\\n  -H 'Content-Type: application/json' \\\n  -d '{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}'`;
+  const exampleBatch = `curl -sS --fail-with-body ${base}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch \\\n  -H 'Content-Type: application/json' \\\n  -d '{"fixed":{"steel_grade":355},"columns":["section_depth","applied_moment_y"],"rows":[[450,200],[450,350]],"outputs":["governing_utilization","bending_resistance"]}'`;
 
   return renderStandardPageShell({
     title: `API Documentation — ${SITE_NAME}`,
@@ -493,7 +513,7 @@ export function renderDocsHtml(
           <li><a href="/mcp">Streamable HTTP MCP server (<code>/mcp</code>)</a> — tool-based access with <a href="/mcp/server-card">server card</a>, <a href="/server.json">registry manifest</a>, and <a href="/.well-known/ai-catalog.json">AI catalog</a>.</li>
           <li><a href="/.well-known/agent-skills/index.json">Agent Skills discovery index (<code>/.well-known/agent-skills/index.json</code>)</a> — signed SHA-256 pointer to <code>SKILL.md</code>.</li>
           <li><a href="/llms.txt">Agent guide (<code>/llms.txt</code>)</a> — concise instructions on when and how agents should call the library.</li>
-          <li><a href="/api">API route directory (<code>GET /api</code>)</a> — live route templates for manifest mode.</li>
+          <li><a href="/api/v1">API route directory (<code>GET /api/v1</code>)</a> — live route templates for manifest mode (unversioned <code>/api</code> alias also supported).</li>
           <li><strong>Markdown negotiation</strong> — send <code>Accept: text/markdown</code> to <code>/</code>, <code>/docs</code>, <code>/developers</code>, <code>/mcp</code>, <code>/about</code>, <code>/contact</code>, <code>/privacy</code>, or any unknown path (returns <code>Content-Type: text/markdown; charset=utf-8</code> and <code>Vary: Accept</code>).</li>
         </ul>
       </section>
@@ -509,23 +529,24 @@ export function renderDocsHtml(
 
       <section id="endpoints">
         <h2>Endpoints</h2>
+        <p>Canonical versioned routes live under <code>/api/v1/*</code> (<code>API-Version: 1</code>). Unversioned <code>/api/*</code> routes remain available as a backward-compatible alias with no scheduled sunset.</p>
         <table>
           <thead>
             <tr><th>Method</th><th>Path</th><th>Description</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>GET</code></td><td><code>/api</code></td><td>Server mode (<code>manifest</code>), API version, and route templates.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports</code></td><td>Catalog of all ${catalog.length} calculations with IDs, titles, groups, descriptions, standards, and tags.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports/{id}</code></td><td>Single report metadata with concrete <code>links</code>.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports/{id}/definition</code></td><td>Static input schema (<code>numericType</code>, <code>unit</code>, <code>default</code>, <code>choices</code>, <code>bounds</code>) and declared outputs.</td></tr>
-            <tr><td><code>POST</code></td><td><code>/api/reports/{id}/calculate</code></td><td>Stateless verified execution returning <code>{ outputName: number }</code>.</td></tr>
-            <tr><td><code>POST</code></td><td><code>/api/reports/{id}/calculate/batch</code></td><td>Stateless verified batch execution (up to 10,000 rows, 4 MiB body limit).</td></tr>
-            <tr><td><code>POST</code></td><td><code>/api/reports/{id}/runs</code></td><td>Create a verified run returning outputs, verification checks, and signed <code>?t=</code> artifact links.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}</code></td><td>Run summary and artifact links (include <code>?t=...</code> for cold-start durability).</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}/steps.json?t=...</code></td><td>Structured JSON calculation trace with formulas, substitutions, scope text, engineering checks, applicability notes, and units.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}/evidence.json?t=...</code></td><td>Complete verification evidence JSON with artifact SHA-256 digests.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}/report.html?t=...</code></td><td>Self-contained HTML FormulaSheet report.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/reports/{id}/runs/{runId}/report.pdf?t=...</code></td><td>Verified PDF report with <code>X-CSO-PDF-SHA256</code> header (requires signed <code>?t=</code> token).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1</code></td><td>Server mode (<code>manifest</code>), API version, and route templates.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports</code></td><td>Catalog of all ${catalog.length} calculations with IDs, titles, groups, descriptions, standards, and tags.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}</code></td><td>Single report metadata with concrete <code>links</code>.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/definition</code></td><td>Static input schema (<code>numericType</code>, <code>unit</code>, <code>default</code>, <code>choices</code>, <code>bounds</code>) and declared outputs.</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/calculate</code></td><td>Stateless verified execution returning <code>{ outputName: number }</code>.</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/calculate/batch</code></td><td>Stateless verified batch execution (up to 10,000 rows, 4 MiB body limit).</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/runs</code></td><td>Create a verified run returning outputs, verification checks, and signed <code>?t=</code> artifact links.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}</code></td><td>Run summary and artifact links (include <code>?t=...</code> for cold-start durability).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/steps.json?t=...</code></td><td>Structured JSON calculation trace with formulas, substitutions, scope text, engineering checks, applicability notes, and units.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...</code></td><td>Complete verification evidence JSON with artifact SHA-256 digests.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/report.html?t=...</code></td><td>Self-contained HTML FormulaSheet report.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/report.pdf?t=...</code></td><td>Verified PDF report with <code>X-CSO-PDF-SHA256</code> header (requires signed <code>?t=</code> token).</td></tr>
             <tr><td><code>POST</code></td><td><code>/mcp</code></td><td>Streamable HTTP MCP JSON-RPC 2.0 server for agent tool calling.</td></tr>
           </tbody>
         </table>
@@ -550,21 +571,41 @@ export function renderDocsHtml(
         </ul>
       </section>
 
+      <section id="versioning-and-deprecation">
+        <h2>Versioning and deprecation policy</h2>
+        <ul>
+          <li><strong>Path-based major versioning:</strong> Stable REST routes are versioned under <code>/api/v1/*</code> and advertise <code>API-Version: 1</code> plus <code>Link</code> relations (<code>service-desc</code>, <code>api-catalog</code>, <code>service-doc</code>, and <code>deprecation</code>).</li>
+          <li><strong>Unversioned alias:</strong> <code>/api/*</code> mirrors <code>/api/v1/*</code> for backward compatibility, advertises <code>Link: &lt;.../api/v1...&gt;; rel="successor-version"</code>, and has no scheduled sunset.</li>
+          <li><strong>Compatibility guarantees:</strong> Additive changes (new calculations, optional inputs, or new response fields) ship inside <code>v1</code>. Breaking contract changes require a new major prefix (<code>/api/v2/*</code>).</li>
+          <li><strong>RFC 9745 &amp; RFC 8594 deprecation notices:</strong> Any future deprecation will emit <code>Deprecation</code> (RFC 9745), <code>Sunset</code> (RFC 8594), and <code>Link</code> (<code>rel="deprecation"</code>, <code>rel="successor-version"</code>) headers with at least <strong>90 days</strong> advance notice before removal.</li>
+        </ul>
+      </section>
+
+      <section id="rate-limits">
+        <h2>Rate limits</h2>
+        <ul>
+          <li><strong>Public quota:</strong> <strong>120 requests per 60-second fixed window per client IP</strong>, enforced per warm serverless instance on <code>/api/v1/*</code>, <code>/api/*</code>, and <code>POST /mcp</code> (<code>OPTIONS</code> preflights are exempt).</li>
+          <li><strong>IETF RateLimit headers:</strong> Every API response includes <code>RateLimit-Policy</code> (<code>"public-api";q=120;w=60</code>), <code>RateLimit</code> (<code>"public-api";r=&lt;remaining&gt;;t=&lt;resetSeconds&gt;</code>), <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>.</li>
+          <li><strong>Handling 429:</strong> Exceeded requests return HTTP <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds) and <code>code: "rate_limit_exceeded"</code>. For parametric studies, batch up to 10,000 rows into a single <code>POST /api/v1/reports/{id}/calculate/batch</code> request.</li>
+        </ul>
+      </section>
+
       <section id="errors">
         <h2>Structured JSON error responses</h2>
-        <p>Every error from <code>/api/*</code> returns RFC 9457 <code>application/problem+json</code> containing <code>type</code>, <code>title</code>, <code>status</code>, <code>code</code>, <code>error</code>, <code>detail</code>, <code>resolution</code>, <code>documentation_url</code>, and <code>diagnostics</code>.</p>
+        <p>Every error from <code>/api/v1/*</code> and <code>/api/*</code> returns RFC 9457 <code>application/problem+json</code> containing <code>type</code>, <code>title</code>, <code>status</code>, <code>code</code>, <code>error</code>, <code>detail</code>, <code>resolution</code>, <code>documentation_url</code>, and <code>diagnostics</code>.</p>
         <table>
           <thead>
             <tr><th>Status</th><th>Code</th><th>Resolution</th></tr>
           </thead>
           <tbody>
             <tr><td><code>400</code></td><td><code>invalid_inputs</code>, <code>input_precondition_failed</code>, <code>invalid_request</code></td><td>Fix JSON syntax, numeric tokens, bounds/choices, or cross-parameter preconditions listed in <code>diagnostics</code>.</td></tr>
-            <tr><td><code>404</code></td><td><code>report_not_found</code>, <code>run_not_found</code>, <code>not_found</code></td><td>Verify the report ID against <code>GET /api/reports</code> or create a fresh run via <code>POST /runs</code>.</td></tr>
+            <tr><td><code>404</code></td><td><code>report_not_found</code>, <code>run_not_found</code>, <code>not_found</code></td><td>Verify the report ID against <code>GET /api/v1/reports</code> or create a fresh run via <code>POST /runs</code>.</td></tr>
             <tr><td><code>405</code></td><td><code>method_not_allowed</code></td><td>Use one of the HTTP methods listed in the <code>Allow</code> response header.</td></tr>
             <tr><td><code>409</code></td><td><code>source_conflict</code></td><td>Re-fetch <code>/definition</code> and re-run after deployment updates.</td></tr>
             <tr><td><code>413</code></td><td><code>payload_too_large</code></td><td>Keep bodies within 64 KiB (single/run) or 4 MiB (batch).</td></tr>
             <tr><td><code>415</code></td><td><code>unsupported_media_type</code></td><td>Set <code>Content-Type: application/json</code>.</td></tr>
             <tr><td><code>422</code></td><td><code>verification_failed</code>, <code>layout_failed</code></td><td>Inspect <code>diagnostics</code> for verification or PDF layout findings.</td></tr>
+            <tr><td><code>429</code></td><td><code>rate_limit_exceeded</code></td><td>Wait for <code>Retry-After</code> seconds before retrying, or batch sweeps via <code>/calculate/batch</code>.</td></tr>
             <tr><td><code>502</code> / <code>503</code></td><td><code>runtime_failed</code>, <code>service_unavailable</code></td><td>Retry later or open an issue on <a href="${escapeHtml(ISSUES_URL)}">GitHub</a>.</td></tr>
           </tbody>
         </table>
@@ -589,7 +630,7 @@ export function renderDevelopersMarkdown(
     '',
     '## Integration surfaces',
     '',
-    `1. **REST API** — Start at ${base}/api, inspect schemas in ${base}/openapi.json (OpenAPI 3.1.0), and read the full guide at ${base}/docs.`,
+    `1. **REST API** — Start at ${base}/api/v1 (unversioned ${base}/api also supported), inspect schemas in ${base}/openapi.json (OpenAPI 3.1.0), and read the full guide, versioning policy, and rate limits at ${base}/docs.`,
     `2. **Streamable HTTP MCP Server** — Connect MCP clients directly to ${base}/mcp (Server Card at ${base}/mcp/server-card, AI Catalog at ${base}/.well-known/ai-catalog.json, Registry manifest at ${base}/server.json).`,
     `3. **Agent Skill** — Discover machine-readable agent instructions via ${base}/.well-known/agent-skills/index.json or ${base}/llms.txt.`,
     `4. **Official CLI & Local Packages** — Run locally or author custom \`.cso.py\` calculations using \`@cs-object/cli\` (${NPM_CLI_URL}), \`create-cs-object\` (${NPM_CREATE_URL}), and \`cs-object\` on PyPI (${PYPI_PACKAGE_URL}).`,
@@ -597,8 +638,8 @@ export function renderDevelopersMarkdown(
     '## Quickstart: REST API',
     '',
     '```sh',
-    `curl -sS ${base}/api/reports/en1993-hot-formed-i-beam-check/definition`,
-    `curl -sS --fail-with-body ${base}/api/reports/en1993-hot-formed-i-beam-check/calculate \\`,
+    `curl -sS ${base}/api/v1/reports/en1993-hot-formed-i-beam-check/definition`,
+    `curl -sS --fail-with-body ${base}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate \\`,
     "  -H 'Content-Type: application/json' \\",
     '  -d \'{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}\'',
     '```',
@@ -651,7 +692,8 @@ export function renderDevelopersHtml(
           <li><a href="/docs">API Documentation</a> (<a href="/docs.md">Markdown</a>)</li>
           <li><a href="/openapi.json">OpenAPI 3.1.0 Specification</a></li>
           <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog</a></li>
-          <li><a href="/api">Live API Directory (<code>GET /api</code>)</a> and <a href="/api/reports">Report Catalog</a></li>
+          <li><a href="/api/v1">Live API Directory (<code>GET /api/v1</code>)</a> and <a href="/api/v1/reports">Report Catalog</a></li>
+          <li><a href="/docs#versioning-and-deprecation">Versioning &amp; Deprecation Policy</a> · <a href="/docs#rate-limits">Rate Limits</a></li>
         </ul>
       </section>
 
@@ -825,6 +867,7 @@ export function renderPrivacyMarkdown(origin = SITE_ORIGIN): string {
     '',
     '- No user registration, sign-in, API key, or personal profile is required to use the interactive workspace, REST API, or MCP server.',
     '- We do not set advertising, cross-site tracking, or behavioral analytics cookies.',
+    '- The interactive browser workspace uses cookieless Vercel Web Analytics for aggregate page-view counts without storing cookies or personal profiles.',
     '',
     '## Calculation inputs and stateless processing',
     '',
@@ -872,6 +915,7 @@ export function renderPrivacyHtml(origin = SITE_ORIGIN): string {
         <h2>Cookies and hosting logs</h2>
         <ul>
           <li><strong>Technical PDF status cookie:</strong> Downloading a PDF sets a single strictly necessary <code>HttpOnly</code>, <code>SameSite=Lax</code> cookie (<code>cso_pdf_status</code>, path <code>/api</code>, 30-minute max-age) indicating whether automated PDF layout verification succeeded for that run.</li>
+          <li><strong>Cookieless Web Analytics:</strong> The interactive browser workspace uses Vercel Web Analytics to measure aggregate page views without cookies, cross-site tracking, or personal profiles.</li>
           <li><strong>Hosting infrastructure:</strong> Requests are served through Vercel, which processes standard HTTP access metadata (IP address, request path, status code, user agent) for routing, reliability, and abuse mitigation.</li>
         </ul>
       </section>
@@ -917,8 +961,10 @@ export function renderLlmsTxt(
     `- [Agent Skills Discovery Index](${base}/.well-known/agent-skills/index.json) — SHA-256 indexed \`SKILL.md\``,
     `- [OpenAPI 3.1 Specification](${base}/openapi.json) — full operation schemas and examples`,
     `- [RFC 9727 API Catalog](${base}/.well-known/api-catalog) — machine-readable service-desc and service-doc linkset`,
-    `- [JSON API Directory](${base}/api) — live manifest routes`,
-    `- [Calculation Catalog](${base}/api/reports) — JSON list of all ${catalog.length} report IDs`,
+    `- [JSON API Directory (v1)](${base}/api/v1) — live manifest routes (unversioned \`${base}/api\` remains supported)`,
+    `- [Calculation Catalog](${base}/api/v1/reports) — JSON list of all ${catalog.length} report IDs`,
+    `- [Versioning & Deprecation Policy](${base}/docs#versioning-and-deprecation) — path versioning (\`/api/v1\`), RFC 9745 \`Deprecation\` / RFC 8594 \`Sunset\` policy, and 90-day notice window`,
+    `- [Rate Limits](${base}/docs#rate-limits) — 120 req/60s per IP with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
     `- [Official CLI on npm (@cs-object/cli)](${NPM_CLI_URL}) and [Python package on PyPI (cs-object)](${PYPI_PACKAGE_URL})`,
     `- [About](${base}/about) · [Contact (GitHub)](${base}/contact) · [Privacy](${base}/privacy)`,
     `- [XML Sitemap](${base}/sitemap.xml)`,
@@ -927,9 +973,9 @@ export function renderLlmsTxt(
     '## Recommended agent workflow',
     '',
     `1. **Via MCP**: Connect to \`${base}/mcp\`, call \`cso_search_calculations\` to find a report ID, \`cso_get_definition\` for exact input bounds/choices/units, and \`cso_calculate\` to run the verified calculation with engineering checks and applicability notes included.`,
-    `2. **Via REST API**: Call \`GET ${base}/api/reports\` to find the matching report \`id\`, \`GET ${base}/api/reports/{id}/definition\` for exact input \`numericType\` (\`int\` vs \`float\`), units, defaults, \`choices\`, and \`bounds\`, and \`POST ${base}/api/reports/{id}/calculate\` with \`Content-Type: application/json\` and \`{"inputs":{...}}\`.`,
-    `3. For member design checks over REST, call \`POST ${base}/api/reports/{id}/runs\` and fetch the returned \`steps\` URL (\`steps.json?t=...\`) to inspect engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, scope notes, and units.`,
-    `4. For parametric studies (up to 10,000 rows), call \`POST ${base}/api/reports/{id}/calculate/batch\` or MCP tool \`cso_calculate_batch\`.`,
+    `2. **Via REST API**: Call \`GET ${base}/api/v1/reports\` to find the matching report \`id\`, \`GET ${base}/api/v1/reports/{id}/definition\` for exact input \`numericType\` (\`int\` vs \`float\`), units, defaults, \`choices\`, and \`bounds\`, and \`POST ${base}/api/v1/reports/{id}/calculate\` with \`Content-Type: application/json\` and \`{"inputs":{...}}\`.`,
+    `3. For member design checks over REST, call \`POST ${base}/api/v1/reports/{id}/runs\` and fetch the returned \`steps\` URL (\`steps.json?t=...\`) to inspect engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, scope notes, and units.`,
+    `4. For parametric studies (up to 10,000 rows), call \`POST ${base}/api/v1/reports/{id}/calculate/batch\` or MCP tool \`cso_calculate_batch\`.`,
     '',
     `## Calculation categories (${catalog.length} reports)`,
     '',

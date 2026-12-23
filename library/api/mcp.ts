@@ -12,6 +12,7 @@ import {
 } from './_lib/agent-discovery.ts';
 import {
   buildProblemDetails,
+  errorResponse,
   methodNotAllowedResponse,
   readUtf8Body,
   toHeadResponse,
@@ -23,6 +24,7 @@ import {
   getManifestEntry,
 } from './_lib/manifest.ts';
 import { negotiateContentType, prefersMarkdown } from './_lib/negotiate.ts';
+import { consumeRateLimit } from './_lib/rate-limit.ts';
 import {
   buildStepsPayload,
   executeBatchVerified,
@@ -52,6 +54,8 @@ const MCP_CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
   'Access-Control-Allow-Headers':
     'Accept, Content-Type, MCP-Protocol-Version, Mcp-Session-Id',
+  'Access-Control-Expose-Headers':
+    'Link, RateLimit, RateLimit-Policy, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After',
 };
 
 const READ_ONLY_ANNOTATIONS = {
@@ -249,6 +253,7 @@ function sendJsonRpc(
   request: Request,
   payload: Record<string, unknown>,
   status = 200,
+  extraHeaders: Record<string, string> = {},
 ): Response {
   const serialized = JSON.stringify(payload);
   if (prefersEventStreamOnly(request.headers.get('accept'))) {
@@ -259,6 +264,7 @@ function sendJsonRpc(
         'Cache-Control': 'no-cache, no-transform',
         'X-Content-Type-Options': 'nosniff',
         ...MCP_CORS_HEADERS,
+        ...extraHeaders,
       },
     });
   }
@@ -269,6 +275,7 @@ function sendJsonRpc(
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       ...MCP_CORS_HEADERS,
+      ...extraHeaders,
     },
   });
 }
@@ -277,8 +284,14 @@ function jsonRpcResult(
   request: Request,
   id: string | number | null,
   result: unknown,
+  extraHeaders: Record<string, string> = {},
 ): Response {
-  return sendJsonRpc(request, { jsonrpc: '2.0', id, result });
+  return sendJsonRpc(
+    request,
+    { jsonrpc: '2.0', id, result },
+    200,
+    extraHeaders,
+  );
 }
 
 function jsonRpcError(
@@ -288,6 +301,7 @@ function jsonRpcError(
   message: string,
   status = 200,
   data?: unknown,
+  extraHeaders: Record<string, string> = {},
 ): Response {
   return sendJsonRpc(
     request,
@@ -301,6 +315,7 @@ function jsonRpcError(
       },
     },
     status,
+    extraHeaders,
   );
 }
 
@@ -632,7 +647,18 @@ export function GET(request: Request): Response {
       'text/event-stream',
     ]) === 'text/event-stream'
   ) {
-    return methodNotAllowedResponse(['GET', 'HEAD', 'POST', 'OPTIONS'], origin);
+    return errorResponse(
+      new HttpError(
+        405,
+        'Server-sent event streams on GET /mcp are not supported by this stateless server; send JSON-RPC 2.0 requests via POST /mcp.',
+      ),
+      {
+        Allow: 'POST, OPTIONS',
+        Vary: 'Accept',
+        ...MCP_CORS_HEADERS,
+      },
+      origin,
+    );
   }
   const catalog = getCatalog();
   const link = apiCatalogLinkHeader(origin);
@@ -680,6 +706,28 @@ export function OPTIONS(): Response {
 
 export async function POST(request: Request): Promise<Response> {
   const origin = resolveSiteOrigin(request);
+  const rateLimit = consumeRateLimit(request);
+  const rpcHeaders: Record<string, string> = {
+    Link: apiCatalogLinkHeader(origin),
+    ...rateLimit.headers,
+  };
+
+  if (!rateLimit.allowed) {
+    return jsonRpcError(
+      request,
+      null,
+      -32029,
+      `Rate limit exceeded (${rateLimit.limit} requests per window). Retry after ${rateLimit.resetSeconds}s.`,
+      429,
+      {
+        code: 'rate_limit_exceeded',
+        retry_after: rateLimit.resetSeconds,
+        documentation_url: `${origin.replace(/\/+$/, '')}/docs#rate-limits`,
+      },
+      rpcHeaders,
+    );
+  }
+
   const contentType = request.headers.get('content-type') ?? '';
   if (!/^application\/json(?:\s*;.*)?$/i.test(contentType)) {
     return jsonRpcError(
@@ -688,6 +736,8 @@ export async function POST(request: Request): Promise<Response> {
       -32600,
       'Content-Type must be application/json',
       415,
+      undefined,
+      rpcHeaders,
     );
   }
 
@@ -697,7 +747,15 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 400;
     const message = error instanceof Error ? error.message : 'Invalid request';
-    return jsonRpcError(request, null, -32700, message, status);
+    return jsonRpcError(
+      request,
+      null,
+      -32700,
+      message,
+      status,
+      undefined,
+      rpcHeaders,
+    );
   }
 
   let parsed: unknown;
@@ -710,6 +768,8 @@ export async function POST(request: Request): Promise<Response> {
       -32700,
       'Parse error: invalid JSON',
       400,
+      undefined,
+      rpcHeaders,
     );
   }
 
@@ -720,6 +780,8 @@ export async function POST(request: Request): Promise<Response> {
       -32600,
       'Invalid Request: body must be a JSON-RPC 2.0 object',
       400,
+      undefined,
+      rpcHeaders,
     );
   }
 
@@ -737,6 +799,8 @@ export async function POST(request: Request): Promise<Response> {
       -32600,
       'Invalid Request: jsonrpc "2.0" and method string are required',
       400,
+      undefined,
+      rpcHeaders,
     );
   }
 
@@ -748,6 +812,7 @@ export async function POST(request: Request): Promise<Response> {
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
         ...MCP_CORS_HEADERS,
+        ...rpcHeaders,
       },
     });
   }
@@ -764,27 +829,32 @@ export async function POST(request: Request): Promise<Response> {
       (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requestedVersion)
         ? requestedVersion
         : '2025-06-18';
-    return jsonRpcResult(request, id, {
-      protocolVersion,
-      capabilities: {
-        tools: { listChanged: false },
-        resources: { listChanged: false },
+    return jsonRpcResult(
+      request,
+      id,
+      {
+        protocolVersion,
+        capabilities: {
+          tools: { listChanged: false },
+          resources: { listChanged: false },
+        },
+        serverInfo: {
+          name: MCP_SERVER_NAME,
+          version: MCP_SERVER_VERSION,
+        },
+        instructions:
+          'Use cso_search_calculations to find a Eurocode 3 or section-property report ID, cso_get_definition to inspect exact input types, units, choices, and bounds, cso_calculate to execute one verified calculation (with engineering checks and applicability notes included), and cso_calculate_batch for up to 10,000 rows. All tools are public and stateless; human structural engineer sign-off remains required before design use.',
       },
-      serverInfo: {
-        name: MCP_SERVER_NAME,
-        version: MCP_SERVER_VERSION,
-      },
-      instructions:
-        'Use cso_search_calculations to find a Eurocode 3 or section-property report ID, cso_get_definition to inspect exact input types, units, choices, and bounds, cso_calculate to execute one verified calculation (with engineering checks and applicability notes included), and cso_calculate_batch for up to 10,000 rows. All tools are public and stateless; human structural engineer sign-off remains required before design use.',
-    });
+      rpcHeaders,
+    );
   }
 
   if (rpc.method === 'ping') {
-    return jsonRpcResult(request, id, {});
+    return jsonRpcResult(request, id, {}, rpcHeaders);
   }
 
   if (rpc.method === 'tools/list') {
-    return jsonRpcResult(request, id, { tools: MCP_TOOLS });
+    return jsonRpcResult(request, id, { tools: MCP_TOOLS }, rpcHeaders);
   }
 
   if (rpc.method === 'tools/call') {
@@ -796,17 +866,28 @@ export async function POST(request: Request): Promise<Response> {
         id,
         -32602,
         'Invalid params: tool name is required',
+        200,
+        undefined,
+        rpcHeaders,
       );
     }
     const result = await handleToolCall(toolName, toolArgs, origin);
     if (!result) {
-      return jsonRpcError(request, id, -32602, `Unknown tool: ${toolName}`);
+      return jsonRpcError(
+        request,
+        id,
+        -32602,
+        `Unknown tool: ${toolName}`,
+        200,
+        undefined,
+        rpcHeaders,
+      );
     }
-    return jsonRpcResult(request, id, result);
+    return jsonRpcResult(request, id, result, rpcHeaders);
   }
 
   if (rpc.method === 'resources/list') {
-    return jsonRpcResult(request, id, { resources: MCP_RESOURCES });
+    return jsonRpcResult(request, id, { resources: MCP_RESOURCES }, rpcHeaders);
   }
 
   if (rpc.method === 'resources/read') {
@@ -817,16 +898,35 @@ export async function POST(request: Request): Promise<Response> {
         id,
         -32602,
         'Invalid params: resource uri is required',
+        200,
+        undefined,
+        rpcHeaders,
       );
     }
     const resource = handleResourceRead(uri, origin);
     if (!resource) {
-      return jsonRpcError(request, id, -32002, `Resource not found: ${uri}`);
+      return jsonRpcError(
+        request,
+        id,
+        -32002,
+        `Resource not found: ${uri}`,
+        200,
+        undefined,
+        rpcHeaders,
+      );
     }
-    return jsonRpcResult(request, id, resource);
+    return jsonRpcResult(request, id, resource, rpcHeaders);
   }
 
-  return jsonRpcError(request, id, -32601, `Method not found: ${rpc.method}`);
+  return jsonRpcError(
+    request,
+    id,
+    -32601,
+    `Method not found: ${rpc.method}`,
+    200,
+    undefined,
+    rpcHeaders,
+  );
 }
 
 function rejectMethod(request: Request): Response {

@@ -6,17 +6,33 @@ import {
   optionsResponse,
   toHeadResponse,
 } from './_lib/http.ts';
-import { getDefinition, getManifestEntry } from './_lib/manifest.ts';
+import {
+  getCatalogEntry,
+  getDefinition,
+  getManifestEntry,
+} from './_lib/manifest.ts';
 import { renderVerifiedPdf } from './_lib/pdf-renderer.ts';
+import { consumeRateLimit } from './_lib/rate-limit.ts';
 import {
   buildPdfStatusCookieHeader,
   verifyRunToken,
 } from './_lib/run-token.ts';
 import { decodeSignedInputs, prepareRunArtifacts } from './_lib/runtime.ts';
-import { resolveSiteOrigin } from './_lib/site-config.ts';
+import {
+  API_VERSION,
+  apiDiscoveryLinkHeader,
+  resolveSiteOrigin,
+} from './_lib/site-config.ts';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isVersionedPdfRequest(url: URL): boolean {
+  return (
+    url.searchParams.get('__prefix') === '/api/v1' ||
+    /^\/api\/v1(?:\/|$)/.test(url.pathname)
+  );
+}
 
 function extractRouteIds(url: URL): {
   readonly reportId: string;
@@ -27,9 +43,10 @@ function extractRouteIds(url: URL): {
   if (fromQueryReport && fromQueryRun) {
     return { reportId: fromQueryReport, runId: fromQueryRun };
   }
-  const match = /^\/api\/reports\/([^/]+)\/runs\/([^/]+)\/report\.pdf$/.exec(
-    url.pathname,
-  );
+  const match =
+    /^\/api(?:\/v1)?\/reports\/([^/]+)\/runs\/([^/]+)\/report\.pdf$/.exec(
+      url.pathname,
+    );
   if (!match) {
     throw new HttpError(404, 'Not found');
   }
@@ -47,6 +64,28 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const origin = resolveSiteOrigin(request);
   const secure = url.protocol === 'https:' || process.env.VERCEL === '1';
+  const versioned = isVersionedPdfRequest(url);
+  const rateLimit = consumeRateLimit(request);
+  const apiHeaders: Record<string, string> = {
+    'API-Version': API_VERSION,
+    Link: apiDiscoveryLinkHeader(
+      origin,
+      versioned ? undefined : { successorVersionPath: '/api/v1' },
+    ),
+    ...rateLimit.headers,
+  };
+
+  if (!rateLimit.allowed) {
+    return errorResponse(
+      new HttpError(
+        429,
+        `Rate limit exceeded (${rateLimit.limit} requests per window). Retry after ${rateLimit.resetSeconds}s.`,
+      ),
+      apiHeaders,
+      origin,
+    );
+  }
+
   let reportId = '';
   let runId = '';
   try {
@@ -56,9 +95,7 @@ export async function GET(request: Request): Promise<Response> {
     if (!UUID_PATTERN.test(runId)) {
       throw new HttpError(404, 'Not found');
     }
-    const entry = getManifestEntry(reportId);
-    const definition = getDefinition(reportId);
-    if (!entry || !definition) {
+    if (!getCatalogEntry(reportId)) {
       throw new HttpError(404, `Unknown report ${reportId}`);
     }
     const token = url.searchParams.get('t');
@@ -67,6 +104,11 @@ export async function GET(request: Request): Promise<Response> {
         404,
         'Run expired or does not exist; calculate again',
       );
+    }
+    const entry = getManifestEntry(reportId);
+    const definition = getDefinition(reportId);
+    if (!entry || !definition) {
+      throw new HttpError(404, `Unknown report ${reportId}`);
     }
     const signed = verifyRunToken(
       token,
@@ -98,11 +140,12 @@ export async function GET(request: Request): Promise<Response> {
         'Cache-Control': 'private, max-age=300',
         'X-Content-Type-Options': 'nosniff',
         ...corsHeaders('GET, HEAD, OPTIONS'),
+        ...apiHeaders,
         'Set-Cookie': cookie,
       },
     });
   } catch (error) {
-    const extraHeaders: Record<string, string> = {};
+    const extraHeaders: Record<string, string> = { ...apiHeaders };
     if (reportId && runId && UUID_PATTERN.test(runId)) {
       try {
         extraHeaders['Set-Cookie'] = buildPdfStatusCookieHeader(
@@ -126,9 +169,32 @@ export function OPTIONS(): Response {
 }
 
 function rejectMethod(request: Request): Response {
+  const origin = resolveSiteOrigin(request);
+  const url = new URL(request.url);
+  const versioned = isVersionedPdfRequest(url);
+  const rateLimit = consumeRateLimit(request);
+  const apiHeaders: Record<string, string> = {
+    'API-Version': API_VERSION,
+    Link: apiDiscoveryLinkHeader(
+      origin,
+      versioned ? undefined : { successorVersionPath: '/api/v1' },
+    ),
+    ...rateLimit.headers,
+  };
+  if (!rateLimit.allowed) {
+    return errorResponse(
+      new HttpError(
+        429,
+        `Rate limit exceeded (${rateLimit.limit} requests per window). Retry after ${rateLimit.resetSeconds}s.`,
+      ),
+      apiHeaders,
+      origin,
+    );
+  }
   return methodNotAllowedResponse(
     ['GET', 'HEAD', 'OPTIONS'],
-    resolveSiteOrigin(request),
+    origin,
+    apiHeaders,
   );
 }
 

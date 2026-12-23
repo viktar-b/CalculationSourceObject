@@ -290,8 +290,9 @@ function handleSiteGet(request: Request): Response {
         Vary: 'Accept',
         Link: [
           `<${base}/.well-known/api-catalog>; rel="api-catalog"`,
-          `<${base}/api>; rel="item"`,
+          `<${base}/api/v1>; rel="item"`,
           `<${base}/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"`,
+          `<${base}/docs#versioning-and-deprecation>; rel="deprecation"; type="text/html"`,
         ].join(', '),
         ...corsHeaders('GET, HEAD, OPTIONS'),
         'X-Content-Type-Options': 'nosniff',

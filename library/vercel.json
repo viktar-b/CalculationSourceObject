@@ -38,16 +38,28 @@
       "destination": "/api/py/execute"
     },
     {
+      "source": "/api/v1/reports/:reportId/runs/:runId/report.pdf",
+      "destination": "/api/pdf?__prefix=/api/v1&__reportId=:reportId&__runId=:runId"
+    },
+    {
       "source": "/api/reports/:reportId/runs/:runId/report.pdf",
       "destination": "/api/pdf?__reportId=:reportId&__runId=:runId"
     },
     {
+      "source": "/api/v1",
+      "destination": "/api/gateway?__prefix=/api/v1&__route=/"
+    },
+    {
+      "source": "/api/v1/:path*",
+      "destination": "/api/gateway?__prefix=/api/v1&__route=/:path*"
+    },
+    {
       "source": "/api",
-      "destination": "/api/gateway?__route=/"
+      "destination": "/api/gateway?__prefix=/api&__route=/"
     },
     {
       "source": "/api/:path*",
-      "destination": "/api/gateway?__route=/:path*"
+      "destination": "/api/gateway?__prefix=/api&__route=/:path*"
     },
     {
       "source": "/mcp",
@@ -58,7 +70,7 @@
       "destination": "/api/site?__path=/"
     },
     {
-      "source": "/((?!api(?:/|$)).*)",
+      "source": "/((?!api(?:/|$)|_vercel(?:/|$)).*)",
       "destination": "/api/site?__path=/$1"
     }
   ]
