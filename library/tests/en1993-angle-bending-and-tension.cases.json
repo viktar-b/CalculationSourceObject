@@ -24,6 +24,46 @@
       ]
     },
     {
+      "id": "ua-eff-bend-150x75x15-s355-class1",
+      "target": "en1993-unequal-leg-angle-effective-bending",
+      "branch": "Unequal leg angle 150x75x15 S355 Class 1 via Table 5.2 sheet 2 plastic alpha < 1 (c/t = 8.20 <= 9*eps/alpha = 8.49)",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 75.0,
+        "thickness": 15.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "steel_grade": 355,
+        "bending_axis": 1
+      },
+      "checks": [
+        { "kind": "range", "output": "tip_plastic_compressed_fraction", "ge": 0.86, "le": 0.865 },
+        { "kind": "branchFlag", "output": "section_class_tip", "value": 1 },
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "bound", "left": "effective_modulus", "op": "==", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
+      "id": "ua-eff-bend-150x90x15-s355-class2",
+      "target": "en1993-unequal-leg-angle-effective-bending",
+      "branch": "Unequal leg angle 150x90x15 S355 Class 2 via Table 5.2 sheet 2 plastic alpha < 1 (7.93 < c/t = 8.20 <= 8.81)",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 90.0,
+        "thickness": 15.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "steel_grade": 355,
+        "bending_axis": 1
+      },
+      "checks": [
+        { "kind": "range", "output": "tip_plastic_compressed_fraction", "ge": 0.92, "le": 0.926 },
+        { "kind": "branchFlag", "output": "section_class_tip", "value": 2 },
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        { "kind": "bound", "left": "effective_modulus", "op": "==", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
       "id": "ua-eff-bend-class2-yy",
       "target": "en1993-unequal-leg-angle-effective-bending",
       "branch": "Unequal leg angle Class 2 tip-in-compression in y-y bending",
@@ -106,7 +146,7 @@
     {
       "id": "ua-eff-bend-class4-zz-both",
       "target": "en1993-unequal-leg-angle-effective-bending",
-      "branch": "Very slender unequal leg angle S460 in z-z bending with both tip (psi >= 0 toe-clipped) and heel Class 4",
+      "branch": "Very slender unequal leg angle S460 in z-z bending with both tip (psi < 0) and heel Class 4",
       "inputs": {
         "long_leg": 240.0,
         "short_leg": 150.0,
@@ -120,6 +160,30 @@
       "checks": [
         { "kind": "branchFlag", "output": "section_class_tip", "value": 4 },
         { "kind": "branchFlag", "output": "section_class_heel", "value": 4 },
+        { "kind": "range", "output": "tip_stress_ratio", "lt": 0.0 },
+        { "kind": "bound", "left": "tip_effective_area", "op": "<", "right": "area" },
+        { "kind": "bound", "left": "heel_effective_area", "op": "<", "right": "area" },
+        { "kind": "bound", "left": "effective_modulus", "op": "<", "right": "elastic_modulus_z" }
+      ]
+    },
+    {
+      "id": "ua-eff-bend-class4-zz-psi-pos",
+      "target": "en1993-unequal-leg-angle-effective-bending",
+      "branch": "Very slender unequal leg angle 300x120x6 S460 in z-z bending exercising true psi_tip > 0 toe-clipped tip reduction",
+      "inputs": {
+        "long_leg": 300.0,
+        "short_leg": 120.0,
+        "thickness": 6.0,
+        "root_radius": 15.0,
+        "toe_radius": 6.0,
+        "steel_grade": 460,
+        "en10025_part": 4,
+        "bending_axis": 2
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class_tip", "value": 4 },
+        { "kind": "branchFlag", "output": "section_class_heel", "value": 4 },
+        { "kind": "range", "output": "tip_stress_ratio", "gt": 0.0 },
         { "kind": "bound", "left": "tip_effective_area", "op": "<", "right": "area" },
         { "kind": "bound", "left": "heel_effective_area", "op": "<", "right": "area" },
         { "kind": "bound", "left": "effective_modulus", "op": "<", "right": "elastic_modulus_z" }
@@ -139,7 +203,8 @@
         "bending_axis": 1
       },
       "checks": [
-        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "tip_plastic_compressed_fraction", "ge": 0.999999, "le": 1.000001 }
       ]
     },
     {
@@ -156,7 +221,8 @@
         "bending_axis": 2
       },
       "checks": [
-        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "tip_plastic_compressed_fraction", "ge": 0.999999, "le": 1.000001 }
       ]
     },
     {
@@ -192,6 +258,48 @@
         { "kind": "branchFlag", "output": "section_class", "value": 1 },
         { "kind": "bound", "left": "effective_modulus_y", "op": "==", "right": "elastic_modulus_y" },
         { "kind": "bound", "left": "effective_area", "op": "==", "right": "area" }
+      ]
+    },
+    {
+      "id": "b2b-ua-eff-bend-150x75x15-s355-class1",
+      "target": "en1993-back-to-back-unequal-angles-effective-bending",
+      "branch": "Back-to-back unequal angles 150x75x15 S355 Class 1 via Table 5.2 sheet 2 plastic alpha < 1",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 75.0,
+        "thickness": 15.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 1,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "range", "output": "stem_sc_plastic_compressed_fraction", "ge": 0.86, "le": 0.865 },
+        { "kind": "branchFlag", "output": "stem_sc_class", "value": 1 },
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "bound", "left": "effective_modulus_y", "op": "==", "right": "elastic_modulus_y" }
+      ]
+    },
+    {
+      "id": "b2b-ua-eff-bend-150x90x15-s355-class2",
+      "target": "en1993-back-to-back-unequal-angles-effective-bending",
+      "branch": "Back-to-back unequal angles 150x90x15 S355 Class 2 via Table 5.2 sheet 2 plastic alpha < 1",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 90.0,
+        "thickness": 15.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 1,
+        "steel_grade": 355
+      },
+      "checks": [
+        { "kind": "range", "output": "stem_sc_plastic_compressed_fraction", "ge": 0.92, "le": 0.926 },
+        { "kind": "branchFlag", "output": "stem_sc_class", "value": 2 },
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        { "kind": "bound", "left": "effective_modulus_y", "op": "==", "right": "elastic_modulus_y" }
       ]
     },
     {
@@ -239,7 +347,7 @@
     {
       "id": "b2b-ua-eff-bend-class4-short-vert-both",
       "target": "en1993-back-to-back-unequal-angles-effective-bending",
-      "branch": "Very slender back-to-back unequal angles S460 short legs vertical with both stem (psi >= 0) and flange Class 4",
+      "branch": "Very slender back-to-back unequal angles S460 short legs vertical with both stem (psi < 0) and flange Class 4",
       "inputs": {
         "long_leg": 240.0,
         "short_leg": 150.0,
@@ -254,6 +362,30 @@
       "checks": [
         { "kind": "branchFlag", "output": "stem_sc_class", "value": 4 },
         { "kind": "branchFlag", "output": "flange_fc_section_class", "value": 4 },
+        { "kind": "range", "output": "stem_sc_stress_ratio", "lt": 0.0 },
+        { "kind": "bound", "left": "stem_sc_effective_area", "op": "<", "right": "area" },
+        { "kind": "bound", "left": "flange_fc_effective_area", "op": "<", "right": "area" }
+      ]
+    },
+    {
+      "id": "b2b-ua-eff-bend-class4-short-vert-psi-pos",
+      "target": "en1993-back-to-back-unequal-angles-effective-bending",
+      "branch": "Very slender back-to-back unequal angles 300x120x6 S460 short legs vertical exercising true psi_sc > 0 toe-clipped stem reduction",
+      "inputs": {
+        "long_leg": 300.0,
+        "short_leg": 120.0,
+        "thickness": 6.0,
+        "root_radius": 15.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 2,
+        "steel_grade": 460,
+        "en10025_part": 4
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "stem_sc_class", "value": 4 },
+        { "kind": "branchFlag", "output": "flange_fc_section_class", "value": 4 },
+        { "kind": "range", "output": "stem_sc_stress_ratio", "gt": 0.0 },
         { "kind": "bound", "left": "stem_sc_effective_area", "op": "<", "right": "area" },
         { "kind": "bound", "left": "flange_fc_effective_area", "op": "<", "right": "area" }
       ]
@@ -303,7 +435,8 @@
         "steel_grade": 355
       },
       "checks": [
-        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "stem_sc_plastic_compressed_fraction", "ge": 0.999999, "le": 1.000001 }
       ]
     },
     {
@@ -321,7 +454,8 @@
         "steel_grade": 355
       },
       "checks": [
-        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "stem_sc_plastic_compressed_fraction", "ge": 0.999999, "le": 1.000001 }
       ]
     },
     {
@@ -343,7 +477,7 @@
     {
       "id": "b2b-ea-tens-welded",
       "target": "en1993-back-to-back-equal-angles-tension",
-      "branch": "Back-to-back equal angles concentric welded (no bolt-hole deduction)",
+      "branch": "Back-to-back equal angles concentric welded (no bolt-hole deduction, UK NA)",
       "inputs": {
         "side_length": 100.0,
         "thickness": 10.0,
@@ -356,7 +490,27 @@
       },
       "checks": [
         { "kind": "bound", "left": "net_area", "op": "==", "right": "area" },
-        { "kind": "bound", "left": "tension_resistance", "op": "==", "right": "gross_tension_resistance" }
+        { "kind": "bound", "left": "tension_resistance", "op": "==", "right": "plastic_tension_resistance" }
+      ]
+    },
+    {
+      "id": "b2b-ea-tens-welded-cen",
+      "target": "en1993-back-to-back-equal-angles-tension",
+      "branch": "Back-to-back equal angles concentric welded S355 CEN NA (governs by N_pl,Rd per Cl. 6.2.3(2)(a), not capped at 0.9 A f_u / gamma_M2)",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "steel_grade": 355,
+        "national_annex": 2,
+        "connection_mode": 3
+      },
+      "checks": [
+        { "kind": "bound", "left": "net_area", "op": "==", "right": "area" },
+        { "kind": "bound", "left": "tension_resistance", "op": "==", "right": "plastic_tension_resistance" },
+        { "kind": "bound", "left": "tension_resistance", "op": ">", "right": "ultimate_tension_resistance" }
       ]
     },
     {
@@ -484,7 +638,7 @@
     {
       "id": "b2b-ua-tens-welded",
       "target": "en1993-back-to-back-unequal-angles-tension",
-      "branch": "Back-to-back unequal angles concentric welded (no hole deduction)",
+      "branch": "Back-to-back unequal angles concentric welded (no hole deduction, UK NA)",
       "inputs": {
         "long_leg": 150.0,
         "short_leg": 90.0,
@@ -497,7 +651,31 @@
       },
       "checks": [
         { "kind": "bound", "left": "net_area", "op": "==", "right": "area" },
-        { "kind": "bound", "left": "effective_net_area", "op": "==", "right": "area" }
+        { "kind": "bound", "left": "effective_net_area", "op": "==", "right": "area" },
+        { "kind": "bound", "left": "tension_resistance", "op": "==", "right": "plastic_tension_resistance" }
+      ]
+    },
+    {
+      "id": "b2b-ua-tens-welded-cen",
+      "target": "en1993-back-to-back-unequal-angles-tension",
+      "branch": "Back-to-back unequal angles concentric welded S355 CEN NA (governs by N_pl,Rd per Cl. 6.2.3(2)(a), not capped at 0.9 A f_u / gamma_M2)",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 90.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 1,
+        "steel_grade": 355,
+        "national_annex": 2,
+        "connection_mode": 3
+      },
+      "checks": [
+        { "kind": "bound", "left": "net_area", "op": "==", "right": "area" },
+        { "kind": "bound", "left": "effective_net_area", "op": "==", "right": "area" },
+        { "kind": "bound", "left": "tension_resistance", "op": "==", "right": "plastic_tension_resistance" },
+        { "kind": "bound", "left": "tension_resistance", "op": ">", "right": "ultimate_tension_resistance" }
       ]
     },
     {
@@ -1196,14 +1374,18 @@
       "description": "Governing tension resistance never exceeds gross plastic resistance N_pl,Rd",
       "cases": [
         "b2b-ea-tens-welded",
+        "b2b-ea-tens-welded-cen",
         "b2b-ea-tens-concentric-uk",
+        "b2b-ea-tens-concentric-cen",
         "b2b-ea-tens-ecc-1bolt",
         "b2b-ea-tens-ecc-2bolt-mid",
         "b2b-ea-tens-ecc-3bolt-high",
         "b2b-ua-tens-welded",
+        "b2b-ua-tens-welded-cen",
         "b2b-ua-tens-concentric-long",
         "b2b-ua-tens-ecc-long-2bolt",
         "b2b-ua-tens-ecc-short-2bolt",
+        "b2b-ua-tens-ecc-long-3bolt-cen",
         "tee-tens-gross-uk",
         "tee-tens-net-cen",
         "tee-tens-thick-flange-step",
@@ -1218,17 +1400,17 @@
     {
       "id": "tension-resistance-le-ultimate-resistance",
       "kind": "bound",
-      "description": "Governing tension resistance never exceeds Cl. 6.2.3 net-section ultimate resistance N_u,Rd",
+      "description": "Governing tension resistance never exceeds Cl. 6.2.3(2)(b) net-section ultimate resistance N_u,Rd for bolted or holed modes (connection_mode != 3)",
       "cases": [
-        "b2b-ea-tens-welded",
         "b2b-ea-tens-concentric-uk",
+        "b2b-ea-tens-concentric-cen",
         "b2b-ea-tens-ecc-1bolt",
         "b2b-ea-tens-ecc-2bolt-mid",
         "b2b-ea-tens-ecc-3bolt-high",
-        "b2b-ua-tens-welded",
         "b2b-ua-tens-concentric-long",
         "b2b-ua-tens-ecc-long-2bolt",
         "b2b-ua-tens-ecc-short-2bolt",
+        "b2b-ua-tens-ecc-long-3bolt-cen",
         "tee-tens-gross-uk",
         "tee-tens-net-cen",
         "tee-tens-thick-flange-step",

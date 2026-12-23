@@ -104,7 +104,7 @@ def calculate(
         id="scope",
         content=(
             "- Pure bending about axis y-y in both senses (vertical stem tips h_{v} or horizontal top flanges b_{h} in compression).\n"
-            "- Classifies stems and flanges via Table 5.2 sheet 2 (c_{out,v}, c_{out,h}) and reduces Class 4 plates via Cl. 4.4(2) (b̄ = h_{v} or b_{h}).\n"
+            "- Classifies stems and flanges via Table 5.2 sheet 2 (c_{out,v}, c_{out,h}, α_{sc}) and reduces Class 4 plates via Cl. 4.4(2) (b̄ = h_{v} or b_{h}).\n"
             "- Iterates Class 4 Case 1 (3 passes), applies Cl. 4.3(4) in Case 2 (mode 2 clamps ψ_{sf} at -1.0), and clips strips to r_{toe}.\n"
             "- Composite y-y properties are independent of s_{t} and reduce to back-to-back equal angles when h_{t} = b_{t}; excludes z-z bending, shear, axial force, and LTB."
         ),
@@ -228,6 +228,49 @@ def calculate(
             ),
         ] = profile["second_moment_y"] / centroid_from_flange
 
+        stem_toe_spandrel_area: Annotated[
+            float,
+            symbol(
+                id="A_toe_sp",
+                glyph="A_{toe,sp}",
+                description="Single rounded-toe spandrel area removed at stem leg tip",
+                unit="mm^2",
+            ),
+        ] = toe_radius**2 * (1.0 - math.pi / 4.0)
+
+        stem_sc_plastic_neutral_axis: Annotated[
+            float,
+            symbol(
+                id="z_pna_sc",
+                glyph="z_{pna,sc}",
+                description="Plastic neutral axis depth from outer top flange face (clamped at z_r when inside flange/fillet)",
+                unit="mm",
+                comment="Exact in flat stems (z_{pna,sc} > z_r); flat stems are fully compressed when clamped to z_r",
+            ),
+        ] = max(
+            root_tangent_from_flange,
+            profile["vertical_leg"]
+            - (0.5 * profile["area"] + 2.0 * stem_toe_spandrel_area)
+            / (2.0 * thickness),
+        )
+
+        stem_sc_plastic_compressed_fraction: Annotated[
+            float,
+            symbol(
+                id="alpha_sc",
+                glyph="α_{sc}",
+                description="Plastic compressed fraction of vertical stem flat outstand (Table 5.2 sheet 2)",
+                unit="",
+            ),
+        ] = max(
+            1e-6,
+            min(
+                1.0,
+                (profile["vertical_leg"] - stem_sc_plastic_neutral_axis)
+                / stem_flat_width,
+            ),
+        )
+
     with document_section(
         id="stem-comp-stress",
         title="Case 1: Stem tips in compression — gross stress gradient",
@@ -260,6 +303,26 @@ def calculate(
         id="stem-comp-pass-1-width",
         title="Case 1: Stem tips in compression — classification and Pass 1 strip width",
     ):
+        stem_sc_class1_limit: Annotated[
+            float,
+            symbol(
+                id="c1_sc",
+                glyph="λ_{1,sc}",
+                description="Class 1 slenderness limit for stem tips in compression (Table 5.2 sheet 2)",
+                unit="",
+            ),
+        ] = 9.0 * material_factor / stem_sc_plastic_compressed_fraction
+
+        stem_sc_class2_limit: Annotated[
+            float,
+            symbol(
+                id="c2_sc",
+                glyph="λ_{2,sc}",
+                description="Class 2 slenderness limit for stem tips in compression (Table 5.2 sheet 2)",
+                unit="",
+            ),
+        ] = 10.0 * material_factor / stem_sc_plastic_compressed_fraction
+
         stem_sc_class3_limit: Annotated[
             float,
             symbol(
@@ -280,9 +343,9 @@ def calculate(
             ),
         ] = (
             1
-            if stem_outstand_slenderness <= 9.0 * material_factor
+            if stem_outstand_slenderness <= stem_sc_class1_limit
             else 2
-            if stem_outstand_slenderness <= 10.0 * material_factor
+            if stem_outstand_slenderness <= stem_sc_class2_limit
             else 3
             if stem_outstand_slenderness <= stem_sc_class3_limit
             else 4
@@ -1140,6 +1203,8 @@ def calculate(
         "gross_flange_modulus_y": gross_flange_modulus_y,
         "elastic_modulus_z": profile["elastic_modulus_z"],
         "yield_strength": material["yield_strength"],
+        "stem_sc_plastic_compressed_fraction": stem_sc_plastic_compressed_fraction,
+        "stem_sc_stress_ratio": stem_sc_stress_ratio,
         "stem_sc_class": stem_sc_class,
         "stem_sc_effective_area": stem_sc_effective_area,
         "stem_sc_neutral_axis_shift": stem_sc_neutral_axis_shift,

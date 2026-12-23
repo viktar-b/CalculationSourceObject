@@ -107,9 +107,9 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Concentric bolted pairs deduct one bolt line per angle (A_{net} = A_{sec} - 2 d_{0} t_{t}); welded pairs use gross A_{sec}.\n"
+            "- Concentric bolted pairs deduct one bolt line per angle (A_{net} = A_{sec} - 2 d_{0} t_{t}); welded no-hole pairs govern by gross N_{pl,Rd} (Cl. 6.2.3(2)(a)).\n"
             "- Single-side eccentric bolted pairs apply EN 1993-1-8 Cl. 3.10.3(2) with γ_{M2,conn} = 1.25 and Table 3.8 β_{2}/β_{3} per angle.\n"
-            "- Axial tension capacity is independent of gusset gap s_{t}; excludes bolt shear, bearing, block tearing, and staggered bolt lines."
+            "- Axial tension capacity is independent of gusset gap s_{t}; excludes weld capacity, bolt shear, bearing, block tearing, and staggered bolt lines."
         ),
     )
 
@@ -221,9 +221,9 @@ def calculate(
             symbol(
                 id="N_u_conn_Rd",
                 glyph="N_{u,conn,Rd}",
-                description="Connection net-section ultimate resistance (Cl. 6.2.3 concentric; Cl. 3.10.3 Eqs. 3.11–3.13 eccentric)",
+                description="Connection net-section ultimate resistance (Cl. 6.2.3(2)(b) bolted concentric; Cl. 3.10.3 Eqs. 3.11–3.13 eccentric)",
                 unit="kN",
-                comment="Eccentric mode uses γ_M2,conn from EN 1993-1-8 Table 2.1 across both angles",
+                comment="Applies to bolted modes with holes (γ_M2,conn in eccentric mode); welded no-hole mode governs by N_pl,Rd",
             ),
         ] = (
             gross_tension["ultimate_tension_resistance"]
@@ -250,10 +250,14 @@ def calculate(
             symbol(
                 id="N_t_pair_Rd",
                 glyph="N_{t,pair,Rd}",
-                description="Governing design axial tension resistance min(N_pl,Rd, N_u,Rd, N_u,conn,Rd)",
+                description="Governing design axial tension resistance (N_pl,Rd when welded without holes; else min(N_pl,Rd, N_u,Rd, N_u,conn,Rd))",
                 unit="kN",
             ),
-        ] = min(gross_tension["tension_resistance"], connection_ultimate_resistance)
+        ] = (
+            gross_tension["plastic_tension_resistance"]
+            if connection_mode == 3
+            else min(gross_tension["tension_resistance"], connection_ultimate_resistance)
+        )
 
     return {
         "area": profile["area"],

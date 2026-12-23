@@ -101,7 +101,7 @@ def calculate(
         id="scope",
         content=(
             "- Pure bending about geometric axis y-y or z-z assumes continuous restraint against orthogonal bending and twist (I_{yz} != 0).\n"
-            "- Classifies each leg via Table 5.2 sheet 2 (c_{out}) and reduces Class 4 plates via EN 1993-1-5 Cl. 4.4(2) using full leg length (b̄ = h_{w} or b_{f}).\n"
+            "- Classifies each leg via Table 5.2 sheet 2 (c_{out}, α_{tip}) and reduces Class 4 plates via EN 1993-1-5 Cl. 4.4(2) using full leg length (b̄ = h_{w} or b_{f}).\n"
             "- Iterates Class 4 tip compression (3 passes), applies Cl. 4.3(4) intermediate NA shift in heel compression, and clips strips to r_{toe}.\n"
             "- Gross principal-axis moduli W_{el,u} and W_{el,v} apply to Class 1–3 unrestrained bending only; reduces identically to equal-leg angle when h_{t} = b_{t}."
         ),
@@ -164,6 +164,16 @@ def calculate(
             ),
         ] = profile["second_moment_y"] if bending_axis == 1 else profile["second_moment_z"]
 
+        root_tangent_from_back: Annotated[
+            float,
+            symbol(
+                id="z_r",
+                glyph="z_{r}",
+                description="Distance from outer back of flange leg to root-fillet tangent",
+                unit="mm",
+            ),
+        ] = thickness + root_radius
+
         web_flat_width: Annotated[
             float,
             symbol(
@@ -172,7 +182,7 @@ def calculate(
                 description="Flat outstand width of in-plane web leg (Table 5.2)",
                 unit="mm",
             ),
-        ] = web_leg_length - thickness - root_radius
+        ] = web_leg_length - root_tangent_from_back
 
         flange_flat_width: Annotated[
             float,
@@ -182,7 +192,7 @@ def calculate(
                 description="Flat outstand width of parallel flange leg (Table 5.2)",
                 unit="mm",
             ),
-        ] = flange_leg_length - thickness - root_radius
+        ] = flange_leg_length - root_tangent_from_back
 
         web_outstand_slenderness: Annotated[
             float,
@@ -234,6 +244,46 @@ def calculate(
             ),
         ] = math.sqrt(235.0 / material["yield_strength"])
 
+        web_toe_spandrel_area: Annotated[
+            float,
+            symbol(
+                id="A_toe_sp",
+                glyph="A_{toe,sp}",
+                description="Single rounded-toe spandrel area removed at leg tip",
+                unit="mm^2",
+            ),
+        ] = toe_radius**2 * (1.0 - math.pi / 4.0)
+
+        tip_plastic_neutral_axis: Annotated[
+            float,
+            symbol(
+                id="z_pna_tip",
+                glyph="z_{pna,tip}",
+                description="Plastic neutral axis depth from outer flange back (clamped at z_r when inside flange/fillet)",
+                unit="mm",
+                comment="Exact in flat outstand (z_{pna,tip} > z_r); flat outstand is fully compressed when clamped to z_r",
+            ),
+        ] = max(
+            root_tangent_from_back,
+            web_leg_length - (0.5 * profile["area"] + web_toe_spandrel_area) / thickness,
+        )
+
+        tip_plastic_compressed_fraction: Annotated[
+            float,
+            symbol(
+                id="alpha_tip",
+                glyph="α_{tip}",
+                description="Plastic compressed fraction of in-plane flat outstand (Table 5.2 sheet 2)",
+                unit="",
+            ),
+        ] = max(
+            1e-6,
+            min(
+                1.0,
+                (web_leg_length - tip_plastic_neutral_axis) / web_flat_width,
+            ),
+        )
+
     with document_section(
         id="tip-stress-ratio", title="Tip in compression: gross stress gradient"
     ):
@@ -249,7 +299,7 @@ def calculate(
             -3.0,
             min(
                 1.0,
-                (thickness + root_radius - gross_centroid_from_back)
+                (root_tangent_from_back - gross_centroid_from_back)
                 / (web_leg_length - gross_centroid_from_back),
             ),
         )
@@ -270,20 +320,20 @@ def calculate(
             symbol(
                 id="lambda_1_tip",
                 glyph="λ_{1,tip}",
-                description="Class 1 c/t limit for outstand tip in compression",
+                description="Class 1 c/t limit for outstand tip in compression (Table 5.2 sheet 2)",
                 unit="",
             ),
-        ] = 9.0 * material_factor
+        ] = 9.0 * material_factor / tip_plastic_compressed_fraction
 
         tip_class2_limit: Annotated[
             float,
             symbol(
                 id="lambda_2_tip",
                 glyph="λ_{2,tip}",
-                description="Class 2 c/t limit for outstand tip in compression",
+                description="Class 2 c/t limit for outstand tip in compression (Table 5.2 sheet 2)",
                 unit="",
             ),
-        ] = 10.0 * material_factor
+        ] = 10.0 * material_factor / tip_plastic_compressed_fraction
 
         tip_class3_limit: Annotated[
             float,
@@ -408,7 +458,7 @@ def calculate(
             -3.0,
             min(
                 1.0,
-                (thickness + root_radius - tip_effective_centroid_1)
+                (root_tangent_from_back - tip_effective_centroid_1)
                 / (web_leg_length - tip_effective_centroid_1),
             ),
         )
@@ -519,7 +569,7 @@ def calculate(
             -3.0,
             min(
                 1.0,
-                (thickness + root_radius - tip_effective_centroid_2)
+                (root_tangent_from_back - tip_effective_centroid_2)
                 / (web_leg_length - tip_effective_centroid_2),
             ),
         )
@@ -845,7 +895,7 @@ def calculate(
                 description="Elastic compressed width of in-plane leg flat outstand near root (Cl. 4.3(4))",
                 unit="mm",
             ),
-        ] = max(0.0, heel_centroid_after_flange - (thickness + root_radius))
+        ] = max(0.0, heel_centroid_after_flange - root_tangent_from_back)
 
         heel_web_stress_ratio: Annotated[
             float,
@@ -1147,6 +1197,8 @@ def calculate(
         "elastic_modulus_u": profile["elastic_modulus_u"],
         "elastic_modulus_v": profile["elastic_modulus_v"],
         "yield_strength": material["yield_strength"],
+        "tip_plastic_compressed_fraction": tip_plastic_compressed_fraction,
+        "tip_stress_ratio": tip_stress_ratio,
         "section_class_tip": section_class_tip,
         "tip_effective_area": tip_effective_area,
         "tip_neutral_axis_shift": tip_neutral_axis_shift,

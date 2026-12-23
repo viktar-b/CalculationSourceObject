@@ -206,6 +206,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
           bending_axis: bendingAxis,
         },
       ).rootOutputs;
+      expect(uaBend.tip_plastic_compressed_fraction).toBe(1);
       expect(uaBend.section_class).toBe(eaBend.section_class);
       expectRelClose(uaBend.tip_effective_area, eaBend.tip_effective_area);
       expectRelClose(
@@ -249,6 +250,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
           steel_grade: 355,
         },
       ).rootOutputs;
+      expect(b2bUaBend.stem_sc_plastic_compressed_fraction).toBe(1);
       expect(b2bUaBend.section_class).toBe(b2bEaBend.section_class);
       expectRelClose(
         b2bUaBend.stem_sc_effective_modulus,
@@ -386,6 +388,189 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
       chsTens.ultimate_tension_resistance,
     );
     expectRelClose(ehsTens.tension_resistance, chsTens.tension_resistance);
+  }, 120_000);
+
+  test('Table 5.2 alpha classification, true psi_tip > 0 toe-clipping, and Cl. 6.2.3(2)(a) welded tension regressions hold', () => {
+    const ua150x75 = executeAndVerify(
+      'steel/en1993/unequal_angle/effective_bending.cso.py',
+      {
+        long_leg: 150,
+        short_leg: 75,
+        thickness: 15,
+        root_radius: 12,
+        toe_radius: 6,
+        steel_grade: 355,
+        bending_axis: 1,
+      },
+    ).rootOutputs;
+    expect(ua150x75.section_class_tip).toBe(1);
+    expect(ua150x75.section_class).toBe(1);
+    expectRelClose(ua150x75.tip_plastic_compressed_fraction, 0.862033, 1e-4);
+
+    const b2b150x75 = executeAndVerify(
+      'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+      {
+        long_leg: 150,
+        short_leg: 75,
+        thickness: 15,
+        root_radius: 12,
+        toe_radius: 6,
+        angle_spacing: 10,
+        angle_orientation: 1,
+        steel_grade: 355,
+      },
+    ).rootOutputs;
+    expect(b2b150x75.stem_sc_class).toBe(1);
+    expect(b2b150x75.section_class).toBe(1);
+    expectRelClose(
+      b2b150x75.stem_sc_plastic_compressed_fraction,
+      ua150x75.tip_plastic_compressed_fraction,
+    );
+
+    const ua150x90 = executeAndVerify(
+      'steel/en1993/unequal_angle/effective_bending.cso.py',
+      {
+        long_leg: 150,
+        short_leg: 90,
+        thickness: 15,
+        root_radius: 12,
+        toe_radius: 6,
+        steel_grade: 355,
+        bending_axis: 1,
+      },
+    ).rootOutputs;
+    expect(ua150x90.section_class_tip).toBe(2);
+    expect(ua150x90.section_class).toBe(2);
+    expectRelClose(ua150x90.tip_plastic_compressed_fraction, 0.923009, 1e-4);
+
+    const b2b150x90 = executeAndVerify(
+      'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+      {
+        long_leg: 150,
+        short_leg: 90,
+        thickness: 15,
+        root_radius: 12,
+        toe_radius: 6,
+        angle_spacing: 10,
+        angle_orientation: 1,
+        steel_grade: 355,
+      },
+    ).rootOutputs;
+    expect(b2b150x90.stem_sc_class).toBe(2);
+    expect(b2b150x90.section_class).toBe(2);
+    expectRelClose(
+      b2b150x90.stem_sc_plastic_compressed_fraction,
+      ua150x90.tip_plastic_compressed_fraction,
+    );
+
+    const uaPsiPos = executeAndVerify(
+      'steel/en1993/unequal_angle/effective_bending.cso.py',
+      {
+        long_leg: 300,
+        short_leg: 120,
+        thickness: 6,
+        root_radius: 15,
+        toe_radius: 6,
+        steel_grade: 460,
+        en10025_part: 4,
+        bending_axis: 2,
+      },
+    ).rootOutputs;
+    expect(uaPsiPos.section_class_tip).toBe(4);
+    expect(uaPsiPos.section_class_heel).toBe(4);
+    expect(uaPsiPos.tip_stress_ratio).toBeGreaterThan(0);
+    expectRelClose(uaPsiPos.tip_effective_area, 2269.98, 1e-4);
+    expectRelClose(uaPsiPos.tip_effective_modulus, 6485.8, 1e-4);
+
+    const b2bPsiPos = executeAndVerify(
+      'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+      {
+        long_leg: 300,
+        short_leg: 120,
+        thickness: 6,
+        root_radius: 15,
+        toe_radius: 6,
+        angle_spacing: 10,
+        angle_orientation: 2,
+        steel_grade: 460,
+        en10025_part: 4,
+      },
+    ).rootOutputs;
+    expect(b2bPsiPos.stem_sc_class).toBe(4);
+    expect(b2bPsiPos.stem_sc_stress_ratio).toBeGreaterThan(0);
+    expectRelClose(b2bPsiPos.stem_sc_stress_ratio, uaPsiPos.tip_stress_ratio);
+    expectRelClose(
+      b2bPsiPos.stem_sc_effective_area,
+      2.0 * uaPsiPos.tip_effective_area,
+    );
+    expectRelClose(
+      b2bPsiPos.stem_sc_effective_modulus,
+      2.0 * uaPsiPos.tip_effective_modulus,
+    );
+
+    const b2bEaWeldedCen = executeAndVerify(
+      'steel/en1993/back_to_back_equal_angles/tension.cso.py',
+      {
+        side_length: 100,
+        thickness: 10,
+        root_radius: 12,
+        toe_radius: 6,
+        angle_spacing: 10,
+        steel_grade: 355,
+        national_annex: 2,
+        connection_mode: 3,
+      },
+    ).rootOutputs;
+    expectRelClose(
+      b2bEaWeldedCen.tension_resistance,
+      b2bEaWeldedCen.plastic_tension_resistance,
+    );
+    expect(b2bEaWeldedCen.tension_resistance).toBeGreaterThan(
+      b2bEaWeldedCen.ultimate_tension_resistance,
+    );
+
+    const b2bUaWeldedCenEqual = executeAndVerify(
+      'steel/en1993/back_to_back_unequal_angles/tension.cso.py',
+      {
+        long_leg: 100,
+        short_leg: 100,
+        thickness: 10,
+        root_radius: 12,
+        toe_radius: 6,
+        angle_spacing: 10,
+        angle_orientation: 1,
+        steel_grade: 355,
+        national_annex: 2,
+        connection_mode: 3,
+      },
+    ).rootOutputs;
+    expectRelClose(
+      b2bUaWeldedCenEqual.tension_resistance,
+      b2bEaWeldedCen.tension_resistance,
+    );
+
+    const b2bUaWeldedCen = executeAndVerify(
+      'steel/en1993/back_to_back_unequal_angles/tension.cso.py',
+      {
+        long_leg: 150,
+        short_leg: 90,
+        thickness: 10,
+        root_radius: 12,
+        toe_radius: 6,
+        angle_spacing: 10,
+        angle_orientation: 1,
+        steel_grade: 355,
+        national_annex: 2,
+        connection_mode: 3,
+      },
+    ).rootOutputs;
+    expectRelClose(
+      b2bUaWeldedCen.tension_resistance,
+      b2bUaWeldedCen.plastic_tension_resistance,
+    );
+    expect(b2bUaWeldedCen.tension_resistance).toBeGreaterThan(
+      b2bUaWeldedCen.ultimate_tension_resistance,
+    );
   }, 120_000);
 
   test('html --check-layout passes across all 6 new modules', () => {
