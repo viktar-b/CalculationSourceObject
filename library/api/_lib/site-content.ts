@@ -29,7 +29,7 @@ interface GroupSummary {
   readonly standards: readonly string[];
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -71,7 +71,7 @@ function summarizeGroups(
   }));
 }
 
-function renderStandardPageShell(options: {
+export function renderStandardPageShell(options: {
   readonly title: string;
   readonly description: string;
   readonly canonicalUrl: string;
@@ -118,6 +118,7 @@ function renderStandardPageShell(options: {
 ${options.bodyHtml}
       <footer>
         <a href="/">Library</a>
+        <a href="/notes">Explanatory Notes</a>
         <a href="/developers">Developers</a>
         <a href="/docs">API Docs</a>
         <a href="/mcp">MCP Server</a>
@@ -233,6 +234,7 @@ export function renderHomeFallbackMarkup(
     `    <p>${escapeHtml(SITE_DESCRIPTION)} Browse ${reportCount} maintained calculations interactively in this workspace or call them programmatically through the public REST API and Streamable HTTP MCP server with zero authentication.</p>`,
     '    <nav aria-label="Library documentation and machine-readable indexes">',
     '      <ul>',
+    '        <li><a href="/notes">EN 1993 Explanatory Notes and Design Basis (<code>/notes</code>)</a></li>',
     '        <li><a href="/developers">Developer Portal (REST API, MCP, CLI)</a></li>',
     '        <li><a href="/docs">API Documentation and Quickstart</a></li>',
     '        <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>',
@@ -321,6 +323,8 @@ export function renderHomeMarkdown(
     '',
     '## Key links',
     '',
+    `- EN 1993 Explanatory Notes and Design Basis (HTML / Markdown): ${base}/notes`,
+    `- EN 1993 Explanatory Notes (Markdown): ${base}/notes.md`,
     `- Developer Portal (API, MCP, CLI): ${base}/developers`,
     `- API Documentation (HTML / Markdown): ${base}/docs`,
     `- API Documentation (Markdown): ${base}/docs.md`,
@@ -382,11 +386,12 @@ export function renderDocsMarkdown(
     `- **Streamable HTTP MCP Server**: ${base}/mcp (Server Card: ${base}/mcp/server-card, AI Catalog: ${base}/.well-known/ai-catalog.json)`,
     `- **Agent Skill Discovery**: ${base}/.well-known/agent-skills/index.json`,
     `- **Agent Guide**: ${base}/llms.txt`,
+    `- **EN 1993 Explanatory Notes**: ${base}/notes (${base}/notes.md, MCP resource \`cso://notes\`)`,
     `- **Developer Portal**: ${base}/developers`,
     `- **JSON Route Directory**: ${base}/api/v1 (unversioned compatibility alias: ${base}/api)`,
     `- **Versioning & Deprecation Policy**: ${base}/docs#versioning-and-deprecation`,
     `- **Rate Limits**: ${base}/docs#rate-limits`,
-    '- **Markdown Content Negotiation**: Send `Accept: text/markdown` to `/`, `/docs`, `/developers`, `/mcp`, `/about`, `/contact`, `/privacy`, or any unknown path (returns `Vary: Accept`).',
+    '- **Markdown Content Negotiation**: Send `Accept: text/markdown` to `/`, `/notes`, `/docs`, `/developers`, `/mcp`, `/about`, `/contact`, `/privacy`, or any unknown path (returns `Vary: Accept`).',
     '',
     '## Official CLI and packages',
     '',
@@ -530,6 +535,7 @@ export function renderDocsHtml(
     bodyHtml: `      <header>
         <nav aria-label="Primary navigation">
           <a href="/">Interactive Library</a>
+          <a href="/notes">Explanatory Notes</a>
           <a href="/developers">Developers</a>
           <a href="/docs">API Docs</a>
           <a href="/docs.md">Docs (Markdown)</a>
@@ -550,7 +556,8 @@ export function renderDocsHtml(
           <li><a href="/.well-known/agent-skills/index.json">Agent Skills discovery index (<code>/.well-known/agent-skills/index.json</code>)</a> — signed SHA-256 pointer to <code>SKILL.md</code>.</li>
           <li><a href="/llms.txt">Agent guide (<code>/llms.txt</code>)</a> — concise instructions on when and how agents should call the library.</li>
           <li><a href="/api/v1">API route directory (<code>GET /api/v1</code>)</a> — live route templates for manifest mode (unversioned <code>/api</code> alias also supported).</li>
-          <li><strong>Markdown negotiation</strong> — send <code>Accept: text/markdown</code> to <code>/</code>, <code>/docs</code>, <code>/developers</code>, <code>/mcp</code>, <code>/about</code>, <code>/contact</code>, <code>/privacy</code>, or any unknown path (returns <code>Content-Type: text/markdown; charset=utf-8</code> and <code>Vary: Accept</code>).</li>
+          <li><a href="/notes">EN 1993 Explanatory Notes and Design Basis (<code>/notes</code>, <code>/notes.md</code>)</a>: clean-room Eurocode 3 methodology guide with deep links to runnable calculations.</li>
+          <li><strong>Markdown negotiation:</strong> send <code>Accept: text/markdown</code> to <code>/</code>, <code>/notes</code>, <code>/docs</code>, <code>/developers</code>, <code>/mcp</code>, <code>/about</code>, <code>/contact</code>, <code>/privacy</code>, or any unknown path (returns <code>Content-Type: text/markdown; charset=utf-8</code> and <code>Vary: Accept</code>).</li>
         </ul>
       </section>
 
@@ -682,7 +689,7 @@ export function renderDevelopersMarkdown(
     '',
     '## Integration surfaces',
     '',
-    `1. **REST API** — Start at ${base}/api/v1 (unversioned ${base}/api also supported), inspect schemas in ${base}/openapi.json (OpenAPI 3.1.0), and read the full guide, versioning policy, and rate limits at ${base}/docs.`,
+    `1. **REST API:** Start at ${base}/api/v1 (unversioned ${base}/api also supported), inspect schemas in ${base}/openapi.json (OpenAPI 3.1.0), and read the full guide, versioning policy, and rate limits at ${base}/docs. Read Eurocode 3 engineering basis and formulas at ${base}/notes.`,
     `2. **Streamable HTTP MCP Server** — Connect MCP clients directly to ${base}/mcp (Server Card at ${base}/mcp/server-card, AI Catalog at ${base}/.well-known/ai-catalog.json, Registry manifest at ${base}/server.json).`,
     `3. **Agent Skill** — Discover machine-readable agent instructions via ${base}/.well-known/agent-skills/index.json or ${base}/llms.txt.`,
     `4. **Official CLI & Local Packages** — Run locally or author custom \`.cso.py\` calculations using \`@cs-object/cli\` (${NPM_CLI_URL}), \`create-cs-object\` (${NPM_CREATE_URL}), and \`cs-object\` on PyPI (${PYPI_PACKAGE_URL}).`,
@@ -726,6 +733,7 @@ export function renderDevelopersHtml(
     bodyHtml: `      <header>
         <nav aria-label="Primary navigation">
           <a href="/">Interactive Library</a>
+          <a href="/notes">Explanatory Notes</a>
           <a href="/developers">Developers</a>
           <a href="/docs">API Docs</a>
           <a href="/mcp">MCP Server</a>
@@ -815,6 +823,7 @@ export function renderAboutHtml(
     bodyHtml: `      <header>
         <nav aria-label="Primary navigation">
           <a href="/">Interactive Library</a>
+          <a href="/notes">Explanatory Notes</a>
           <a href="/developers">Developers</a>
           <a href="/docs">API Docs</a>
           <a href="/mcp">MCP Server</a>
@@ -879,6 +888,7 @@ export function renderContactHtml(origin = SITE_ORIGIN): string {
     bodyHtml: `      <header>
         <nav aria-label="Primary navigation">
           <a href="/">Interactive Library</a>
+          <a href="/notes">Explanatory Notes</a>
           <a href="/developers">Developers</a>
           <a href="/docs">API Docs</a>
           <a href="/mcp">MCP Server</a>
@@ -947,6 +957,7 @@ export function renderPrivacyHtml(origin = SITE_ORIGIN): string {
     bodyHtml: `      <header>
         <nav aria-label="Primary navigation">
           <a href="/">Interactive Library</a>
+          <a href="/notes">Explanatory Notes</a>
           <a href="/developers">Developers</a>
           <a href="/docs">API Docs</a>
           <a href="/mcp">MCP Server</a>
@@ -1004,6 +1015,7 @@ export function renderLlmsTxt(
     '## Primary endpoints and docs',
     '',
     `- [Interactive Library Home](${base}/) — supports \`Accept: text/markdown\` content negotiation`,
+    `- [EN 1993 Explanatory Notes and Design Basis](${base}/notes): clean-room Eurocode 3 methodology guide (Markdown at [\`/notes.md\`](${base}/notes.md) and MCP resource \`cso://notes\`)`,
     `- [Developer Portal](${base}/developers) — REST API, MCP server, Agent Skill, and official CLI`,
     `- [API Documentation (HTML)](${base}/docs) — endpoints, strict JSON rules, batch format, and error codes`,
     `- [API Documentation (Markdown)](${base}/docs.md) — plain Markdown reference`,
@@ -1051,6 +1063,7 @@ export function renderNotFoundMarkdown(
     'Use one of these public resources to continue:',
     '',
     `- Interactive library homepage: ${base}/`,
+    `- EN 1993 Explanatory Notes: ${base}/notes (${base}/notes.md)`,
     `- Developer portal: ${base}/developers`,
     `- API documentation: ${base}/docs`,
     `- API documentation (Markdown): ${base}/docs.md`,
@@ -1093,6 +1106,7 @@ export function renderNotFoundHtml(
       <p>Use one of these public entry points instead:</p>
       <ul>
         <li><a href="${escapeHtml(base)}/">Interactive library homepage</a></li>
+        <li><a href="${escapeHtml(base)}/notes">EN 1993 Explanatory Notes and Design Basis</a></li>
         <li><a href="${escapeHtml(base)}/developers">Developer portal</a></li>
         <li><a href="${escapeHtml(base)}/docs">API documentation</a></li>
         <li><a href="${escapeHtml(base)}/mcp">MCP server</a></li>
@@ -1111,6 +1125,7 @@ export function renderSitemapXml(origin = SITE_ORIGIN): string {
   const base = origin.replace(/\/+$/, '');
   const urls = [
     { loc: `${base}/`, priority: '1.0' },
+    { loc: `${base}/notes`, priority: '0.9' },
     { loc: `${base}/developers`, priority: '0.9' },
     { loc: `${base}/docs`, priority: '0.9' },
     { loc: `${base}/mcp`, priority: '0.9' },

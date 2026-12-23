@@ -1,0 +1,215 @@
+{
+  "referenceVersion": "3",
+  "cases": [
+    {
+      "id": "fillet-weld-s355-default",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact algebraic reduction of BS EN 1993-1-8 Cl. 4.5.3 Eqs. (4.1) to (4.4)",
+        "derivation": "For a_w = 6 mm, l_eff = 100 mm, f_u = 470 N/mm^2, beta_w = 0.9, gamma_M2 = 1.25 (beta_w * gamma_M2 = 9/8), F = 80 kN, sigma_perp = 80, tau_perp = 60, and tau_par = 50 N/mm^2: f_vw,d = 3760 / (9 sqrt(3)), F_w,Rd = 188 / (75 sqrt(3)), F_w,Rd,tot = 752 / (3 sqrt(3)), F_w,Ed = 0.8, eta_simp = 15 sqrt(3) / 47, sigma_w,eq = 10 sqrt(247), sigma_w,lim = 3760/9, sigma_perp,lim = 338.4, eta_vm = 9 sqrt(247) / 376, eta_n = 100/423, and eta_dir = eta_vm.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "fillet_weld.cso.py",
+        "entrySourceHash": "728146c0662faf8600381c4b2dedbb08af083de50753f3b7adbd228b9f30a607",
+        "sourceClosureHash": "c4647e52586fc6e56957703155494d081e7922aa7481d10ee9a3325ecb734443",
+        "function": "calculate",
+        "resolvedInputs": {
+          "throat_thickness": 6,
+          "effective_length": 100,
+          "ultimate_strength": 470,
+          "correlation_factor": 0.9,
+          "gamma_m2": 1.25,
+          "applied_weld_force": 80,
+          "normal_stress_perp": 80,
+          "shear_stress_perp": 60,
+          "shear_stress_parallel": 50
+        },
+        "resolvedInputKinds": {
+          "throat_thickness": "float",
+          "effective_length": "float",
+          "ultimate_strength": "float",
+          "correlation_factor": "float",
+          "gamma_m2": "float",
+          "applied_weld_force": "float",
+          "normal_stress_perp": "float",
+          "shear_stress_perp": "float",
+          "shear_stress_parallel": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"f_vw_d\"]",
+          "value": 241.20411246144366,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"F_w_Rd\"]",
+          "value": 1.447224674768662,
+          "numericKind": "float",
+          "unit": "kN/mm"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"F_w_Rd_tot\"]",
+          "value": 144.7224674768662,
+          "numericKind": "float",
+          "unit": "kN"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"F_w_Ed\"]",
+          "value": 0.8,
+          "numericKind": "float",
+          "unit": "kN/mm"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_simp\"]",
+          "value": 0.552782172628365,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"sigma_w_eq\"]",
+          "value": 157.1623364550171,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"sigma_w_lim\"]",
+          "value": 417.77777777777777,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"sigma_perp_lim\"]",
+          "value": 338.4,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_vm\"]",
+          "value": 0.37618644364232817,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_n\"]",
+          "value": 0.2364066193853428,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_dir\"]",
+          "value": 0.37618644364232817,
+          "numericKind": "float",
+          "unit": ""
+        }
+      ]
+    },
+    {
+      "id": "fillet-weld-s235-compressive-throat",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact algebraic reduction with compressive throat normal stress",
+        "derivation": "For a_w = 5 mm, l_eff = 100 mm, f_u = 360 N/mm^2, beta_w = 0.8, gamma_M2 = 1.25 (beta_w * gamma_M2 = 1.0), F = 100 kN, sigma_perp = -100, tau_perp = 0, and tau_par = 100 N/mm^2: f_vw,d = 360 / sqrt(3), F_w,Rd = 1.8 / sqrt(3), F_w,Rd,tot = 180 / sqrt(3), F_w,Ed = 1.0, eta_simp = sqrt(3) / 1.8, sigma_w,eq = sqrt(10000 + 30000) = 200 exact, sigma_w,lim = 360 exact, sigma_perp,lim = 259.2 exact, eta_vm = 5/9, eta_n = 0 (compression), and eta_dir = 5/9.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "fillet_weld.cso.py",
+        "entrySourceHash": "728146c0662faf8600381c4b2dedbb08af083de50753f3b7adbd228b9f30a607",
+        "sourceClosureHash": "c4647e52586fc6e56957703155494d081e7922aa7481d10ee9a3325ecb734443",
+        "function": "calculate",
+        "resolvedInputs": {
+          "throat_thickness": 5,
+          "effective_length": 100,
+          "ultimate_strength": 360,
+          "correlation_factor": 0.8,
+          "gamma_m2": 1.25,
+          "applied_weld_force": 100,
+          "normal_stress_perp": -100,
+          "shear_stress_perp": 0,
+          "shear_stress_parallel": 100
+        },
+        "resolvedInputKinds": {
+          "throat_thickness": "float",
+          "effective_length": "float",
+          "ultimate_strength": "float",
+          "correlation_factor": "float",
+          "gamma_m2": "float",
+          "applied_weld_force": "float",
+          "normal_stress_perp": "float",
+          "shear_stress_perp": "float",
+          "shear_stress_parallel": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"f_vw_d\"]",
+          "value": 207.84609690826528,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"F_w_Rd\"]",
+          "value": 1.0392304845413263,
+          "numericKind": "float",
+          "unit": "kN/mm"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"F_w_Rd_tot\"]",
+          "value": 103.92304845413264,
+          "numericKind": "float",
+          "unit": "kN"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"F_w_Ed\"]",
+          "value": 1,
+          "numericKind": "float",
+          "unit": "kN/mm"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_simp\"]",
+          "value": 0.9622504486493763,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"sigma_w_eq\"]",
+          "value": 200,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"sigma_w_lim\"]",
+          "value": 360,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"sigma_perp_lim\"]",
+          "value": 259.2,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_vm\"]",
+          "value": 0.5555555555555556,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_n\"]",
+          "value": 0,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"eta_w_dir\"]",
+          "value": 0.5555555555555556,
+          "numericKind": "float",
+          "unit": ""
+        }
+      ]
+    }
+  ]
+}

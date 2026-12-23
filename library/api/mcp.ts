@@ -9,6 +9,7 @@ import {
   renderMcpGuideHtml,
   renderMcpGuideMarkdown,
 } from './_lib/agent-discovery.ts';
+import { renderNotesMarkdown } from './_lib/explanatory-notes.ts';
 import {
   buildProblemDetails,
   errorResponse,
@@ -233,6 +234,13 @@ const MCP_RESOURCES = [
     name: 'API and Agent Documentation',
     description:
       'Markdown guide covering endpoints, strict JSON rules, batch format, and error codes.',
+    mimeType: 'text/markdown',
+  },
+  {
+    uri: 'cso://notes',
+    name: 'EN 1993 Explanatory Notes and Design Basis',
+    description:
+      'Clean-room Eurocode 3 (EN 1993) methodology guide covering units, National Annex parameters, section geometry, Class 4 plates and shells, buckling, LTB, shear, tension, interaction, connections, and fire parameters.',
     mimeType: 'text/markdown',
   },
 ] as const;
@@ -642,6 +650,17 @@ function handleResourceRead(uri: string, origin: string) {
           uri,
           mimeType: 'text/markdown',
           text: renderDocsMarkdown(getCatalog(), origin),
+        },
+      ],
+    };
+  }
+  if (uri === 'cso://notes') {
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: 'text/markdown',
+          text: renderNotesMarkdown(getCatalog(), origin),
         },
       ],
     };

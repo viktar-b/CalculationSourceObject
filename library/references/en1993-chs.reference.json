@@ -1,0 +1,187 @@
+{
+  "referenceVersion": "3",
+  "cases": [
+    {
+      "id": "chs-168p3x6p3-default",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact annular closed-form geometry evaluated to 60 decimal digits",
+        "derivation": "For d_out = 168.3 mm, t = 6.3 mm, d_in = 155.7 mm, and rho = 7850 kg/m^3: d_out^2 - d_in^2 = 4082.4, so A = 1020.6 pi, m = 8.01171 pi, A_m = 0.1683 pi, d/t = 187/7, I_y = 3353141.75175 pi, i_y = sqrt(52567.38)/4, W_el,y = 2 I_y / 168.3, W_pl,y = (168.3^3 - 155.7^3)/6 = 165420.549, I_T = 2 I_y, W_t = 2 W_el,y, and A_v,z = 2 A / pi = 2041.2.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "steel/en1993/chs/properties.cso.py",
+        "entrySourceHash": "5449d7d8a06713a09aa167aa8e78da13271784dd2046b757a6385213db4327fd",
+        "sourceClosureHash": "95be78b9a304b9eb1cc2dcf498b6d6c78fc39c69aeef91f79ec0ef2fce0edd19",
+        "function": "calculate",
+        "resolvedInputs": {
+          "outside_diameter": 168.3,
+          "wall_thickness": 6.3
+        },
+        "resolvedInputKinds": {
+          "outside_diameter": "float",
+          "wall_thickness": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"A_t\"]",
+          "value": 3206.309462253743,
+          "numericKind": "float",
+          "unit": "mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"m_m\"]",
+          "value": 25.169529278691883,
+          "numericKind": "float",
+          "unit": "kg/m"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"A_m\"]",
+          "value": 0.5287300435991622,
+          "numericKind": "float",
+          "unit": "m^2/m"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"d_div_t\"]",
+          "value": 26.714285714285715,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"I_y\"]",
+          "value": 10534205.49374301,
+          "numericKind": "float",
+          "unit": "mm^4"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"i_y\"]",
+          "value": 57.318943203796074,
+          "numericKind": "float",
+          "unit": "mm"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"W_el_y\"]",
+          "value": 125183.66599813441,
+          "numericKind": "float",
+          "unit": "mm^3"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"W_pl_y\"]",
+          "value": 165420.549,
+          "numericKind": "float",
+          "unit": "mm^3"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"I_T\"]",
+          "value": 21068410.98748602,
+          "numericKind": "float",
+          "unit": "mm^4"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"W_t\"]",
+          "value": 250367.33199626883,
+          "numericKind": "float",
+          "unit": "mm^3"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"A_vz\"]",
+          "value": 2041.2,
+          "numericKind": "float",
+          "unit": "mm^2"
+        }
+      ]
+    },
+    {
+      "id": "chs-200x10-integer-dimensions",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact annular closed-form geometry evaluated to 60 decimal digits",
+        "derivation": "For d_out = 200 mm, t = 10 mm, d_in = 180 mm, and rho = 7850 kg/m^3: A = 1900 pi, m = 14.915 pi, A_m = 0.2 pi, d/t = 20, I_y = 8597500 pi, i_y = sqrt(72400)/4 = 5 sqrt(181), W_el,y = 85975 pi, W_pl,y = 1084000/3, I_T = 17195000 pi, W_t = 171950 pi, and A_v,z = 3800.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "steel/en1993/chs/properties.cso.py",
+        "entrySourceHash": "5449d7d8a06713a09aa167aa8e78da13271784dd2046b757a6385213db4327fd",
+        "sourceClosureHash": "95be78b9a304b9eb1cc2dcf498b6d6c78fc39c69aeef91f79ec0ef2fce0edd19",
+        "function": "calculate",
+        "resolvedInputs": {
+          "outside_diameter": 200,
+          "wall_thickness": 10
+        },
+        "resolvedInputKinds": {
+          "outside_diameter": "float",
+          "wall_thickness": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"A_t\"]",
+          "value": 5969.026041820607,
+          "numericKind": "float",
+          "unit": "mm^2"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"m_m\"]",
+          "value": 46.85685442829177,
+          "numericKind": "float",
+          "unit": "kg/m"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"A_m\"]",
+          "value": 0.6283185307179586,
+          "numericKind": "float",
+          "unit": "m^2/m"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"d_div_t\"]",
+          "value": 20,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"I_y\"]",
+          "value": 27009842.83923825,
+          "numericKind": "float",
+          "unit": "mm^4"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"i_y\"]",
+          "value": 67.26812023536856,
+          "numericKind": "float",
+          "unit": "mm"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"W_el_y\"]",
+          "value": 270098.42839238246,
+          "numericKind": "float",
+          "unit": "mm^3"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"W_pl_y\"]",
+          "value": 361333.3333333333,
+          "numericKind": "float",
+          "unit": "mm^3"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"I_T\"]",
+          "value": 54019685.6784765,
+          "numericKind": "float",
+          "unit": "mm^4"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"W_t\"]",
+          "value": 540196.8567847649,
+          "numericKind": "float",
+          "unit": "mm^3"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"A_vz\"]",
+          "value": 3800,
+          "numericKind": "float",
+          "unit": "mm^2"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "referenceVersion": "3",
+  "cases": [
+    {
+      "id": "tension-default-uk-na-net-governs",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact rational arithmetic per BS EN 1993-1-1 Cl. 6.2.3 Eqs. (6.5) to (6.7)",
+        "derivation": "For A = 5380 mm^2, A_net = 4800 mm^2, f_y = 355 N/mm^2, f_u = 470 N/mm^2, gamma_M0 = 1.0, and gamma_M2 = 1.1: N_pl,Rd = 5380 * 355 / 1000 = 1909.9 kN and N_u,Rd = 0.9 * 4800 * 470 / 1100 = 20304/11 = 1845.8181818181818 kN. Net fracture governs: N_t,Rd = 20304/11 kN.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "tension.cso.py",
+        "entrySourceHash": "07a3d6873cabcf4e67a6c6763e1bffb280ce4d1125793c2501e4b2c60d1f00b4",
+        "sourceClosureHash": "ccbf795611823355cfe129cd30af70e60f049e6c3aaddb771ad79820ff32b55d",
+        "function": "calculate",
+        "resolvedInputs": {
+          "gross_area": 5380,
+          "net_area": 4800,
+          "yield_strength": 355,
+          "ultimate_strength": 470,
+          "gamma_m0": 1,
+          "gamma_m2": 1.1
+        },
+        "resolvedInputKinds": {
+          "gross_area": "float",
+          "net_area": "float",
+          "yield_strength": "float",
+          "ultimate_strength": "float",
+          "gamma_m0": "float",
+          "gamma_m2": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"N_pl_Rd\"]",
+          "value": 1909.9,
+          "numericKind": "float",
+          "unit": "kN"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"N_u_Rd\"]",
+          "value": 1845.8181818181818,
+          "numericKind": "float",
+          "unit": "kN"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"N_t_Rd\"]",
+          "value": 1845.8181818181818,
+          "numericKind": "float",
+          "unit": "kN"
+        }
+      ]
+    },
+    {
+      "id": "tension-cen-gross-yield-governs",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact decimal arithmetic per BS EN 1993-1-1 Cl. 6.2.3 Eqs. (6.5) to (6.7)",
+        "derivation": "For A = 4000 mm^2, A_net = 3800 mm^2, f_y = 275 N/mm^2, f_u = 430 N/mm^2, gamma_M0 = 1.0, and gamma_M2 = 1.25: N_pl,Rd = 4000 * 275 / 1000 = 1100.0 kN and N_u,Rd = 0.9 * 3800 * 430 / 1250 = 1176.48 kN. Gross yielding governs: N_t,Rd = 1100.0 kN.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "tension.cso.py",
+        "entrySourceHash": "07a3d6873cabcf4e67a6c6763e1bffb280ce4d1125793c2501e4b2c60d1f00b4",
+        "sourceClosureHash": "ccbf795611823355cfe129cd30af70e60f049e6c3aaddb771ad79820ff32b55d",
+        "function": "calculate",
+        "resolvedInputs": {
+          "gross_area": 4000,
+          "net_area": 3800,
+          "yield_strength": 275,
+          "ultimate_strength": 430,
+          "gamma_m0": 1,
+          "gamma_m2": 1.25
+        },
+        "resolvedInputKinds": {
+          "gross_area": "float",
+          "net_area": "float",
+          "yield_strength": "float",
+          "ultimate_strength": "float",
+          "gamma_m0": "float",
+          "gamma_m2": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"N_pl_Rd\"]",
+          "value": 1100,
+          "numericKind": "float",
+          "unit": "kN"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"N_u_Rd\"]",
+          "value": 1176.48,
+          "numericKind": "float",
+          "unit": "kN"
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"N_t_Rd\"]",
+          "value": 1100,
+          "numericKind": "float",
+          "unit": "kN"
+        }
+      ]
+    }
+  ]
+}
