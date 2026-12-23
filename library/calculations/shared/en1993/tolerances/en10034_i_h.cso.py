@@ -17,7 +17,7 @@ from cso_python import (
     id="en1993-tolerances-en10034-ih",
     title="EN 10034:1993 I- and H-section rolling tolerances",
     metadata={
-        "standard": "BS EN 10034:1993 Tables 1 & 2 / Cl. 5",
+        "standard": "BS EN 10034:1993 Tables 1–3 / Cl. 5",
         "keyOutputs": [
             "tolerance_depth_allowance",
             "tolerance_width_allowance",
@@ -215,7 +215,7 @@ def calculate(
 
     with document_section(
         id="shape-and-straightness",
-        title="Shape and straightness tolerances (Tables 1 & 2)",
+        title="Shape and straightness tolerances (Tables 2 & 3)",
     ):
         out_of_squareness: Annotated[
             float,
@@ -257,7 +257,7 @@ def calculate(
             symbol(
                 id="r_str",
                 glyph="r_{str}",
-                description="Maximum straightness deviation ratio (q / L) per Table 2",
+                description="Maximum straightness deviation ratio (q / L) per Table 3",
                 unit="",
             ),
         ] = (
@@ -275,7 +275,7 @@ def calculate(
                 glyph="q_{str}",
                 description="Maximum straightness deviation over full member length",
                 unit="mm",
-                comment="Applies to both y-y and z-z axes (EN 10034 Table 2)",
+                comment="Applies to both y-y and z-z axes (EN 10034 Table 3)",
             ),
         ] = straightness_ratio * member_length
 

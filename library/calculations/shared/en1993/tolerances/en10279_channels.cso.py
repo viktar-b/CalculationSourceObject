@@ -107,9 +107,9 @@ def calculate(
                 unit="mm",
             ),
         ] = (
-            4.0
+            3.0
             if section_width > 125.0
-            else 3.0
+            else 2.5
             if section_width > 100.0
             else 2.0
             if section_width > 50.0
@@ -126,9 +126,9 @@ def calculate(
             ),
         ] = (
             1.0
-            if web_thickness > 15.0
+            if web_thickness >= 15.0
             else 0.7
-            if web_thickness > 10.0
+            if web_thickness >= 10.0
             else 0.5
         )
 

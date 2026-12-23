@@ -218,6 +218,26 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
         source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
       },
       {
+        label: 'EN 10210-2 large SHS 1200x1200 (uncapped ±1% outside dims)',
+        source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+        inputs: {
+          profile_shape: 2,
+          outside_depth: 1200,
+          outside_width: 1200,
+          wall_thickness: 20,
+        },
+      },
+      {
+        label: 'EN 10210-2 slender CHS D/t > 100',
+        source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+        inputs: {
+          profile_shape: 1,
+          outside_depth: 1200,
+          outside_width: 1200,
+          wall_thickness: 10,
+        },
+      },
+      {
         label: 'EN 10210-2 EHS H < 250',
         source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
         inputs: {
@@ -235,6 +255,16 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
           outside_depth: 508,
           outside_width: 508,
           wall_thickness: 12,
+        },
+      },
+      {
+        label: 'EN 10219-2 slender CHS D/t > 100',
+        source: 'shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py',
+        inputs: {
+          profile_shape: 1,
+          outside_depth: 1200,
+          outside_width: 1200,
+          wall_thickness: 10,
         },
       },
       {
@@ -314,14 +344,22 @@ for cutoff in (6.5, 10.0, 20.0, 30.0, 40.0, 60.0):
     at_val = en10034(section_depth=400.0, section_width=300.0, flange_thickness=cutoff)["flange_thickness_tolerance_minus"]
     assert below < at_val
 
-# 2. EN 10279 channel boundary transitions
+# 2. EN 10279 channel boundary transitions and cross-check regressions
 for cutoff in (65.0, 200.0, 400.0):
     assert en10279(section_depth=cutoff)["depth_tolerance"] < en10279(section_depth=cutoff + 0.1)["depth_tolerance"]
 for cutoff in (50.0, 100.0, 125.0):
     assert en10279(section_width=cutoff)["width_tolerance"] < en10279(section_width=cutoff + 0.1)["width_tolerance"]
+# Wide channel flange width tolerance per BS EN 10279:2000 Tables 1 & 2: ±2.5 (100 < b <= 125), ±3.0 (b > 125)
+assert math.isclose(en10279(section_depth=300.0, section_width=110.0, web_thickness=10.0, flange_thickness=16.0)["width_tolerance"], 2.5, rel_tol=1e-12)
+assert math.isclose(en10279(section_depth=430.0, section_width=140.0, web_thickness=15.0, flange_thickness=19.0)["width_tolerance"], 3.0, rel_tol=1e-12)
+# Web thickness half-open cutoffs per BS EN 10279:2000 Table 1: s < 10 -> ±0.5, 10 <= s < 15 -> ±0.7, s >= 15 -> ±1.0
 for cutoff in (10.0, 15.0):
-    assert en10279(section_width=80.0, web_thickness=cutoff)["web_thickness_tolerance"] < en10279(section_width=80.0, web_thickness=cutoff + 0.1)["web_thickness_tolerance"]
+    assert en10279(section_width=80.0, web_thickness=cutoff - 0.1)["web_thickness_tolerance"] < en10279(section_width=80.0, web_thickness=cutoff)["web_thickness_tolerance"]
     assert en10279(section_depth=120.0, flange_thickness=cutoff)["flange_thickness_tolerance_minus"] < en10279(section_depth=120.0, flange_thickness=cutoff + 0.1)["flange_thickness_tolerance_minus"]
+assert math.isclose(en10279(section_width=80.0, web_thickness=9.9)["web_thickness_tolerance"], 0.5, rel_tol=1e-12)
+assert math.isclose(en10279(section_width=80.0, web_thickness=10.0)["web_thickness_tolerance"], 0.7, rel_tol=1e-12)
+assert math.isclose(en10279(section_width=80.0, web_thickness=14.9)["web_thickness_tolerance"], 0.7, rel_tol=1e-12)
+assert math.isclose(en10279(section_width=80.0, web_thickness=15.0)["web_thickness_tolerance"], 1.0, rel_tol=1e-12)
 assert en10279(section_width=100.0)["out_of_squareness"] < en10279(section_width=100.1)["out_of_squareness"]
 assert en10279(section_depth=125.0)["mass_tolerance_percent"] > en10279(section_depth=125.1)["mass_tolerance_percent"]
 for cutoff in (150.0, 300.0):
@@ -340,24 +378,39 @@ for cutoff in (150.0, 200.0):
 assert en10056(leg_depth=60.0, leg_width=60.0, leg_thickness=4.0)["mass_tolerance_percent"] > en10056(leg_depth=60.0, leg_width=60.0, leg_thickness=4.1)["mass_tolerance_percent"]
 assert en10056(leg_depth=150.0, leg_width=150.0)["local_straightness_tolerance"] > en10056(leg_depth=150.1, leg_width=150.1)["local_straightness_tolerance"]
 
-# 4. EN 10210-2 hot-finished hollow section boundary transitions
-# Clamping at 0.5 mm floor (dim <= 50) and 10 mm cap (dim >= 1000)
+# 4. EN 10210-2 hot-finished hollow section boundary transitions and cross-check regressions
+# Clamping at 0.5 mm floor (dim <= 50) and 10 mm cap ONLY for CHS (dim >= 1000)
 assert math.isclose(
     en10210(profile_shape=1, outside_depth=30.0, outside_width=30.0, wall_thickness=3.0)["major_dimension_tolerance"],
     en10210(profile_shape=1, outside_depth=50.0, outside_width=50.0, wall_thickness=3.0)["major_dimension_tolerance"],
     rel_tol=1e-12,
 )
 assert en10210(profile_shape=1, outside_depth=50.0, outside_width=50.0, wall_thickness=3.0)["major_dimension_tolerance"] < en10210(profile_shape=1, outside_depth=60.0, outside_width=60.0, wall_thickness=3.0)["major_dimension_tolerance"]
+chs_1200 = en10210(profile_shape=1, outside_depth=1200.0, outside_width=1200.0, wall_thickness=20.0)
+assert math.isclose(chs_1200["major_dimension_tolerance"], 10.0, rel_tol=1e-12)
 assert math.isclose(
     en10210(profile_shape=1, outside_depth=1000.0, outside_width=1000.0, wall_thickness=20.0)["major_dimension_tolerance"],
     en10210(profile_shape=1, outside_depth=1400.0, outside_width=1400.0, wall_thickness=20.0)["major_dimension_tolerance"],
     rel_tol=1e-12,
 )
-# EHS H < 250 mm doubled outside tolerance transition
-ehs_below = en10210(profile_shape=3, outside_depth=249.0, outside_width=120.0, wall_thickness=8.0)
-ehs_at = en10210(profile_shape=3, outside_depth=250.0, outside_width=120.0, wall_thickness=8.0)
+# Large SHS/RHS/EHS outside dimensions are NOT capped at 10 mm (SHS 1200x1200 -> ±12.0 mm)
+shs_1200 = en10210(profile_shape=2, outside_depth=1200.0, outside_width=1200.0, wall_thickness=20.0)
+assert math.isclose(shs_1200["major_dimension_tolerance"], 12.0, rel_tol=1e-12)
+assert math.isclose(shs_1200["minor_dimension_tolerance"], 12.0, rel_tol=1e-12)
+ehs_1200 = en10210(profile_shape=3, outside_depth=1200.0, outside_width=600.0, wall_thickness=20.0)
+assert math.isclose(ehs_1200["major_dimension_tolerance"], 12.0, rel_tol=1e-12)
+assert math.isclose(ehs_1200["minor_dimension_tolerance"], 6.0, rel_tol=1e-12)
+# EHS H < 250 mm doubles BOTH outside dimensions and twist per BS EN 10210-2 Table 2 footnote a
+ehs_200 = en10210(profile_shape=3, outside_depth=200.0, outside_width=100.0, wall_thickness=8.0, member_length=6000.0)
+assert math.isclose(ehs_200["major_dimension_tolerance"], 4.0, rel_tol=1e-12)
+assert math.isclose(ehs_200["minor_dimension_tolerance"], 2.0, rel_tol=1e-12)
+assert math.isclose(ehs_200["twist_tolerance"], 10.0, rel_tol=1e-12)
+ehs_below = en10210(profile_shape=3, outside_depth=249.0, outside_width=120.0, wall_thickness=8.0, member_length=6000.0)
+ehs_at = en10210(profile_shape=3, outside_depth=250.0, outside_width=120.0, wall_thickness=8.0, member_length=6000.0)
 assert ehs_below["major_dimension_tolerance"] > ehs_at["major_dimension_tolerance"]
 assert ehs_below["minor_dimension_tolerance"] > ehs_at["minor_dimension_tolerance"]
+assert math.isclose(ehs_below["twist_tolerance"], 10.0, rel_tol=1e-12)
+assert math.isclose(ehs_at["twist_tolerance"], 5.0, rel_tol=1e-12)
 # Shape applicability flags
 chs = en10210(profile_shape=1, outside_depth=200.0, outside_width=200.0, wall_thickness=8.0)
 rhs = en10210(profile_shape=2, outside_depth=200.0, outside_width=100.0, wall_thickness=8.0)
@@ -397,4 +450,84 @@ assert en10219(profile_shape=2, outside_depth=200.0, outside_width=200.0, wall_t
     });
     expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
   }, 30_000);
+
+  test('CHS out-of-roundness D/t <= 100 applicability is flagged in both hollow section modules', () => {
+    function runExecuteApplicability(
+      relSource: string,
+      inputs: Record<string, number>,
+    ) {
+      const inputArgs = Object.entries(inputs).flatMap(([key, value]) => [
+        '--input',
+        `${key}=${value}`,
+      ]);
+      const res = spawnSync(
+        python,
+        [
+          '-m',
+          'cso_python',
+          'execute',
+          join(workCalcs, relSource),
+          '--function',
+          'calculate',
+          ...inputArgs,
+        ],
+        {
+          cwd: tempDir,
+          encoding: 'utf8',
+        },
+      );
+      expect(res.status, `${relSource}: ${res.stderr}`).toBe(0);
+      const payload = JSON.parse(res.stdout) as {
+        ok: boolean;
+        execution: {
+          applicabilityOutcomes?: {
+            applicabilityId: string;
+            value: boolean;
+          }[];
+        };
+      };
+      expect(payload.ok).toBe(true);
+      const entry = payload.execution.applicabilityOutcomes?.find(
+        (item) => item.applicabilityId === 'chs-out-of-roundness-slenderness',
+      );
+      expect(
+        entry,
+        `Missing applicability outcome for ${relSource}`,
+      ).toBeDefined();
+      return entry?.value;
+    }
+
+    for (const relSource of [
+      'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+      'shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py',
+    ]) {
+      expect(
+        runExecuteApplicability(relSource, {
+          profile_shape: 1,
+          outside_depth: 1000,
+          outside_width: 1000,
+          wall_thickness: 10,
+        }),
+        `${relSource}: CHS D/t = 100 should be applicable`,
+      ).toBe(true);
+      expect(
+        runExecuteApplicability(relSource, {
+          profile_shape: 1,
+          outside_depth: 1200,
+          outside_width: 1200,
+          wall_thickness: 10,
+        }),
+        `${relSource}: CHS D/t = 120 > 100 should be not applicable`,
+      ).toBe(false);
+      expect(
+        runExecuteApplicability(relSource, {
+          profile_shape: 2,
+          outside_depth: 200,
+          outside_width: 100,
+          wall_thickness: 10,
+        }),
+        `${relSource}: RHS should mark CHS out-of-roundness not applicable`,
+      ).toBe(false);
+    }
+  }, 60_000);
 });

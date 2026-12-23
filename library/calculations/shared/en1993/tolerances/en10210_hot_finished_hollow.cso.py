@@ -4,6 +4,7 @@ from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
+    applicable,
     bounds,
     calculation,
     document_section,
@@ -80,7 +81,7 @@ def calculate(
         id="scope",
         content=(
             "- Positive wall thickness deviation is limited by mass; seamless sections allow local transitions to -12.5% over <= 25% of circumference.\n"
-            "- For EHS with H_{nom} < 250 mm, Table 2 doubles outside-dimension tolerances.\n"
+            "- For EHS with H_{nom} < 250 mm, Table 2 footnote a doubles both outside-dimension and twist tolerances.\n"
             "- Non-applicable shape tolerances report 0 for the selected profile.\n"
             "- Individual-length mass limits are -6% / +8% per BS EN 10210-2 Table 2 (±6% applies to welded EN 10210-2:2006)."
         ),
@@ -92,20 +93,20 @@ def calculate(
             symbol(
                 id="Delta_H_base",
                 glyph="Δ_{H,0}",
-                description="Baseline ±1% outside depth/diameter tolerance clamped to [0.5, 10] mm",
+                description="Uncapped ±1% outside depth/diameter tolerance (min 0.5 mm)",
                 unit="mm",
             ),
-        ] = min(max(0.01 * outside_depth, 0.5), 10.0)
+        ] = max(0.01 * outside_depth, 0.5)
 
         base_minor_tolerance: Annotated[
             float,
             symbol(
                 id="Delta_B_base",
                 glyph="Δ_{B,0}",
-                description="Baseline ±1% outside width tolerance clamped to [0.5, 10] mm",
+                description="Uncapped ±1% outside width tolerance (min 0.5 mm)",
                 unit="mm",
             ),
-        ] = min(max(0.01 * outside_width, 0.5), 10.0)
+        ] = max(0.01 * outside_width, 0.5)
 
         major_dimension_tolerance: Annotated[
             float,
@@ -114,10 +115,12 @@ def calculate(
                 glyph="Δ_{H}",
                 description="Permissible symmetric outside depth/diameter deviation (±ΔH)",
                 unit="mm",
-                comment="Doubled for EHS with H_nom < 250 mm per Table 2 footnote",
+                comment="Capped at ±10 mm for CHS; doubled for EHS with H_nom < 250 mm (Table 2)",
             ),
         ] = (
-            2.0 * base_major_tolerance
+            min(base_major_tolerance, 10.0)
+            if profile_shape == 1
+            else 2.0 * base_major_tolerance
             if profile_shape == 3 and outside_depth < 250.0
             else base_major_tolerance
         )
@@ -129,10 +132,12 @@ def calculate(
                 glyph="Δ_{B}",
                 description="Permissible symmetric outside width deviation (±ΔB)",
                 unit="mm",
-                comment="Doubled for EHS with H_nom < 250 mm per Table 2 footnote",
+                comment="Capped at ±10 mm for CHS; doubled for EHS with H_nom < 250 mm (Table 2)",
             ),
         ] = (
-            2.0 * base_minor_tolerance
+            min(base_minor_tolerance, 10.0)
+            if profile_shape == 1
+            else 2.0 * base_minor_tolerance
             if profile_shape == 3 and outside_depth < 250.0
             else base_minor_tolerance
         )
@@ -190,9 +195,18 @@ def calculate(
                 glyph="e_{ov}",
                 description="Maximum out-of-roundness for CHS (D/t <= 100)",
                 unit="%",
-                comment="0 indicates not applicable (SHS/RHS/EHS)",
+                comment="0 for SHS/RHS/EHS; CHS with D/t > 100 by agreement",
             ),
         ] = 2.0 if profile_shape == 1 else 0.0
+        applicable(
+            id="chs-out-of-roundness-slenderness",
+            targets=("out_of_roundness_percent",),
+            explanation=(
+                "2% out-of-roundness tolerance applies to CHS (m_prof = 1) with "
+                "H_nom / t_nom <= 100 (Table 2; CHS with D/t > 100 by agreement)"
+            ),
+            predicate=profile_shape == 1 and outside_depth / wall_thickness <= 100.0,
+        )
 
         squareness_tolerance: Annotated[
             float,
@@ -210,11 +224,17 @@ def calculate(
             symbol(
                 id="V_tw",
                 glyph="V_{tw}",
-                description="Maximum twist over member length (2 mm + 0.5 mm/m)",
+                description="Maximum twist over member length (2 mm + 0.5 mm/m; doubled for EHS H_nom < 250 mm)",
                 unit="mm",
-                comment="Applies to SHS/RHS and EHS; 0 for CHS",
+                comment="Table 2 footnote a doubles twist for EHS with H_nom < 250 mm; 0 for CHS",
             ),
-        ] = 2.0 + 0.5 * (member_length / 1000.0) if profile_shape != 1 else 0.0
+        ] = (
+            0.0
+            if profile_shape == 1
+            else 4.0 + 1.0 * (member_length / 1000.0)
+            if profile_shape == 3 and outside_depth < 250.0
+            else 2.0 + 0.5 * (member_length / 1000.0)
+        )
 
     with document_section(id="straightness-and-mass", title="Straightness and mass tolerances"):
         straightness_ratio: Final[

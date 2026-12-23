@@ -4,6 +4,7 @@ from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
+    applicable,
     bounds,
     calculation,
     document_section,
@@ -19,7 +20,7 @@ from .types import ColdFormedHollowProfile
     id="en1993-tolerances-en10219-hollow",
     title="EN 10219-2 cold-formed hollow section tolerances",
     metadata={
-        "standard": "BS EN 10219-2:2006 / :2019 Tables 2 & 3 (Table 6 in 2019)",
+        "standard": "BS EN 10219-2:2006 / :2019 Tables 2 & 3",
         "keyOutputs": [
             "major_dimension_tolerance",
             "thickness_tolerance",
@@ -232,9 +233,18 @@ def calculate(
                 glyph="e_{ov}",
                 description="Maximum out-of-roundness for CHS (D/t <= 100)",
                 unit="%",
-                comment="0 indicates not applicable (SHS/RHS)",
+                comment="0 for SHS/RHS; CHS with D/t > 100 by agreement",
             ),
         ] = 2.0 if profile_shape == 1 else 0.0
+        applicable(
+            id="chs-out-of-roundness-slenderness",
+            targets=("out_of_roundness_percent",),
+            explanation=(
+                "2% out-of-roundness tolerance applies to CHS (m_prof = 1) with "
+                "H_nom / t_nom <= 100 (Table 2; CHS with D/t > 100 by agreement)"
+            ),
+            predicate=profile_shape == 1 and outside_depth / wall_thickness <= 100.0,
+        )
 
         squareness_tolerance: Annotated[
             float,
