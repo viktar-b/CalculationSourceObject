@@ -166,7 +166,7 @@ export const EXPLANATORY_NOTES_SECTIONS: readonly ExplanatoryNoteSection[] = [
       },
       {
         kind: 'paragraph',
-        text: 'Every member calculation accepts a `national_annex` selector (`1` for UK National Annex default, `2` for CEN Recommended). The table below lists the Nationally Determined Parameters supplied by `en1993-national-annex`:',
+        text: 'Every member calculation accepts a `national_annex` selector (`1` for UK National Annex default, `2` for CEN Recommended). The table below summarizes the Nationally Determined Parameters: `en1993-national-annex` supplies the general and rolled/hollow NDPs, while the welded UK NA.2.17(b) LTB parameters (`0.2` / `1.0`) are documented there and applied in `welded_i/bending_ltb.cso.py`:',
       },
       {
         kind: 'table',
@@ -330,7 +330,7 @@ export const EXPLANATORY_NOTES_SECTIONS: readonly ExplanatoryNoteSection[] = [
           [
             'SHS and RHS (loaded parallel to depth `h`)',
             '`A h / (b + h)`',
-            'EN 1993-1-1 Cl. 6.2.6(3)(e)',
+            'EN 1993-1-1 Cl. 6.2.6(3)(f)',
           ],
           [
             'Circular hollow sections (CHS)',
