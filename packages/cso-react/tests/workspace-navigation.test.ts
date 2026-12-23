@@ -1,7 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, test } from 'vitest';
 import * as rootEntry from '@cs-object/react';
 import * as workspace from '@cs-object/react/workspace';
 import {
@@ -16,9 +13,12 @@ import {
   readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
-  WorkspaceSidebar,
   type WorkspaceReportItem,
+  WorkspaceSidebar,
 } from '@cs-object/react/workspace';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test } from 'vitest';
 
 const sampleCatalog: readonly WorkspaceReportItem[] = [
   {
@@ -263,6 +263,8 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
       createElement(CalculationApp, {
         brand: 'Structural Library',
         navigation: 'sidebar',
+        liveReload: false,
+        preferDefaultRun: true,
       }),
     );
     expect(appHtml).toContain('Structural Library');

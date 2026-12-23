@@ -92,7 +92,7 @@
             "applicationCategory": "EngineeringApplication",
             "operatingSystem": "Web, HTTP REST API, MCP",
             "url": "https://library.cs-object.com/",
-            "description": "Maintained Eurocode 3 (EN 1993) structural steelwork and 2D cross-section calculation workspace with an unauthenticated verified REST API, Streamable HTTP MCP server, batch evaluation, and FormulaSheet HTML/PDF/JSON reports.",
+            "description": "Maintained Eurocode 3 (EN 1993) structural steelwork and 2D cross-section calculation workspace with an unauthenticated verified REST API, Streamable HTTP MCP server, batch evaluation (up to 100 rows/request), and FormulaSheet HTML/JSON reports.",
             "isAccessibleForFree": true,
             "license": "https://github.com/viktar-b/CalculationSourceObject/blob/main/LICENSE",
             "softwareHelp": "https://library.cs-object.com/docs",
@@ -155,7 +155,7 @@
         <main>
           <section>
             <h2>API and agent workflow</h2>
-            <p>Every calculation executes constrained Python (<code>.cso.py</code>) and is independently verified by <code>@cs-object/core</code> before outputs, step traces, HTML reports, or PDFs are returned. List calculations at <code>GET /api/reports</code>, inspect static inputs, units, defaults, choices, and bounds at <code>GET /api/reports/{id}/definition</code>, and run single calculations via <code>POST /api/reports/{id}/calculate</code>, batch sweeps via <code>POST /api/reports/{id}/calculate/batch</code>, or full report runs via <code>POST /api/reports/{id}/runs</code>.</p>
+            <p>Every calculation executes constrained Python (<code>.cso.py</code>) and is independently verified by <code>@cs-object/core</code> before outputs, step traces, evidence JSON, or HTML reports are returned. List calculations at <code>GET /api/v1/reports</code>, inspect static inputs, units, defaults, choices, and bounds at <code>GET /api/v1/reports/{id}/definition</code>, and run single calculations via <code>POST /api/v1/reports/{id}/calculate</code>, batch sweeps (up to 100 rows) via <code>POST /api/v1/reports/{id}/calculate/batch</code>, or full report runs via <code>POST /api/v1/reports/{id}/runs</code>.</p>
           </section>
           <section>
             <h2>Verification and engineering responsibility</h2>

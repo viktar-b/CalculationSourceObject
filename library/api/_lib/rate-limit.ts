@@ -1,5 +1,5 @@
 export const RATE_LIMIT_POLICY_NAME = 'public-api';
-export const DEFAULT_RATE_LIMIT_MAX = 120;
+export const DEFAULT_RATE_LIMIT_MAX = 60;
 export const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 const MAX_TRACKED_CLIENTS = 2048;
@@ -21,10 +21,18 @@ export interface RateLimitResult {
   readonly limit: number;
   readonly remaining: number;
   readonly resetSeconds: number;
+  readonly policyName: string;
   readonly headers: Record<string, string>;
 }
 
 const buckets = new Map<string, RateLimitBucket>();
+
+export function rateLimitPolicyHeader(
+  max = DEFAULT_RATE_LIMIT_MAX,
+  windowSeconds = DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+): string {
+  return `"${RATE_LIMIT_POLICY_NAME}";q=${max};w=${windowSeconds}`;
+}
 
 function extractClientIp(request: Request): string {
   const vercelForwarded = request.headers.get('x-vercel-forwarded-for');
@@ -63,8 +71,8 @@ export function consumeRateLimit(
   const windowSeconds =
     options?.windowSeconds ?? DEFAULT_RATE_LIMIT_WINDOW_SECONDS;
   const nowMs = options?.nowMs ?? Date.now();
-  const scope = options?.scope ?? RATE_LIMIT_POLICY_NAME;
-  const key = `${scope}:${extractClientIp(request)}`;
+  const policyName = options?.scope ?? RATE_LIMIT_POLICY_NAME;
+  const key = `${policyName}:${extractClientIp(request)}`;
 
   let bucket = buckets.get(key);
   if (!bucket || bucket.resetAtMs <= nowMs) {
@@ -89,8 +97,8 @@ export function consumeRateLimit(
   );
 
   const headers: Record<string, string> = {
-    'RateLimit-Policy': `"${RATE_LIMIT_POLICY_NAME}";q=${limit};w=${windowSeconds}`,
-    RateLimit: `"${RATE_LIMIT_POLICY_NAME}";r=${remaining};t=${resetSeconds}`,
+    'RateLimit-Policy': `"${policyName}";q=${limit};w=${windowSeconds}`,
+    RateLimit: `"${policyName}";r=${remaining};t=${resetSeconds}`,
     'RateLimit-Limit': String(limit),
     'RateLimit-Remaining': String(remaining),
     'RateLimit-Reset': String(resetSeconds),
@@ -104,6 +112,7 @@ export function consumeRateLimit(
     limit,
     remaining,
     resetSeconds,
+    policyName,
     headers,
   };
 }

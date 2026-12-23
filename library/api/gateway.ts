@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  BATCH_MAX_BODY_BYTES,
   buildApiDirectory,
   buildTargetLinks,
   HttpError,
@@ -28,20 +27,22 @@ import {
   getDefinition,
   getManifestEntry,
 } from './_lib/manifest.ts';
-import { consumeRateLimit } from './_lib/rate-limit.ts';
+import { consumeRateLimit, rateLimitPolicyHeader } from './_lib/rate-limit.ts';
+import { signRunToken, verifyRunToken } from './_lib/run-token.ts';
 import {
-  readPdfStatusCookie,
-  signRunToken,
-  verifyRunToken,
-} from './_lib/run-token.ts';
-import {
+  buildDefaultInputs,
   buildEvidencePayload,
   buildStepsPayload,
   decodeSignedInputs,
+  deterministicDefaultRunId,
   executeAndVerify,
   executeBatchVerified,
+  HOSTED_BATCH_MAX_BODY_BYTES,
+  HOSTED_BATCH_MAX_ROWS,
   type PreparedRunArtifacts,
+  type PreparedRunDocument,
   prepareRunArtifacts,
+  prepareRunDocument,
 } from './_lib/runtime.ts';
 import {
   API_VERSION,
@@ -59,6 +60,9 @@ interface CachedRun {
 
 const MAX_CACHED_RUNS = 24;
 const CACHE_TTL_MS = 15 * 60_000;
+const DISCOVERY_CACHE_CONTROL =
+  'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400';
+const SIGNED_ARTIFACT_CACHE_CONTROL = 'public, max-age=300, s-maxage=3600';
 const warmRunCache = new Map<string, CachedRun>();
 
 function cacheRun(run: CachedRun): void {
@@ -94,7 +98,7 @@ interface ResolvedApiRoute {
 }
 
 const SAFE_SUCCESSOR_ROUTE_PATTERN =
-  /^\/(?:events|reports(?:\/[a-z0-9-]+(?:\/(?:definition|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
+  /^\/(?:events|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
 
 function targetBasePath(reportId: string, apiPrefix: ApiPrefix): string {
   if (apiPrefix === '/api') {
@@ -126,7 +130,6 @@ function buildRunLinks(
   const suffix = token ? `?t=${encodeURIComponent(token)}` : '';
   return {
     html: `${base}/${TARGET_ROUTE_SEGMENTS.reportHtml}${suffix}`,
-    pdf: `${base}/${TARGET_ROUTE_SEGMENTS.reportPdf}${suffix}`,
     evidence: `${base}/${TARGET_ROUTE_SEGMENTS.evidence}${suffix}`,
     steps: `${base}/${TARGET_ROUTE_SEGMENTS.steps}${suffix}`,
   };
@@ -180,6 +183,21 @@ function resolveSuccessorVersionPath(
   return '/api/v1';
 }
 
+function isPublicDiscoveryGet(method: string, route: string): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  if (route === '/reports') return true;
+  const segments = route.split('/').filter((segment) => segment.length > 0);
+  if (segments[0] !== 'reports') return false;
+  if (segments.length === 2) return true;
+  if (
+    segments.length === 3 &&
+    segments[2] === TARGET_ROUTE_SEGMENTS.definition
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function withExtraHeaders(
   response: Response,
   extraHeaders: Record<string, string>,
@@ -195,10 +213,19 @@ function withExtraHeaders(
   });
 }
 
+function isPublicCacheableResponse(response: Response): boolean {
+  if (response.status !== 200) return false;
+  const cc = response.headers.get('cache-control') ?? '';
+  return cc.includes('public') && cc.includes('s-maxage=');
+}
+
 function requireReport(reportId: string): {
   readonly entry: ReportManifestEntry;
   readonly definition: CalculationDefinition;
 } {
+  if (!getCatalogEntry(reportId)) {
+    throw new HttpError(404, `Unknown report ${reportId}`);
+  }
   const entry = getManifestEntry(reportId);
   const definition = getDefinition(reportId);
   if (!entry || !definition) {
@@ -262,6 +289,37 @@ async function resolveRunArtifacts(
   return artifacts;
 }
 
+async function resolveRunDocument(
+  entry: ReportManifestEntry,
+  definition: CalculationDefinition,
+  runId: string,
+  token: string | null,
+): Promise<PreparedRunDocument> {
+  const cached = getCachedRun(entry.id, runId);
+  if (cached) {
+    if (token) {
+      verifyRunToken(
+        token,
+        entry.id,
+        runId,
+        definition.sourceClosureHash.slice(0, 16),
+      );
+    }
+    return cached.artifacts;
+  }
+  if (!token) {
+    throw new HttpError(404, 'Run expired or does not exist; calculate again');
+  }
+  const signed = verifyRunToken(
+    token,
+    entry.id,
+    runId,
+    definition.sourceClosureHash.slice(0, 16),
+  );
+  const { inputs, inputTokens } = decodeSignedInputs(definition, signed.i);
+  return prepareRunDocument(entry, definition, inputs, inputTokens);
+}
+
 async function handleRequest(
   request: Request,
   resolved: ResolvedApiRoute,
@@ -306,7 +364,7 @@ async function handleRequest(
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
     const response = jsonResponse(getCatalog(), 200, {
-      'Cache-Control': 'private, max-age=0, must-revalidate',
+      'Cache-Control': DISCOVERY_CACHE_CONTROL,
     });
     return isHead ? toHeadResponse(response) : response;
   }
@@ -333,7 +391,7 @@ async function handleRequest(
         links: buildTargetLinks(targetBasePath(reportId, apiPrefix)),
       },
       200,
-      { 'Cache-Control': 'private, max-age=0, must-revalidate' },
+      { 'Cache-Control': DISCOVERY_CACHE_CONTROL },
     );
     return isHead ? toHeadResponse(response) : response;
   }
@@ -347,8 +405,58 @@ async function handleRequest(
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
     const response = jsonResponse(definition, 200, {
-      'Cache-Control': 'private, max-age=0, must-revalidate',
+      'Cache-Control': DISCOVERY_CACHE_CONTROL,
     });
+    return isHead ? toHeadResponse(response) : response;
+  }
+
+  if (subpath === 'default-run') {
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
+    const defaults = buildDefaultInputs(definition);
+    if (!defaults) {
+      throw new HttpError(
+        404,
+        `Report ${reportId} does not define default values for all inputs`,
+      );
+    }
+    const artifacts = await prepareRunArtifacts(
+      entry,
+      definition,
+      defaults.inputs,
+      defaults.inputTokens,
+    );
+    const runId = deterministicDefaultRunId(
+      entry.id,
+      definition.sourceClosureHash,
+    );
+    const token = signRunToken({
+      v: 1,
+      r: entry.id,
+      h: definition.sourceClosureHash.slice(0, 16),
+      u: runId,
+      i: defaults.inputTokens,
+    });
+    cacheRun({
+      id: runId,
+      reportId: entry.id,
+      token,
+      artifacts,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
+    const response = jsonResponse(
+      {
+        id: runId,
+        outputs: artifacts.outputs,
+        checks: artifacts.checks,
+        ...buildRunLinks(entry.id, runId, apiPrefix, token),
+      },
+      200,
+      { 'Cache-Control': DISCOVERY_CACHE_CONTROL },
+    );
     return isHead ? toHeadResponse(response) : response;
   }
 
@@ -375,8 +483,10 @@ async function handleRequest(
       return methodNotAllowedResponse(['POST', 'OPTIONS'], origin);
     }
     assertJsonContentType(request);
-    const body = await readUtf8Body(request, BATCH_MAX_BODY_BYTES);
-    const parsedBatch = parseDevBatchRequest(body, definition);
+    const body = await readUtf8Body(request, HOSTED_BATCH_MAX_BODY_BYTES);
+    const parsedBatch = parseDevBatchRequest(body, definition, {
+      maxRows: HOSTED_BATCH_MAX_ROWS,
+    });
     const result = await executeBatchVerified(entry, definition, parsedBatch);
     return jsonResponse(result, 200);
   }
@@ -424,6 +534,23 @@ async function handleRequest(
   if (segments[2] === TARGET_ROUTE_SEGMENTS.runs && segments.length >= 4) {
     const runId = segments[3];
     const artifact = segments[4];
+
+    if (
+      segments.length === 5 &&
+      artifact === TARGET_ROUTE_SEGMENTS.reportPdf &&
+      UUID_PATTERN.test(runId)
+    ) {
+      if (method === 'OPTIONS')
+        return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+      if (effectiveMethod !== 'GET') {
+        return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+      }
+      throw new HttpError(
+        410,
+        'Hosted PDF generation is disabled on this public service; render PDF locally from report.html or evidence.json using @cs-object/react or @cs-object/cli.',
+      );
+    }
+
     const isKnownRunRoute =
       UUID_PATTERN.test(runId) &&
       (segments.length === 4 ||
@@ -442,19 +569,12 @@ async function handleRequest(
     const token = url.searchParams.get('t');
 
     if (artifact === undefined && segments.length === 4) {
-      const pdfStatus = readPdfStatusCookie(request, entry.id, runId);
       const cached = getCachedRun(entry.id, runId);
       if (cached) {
-        const checks = pdfStatus
-          ? {
-              ...cached.artifacts.checks,
-              rendering: { status: pdfStatus.s },
-            }
-          : cached.artifacts.checks;
         const response = jsonResponse({
           id: runId,
           outputs: cached.artifacts.outputs,
-          checks,
+          checks: cached.artifacts.checks,
           ...buildRunLinks(entry.id, runId, apiPrefix, cached.token),
         });
         return isHead ? toHeadResponse(response) : response;
@@ -466,34 +586,16 @@ async function handleRequest(
           runId,
           token,
         );
-        const checks = pdfStatus
-          ? { ...artifacts.checks, rendering: { status: pdfStatus.s } }
-          : artifacts.checks;
-        const response = jsonResponse({
-          id: runId,
-          outputs: artifacts.outputs,
-          checks,
-          ...buildRunLinks(entry.id, runId, apiPrefix, token),
-        });
-        return isHead ? toHeadResponse(response) : response;
-      }
-      if (pdfStatus) {
-        const response = jsonResponse({
-          id: runId,
-          outputs: {},
-          checks: {
-            executionValidity: { status: 'passed' },
-            inputConsistency: { status: 'passed' },
-            constantConsistency: { status: 'passed' },
-            formulaConsistency: { status: 'passed' },
-            sourceToDocumentConsistency: { status: 'passed' },
-            independentReferenceAgreement: { status: 'not_applicable' },
-            documentContent: { status: 'passed' },
-            rendering: { status: pdfStatus.s },
-            visualInspection: { status: 'pending' },
+        const response = jsonResponse(
+          {
+            id: runId,
+            outputs: artifacts.outputs,
+            checks: artifacts.checks,
+            ...buildRunLinks(entry.id, runId, apiPrefix, token),
           },
-          ...buildRunLinks(entry.id, runId, apiPrefix),
-        });
+          200,
+          { 'Cache-Control': SIGNED_ARTIFACT_CACHE_CONTROL },
+        );
         return isHead ? toHeadResponse(response) : response;
       }
       throw new HttpError(
@@ -516,7 +618,9 @@ async function handleRequest(
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'private, max-age=300',
+          'Cache-Control': token
+            ? SIGNED_ARTIFACT_CACHE_CONTROL
+            : 'private, max-age=300',
           'X-Content-Type-Options': 'nosniff',
         },
       });
@@ -530,29 +634,25 @@ async function handleRequest(
         runId,
         token,
       );
-      const pdfStatus = readPdfStatusCookie(request, entry.id, runId);
-      const evidence = buildEvidencePayload(
-        runId,
-        artifacts,
-        pdfStatus?.s === 'passed' && pdfStatus.p
-          ? { sha256: pdfStatus.p }
-          : undefined,
-      );
+      const evidence = buildEvidencePayload(runId, artifacts);
       const response = jsonResponse(evidence, 200, {
         'Content-Disposition':
           'attachment; filename="calculation-evidence.json"',
+        'Cache-Control': token ? SIGNED_ARTIFACT_CACHE_CONTROL : 'no-store',
       });
       return isHead ? toHeadResponse(response) : response;
     }
 
     if (segments.length === 5 && artifact === TARGET_ROUTE_SEGMENTS.steps) {
-      const artifacts = await resolveRunArtifacts(
+      const prepared = await resolveRunDocument(
         entry,
         definition,
         runId,
         token,
       );
-      const response = jsonResponse(buildStepsPayload(runId, artifacts), 200);
+      const response = jsonResponse(buildStepsPayload(runId, prepared), 200, {
+        'Cache-Control': token ? SIGNED_ARTIFACT_CACHE_CONTROL : 'no-store',
+      });
       return isHead ? toHeadResponse(response) : response;
     }
   }
@@ -587,6 +687,22 @@ async function dispatch(request: Request): Promise<Response> {
     }
   }
 
+  if (isPublicDiscoveryGet(method, resolved.route)) {
+    const publicHeaders: Record<string, string> = {
+      ...apiMetaHeaders,
+      'RateLimit-Policy': rateLimitPolicyHeader(),
+    };
+    try {
+      return withExtraHeaders(
+        await handleRequest(request, resolved, origin),
+        publicHeaders,
+      );
+    } catch (error) {
+      const response = errorResponse(error, publicHeaders, origin);
+      return isHead ? toHeadResponse(response) : response;
+    }
+  }
+
   const rateLimit = consumeRateLimit(request);
   const combinedHeaders: Record<string, string> = {
     ...apiMetaHeaders,
@@ -606,10 +722,14 @@ async function dispatch(request: Request): Promise<Response> {
   }
 
   try {
-    return withExtraHeaders(
-      await handleRequest(request, resolved, origin),
-      combinedHeaders,
-    );
+    const response = await handleRequest(request, resolved, origin);
+    if (isPublicCacheableResponse(response)) {
+      return withExtraHeaders(response, {
+        ...apiMetaHeaders,
+        'RateLimit-Policy': rateLimitPolicyHeader(),
+      });
+    }
+    return withExtraHeaders(response, combinedHeaders);
   } catch (error) {
     const response = errorResponse(error, combinedHeaders, origin);
     return isHead ? toHeadResponse(response) : response;

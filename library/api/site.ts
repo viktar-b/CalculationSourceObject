@@ -186,7 +186,8 @@ function handleSiteGet(request: Request): Response {
       status: 200,
       headers: {
         'Content-Type': HTML_CONTENT_TYPE,
-        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'Cache-Control':
+          'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400',
         Vary: 'Accept',
         Link: catalogLink,
         'X-Content-Type-Options': 'nosniff',
