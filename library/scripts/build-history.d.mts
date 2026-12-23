@@ -3,19 +3,18 @@ export interface BuildHistoryResult {
   readonly byId: ReadonlyMap<string, unknown>;
 }
 
+export interface BuildHistoryOptions {
+  readonly maxCommits?: number;
+  readonly python?: string;
+}
+
 export function buildLibraryHistory(
   libraryDir: string,
-  options?: {
-    readonly maxCommits?: number;
-    readonly maxPerReport?: number;
-  },
+  options?: BuildHistoryOptions,
 ): BuildHistoryResult;
 
 export function writeLibraryHistory(
   libraryDir: string,
   outDir: string,
-  options?: {
-    readonly maxCommits?: number;
-    readonly maxPerReport?: number;
-  },
+  options?: BuildHistoryOptions,
 ): { readonly reportCount: number; readonly shallow: boolean };

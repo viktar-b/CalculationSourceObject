@@ -276,6 +276,7 @@ async function main() {
   const historySummary = writeLibraryHistory(
     libraryDir,
     join(libraryDir, 'dist', 'history'),
+    { python },
   );
   process.stdout.write(
     `[build:vercel] Generated static git history for ${historySummary.reportCount} reports${historySummary.shallow ? ' (shallow clone; set VERCEL_DEEP_CLONE=1 for full history)' : ''}.\n`,
