@@ -26,8 +26,6 @@ let cachedCatalogOnly: readonly CatalogReportSummary[] | undefined;
 let cachedCatalogById: ReadonlyMap<string, CatalogReportSummary> | undefined;
 let cachedHomeHtml: string | undefined;
 let cachedStyleCss: string | undefined;
-let cachedPrintHelper: string | undefined;
-let cachedPdfFontsCss: string | undefined;
 
 function loadGeneratedData(): LoadedData {
   if (cachedData) return cachedData;
@@ -110,22 +108,4 @@ export function getCompiledStyleCss(): string {
   if (cachedStyleCss !== undefined) return cachedStyleCss;
   cachedStyleCss = readFileSync(join(GENERATED_DIR, 'style.css'), 'utf8');
   return cachedStyleCss;
-}
-
-export function getPrintHelperScript(): string {
-  if (cachedPrintHelper !== undefined) return cachedPrintHelper;
-  cachedPrintHelper = readFileSync(
-    join(GENERATED_DIR, 'print-helper.js'),
-    'utf8',
-  );
-  return cachedPrintHelper;
-}
-
-export function getPdfFontsCss(): string {
-  if (cachedPdfFontsCss !== undefined) return cachedPdfFontsCss;
-  cachedPdfFontsCss = readFileSync(
-    join(GENERATED_DIR, 'pdf-fonts.css'),
-    'utf8',
-  );
-  return cachedPdfFontsCss;
 }

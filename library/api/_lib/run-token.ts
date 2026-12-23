@@ -9,15 +9,6 @@ export interface SignedRunPayload {
   readonly i: Readonly<Record<string, string>>;
 }
 
-export interface SignedPdfStatus {
-  readonly r: string;
-  readonly u: string;
-  readonly s: 'passed' | 'failed';
-  readonly p?: string;
-}
-
-const PDF_STATUS_COOKIE_NAME = 'cso_pdf_status';
-
 function getSigningSecret(): string {
   const secret = process.env.CSO_INTERNAL_SECRET?.trim();
   if (!secret) {
@@ -87,68 +78,4 @@ export function verifyRunToken(
     );
   }
   return typed;
-}
-
-export function buildPdfStatusCookieHeader(
-  status: SignedPdfStatus,
-  secure: boolean,
-): string {
-  const encoded = Buffer.from(JSON.stringify(status), 'utf8').toString(
-    'base64url',
-  );
-  const sig = hmacSign(encoded, 'pdf-status');
-  const value = `${encoded}.${sig}`;
-  return [
-    `${PDF_STATUS_COOKIE_NAME}=${value}`,
-    'Path=/api',
-    'HttpOnly',
-    'SameSite=Lax',
-    'Max-Age=1800',
-    ...(secure ? ['Secure'] : []),
-  ].join('; ');
-}
-
-export function readPdfStatusCookie(
-  request: Request,
-  expectedReportId: string,
-  expectedRunId: string,
-): SignedPdfStatus | undefined {
-  const header = request.headers.get('cookie');
-  if (!header) return undefined;
-  const pairs = header.split(';');
-  let raw: string | undefined;
-  for (const pair of pairs) {
-    const idx = pair.indexOf('=');
-    if (idx <= 0) continue;
-    const name = pair.slice(0, idx).trim();
-    if (name === PDF_STATUS_COOKIE_NAME) {
-      raw = pair.slice(idx + 1).trim();
-      break;
-    }
-  }
-  if (!raw) return undefined;
-  const dot = raw.indexOf('.');
-  if (dot <= 0 || dot !== raw.lastIndexOf('.')) return undefined;
-  const encoded = raw.slice(0, dot);
-  const sig = raw.slice(dot + 1);
-  if (!constantTimeMatch(sig, hmacSign(encoded, 'pdf-status'))) {
-    return undefined;
-  }
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(encoded, 'base64url').toString('utf8'),
-    ) as SignedPdfStatus;
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      parsed.r === expectedReportId &&
-      parsed.u === expectedRunId &&
-      (parsed.s === 'passed' || parsed.s === 'failed')
-    ) {
-      return parsed;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
 }

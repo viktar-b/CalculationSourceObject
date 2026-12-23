@@ -1,5 +1,4 @@
 import {
-  BATCH_MAX_BODY_BYTES,
   HttpError,
   parseDevBatchRequest,
   parseDevInputRequest,
@@ -28,7 +27,9 @@ import { consumeRateLimit } from './_lib/rate-limit.ts';
 import {
   buildStepsPayload,
   executeBatchVerified,
-  prepareRunArtifacts,
+  HOSTED_BATCH_MAX_BODY_BYTES,
+  HOSTED_BATCH_MAX_ROWS,
+  prepareRunDocument,
 } from './_lib/runtime.ts';
 import {
   apiCatalogLinkHeader,
@@ -162,7 +163,7 @@ const MCP_TOOLS = [
     name: 'cso_calculate_batch',
     title: 'Run a verified batch calculation',
     description:
-      'Evaluate up to 10,000 verified input rows for one calculation in a single request. Supply either columnar arrays (columns + array rows) or object rows (rows without columns), with optional fixed shared parameters, outputs subset, and on_error mode ("collect" or "fail-fast").',
+      'Evaluate up to 100 verified input rows for one calculation in a single hosted request (install @cs-object/cli locally for batches up to 10,000 rows). Supply either columnar arrays (columns + array rows) or object rows (rows without columns), with optional fixed shared parameters, outputs subset, and on_error mode ("collect" or "fail-fast").',
     inputSchema: {
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
@@ -181,9 +182,9 @@ const MCP_TOOLS = [
         },
         rows: {
           type: 'array',
-          maxItems: 10000,
+          maxItems: HOSTED_BATCH_MAX_ROWS,
           description:
-            'Array of positional numeric arrays or input objects (up to 10,000 rows).',
+            'Array of positional numeric arrays or input objects (up to 100 rows on the hosted API).',
           items: {
             oneOf: [
               { type: 'array', items: { type: 'number' } },
@@ -483,6 +484,12 @@ async function handleToolCall(
         origin,
       );
     }
+    if (!getCatalogEntry(reportId)) {
+      return toolFailure(
+        new HttpError(404, `Unknown report ${reportId}`),
+        origin,
+      );
+    }
     const entry = getManifestEntry(reportId);
     const definition = getDefinition(reportId);
     if (!entry || !definition) {
@@ -503,13 +510,13 @@ async function handleToolCall(
         JSON.stringify({ inputs: rawInputs }),
         definition,
       );
-      const artifacts = await prepareRunArtifacts(
+      const prepared = await prepareRunDocument(
         entry,
         definition,
         parsed.inputs,
         parsed.inputTokens,
       );
-      const steps = buildStepsPayload('mcp-run', artifacts);
+      const steps = buildStepsPayload('mcp-run', prepared);
       const engineeringChecks = steps.sections.flatMap(
         (section) => section.engineeringChecks ?? [],
       );
@@ -544,7 +551,7 @@ async function handleToolCall(
         engineering_checks: engineeringChecks,
         applicability_notes: applicabilityNotes,
         scope_notes: scopeNotes,
-        verification_checks: artifacts.checks,
+        verification_checks: prepared.checks,
       });
     } catch (error) {
       return toolFailure(error, origin);
@@ -556,6 +563,12 @@ async function handleToolCall(
     if (typeof reportId !== 'string' || !reportId.trim()) {
       return toolFailure(
         new HttpError(400, 'report_id must be a non-empty string'),
+        origin,
+      );
+    }
+    if (!getCatalogEntry(reportId)) {
+      return toolFailure(
+        new HttpError(404, `Unknown report ${reportId}`),
         origin,
       );
     }
@@ -580,6 +593,7 @@ async function handleToolCall(
       const parsedBatch = parseDevBatchRequest(
         JSON.stringify(batchBody),
         definition,
+        { maxRows: HOSTED_BATCH_MAX_ROWS },
       );
       const batchResult = await executeBatchVerified(
         entry,
@@ -706,7 +720,7 @@ export function OPTIONS(): Response {
 
 export async function POST(request: Request): Promise<Response> {
   const origin = resolveSiteOrigin(request);
-  const rateLimit = consumeRateLimit(request);
+  const rateLimit = consumeRateLimit(request, { tier: 'single' });
   const rpcHeaders: Record<string, string> = {
     Link: apiCatalogLinkHeader(origin),
     ...rateLimit.headers,
@@ -717,7 +731,7 @@ export async function POST(request: Request): Promise<Response> {
       request,
       null,
       -32029,
-      `Rate limit exceeded (${rateLimit.limit} requests per window). Retry after ${rateLimit.resetSeconds}s.`,
+      `Rate limit exceeded (${rateLimit.limit} requests per window for ${rateLimit.policyName}). Retry after ${rateLimit.resetSeconds}s.`,
       429,
       {
         code: 'rate_limit_exceeded',
@@ -743,7 +757,7 @@ export async function POST(request: Request): Promise<Response> {
 
   let rawBody: string;
   try {
-    rawBody = await readUtf8Body(request, BATCH_MAX_BODY_BYTES);
+    rawBody = await readUtf8Body(request, HOSTED_BATCH_MAX_BODY_BYTES);
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 400;
     const message = error instanceof Error ? error.message : 'Invalid request';
@@ -843,7 +857,7 @@ export async function POST(request: Request): Promise<Response> {
           version: MCP_SERVER_VERSION,
         },
         instructions:
-          'Use cso_search_calculations to find a Eurocode 3 or section-property report ID, cso_get_definition to inspect exact input types, units, choices, and bounds, cso_calculate to execute one verified calculation (with engineering checks and applicability notes included), and cso_calculate_batch for up to 10,000 rows. All tools are public and stateless; human structural engineer sign-off remains required before design use.',
+          'Use cso_search_calculations to find a Eurocode 3 or section-property report ID, cso_get_definition to inspect exact input types, units, choices, and bounds, cso_calculate to execute one verified calculation (with engineering checks and applicability notes included), and cso_calculate_batch for up to 100 rows per hosted request. For local PDF generation or larger batches, install @cs-object/react or @cs-object/cli (see /docs#local-pdf). All tools are public and stateless; human structural engineer sign-off remains required before design use.',
       },
       rpcHeaders,
     );
@@ -871,6 +885,29 @@ export async function POST(request: Request): Promise<Response> {
         rpcHeaders,
       );
     }
+    let responseHeaders = rpcHeaders;
+    if (toolName === 'cso_calculate_batch') {
+      const batchLimit = consumeRateLimit(request, { tier: 'batch' });
+      responseHeaders = {
+        Link: apiCatalogLinkHeader(origin),
+        ...batchLimit.headers,
+      };
+      if (!batchLimit.allowed) {
+        return jsonRpcError(
+          request,
+          id,
+          -32029,
+          `Batch rate limit exceeded (${batchLimit.limit} requests per window for ${batchLimit.policyName}). Retry after ${batchLimit.resetSeconds}s.`,
+          429,
+          {
+            code: 'rate_limit_exceeded',
+            retry_after: batchLimit.resetSeconds,
+            documentation_url: `${origin.replace(/\/+$/, '')}/docs#rate-limits`,
+          },
+          responseHeaders,
+        );
+      }
+    }
     const result = await handleToolCall(toolName, toolArgs, origin);
     if (!result) {
       return jsonRpcError(
@@ -880,10 +917,10 @@ export async function POST(request: Request): Promise<Response> {
         `Unknown tool: ${toolName}`,
         200,
         undefined,
-        rpcHeaders,
+        responseHeaders,
       );
     }
-    return jsonRpcResult(request, id, result, rpcHeaders);
+    return jsonRpcResult(request, id, result, responseHeaders);
   }
 
   if (rpc.method === 'resources/list') {

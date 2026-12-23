@@ -36,8 +36,8 @@ import {
   ReportPreview,
   type ReportPreviewScrollTarget,
 } from './ReportPreview.tsx';
-import type { SheetOutlineEntry } from './sheet-outline.ts';
 import { SheetOutlineMenu, SheetOutlineRail } from './SheetOutline.tsx';
+import type { SheetOutlineEntry } from './sheet-outline.ts';
 import { Button } from './ui/button.tsx';
 import { cn } from './ui/cn.ts';
 import {
@@ -66,6 +66,10 @@ export interface CalculationAppProps {
   readonly navigation?: WorkspaceNavigationMode;
   /** Optional base URL prefix for `/api/*` requests. Defaults to `""` (same origin). */
   readonly apiBaseUrl?: string;
+  /** Subscribe to `/api/events` SSE live-reload stream. Defaults to `true`; disable on stateless hosted deployments. */
+  readonly liveReload?: boolean;
+  /** Prefer CDN-cacheable `GET /api/reports/{id}/default-run` when loading default inputs before falling back to `POST /api/reports/{id}/runs`. Defaults to `false`. */
+  readonly preferDefaultRun?: boolean;
   /** Optional className applied to the outer `<CalculationWorkspace>`. */
   readonly className?: string;
 }
@@ -86,7 +90,7 @@ interface Run {
   readonly outputs: Readonly<Record<string, number>>;
   readonly checks: RunChecks;
   readonly html: string;
-  readonly pdf: string;
+  readonly pdf?: string;
   readonly evidence: string;
 }
 
@@ -132,8 +136,8 @@ function parseRun(value: unknown): Run {
   }
   if (
     typeof value.html !== 'string' ||
-    typeof value.pdf !== 'string' ||
-    typeof value.evidence !== 'string'
+    typeof value.evidence !== 'string' ||
+    (value.pdf !== undefined && typeof value.pdf !== 'string')
   ) {
     throw new Error('Invalid run artifact links');
   }
@@ -142,7 +146,7 @@ function parseRun(value: unknown): Run {
     outputs,
     checks: parseRunChecks(value.checks),
     html: value.html,
-    pdf: value.pdf,
+    ...(value.pdf !== undefined ? { pdf: value.pdf } : {}),
     evidence: value.evidence,
   };
 }
@@ -203,6 +207,8 @@ export function CalculationApp({
   headerActions,
   navigation = 'auto',
   apiBaseUrl = '',
+  liveReload = true,
+  preferDefaultRun = false,
   className,
 }: CalculationAppProps) {
   const base = apiBaseUrl.replace(/\/+$/, '');
@@ -235,6 +241,7 @@ export function CalculationApp({
 
   const revision = useRef(0);
   const previewRef = useRef<HTMLElement>(null);
+  const previewIframeRef = useRef<HTMLIFrameElement>(null);
   const outlineScrollNonce = useRef(0);
   const sidebarSearchRef = useRef<HTMLInputElement>(null);
   const reportsRef = useRef(reports);
@@ -445,6 +452,27 @@ export function CalculationApp({
         setValues(defaults);
         setStatus('Enter inputs and calculate.');
         if (parsed.inputs.every((input) => input.default !== undefined)) {
+          if (preferDefaultRun) {
+            const started = ++revision.current;
+            setBusy(true);
+            setStatus('Loading report…');
+            try {
+              const defaultResponse = await fetch(
+                reportApiPath(base, currentReport.id, '/api/default-run'),
+              );
+              if (defaultResponse.ok) {
+                const next = parseRun(await readJson(defaultResponse));
+                if (!active || started !== revision.current) return;
+                setRun(next);
+                setStatus('Report ready. Review its assumptions and results.');
+                setBusy(false);
+                return;
+              }
+            } catch {
+              // Fall back to POST /runs if default-run is unavailable.
+            }
+            if (!active || started !== revision.current) return;
+          }
           void calculateRef.current(currentReport, parsed, defaults);
         }
       } catch (error) {
@@ -460,7 +488,7 @@ export function CalculationApp({
       active = false;
       revision.current += 1;
     };
-  }, [base, selectedId]);
+  }, [base, preferDefaultRun, selectedId]);
 
   const handleLiveReloadRef = useRef<() => Promise<void>>(async () => {});
   handleLiveReloadRef.current = async () => {
@@ -515,7 +543,7 @@ export function CalculationApp({
   };
 
   useEffect(() => {
-    if (typeof EventSource === 'undefined') return;
+    if (!liveReload || typeof EventSource === 'undefined') return;
     let source: EventSource;
     try {
       source = new EventSource(`${base}/api/events`);
@@ -531,7 +559,7 @@ export function CalculationApp({
       source.removeEventListener('reload', onReload);
       source.close();
     };
-  }, [base]);
+  }, [base, liveReload]);
 
   function onSubmit() {
     if (definition && selected) void calculate(selected, definition, values);
@@ -546,8 +574,26 @@ export function CalculationApp({
     setProblem(undefined);
   }
 
+  function printReport() {
+    const frameWindow = previewIframeRef.current?.contentWindow;
+    if (!frameWindow) {
+      setProblem(
+        'Wait for the report preview to finish loading before printing.',
+      );
+      return;
+    }
+    setProblem(undefined);
+    frameWindow.focus();
+    frameWindow.print();
+  }
+
   async function downloadPdf() {
     if (!run || !selected) return;
+    if (!run.pdf) {
+      printReport();
+      return;
+    }
+    const pdfPath = run.pdf;
     const current = run;
     const report = selected;
     const started = revision.current;
@@ -562,7 +608,7 @@ export function CalculationApp({
     setStatus('Preparing PDF…');
     setProblem(undefined);
     try {
-      const response = await fetch(resolveApiAsset(base, current.pdf));
+      const response = await fetch(resolveApiAsset(base, pdfPath));
       if (!response.ok) await readJson(response);
       const url = URL.createObjectURL(await response.blob());
       if (started !== revision.current) {
@@ -710,7 +756,7 @@ export function CalculationApp({
           disabled={!run || busy}
           onClick={() => void downloadPdf()}
         >
-          PDF
+          {run && !run.pdf ? 'Print / PDF' : 'PDF'}
         </Button>
       }
       status={status}
@@ -955,7 +1001,9 @@ export function CalculationApp({
                     <a
                       id="evidence"
                       hidden={
-                        !run || run.checks.rendering.status === 'not_applicable'
+                        !run ||
+                        (run.pdf !== undefined &&
+                          run.checks.rendering.status === 'not_applicable')
                       }
                       className="text-xs text-muted-foreground underline [hidden]:hidden"
                       href={
@@ -974,6 +1022,7 @@ export function CalculationApp({
     >
       <ReportPreview
         htmlUrl={run ? resolveApiAsset(base, run.html) : undefined}
+        iframeRef={previewIframeRef}
         searchQuery={pageSearchQuery}
         activeMatchIndex={pageSearchActiveIndex}
         onSearchMatchCountChange={(count) => {

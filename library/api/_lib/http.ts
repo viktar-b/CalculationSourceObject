@@ -30,7 +30,7 @@ export function corsHeaders(
     'Access-Control-Allow-Methods': allowMethods,
     'Access-Control-Allow-Headers': 'Accept, Content-Type',
     'Access-Control-Expose-Headers':
-      'API-Version, Link, RateLimit, RateLimit-Policy, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, X-CSO-PDF-SHA256',
+      'API-Version, Link, RateLimit, RateLimit-Policy, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After',
   };
 }
 
@@ -160,12 +160,18 @@ function classifyFailure(
         resolution:
           'Re-fetch GET /api/reports/{id}/definition and repeat the calculation request.',
       };
+    case 410:
+      return {
+        code: 'pdf_not_hosted',
+        title: 'Hosted PDF generation is disabled',
+        resolution: `Server-side Chromium PDF rendering is disabled on the public free tier. Download evidence.json or report.html from POST ${base}/api/v1/reports/{id}/runs and render PDF locally with @cs-object/react (<PreparedFormulaSheet />) or @cs-object/cli (cso pdf). See ${base}/docs#local-pdf.`,
+      };
     case 413:
       return {
         code: 'payload_too_large',
         title: 'Request body too large',
         resolution:
-          'Keep single calculation/run payloads within 64 KiB and batch payloads within 4 MiB (up to 10,000 rows).',
+          'Keep single calculation/run payloads within 64 KiB and hosted batch payloads within 256 KiB (up to 100 rows; install @cs-object/cli locally for batches up to 10,000 rows / 4 MiB).',
       };
     case 415:
       return {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import {
   buildPreparedHtml,
@@ -30,6 +31,14 @@ import {
   invokePythonExecute,
 } from './python-client.ts';
 
+export const HOSTED_BATCH_MAX_ROWS = 100;
+export const HOSTED_BATCH_MAX_BODY_BYTES = 256 * 1024;
+
+const RUNTIME_CACHE_TTL_MS = 15 * 60_000;
+const MAX_VERIFIED_CACHE_ENTRIES = 256;
+const MAX_DOCUMENT_CACHE_ENTRIES = 64;
+const MAX_ARTIFACTS_CACHE_ENTRIES = 32;
+
 export interface VerifiedExecutionBundle {
   readonly execution: ExecutionPayload;
   readonly executionBytes: Buffer;
@@ -38,9 +47,125 @@ export interface VerifiedExecutionBundle {
   readonly checks: CommandReport['checks'];
 }
 
-export interface PreparedRunArtifacts extends VerifiedExecutionBundle {
+export interface PreparedRunDocument extends VerifiedExecutionBundle {
   readonly document: PreparedDocument;
+}
+
+export interface PreparedRunArtifacts extends PreparedRunDocument {
   readonly html: Buffer;
+}
+
+interface CacheEntry<T> {
+  readonly value: T;
+  readonly expiresAt: number;
+}
+
+const verifiedExecutionCache = new Map<
+  string,
+  CacheEntry<VerifiedExecutionBundle>
+>();
+const preparedDocumentCache = new Map<
+  string,
+  CacheEntry<PreparedRunDocument>
+>();
+const preparedArtifactsCache = new Map<
+  string,
+  CacheEntry<PreparedRunArtifacts>
+>();
+
+function readLru<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+): T | undefined {
+  const entry = cache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    cache.delete(key);
+    return undefined;
+  }
+  cache.delete(key);
+  cache.set(key, entry);
+  return entry.value;
+}
+
+function writeLru<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+  value: T,
+  maxEntries: number,
+): void {
+  const now = Date.now();
+  for (const [existingKey, existing] of cache) {
+    if (existing.expiresAt <= now) cache.delete(existingKey);
+  }
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else {
+    while (cache.size >= maxEntries) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  }
+  cache.set(key, { value, expiresAt: now + RUNTIME_CACHE_TTL_MS });
+}
+
+function canonicalInputCacheKey(
+  reportId: string,
+  sourceClosureHash: string,
+  inputTokens: Readonly<Record<string, string>>,
+): string {
+  const sorted = Object.entries(inputTokens).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  return `${reportId}:${sourceClosureHash.slice(0, 16)}:${JSON.stringify(sorted)}`;
+}
+
+export function resetRuntimeCaches(): void {
+  verifiedExecutionCache.clear();
+  preparedDocumentCache.clear();
+  preparedArtifactsCache.clear();
+}
+
+export function deterministicDefaultRunId(
+  reportId: string,
+  sourceClosureHash: string,
+): string {
+  const bytes = createHash('sha256')
+    .update(`cso-default-run:v1:${reportId}:${sourceClosureHash}`)
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function buildDefaultInputs(definition: CalculationDefinition):
+  | {
+      readonly inputs: Record<string, number>;
+      readonly inputTokens: Record<string, string>;
+    }
+  | undefined {
+  const inputs: Record<string, number> = {};
+  const inputTokens: Record<string, string> = {};
+  for (const param of definition.inputs) {
+    if (param.default === undefined) return undefined;
+    const rawToken =
+      param.numericType === 'float' && Number.isInteger(param.default)
+        ? `${param.default}.0`
+        : String(param.default);
+    const checked = validateJsonInputNumber(
+      param.name,
+      param.default,
+      rawToken,
+      param.numericType,
+    );
+    if (!checked.ok) return undefined;
+    inputs[param.name] = checked.value;
+    inputTokens[param.name] = checked.token;
+  }
+  return { inputs, inputTokens };
 }
 
 export function decodeSignedInputs(
@@ -77,6 +202,14 @@ export async function executeAndVerify(
   inputs: Record<string, number>,
   inputTokens: Readonly<Record<string, string>>,
 ): Promise<VerifiedExecutionBundle> {
+  const cacheKey = canonicalInputCacheKey(
+    entry.id,
+    definition.sourceClosureHash,
+    inputTokens,
+  );
+  const cached = readLru(verifiedExecutionCache, cacheKey);
+  if (cached) return cached;
+
   const executionBytes = await invokePythonExecute(
     entry.id,
     inputs,
@@ -160,21 +293,36 @@ export async function executeAndVerify(
     visualInspection: { status: 'not_applicable' },
   };
 
-  return {
+  const bundle: VerifiedExecutionBundle = {
     execution,
     executionBytes,
     verification,
     outputs,
     checks,
   };
+  writeLru(
+    verifiedExecutionCache,
+    cacheKey,
+    bundle,
+    MAX_VERIFIED_CACHE_ENTRIES,
+  );
+  return bundle;
 }
 
-export async function prepareRunArtifacts(
+export async function prepareRunDocument(
   entry: ReportManifestEntry,
   definition: CalculationDefinition,
   inputs: Record<string, number>,
   inputTokens: Readonly<Record<string, string>>,
-): Promise<PreparedRunArtifacts> {
+): Promise<PreparedRunDocument> {
+  const cacheKey = canonicalInputCacheKey(
+    entry.id,
+    definition.sourceClosureHash,
+    inputTokens,
+  );
+  const cached = readLru(preparedDocumentCache, cacheKey);
+  if (cached) return cached;
+
   const verified = await executeAndVerify(
     entry,
     definition,
@@ -193,11 +341,7 @@ export async function prepareRunArtifacts(
       execution: verified.execution,
       assets: captureAssetsFromRoot(assetRoot, verified.execution),
     });
-    const html = Buffer.from(
-      buildPreparedHtml(document, { css: getCompiledStyleCss() }),
-      'utf8',
-    );
-    return {
+    const prepared: PreparedRunDocument = {
       ...verified,
       checks: {
         ...verified.checks,
@@ -206,14 +350,57 @@ export async function prepareRunArtifacts(
         visualInspection: { status: 'pending' },
       },
       document,
-      html,
     };
+    writeLru(
+      preparedDocumentCache,
+      cacheKey,
+      prepared,
+      MAX_DOCUMENT_CACHE_ENTRIES,
+    );
+    return prepared;
   } catch (error) {
     if (error instanceof DocumentPreparationError) {
       throw new HttpError(422, error.message, error.diagnostics);
     }
     throw error;
   }
+}
+
+export async function prepareRunArtifacts(
+  entry: ReportManifestEntry,
+  definition: CalculationDefinition,
+  inputs: Record<string, number>,
+  inputTokens: Readonly<Record<string, string>>,
+): Promise<PreparedRunArtifacts> {
+  const cacheKey = canonicalInputCacheKey(
+    entry.id,
+    definition.sourceClosureHash,
+    inputTokens,
+  );
+  const cached = readLru(preparedArtifactsCache, cacheKey);
+  if (cached) return cached;
+
+  const preparedDoc = await prepareRunDocument(
+    entry,
+    definition,
+    inputs,
+    inputTokens,
+  );
+  const html = Buffer.from(
+    buildPreparedHtml(preparedDoc.document, { css: getCompiledStyleCss() }),
+    'utf8',
+  );
+  const artifacts: PreparedRunArtifacts = {
+    ...preparedDoc,
+    html,
+  };
+  writeLru(
+    preparedArtifactsCache,
+    cacheKey,
+    artifacts,
+    MAX_ARTIFACTS_CACHE_ENTRIES,
+  );
+  return artifacts;
 }
 
 export function executeBatchVerified(
@@ -252,7 +439,6 @@ export function executeBatchVerified(
 export function buildEvidencePayload(
   runId: string,
   artifacts: PreparedRunArtifacts,
-  pdfMeta?: { readonly sha256: string },
 ) {
   return {
     runId,
@@ -260,13 +446,10 @@ export function buildEvidencePayload(
     document: artifacts.document,
     verification: artifacts.verification,
     reference: null,
-    checks: {
-      ...artifacts.checks,
-      ...(pdfMeta ? { rendering: { status: 'passed' as const } } : {}),
-    },
+    checks: artifacts.checks,
     artifacts: {
       html: { sha256: sha256(artifacts.html) },
-      pdf: pdfMeta ? { sha256: pdfMeta.sha256 } : null,
+      pdf: null,
     },
     presentation: [],
   };
@@ -274,7 +457,7 @@ export function buildEvidencePayload(
 
 export function buildStepsPayload(
   runId: string,
-  artifacts: PreparedRunArtifacts,
+  artifacts: PreparedRunDocument,
 ) {
   return projectRunSteps(artifacts.document, artifacts.execution, {
     runId,

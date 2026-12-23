@@ -1,6 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { WorkspaceEmpty } from './CalculationWorkspace.tsx';
 import {
   applyPageSearchHighlights,
@@ -21,6 +27,7 @@ export interface ReportPreviewScrollTarget {
 
 export interface ReportPreviewProps {
   readonly htmlUrl?: string;
+  readonly iframeRef?: RefObject<HTMLIFrameElement | null>;
   readonly searchQuery?: string;
   readonly activeMatchIndex?: number;
   readonly onSearchMatchCountChange?: (count: number) => void;
@@ -118,6 +125,7 @@ function scrollElementIntoPreview(
 
 export function ReportPreview({
   htmlUrl,
+  iframeRef: externalIframeRef,
   searchQuery = '',
   activeMatchIndex = 0,
   onSearchMatchCountChange,
@@ -129,7 +137,8 @@ export function ReportPreview({
   const [error, setError] = useState<string>();
   const [frameReady, setFrameReady] = useState(false);
   const [frameHeight, setFrameHeight] = useState<number>();
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const internalIframeRef = useRef<HTMLIFrameElement>(null);
+  const iframeRef = externalIframeRef ?? internalIframeRef;
   const matchesRef = useRef<Element[]>([]);
   const outlineRef = useRef<readonly SheetOutlineEntry[]>([]);
   const lastActiveOutlineIdRef = useRef<string | undefined>(undefined);
@@ -271,7 +280,9 @@ export function ReportPreview({
     window.addEventListener('resize', scheduleSpy, { passive: true });
 
     const onAnchorClick = (event: MouseEvent) => {
-      const origin = event.target as { closest?: (selector: string) => Element | null } | null;
+      const origin = event.target as {
+        closest?: (selector: string) => Element | null;
+      } | null;
       const anchor =
         origin && typeof origin.closest === 'function'
           ? origin.closest('a[href^="#"]')
@@ -364,7 +375,7 @@ export function ReportPreview({
       ref={iframeRef}
       id="report"
       title="Formula sheet"
-      sandbox="allow-same-origin"
+      sandbox="allow-same-origin allow-modals"
       scrolling="no"
       data-report-src={htmlUrl}
       srcDoc={html}

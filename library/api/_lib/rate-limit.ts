@@ -1,6 +1,23 @@
-export const RATE_LIMIT_POLICY_NAME = 'public-api';
-export const DEFAULT_RATE_LIMIT_MAX = 120;
-export const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
+export type RateLimitTier = 'single' | 'runs' | 'batch';
+
+export interface RateLimitPolicySpec {
+  readonly name: string;
+  readonly max: number;
+  readonly windowSeconds: number;
+}
+
+export const RATE_LIMIT_TIERS: Readonly<
+  Record<RateLimitTier, RateLimitPolicySpec>
+> = {
+  single: { name: 'public-single', max: 60, windowSeconds: 60 },
+  runs: { name: 'public-runs', max: 20, windowSeconds: 60 },
+  batch: { name: 'public-batch', max: 10, windowSeconds: 60 },
+};
+
+export const RATE_LIMIT_POLICY_NAME = RATE_LIMIT_TIERS.single.name;
+export const DEFAULT_RATE_LIMIT_MAX = RATE_LIMIT_TIERS.single.max;
+export const DEFAULT_RATE_LIMIT_WINDOW_SECONDS =
+  RATE_LIMIT_TIERS.single.windowSeconds;
 
 const MAX_TRACKED_CLIENTS = 2048;
 
@@ -10,6 +27,7 @@ interface RateLimitBucket {
 }
 
 export interface RateLimitOptions {
+  readonly tier?: RateLimitTier;
   readonly max?: number;
   readonly windowSeconds?: number;
   readonly nowMs?: number;
@@ -21,10 +39,16 @@ export interface RateLimitResult {
   readonly limit: number;
   readonly remaining: number;
   readonly resetSeconds: number;
+  readonly policyName: string;
   readonly headers: Record<string, string>;
 }
 
 const buckets = new Map<string, RateLimitBucket>();
+
+export function rateLimitPolicyHeader(tier: RateLimitTier = 'single'): string {
+  const spec = RATE_LIMIT_TIERS[tier];
+  return `"${spec.name}";q=${spec.max};w=${spec.windowSeconds}`;
+}
 
 function extractClientIp(request: Request): string {
   const vercelForwarded = request.headers.get('x-vercel-forwarded-for');
@@ -59,12 +83,12 @@ export function consumeRateLimit(
   request: Request,
   options?: RateLimitOptions,
 ): RateLimitResult {
-  const limit = options?.max ?? DEFAULT_RATE_LIMIT_MAX;
-  const windowSeconds =
-    options?.windowSeconds ?? DEFAULT_RATE_LIMIT_WINDOW_SECONDS;
+  const spec = RATE_LIMIT_TIERS[options?.tier ?? 'single'];
+  const limit = options?.max ?? spec.max;
+  const windowSeconds = options?.windowSeconds ?? spec.windowSeconds;
   const nowMs = options?.nowMs ?? Date.now();
-  const scope = options?.scope ?? RATE_LIMIT_POLICY_NAME;
-  const key = `${scope}:${extractClientIp(request)}`;
+  const policyName = options?.scope ?? spec.name;
+  const key = `${policyName}:${extractClientIp(request)}`;
 
   let bucket = buckets.get(key);
   if (!bucket || bucket.resetAtMs <= nowMs) {
@@ -89,8 +113,8 @@ export function consumeRateLimit(
   );
 
   const headers: Record<string, string> = {
-    'RateLimit-Policy': `"${RATE_LIMIT_POLICY_NAME}";q=${limit};w=${windowSeconds}`,
-    RateLimit: `"${RATE_LIMIT_POLICY_NAME}";r=${remaining};t=${resetSeconds}`,
+    'RateLimit-Policy': `"${policyName}";q=${limit};w=${windowSeconds}`,
+    RateLimit: `"${policyName}";r=${remaining};t=${resetSeconds}`,
     'RateLimit-Limit': String(limit),
     'RateLimit-Remaining': String(remaining),
     'RateLimit-Reset': String(resetSeconds),
@@ -104,6 +128,7 @@ export function consumeRateLimit(
     limit,
     remaining,
     resetSeconds,
+    policyName,
     headers,
   };
 }

@@ -30,6 +30,7 @@ function buildInternalHeaders(): Record<string, string> {
     throw new HttpError(503, 'Internal runtime secret is not configured');
   }
   const headers: Record<string, string> = {
+    'Accept-Encoding': 'gzip',
     'Content-Type': 'application/json; charset=utf-8',
     'x-cso-internal-secret': secret,
   };
@@ -51,7 +52,7 @@ export async function invokePythonExecute(
     method: 'POST',
     headers: buildInternalHeaders(),
     body: payload,
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(12_000),
   });
   const bytes = Buffer.from(await response.arrayBuffer());
   if (!response.ok) {
@@ -74,7 +75,7 @@ export async function invokePythonBatchPayload(
     reportId,
     batchJson,
   });
-  const timeoutSignal = AbortSignal.timeout(28_000);
+  const timeoutSignal = AbortSignal.timeout(12_000);
   const combinedSignal = signal
     ? AbortSignal.any([signal, timeoutSignal])
     : timeoutSignal;

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const libraryDir = fileURLToPath(new URL('..', import.meta.url));
@@ -266,54 +266,6 @@ async function main() {
 
   const styleCssPath = require.resolve('@cs-object/react/style.css');
   copyFileSync(styleCssPath, join(generatedDir, 'style.css'));
-
-  const cliPkgDir = dirname(require.resolve('@cs-object/cli/package.json'));
-  const printHelperPath = join(cliPkgDir, 'dist', 'print-helper.js');
-  if (!existsSync(printHelperPath)) {
-    throw new Error(`Missing bundled print helper at ${printHelperPath}`);
-  }
-  copyFileSync(printHelperPath, join(generatedDir, 'print-helper.js'));
-
-  const fontEntry = (family, weight, style, pkgFile, unicodeRange) => {
-    const filePath = require.resolve(pkgFile);
-    const b64 = readFileSync(filePath).toString('base64');
-    const range = unicodeRange ? `unicode-range:${unicodeRange};` : '';
-    return `@font-face{font-family:${JSON.stringify(family)};font-style:${style};font-weight:${weight};font-display:block;src:url(data:font/woff2;base64,${b64}) format("woff2");${range}}`;
-  };
-  const LATIN_EXT_RANGE =
-    'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
-  const LATIN_RANGE =
-    'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
-  const pdfFontsCss = [
-    fontEntry(
-      'Plus Jakarta Sans',
-      '200 800',
-      'normal',
-      '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2',
-      LATIN_EXT_RANGE,
-    ),
-    fontEntry(
-      'Plus Jakarta Sans',
-      '200 800',
-      'normal',
-      '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2',
-      LATIN_RANGE,
-    ),
-    fontEntry(
-      'Plus Jakarta Sans',
-      '200 800',
-      'italic',
-      '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-italic.woff2',
-      LATIN_RANGE,
-    ),
-    fontEntry(
-      'STIX Two Math',
-      '400',
-      'normal',
-      '@fontsource/stix-two-math/files/stix-two-math-latin-400-normal.woff2',
-    ),
-  ].join('\n');
-  writeFileSync(join(generatedDir, 'pdf-fonts.css'), pdfFontsCss, 'utf8');
 
   process.stdout.write(
     '[build:vercel] Building Vite frontend (@cs-object/library)...\n',

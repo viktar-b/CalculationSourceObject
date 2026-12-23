@@ -7,8 +7,8 @@ import {
   type CalculationDefinition,
   type ExecutionResponse,
   NUMERIC_POLICY_ID,
-  type PackedBatchRowDelta,
   namespacedId,
+  type PackedBatchRowDelta,
   sourceClosureHash,
 } from '@cs-object/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -25,10 +25,7 @@ import {
   sendHttpError,
 } from '../src/dev-http.ts';
 import { startManifestDevServer } from '../src/dev-manifest.ts';
-import {
-  createConcurrencyLock,
-  createDevRuntime,
-} from '../src/dev-runtime.ts';
+import { createConcurrencyLock, createDevRuntime } from '../src/dev-runtime.ts';
 import { startDevServer } from '../src/dev-server.ts';
 import { handleDevTargetRoute } from '../src/dev-target-routes.ts';
 import { stringifyJson } from '../src/json.ts';
@@ -172,7 +169,11 @@ function makeBaseExecutionResponse(x: number): ExecutionResponse {
                       numericKind: 'float',
                     },
                     nodes: [
-                      { key: 'n1', mode: 'SYMBOL', symbol: { id: X_SYMBOL_ID } },
+                      {
+                        key: 'n1',
+                        mode: 'SYMBOL',
+                        symbol: { id: X_SYMBOL_ID },
+                      },
                       {
                         key: 'n2',
                         mode: 'FUNCTION',
@@ -200,9 +201,17 @@ function makeBaseExecutionResponse(x: number): ExecutionResponse {
                       {
                         key: 'n1',
                         mode: 'LITERAL',
-                        literal: { kind: 'number', value: 4, numericKind: 'int' },
+                        literal: {
+                          kind: 'number',
+                          value: 4,
+                          numericKind: 'int',
+                        },
                       },
-                      { key: 'n2', mode: 'SYMBOL', symbol: { id: X_SYMBOL_ID } },
+                      {
+                        key: 'n2',
+                        mode: 'SYMBOL',
+                        symbol: { id: X_SYMBOL_ID },
+                      },
                       {
                         key: 'n3',
                         mode: 'FUNCTION',
@@ -428,9 +437,7 @@ function fakeWorkerFromFrames(
   return async (request) => {
     for (const frame of frames) {
       if (request.signal.aborted) break;
-      request.onLine(
-        typeof frame === 'string' ? frame : stringifyJson(frame),
-      );
+      request.onLine(typeof frame === 'string' ? frame : stringifyJson(frame));
     }
     return {
       pid: 999,
@@ -502,22 +509,21 @@ describe('parseDevBatchRequest', () => {
     });
 
     // Empty rows works with or without columns
-    expect(
-      parseDevBatchRequest('{"rows":[]}', sampleDefinition),
-    ).toMatchObject({
-      totalRows: 0,
-      validRows: [],
-      prevalidationErrors: [],
-      outputColumns: ['area', 'perimeter'],
-    });
+    expect(parseDevBatchRequest('{"rows":[]}', sampleDefinition)).toMatchObject(
+      {
+        totalRows: 0,
+        validRows: [],
+        prevalidationErrors: [],
+        outputColumns: ['area', 'perimeter'],
+      },
+    );
     expect(
       parseDevBatchRequest('{"columns":["x"],"rows":[]}', sampleDefinition),
     ).toMatchObject({ totalRows: 0, validRows: [] });
   });
 
   test('collects per-row bounds/choice errors under collect and throws 400 under fail-fast', () => {
-    const body =
-      '{"columns":["x","grade"],"rows":[[-1,355],[4,275],[5,355]]}';
+    const body = '{"columns":["x","grade"],"rows":[[-1,355],[4,275],[5,355]]}';
     const collected = parseDevBatchRequest(body, sampleDefinition);
     expect(collected.validRows).toHaveLength(1);
     expect(collected.validRows[0].row).toBe(2);
@@ -546,10 +552,7 @@ describe('parseDevBatchRequest', () => {
     ['unknown column', '{"columns":["unknown"],"rows":[[1]]}'],
     ['duplicate column', '{"columns":["x","x"],"rows":[[1,2]]}'],
     ['fixed-column overlap', '{"columns":["x"],"fixed":{"x":1},"rows":[[2]]}'],
-    [
-      'fixed-row-object overlap',
-      '{"fixed":{"x":1},"rows":[{"x":2}]}',
-    ],
+    ['fixed-row-object overlap', '{"fixed":{"x":1},"rows":[{"x":2}]}'],
     ['row length mismatch', '{"columns":["x"],"rows":[[1,2]]}'],
     ['mixed row shapes', '{"columns":["x"],"rows":[[1],{"x":2}]}'],
     ['empty outputs', '{"rows":[],"outputs":[]}'],
@@ -563,12 +566,21 @@ describe('parseDevBatchRequest', () => {
     ['string cell', '{"columns":["x"],"rows":[["5"]]}'],
     ['missing required param columnar', '{"columns":["grade"],"rows":[[355]]}'],
     ['missing required param object', '{"rows":[{"grade":355}]}'],
-    ['empty rows with explicit columns missing required', '{"columns":["grade"],"rows":[]}'],
-    ['empty rows with invalid fixed bounds under fail-fast', '{"fixed":{"x":-10},"onError":"fail-fast","rows":[]}'],
+    [
+      'empty rows with explicit columns missing required',
+      '{"columns":["grade"],"rows":[]}',
+    ],
+    [
+      'empty rows with invalid fixed bounds under fail-fast',
+      '{"fixed":{"x":-10},"onError":"fail-fast","rows":[]}',
+    ],
     ['prototype top-level key __proto__', '{"__proto__":{},"rows":[]}'],
     ['prototype top-level key constructor', '{"constructor":1,"rows":[]}'],
     ['prototype fixed key toString', '{"fixed":{"toString":1},"rows":[]}'],
-    ['prototype column name hasOwnProperty', '{"columns":["hasOwnProperty"],"rows":[[1]]}'],
+    [
+      'prototype column name hasOwnProperty',
+      '{"columns":["hasOwnProperty"],"rows":[[1]]}',
+    ],
     ['prototype output name __proto__', '{"outputs":["__proto__"],"rows":[]}'],
     ['prototype row key __proto__', '{"rows":[{"x":1,"__proto__":2}]}'],
   ])('rejects structural error (%s) with HTTP 400', (_label, payload) => {
@@ -590,6 +602,30 @@ describe('parseDevBatchRequest', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(HttpError);
       expect((error as HttpError).status).toBe(400);
+    }
+  });
+
+  test('supports optional stricter maxRows override for hosted deployments', () => {
+    const okPayload = JSON.stringify({
+      columns: ['x'],
+      rows: Array.from({ length: 100 }, () => [1]),
+    });
+    const parsed = parseDevBatchRequest(okPayload, simpleDefinition, {
+      maxRows: 100,
+    });
+    expect(parsed.totalRows).toBe(100);
+
+    const tooManyPayload = JSON.stringify({
+      columns: ['x'],
+      rows: Array.from({ length: 101 }, () => [1]),
+    });
+    try {
+      parseDevBatchRequest(tooManyPayload, simpleDefinition, { maxRows: 100 });
+      expect.unreachable('Expected HttpError(400)');
+    } catch (error) {
+      expect(error).toBeInstanceOf(HttpError);
+      expect((error as HttpError).status).toBe(400);
+      expect((error as HttpError).message).toContain('100');
     }
   });
 });
@@ -1004,7 +1040,8 @@ describe('executeDevBatch with fake NDJSON worker', () => {
     if (baseWithoutKinds.ok) {
       delete baseWithoutKinds.execution.entry.resolvedInputKinds;
       delete baseWithoutKinds.execution.invocations[0].resolvedInputKinds;
-      const rootBinding = baseWithoutKinds.execution.invocations[0].inputBindings[0];
+      const rootBinding =
+        baseWithoutKinds.execution.invocations[0].inputBindings[0];
       if (rootBinding && rootBinding.kind === 'entrySupplied') {
         rootBinding.numericKind = 'int';
       }
@@ -1034,12 +1071,26 @@ describe('executeDevBatch with fake NDJSON worker', () => {
       invocations: [{ id: 'root', resolvedInputs: { x: 3 } }],
       observations: [
         { symbolId: X_SYMBOL_ID, value: 3, numericKind: 'int' },
-        { symbolId: AREA_SYMBOL_ID, value: 9.000000000001, numericKind: 'float' },
+        {
+          symbolId: AREA_SYMBOL_ID,
+          value: 9.000000000001,
+          numericKind: 'float',
+        },
         { symbolId: PERIM_SYMBOL_ID, value: 12, numericKind: 'int' },
       ],
       outputs: [
-        { invocationId: 'root', name: 'area', value: 9.000000000001, numericKind: 'float' },
-        { invocationId: 'root', name: 'perimeter', value: 12, numericKind: 'int' },
+        {
+          invocationId: 'root',
+          name: 'area',
+          value: 9.000000000001,
+          numericKind: 'float',
+        },
+        {
+          invocationId: 'root',
+          name: 'perimeter',
+          value: 12,
+          numericKind: 'int',
+        },
       ],
     };
     await expect(
@@ -1067,7 +1118,12 @@ describe('executeDevBatch with fake NDJSON worker', () => {
       ],
       outputs: [
         { invocationId: 'root', name: 'area', value: 9, numericKind: 'float' },
-        { invocationId: 'root', name: 'perimeter', value: 12, numericKind: 'float' },
+        {
+          invocationId: 'root',
+          name: 'perimeter',
+          value: 12,
+          numericKind: 'float',
+        },
       ],
     };
     await expect(
@@ -1814,8 +1870,18 @@ if (command === 'execute-batch') {
       writeFileSync(
         manifestPath,
         JSON.stringify([
-          { id: 'calc-a', title: 'Calc A', source: 'a.cso.py', function: 'square' },
-          { id: 'calc-b', title: 'Calc B', source: 'b.cso.py', function: 'square' },
+          {
+            id: 'calc-a',
+            title: 'Calc A',
+            source: 'a.cso.py',
+            function: 'square',
+          },
+          {
+            id: 'calc-b',
+            title: 'Calc B',
+            source: 'b.cso.py',
+            function: 'square',
+          },
         ]),
       );
       const defResponse = {

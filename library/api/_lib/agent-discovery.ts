@@ -102,7 +102,7 @@ export function renderAgentSkillMarkdown(
     '',
     '- You need deterministic Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) steel section, plate, buckling, connection, fire, or member design checks under UK National Annex (default) or CEN recommended parameters.',
     '- You need pure 2D geometric section properties (area, second moments of area, section moduli, torsional/warping constants).',
-    '- You need traceable formulas, substituted steps, engineering check outcomes, applicability qualifications, or verified HTML/PDF calculation sheets.',
+    '- You need traceable formulas, substituted steps, engineering check outcomes, applicability qualifications, or verified HTML/JSON FormulaSheet artifacts (convertible locally to PDF via `@cs-object/react` or `@cs-object/cli`).',
     '- Do **not** treat automated verification as human structural engineer sign-off. Legacy BS 5950 methods are out of scope.',
     '',
     '## Option A: Streamable HTTP MCP (recommended)',
@@ -112,7 +112,7 @@ export function renderAgentSkillMarkdown(
     '1. `cso_search_calculations` — filter calculations by `query`, `group`, `standard`, `tag`, or `kind`.',
     '2. `cso_get_definition` — read exact input names, `numericType` (`int` vs `float`), units, defaults, `choices`, `bounds`, and declared outputs.',
     '3. `cso_calculate` — run one verified calculation and receive outputs with units, `engineering_checks`, `applicability_notes`, `scope_notes`, and verification status.',
-    '4. `cso_calculate_batch` — run up to 10,000 verified rows in one columnar batch.',
+    '4. `cso_calculate_batch` — run up to 100 verified rows in one hosted columnar batch (use `@cs-object/cli` locally for up to 10,000 rows).',
     '',
     '## Option B: Direct REST API',
     '',
@@ -126,9 +126,10 @@ export function renderAgentSkillMarkdown(
     `3. \`POST ${base}/api/v1/reports/{id}/calculate\` with \`Content-Type: application/json\` and body \`{"inputs":{...}}\` (send bare integer tokens for \`int\` inputs; all ${catalog.length} reports declare defaults).`,
     `4. For member checks that declare \`check()\` or \`applicable()\` gates, call \`POST ${base}/api/v1/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`) so you never miss a \`not-applicable\` qualification or failed check.`,
     '',
-    '## Local CLI alternative',
+    '## Local PDF and offline CLI',
     '',
-    `- npm CLI: \`npx @cs-object/cli --help\` (${NPM_CLI_URL})`,
+    `- Server-side PDF rendering is disabled on the free hosted tier. To produce a local A4 PDF from API results, fetch \`evidence.json?t=...\` from \`POST ${base}/api/v1/reports/{id}/runs\` and render \`evidence.document\` with \`@cs-object/react\` (\`<PreparedFormulaSheet />\`) + \`@cs-object/react/style.css\`, or print \`report.html?t=...\` locally (see ${base}/docs#local-pdf).`,
+    `- npm CLI: \`npx @cs-object/cli --help\` (${NPM_CLI_URL}) — local \`cso pdf\` and \`cso dev\` (up to 10,000 rows/batch)`,
     `- Python package: \`pip install cs-object\` (${PYPI_PACKAGE_URL})`,
     `- Maintainer & issues: ${REPOSITORY_URL} (${GITHUB_PROFILE_URL})`,
     '',
@@ -181,7 +182,7 @@ export function renderMcpGuideMarkdown(
     `- **Agent Skill Index**: ${base}/.well-known/agent-skills/index.json`,
     `- **Supported Protocol Versions**: ${MCP_PROTOCOL_VERSIONS.join(', ')}`,
     '- **Transport**: Stateless Streamable HTTP (`POST /mcp` only; `GET /mcp` with `Accept: text/event-stream` returns `405 Method Not Allowed` with `Allow: POST, OPTIONS`)',
-    `- **Rate Limits**: 120 requests / 60s per IP with IETF \`RateLimit-Policy\` / \`RateLimit\` headers (${base}/docs#rate-limits)`,
+    `- **Rate Limits**: Tiered per-IP quotas (60 req/60s single & MCP, 20 req/60s runs, 10 req/60s batch) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers (${base}/docs#rate-limits)`,
     '',
     '## Available MCP tools',
     '',
@@ -190,7 +191,7 @@ export function renderMcpGuideMarkdown(
     '| `cso_search_calculations` | Filter the calculation catalog by keyword `query`, `group`, `standard`, `tag`, or `kind`. |',
     '| `cso_get_definition` | Return static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and provenance for one `report_id`. |',
     '| `cso_calculate` | Run one independently verified calculation and return outputs with units, `engineering_checks`, `applicability_notes`, `scope_notes`, and verification status. |',
-    '| `cso_calculate_batch` | Evaluate up to 10,000 verified input rows in one columnar batch request. |',
+    '| `cso_calculate_batch` | Evaluate up to 100 verified input rows in one hosted columnar batch request (install `@cs-object/cli` locally for up to 10,000 rows). |',
     '',
     '## Available MCP resources',
     '',
@@ -279,7 +280,7 @@ export function renderMcpGuideHtml(
             <tr><td><code>cso_search_calculations</code></td><td>Filter calculations by keyword query, group, governing standard, tag, or kind.</td></tr>
             <tr><td><code>cso_get_definition</code></td><td>Retrieve full static input schema (types, units, defaults, choices, bounds) and outputs for one calculation ID.</td></tr>
             <tr><td><code>cso_calculate</code></td><td>Execute one verified calculation and return outputs with units, engineering checks, applicability qualifications, and scope notes.</td></tr>
-            <tr><td><code>cso_calculate_batch</code></td><td>Evaluate up to 10,000 verified input rows in a single columnar request.</td></tr>
+            <tr><td><code>cso_calculate_batch</code></td><td>Evaluate up to 100 verified input rows in a single hosted columnar request (install <code>@cs-object/cli</code> locally for up to 10,000 rows).</td></tr>
           </tbody>
         </table>
       </section>

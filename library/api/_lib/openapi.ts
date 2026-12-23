@@ -3,7 +3,12 @@ import {
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
   RATE_LIMIT_POLICY_NAME,
+  RATE_LIMIT_TIERS,
 } from './rate-limit.ts';
+import {
+  HOSTED_BATCH_MAX_BODY_BYTES,
+  HOSTED_BATCH_MAX_ROWS,
+} from './runtime.ts';
 import {
   API_ROOT_URL,
   API_V1_ROOT_URL,
@@ -114,7 +119,8 @@ export function buildOpenApiSpec(
         'Every calculation executes constrained Python and is independently verified by @cs-object/core before returning outputs or generating reports.',
         `Canonical versioned routes live under /api/v1/* (API-Version: ${API_VERSION}); unversioned /api/* routes remain available as a stable backward-compatible alias with Link rel="successor-version" headers and no scheduled sunset.`,
         `Breaking changes are introduced under a new major path prefix (/api/v2/*), and any future deprecation will emit RFC 9745 Deprecation and RFC 8594 Sunset headers with at least 90 days notice (see ${base}/docs#versioning-and-deprecation).`,
-        `Public endpoints enforce a per-IP fixed-window rate limit (${DEFAULT_RATE_LIMIT_MAX} requests / ${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}s per serverless instance) advertised via IETF RateLimit-Policy and RateLimit headers (429 with Retry-After when exceeded).`,
+        `Public endpoints enforce tiered per-IP fixed-window rate limits per warm serverless instance (${RATE_LIMIT_TIERS.single.max} req/${RATE_LIMIT_TIERS.single.windowSeconds}s single/MCP, ${RATE_LIMIT_TIERS.runs.max} req/${RATE_LIMIT_TIERS.runs.windowSeconds}s runs/artifacts, ${RATE_LIMIT_TIERS.batch.max} req/${RATE_LIMIT_TIERS.batch.windowSeconds}s batch) advertised via IETF RateLimit-Policy and RateLimit headers (429 with Retry-After when exceeded).`,
+        `Hosted batches are capped at ${HOSTED_BATCH_MAX_ROWS} rows and ${HOSTED_BATCH_MAX_BODY_BYTES / 1024} KiB, and server-side Chromium PDF rendering is disabled on the free tier (render PDF locally from evidence.json or report.html via @cs-object/react or @cs-object/cli; see ${base}/docs#local-pdf).`,
         'No authentication or API key is required. All calculations are provided under Apache-2.0 ("AS IS") and require qualified structural engineer review before design use.',
       ].join(' '),
       license: {
@@ -314,13 +320,45 @@ export function buildOpenApiSpec(
           },
         },
       },
+      '/api/v1/reports/{id}/default-run': {
+        get: {
+          operationId: 'getDefaultReportRun',
+          tags: ['Runs & Artifacts'],
+          summary:
+            'Retrieve the CDN-cacheable verified default run for a calculation',
+          description:
+            'Evaluates the calculation using its declared default inputs and returns outputs, verification checks, and deterministic signed artifact links (html, evidence, steps). Cached at the edge for 24 hours.',
+          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          responses: {
+            '200': {
+              description:
+                'Verified default run summary with signed artifact links',
+              headers: {
+                'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'RateLimit-Policy': {
+                  $ref: '#/components/headers/RateLimitPolicy',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CreateRunResponse' },
+                },
+              },
+            },
+            '404': errorResponseRef(
+              'Unknown report ID or report has required inputs without defaults',
+            ),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
+          },
+        },
+      },
       '/api/v1/reports/{id}/calculate/batch': {
         post: {
           operationId: 'calculateReportBatch',
           tags: ['Execution'],
-          summary: 'Evaluate up to 10,000 verified input rows in one request',
-          description:
-            'Compiles the calculation once and verifies up to 10,000 rows in a single stateless request (4 MiB max body size). Supply either columnar arrays ("columns" + array "rows") or object rows ("rows" without "columns"), plus optional "fixed" inputs, "outputs" projection, and "onError" ("collect" default or "fail-fast").',
+          summary: `Evaluate up to ${HOSTED_BATCH_MAX_ROWS} verified input rows in one hosted request`,
+          description: `Compiles the calculation once and verifies up to ${HOSTED_BATCH_MAX_ROWS} rows in a single stateless hosted request (${HOSTED_BATCH_MAX_BODY_BYTES / 1024} KiB max body size; run @cs-object/cli locally for up to 10,000 rows / 4 MiB). Supply either columnar arrays ("columns" + array "rows") or object rows ("rows" without "columns"), plus optional "fixed" inputs, "outputs" projection, and "onError" ("collect" default or "fail-fast").`,
           parameters: [{ $ref: '#/components/parameters/ReportId' }],
           requestBody: {
             required: true,
@@ -367,7 +405,9 @@ export function buildOpenApiSpec(
             '404': errorResponseRef('Unknown report ID'),
             '405': errorResponseRef('HTTP method not allowed'),
             '409': errorResponseRef('Source hash changed during request'),
-            '413': errorResponseRef('Request body exceeds 4 MiB'),
+            '413': errorResponseRef(
+              `Request body exceeds ${HOSTED_BATCH_MAX_BODY_BYTES / 1024} KiB`,
+            ),
             '415': errorResponseRef('Content-Type must be application/json'),
             '422': errorResponseRef('Batch verification failed'),
             '429': rateLimitErrorResponseRef(),
@@ -382,7 +422,7 @@ export function buildOpenApiSpec(
           summary:
             'Create a verified calculation run with report artifact URLs',
           description:
-            'Executes and verifies the calculation, prepares the full FormulaSheet document, and returns outputs, verification checks, and signed artifact URLs (html, pdf, evidence, steps) containing the "?t=" run token needed across serverless invocations.',
+            'Executes and verifies the calculation, prepares the full FormulaSheet document, and returns outputs, verification checks, and signed artifact URLs (html, evidence, steps) containing the "?t=" run token needed across serverless invocations. Render PDF locally from evidence.json (@cs-object/react <PreparedFormulaSheet />) or report.html.',
           parameters: [{ $ref: '#/components/parameters/ReportId' }],
           requestBody: {
             required: true,
@@ -531,40 +571,6 @@ export function buildOpenApiSpec(
           },
         },
       },
-      '/api/v1/reports/{id}/runs/{runId}/report.pdf': {
-        get: {
-          operationId: 'getReportRunPdf',
-          tags: ['Runs & Artifacts'],
-          summary: 'Render and download verified PDF calculation report',
-          description:
-            'Renders the verified HTML report through headless Chromium after automated MathML/layout checks pass. Always requires the signed "t" query token returned by createReportRun. Includes X-CSO-PDF-SHA256 header.',
-          parameters: [
-            { $ref: '#/components/parameters/ReportId' },
-            { $ref: '#/components/parameters/RunId' },
-            { $ref: '#/components/parameters/RunTokenRequired' },
-          ],
-          responses: {
-            '200': {
-              description: 'Verified PDF report',
-              headers: standardResponseHeaders({
-                'X-CSO-PDF-SHA256': {
-                  description: 'SHA-256 hex digest of the rendered PDF bytes',
-                  schema: { type: 'string' },
-                },
-              }),
-              content: {
-                'application/pdf': {
-                  schema: { type: 'string', format: 'binary' },
-                },
-              },
-            },
-            '404': errorResponseRef('Missing or invalid signed run token'),
-            '405': errorResponseRef('HTTP method not allowed'),
-            '422': errorResponseRef('Automated PDF layout inspection failed'),
-            '429': rateLimitErrorResponseRef(),
-          },
-        },
-      },
     },
     components: {
       headers: {
@@ -638,14 +644,6 @@ export function buildOpenApiSpec(
           required: false,
           description:
             'Signed HMAC run token included in URLs returned by POST /api/v1/reports/{id}/runs. Required if the serverless instance has cold-started.',
-          schema: { type: 'string' },
-        },
-        RunTokenRequired: {
-          name: 't',
-          in: 'query',
-          required: true,
-          description:
-            'Signed HMAC run token from the pdf URL returned by POST /api/v1/reports/{id}/runs.',
           schema: { type: 'string' },
         },
       },
@@ -821,9 +819,8 @@ export function buildOpenApiSpec(
             },
             rows: {
               type: 'array',
-              maxItems: 10000,
-              description:
-                'Up to 10,000 rows, either positional number arrays (requiring columns) or input objects (without columns).',
+              maxItems: HOSTED_BATCH_MAX_ROWS,
+              description: `Up to ${HOSTED_BATCH_MAX_ROWS} rows on the hosted API (use @cs-object/cli locally for up to 10,000 rows), either positional number arrays (requiring columns) or input objects (without columns).`,
               items: {
                 oneOf: [
                   { type: 'array', items: { type: 'number' } },
@@ -937,15 +934,7 @@ export function buildOpenApiSpec(
         },
         CreateRunResponse: {
           type: 'object',
-          required: [
-            'id',
-            'outputs',
-            'checks',
-            'html',
-            'pdf',
-            'evidence',
-            'steps',
-          ],
+          required: ['id', 'outputs', 'checks', 'html', 'evidence', 'steps'],
           properties: {
             id: { type: 'string', format: 'uuid' },
             outputs: { $ref: '#/components/schemas/CalculateResponse' },
@@ -958,7 +947,6 @@ export function buildOpenApiSpec(
               },
             },
             html: { type: 'string' },
-            pdf: { type: 'string' },
             evidence: { type: 'string' },
             steps: { type: 'string' },
           },

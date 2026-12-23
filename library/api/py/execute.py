@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import gzip
 import hmac
 import json
 import os
@@ -24,7 +25,8 @@ from cso_python.execution import (  # noqa: E402
 )
 from cso_python.source import SourceError, number  # noqa: E402
 
-MAX_REQUEST_BODY_BYTES = 5 * 1024 * 1024
+MAX_REQUEST_BODY_BYTES = 2 * 1024 * 1024
+GZIP_MIN_RESPONSE_BYTES = 1024
 _JSON_ENCODER = json.JSONEncoder(
     ensure_ascii=False, separators=(",", ":"), allow_nan=False
 ).encode
@@ -185,13 +187,19 @@ class handler(BaseHTTPRequestHandler):
         return
 
     def _send(self, status: int, content_type: str, body: bytes) -> None:
+        accept_encoding = (self.headers.get("Accept-Encoding") or "").lower()
+        use_gzip = "gzip" in accept_encoding and len(body) >= GZIP_MIN_RESPONSE_BYTES
+        wire_body = gzip.compress(body, compresslevel=6) if use_gzip else body
         self.send_response(status)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(len(wire_body)))
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(wire_body)
 
     def _reject_unauthenticated(self) -> None:
         self._send(

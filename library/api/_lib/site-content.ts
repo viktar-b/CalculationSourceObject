@@ -249,7 +249,7 @@ export function renderHomeFallbackMarkup(
     '  <main>',
     '    <section>',
     '      <h2>API, MCP, and CLI quickstart</h2>',
-    '      <p>Every calculation is authored in constrained Python (<code>.cso.py</code>) and independently verified by <code>@cs-object/core</code> before outputs, step traces, HTML reports, or PDFs are returned. Agents and scripts can discover and execute calculations via REST, MCP (<code>POST /mcp</code>), or the official <a href="' +
+    '      <p>Every calculation is authored in constrained Python (<code>.cso.py</code>) and independently verified by <code>@cs-object/core</code> before outputs, step traces, evidence bundles, or HTML reports are returned. Agents and scripts can discover and execute calculations via REST, MCP (<code>POST /mcp</code>), or the official <a href="' +
       escapeHtml(NPM_CLI_URL) +
       '">@cs-object/cli</a> and <a href="' +
       escapeHtml(PYPI_PACKAGE_URL) +
@@ -257,7 +257,7 @@ export function renderHomeFallbackMarkup(
     '      <ol>',
     '        <li>List calculations at <code>GET /api/v1/reports</code> (or call MCP tool <code>cso_search_calculations</code>; unversioned <code>/api/*</code> aliases also remain supported).</li>',
     '        <li>Inspect static inputs, units, defaults, choices, bounds, and outputs at <code>GET /api/v1/reports/{id}/definition</code>.</li>',
-    '        <li>Execute single runs via <code>POST /api/v1/reports/{id}/calculate</code>, evaluate up to 10,000 rows via <code>POST /api/v1/reports/{id}/calculate/batch</code>, or create a verified report run via <code>POST /api/v1/reports/{id}/runs</code> (which returns signed links for <code>steps.json</code>, <code>evidence.json</code>, <code>report.html</code>, and <code>report.pdf</code>).</li>',
+    '        <li>Execute single runs via <code>POST /api/v1/reports/{id}/calculate</code>, evaluate up to 100 rows via <code>POST /api/v1/reports/{id}/calculate/batch</code>, or create a verified report run via <code>POST /api/v1/reports/{id}/runs</code> (which returns signed links for <code>steps.json</code>, <code>evidence.json</code>, and <code>report.html</code> — render PDF locally with <code>@cs-object/react</code> or <code>@cs-object/cli</code>).</li>',
     '      </ol>',
     `      <pre><code>curl -sS ${escapeHtml(base)}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate \\\n  -H 'Content-Type: application/json' \\\n  -d '{"inputs":{"section_depth":450,"section_width":190,"steel_grade":355,"applied_moment_y":250}}'</code></pre>`,
     '    </section>',
@@ -346,7 +346,7 @@ export function renderHomeMarkdown(
     `2. Inspect static inputs, units, defaults, choices, and outputs: \`GET ${base}/api/v1/reports/{id}/definition\`.`,
     `3. Calculate verified outputs: \`POST ${base}/api/v1/reports/{id}/calculate\` with \`{"inputs":{...}}\`.`,
     `4. For engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, units, and full formula steps, call MCP tool \`cso_calculate\` or create a run with \`POST ${base}/api/v1/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`).`,
-    `5. For parametric sweeps (up to 10,000 rows), call \`POST ${base}/api/v1/reports/{id}/calculate/batch\`.`,
+    `5. For parametric sweeps (up to 100 rows per hosted request; install \`@cs-object/cli\` locally for up to 10,000 rows), call \`POST ${base}/api/v1/reports/{id}/calculate/batch\`.`,
     '',
     '```sh',
     `curl -sS --fail-with-body ${base}/api/v1/reports/en1993-hot-formed-i-beam-check/calculate \\`,
@@ -404,15 +404,15 @@ export function renderDocsMarkdown(
     '| `GET` | `/api/v1` | Manifest mode, API version, and route templates |',
     '| `GET` | `/api/v1/reports` | Full catalog of calculations (`id`, `title`, `group`, `description`, `standards`, `tags`, `kind`) |',
     '| `GET` | `/api/v1/reports/{id}` | Single report metadata plus concrete action `links` |',
-    '| `GET` | `/api/v1/reports/{id}/definition` | Static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and source hashes |',
+    '| `GET` | `/api/v1/reports/{id}/definition` | Static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and source hashes (edge-cached 24h) |',
+    '| `GET` | `/api/v1/reports/{id}/default-run` | Edge-cached (24h) verified run using declared default inputs, with deterministic signed links |',
     '| `POST` | `/api/v1/reports/{id}/calculate` | Stateless single execution returning verified `{ outputName: number }` |',
-    '| `POST` | `/api/v1/reports/{id}/calculate/batch` | Stateless verified batch evaluation (up to 10,000 rows, 4 MiB body limit) |',
-    '| `POST` | `/api/v1/reports/{id}/runs` | Create a verified run returning outputs, verification checks, and signed `?t=` URLs for HTML, PDF, evidence, and steps |',
+    '| `POST` | `/api/v1/reports/{id}/calculate/batch` | Stateless verified batch evaluation (up to 100 rows, 256 KiB body limit on hosted API) |',
+    '| `POST` | `/api/v1/reports/{id}/runs` | Create a verified run returning outputs, verification checks, and signed `?t=` URLs for HTML, evidence, and steps |',
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}` | Retrieve run summary (append `?t=...` from `POST /runs` for cold-start durability) |',
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}/steps.json?t=...` | Lightweight JSON trace with symbolic formulas, substitutions, scope notes, engineering checks, applicability qualifications, and units |',
-    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...` | Full verification evidence bundle with SHA-256 hashes |',
-    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/report.html?t=...` | Standalone HTML FormulaSheet report with embedded CSS and SVG diagrams |',
-    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/report.pdf?t=...` | Verified PDF rendered via headless Chromium after layout checks (`X-CSO-PDF-SHA256` header) |',
+    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...` | Full verification evidence bundle (including `document` for local `@cs-object/react` rendering) and SHA-256 hashes |',
+    '| `GET` | `/api/v1/reports/{id}/runs/{runId}/report.html?t=...` | Standalone HTML FormulaSheet report with embedded CSS and SVG diagrams (ready to print locally to PDF) |',
     '| `POST` | `/mcp` | Streamable HTTP MCP JSON-RPC 2.0 endpoint (`cso_search_calculations`, `cso_get_definition`, `cso_calculate`, `cso_calculate_batch`) |',
     '',
     '## Request rules and strict JSON',
@@ -439,7 +439,41 @@ export function renderDocsMarkdown(
     '',
     '## Signed run tokens (`?t=`)',
     '',
-    'Hosted artifact URLs returned by `POST /api/reports/{id}/runs` embed an HMAC-signed `?t=` query token encoding the verified inputs and source closure hash. Always follow those exact returned URLs so `steps.json`, `evidence.json`, `report.html`, and `report.pdf` work reliably across stateless serverless invocations.',
+    'Hosted artifact URLs returned by `POST /api/v1/reports/{id}/runs` embed an HMAC-signed `?t=` query token encoding the verified inputs and source closure hash. Always follow those exact returned URLs so `steps.json`, `evidence.json`, and `report.html` work reliably across stateless serverless invocations and benefit from edge caching.',
+    '',
+    '## Local PDF generation {#local-pdf}',
+    '',
+    'To keep this public API free and no-login, server-side headless Chromium PDF rendering is disabled (`GET .../report.pdf` returns HTTP `410 Gone`). Two local paths produce print-ready A4 FormulaSheet PDFs:',
+    '',
+    '### Path A: Convert hosted API output locally with `@cs-object/react` (FormulaSheet JSX) or `report.html`',
+    '',
+    '1. Call `POST /api/v1/reports/{id}/runs` and fetch either `evidence.json?t=...` (contains `evidence.document`) or `report.html?t=...` (already contains full print CSS and MathML).',
+    '2. Render `evidence.document` in your own React/Node app with `@cs-object/react`:',
+    '',
+    '```tsx',
+    '// npm install @cs-object/react react react-dom',
+    "import '@cs-object/react/style.css';",
+    "import { PreparedFormulaSheet, printFormulaSheet } from '@cs-object/react';",
+    '',
+    'export function LocalCalculationSheet({ evidence }: { evidence: { document: any } }) {',
+    '  return (',
+    '    <>',
+    '      <button type="button" onClick={() => printFormulaSheet()}>Save PDF</button>',
+    '      <PreparedFormulaSheet document={evidence.document} />',
+    '    </>',
+    '  );',
+    '}',
+    '```',
+    '',
+    'Or print the downloaded `report.html` directly to PDF with browser Print / headless Chromium / Playwright.',
+    '',
+    '### Path B: Run full offline verification, >100-row batches, and PDFs with `@cs-object/cli`',
+    '',
+    '```sh',
+    'npm install -g @cs-object/cli   # or npx @cs-object/cli',
+    'pip install cs-object',
+    'cso pdf path/to/calculation.cso.py --function calculate --out calculation.pdf',
+    '```',
     '',
     '## Versioning and deprecation policy {#versioning-and-deprecation}',
     '',
@@ -450,10 +484,14 @@ export function renderDocsMarkdown(
     '',
     '## Rate limits {#rate-limits}',
     '',
-    '- **Public quota**: **120 requests per 60-second fixed window per client IP**, enforced per warm serverless instance across `/api/v1/*`, `/api/*`, and `POST /mcp` (`OPTIONS` preflights are exempt).',
-    '- **Standard headers**: Every API response includes IETF `RateLimit-Policy` (`"public-api";q=120;w=60`), `RateLimit` (`"public-api";r=<remaining>;t=<resetSeconds>`), `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`.',
+    '- **Tiered public quotas (60-second fixed window per client IP per warm instance; `OPTIONS` exempt)**:',
+    '  - **Single calculation & MCP (`public-single`)**: **60 requests / 60s** (`POST /calculate`, `GET /api/v1`, non-batch `POST /mcp`).',
+    '  - **Report runs & artifacts (`public-runs`)**: **20 requests / 60s** (`POST /runs`, `GET /default-run`, `GET .../runs/...` on cache miss).',
+    '  - **Batch evaluation (`public-batch`)**: **10 requests / 60s**, max **100 rows**, max **256 KiB** body (`POST /calculate/batch`, MCP `cso_calculate_batch`).',
+    '- **Edge-cached read-only discovery**: `GET /api/v1/reports`, `/reports/{id}`, `/definition`, and `/default-run` are cached at the edge for 24 hours and include `RateLimit-Policy`.',
+    '- **Standard headers**: Uncached API responses include IETF `RateLimit-Policy`, `RateLimit`, `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`.',
     '- **Exceeded limit (`429`)**: Requests beyond the quota receive HTTP `429 Too Many Requests` (`code: "rate_limit_exceeded"` on REST; JSON-RPC error `-32029` on `POST /mcp`) with a `Retry-After` header in seconds.',
-    '- **High-volume sweeps**: Use `POST /api/v1/reports/{id}/calculate/batch` (or MCP `cso_calculate_batch`) to evaluate up to 10,000 rows in a single request.',
+    '- **High-volume sweeps (>100 rows)**: Run `cso dev` locally via `@cs-object/cli` + `cs-object` for up to 10,000 rows per batch with no hosted rate limits.',
     '',
     '## Error responses {#errors}',
     '',
@@ -461,14 +499,15 @@ export function renderDocsMarkdown(
     '',
     '| HTTP Status | `code` | Meaning and resolution |',
     '| --- | --- | --- |',
-    '| `400` | `invalid_inputs`, `input_precondition_failed`, `invalid_request` | Malformed JSON, unknown/invalid input, violated bounds/choices, or failed cross-parameter precondition (`diagnostics[].message` gives the exact rule). |',
+    '| `400` | `invalid_inputs`, `input_precondition_failed`, `invalid_request` | Malformed JSON, unknown/invalid input, violated bounds/choices, batch > 100 rows, or failed precondition (`diagnostics[].message` gives the exact rule). |',
     '| `404` | `report_not_found`, `run_not_found`, `not_found` | Unknown route, unknown report ID (check `GET /api/v1/reports`), or missing/expired run token (re-run `POST /runs`). |',
     '| `405` | `method_not_allowed` | Unsupported HTTP method for the route; check the `Allow` response header. |',
     '| `409` | `source_conflict` | Calculation source hash changed since the run token was issued; re-fetch `/definition` and re-run. |',
-    '| `413` | `payload_too_large` | Body exceeds 64 KiB (single/run) or 4 MiB (batch). |',
+    '| `410` | `pdf_not_hosted` | Server-side PDF rendering is disabled on the free tier; render locally from `evidence.json` or `report.html` (see `#local-pdf`). |',
+    '| `413` | `payload_too_large` | Body exceeds 64 KiB (single/run) or 256 KiB (hosted batch). |',
     '| `415` | `unsupported_media_type` | Set `Content-Type: application/json`. |',
-    '| `422` | `verification_failed`, `layout_failed` | Independent formula verification or PDF layout inspection failed; inspect `diagnostics[]`. |',
-    '| `429` | `rate_limit_exceeded` | Per-IP rate limit exceeded; wait for `Retry-After` seconds or batch sweeps with `/calculate/batch`. |',
+    '| `422` | `verification_failed` | Independent formula verification or document preparation failed; inspect `diagnostics[]`. |',
+    '| `429` | `rate_limit_exceeded` | Per-IP rate limit exceeded; wait for `Retry-After` seconds or run locally via `@cs-object/cli`. |',
     '| `502` / `503` | `runtime_failed`, `service_unavailable` | Upstream Python runtime error or unconfigured environment. |',
     '',
     '## License and engineering responsibility',
@@ -538,15 +577,15 @@ export function renderDocsHtml(
             <tr><td><code>GET</code></td><td><code>/api/v1</code></td><td>Server mode (<code>manifest</code>), API version, and route templates.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports</code></td><td>Catalog of all ${catalog.length} calculations with IDs, titles, groups, descriptions, standards, and tags.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}</code></td><td>Single report metadata with concrete <code>links</code>.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/definition</code></td><td>Static input schema (<code>numericType</code>, <code>unit</code>, <code>default</code>, <code>choices</code>, <code>bounds</code>) and declared outputs.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/definition</code></td><td>Static input schema (<code>numericType</code>, <code>unit</code>, <code>default</code>, <code>choices</code>, <code>bounds</code>) and declared outputs (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/default-run</code></td><td>Edge-cached (24h) verified run for declared default inputs with deterministic signed artifact links.</td></tr>
             <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/calculate</code></td><td>Stateless verified execution returning <code>{ outputName: number }</code>.</td></tr>
-            <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/calculate/batch</code></td><td>Stateless verified batch execution (up to 10,000 rows, 4 MiB body limit).</td></tr>
-            <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/runs</code></td><td>Create a verified run returning outputs, verification checks, and signed <code>?t=</code> artifact links.</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/calculate/batch</code></td><td>Stateless verified batch execution (up to 100 rows, 256 KiB body limit on hosted API).</td></tr>
+            <tr><td><code>POST</code></td><td><code>/api/v1/reports/{id}/runs</code></td><td>Create a verified run returning outputs, verification checks, and signed <code>?t=</code> artifact links (<code>html</code>, <code>evidence</code>, <code>steps</code>).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}</code></td><td>Run summary and artifact links (include <code>?t=...</code> for cold-start durability).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/steps.json?t=...</code></td><td>Structured JSON calculation trace with formulas, substitutions, scope text, engineering checks, applicability notes, and units.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...</code></td><td>Complete verification evidence JSON with artifact SHA-256 digests.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/report.html?t=...</code></td><td>Self-contained HTML FormulaSheet report.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/report.pdf?t=...</code></td><td>Verified PDF report with <code>X-CSO-PDF-SHA256</code> header (requires signed <code>?t=</code> token).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...</code></td><td>Complete verification evidence JSON (includes <code>document</code> for local <code>@cs-object/react</code> rendering) with artifact SHA-256 digests.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/runs/{runId}/report.html?t=...</code></td><td>Self-contained HTML FormulaSheet report ready to print locally to PDF.</td></tr>
             <tr><td><code>POST</code></td><td><code>/mcp</code></td><td>Streamable HTTP MCP JSON-RPC 2.0 server for agent tool calling.</td></tr>
           </tbody>
         </table>
@@ -567,8 +606,23 @@ export function renderDocsHtml(
           <li><code>POST /calculate</code> and <code>POST /runs</code> require strictly <code>{"inputs":{...}}</code> (64 KiB max). All ${catalog.length} calculations declare defaults for every parameter, so <code>{"inputs":{}}</code> succeeds with defaults.</li>
           <li>Integer inputs (<code>numericType: "int"</code>) require integer JSON tokens without decimals or exponents (e.g. <code>355</code>, not <code>355.0</code>). Duplicate keys and non-finite values are rejected.</li>
           <li>Member design checks also evaluate engineering <code>check()</code> and <code>applicable()</code> gates that are omitted from the flat numeric map of <code>POST /calculate</code>. Call MCP <code>cso_calculate</code> or <code>POST /runs</code> + <code>steps.json?t=...</code> to verify pass/fail and applicability.</li>
-          <li>Follow the exact artifact URLs (including <code>?t=...</code>) returned by <code>POST /runs</code> so requests succeed across serverless cold starts and the separate PDF renderer.</li>
+          <li>Follow the exact artifact URLs (including <code>?t=...</code>) returned by <code>POST /runs</code> so requests succeed across serverless cold starts and hit edge cache.</li>
         </ul>
+      </section>
+
+      <section id="local-pdf">
+        <h2>Local PDF generation</h2>
+        <p>Server-side Chromium PDF rendering is disabled on the public free tier (<code>GET .../report.pdf</code> returns HTTP <code>410 Gone</code>). Generate verified A4 FormulaSheet PDFs locally via either path:</p>
+        <h3>Path A: Render API output with <code>@cs-object/react</code> or print <code>report.html</code></h3>
+        <p>Fetch <code>evidence.json?t=...</code> from <code>POST /api/v1/reports/{id}/runs</code> and pass <code>evidence.document</code> to <code>&lt;PreparedFormulaSheet /&gt;</code> with <code>@cs-object/react/style.css</code> and <code>printFormulaSheet()</code>, or download <code>report.html?t=...</code> and print locally via browser Print or headless Playwright.</p>
+        <pre><code>npm install @cs-object/react react react-dom
+// import '@cs-object/react/style.css';
+// import { PreparedFormulaSheet, printFormulaSheet } from '@cs-object/react';
+// &lt;PreparedFormulaSheet document={evidence.document} /&gt;</code></pre>
+        <h3>Path B: Run offline with <code>@cs-object/cli</code> (also for &gt;100-row batches)</h3>
+        <pre><code>npm install -g @cs-object/cli
+pip install cs-object
+cso pdf path/to/calculation.cso.py --function calculate --out calculation.pdf</code></pre>
       </section>
 
       <section id="versioning-and-deprecation">
@@ -584,9 +638,9 @@ export function renderDocsHtml(
       <section id="rate-limits">
         <h2>Rate limits</h2>
         <ul>
-          <li><strong>Public quota:</strong> <strong>120 requests per 60-second fixed window per client IP</strong>, enforced per warm serverless instance on <code>/api/v1/*</code>, <code>/api/*</code>, and <code>POST /mcp</code> (<code>OPTIONS</code> preflights are exempt).</li>
-          <li><strong>IETF RateLimit headers:</strong> Every API response includes <code>RateLimit-Policy</code> (<code>"public-api";q=120;w=60</code>), <code>RateLimit</code> (<code>"public-api";r=&lt;remaining&gt;;t=&lt;resetSeconds&gt;</code>), <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>.</li>
-          <li><strong>Handling 429:</strong> Exceeded requests return HTTP <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds) and <code>code: "rate_limit_exceeded"</code>. For parametric studies, batch up to 10,000 rows into a single <code>POST /api/v1/reports/{id}/calculate/batch</code> request.</li>
+          <li><strong>Tiered public quotas (60-second fixed window per client IP per warm instance; <code>OPTIONS</code> exempt):</strong> <strong>60 req/60s</strong> for single calculations and MCP (<code>public-single</code>), <strong>20 req/60s</strong> for report runs and artifacts (<code>public-runs</code>), and <strong>10 req/60s</strong> for hosted batches (<code>public-batch</code>, max <strong>100 rows</strong> and <strong>256 KiB</strong> body).</li>
+          <li><strong>IETF RateLimit headers:</strong> Uncached API responses include <code>RateLimit-Policy</code>, <code>RateLimit</code>, <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Edge-cached read-only discovery endpoints (<code>/reports</code>, <code>/definition</code>, <code>/default-run</code>) emit <code>RateLimit-Policy</code>.</li>
+          <li><strong>Handling 429 &amp; large sweeps:</strong> Exceeded requests return HTTP <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds) and <code>code: "rate_limit_exceeded"</code>. For batches over 100 rows (up to 10,000 rows), run <code>cso dev</code> locally with <code>@cs-object/cli</code>.</li>
         </ul>
       </section>
 
@@ -598,14 +652,15 @@ export function renderDocsHtml(
             <tr><th>Status</th><th>Code</th><th>Resolution</th></tr>
           </thead>
           <tbody>
-            <tr><td><code>400</code></td><td><code>invalid_inputs</code>, <code>input_precondition_failed</code>, <code>invalid_request</code></td><td>Fix JSON syntax, numeric tokens, bounds/choices, or cross-parameter preconditions listed in <code>diagnostics</code>.</td></tr>
+            <tr><td><code>400</code></td><td><code>invalid_inputs</code>, <code>input_precondition_failed</code>, <code>invalid_request</code></td><td>Fix JSON syntax, numeric tokens, bounds/choices, batch row count (&le; 100), or cross-parameter preconditions listed in <code>diagnostics</code>.</td></tr>
             <tr><td><code>404</code></td><td><code>report_not_found</code>, <code>run_not_found</code>, <code>not_found</code></td><td>Verify the report ID against <code>GET /api/v1/reports</code> or create a fresh run via <code>POST /runs</code>.</td></tr>
             <tr><td><code>405</code></td><td><code>method_not_allowed</code></td><td>Use one of the HTTP methods listed in the <code>Allow</code> response header.</td></tr>
             <tr><td><code>409</code></td><td><code>source_conflict</code></td><td>Re-fetch <code>/definition</code> and re-run after deployment updates.</td></tr>
-            <tr><td><code>413</code></td><td><code>payload_too_large</code></td><td>Keep bodies within 64 KiB (single/run) or 4 MiB (batch).</td></tr>
+            <tr><td><code>410</code></td><td><code>pdf_not_hosted</code></td><td>Hosted PDF rendering is disabled; render locally from <code>evidence.json</code> or <code>report.html</code> (see <a href="#local-pdf">Local PDF generation</a>).</td></tr>
+            <tr><td><code>413</code></td><td><code>payload_too_large</code></td><td>Keep bodies within 64 KiB (single/run) or 256 KiB (hosted batch).</td></tr>
             <tr><td><code>415</code></td><td><code>unsupported_media_type</code></td><td>Set <code>Content-Type: application/json</code>.</td></tr>
-            <tr><td><code>422</code></td><td><code>verification_failed</code>, <code>layout_failed</code></td><td>Inspect <code>diagnostics</code> for verification or PDF layout findings.</td></tr>
-            <tr><td><code>429</code></td><td><code>rate_limit_exceeded</code></td><td>Wait for <code>Retry-After</code> seconds before retrying, or batch sweeps via <code>/calculate/batch</code>.</td></tr>
+            <tr><td><code>422</code></td><td><code>verification_failed</code></td><td>Inspect <code>diagnostics</code> for verification or document preparation findings.</td></tr>
+            <tr><td><code>429</code></td><td><code>rate_limit_exceeded</code></td><td>Wait for <code>Retry-After</code> seconds before retrying, or run locally via <code>@cs-object/cli</code>.</td></tr>
             <tr><td><code>502</code> / <code>503</code></td><td><code>runtime_failed</code>, <code>service_unavailable</code></td><td>Retry later or open an issue on <a href="${escapeHtml(ISSUES_URL)}">GitHub</a>.</td></tr>
           </tbody>
         </table>
@@ -687,7 +742,7 @@ export function renderDevelopersHtml(
 
       <section>
         <h2>REST API and OpenAPI specification</h2>
-        <p>Use the REST API for single verified calculations, up to 10,000-row batch sweeps, and signed HTML/PDF/JSON calculation reports.</p>
+        <p>Use the REST API for single verified calculations, up to 100-row hosted batch sweeps, and signed HTML/JSON calculation reports (render PDFs locally with <code>@cs-object/react</code> or <code>@cs-object/cli</code>).</p>
         <ul>
           <li><a href="/docs">API Documentation</a> (<a href="/docs.md">Markdown</a>)</li>
           <li><a href="/openapi.json">OpenAPI 3.1.0 Specification</a></li>
@@ -871,13 +926,13 @@ export function renderPrivacyMarkdown(origin = SITE_ORIGIN): string {
     '',
     '## Calculation inputs and stateless processing',
     '',
-    '- Numeric inputs sent to `/api/reports/{id}/calculate`, `/calculate/batch`, `/runs`, or `/mcp` are evaluated statelessly in serverless functions and are not stored in a user database.',
-    '- Creating a run via `POST /api/reports/{id}/runs` keeps prepared run artifacts in ephemeral serverless instance memory for up to 15 minutes (max 24 entries) and embeds the signed numeric inputs in the `?t=` query token returned to your client.',
+    '- Numeric inputs sent to `/api/v1/reports/{id}/calculate`, `/calculate/batch`, `/runs`, or `/mcp` are evaluated statelessly in serverless functions and are not stored in a user database.',
+    '- Deterministic results and run artifacts may be held transiently in ephemeral serverless memory (up to 15 minutes) and edge-cached when fetched via HMAC-signed `?t=` artifact URLs.',
     '- Do not submit confidential personal data or secrets to public calculation endpoints.',
     '',
-    '## Technical cookies and infrastructure logs',
+    '## Zero cookies and infrastructure logs',
     '',
-    '- Downloading a PDF from `/api/reports/{id}/runs/{runId}/report.pdf` sets one strictly necessary `HttpOnly`, `SameSite=Lax` cookie (`cso_pdf_status`, Path `/api`, 30-minute expiry) recording whether the PDF layout check passed or failed for the current run.',
+    '- This hosted service sets **no cookies** (neither tracking cookies nor technical session cookies).',
     '- The service is hosted on Vercel, which processes standard HTTP request metadata (such as IP address, timestamp, request path, and status code) for network delivery, abuse prevention, and operational reliability.',
     '',
     `For privacy questions or removal inquiries, contact the maintainer on GitHub at ${GITHUB_PROFILE_URL} or open an issue at ${ISSUES_URL}.`,
@@ -908,13 +963,13 @@ export function renderPrivacyHtml(origin = SITE_ORIGIN): string {
 
       <section>
         <h2>Calculation inputs and stateless execution</h2>
-        <p>Numeric parameters submitted to <code>/api/reports/{id}/calculate</code>, <code>/calculate/batch</code>, <code>/runs</code>, or <code>/mcp</code> are processed transiently to compute and verify results. Run artifacts from <code>POST /runs</code> are held briefly in ephemeral serverless memory (up to 15 minutes, capped at 24 entries) and encoded in signed <code>?t=</code> links returned directly to the caller. Do not submit personal data or secrets in calculation requests.</p>
+        <p>Numeric parameters submitted to <code>/api/v1/reports/{id}/calculate</code>, <code>/calculate/batch</code>, <code>/runs</code>, or <code>/mcp</code> are processed transiently to compute and verify results. Deterministic outputs and run artifacts may be cached briefly in ephemeral serverless memory (up to 15 minutes) and at the edge for signed <code>?t=</code> artifact URLs. Do not submit personal data or secrets in calculation requests.</p>
       </section>
 
       <section>
-        <h2>Cookies and hosting logs</h2>
+        <h2>Zero cookies and hosting logs</h2>
         <ul>
-          <li><strong>Technical PDF status cookie:</strong> Downloading a PDF sets a single strictly necessary <code>HttpOnly</code>, <code>SameSite=Lax</code> cookie (<code>cso_pdf_status</code>, path <code>/api</code>, 30-minute max-age) indicating whether automated PDF layout verification succeeded for that run.</li>
+          <li><strong>No cookies:</strong> This hosted service sets no cookies (neither tracking nor technical session cookies).</li>
           <li><strong>Cookieless Web Analytics:</strong> The interactive browser workspace uses Vercel Web Analytics to measure aggregate page views without cookies, cross-site tracking, or personal profiles.</li>
           <li><strong>Hosting infrastructure:</strong> Requests are served through Vercel, which processes standard HTTP access metadata (IP address, request path, status code, user agent) for routing, reliability, and abuse mitigation.</li>
         </ul>
@@ -945,7 +1000,7 @@ export function renderLlmsTxt(
     '',
     '## When to use CSO Calculation Library',
     '',
-    'Use this service when you need deterministic, auditable Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) structural steel calculations or exact 2D cross-section properties, including traceable symbolic formulas, substituted numerical steps, engineering check outcomes, applicability qualifications, and verified HTML/PDF engineering reports. Supports UK National Annex (default) and CEN recommended parameters.',
+    'Use this service when you need deterministic, auditable Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) structural steel calculations or exact 2D cross-section properties, including traceable symbolic formulas, substituted numerical steps, engineering check outcomes, applicability qualifications, and verified HTML/JSON FormulaSheet artifacts (convertible locally to PDF via `@cs-object/react` or `@cs-object/cli`). Supports UK National Annex (default) and CEN recommended parameters.',
     '',
     'Do not use automated outputs as final design sign-off without qualified structural engineer review. Legacy BS 5950 methods are out of scope.',
     '',
@@ -964,7 +1019,8 @@ export function renderLlmsTxt(
     `- [JSON API Directory (v1)](${base}/api/v1) — live manifest routes (unversioned \`${base}/api\` remains supported)`,
     `- [Calculation Catalog](${base}/api/v1/reports) — JSON list of all ${catalog.length} report IDs`,
     `- [Versioning & Deprecation Policy](${base}/docs#versioning-and-deprecation) — path versioning (\`/api/v1\`), RFC 9745 \`Deprecation\` / RFC 8594 \`Sunset\` policy, and 90-day notice window`,
-    `- [Rate Limits](${base}/docs#rate-limits) — 120 req/60s per IP with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
+    `- [Rate Limits](${base}/docs#rate-limits) — tiered per-IP quotas (60/min single & MCP, 20/min runs, 10/min batch up to 100 rows) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
+    `- [Local PDF Generation](${base}/docs#local-pdf) — render hosted \`evidence.json\` locally with \`@cs-object/react\` (\`<PreparedFormulaSheet />\`) or run \`@cs-object/cli\` (\`cso pdf\`)`,
     `- [Official CLI on npm (@cs-object/cli)](${NPM_CLI_URL}) and [Python package on PyPI (cs-object)](${PYPI_PACKAGE_URL})`,
     `- [About](${base}/about) · [Contact (GitHub)](${base}/contact) · [Privacy](${base}/privacy)`,
     `- [XML Sitemap](${base}/sitemap.xml)`,
@@ -975,7 +1031,8 @@ export function renderLlmsTxt(
     `1. **Via MCP**: Connect to \`${base}/mcp\`, call \`cso_search_calculations\` to find a report ID, \`cso_get_definition\` for exact input bounds/choices/units, and \`cso_calculate\` to run the verified calculation with engineering checks and applicability notes included.`,
     `2. **Via REST API**: Call \`GET ${base}/api/v1/reports\` to find the matching report \`id\`, \`GET ${base}/api/v1/reports/{id}/definition\` for exact input \`numericType\` (\`int\` vs \`float\`), units, defaults, \`choices\`, and \`bounds\`, and \`POST ${base}/api/v1/reports/{id}/calculate\` with \`Content-Type: application/json\` and \`{"inputs":{...}}\`.`,
     `3. For member design checks over REST, call \`POST ${base}/api/v1/reports/{id}/runs\` and fetch the returned \`steps\` URL (\`steps.json?t=...\`) to inspect engineering pass/fail \`check()\` outcomes, \`applicable()\` qualifications, scope notes, and units.`,
-    `4. For parametric studies (up to 10,000 rows), call \`POST ${base}/api/v1/reports/{id}/calculate/batch\` or MCP tool \`cso_calculate_batch\`.`,
+    `4. For parametric studies (up to 100 rows per hosted request; use local \`@cs-object/cli\` for up to 10,000 rows), call \`POST ${base}/api/v1/reports/{id}/calculate/batch\` or MCP tool \`cso_calculate_batch\`.`,
+    `5. To produce a local A4 PDF, install \`@cs-object/react\` and pass \`evidence.document\` from \`evidence.json?t=...\` to \`<PreparedFormulaSheet />\`, print \`report.html?t=...\` locally, or run \`cso pdf\` via \`@cs-object/cli\` (${base}/docs#local-pdf).`,
     '',
     `## Calculation categories (${catalog.length} reports)`,
     '',

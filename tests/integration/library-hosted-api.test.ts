@@ -18,8 +18,15 @@ import {
   consumeRateLimit,
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+  RATE_LIMIT_POLICY_NAME,
+  RATE_LIMIT_TIERS,
   resetRateLimiter,
 } from '../../library/api/_lib/rate-limit.ts';
+import {
+  deterministicDefaultRunId,
+  HOSTED_BATCH_MAX_BODY_BYTES,
+  HOSTED_BATCH_MAX_ROWS,
+} from '../../library/api/_lib/runtime.ts';
 import {
   buildHomeJsonLd,
   renderDocsHtml,
@@ -27,7 +34,6 @@ import {
 } from '../../library/api/_lib/site-content.ts';
 import * as gateway from '../../library/api/gateway.ts';
 import * as mcp from '../../library/api/mcp.ts';
-import * as pdfHandler from '../../library/api/pdf.ts';
 import * as site from '../../library/api/site.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -150,6 +156,7 @@ describe('1. Content available without JavaScript', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(res.headers.get('vary')).toBe('Accept');
+    expect(res.headers.get('cache-control')).toContain('s-maxage=3600');
 
     const html = await res.text();
     const visibleText = stripHtmlText(html);
@@ -189,6 +196,7 @@ describe('1. Content available without JavaScript', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(res.headers.get('vary')).toBe('Accept');
+    expect(res.headers.get('cache-control')).toContain('s-maxage=3600');
 
     const html = await res.text();
     expect(stripHtmlText(html).length).toBeGreaterThan(1500);
@@ -197,8 +205,11 @@ describe('1. Content available without JavaScript', () => {
     expect(html).toContain('/openapi.json');
     expect(html).toContain('id="versioning-and-deprecation"');
     expect(html).toContain('id="rate-limits"');
+    expect(html).toContain('id="local-pdf"');
     expect(html).toContain('id="errors"');
     expect(html).toContain('rate_limit_exceeded');
+    expect(html).toContain('pdf_not_hosted');
+    expect(html).toContain('PreparedFormulaSheet');
   });
 
   test('stripHtmlText ignores script/style bodies even with whitespace in end tags', () => {
@@ -332,10 +343,18 @@ describe('3. OpenAPI 3.1 spec, RFC 9727 API catalog, llms.txt, sitemap, robots',
     expect(spec.components.headers.RetryAfter).toBeDefined();
     expect(opIds.has('listReports')).toBe(true);
     expect(opIds.has('getReportDefinition')).toBe(true);
+    expect(opIds.has('getDefaultReportRun')).toBe(true);
     expect(opIds.has('calculateReport')).toBe(true);
     expect(opIds.has('calculateReportBatch')).toBe(true);
     expect(opIds.has('createReportRun')).toBe(true);
     expect(opIds.has('getReportRunSteps')).toBe(true);
+    expect(opIds.has('getReportRunPdf')).toBe(false);
+    expect(spec.components.schemas.BatchRequest.properties.rows.maxItems).toBe(
+      HOSTED_BATCH_MAX_ROWS,
+    );
+    expect(spec.components.schemas.CreateRunResponse.required).not.toContain(
+      'pdf',
+    );
   });
 
   test('/.well-known/api-catalog conforms to RFC 9727', async () => {
@@ -382,6 +401,7 @@ describe('3. OpenAPI 3.1 spec, RFC 9727 API catalog, llms.txt, sitemap, robots',
       'https://library.cs-object.com/docs#versioning-and-deprecation',
     );
     expect(llms).toContain('https://library.cs-object.com/docs#rate-limits');
+    expect(llms).toContain('https://library.cs-object.com/docs#local-pdf');
     expect(llms).toContain('https://library.cs-object.com/api/v1');
 
     const sitemapRes = site.GET(
@@ -454,7 +474,7 @@ describe('4. Structured JSON error responses and HTTP method handling on /api', 
     expect(String(body.resolution)).toContain('/api/reports');
   });
 
-  test('unsupported HTTP methods on /api and /api/pdf return structured 405 JSON with Allow', async () => {
+  test('unsupported HTTP methods on /api return structured 405 JSON with Allow', async () => {
     const putApi = await gateway.PUT(
       new Request('https://library.cs-object.com/api/gateway?__route=/', {
         method: 'PUT',
@@ -477,15 +497,6 @@ describe('4. Structured JSON error responses and HTTP method handling on /api', 
     );
     expect(delReports.status).toBe(405);
     expect(delReports.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
-
-    const postPdf = pdfHandler.POST(
-      new Request('https://library.cs-object.com/api/pdf', { method: 'POST' }),
-    );
-    expect(postPdf.status).toBe(405);
-    expect(postPdf.headers.get('content-type')).toBe(
-      'application/problem+json; charset=utf-8',
-    );
-    expect(postPdf.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
 
     const optsApi = await gateway.OPTIONS(
       new Request(
@@ -616,7 +627,7 @@ describe('6. Trust anchor pages, developer portal, and Organization JSON-LD', ()
   test.each([
     ['/about', 'About CSO Calculation Library'],
     ['/contact', 'https://github.com/viktar-b/CalculationSourceObject/issues'],
-    ['/privacy', 'cso_pdf_status'],
+    ['/privacy', 'no cookies'],
     ['/developers', '@cs-object/cli'],
   ])(
     '%s serves >=500 chars raw HTML without JS and negotiates Markdown with Vary: Accept',
@@ -930,10 +941,10 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     expect(v1Link).not.toContain('rel="successor-version"');
     expect(v1DirRes.headers.get('ratelimit-policy')).toBe(
-      `"public-api";q=${DEFAULT_RATE_LIMIT_MAX};w=${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}`,
+      `"${RATE_LIMIT_POLICY_NAME}";q=${DEFAULT_RATE_LIMIT_MAX};w=${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}`,
     );
     expect(v1DirRes.headers.get('ratelimit')).toMatch(
-      /^"public-api";r=\d+;t=\d+$/,
+      /^"public-single";r=\d+;t=\d+$/,
     );
     expect(v1DirRes.headers.get('ratelimit-limit')).toBe(
       String(DEFAULT_RATE_LIMIT_MAX),
@@ -976,6 +987,13 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       ),
     );
     expect(v1DetailRes.status).toBe(200);
+    expect(v1DetailRes.headers.get('cache-control')).toContain(
+      's-maxage=86400',
+    );
+    expect(v1DetailRes.headers.get('ratelimit-policy')).toContain(
+      `"${RATE_LIMIT_POLICY_NAME}"`,
+    );
+    expect(v1DetailRes.headers.get('ratelimit-remaining')).toBeNull();
     const v1Detail = (await v1DetailRes.json()) as {
       id: string;
       links: Record<string, string>;
@@ -987,6 +1005,17 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(v1Detail.links.calculate).toBe(
       `/api/v1/reports/${firstReportId}/calculate`,
     );
+
+    const reportsListRes = await gateway.GET(
+      new Request('https://library.cs-object.com/api/v1/reports', {
+        headers: { 'x-forwarded-for': '198.51.100.12' },
+      }),
+    );
+    expect(reportsListRes.status).toBe(200);
+    expect(reportsListRes.headers.get('cache-control')).toContain(
+      's-maxage=86400',
+    );
+    expect(reportsListRes.headers.get('ratelimit-remaining')).toBeNull();
 
     const compatDetailRes = await gateway.GET(
       new Request(
@@ -1006,13 +1035,18 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
   });
 
-  test('vercel.json rewrites /api/v1 before /api and pdf handler supports /api/v1 paths', async () => {
+  test('vercel.json drops api/pdf, enforces 15s maxDuration, rewrites /api/v1 before /api, and returns 410 Gone for report.pdf', async () => {
     const vercelConfig = JSON.parse(
       readFileSync(join(libraryDir, 'vercel.json'), 'utf8'),
-    ) as { rewrites: { source: string; destination: string }[] };
-    const idxV1Pdf = vercelConfig.rewrites.findIndex(
-      (r) => r.source === '/api/v1/reports/:reportId/runs/:runId/report.pdf',
-    );
+    ) as {
+      functions: Record<string, { maxDuration: number; memory: number }>;
+      rewrites: { source: string; destination: string }[];
+    };
+    expect(vercelConfig.functions['api/pdf.ts']).toBeUndefined();
+    expect(vercelConfig.functions['api/gateway.ts']?.maxDuration).toBe(15);
+    expect(vercelConfig.functions['api/mcp.ts']?.maxDuration).toBe(15);
+    expect(vercelConfig.functions['api/py/execute.py']?.maxDuration).toBe(15);
+
     const idxV1Root = vercelConfig.rewrites.findIndex(
       (r) => r.source === '/api/v1',
     );
@@ -1022,8 +1056,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     const idxApiWild = vercelConfig.rewrites.findIndex(
       (r) => r.source === '/api/:path*',
     );
-    expect(idxV1Pdf).toBeGreaterThan(-1);
-    expect(idxV1Root).toBeGreaterThan(idxV1Pdf);
+    expect(idxV1Root).toBeGreaterThan(-1);
     expect(idxV1Wild).toBeGreaterThan(idxV1Root);
     expect(idxApiWild).toBeGreaterThan(idxV1Wild);
 
@@ -1039,20 +1072,94 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(catchAllRegex.test('/_vercel/insights/view')).toBe(false);
 
     const firstReportId = getCatalog()[0]?.id ?? 'square';
-    const pdfRes = await pdfHandler.GET(
-      new Request(
-        `https://library.cs-object.com/api/v1/reports/${firstReportId}/runs/00000000-0000-4000-8000-000000000001/report.pdf`,
-        { headers: { 'x-forwarded-for': '198.51.100.14' } },
-      ),
+    if (existsSync(join(libraryDir, 'api', '_generated', 'definitions.json'))) {
+      const pdfRes = await gateway.GET(
+        new Request(
+          `https://library.cs-object.com/api/v1/reports/${firstReportId}/runs/00000000-0000-4000-8000-000000000001/report.pdf`,
+          { headers: { 'x-forwarded-for': '198.51.100.14' } },
+        ),
+      );
+      expect(pdfRes.status).toBe(410);
+      expect(pdfRes.headers.get('api-version')).toBe('1');
+      expect(pdfRes.headers.get('ratelimit-policy')).toContain('"public-runs"');
+      const pdfBody = (await pdfRes.json()) as Record<string, unknown>;
+      expect(pdfBody.code).toBe('pdf_not_hosted');
+      expect(String(pdfBody.resolution)).toContain('/docs#local-pdf');
+    }
+
+    const pdfProblem = buildProblemDetails(
+      new HttpError(410, 'Hosted PDF generation is disabled'),
     );
-    expect(pdfRes.status).toBe(404);
-    expect(pdfRes.headers.get('api-version')).toBe('1');
-    expect(pdfRes.headers.get('ratelimit-policy')).toContain('"public-api"');
-    const pdfBody = (await pdfRes.json()) as Record<string, unknown>;
-    expect(pdfBody.code).toBe('run_not_found');
+    expect(pdfProblem.status).toBe(410);
+    expect(pdfProblem.body.code).toBe('pdf_not_hosted');
+    expect(pdfProblem.body.resolution).toContain('@cs-object/react');
   });
 
-  test('consumeRateLimit enforces per-IP fixed windows and resets cleanly', () => {
+  test('deterministicDefaultRunId is stable RFC 4122 UUID and hosted batch caps reject >100 rows and >256 KiB', async () => {
+    const id1 = deterministicDefaultRunId('square', 'abc123');
+    const id2 = deterministicDefaultRunId('square', 'abc123');
+    const id3 = deterministicDefaultRunId('circle', 'abc123');
+    expect(id1).toBe(id2);
+    expect(id1).not.toBe(id3);
+    expect(id1).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+
+    const firstReportId = getCatalog()[0]?.id ?? 'square';
+    if (existsSync(join(libraryDir, 'api', '_generated', 'definitions.json'))) {
+      const overBody = ' '.repeat(HOSTED_BATCH_MAX_BODY_BYTES + 16);
+      const tooLargeRes = await gateway.POST(
+        new Request(
+          `https://library.cs-object.com/api/v1/reports/${firstReportId}/calculate/batch`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-forwarded-for': '198.51.100.18',
+            },
+            body: overBody,
+          },
+        ),
+      );
+      expect(tooLargeRes.status).toBe(413);
+      expect(tooLargeRes.headers.get('ratelimit-policy')).toContain(
+        '"public-batch"',
+      );
+      const tooLargeBody = (await tooLargeRes.json()) as Record<
+        string,
+        unknown
+      >;
+      expect(tooLargeBody.code).toBe('payload_too_large');
+
+      const overRows = Array.from(
+        { length: HOSTED_BATCH_MAX_ROWS + 1 },
+        () => ({}),
+      );
+      const tooManyRowsRes = await gateway.POST(
+        new Request(
+          `https://library.cs-object.com/api/v1/reports/${firstReportId}/calculate/batch`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-forwarded-for': '198.51.100.19',
+            },
+            body: JSON.stringify({ rows: overRows }),
+          },
+        ),
+      );
+      expect(tooManyRowsRes.status).toBe(400);
+      const tooManyRowsBody = (await tooManyRowsRes.json()) as Record<
+        string,
+        unknown
+      >;
+      expect(String(tooManyRowsBody.error)).toContain(
+        String(HOSTED_BATCH_MAX_ROWS),
+      );
+    }
+  });
+
+  test('consumeRateLimit enforces tiered per-IP fixed windows and resets cleanly', () => {
     const reqA = new Request('https://library.cs-object.com/api/v1/reports', {
       headers: { 'x-forwarded-for': '198.51.100.20, 10.0.0.1' },
     });
@@ -1061,17 +1168,29 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     });
 
     const first = consumeRateLimit(reqA, {
+      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 1_000,
     });
     expect(first.allowed).toBe(true);
     expect(first.remaining).toBe(1);
-    expect(first.headers['RateLimit-Policy']).toBe('"public-api";q=2;w=30');
-    expect(first.headers.RateLimit).toBe('"public-api";r=1;t=30');
+    expect(first.headers['RateLimit-Policy']).toBe('"public-single";q=2;w=30');
+    expect(first.headers.RateLimit).toBe('"public-single";r=1;t=30');
     expect(first.headers['Retry-After']).toBeUndefined();
 
+    const batchHit = consumeRateLimit(reqA, {
+      tier: 'batch',
+      nowMs: 1_000,
+    });
+    expect(batchHit.allowed).toBe(true);
+    expect(batchHit.limit).toBe(RATE_LIMIT_TIERS.batch.max);
+    expect(batchHit.headers['RateLimit-Policy']).toBe(
+      '"public-batch";q=10;w=60',
+    );
+
     const second = consumeRateLimit(reqA, {
+      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 5_000,
@@ -1080,6 +1199,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(second.remaining).toBe(0);
 
     const third = consumeRateLimit(reqA, {
+      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 6_000,
@@ -1091,6 +1211,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
 
     // Different client IP is unaffected
     const otherIp = consumeRateLimit(reqB, {
+      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 6_000,
@@ -1100,6 +1221,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
 
     // After window expiry, client A is allowed again
     const afterReset = consumeRateLimit(reqA, {
+      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 31_001,
@@ -1108,7 +1230,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(afterReset.remaining).toBe(1);
   });
 
-  test('REST gateway and POST /mcp enforce 429 with Retry-After while OPTIONS stays exempt', async () => {
+  test('REST gateway and POST /mcp enforce tiered 429 with Retry-After while OPTIONS stays exempt', async () => {
     const restIp = '203.0.113.42';
     for (let i = 0; i < DEFAULT_RATE_LIMIT_MAX; i += 1) {
       const ok = await gateway.GET(
@@ -1143,7 +1265,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     expect(preflight.status).toBe(204);
 
-    // POST /mcp shares the same per-IP quota and returns HTTP 429 + Retry-After
+    // POST /mcp shares the single per-IP quota and returns HTTP 429 + Retry-After
     const blockedMcp = await mcp.POST(
       new Request('https://library.cs-object.com/mcp', {
         method: 'POST',
@@ -1162,5 +1284,54 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     };
     expect(mcpProblem.error.code).toBe(-32029);
     expect(mcpProblem.error.data.code).toBe('rate_limit_exceeded');
+
+    // MCP cso_calculate_batch enforces the stricter 10/min batch tier independently
+    const batchIp = '203.0.113.99';
+    for (let i = 0; i < RATE_LIMIT_TIERS.batch.max; i += 1) {
+      const res = await mcp.POST(
+        new Request('https://library.cs-object.com/mcp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': batchIp,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: i + 1,
+            method: 'tools/call',
+            params: {
+              name: 'cso_calculate_batch',
+              arguments: { report_id: 'nonexistent-report', rows: [] },
+            },
+          }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('ratelimit-policy')).toBe(
+        `"${RATE_LIMIT_TIERS.batch.name}";q=${RATE_LIMIT_TIERS.batch.max};w=${RATE_LIMIT_TIERS.batch.windowSeconds}`,
+      );
+    }
+    const blockedMcpBatch = await mcp.POST(
+      new Request('https://library.cs-object.com/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': batchIp,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 99,
+          method: 'tools/call',
+          params: {
+            name: 'cso_calculate_batch',
+            arguments: { report_id: 'nonexistent-report', rows: [] },
+          },
+        }),
+      }),
+    );
+    expect(blockedMcpBatch.status).toBe(429);
+    expect(blockedMcpBatch.headers.get('ratelimit-policy')).toContain(
+      '"public-batch"',
+    );
   });
 });

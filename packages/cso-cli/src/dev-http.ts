@@ -161,9 +161,14 @@ function collectInputDomainDiagnostics(
   }
 }
 
+export interface ParseDevBatchOptions {
+  readonly maxRows?: number;
+}
+
 export function parseDevBatchRequest(
   body: string | Buffer,
   definition: Pick<CalculationDefinition, 'inputs' | 'outputs'>,
+  options?: ParseDevBatchOptions,
 ): ParsedDevBatchRequest {
   let text: string;
   if (Buffer.isBuffer(body)) {
@@ -202,11 +207,14 @@ export function parseDevBatchRequest(
     throw new HttpError(400, 'rows must be an array');
   }
   const rawRows = parsedValue.rows;
-  if (rawRows.length > MAX_BATCH_ROWS) {
-    throw new HttpError(
-      400,
-      `Batch rows exceed maximum of ${MAX_BATCH_ROWS}`,
-    );
+  const maxRows =
+    options?.maxRows !== undefined &&
+    Number.isInteger(options.maxRows) &&
+    options.maxRows >= 0
+      ? Math.min(options.maxRows, MAX_BATCH_ROWS)
+      : MAX_BATCH_ROWS;
+  if (rawRows.length > maxRows) {
+    throw new HttpError(400, `Batch rows exceed maximum of ${maxRows}`);
   }
 
   let onError: BatchOnError = 'collect';
@@ -234,8 +242,14 @@ export function parseDevBatchRequest(
   if (parsedValue.outputs === undefined) {
     outputColumns = definition.outputs.map((output) => output.name);
   } else {
-    if (!Array.isArray(parsedValue.outputs) || parsedValue.outputs.length === 0) {
-      throw new HttpError(400, 'outputs must be a non-empty array of output names');
+    if (
+      !Array.isArray(parsedValue.outputs) ||
+      parsedValue.outputs.length === 0
+    ) {
+      throw new HttpError(
+        400,
+        'outputs must be a non-empty array of output names',
+      );
     }
     const seenOutputs = new Set<string>();
     outputColumns = [];
@@ -273,7 +287,11 @@ export function parseDevBatchRequest(
       fixedInputs[name] = checked.value;
       fixedTokens[name] = checked.token;
       fixedKeys.add(name);
-      collectInputDomainDiagnostics(input, checked.value, fixedDomainDiagnostics);
+      collectInputDomainDiagnostics(
+        input,
+        checked.value,
+        fixedDomainDiagnostics,
+      );
     }
   }
 
