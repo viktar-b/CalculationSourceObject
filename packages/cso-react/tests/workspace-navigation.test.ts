@@ -396,6 +396,7 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
         navigation: 'sidebar',
         liveReload: false,
         preferDefaultRun: true,
+        checksActions: createElement('a', { href: '/changes' }, 'See Changes'),
       }),
     );
     expect(appHtml).toContain('Structural Library');
@@ -406,6 +407,7 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(appHtml).toContain('id="pdf"');
     expect(appHtml).toContain('id="checks"');
     expect(appHtml).toContain('Source-to-document');
+    expect(appHtml).toContain('See Changes');
     expect(appHtml).not.toContain('Independent reference');
     expect(appHtml).not.toContain('PDF layout');
     expect(appHtml).not.toContain('Human inspection');

@@ -1,3 +1,4 @@
+@import "@cs-object/react/style.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./shadcn.css";
@@ -14,5 +15,75 @@
   }
   html {
     @apply font-mono;
+  }
+}
+
+.cso-fdiff-tok--before {
+  background: rgba(244, 63, 94, 0.22);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.cso-fdiff-tok--after {
+  background: rgba(16, 185, 129, 0.22);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.cso-lookup-table th.cso-fdiff-tok--before,
+.cso-lookup-table td.cso-fdiff-tok--before {
+  background: rgba(244, 63, 94, 0.16);
+  border-radius: 0;
+  padding: 4px 10px;
+}
+
+.cso-lookup-table th.cso-fdiff-tok--after,
+.cso-lookup-table td.cso-fdiff-tok--after {
+  background: rgba(16, 185, 129, 0.16);
+  border-radius: 0;
+  padding: 4px 10px;
+}
+
+.cso-diff-row--before {
+  background: #fff6f7;
+}
+
+.cso-diff-row--after {
+  background: #f3fcf7;
+}
+
+.cso-diff-row .cso-lookup-table {
+  background: #ffffff;
+}
+
+.cso-fdiff-cnd-table mtd {
+  text-align: left;
+  padding-block: 0.22em;
+}
+
+.cso-fdiff-cnd-table mtd:first-child {
+  padding-right: 1.15em;
+}
+
+@media screen and (max-width: 40rem) {
+  .cso-diff-header {
+    display: none;
+  }
+  .cso-diff-cells {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cso-diff-cells > * {
+    width: auto;
+    min-width: 0;
+    border-right: 0;
+  }
+  .cso-diff-cell-desc,
+  .cso-diff-cell-notes {
+    grid-column: 1 / -1;
+  }
+  .cso-diff-cell-sv {
+    justify-content: flex-start;
+    padding-left: 10px;
   }
 }

@@ -59,6 +59,10 @@ export interface CalculationAppProps {
   readonly brand?: ReactNode;
   /** Optional extra header actions rendered alongside API / Inputs / PDF controls. */
   readonly headerActions?: ReactNode;
+  /** Optional extra actions rendered next to the verification checks status bar (e.g. "See Changes"). */
+  readonly checksActions?:
+    | ReactNode
+    | ((report: CatalogReportSummary | undefined) => ReactNode);
   /**
    * Navigation layout strategy:
    * - `'auto'` (default): compact header dropdown for up to 5 ungrouped reports;
@@ -210,6 +214,7 @@ function checkText(status: string | undefined): string {
 export function CalculationApp({
   brand,
   headerActions,
+  checksActions,
   navigation = 'auto',
   apiBaseUrl = '',
   liveReload = true,
@@ -808,31 +813,36 @@ export function CalculationApp({
       problem={problem}
       checks={
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b px-4 py-2 text-xs sm:px-6">
-          <dl
-            id="checks"
-            aria-label="Verification status"
-            className="flex flex-wrap gap-x-5 gap-y-1"
-          >
-            {visibleChecks.map(([key, label]) => {
-              const value = run?.checks[key].status;
-              return (
-                <div key={key} className="flex items-baseline gap-1">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd
-                    className={
-                      value === 'passed'
-                        ? 'font-medium text-primary'
-                        : value === 'failed'
-                          ? 'font-medium text-destructive'
-                          : 'text-muted-foreground'
-                    }
-                  >
-                    {checkText(value)}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <dl
+              id="checks"
+              aria-label="Verification status"
+              className="flex flex-wrap gap-x-5 gap-y-1"
+            >
+              {visibleChecks.map(([key, label]) => {
+                const value = run?.checks[key].status;
+                return (
+                  <div key={key} className="flex items-baseline gap-1">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd
+                      className={
+                        value === 'passed'
+                          ? 'font-medium text-primary'
+                          : value === 'failed'
+                            ? 'font-medium text-destructive'
+                            : 'text-muted-foreground'
+                      }
+                    >
+                      {checkText(value)}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+            {typeof checksActions === 'function'
+              ? checksActions(selected)
+              : checksActions}
+          </div>
           <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
             {showSubbarOutline && (
               <SheetOutlineMenu
