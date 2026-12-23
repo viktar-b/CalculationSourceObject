@@ -1,11 +1,11 @@
 """Shear resistance, shear buckling, high-shear reduction, and EN 1993-1-5 web transverse force resistance for parallel flange channels (PFC)."""
 
-import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
     calculation,
+    check,
     document_section,
     figure,
     section,
@@ -123,7 +123,8 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Evaluates major-plane shear (z-z axis, A_{v,z}), EN 1993-1-5 Cl. 5 shear buckling, "
+            "- Evaluates major-plane shear (z-z axis, A_{v,z}), EN 1993-1-5 Cl. 5 shear buckling "
+            "(one-sided channel flange width cap b_{f,eff} <= t_{w} + 15 ε_{f} t_{f} per Cl. 5.4(1)), "
             "and Cl. 6 web transverse force resistance using clear web depth h_{w,c} = h_{t} - 2 t_{f}.\n"
             "- Assumes shear acts through shear centre S (or twisting is restrained) and steps web "
             "and flange yield strengths separately at t_{w} and t_{f}.\n"
@@ -160,6 +161,18 @@ def calculate(
             ),
         ] = section_depth - 2.0 * flange_thickness
 
+        channel_flange_sides: Final[
+            Annotated[
+                int,
+                symbol(
+                    id="n_fl_pfc",
+                    glyph="n_{fl,pfc}",
+                    description="Single-sided channel flange overhang count (EN 1993-1-5 Cl. 5.4(1))",
+                    unit="",
+                ),
+            ]
+        ] = 1
+
     shear = shear_resistance(
         shear_area=profile["shear_area_z"],
         yield_strength=web_material["yield_strength"],
@@ -182,6 +195,8 @@ def calculate(
         eta=eta,
         applied_moment=applied_moment,
         applied_shear=applied_shear,
+        flange_overhang_sides=channel_flange_sides,
+        gamma_m0=na_factors["gamma_m0"],
         gamma_m1=na_factors["gamma_m1"],
     )
 
@@ -194,14 +209,7 @@ def calculate(
                 description="Shear-buckling exemption limit for active stiffening condition (EN 1993-1-5 Cl. 5.1(2))",
                 unit="",
             ),
-        ] = (
-            shear["shear_buckling_slenderness_limit"]
-            if end_post_type == 3
-            else 31.0
-            * shear["epsilon"]
-            * math.sqrt(buckling["shear_buckling_coefficient"])
-            / eta
-        )
+        ] = buckling["shear_buckling_slenderness_limit"]
 
         governing_shear_resistance: Annotated[
             float,
@@ -229,6 +237,13 @@ def calculate(
                 unit="",
             ),
         ] = applied_shear / governing_shear_resistance
+
+        check(
+            id="governing-shear-utilization",
+            targets=("governing_shear_utilization",),
+            explanation="Governing shear utilization ratio does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.6 / EN 1993-1-5 Cl. 5.5)",
+            predicate=governing_shear_utilization <= 1.0,
+        )
 
     web_force = web_transverse_force(
         web_depth=clear_web_depth,

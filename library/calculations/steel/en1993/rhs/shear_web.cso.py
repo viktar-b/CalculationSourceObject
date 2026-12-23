@@ -47,7 +47,7 @@ from .inputs import SectionDepth, SectionWidth, WallThickness
     id="en1993-rhs-shear",
     title="EN 1993: Rectangular hollow section shear and web bearing resistance",
     metadata={
-        "standard": "BS EN 1993-1-1 Cl. 6.2.6 & 6.2.8 / BS EN 1993-1-5 Cl. 5.1(2) / BS EN 1993-1-8 Cl. 7.5.2 / BS EN 10210 / BS EN 10219",
+        "standard": "BS EN 1993-1-1 Cl. 6.2.6 & 6.2.8 / BS EN 1993-1-5 Cl. 5.1(2) / BS EN 1993-1-8 Cl. 7.5.2 Tables 7.11 & 7.13 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
             "plastic_shear_resistance",
             "shear_utilization",
@@ -132,8 +132,9 @@ def calculate(
         content=(
             "- Evaluates shear parallel to depth h_{t} (webs) using A_{v,z} = A_{t} h_{t} / (b_{t} + h_{t}) "
             "(Cl. 6.2.6(3)(f)) and clear web height h_{w,c} = h_{t} - 2 t_{t}; swap h_{t} and b_{t} for width-parallel shear.\n"
-            "- Evaluates full-width transverse sidewall yielding and buckling across both depth-h_{t} sidewalls "
-            "(2 t_{t}) using outer corner radius r_{out}; excludes torsion and partial-width chord face bending."
+            "- Evaluates full-width one-sided transverse sidewall yielding and buckling across both depth-h_{t} sidewalls "
+            "(2 t_{t}) per BS EN 1993-1-8 Cl. 7.5.2 Tables 7.11 & 7.13 using clear height h_{w,c} = h_{t} - 2 t_{t} "
+            "(γ_{M5} = 1.0; opposing-flange X-joints require an additional 0.8 buckling factor); excludes torsion and partial-width chord face bending."
         ),
     )
 
@@ -175,7 +176,6 @@ def calculate(
     bearing = hollow_web_bearing(
         section_depth=section_depth,
         wall_thickness=wall_thickness,
-        outer_corner_radius=profile["outer_corner_radius"],
         yield_strength=material["yield_strength"],
         stiff_bearing_length=stiff_bearing_length,
         load_position=load_position,

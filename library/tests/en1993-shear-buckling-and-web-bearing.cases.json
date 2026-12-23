@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1",
   "suite": "en1993-shear-buckling-and-web-bearing",
-  "description": "Multi-branch compilation, guard rejections, and non-duplicative physics invariants for EN 1993-1-5 Cl. 5 shear buckling, SHS/RHS hollow-section transverse sidewall bearing, Split Tee shear/web, and EHS shear modules.",
+  "description": "Multi-branch compilation, guard rejections, and non-duplicative physics invariants for EN 1993-1-5 Cl. 5 shear buckling, SHS/RHS hollow-section transverse sidewall bearing (EN 1993-1-8 Tables 7.11 & 7.13), Split Tee shear/local stem bearing, and EHS shear modules.",
   "cases": [
     {
       "id": "sb-rigid-short-panel",
@@ -175,9 +175,9 @@
       ]
     },
     {
-      "id": "sb-wide-flange-cap",
+      "id": "sb-wide-flange-two-sided",
       "target": "en1993-shear-buckling",
-      "branch": "Flange width exceeding 15 epsilon t_f each side capped by Cl. 5.4(1)",
+      "branch": "Two-sided symmetric flange capped at t_w + 30 epsilon_f t_f (Cl. 5.4(1))",
       "inputs": {
         "web_depth": 1000.0,
         "web_thickness": 10.0,
@@ -185,12 +185,66 @@
         "flange_width": 600.0,
         "flange_thickness": 12.0,
         "end_post_type": 1,
+        "flange_overhang_sides": 2,
         "applied_moment": 200.0,
         "applied_shear": 700.0
       },
       "checks": [
-        { "kind": "range", "output": "effective_flange_width", "gt": 0.0, "lt": 600.0 }
+        { "kind": "range", "output": "effective_flange_width", "gt": 200.0, "lt": 600.0 }
       ]
+    },
+    {
+      "id": "sb-wide-flange-one-sided",
+      "target": "en1993-shear-buckling",
+      "branch": "One-sided channel flange capped at t_w + 15 epsilon_f t_f (Cl. 5.4(1))",
+      "inputs": {
+        "web_depth": 1000.0,
+        "web_thickness": 10.0,
+        "stiffener_spacing": 1500.0,
+        "flange_width": 600.0,
+        "flange_thickness": 12.0,
+        "end_post_type": 1,
+        "flange_overhang_sides": 1,
+        "applied_moment": 200.0,
+        "applied_shear": 700.0
+      },
+      "checks": [
+        { "kind": "range", "output": "effective_flange_width", "gt": 100.0, "lt": 200.0 }
+      ]
+    },
+    {
+      "id": "sb-gamma-m0-1-m1-1p1",
+      "target": "en1993-shear-buckling",
+      "branch": "M_f,Rd evaluated with gamma_M0 = 1.0 while stability uses gamma_M1 = 1.1 (Cl. 5.4(1) / Cl. 7.1(1))",
+      "inputs": {
+        "web_depth": 1200.0,
+        "web_thickness": 8.0,
+        "stiffener_spacing": 1500.0,
+        "flange_width": 300.0,
+        "flange_thickness": 20.0,
+        "end_post_type": 1,
+        "applied_moment": 1500.0,
+        "applied_shear": 800.0,
+        "gamma_m0": 1.0,
+        "gamma_m1": 1.1
+      }
+    },
+    {
+      "id": "sb-gamma-m0-1p1-m1-1p1",
+      "target": "en1993-shear-buckling",
+      "branch": "M_f,Rd evaluated with gamma_M0 = 1.1 and gamma_M1 = 1.1",
+      "inputs": {
+        "web_depth": 1200.0,
+        "web_thickness": 8.0,
+        "stiffener_spacing": 1500.0,
+        "flange_width": 300.0,
+        "flange_thickness": 20.0,
+        "end_post_type": 1,
+        "applied_moment": 1500.0,
+        "applied_shear": 800.0,
+        "gamma_m0": 1.1,
+        "gamma_m1": 1.1
+      }
     },
     {
       "id": "sb-tw-thin",
@@ -232,7 +286,6 @@
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 10.0,
-        "outer_corner_radius": 15.0,
         "stiff_bearing_length": 50.0,
         "load_position": 1,
         "applied_transverse_force": 200.0
@@ -245,7 +298,6 @@
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 10.0,
-        "outer_corner_radius": 15.0,
         "stiff_bearing_length": 100.0,
         "load_position": 1,
         "applied_transverse_force": 200.0
@@ -258,7 +310,6 @@
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 10.0,
-        "outer_corner_radius": 15.0,
         "stiff_bearing_length": 200.0,
         "load_position": 1,
         "applied_transverse_force": 200.0
@@ -271,7 +322,6 @@
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 10.0,
-        "outer_corner_radius": 15.0,
         "stiff_bearing_length": 100.0,
         "load_position": 2,
         "applied_transverse_force": 200.0
@@ -284,7 +334,6 @@
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 10.0,
-        "outer_corner_radius": 15.0,
         "stiff_bearing_length": 0.0,
         "load_position": 2,
         "applied_transverse_force": 100.0
@@ -298,9 +347,8 @@
       "target": "en1993-hollow-web-bearing",
       "branch": "Stocky hollow sidewall on buckling plateau (lambda_sw <= 0.2, chi = 1)",
       "inputs": {
-        "section_depth": 80.0,
-        "wall_thickness": 12.0,
-        "outer_corner_radius": 18.0,
+        "section_depth": 60.0,
+        "wall_thickness": 10.0,
         "stiff_bearing_length": 80.0,
         "load_position": 1,
         "applied_transverse_force": 400.0
@@ -311,26 +359,12 @@
       ]
     },
     {
-      "id": "hwb-sharp-corner",
-      "target": "en1993-hollow-web-bearing",
-      "branch": "Sharp-cornered box (r_o = 0 < t_w) using clear height h_t - 2 t_w",
-      "inputs": {
-        "section_depth": 200.0,
-        "wall_thickness": 10.0,
-        "outer_corner_radius": 0.0,
-        "stiff_bearing_length": 100.0,
-        "load_position": 1,
-        "applied_transverse_force": 200.0
-      }
-    },
-    {
       "id": "hwb-tw-6",
       "target": "en1993-hollow-web-bearing",
       "branch": "Hollow web bearing thickness sweep t_w = 6 mm",
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 6.0,
-        "outer_corner_radius": 24.0,
         "stiff_bearing_length": 100.0,
         "load_position": 1
       }
@@ -342,7 +376,6 @@
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 10.0,
-        "outer_corner_radius": 24.0,
         "stiff_bearing_length": 100.0,
         "load_position": 1
       }
@@ -354,7 +387,6 @@
       "inputs": {
         "section_depth": 200.0,
         "wall_thickness": 16.0,
-        "outer_corner_radius": 24.0,
         "stiff_bearing_length": 100.0,
         "load_position": 1
       }
@@ -438,6 +470,24 @@
       }
     },
     {
+      "id": "hot-rolled-i-stocky-exempt-high-shear",
+      "target": "en1993-hot-formed-i-shear-web",
+      "branch": "Stocky exempt 457x191x82 UB at V_Ed = 950 kN (passes plastic shear V_pl,Rd = 986.1 kN despite clear-web V_b,Rd < V_Ed)",
+      "inputs": {
+        "section_depth": 460.0,
+        "section_width": 191.3,
+        "web_thickness": 9.9,
+        "flange_thickness": 16.0,
+        "root_radius": 10.2,
+        "end_post_type": 3,
+        "applied_shear": 950.0
+      },
+      "checks": [
+        { "kind": "bound", "left": "governing_shear_resistance", "op": "==", "right": "plastic_shear_resistance" },
+        { "kind": "range", "output": "governing_shear_utilization", "gt": 0.9, "lt": 1.0 }
+      ]
+    },
+    {
       "id": "hot-rolled-i-slender-unstiffened",
       "target": "en1993-hot-formed-i-shear-web",
       "branch": "Slender deep hot-rolled I-section unstiffened web",
@@ -486,6 +536,24 @@
       },
       "checks": [
         { "kind": "bound", "left": "governing_shear_resistance", "op": "<=", "right": "plastic_shear_resistance" }
+      ]
+    },
+    {
+      "id": "pfc-wide-flange-one-sided-cap",
+      "target": "en1993-pfc-shear-web",
+      "branch": "Wide-flange slender channel triggers one-sided Cl. 5.4(1) flange cap t_w + 15 epsilon_f t_f",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 250.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 10.0,
+        "root_radius": 8.0,
+        "end_post_type": 1,
+        "stiffener_spacing": 900.0,
+        "applied_shear": 250.0
+      },
+      "checks": [
+        { "kind": "range", "output": "flange_shear_buckling_resistance", "gt": 0.0 }
       ]
     },
     {
@@ -544,6 +612,60 @@
         "stiff_bearing_length": 100.0,
         "load_position": 2,
         "applied_transverse_force": 250.0
+      }
+    },
+    {
+      "id": "shs-150x8-hf-interior",
+      "target": "en1993-shs-shear",
+      "branch": "Hot-finished SHS 150x150x8 interior bearing (matches CF identically per EN 1993-1-8)",
+      "inputs": {
+        "section_depth": 150.0,
+        "wall_thickness": 8.0,
+        "manufacturing_process": 1,
+        "stiff_bearing_length": 100.0,
+        "load_position": 1,
+        "applied_transverse_force": 200.0
+      }
+    },
+    {
+      "id": "shs-150x8-cf-interior",
+      "target": "en1993-shs-shear",
+      "branch": "Cold-formed SHS 150x150x8 interior bearing (matches HF identically per EN 1993-1-8)",
+      "inputs": {
+        "section_depth": 150.0,
+        "wall_thickness": 8.0,
+        "manufacturing_process": 2,
+        "stiff_bearing_length": 100.0,
+        "load_position": 1,
+        "applied_transverse_force": 200.0
+      }
+    },
+    {
+      "id": "rhs-200x100x8-hf-end",
+      "target": "en1993-rhs-shear",
+      "branch": "Hot-finished RHS 200x100x8 end bearing (matches CF identically per EN 1993-1-8)",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 100.0,
+        "wall_thickness": 8.0,
+        "manufacturing_process": 1,
+        "stiff_bearing_length": 100.0,
+        "load_position": 2,
+        "applied_transverse_force": 200.0
+      }
+    },
+    {
+      "id": "rhs-200x100x8-cf-end",
+      "target": "en1993-rhs-shear",
+      "branch": "Cold-formed RHS 200x100x8 end bearing (matches HF identically per EN 1993-1-8)",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 100.0,
+        "wall_thickness": 8.0,
+        "manufacturing_process": 2,
+        "stiff_bearing_length": 100.0,
+        "load_position": 2,
+        "applied_transverse_force": 200.0
       }
     },
     {
@@ -616,56 +738,77 @@
       }
     },
     {
-      "id": "tee-stocky-type-a",
+      "id": "tee-stocky-uc-interior",
       "target": "en1993-tee-split-from-i-shear-web",
-      "branch": "Stocky split tee exempt from shear buckling (Type (a) load)",
+      "branch": "Stocky UC-split tee interior single-flange bearing (c_w / t_w <= 14 epsilon)",
       "inputs": {
-        "section_breadth": 253.0,
-        "section_depth": 338.9,
-        "web_thickness": 11.7,
-        "flange_thickness": 16.2,
-        "root_radius": 15.2,
-        "applied_shear": 200.0,
-        "load_type": 1
+        "section_breadth": 258.8,
+        "section_depth": 133.4,
+        "web_thickness": 12.8,
+        "flange_thickness": 20.5,
+        "root_radius": 12.7,
+        "applied_shear": 150.0,
+        "bearing_position": 1,
+        "stiff_bearing_length": 100.0,
+        "applied_transverse_force": 200.0
       },
       "checks": [
-        { "kind": "bound", "left": "governing_shear_resistance", "op": "==", "right": "plastic_shear_resistance" }
+        { "kind": "bound", "left": "stem_outstand_slenderness", "op": "<=", "right": "stem_outstand_class3_limit" },
+        { "kind": "range", "output": "stem_bearing_utilization", "gt": 0.0, "le": 1.0 }
       ]
     },
     {
-      "id": "tee-slender-stem",
+      "id": "tee-stocky-uc-end-small-cend",
       "target": "en1993-tee-split-from-i-shear-web",
-      "branch": "Slender split tee stem governed by Cl. 5 shear buckling",
+      "branch": "Stocky UC-split tee end-support bearing with c_end < t_f + r_t",
       "inputs": {
-        "section_breadth": 250.0,
-        "section_depth": 600.0,
-        "web_thickness": 6.0,
+        "section_breadth": 258.8,
+        "section_depth": 133.4,
+        "web_thickness": 12.8,
+        "flange_thickness": 20.5,
+        "root_radius": 12.7,
+        "applied_shear": 150.0,
+        "bearing_position": 2,
+        "stiff_bearing_length": 100.0,
+        "end_distance": 10.0,
+        "applied_transverse_force": 200.0
+      }
+    },
+    {
+      "id": "tee-stocky-uc-end-large-cend",
+      "target": "en1993-tee-split-from-i-shear-web",
+      "branch": "Stocky UC-split tee end-support bearing with c_end >= t_f + r_t matches interior",
+      "inputs": {
+        "section_breadth": 258.8,
+        "section_depth": 133.4,
+        "web_thickness": 12.8,
+        "flange_thickness": 20.5,
+        "root_radius": 12.7,
+        "applied_shear": 150.0,
+        "bearing_position": 2,
+        "stiff_bearing_length": 100.0,
+        "end_distance": 100.0,
+        "applied_transverse_force": 200.0
+      }
+    },
+    {
+      "id": "tee-slender-ub-high-shear",
+      "target": "en1993-tee-split-from-i-shear-web",
+      "branch": "Slender UB-split tee (457x191x82 half) flags outstand Class 4 slenderness (c_w / t_w > 14 epsilon) and triggers Cl. 6.2.8 high shear",
+      "inputs": {
+        "section_breadth": 191.3,
+        "section_depth": 230.0,
+        "web_thickness": 9.9,
         "flange_thickness": 16.0,
-        "root_radius": 12.0,
-        "applied_shear": 200.0,
-        "load_type": 1
-      },
-      "checks": [
-        { "kind": "bound", "left": "governing_shear_resistance", "op": "<", "right": "plastic_shear_resistance" }
-      ]
-    },
-    {
-      "id": "tee-high-shear-type-c",
-      "target": "en1993-tee-split-from-i-shear-web",
-      "branch": "Split tee high-shear Cl. 6.2.8 trigger with Type (c) end load and CEN NA",
-      "inputs": {
-        "section_breadth": 253.0,
-        "section_depth": 338.9,
-        "web_thickness": 11.7,
-        "flange_thickness": 16.2,
-        "root_radius": 15.2,
+        "root_radius": 10.2,
         "national_annex": 2,
-        "eta": 1.2,
-        "applied_shear": 550.0,
-        "load_type": 3,
-        "end_distance": 40.0
+        "applied_shear": 300.0,
+        "bearing_position": 1,
+        "stiff_bearing_length": 100.0,
+        "applied_transverse_force": 200.0
       },
       "checks": [
+        { "kind": "bound", "left": "stem_outstand_slenderness", "op": ">", "right": "stem_outstand_class3_limit" },
         { "kind": "range", "output": "high_shear_reduction_factor", "gt": 0.0, "lt": 1.0 }
       ]
     },
@@ -675,7 +818,7 @@
       "branch": "Split tee stiff bearing sweep s_s = 50 mm",
       "inputs": {
         "stiff_bearing_length": 50.0,
-        "load_type": 1
+        "bearing_position": 1
       }
     },
     {
@@ -684,7 +827,7 @@
       "branch": "Split tee stiff bearing sweep s_s = 150 mm",
       "inputs": {
         "stiff_bearing_length": 150.0,
-        "load_type": 1
+        "bearing_position": 1
       }
     },
     {
@@ -693,7 +836,7 @@
       "branch": "Split tee stiff bearing sweep s_s = 300 mm",
       "inputs": {
         "stiff_bearing_length": 300.0,
-        "load_type": 1
+        "bearing_position": 1
       }
     },
     {
@@ -835,6 +978,13 @@
       "inputs": { "end_post_type": 4 }
     },
     {
+      "id": "reject-sb-flange-sides-choice",
+      "target": "en1993-shear-buckling",
+      "guard": "choice",
+      "reason": "Invalid flange_overhang_sides = 3 rejected by Literal choice guard",
+      "inputs": { "flange_overhang_sides": 3 }
+    },
+    {
       "id": "reject-sb-flange-narrower-than-web",
       "target": "en1993-shear-buckling",
       "guard": "assert",
@@ -867,14 +1017,7 @@
       "target": "en1993-hollow-web-bearing",
       "guard": "assert",
       "reason": "Section depth <= 2 t_w rejected by assert guard",
-      "inputs": { "section_depth": 20.0, "wall_thickness": 10.0, "outer_corner_radius": 5.0 }
-    },
-    {
-      "id": "reject-hwb-depth-corner",
-      "target": "en1993-hollow-web-bearing",
-      "guard": "assert",
-      "reason": "Section depth <= 2 r_o rejected by assert guard",
-      "inputs": { "section_depth": 30.0, "wall_thickness": 5.0, "outer_corner_radius": 15.0 }
+      "inputs": { "section_depth": 20.0, "wall_thickness": 10.0 }
     },
     {
       "id": "reject-hwb-negative-bearing",
@@ -884,11 +1027,11 @@
       "inputs": { "stiff_bearing_length": -5.0 }
     },
     {
-      "id": "reject-tee-bearing-gt-spacing",
+      "id": "reject-tee-bearing-position-choice",
       "target": "en1993-tee-split-from-i-shear-web",
-      "guard": "assert",
-      "reason": "Stiff bearing length exceeding stiffener spacing rejected by assert guard",
-      "inputs": { "stiff_bearing_length": 2500.0, "stiffener_spacing": 2000.0 }
+      "guard": "choice",
+      "reason": "Invalid bearing_position = 3 rejected by Literal choice guard (no two-flange load_type = 2)",
+      "inputs": { "bearing_position": 3 }
     },
     {
       "id": "reject-tee-s420-part2",
@@ -969,6 +1112,28 @@
       ]
     },
     {
+      "id": "sb-one-sided-flange-cap-smaller-than-two-sided",
+      "kind": "monotonicity",
+      "description": "One-sided channel effective flange width (t_w + 15 epsilon_f t_f) is strictly smaller than two-sided I-section width (t_w + 30 epsilon_f t_f)",
+      "output": "effective_flange_width",
+      "direction": "strictly-increasing",
+      "cases": [
+        "sb-wide-flange-one-sided",
+        "sb-wide-flange-two-sided"
+      ]
+    },
+    {
+      "id": "sb-mfrd-uses-gamma-m0",
+      "kind": "monotonicity",
+      "description": "Flange moment resistance M_f,Rd uses gamma_M0 (strictly higher at gamma_M0 = 1.0 than gamma_M0 = 1.1 for equal gamma_M1 = 1.1)",
+      "output": "flange_moment_resistance",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "sb-gamma-m0-1-m1-1p1",
+        "sb-gamma-m0-1p1-m1-1p1"
+      ]
+    },
+    {
       "id": "sb-vbrd-increases-with-tw",
       "kind": "monotonicity",
       "description": "Shear buckling resistance V_b,Rd strictly increases with web thickness t_w",
@@ -1002,8 +1167,7 @@
         "hwb-interior-s200",
         "hwb-end-s100",
         "hwb-end-s0",
-        "hwb-stocky-plateau",
-        "hwb-sharp-corner"
+        "hwb-stocky-plateau"
       ],
       "left": "transverse_force_resistance",
       "op": "<=",
@@ -1019,8 +1183,7 @@
         "hwb-interior-s200",
         "hwb-end-s100",
         "hwb-end-s0",
-        "hwb-stocky-plateau",
-        "hwb-sharp-corner"
+        "hwb-stocky-plateau"
       ],
       "left": "transverse_force_resistance",
       "op": "<=",
@@ -1059,6 +1222,36 @@
         "hwb-tw-6",
         "hwb-tw-10",
         "hwb-tw-16"
+      ]
+    },
+    {
+      "id": "shs-hf-cf-equal-sidewall-bearing",
+      "kind": "identity",
+      "description": "Hot-finished and cold-formed SHS 150x150x8 produce identical EN 1993-1-8 sidewall bearing/buckling resistances (independent of corner radius)",
+      "leftCase": "shs-150x8-hf-interior",
+      "rightCase": "shs-150x8-cf-interior",
+      "pairs": [
+        ["effective_bearing_width", "effective_bearing_width"],
+        ["sidewall_buckling_slenderness", "sidewall_buckling_slenderness"],
+        ["sidewall_buckling_factor", "sidewall_buckling_factor"],
+        ["sidewall_yielding_resistance", "sidewall_yielding_resistance"],
+        ["sidewall_buckling_resistance", "sidewall_buckling_resistance"],
+        ["transverse_force_resistance", "transverse_force_resistance"]
+      ]
+    },
+    {
+      "id": "rhs-hf-cf-equal-sidewall-bearing",
+      "kind": "identity",
+      "description": "Hot-finished and cold-formed RHS 200x100x8 produce identical EN 1993-1-8 sidewall bearing/buckling resistances (independent of corner radius)",
+      "leftCase": "rhs-200x100x8-hf-end",
+      "rightCase": "rhs-200x100x8-cf-end",
+      "pairs": [
+        ["effective_bearing_width", "effective_bearing_width"],
+        ["sidewall_buckling_slenderness", "sidewall_buckling_slenderness"],
+        ["sidewall_buckling_factor", "sidewall_buckling_factor"],
+        ["sidewall_yielding_resistance", "sidewall_yielding_resistance"],
+        ["sidewall_buckling_resistance", "sidewall_buckling_resistance"],
+        ["transverse_force_resistance", "transverse_force_resistance"]
       ]
     },
     {
@@ -1123,10 +1316,33 @@
       ]
     },
     {
-      "id": "tee-frd-increases-with-ss",
+      "id": "tee-interior-exceeds-end-small-cend",
       "kind": "monotonicity",
-      "description": "Split tee stem transverse force resistance F_Rd strictly increases with stiff bearing length s_s",
-      "output": "transverse_force_resistance",
+      "description": "Split tee single-flange interior local stem bearing resistance strictly exceeds end-support bearing when c_end < t_f + r_t",
+      "output": "stem_bearing_yielding_resistance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "tee-stocky-uc-end-small-cend",
+        "tee-stocky-uc-interior"
+      ]
+    },
+    {
+      "id": "tee-end-large-cend-matches-interior",
+      "kind": "identity",
+      "description": "Split tee end-support bearing with c_end >= t_f + r_t matches interior bearing identically",
+      "leftCase": "tee-stocky-uc-end-large-cend",
+      "rightCase": "tee-stocky-uc-interior",
+      "pairs": [
+        ["effective_bearing_length", "effective_bearing_length"],
+        ["stem_bearing_yielding_resistance", "stem_bearing_yielding_resistance"],
+        ["stem_bearing_utilization", "stem_bearing_utilization"]
+      ]
+    },
+    {
+      "id": "tee-fyrd-increases-with-ss",
+      "kind": "monotonicity",
+      "description": "Split tee local stem bearing yielding resistance F_y,Rd strictly increases with stiff bearing length s_s",
+      "output": "stem_bearing_yielding_resistance",
       "direction": "strictly-increasing",
       "cases": [
         "tee-s50",

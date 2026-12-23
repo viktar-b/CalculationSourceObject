@@ -29,7 +29,7 @@ from .types import (
     id="en1993-hollow-web-bearing",
     title="EN 1993 hollow-section transverse sidewall yielding and buckling",
     metadata={
-        "standard": "BS EN 1993-1-8 Cl. 7.5.2 Table 7.13 / BS EN 1993-1-1 Cl. 6.3.1.2",
+        "standard": "BS EN 1993-1-8 Cl. 7.5.2 Tables 7.11 & 7.13 / BS EN 1993-1-1 Cl. 6.3.1.2",
         "keyOutputs": [
             "sidewall_yielding_resistance",
             "sidewall_buckling_resistance",
@@ -62,15 +62,6 @@ def calculate(
         ),
         bounds(gt=0.0),
     ] = 10.0,
-    outer_corner_radius: Annotated[
-        float,
-        symbol(
-            glyph="r_{o}",
-            description="Outer corner radius of hollow section",
-            unit="mm",
-        ),
-        bounds(ge=0.0),
-    ] = 15.0,
     yield_strength: Annotated[
         float,
         symbol(
@@ -105,18 +96,15 @@ def calculate(
     assert section_depth > 2.0 * wall_thickness, (
         "Section depth h_t must exceed twice the wall thickness (h_t > 2 t_w)"
     )
-    assert section_depth > 2.0 * outer_corner_radius, (
-        "Section depth h_t must exceed twice the outer corner radius (h_t > 2 r_o)"
-    )
 
     text(
         id="scope",
         content=(
-            "- Applies to full-width bearing across both parallel sidewalls (total thickness 2 t_{w}) of an SHS or RHS.\n"
-            "- Dispersion uses 1:2.5 spread through wall thickness per EN 1993-1-8 Table 7.13 "
-            "(5 t_{w} interior; 2.5 t_{w} end support) and flat sidewall height h_{w} = h_{t} - 2 max(r_{o}, t_{w}).\n"
-            "- Excludes chord face plastification for partial-width bearing plates (β < 1.0) "
-            "and interaction with longitudinal chord stress."
+            "- Full-width one-sided bearing across both sidewalls (2 t_{w}) per BS EN 1993-1-8 Cl. 7.5.2 Tables 7.11 & 7.13 "
+            "using clear height h_{w} = h_{t} - 2 t_{w}.\n"
+            "- Tables 7.11 & 7.13 specify γ_{M5} = 1.0 (matching default γ_{M0} = γ_{M1} = 1.0); "
+            "opposing flange loads (X-joints) require an additional 0.8 buckling factor not applied here.\n"
+            "- Excludes partial-width chord face bending (β < 1.0) and longitudinal chord stress interaction."
         ),
     )
 
@@ -129,7 +117,7 @@ def calculate(
             symbol(
                 id="b_eff",
                 glyph="b_{eff}",
-                description="Effective bearing and column width per sidewall (EN 1993-1-8 Table 7.13)",
+                description="Effective bearing and column width per sidewall (EN 1993-1-8 Tables 7.11 & 7.13)",
                 unit="mm",
             ),
         ] = (
@@ -138,25 +126,15 @@ def calculate(
             else stiff_bearing_length + 2.5 * wall_thickness
         )
 
-        flat_sidewall_depth: Annotated[
+        clear_sidewall_depth: Annotated[
             float,
             symbol(
                 id="h_w",
                 glyph="h_{w}",
-                description="Clear flat sidewall buckling height between corners",
+                description="Clear sidewall buckling height between flange faces (h_t - 2 t_w, EN 1993-1-8 Cl. 7.5.2)",
                 unit="mm",
             ),
-        ] = section_depth - 2.0 * max(outer_corner_radius, wall_thickness)
-
-        sidewall_radius_of_gyration: Annotated[
-            float,
-            symbol(
-                id="i_w",
-                glyph="i_{w}",
-                description="Radius of gyration of rectangular sidewall strip t_w / sqrt(12)",
-                unit="mm",
-            ),
-        ] = wall_thickness / math.sqrt(12.0)
+        ] = section_depth - 2.0 * wall_thickness
 
         euler_slenderness: Annotated[
             float,
@@ -173,10 +151,10 @@ def calculate(
             symbol(
                 id="lambda_w",
                 glyph="bar(lambda)_{sw}",
-                description="Non-dimensional sidewall column buckling slenderness",
+                description="Non-dimensional sidewall column buckling slenderness (EN 1993-1-8 Tables 7.11 & 7.13)",
                 unit="",
             ),
-        ] = (flat_sidewall_depth / sidewall_radius_of_gyration) / euler_slenderness
+        ] = 3.46 * (clear_sidewall_depth / wall_thickness) / euler_slenderness
 
         imperfection_factor_c: Final[
             Annotated[
@@ -263,7 +241,7 @@ def calculate(
 
     return {
         "effective_bearing_width": effective_bearing_width,
-        "flat_sidewall_depth": flat_sidewall_depth,
+        "clear_sidewall_depth": clear_sidewall_depth,
         "sidewall_slenderness": sidewall_slenderness,
         "sidewall_buckling_factor": buckling["reduction_factor"],
         "sidewall_yielding_resistance": sidewall_yielding_resistance,

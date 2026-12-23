@@ -1,11 +1,11 @@
 """Shear resistance, shear buckling, high-shear reduction, and EN 1993-1-5 web transverse force resistance for hot-rolled I-sections."""
 
-import math
 from typing import Annotated
 
 from cso_python import (
     CalculationResults,
     calculation,
+    check,
     document_section,
     figure,
     section,
@@ -180,6 +180,7 @@ def calculate(
         eta=eta,
         applied_moment=applied_moment,
         applied_shear=applied_shear,
+        gamma_m0=na_factors["gamma_m0"],
         gamma_m1=na_factors["gamma_m1"],
     )
 
@@ -192,14 +193,7 @@ def calculate(
                 description="Shear-buckling exemption limit for active stiffening condition (EN 1993-1-5 Cl. 5.1(2))",
                 unit="",
             ),
-        ] = (
-            shear["shear_buckling_slenderness_limit"]
-            if end_post_type == 3
-            else 31.0
-            * shear["epsilon"]
-            * math.sqrt(buckling["shear_buckling_coefficient"])
-            / eta
-        )
+        ] = buckling["shear_buckling_slenderness_limit"]
 
         governing_shear_resistance: Annotated[
             float,
@@ -227,6 +221,13 @@ def calculate(
                 unit="",
             ),
         ] = applied_shear / governing_shear_resistance
+
+        check(
+            id="governing-shear-utilization",
+            targets=("governing_shear_utilization",),
+            explanation="Governing shear utilization ratio does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.6 / EN 1993-1-5 Cl. 5.5)",
+            predicate=governing_shear_utilization <= 1.0,
+        )
 
     web_force = web_transverse_force(
         web_depth=clear_web_depth,

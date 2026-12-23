@@ -124,3 +124,29 @@ HollowLoadPosition: TypeAlias = Annotated[
         },
     ),
 ]
+
+FlangeOverhangSides: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="n_{fl}",
+        description="Number of flange outstand sides projecting from web (EN 1993-1-5 Cl. 5.4(1))",
+        unit="",
+        labels={
+            1: "One-sided flange (channel / PFC: b_f,eff <= t_w + 15 ε_f t_f)",
+            2: "Two-sided symmetric flange (I- / H-section: b_f,eff <= t_w + 30 ε_f t_f)",
+        },
+    ),
+]
+
+SingleFlangeBearingPosition: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="p_{F,t}",
+        description="Bearing load position along the single tee flange",
+        unit="",
+        labels={
+            1: "Interior flange bearing (1:1 dispersion both sides)",
+            2: "End-support flange bearing (end dispersion capped at c_end)",
+        },
+    ),
+]

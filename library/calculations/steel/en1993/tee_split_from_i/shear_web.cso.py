@@ -1,10 +1,12 @@
-"""Shear resistance, slender-stem shear buckling, high-shear reduction, and EN 1993-1-5 web transverse force resistance for rolled tees split from I- or H-sections."""
+"""Stem plastic shear resistance, high-shear reduction, and single-flange local stem bearing yielding resistance for rolled tees split from I- or H-sections."""
 
 from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
+    applicable,
     calculation,
+    check,
     document_section,
     figure,
     section,
@@ -20,12 +22,6 @@ from _cso_bindings.shared.en1993.national_annex import (
 from _cso_bindings.shared.en1993.resistance.shear import (
     calculate as shear_resistance,
 )
-from _cso_bindings.shared.en1993.resistance.shear_buckling import (
-    calculate as shear_buckling,
-)
-from _cso_bindings.shared.en1993.resistance.web_transverse_force import (
-    calculate as web_transverse_force,
-)
 from _cso_bindings.steel.en1993.tee_split_from_i.properties import (
     calculate as section_properties,
 )
@@ -33,11 +29,10 @@ from shared.en1993.annexes import NationalAnnex
 from shared.en1993.material.grades import En10025Part, SteelGrade
 from shared.en1993.resistance.types import (
     DesignShearForce,
+    DesignTransverseForce,
     EndClearDistance,
-    ShearBucklingEta,
+    SingleFlangeBearingPosition,
     StiffBearingLength,
-    StiffenerSpacing,
-    WebLoadType,
 )
 
 from .inputs import (
@@ -51,37 +46,36 @@ from .inputs import (
 
 @calculation(
     id="en1993-tee-split-from-i-shear-web",
-    title="EN 1993: Tee split from I-section shear and web transverse force resistance",
+    title="EN 1993: Tee split from I-section shear and local stem bearing resistance",
     metadata={
-        "standard": "BS EN 1993-1-1 Cl. 6.2.6 & 6.2.8 / BS EN 1993-1-5 Cl. 5 & 6",
+        "standard": "BS EN 1993-1-1 Cl. 6.2.6, 6.2.8 & Table 5.2",
         "keyOutputs": [
             "plastic_shear_resistance",
-            "shear_buckling_resistance",
-            "governing_shear_resistance",
-            "transverse_force_resistance",
+            "shear_utilization",
+            "stem_bearing_yielding_resistance",
+            "stem_bearing_utilization",
         ],
     },
 )
 @section(
     id="tee-shear-web-resistance",
-    title="Split tee shear and stem transverse force resistance",
+    title="Split tee stem shear and single-flange local bearing resistance",
     root=True,
 )
 def calculate(
-    section_breadth: SectionBreadth = 253.0,
-    section_depth: SectionDepth = 338.9,
-    web_thickness: WebThickness = 11.7,
-    flange_thickness: FlangeThickness = 16.2,
-    root_radius: RootRadius = 15.2,
+    section_breadth: SectionBreadth = 258.8,
+    section_depth: SectionDepth = 133.4,
+    web_thickness: WebThickness = 12.8,
+    flange_thickness: FlangeThickness = 20.5,
+    root_radius: RootRadius = 12.7,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
     national_annex: NationalAnnex = 1,
-    applied_shear: DesignShearForce = 200.0,
-    eta: ShearBucklingEta = 1.0,
-    load_type: WebLoadType = 1,
+    applied_shear: DesignShearForce = 150.0,
+    bearing_position: SingleFlangeBearingPosition = 1,
     stiff_bearing_length: StiffBearingLength = 100.0,
-    stiffener_spacing: StiffenerSpacing = 2000.0,
     end_distance: EndClearDistance = 50.0,
+    applied_transverse_force: DesignTransverseForce = 200.0,
 ) -> CalculationResults:
     assert section_breadth > web_thickness + 2.0 * root_radius, (
         "Section breadth must exceed web thickness plus twice the root radius."
@@ -94,9 +88,6 @@ def calculate(
     )
     assert en10025_part == 2 or steel_grade != 235, (
         "S235 is only covered under EN 10025-2."
-    )
-    assert stiff_bearing_length <= stiffener_spacing, (
-        "Stiff bearing length s_s must not exceed transverse stiffener spacing a_st."
     )
 
     figure(
@@ -121,11 +112,11 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Evaluates stem shear parallel to z-z using Cl. 6.2.6(3)(c) rolled tee shear area "
-            "A_{v,z} = 0.9 (A_{sec} - b_{t} t_{f}) and clear stem depth h_{w,c} = h_{t} - t_{f}.\n"
-            "- Treats the single-flange stem as unstiffened for Cl. 5 shear buckling (V_{bf,Rd} = 0) "
-            "and checks Cl. 6 transverse forces applied at the flange assuming lateral restraint.\n"
-            "- Steps stem and flange yield strengths separately at t_{w} and t_{f}; excludes torsion."
+            "- Uses Cl. 6.2.6(3)(c) rolled tee shear area A_{v,z} = 0.9 (A_{sec} - b_{t} t_{f}) and Cl. 6.2.8 ρ_{V}; "
+            "omits two-flange EN 1993-1-5 Cl. 5/6 rules, which require two supported web edges.\n"
+            "- Checks single-flange local stem bearing yielding (1:1 spread through t_{f} + r_{t}; c_{end} used only for p_{F,t} = 2), "
+            "qualified by outstand Class 3 limit c_{w} / t_{w} <= 14 ε_{v} (Table 5.2).\n"
+            "- Excludes Class 4 outstand stem buckling/crippling (c_{w} / t_{w} > 14 ε_{v}), stem shear buckling, and torsion."
         ),
     )
 
@@ -142,43 +133,16 @@ def calculate(
         steel_grade=steel_grade,
         en10025_part=en10025_part,
     )
-    flange_material = select_yield_strength(
-        thickness=flange_thickness,
-        steel_grade=steel_grade,
-        en10025_part=en10025_part,
-    )
 
-    with document_section(id="stem-geometry", title="Clear stem depth and buckling basis"):
-        clear_stem_depth: Annotated[
-            float,
-            symbol(
-                id="h_wc",
-                glyph="h_{w,c}",
-                description="Clear stem depth below flange (h_t - t_f)",
-                unit="mm",
-            ),
-        ] = section_depth - flange_thickness
-
-        stem_end_post_type: Final[
-            Annotated[
-                int,
-                symbol(
-                    id="p_end_tee",
-                    glyph="p_{end,t}",
-                    description="Unstiffened single-flange stem boundary (option 3, V_bf,Rd = 0)",
-                    unit="",
-                ),
-            ]
-        ] = 3
-
-        zero_panel_moment: Final[
+    with document_section(id="stem-basis", title="Single-flange web-slenderness basis"):
+        two_flange_web_depth: Final[
             Annotated[
                 float,
                 symbol(
-                    id="M_Ed_tee",
-                    glyph="M_{Ed,t}",
-                    description="Panel moment (inactive with V_bf,Rd = 0 for single-flange tee)",
-                    unit="kNm",
+                    id="h_w_tee",
+                    glyph="h_{w,t}",
+                    description="Two-flange web depth (zero because single-flange tee stem has a free toe)",
+                    unit="mm",
                 ),
             ]
         ] = 0.0
@@ -186,93 +150,123 @@ def calculate(
     shear = shear_resistance(
         shear_area=profile["shear_area_z"],
         yield_strength=web_material["yield_strength"],
-        web_depth=clear_stem_depth,
+        web_depth=two_flange_web_depth,
         web_thickness=web_thickness,
         applied_shear=applied_shear,
-        eta=eta,
         gamma_m0=na_factors["gamma_m0"],
     )
 
-    buckling = shear_buckling(
-        web_depth=clear_stem_depth,
-        web_thickness=web_thickness,
-        stiffener_spacing=stiffener_spacing,
-        web_yield_strength=web_material["yield_strength"],
-        flange_width=section_breadth,
-        flange_thickness=flange_thickness,
-        flange_yield_strength=flange_material["yield_strength"],
-        end_post_type=stem_end_post_type,
-        eta=eta,
-        applied_moment=zero_panel_moment,
-        applied_shear=applied_shear,
-        gamma_m1=na_factors["gamma_m1"],
-    )
-
-    with document_section(id="governing-shear", title="Governing stem shear resistance"):
-        governing_shear_resistance: Annotated[
+    with document_section(id="stem-shear-check", title="Stem plastic shear check"):
+        stem_shear_utilization: Annotated[
             float,
             symbol(
-                id="V_Rd",
-                glyph="V_{Rd}",
-                description="Governing design shear resistance (V_pl,Rd when exempt; min(V_pl,Rd, V_b,Rd) when slender)",
-                unit="kN",
-            ),
-        ] = (
-            shear["plastic_shear_resistance"]
-            if shear["web_slenderness_ratio"]
-            <= shear["shear_buckling_slenderness_limit"]
-            else min(
-                shear["plastic_shear_resistance"],
-                buckling["shear_buckling_resistance"],
-            )
-        )
-
-        governing_shear_utilization: Annotated[
-            float,
-            symbol(
-                id="u_V_gov",
-                glyph="u_{V,gov}",
-                description="Governing shear utilization ratio V_Ed / V_Rd",
+                id="u_V_chk",
+                glyph="u_{V,chk}",
+                description="Stem plastic shear utilization ratio V_Ed / V_pl,Rd (Cl. 6.2.6)",
                 unit="",
             ),
-        ] = applied_shear / governing_shear_resistance
+        ] = applied_shear / shear["plastic_shear_resistance"]
 
-    web_force = web_transverse_force(
-        web_depth=clear_stem_depth,
-        web_thickness=web_thickness,
-        flange_width=section_breadth,
-        flange_thickness=flange_thickness,
-        web_yield_strength=web_material["yield_strength"],
-        flange_yield_strength=flange_material["yield_strength"],
-        stiff_bearing_length=stiff_bearing_length,
-        stiffener_spacing=stiffener_spacing,
-        end_distance=end_distance,
-        load_type=load_type,
-        gamma_m1=na_factors["gamma_m1"],
-    )
+        check(
+            id="shear-utilization",
+            targets=("stem_shear_utilization",),
+            explanation="Stem plastic shear utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.6)",
+            predicate=stem_shear_utilization <= 1.0,
+        )
+
+    with document_section(
+        id="stem-local-bearing",
+        title="Single-flange local stem bearing yielding and outstand slenderness",
+    ):
+        stem_outstand_slenderness: Annotated[
+            float,
+            symbol(
+                id="lambda_cw",
+                glyph="λ_{cw}",
+                description="Clear flat stem outstand width-to-thickness ratio c_w / t_w",
+                unit="",
+            ),
+        ] = profile["web_clear_slenderness_ratio"]
+
+        stem_outstand_class3_limit: Annotated[
+            float,
+            symbol(
+                id="lambda_cw_lim",
+                glyph="λ_{cw,lim}",
+                description="Class 3 outstand compression limit 14 ε_v (EN 1993-1-1 Table 5.2 sheet 2)",
+                unit="",
+            ),
+        ] = 14.0 * shear["epsilon"]
+
+        effective_bearing_length: Annotated[
+            float,
+            symbol(
+                id="b_eff",
+                glyph="b_{eff}",
+                description="Effective stem bearing length at 1:1 dispersion through flange and root fillet",
+                unit="mm",
+            ),
+        ] = (
+            stiff_bearing_length + 2.0 * (flange_thickness + root_radius)
+            if bearing_position == 1
+            else stiff_bearing_length
+            + (flange_thickness + root_radius)
+            + min(end_distance, flange_thickness + root_radius)
+        )
+
+        stem_bearing_yielding_resistance: Annotated[
+            float,
+            symbol(
+                id="F_y_Rd",
+                glyph="F_{y,Rd}",
+                description="Single-flange local stem bearing yielding resistance at stem root",
+                unit="kN",
+                comment="Factor 1000 converts N to kN",
+            ),
+        ] = (
+            effective_bearing_length
+            * web_thickness
+            * web_material["yield_strength"]
+            / (na_factors["gamma_m0"] * 1000.0)
+        )
+
+        applicable(
+            id="stem-outstand-compression-slenderness",
+            targets=("stem_bearing_yielding_resistance",),
+            explanation=(
+                "Clear stem outstand slenderness c_w / t_w does not exceed Class 3 limit 14 ε_v "
+                "(EN 1993-1-1 Table 5.2 sheet 2); slender free-toe stems require outstand buckling verification"
+            ),
+            predicate=stem_outstand_slenderness <= stem_outstand_class3_limit,
+        )
+
+        stem_bearing_utilization: Annotated[
+            float,
+            symbol(
+                id="u_F",
+                glyph="u_{F}",
+                description="Local stem bearing yielding utilization ratio F_Ed / F_y,Rd",
+                unit="",
+            ),
+        ] = applied_transverse_force / stem_bearing_yielding_resistance
+
+        check(
+            id="stem-bearing-utilization",
+            targets=("stem_bearing_utilization",),
+            explanation="Single-flange local stem bearing yielding utilization does not exceed 1.0",
+            predicate=stem_bearing_utilization <= 1.0,
+        )
 
     return {
         "area": profile["area"],
         "shear_area_z": profile["shear_area_z"],
-        "clear_stem_depth": clear_stem_depth,
         "web_yield_strength": web_material["yield_strength"],
-        "flange_yield_strength": flange_material["yield_strength"],
         "plastic_shear_resistance": shear["plastic_shear_resistance"],
-        "shear_utilization": shear["shear_utilization"],
-        "web_slenderness_ratio": shear["web_slenderness_ratio"],
-        "shear_buckling_slenderness_limit": shear["shear_buckling_slenderness_limit"],
+        "shear_utilization": stem_shear_utilization,
         "high_shear_reduction_factor": shear["high_shear_reduction_factor"],
-        "shear_buckling_coefficient": buckling["shear_buckling_coefficient"],
-        "web_shear_slenderness": buckling["web_shear_slenderness"],
-        "web_shear_buckling_factor": buckling["web_shear_buckling_factor"],
-        "shear_buckling_resistance": buckling["shear_buckling_resistance"],
-        "governing_shear_resistance": governing_shear_resistance,
-        "governing_shear_utilization": governing_shear_utilization,
-        "buckling_coefficient": web_force["buckling_coefficient"],
-        "elastic_critical_force": web_force["elastic_critical_force"],
-        "effective_loaded_length": web_force["effective_loaded_length"],
-        "web_transverse_slenderness": web_force["slenderness"],
-        "web_transverse_reduction_factor": web_force["reduction_factor"],
-        "web_effective_length": web_force["effective_length"],
-        "transverse_force_resistance": web_force["transverse_force_resistance"],
+        "stem_outstand_slenderness": stem_outstand_slenderness,
+        "stem_outstand_class3_limit": stem_outstand_class3_limit,
+        "effective_bearing_length": effective_bearing_length,
+        "stem_bearing_yielding_resistance": stem_bearing_yielding_resistance,
+        "stem_bearing_utilization": stem_bearing_utilization,
     }
