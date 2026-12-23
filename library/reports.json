@@ -367,6 +367,27 @@
     ]
   },
   {
+    "id": "en1993-shear-buckling",
+    "title": "EN 1993-1-5 slender-web shear buckling resistance",
+    "source": "calculations/shared/en1993/resistance/shear_buckling.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Flat-web shear buckling resistance V_b,Rd = min(V_bw,Rd + V_bf,Rd, eta f_yw h_w t_w / (sqrt(3) gamma_M1)) across rigid end post, non-rigid end post, and unstiffened regimes (Annex A.3 k_tau, Table 5.1 chi_w, Cl. 5.4 flange contribution) per BS EN 1993-1-5 Cl. 5.2–5.5.",
+    "standards": [
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "shear",
+      "shear-buckling",
+      "plate-girder",
+      "steel"
+    ]
+  },
+  {
     "id": "en1993-web-transverse-force",
     "title": "EN 1993-1-5 unstiffened open-web resistance to transverse forces",
     "source": "calculations/shared/en1993/resistance/web_transverse_force.cso.py",
@@ -384,6 +405,28 @@
       "web-bearing",
       "transverse-force",
       "patch-loading",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-hollow-web-bearing",
+    "title": "EN 1993 hollow-section transverse sidewall yielding and buckling",
+    "source": "calculations/shared/en1993/resistance/hollow_web_bearing.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Transverse concentrated force resistance of dual SHS/RHS sidewalls (2 t_w) under interior and end-support loads: local sidewall yielding F_y,Rd, Perry-Robertson curve c sidewall buckling F_b,Rd, and governing F_Rd = min(F_y,Rd, F_b,Rd) per BS EN 1993-1-8 Cl. 7.5.2 Table 7.13.",
+    "standards": [
+      "BS EN 1993-1-8",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "web-bearing",
+      "transverse-force",
+      "hollow-sections",
       "steel"
     ]
   },
@@ -1963,7 +2006,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled I- and H-sections.",
+    "description": "Plastic shear resistance V_pl,Rd, EN 1993-1-5 Cl. 5 slender-web shear buckling resistance V_b,Rd and governing V_Rd, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled I- and H-sections.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -1974,6 +2017,7 @@
       "ec3",
       "i-section",
       "shear",
+      "shear-buckling",
       "web-bearing",
       "transverse-force"
     ]
@@ -1986,7 +2030,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled parallel flange channels (PFC).",
+    "description": "Plastic shear resistance V_pl,Rd, EN 1993-1-5 Cl. 5 slender-web shear buckling resistance V_b,Rd and governing V_Rd, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled parallel flange channels (PFC).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5"
@@ -1998,6 +2042,7 @@
       "pfc",
       "channel",
       "shear",
+      "shear-buckling",
       "web-bearing",
       "transverse-force"
     ]
@@ -2028,16 +2073,17 @@
   },
   {
     "id": "en1993-shs-shear",
-    "title": "EN 1993: Square hollow section shear resistance",
+    "title": "EN 1993: Square hollow section shear and web bearing resistance",
     "source": "calculations/steel/en1993/shs/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Plastic shear resistance V_pl,Rd (A_v = A / 2), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "description": "Plastic shear resistance V_pl,Rd (A_v = A / 2), Cl. 6.2.8 high-shear reduction rho_V, and dual-sidewall transverse bearing yielding/buckling resistance F_Rd (EN 1993-1-8 Cl. 7.5.2 Table 7.13) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
+      "BS EN 1993-1-8",
       "BS EN 10210",
       "BS EN 10219"
     ],
@@ -2047,22 +2093,25 @@
       "ec3",
       "shs",
       "shear",
+      "web-bearing",
+      "transverse-force",
       "hot-finished",
       "cold-formed"
     ]
   },
   {
     "id": "en1993-rhs-shear",
-    "title": "EN 1993: Rectangular hollow section shear resistance",
+    "title": "EN 1993: Rectangular hollow section shear and web bearing resistance",
     "source": "calculations/steel/en1993/rhs/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Plastic shear resistance V_pl,Rd (A_v,z = A h / (b + h)), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Plastic shear resistance V_pl,Rd (A_v,z = A h / (b + h)), Cl. 6.2.8 high-shear reduction rho_V, and dual-sidewall transverse bearing yielding/buckling resistance F_Rd (EN 1993-1-8 Cl. 7.5.2 Table 7.13) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
+      "BS EN 1993-1-8",
       "BS EN 10210",
       "BS EN 10219"
     ],
@@ -2071,6 +2120,56 @@
       "steel",
       "ec3",
       "rhs",
+      "shear",
+      "web-bearing",
+      "transverse-force",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-tee-split-from-i-shear-web",
+    "title": "EN 1993: Tee split from I-section shear and web transverse force resistance",
+    "source": "calculations/steel/en1993/tee_split_from_i/shear_web.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Stem plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(c) A_v,z = 0.9(A - b t_f)), EN 1993-1-5 Cl. 5 slender-stem shear buckling resistance V_b,Rd and governing V_Rd, Cl. 6.2.8 high-shear factor rho_V, and Cl. 6 stem transverse force resistance F_Rd for rolled tees split from I- or H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "tee",
+      "shear",
+      "shear-buckling",
+      "web-bearing",
+      "transverse-force"
+    ]
+  },
+  {
+    "id": "en1993-ehs-shear",
+    "title": "EN 1993: Elliptical hollow section shear resistance",
+    "source": "calculations/steel/en1993/ehs/shear.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Shear & Web Force",
+    "kind": "report",
+    "description": "Plastic shear resistance V_pl,Rd and Cl. 6.2.8 high-shear reduction factor rho_V along major (z-z, A_v,z) and minor (y-y, A_v,y) shear planes for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) elliptical hollow sections (EHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
       "shear",
       "hot-finished",
       "cold-formed"
@@ -2763,7 +2862,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(c) A_v,z = eta h_w t_w), high-shear factor rho_V (Cl. 6.2.8), EN 1993-1-5 Cl. 5.1(2) web shear-buckling slenderness check, and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
+    "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(c) A_v,z = eta h_w t_w), EN 1993-1-5 Cl. 5 slender-web shear buckling resistance V_b,Rd and governing V_Rd, high-shear factor rho_V (Cl. 6.2.8), and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
@@ -2778,6 +2877,7 @@
       "welded-i",
       "plate-girder",
       "shear",
+      "shear-buckling",
       "web-bearing",
       "transverse-force"
     ]

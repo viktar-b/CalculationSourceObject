@@ -1,4 +1,4 @@
-"""Plastic shear resistance, web shear-buckling slenderness, and high-shear reduction for rectangular hollow sections (RHS)."""
+"""Plastic shear resistance, web shear-buckling slenderness, high-shear reduction, and transverse sidewall bearing for rectangular hollow sections (RHS)."""
 
 from typing import Annotated
 
@@ -17,6 +17,9 @@ from _cso_bindings.shared.en1993.material.hollow_section_strength import (
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
+from _cso_bindings.shared.en1993.resistance.hollow_web_bearing import (
+    calculate as hollow_web_bearing,
+)
 from _cso_bindings.shared.en1993.resistance.shear import (
     calculate as shear_resistance,
 )
@@ -29,24 +32,31 @@ from shared.en1993.material.grades import (
     ManufacturingProcess,
     SteelGrade,
 )
-from shared.en1993.resistance.types import DesignShearForce, ShearBucklingEta
+from shared.en1993.resistance.types import (
+    DesignShearForce,
+    DesignTransverseForce,
+    HollowLoadPosition,
+    ShearBucklingEta,
+    StiffBearingLength,
+)
 
 from .inputs import SectionDepth, SectionWidth, WallThickness
 
 
 @calculation(
     id="en1993-rhs-shear",
-    title="EN 1993: Rectangular hollow section shear resistance",
+    title="EN 1993: Rectangular hollow section shear and web bearing resistance",
     metadata={
-        "standard": "BS EN 1993-1-1 Cl. 6.2.6 & 6.2.8 / BS EN 1993-1-5 Cl. 5.1(2) / BS EN 10210 / BS EN 10219",
+        "standard": "BS EN 1993-1-1 Cl. 6.2.6 & 6.2.8 / BS EN 1993-1-5 Cl. 5.1(2) / BS EN 1993-1-8 Cl. 7.5.2 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
             "plastic_shear_resistance",
             "shear_utilization",
-            "high_shear_reduction_factor",
+            "transverse_force_resistance",
+            "transverse_force_utilization",
         ],
     },
 )
-@section(id="rhs-shear", title="Rectangular hollow section shear resistance", root=True)
+@section(id="rhs-shear", title="Rectangular hollow section shear and web bearing resistance", root=True)
 def calculate(
     section_depth: SectionDepth = 200.0,
     section_width: SectionWidth = 100.0,
@@ -57,6 +67,9 @@ def calculate(
     national_annex: NationalAnnex = 1,
     applied_shear: DesignShearForce = 250.0,
     eta: ShearBucklingEta = 1.0,
+    stiff_bearing_length: StiffBearingLength = 100.0,
+    load_position: HollowLoadPosition = 1,
+    applied_transverse_force: DesignTransverseForce = 200.0,
 ) -> CalculationResults:
     assert manufacturing_process != 2 or wall_thickness <= 40.0, (
         "Cold-formed hollow sections (BS EN 10219-1/-2) cover nominal wall thickness t_t <= 40 mm"
@@ -117,10 +130,10 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Evaluates shear parallel to depth h_t (webs) using A_{v,z} = A_{t} h_t / (b_t + h_t) "
-            "(Cl. 6.2.6(3)(f)); swap h_t and b_t for shear parallel to width b_t.\n"
-            "- Uses conservative clear web height h_{w,c} = h_t - 2 t_t for the unstiffened web "
-            "shear-buckling slenderness check. Excludes torsion and local hollow-section bearing."
+            "- Evaluates shear parallel to depth h_{t} (webs) using A_{v,z} = A_{t} h_{t} / (b_{t} + h_{t}) "
+            "(Cl. 6.2.6(3)(f)) and clear web height h_{w,c} = h_{t} - 2 t_{t}; swap h_{t} and b_{t} for width-parallel shear.\n"
+            "- Evaluates full-width transverse sidewall yielding and buckling across both depth-h_{t} sidewalls "
+            "(2 t_{t}) using outer corner radius r_{out}; excludes torsion and partial-width chord face bending."
         ),
     )
 
@@ -159,6 +172,18 @@ def calculate(
         gamma_m0=na_factors["gamma_m0"],
     )
 
+    bearing = hollow_web_bearing(
+        section_depth=section_depth,
+        wall_thickness=wall_thickness,
+        outer_corner_radius=profile["outer_corner_radius"],
+        yield_strength=material["yield_strength"],
+        stiff_bearing_length=stiff_bearing_length,
+        load_position=load_position,
+        applied_transverse_force=applied_transverse_force,
+        gamma_m0=na_factors["gamma_m0"],
+        gamma_m1=na_factors["gamma_m1"],
+    )
+
     return {
         "area": profile["area"],
         "shear_area_y": profile["shear_area_y"],
@@ -170,4 +195,11 @@ def calculate(
         "web_slenderness_ratio": shear["web_slenderness_ratio"],
         "shear_buckling_slenderness_limit": shear["shear_buckling_slenderness_limit"],
         "high_shear_reduction_factor": shear["high_shear_reduction_factor"],
+        "effective_bearing_width": bearing["effective_bearing_width"],
+        "sidewall_buckling_slenderness": bearing["sidewall_slenderness"],
+        "sidewall_buckling_factor": bearing["sidewall_buckling_factor"],
+        "sidewall_yielding_resistance": bearing["sidewall_yielding_resistance"],
+        "sidewall_buckling_resistance": bearing["sidewall_buckling_resistance"],
+        "transverse_force_resistance": bearing["transverse_force_resistance"],
+        "transverse_force_utilization": bearing["transverse_force_utilization"],
     }

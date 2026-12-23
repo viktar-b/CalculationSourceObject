@@ -87,3 +87,40 @@ NetAreaRatio: TypeAlias = Annotated[
     ),
     bounds(gt=0.0, le=1.0, reason="0 < A_net / A <= 1"),
 ]
+
+EndPostType: TypeAlias = Annotated[
+    Literal[1, 2, 3],
+    symbol(
+        glyph="p_{end}",
+        description="Transverse end-post and stiffening condition (EN 1993-1-5 Table 5.1)",
+        unit="",
+        labels={
+            1: "Rigid end post (transversely stiffened web)",
+            2: "Non-rigid end post (transversely stiffened web)",
+            3: "Unstiffened web (transverse stiffeners at supports only)",
+        },
+    ),
+]
+
+DesignPanelMoment: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="M_{Ed,v}",
+        description="Coexisting design bending moment in the shear panel",
+        unit="kNm",
+    ),
+    bounds(ge=0.0),
+]
+
+HollowLoadPosition: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="p_{F}",
+        description="Transverse load position along hollow-section member",
+        unit="",
+        labels={
+            1: "Interior concentrated load (dispersion both sides)",
+            2: "End support load (dispersion one side only)",
+        },
+    ),
+]
