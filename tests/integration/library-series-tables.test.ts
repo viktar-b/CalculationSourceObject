@@ -7,9 +7,15 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { executeDevBatch, parseDevBatchRequest } from '@cs-object/cli/server';
+import {
+  type CalculationDefinition,
+  CalculationDefinitionSchema,
+} from '@cs-object/core';
 import {
   readInputOverridesFromUrl,
   readReportIdFromHash,
@@ -18,6 +24,7 @@ import { chromium } from 'playwright';
 import { describe, expect, test } from 'vitest';
 import * as site from '../../library/api/site.ts';
 import {
+  getSectionEntry,
   getSeriesSections,
   listSectionSeries,
   SECTION_SERIES_IDS,
@@ -32,12 +39,19 @@ import {
   type SectionSeriesSummaryDto,
 } from '../../library/src/catalog/api.ts';
 import {
+  MAX_VISIBLE_PRESETS,
+  presetEntryKey,
+} from '../../library/src/catalog/SectionPresetPicker.tsx';
+import {
   buildBatchCacheKey,
   buildDrilldownHref,
+  buildSeriesTableRows,
   chunkItems,
+  evaluateSizingRow,
   executeChunkedBatch,
   filterAndSortTableRows,
   MAX_HOSTED_BATCH_ROWS,
+  prepareBatchInputRows,
   type SeriesTableRow,
   selectLightestPassingSection,
 } from '../../library/src/tables/batch-engine.ts';
@@ -49,8 +63,11 @@ import {
 import {
   getReportIdForProfileMode,
   getSupportedModesForProfile,
+  resolveBatchOutputKeys,
+  resolveTableColumns,
   type TableColumnSpec,
 } from '../../library/src/tables/table-config.ts';
+import { handleDevSectionsRequest } from '../../library/vite.config.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const libraryDir = join(repoRoot, 'library');
@@ -190,6 +207,21 @@ describe('2. Section preset projection, compatibility, and filtering', () => {
       ),
     ).toEqual({ section_depth: 460, section_width: 191.3 });
     expect(formatSectionDimensionsSummary(ub)).toContain('460×191.3');
+    expect(
+      formatSectionDimensionsSummary({
+        profile: 'bolts',
+        inputs: { tensile_stress_area: 245 },
+      }),
+    ).toBe('As 245 mm²');
+
+    const chsHf = getSectionEntry('chs_hf', '48.3x5');
+    const chsCf = getSectionEntry('chs_cf', '48.3x5');
+    expect(chsHf?.designation).toBe('48.3x5 CHS');
+    expect(chsHf?.designation).toBe(chsCf?.designation);
+    expect(presetEntryKey(chsHf as unknown as SectionCatalogEntryDto)).not.toBe(
+      presetEntryKey(chsCf as unknown as SectionCatalogEntryDto),
+    );
+    expect(MAX_VISIBLE_PRESETS).toBe(120);
   });
 
   test('filters designations across multi-token queries', () => {
@@ -249,7 +281,15 @@ describe('3. Series table config, batch chunking, sizer, sorting, and drilldown'
       );
       const errors =
         callIdx === 1
-          ? [{ row: 5, error: 'Simulated precondition failure' }]
+          ? [
+              {
+                row: 5,
+                stage: 'execution',
+                code: 'INPUT_PRECONDITION_FAILED',
+                message: 'Simulated precondition failure',
+                diagnostics: [],
+              },
+            ]
           : [];
       return new Response(
         JSON.stringify({
@@ -452,6 +492,8 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
         area: 10450,
         second_moment_y: 370500000,
         governing_utilization: 0.78,
+        web_slenderness_ratio: 43.2,
+        shear_buckling_slenderness_limit: 58.6,
       },
     },
     {
@@ -472,6 +514,30 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
         area: 3200,
         second_moment_y: 20000000,
         governing_utilization: 1.42,
+        web_slenderness_ratio: 31.0,
+        shear_buckling_slenderness_limit: 58.6,
+      },
+    },
+    {
+      index: 2,
+      entry: {
+        id: 'slender-web-not-applicable',
+        designation: '  =SUM(1,2)\nnext',
+        series: 'ub',
+        profile: 'hot_rolled_i',
+        standard: 'BS EN 10365 / BS 4-1',
+        inputs: { section_depth: 914 },
+        compatibleReportIds: ['en1993-hot-formed-i-beam-check'],
+      },
+      designation: '  =SUM(1,2)\nnext',
+      depthMm: 914,
+      massPerMetre: 201.0,
+      outputs: {
+        area: 25600,
+        second_moment_y: 3250000000,
+        governing_utilization: 0.03,
+        web_slenderness_ratio: 56.8,
+        shear_buckling_slenderness_limit: 51.5,
       },
     },
   ];
@@ -482,6 +548,7 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
       seriesId: 'ub',
       standard: 'BS EN 10365 / BS 4-1',
       modeLabel: 'Beam Sizing (ULS)',
+      modeId: 'beam_check' as const,
       reportId: 'en1993-hot-formed-i-beam-check',
       parameters: [
         { label: 'Steel Grade', value: 'S355' },
@@ -494,7 +561,7 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     rows,
   };
 
-  test('exports RFC-4180 CSV with UTF-8 BOM, parameter metadata, units row, and injection safety', () => {
+  test('exports RFC-4180 CSV with UTF-8 BOM, parameter metadata, units row, N/A applicability status, and hardened injection safety', () => {
     expect(buildExportFilename('ub', 'beam_check', 'csv')).toBe(
       'cso-ub-beam_check.csv',
     );
@@ -509,19 +576,99 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     expect(lines[6]).toBe(
       '"\'=HYPERLINK(""bad""), test",25,200,32,2000,1.42,FAIL',
     );
+    expect(lines[7]).toBe('"\'  =SUM(1,2)\nnext",201,914,256,325000,0.03,N/A');
+
+    const newlineFormulaCsv = buildCsvExport({
+      ...payload,
+      rows: [
+        {
+          ...rows[0],
+          designation: '\n=HYPERLINK("evil")',
+        },
+      ],
+    });
+    expect(newlineFormulaCsv).toContain('"\'\n=HYPERLINK(""evil"")"');
   });
 
-  test('exports valid OOXML .xlsx archive verified with zipfile and XML parser', () => {
+  test('exports valid OOXML .xlsx archive with unprefixed inlineStr, xml:space="preserve", and omitted Mass column for bolts', () => {
     const bytes = buildXlsxExport(payload);
     expect(bytes[0]).toBe(0x50);
     expect(bytes[1]).toBe(0x4b);
     expect(bytes[2]).toBe(0x03);
     expect(bytes[3]).toBe(0x04);
 
+    const boltRows: readonly SeriesTableRow[] = [
+      {
+        index: 0,
+        entry: {
+          id: 'm20',
+          designation: 'M20',
+          series: 'iso_bolts',
+          profile: 'bolts',
+          standard: 'ISO 4014',
+          inputs: {
+            bolt_diameter: 20,
+            tensile_stress_area: 245,
+            hole_diameter: 22,
+            mean_head_diameter: 31.5,
+          },
+          compatibleReportIds: ['en1993-bolt-nonpreloaded'],
+        },
+        designation: 'M20',
+        depthMm: 20,
+        outputs: {
+          shear_utilization: 0,
+          tension_utilization: 1.13,
+          bearing_utilization: 0,
+          punching_shear_utilization: 0.72,
+          combined_shear_tension_ratio: 0.81,
+        },
+      },
+    ];
+    const boltColumns: readonly TableColumnSpec[] = [
+      {
+        key: 'tension_utilization',
+        label: 'η_t',
+        unit: '-',
+        decimals: 2,
+        kind: 'utilization',
+      },
+      {
+        key: 'combined_shear_tension_ratio',
+        label: 'η_V+T',
+        unit: '-',
+        decimals: 2,
+        kind: 'utilization',
+      },
+    ];
+    const boltPayload = {
+      metadata: {
+        seriesName: 'ISO Metric Structural Bolts (M12–M36)',
+        seriesId: 'iso_bolts',
+        standard: 'ISO 4014 / ISO 4017 / ISO 898-1 / EN 1090-2',
+        modeLabel: 'Non-Preloaded Bolt Resistance',
+        modeId: 'bolt_nonpreloaded' as const,
+        reportId: 'en1993-bolt-nonpreloaded',
+        parameters: [{ label: 'F_t,Ed', value: '160 kN' }],
+        includeStatus: true,
+      },
+      columns: boltColumns,
+      rows: boltRows,
+    };
+    const boltCsv = buildCsvExport(boltPayload);
+    const boltLines = boltCsv.slice(1).trim().split('\r\n');
+    expect(boltLines[3]).toBe('Designation,d_b,η_t,η_V+T,Status');
+    expect(boltLines[4]).toBe('-,mm,-,-,-');
+    expect(boltLines[5]).toBe('M20,20,1.13,0.81,FAIL');
+
+    const boltXlsxBytes = buildXlsxExport(boltPayload);
+
     const tmp = mkdtempSync(join(tmpdir(), 'cso-xlsx-test-'));
     try {
       const xlsxPath = join(tmp, 'test.xlsx');
+      const boltXlsxPath = join(tmp, 'bolts.xlsx');
       writeFileSync(xlsxPath, bytes);
+      writeFileSync(boltXlsxPath, boltXlsxBytes);
       const python = resolvePython(libraryDir);
       const res = spawnSync(
         python,
@@ -529,6 +676,7 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
           '-c',
           [
             'import sys, zipfile, xml.etree.ElementTree as ET',
+            'XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"',
             'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
             '    assert zf.testzip() is None',
             '    names = sorted(zf.namelist())',
@@ -538,13 +686,24 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
             '    sheet = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")',
             '    assert "457x191x82 UB" in sheet',
             '    assert "37050" in sheet',
-            '    assert "PASS" in sheet and "FAIL" in sheet',
+            '    assert "PASS" in sheet and "FAIL" in sheet and "N/A" in sheet',
+            '    assert "<f>" not in sheet',
             '    root = ET.fromstring(sheet)',
-            '    texts = [el.text for el in root.iter() if el.text]',
-            '    assert any(t.startswith("\'=HYPERLINK") for t in texts)',
+            '    t_els = [el for el in root.iter() if el.tag.endswith("}t")]',
+            '    texts = [el.text for el in t_els if el.text is not None]',
+            '    assert any(t == \'=HYPERLINK("bad"), test\' for t in texts), texts',
+            '    assert not any(t.startswith("\'=HYPERLINK") for t in texts)',
+            '    ws_el = [el for el in t_els if el.text == "  =SUM(1,2)\\nnext"]',
+            '    assert len(ws_el) == 1 and ws_el[0].attrib.get(XML_SPACE) == "preserve"',
+            'with zipfile.ZipFile(sys.argv[2], "r") as zf:',
+            '    assert zf.testzip() is None',
+            '    bolt_sheet = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")',
+            '    assert "Mass" not in bolt_sheet and "kg/m" not in bolt_sheet',
+            '    assert "d_b" in bolt_sheet and "FAIL" in bolt_sheet',
             '    print("OK", len(names))',
           ].join('\n'),
           xlsxPath,
+          boltXlsxPath,
         ],
         { encoding: 'utf8' },
       );
@@ -552,6 +711,557 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
       expect(res.stdout.trim()).toBe('OK 6');
     } finally {
       rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+function invokeDevSections(
+  url: string,
+  method = 'GET',
+): { readonly status: number; readonly body: unknown } {
+  let status = 0;
+  let raw = '';
+  const req = { url, method, headers: {} } as unknown as IncomingMessage;
+  const res = {
+    writeHead(code: number) {
+      status = code;
+      return this;
+    },
+    end(chunk?: string) {
+      if (chunk) raw += chunk;
+      return this;
+    },
+  } as unknown as ServerResponse;
+  const handled = handleDevSectionsRequest(req, res);
+  expect(handled).toBe(true);
+  return { status, body: raw ? JSON.parse(raw) : undefined };
+}
+
+function describePythonCalc(
+  python: string,
+  sourcePath: string,
+  projectRoot?: string,
+): CalculationDefinition {
+  const res = spawnSync(
+    python,
+    [
+      '-c',
+      [
+        'import json, sys',
+        'from pathlib import Path',
+        'from cso_python.describe import describe',
+        'r = describe(Path(sys.argv[1]), "calculate", root=Path(sys.argv[2]) if sys.argv[2] else None)',
+        'if not r.get("ok"):',
+        '    sys.stderr.write(json.dumps(r))',
+        '    sys.exit(1)',
+        'print(json.dumps(r["definition"]))',
+      ].join('\n'),
+      sourcePath,
+      projectRoot ?? '',
+    ],
+    { encoding: 'utf8' },
+  );
+  if (res.error || res.status !== 0) {
+    throw new Error(`describe failed for ${sourcePath}: ${res.stderr}`);
+  }
+  return CalculationDefinitionSchema.parse(JSON.parse(res.stdout));
+}
+
+describe('4b. Engineering safety regressions (live Python batch) & Vite dev sections parity', () => {
+  test('Vite dev handleDevSectionsRequest matches gateway.ts for ?report_id= projection, validation, notes, and links.reports[].inputs', () => {
+    const chsProj = invokeDevSections(
+      '/api/v1/sections/chs_hf?report_id=en1993-chs&limit=2',
+    );
+    expect(chsProj.status).toBe(200);
+    const chsBody = chsProj.body as {
+      reportId?: string;
+      sections: { inputs: Record<string, number> }[];
+    };
+    expect(chsBody.reportId).toBe('en1993-chs');
+    expect(Object.keys(chsBody.sections[0].inputs).sort()).toEqual([
+      'outside_diameter',
+      'wall_thickness',
+    ]);
+
+    const boltDetail = invokeDevSections(
+      '/api/v1/sections/iso_bolts/m20?report_id=en1993-bolt-preloaded',
+    );
+    expect(boltDetail.status).toBe(200);
+    const boltBody = boltDetail.body as {
+      reportId?: string;
+      notes?: string;
+      inputs: Record<string, number>;
+      links: {
+        reports: { id: string; inputs: Record<string, number> }[];
+      };
+    };
+    expect(boltBody.reportId).toBe('en1993-bolt-preloaded');
+    expect(boltBody.inputs).toEqual({ tensile_stress_area: 245 });
+    expect(boltBody.notes).toContain('en1993-bolt-preloaded');
+    const preLink = boltBody.links.reports.find(
+      (r) => r.id === 'en1993-bolt-preloaded',
+    );
+    const nonPreLink = boltBody.links.reports.find(
+      (r) => r.id === 'en1993-bolt-nonpreloaded',
+    );
+    expect(preLink?.inputs).toEqual({ tensile_stress_area: 245 });
+    expect(Object.keys(nonPreLink?.inputs ?? {}).sort()).toEqual([
+      'bolt_diameter',
+      'hole_diameter',
+      'mean_head_diameter',
+      'tensile_stress_area',
+    ]);
+
+    expect(invokeDevSections('/api/v1/sections/chs_hf?report_id=').status).toBe(
+      400,
+    );
+    expect(
+      invokeDevSections('/api/v1/sections/chs_hf?report_id=nonexistent-report')
+        .status,
+    ).toBe(404);
+    expect(
+      invokeDevSections(
+        '/api/v1/sections/chs_hf?report_id=en1993-bolt-nonpreloaded',
+      ).status,
+    ).toBe(400);
+    expect(
+      invokeDevSections('/api/v1/sections/iso_bolts/m20?report_id=en1993-chs')
+        .status,
+    ).toBe(400);
+  });
+
+  test('verifies bolt sizer, high-shear beam-column, slender-web & Class 4 CHS beam checks, and real BatchRowError.message parsing against live Python', {
+    timeout: 90_000,
+  }, async () => {
+    const python = resolvePython(libraryDir);
+    const prevPython = process.env.PYTHON;
+    process.env.PYTHON = python;
+    const calcsRoot = join(libraryDir, 'calculations');
+    const bindingsDir = join(calcsRoot, '_cso_bindings');
+    const hadBindings = existsSync(bindingsDir);
+
+    const runLiveSeriesBatch = async (opts: {
+      readonly sourceRel: string;
+      readonly reportId: string;
+      readonly mode:
+        | 'bolt_nonpreloaded'
+        | 'beam_column_check'
+        | 'beam_check'
+        | 'tension';
+      readonly entries: readonly SectionCatalogEntryDto[];
+      readonly fixed: Readonly<Record<string, number>>;
+      readonly useProjectRoot?: boolean;
+    }) => {
+      const sourcePath = join(calcsRoot, opts.sourceRel);
+      const def = describePythonCalc(
+        python,
+        sourcePath,
+        opts.useProjectRoot ? calcsRoot : undefined,
+      );
+      const declared = new Set(def.inputs.map((i) => i.name));
+      const columns = resolveTableColumns(opts.mode, def);
+      const outputKeys = resolveBatchOutputKeys(opts.mode, def, columns);
+      const inputRows = prepareBatchInputRows(
+        opts.entries,
+        opts.reportId,
+        declared,
+      );
+
+      const mockLocalFetch: typeof fetch = async (_url, init) => {
+        const parsed = parseDevBatchRequest(String(init?.body), def);
+        const batchOut = await executeDevBatch({
+          sourcePath,
+          functionName: 'calculate',
+          projectRoot: opts.useProjectRoot ? calcsRoot : undefined,
+          definition: def,
+          request: parsed,
+        });
+        return new Response(JSON.stringify(batchOut), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      };
+
+      const merged = await executeChunkedBatch({
+        reportId: opts.reportId,
+        rows: inputRows,
+        fixed: opts.fixed,
+        outputs: outputKeys,
+        fetchImpl: mockLocalFetch,
+      });
+      const rows = buildSeriesTableRows(opts.entries, merged);
+      return { def, columns, outputKeys, merged, rows };
+    };
+
+    try {
+      if (!hadBindings) {
+        const bindRes = spawnSync(
+          python,
+          ['-m', 'cso_python', 'bindings', calcsRoot],
+          { encoding: 'utf8' },
+        );
+        expect(bindRes.status, bindRes.stderr || bindRes.stdout).toBe(0);
+      }
+
+      const boltEntries = getSeriesSections(
+        'iso_bolts',
+      ) as unknown as readonly SectionCatalogEntryDto[];
+
+      // 1a. Non-preloaded bolts — pure tension (F_t,Ed = 160 kN, Class 8.8): M20 must FAIL (tension_utilization ~1.13)
+      const boltTension = await runLiveSeriesBatch({
+        sourceRel: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        reportId: 'en1993-bolt-nonpreloaded',
+        mode: 'bolt_nonpreloaded',
+        entries: boltEntries,
+        fixed: {
+          bolt_class: 88,
+          plate_thickness: 12,
+          plate_ultimate_strength: 490,
+          number_of_shear_planes: 1,
+          applied_shear: 0,
+          applied_tension: 160,
+        },
+      });
+      expect(boltTension.outputKeys).toEqual(
+        expect.arrayContaining([
+          'shear_utilization',
+          'tension_utilization',
+          'bearing_utilization',
+          'punching_shear_utilization',
+          'combined_shear_tension_ratio',
+        ]),
+      );
+      const m20Tension = boltTension.rows.find((r) => r.entry.id === 'm20');
+      expect(m20Tension).toBeDefined();
+      expect(m20Tension?.outputs.combined_shear_tension_ratio).toBeLessThan(
+        1.0,
+      );
+      expect(m20Tension?.outputs.tension_utilization).toBeGreaterThan(1.1);
+      const m20Eval = evaluateSizingRow(m20Tension as SeriesTableRow, {
+        mode: 'bolt_nonpreloaded',
+        reportId: 'en1993-bolt-nonpreloaded',
+      });
+      expect(m20Eval.status).toBe('fail');
+      expect(m20Eval.governingUtilization).toBeCloseTo(
+        m20Tension?.outputs.tension_utilization ?? 0,
+        6,
+      );
+      const boltTensionSummary = selectLightestPassingSection(
+        boltTension.rows,
+        { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
+      );
+      expect(boltTensionSummary.lightest?.entry.id).toBe('m22');
+      expect(boltTensionSummary.lightestUtilization).toBeLessThanOrEqual(1.0);
+      expect(boltTensionSummary.lightestUtilization).toBeGreaterThan(0.9);
+
+      // 1b. Non-preloaded bolts — thin plate bearing (t_p = 4, f_u = 360, 2 shear planes, V_Ed = 80 kN, Class 8.8): M14–M36 must ALL FAIL
+      const boltBearing = await runLiveSeriesBatch({
+        sourceRel: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        reportId: 'en1993-bolt-nonpreloaded',
+        mode: 'bolt_nonpreloaded',
+        entries: boltEntries,
+        fixed: {
+          bolt_class: 88,
+          plate_thickness: 4,
+          plate_ultimate_strength: 360,
+          number_of_shear_planes: 2,
+          applied_shear: 80,
+          applied_tension: 0,
+        },
+      });
+      for (const row of boltBearing.rows) {
+        expect(
+          evaluateSizingRow(row, {
+            mode: 'bolt_nonpreloaded',
+            reportId: 'en1993-bolt-nonpreloaded',
+          }).status,
+          `${row.entry.id} must fail bearing`,
+        ).toBe('fail');
+      }
+      const boltBearingSummary = selectLightestPassingSection(
+        boltBearing.rows,
+        { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
+      );
+      expect(boltBearingSummary.lightest).toBeUndefined();
+      expect(boltBearingSummary.passingCount).toBe(0);
+      expect(boltBearingSummary.lowestUtilization?.entry.id).toBe('m36');
+      expect(boltBearingSummary.lowestUtilizationValue).toBeGreaterThan(2.0);
+
+      // 1c. Non-preloaded bolts — thin plate tension punching (t_p = 4, f_u = 360, F_t,Ed = 100 kN, Class 10.9): M14–M27 must FAIL
+      const boltPunching = await runLiveSeriesBatch({
+        sourceRel: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        reportId: 'en1993-bolt-nonpreloaded',
+        mode: 'bolt_nonpreloaded',
+        entries: boltEntries,
+        fixed: {
+          bolt_class: 109,
+          plate_thickness: 4,
+          plate_ultimate_strength: 360,
+          number_of_shear_planes: 1,
+          applied_shear: 0,
+          applied_tension: 100,
+        },
+      });
+      for (const id of ['m12', 'm14', 'm16', 'm20', 'm22', 'm24', 'm27']) {
+        const row = boltPunching.rows.find((r) => r.entry.id === id);
+        expect(row).toBeDefined();
+        expect(
+          evaluateSizingRow(row as SeriesTableRow, {
+            mode: 'bolt_nonpreloaded',
+            reportId: 'en1993-bolt-nonpreloaded',
+          }).status,
+          `${id} must fail tension/punching shear`,
+        ).toBe('fail');
+      }
+      const boltPunchingSummary = selectLightestPassingSection(
+        boltPunching.rows,
+        { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
+      );
+      expect(boltPunchingSummary.lightest?.entry.id).toBe('m30');
+
+      // 2. Beam-column check — high shear (V_Ed = 200 kN on 152x152x30 UC): must be NOT APPLICABLE, NEVER PASS
+      const ucSample = getSeriesSections('uc').filter((e) =>
+        [
+          '152x152x23',
+          '152x152x30',
+          '152x152x37',
+          '203x203x46',
+          '254x254x73',
+        ].includes(e.id),
+      ) as unknown as readonly SectionCatalogEntryDto[];
+      const ucHighShear = await runLiveSeriesBatch({
+        sourceRel: 'steel/en1993/hot_rolled_i/beam_column_check.cso.py',
+        reportId: 'en1993-hot-formed-i-beam-column-check',
+        mode: 'beam_column_check',
+        entries: ucSample,
+        fixed: {
+          steel_grade: 355,
+          national_annex: 1,
+          buckling_length_y: 4000,
+          buckling_length_z: 4000,
+          buckling_length_lt: 4000,
+          applied_axial_force: 100,
+          applied_moment_y: 20,
+          applied_moment_z: 5,
+          applied_shear: 200,
+        },
+        useProjectRoot: true,
+      });
+      expect(ucHighShear.outputKeys).toContain('shear_utilization');
+      const uc30 = ucHighShear.rows.find((r) => r.entry.id === '152x152x30');
+      expect(uc30).toBeDefined();
+      expect(uc30?.outputs.governing_utilization).toBeLessThan(1.0);
+      expect(uc30?.outputs.shear_utilization).toBeGreaterThan(0.5);
+      const uc30Eval = evaluateSizingRow(uc30 as SeriesTableRow, {
+        mode: 'beam_column_check',
+        reportId: 'en1993-hot-formed-i-beam-column-check',
+      });
+      expect(uc30Eval.status).toBe('not-applicable');
+      expect(uc30Eval.reason).toContain('High shear');
+      const ucHighShearSummary = selectLightestPassingSection(
+        ucHighShear.rows,
+        {
+          mode: 'beam_column_check',
+          reportId: 'en1993-hot-formed-i-beam-column-check',
+        },
+      );
+      expect(ucHighShearSummary.lightest?.entry.id).not.toBe('152x152x30');
+      expect(ucHighShearSummary.lightest?.entry.id).toBe('254x254x73');
+
+      // 3a. Beam check — slender web shear-buckling exemption at S460: 914x305x201..1016x305x272 UB must be NOT APPLICABLE
+      const slenderUbIds = [
+        '914x305x201',
+        '914x305x224',
+        '1016x305x222',
+        '1016x305x249',
+        '1016x305x272',
+      ];
+      const ubBeamSample = getSeriesSections('ub').filter((e) =>
+        [...slenderUbIds, '305x165x40'].includes(e.id),
+      ) as unknown as readonly SectionCatalogEntryDto[];
+      const ubBeamS460 = await runLiveSeriesBatch({
+        sourceRel: 'steel/en1993/hot_rolled_i/beam_check.cso.py',
+        reportId: 'en1993-hot-formed-i-beam-check',
+        mode: 'beam_check',
+        entries: ubBeamSample,
+        fixed: {
+          steel_grade: 460,
+          national_annex: 1,
+          buckling_length_lt: 4000,
+          moment_factor_c1: 1.0,
+          applied_moment_y: 100,
+          applied_shear: 50,
+          applied_transverse_force: 50,
+        },
+        useProjectRoot: true,
+      });
+      expect(ubBeamS460.outputKeys).toEqual(
+        expect.arrayContaining([
+          'web_slenderness_ratio',
+          'shear_buckling_slenderness_limit',
+        ]),
+      );
+      for (const id of slenderUbIds) {
+        const row = ubBeamS460.rows.find((r) => r.entry.id === id);
+        expect(row).toBeDefined();
+        expect(row?.outputs.governing_utilization).toBeLessThan(1.0);
+        expect(row?.outputs.web_slenderness_ratio).toBeGreaterThan(
+          row?.outputs.shear_buckling_slenderness_limit ?? 0,
+        );
+        const ev = evaluateSizingRow(row as SeriesTableRow, {
+          mode: 'beam_check',
+          reportId: 'en1993-hot-formed-i-beam-check',
+        });
+        expect(ev.status, `${id} must be not-applicable`).toBe(
+          'not-applicable',
+        );
+        expect(ev.reason).toContain('shear-buckling exemption');
+      }
+      const ubBeamS460Summary = selectLightestPassingSection(ubBeamS460.rows, {
+        mode: 'beam_check',
+        reportId: 'en1993-hot-formed-i-beam-check',
+      });
+      expect(ubBeamS460Summary.passingCount).toBe(1);
+      expect(ubBeamS460Summary.errorCount).toBe(slenderUbIds.length);
+      expect(ubBeamS460Summary.lightest?.entry.id).toBe('305x165x40');
+
+      // 3b. CHS beam check — Class 4 CHS shell shear exemption guard (live Python at S460 MH)
+      const chsCfSample = getSeriesSections('chs_cf').filter((e) =>
+        ['323.9x6', '323.9x10'].includes(e.id),
+      ) as unknown as readonly SectionCatalogEntryDto[];
+      const chsBeamClass4 = await runLiveSeriesBatch({
+        sourceRel: 'steel/en1993/chs/beam_check.cso.py',
+        reportId: 'en1993-chs-beam-check',
+        mode: 'beam_check',
+        entries: chsCfSample,
+        fixed: {
+          steel_grade: 460,
+          delivery_condition: 3,
+          national_annex: 1,
+          applied_moment_y: 100,
+          applied_shear: 50,
+        },
+        useProjectRoot: true,
+      });
+      const chsSlender = chsBeamClass4.rows.find(
+        (r) => r.entry.id === '323.9x6',
+      );
+      expect(chsSlender?.outputs.section_class).toBe(4);
+      expect(chsSlender?.outputs.governing_utilization).toBeLessThan(1.0);
+      expect(
+        evaluateSizingRow(chsSlender as SeriesTableRow, {
+          mode: 'beam_check',
+          reportId: 'en1993-chs-beam-check',
+        }).status,
+      ).toBe('not-applicable');
+      const chsCompact = chsBeamClass4.rows.find(
+        (r) => r.entry.id === '323.9x10',
+      );
+      expect(
+        evaluateSizingRow(chsCompact as SeriesTableRow, {
+          mode: 'beam_check',
+          reportId: 'en1993-chs-beam-check',
+        }).status,
+      ).toBe('pass');
+
+      // 4. Real BatchRowError.message parsing against live executeDevBatch
+      // 4a. Small equal-leg angles failing bolt hole precondition in tension
+      const angleSample = getSeriesSections('equal_angle').slice(
+        0,
+        8,
+      ) as unknown as readonly SectionCatalogEntryDto[];
+      const angleTension = await runLiveSeriesBatch({
+        sourceRel: 'steel/en1993/equal_leg_angle/tension.cso.py',
+        reportId: 'en1993-equal-leg-angle-tension',
+        mode: 'tension',
+        entries: angleSample,
+        fixed: { steel_grade: 355, national_annex: 1 },
+        useProjectRoot: true,
+      });
+      expect(angleTension.merged.failed).toBeGreaterThan(0);
+      expect(angleTension.rows[0]?.error).toBeDefined();
+      expect(angleTension.rows[0]?.error).toContain('Bolt hole diameter');
+
+      // 4b. Class 4 UB failing beam-column precondition in live executeDevBatch
+      const class4UbSample = getSeriesSections('ub').filter((e) =>
+        ['406x140x39', '305x165x54'].includes(e.id),
+      ) as unknown as readonly SectionCatalogEntryDto[];
+      const ubClass4Bc = await runLiveSeriesBatch({
+        sourceRel: 'steel/en1993/hot_rolled_i/beam_column_check.cso.py',
+        reportId: 'en1993-hot-formed-i-beam-column-check',
+        mode: 'beam_column_check',
+        entries: class4UbSample,
+        fixed: {
+          steel_grade: 355,
+          national_annex: 1,
+          applied_axial_force: 100,
+          applied_moment_y: 20,
+          applied_moment_z: 5,
+          applied_shear: 20,
+        },
+        useProjectRoot: true,
+      });
+      const class4Row = ubClass4Bc.rows.find(
+        (r) => r.entry.id === '406x140x39',
+      );
+      expect(class4Row?.error).toBeDefined();
+      expect(class4Row?.error).toMatch(/Class 1|Class 4|section_class/i);
+      expect(
+        evaluateSizingRow(class4Row as SeriesTableRow, {
+          mode: 'beam_column_check',
+          reportId: 'en1993-hot-formed-i-beam-column-check',
+        }),
+      ).toMatchObject({ status: 'not-applicable', reason: class4Row?.error });
+
+      // 5. Fail-closed checks when required guard or utilization outputs are missing
+      expect(
+        evaluateSizingRow(
+          {
+            ...(uc30 as SeriesTableRow),
+            outputs: { governing_utilization: 0.4 },
+          },
+          {
+            mode: 'beam_column_check',
+            reportId: 'en1993-hot-formed-i-beam-column-check',
+          },
+        ).status,
+      ).toBe('not-applicable');
+      expect(
+        evaluateSizingRow(
+          {
+            ...(ubBeamS460.rows[0] as SeriesTableRow),
+            outputs: { governing_utilization: 0.4 },
+          },
+          { mode: 'beam_check', reportId: 'en1993-hot-formed-i-beam-check' },
+        ).status,
+      ).toBe('not-applicable');
+      expect(
+        evaluateSizingRow(
+          {
+            ...(chsCompact as SeriesTableRow),
+            outputs: { governing_utilization: 0.4 },
+          },
+          { mode: 'beam_check', reportId: 'en1993-chs-beam-check' },
+        ).status,
+      ).toBe('not-applicable');
+      expect(
+        evaluateSizingRow(
+          {
+            ...(m20Tension as SeriesTableRow),
+            outputs: { combined_shear_tension_ratio: 0.4 },
+          },
+          { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
+        ).status,
+      ).toBe('not-applicable');
+    } finally {
+      if (prevPython === undefined) {
+        delete process.env.PYTHON;
+      } else {
+        process.env.PYTHON = prevPython;
+      }
+      if (!hadBindings) {
+        rmSync(bindingsDir, { recursive: true, force: true });
+      }
     }
   });
 });
@@ -738,7 +1448,24 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
       expect(bannerText).toContain('Lightest passing section');
       expect(bannerText).toContain('passing');
 
-      // 4. Filter by designation and export CSV & Excel
+      // 4b. Switch to Beam-Column Sizer on UB and verify Class 4 UB row errors render N/A with tooltip
+      await page.getByRole('tab', { name: /Beam-Column Sizer/i }).click();
+      await page
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      await page
+        .getByLabel('Filter sections by designation')
+        .fill('406x140x39');
+      const class4Badge = page.locator('tbody span[title]').filter({
+        hasText: /^N\/A$/,
+      });
+      await class4Badge.first().waitFor({ timeout: 10_000 });
+      const class4Tooltip = await class4Badge.first().getAttribute('title');
+      expect(class4Tooltip?.length).toBeGreaterThan(10);
+
+      // 4c. Switch back to Beam Sizer, filter by 457x191, and export CSV & Excel
+      await page.getByRole('tab', { name: /Beam Sizer/i }).click();
+      await banner.waitFor({ timeout: 30_000 });
       await page.getByLabel('Filter sections by designation').fill('457x191');
       await page
         .locator('tbody')
@@ -788,9 +1515,12 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
         '191.3',
       );
 
-      // 6. Use Standard Section Preset Picker inside Inputs drawer to pick IPE 300
+      // 6. Use Standard Section Preset Picker inside Inputs drawer: verify truncation notice, then pick IPE 300
       const picker = page.locator('[data-slot="section-preset-picker"]');
       await picker.waitFor();
+      await picker
+        .locator('[data-slot="preset-truncation-notice"]')
+        .waitFor({ timeout: 10_000 });
       await picker
         .getByLabel('Search standard section presets')
         .fill('IPE 300');
@@ -805,6 +1535,33 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
+
+      // 7. Verify HF vs CF CHS preset applied state highlights ONLY the selected series in All view
+      await page.goto(
+        `${server.origin}/#en1993-chs-beam-check?outside_diameter=48.3&wall_thickness=5&manufacturing_process=1`,
+        {
+          waitUntil: 'domcontentloaded',
+        },
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page.getByRole('button', { name: 'Inputs' }).click();
+      const chsPicker = page.locator('[data-slot="section-preset-picker"]');
+      await chsPicker.waitFor();
+      await chsPicker
+        .getByLabel('Search standard section presets')
+        .fill('48.3x5');
+      const chsOptions = chsPicker.getByRole('option', { name: /48\.3x5/ });
+      await chsOptions.first().waitFor({ timeout: 10_000 });
+      expect(await chsOptions.count()).toBe(2);
+      await chsOptions.first().click();
+      expect(
+        await chsPicker
+          .locator('[role="option"][aria-selected="true"]')
+          .count(),
+      ).toBe(1);
       expect(pageErrors).toEqual([]);
     } finally {
       await browser.close();

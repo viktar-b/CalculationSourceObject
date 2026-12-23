@@ -298,7 +298,14 @@ export function formatSectionDimensionsSummary(
       return `${i.side_length}×${i.side_length} × t ${i.thickness} mm`;
     case 'unequal_angle':
       return `${i.long_leg}×${i.short_leg} × t ${i.thickness} mm`;
-    case 'bolts':
-      return `d ${i.bolt_diameter} mm · As ${i.tensile_stress_area} mm² · d0 ${i.hole_diameter} mm`;
+    case 'bolts': {
+      const parts: string[] = [];
+      if (i.bolt_diameter !== undefined) parts.push(`d ${i.bolt_diameter} mm`);
+      if (i.tensile_stress_area !== undefined) {
+        parts.push(`As ${i.tensile_stress_area} mm²`);
+      }
+      if (i.hole_diameter !== undefined) parts.push(`d0 ${i.hole_diameter} mm`);
+      return parts.join(' · ');
+    }
   }
 }

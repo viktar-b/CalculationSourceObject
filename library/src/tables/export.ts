@@ -1,11 +1,16 @@
-import type { SeriesTableRow } from './batch-engine.ts';
-import { scaleColumnNumber, type TableColumnSpec } from './table-config.ts';
+import { evaluateSizingRow, type SeriesTableRow } from './batch-engine.ts';
+import {
+  scaleColumnNumber,
+  type TableColumnSpec,
+  type TableModeId,
+} from './table-config.ts';
 
 export interface TableExportMetadata {
   readonly seriesName: string;
   readonly seriesId: string;
   readonly standard: string;
   readonly modeLabel: string;
+  readonly modeId?: TableModeId;
   readonly reportId: string;
   readonly parameters: readonly {
     readonly label: string;
@@ -23,7 +28,7 @@ export interface TableExportPayload {
 
 function sanitizeSpreadsheetFormula(text: string): string {
   if (text === '-' || text === '—') return text;
-  if (/^[=+\-@\t\r]/.test(text)) {
+  if (/^[=+\-@\t\r\n]/.test(text) || /^[\s\t\r\n]+[=+\-@]/.test(text)) {
     return `'${text}`;
   }
   return text;
@@ -48,13 +53,28 @@ function formatNumericForExport(
 
 function resolveRowStatus(
   row: SeriesTableRow,
-  utilizationKey?: string,
+  metadata: TableExportMetadata,
 ): string {
   if (row.error) return 'N/A';
-  if (!utilizationKey) return 'OK';
-  const util = row.outputs[utilizationKey];
-  if (util === undefined || !Number.isFinite(util)) return 'N/A';
-  return util <= 1.0 ? 'PASS' : 'FAIL';
+  if (!metadata.includeStatus && !metadata.utilizationKey && !metadata.modeId) {
+    return 'OK';
+  }
+  const evaluation = evaluateSizingRow(row, {
+    mode: metadata.modeId,
+    reportId: metadata.reportId,
+    utilizationKey: metadata.utilizationKey,
+  });
+  if (evaluation.status === 'pass') return 'PASS';
+  if (evaluation.status === 'fail') return 'FAIL';
+  return 'N/A';
+}
+
+function isBoltExport(payload: TableExportPayload): boolean {
+  return (
+    payload.metadata.seriesId === 'iso_bolts' ||
+    (payload.rows.length > 0 &&
+      payload.rows.every((row) => row.entry.profile === 'bolts'))
+  );
 }
 
 export function buildExportFilename(
@@ -92,16 +112,20 @@ export function buildCsvExport(
   }
   lines.push('');
 
+  const isBolts = isBoltExport(payload);
+  const includeMass = !isBolts;
+  const depthLabel = isBolts ? 'd_b' : 'Depth';
+
   const headers = [
     'Designation',
-    'Mass',
-    'Depth',
+    ...(includeMass ? ['Mass'] : []),
+    depthLabel,
     ...columns.map((col) => col.label),
     ...(metadata.includeStatus ? ['Status'] : []),
   ];
   const units = [
     '-',
-    'kg/m',
+    ...(includeMass ? ['kg/m'] : []),
     'mm',
     ...columns.map((col) => col.unit || '-'),
     ...(metadata.includeStatus ? ['-'] : []),
@@ -112,7 +136,7 @@ export function buildCsvExport(
   for (const row of rows) {
     const cells: string[] = [
       escapeCsvCell(row.designation),
-      formatNumericForExport(row.massPerMetre, 2),
+      ...(includeMass ? [formatNumericForExport(row.massPerMetre, 2)] : []),
       formatNumericForExport(row.depthMm, 1),
     ];
     for (const col of columns) {
@@ -122,7 +146,7 @@ export function buildCsvExport(
       cells.push(formatNumericForExport(scaled, decimals));
     }
     if (metadata.includeStatus) {
-      cells.push(escapeCsvCell(resolveRowStatus(row, metadata.utilizationKey)));
+      cells.push(escapeCsvCell(resolveRowStatus(row, metadata)));
     }
     lines.push(cells.join(','));
   }
@@ -171,8 +195,10 @@ function renderWorksheetXml(rows: readonly (readonly CellSpec[])[]): string {
           if (cell.kind === 'number') {
             return `<c r="${ref}"${styleAttr} t="n"><v>${cell.value}</v></c>`;
           }
-          const safeText = sanitizeSpreadsheetFormula(cell.value);
-          return `<c r="${ref}"${styleAttr} t="inlineStr"><is><t>${escapeXml(safeText)}</t></is></c>`;
+          const needsPreserve =
+            cell.value.length > 0 && /^\s|\s$|[\r\n\t]/.test(cell.value);
+          const spaceAttr = needsPreserve ? ' xml:space="preserve"' : '';
+          return `<c r="${ref}"${styleAttr} t="inlineStr"><is><t${spaceAttr}>${escapeXml(cell.value)}</t></is></c>`;
         })
         .join('');
       return `<row r="${r}">${cellXml}</row>`;
@@ -319,10 +345,16 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
   }
   sheetRows.push([]);
 
+  const isBolts = isBoltExport(payload);
+  const includeMass = !isBolts;
+  const depthLabel = isBolts ? 'd_b' : 'Depth';
+
   const headerCells: CellSpec[] = [
     { kind: 'text', value: 'Designation', style: 1 },
-    { kind: 'text', value: 'Mass', style: 1 },
-    { kind: 'text', value: 'Depth', style: 1 },
+    ...(includeMass
+      ? ([{ kind: 'text', value: 'Mass', style: 1 }] as const)
+      : []),
+    { kind: 'text', value: depthLabel, style: 1 },
     ...columns.map(
       (col): CellSpec => ({ kind: 'text', value: col.label, style: 1 }),
     ),
@@ -332,7 +364,9 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
   ];
   const unitCells: CellSpec[] = [
     { kind: 'text', value: '-', style: 2 },
-    { kind: 'text', value: 'kg/m', style: 2 },
+    ...(includeMass
+      ? ([{ kind: 'text', value: 'kg/m', style: 2 }] as const)
+      : []),
     { kind: 'text', value: 'mm', style: 2 },
     ...columns.map(
       (col): CellSpec => ({
@@ -350,9 +384,16 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
   for (const row of rows) {
     const cells: CellSpec[] = [
       { kind: 'text', value: row.designation },
-      row.massPerMetre !== undefined && Number.isFinite(row.massPerMetre)
-        ? { kind: 'number', value: Number(row.massPerMetre.toFixed(3)) }
-        : { kind: 'text', value: '' },
+      ...(includeMass
+        ? [
+            row.massPerMetre !== undefined && Number.isFinite(row.massPerMetre)
+              ? ({
+                  kind: 'number',
+                  value: Number(row.massPerMetre.toFixed(3)),
+                } as const)
+              : ({ kind: 'text', value: '' } as const),
+          ]
+        : []),
       row.depthMm !== undefined && Number.isFinite(row.depthMm)
         ? { kind: 'number', value: Number(row.depthMm.toFixed(2)) }
         : { kind: 'text', value: '' },
@@ -373,7 +414,7 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
     if (metadata.includeStatus) {
       cells.push({
         kind: 'text',
-        value: resolveRowStatus(row, metadata.utilizationKey),
+        value: resolveRowStatus(row, metadata),
       });
     }
     sheetRows.push(cells);

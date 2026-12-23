@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
@@ -9,11 +10,62 @@ import {
   getTotalSectionCount,
   isSectionSeriesId,
   listSectionSeries,
+  projectInputsForReport,
+  type SectionSeriesId,
   searchSections,
 } from './catalog/index.ts';
 import { buildLibraryHistory } from './scripts/build-history.mjs';
 
 const libraryDir = fileURLToPath(new URL('.', import.meta.url));
+
+let cachedKnownReportIds: ReadonlySet<string> | undefined;
+
+function getKnownReportIds(): ReadonlySet<string> {
+  if (cachedKnownReportIds) return cachedKnownReportIds;
+  const reports = JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL('./reports.json', import.meta.url)),
+      'utf8',
+    ),
+  ) as readonly { readonly id: string }[];
+  cachedKnownReportIds = new Set(reports.map((item) => item.id));
+  return cachedKnownReportIds;
+}
+
+function resolveDevSectionReportId(
+  seriesId: SectionSeriesId,
+  rawReportId: string | null,
+):
+  | { readonly ok: true; readonly reportId?: string }
+  | { readonly ok: false; readonly status: number; readonly error: string } {
+  if (rawReportId === null) {
+    return { ok: true, reportId: undefined };
+  }
+  const reportId = rawReportId.trim();
+  if (!reportId) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Query parameter "report_id" must be a non-empty report ID',
+    };
+  }
+  if (!getKnownReportIds().has(reportId)) {
+    return {
+      ok: false,
+      status: 404,
+      error: `Unknown report ${reportId}`,
+    };
+  }
+  const seriesSummary = getSectionSeriesSummary(seriesId);
+  if (!seriesSummary.compatibleReportIds.includes(reportId)) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Report ${reportId} is not compatible with section series ${seriesId}; compatible reports: ${seriesSummary.compatibleReportIds.join(', ')}`,
+    };
+  }
+  return { ok: true, reportId };
+}
 
 function resolveApiOrigin(raw: string | undefined): string | undefined {
   const trimmed = raw?.trim();
@@ -39,7 +91,7 @@ function sendJson(
   response.end(isHead ? undefined : payload);
 }
 
-function handleDevSectionsRequest(
+export function handleDevSectionsRequest(
   request: IncomingMessage,
   response: ServerResponse,
 ): boolean {
@@ -148,9 +200,24 @@ function handleDevSectionsRequest(
       limit = parsedLimit;
     }
     const seriesSummary = getSectionSeriesSummary(rawSeries);
+    const resolvedReport = resolveDevSectionReportId(
+      rawSeries,
+      parsed.searchParams.get('report_id'),
+    );
+    if (!resolvedReport.ok) {
+      sendJson(
+        response,
+        resolvedReport.status,
+        { error: resolvedReport.error },
+        isHead,
+      );
+      return true;
+    }
+    const reportId = resolvedReport.reportId;
     const { total, matched, sections } = searchSections({
       series: rawSeries,
       query: rawQuery,
+      reportId,
       limit,
     });
     sendJson(
@@ -161,6 +228,7 @@ function handleDevSectionsRequest(
           ...seriesSummary,
           links: { self: `${apiPrefix}/sections/${rawSeries}` },
         },
+        ...(reportId ? { reportId } : {}),
         total,
         matched,
         returned: sections.length,
@@ -195,11 +263,30 @@ function handleDevSectionsRequest(
     return true;
   }
 
+  const resolvedReport = resolveDevSectionReportId(
+    rawSeries,
+    parsed.searchParams.get('report_id'),
+  );
+  if (!resolvedReport.ok) {
+    sendJson(
+      response,
+      resolvedReport.status,
+      { error: resolvedReport.error },
+      isHead,
+    );
+    return true;
+  }
+  const reportId = resolvedReport.reportId;
+  const seriesSummary = getSectionSeriesSummary(rawSeries);
+
   sendJson(
     response,
     200,
     {
       ...entry,
+      inputs: reportId ? projectInputsForReport(entry, reportId) : entry.inputs,
+      ...(reportId ? { reportId } : {}),
+      ...(seriesSummary.notes ? { notes: seriesSummary.notes } : {}),
       links: {
         self: `${apiPrefix}/sections/${entry.series}/${encodeURIComponent(entry.id)}`,
         series: `${apiPrefix}/sections/${entry.series}`,
@@ -210,6 +297,7 @@ function handleDevSectionsRequest(
           calculate: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}/calculate`,
           calculateBatch: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}/calculate/batch`,
           runs: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}/runs`,
+          inputs: projectInputsForReport(entry, compatibleId),
         })),
       },
     },

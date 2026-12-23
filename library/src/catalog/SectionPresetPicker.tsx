@@ -13,6 +13,14 @@ import {
   type SectionSeriesSummaryDto,
 } from './api.ts';
 
+export const MAX_VISIBLE_PRESETS = 120;
+
+export function presetEntryKey(
+  entry: Pick<SectionCatalogEntryDto, 'series' | 'id'>,
+): string {
+  return `${entry.series}:${entry.id}`;
+}
+
 export interface SectionPresetPickerProps {
   readonly context: CalculationAppInputToolbarContext;
   readonly onOpenTables?: (href: string) => void;
@@ -36,7 +44,10 @@ export function SectionPresetPicker({
   >({});
   const [query, setQuery] = useState('');
   const [autoCalculate, setAutoCalculate] = useState(true);
-  const [appliedLabel, setAppliedLabel] = useState<string>();
+  const [appliedPreset, setAppliedPreset] = useState<{
+    readonly key: string;
+    readonly label: string;
+  }>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -66,7 +77,7 @@ export function SectionPresetPicker({
   );
 
   useEffect(() => {
-    setAppliedLabel(undefined);
+    setAppliedPreset(undefined);
     setQuery('');
     if (compatibleSeries.length === 1) {
       setSelectedSeries(compatibleSeries[0].id);
@@ -151,7 +162,13 @@ export function SectionPresetPicker({
       values,
     );
     applyInputs(projected, { calculate: autoCalculate });
-    setAppliedLabel(entry.designation);
+    setAppliedPreset({
+      key: presetEntryKey(entry),
+      label:
+        compatibleSeries.length > 1
+          ? `${entry.designation} (${SERIES_SHORT_LABELS[entry.series]})`
+          : entry.designation,
+    });
   }
 
   return (
@@ -240,7 +257,9 @@ export function SectionPresetPicker({
           <span className="tabular-nums">
             {loading
               ? 'Loading catalog…'
-              : `${visibleEntries.length} ${visibleEntries.length === 1 ? 'preset' : 'presets'}`}
+              : visibleEntries.length > MAX_VISIBLE_PRESETS
+                ? `Showing first ${MAX_VISIBLE_PRESETS} of ${visibleEntries.length} presets — type to narrow`
+                : `${visibleEntries.length} ${visibleEntries.length === 1 ? 'preset' : 'presets'}`}
           </span>
           <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
             <input
@@ -274,44 +293,60 @@ export function SectionPresetPicker({
               : 'No matching designations.'}
           </p>
         ) : (
-          visibleEntries.slice(0, 120).map((entry) => {
-            const isApplied = appliedLabel === entry.designation;
-            return (
-              <button
-                key={`${entry.series}:${entry.id}`}
-                type="button"
-                role="option"
-                aria-selected={isApplied}
-                disabled={busy}
-                onClick={() => handleSelectPreset(entry)}
-                className={`flex w-full cursor-pointer flex-col gap-0.5 px-2.5 py-1.5 text-left transition-colors disabled:opacity-50 ${
-                  isApplied
-                    ? 'bg-primary/10 text-foreground'
-                    : 'hover:bg-muted/60 text-foreground'
-                }`}
-              >
-                <span className="flex items-center justify-between gap-2 text-xs font-medium">
-                  <span className="truncate">{entry.designation}</span>
-                  <span className="shrink-0 text-[10px] font-normal text-muted-foreground">
-                    {isApplied ? 'Applied' : SERIES_SHORT_LABELS[entry.series]}
+          <>
+            {visibleEntries.slice(0, MAX_VISIBLE_PRESETS).map((entry) => {
+              const entryKey = presetEntryKey(entry);
+              const isApplied = appliedPreset?.key === entryKey;
+              return (
+                <button
+                  key={entryKey}
+                  type="button"
+                  role="option"
+                  aria-selected={isApplied}
+                  disabled={busy}
+                  onClick={() => handleSelectPreset(entry)}
+                  className={`flex w-full cursor-pointer flex-col gap-0.5 px-2.5 py-1.5 text-left transition-colors disabled:opacity-50 ${
+                    isApplied
+                      ? 'bg-primary/10 text-foreground'
+                      : 'hover:bg-muted/60 text-foreground'
+                  }`}
+                >
+                  <span className="flex items-center justify-between gap-2 text-xs font-medium">
+                    <span className="truncate">{entry.designation}</span>
+                    <span className="shrink-0 text-[10px] font-normal text-muted-foreground">
+                      {isApplied
+                        ? compatibleSeries.length > 1
+                          ? `${SERIES_SHORT_LABELS[entry.series]} · Applied`
+                          : 'Applied'
+                        : SERIES_SHORT_LABELS[entry.series]}
+                    </span>
                   </span>
-                </span>
-                <span className="truncate text-[10px] text-muted-foreground tabular-nums">
-                  {formatSectionDimensionsSummary(entry)}
-                </span>
-              </button>
-            );
-          })
+                  <span className="truncate text-[10px] text-muted-foreground tabular-nums">
+                    {formatSectionDimensionsSummary(entry)}
+                  </span>
+                </button>
+              );
+            })}
+            {visibleEntries.length > MAX_VISIBLE_PRESETS && (
+              <p
+                data-slot="preset-truncation-notice"
+                className="bg-muted/30 px-2.5 py-1.5 text-center text-[10px] text-muted-foreground"
+              >
+                Showing first {MAX_VISIBLE_PRESETS} of {visibleEntries.length}{' '}
+                presets — type to narrow
+              </p>
+            )}
+          </>
         )}
       </div>
 
-      {appliedLabel && (
+      {appliedPreset && (
         <p
           role="status"
           aria-live="polite"
           className="text-[11px] font-medium text-primary"
         >
-          Loaded nominal dimensions for {appliedLabel}.
+          Loaded nominal dimensions for {appliedPreset.label}.
         </p>
       )}
     </section>

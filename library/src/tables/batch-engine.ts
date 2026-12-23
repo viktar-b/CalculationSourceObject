@@ -9,13 +9,19 @@ import {
   type SectionCatalogEntryDto,
   type SectionSeriesId,
 } from '../catalog/api.ts';
+import { TABLE_MODES, type TableModeId } from './table-config.ts';
 
 export const MAX_HOSTED_BATCH_ROWS = 100;
 
 export interface BatchRowErrorDto {
   readonly row: number;
-  readonly error: string;
+  readonly message?: string;
+  readonly error?: string;
+  readonly stage?: string;
+  readonly code?: string;
 }
+
+export type BatchErrorItem = BatchRowErrorDto;
 
 export interface BatchResponseDto {
   readonly columns: readonly string[];
@@ -72,9 +78,26 @@ export interface TableSortState {
   readonly direction: 'asc' | 'desc';
 }
 
+export type RowSizingStatus = 'pass' | 'fail' | 'not-applicable';
+
+export interface RowSizingEvaluation {
+  readonly status: RowSizingStatus;
+  readonly governingUtilization?: number;
+  readonly reason?: string;
+}
+
+export interface SizingEvaluationContext {
+  readonly mode?: TableModeId;
+  readonly reportId?: string;
+  readonly utilizationKey?: string;
+  readonly utilizationKeys?: readonly string[];
+}
+
 export interface SizingSummary {
   readonly lightest?: SeriesTableRow;
+  readonly lightestUtilization?: number;
   readonly lowestUtilization?: SeriesTableRow;
+  readonly lowestUtilizationValue?: number;
   readonly passingCount: number;
   readonly failingCount: number;
   readonly errorCount: number;
@@ -263,10 +286,13 @@ export async function executeChunkedBatch(options: {
       try {
         const errBody = (await response.json()) as {
           error?: string;
+          message?: string;
           detail?: string;
         };
         if (typeof errBody.error === 'string' && errBody.error) {
           detail = errBody.error;
+        } else if (typeof errBody.message === 'string' && errBody.message) {
+          detail = errBody.message;
         } else if (typeof errBody.detail === 'string' && errBody.detail) {
           detail = errBody.detail;
         }
@@ -285,7 +311,11 @@ export async function executeChunkedBatch(options: {
     }
 
     for (const err of body.errors) {
-      errorsByRow.set(offset + err.row, err.error);
+      const detail =
+        (typeof err.message === 'string' && err.message.trim()) ||
+        (typeof err.error === 'string' && err.error.trim()) ||
+        'Row calculation failed';
+      errorsByRow.set(offset + err.row, detail);
     }
 
     for (let i = 0; i < chunk.length; i += 1) {
@@ -342,33 +372,201 @@ export function buildSeriesTableRows(
   });
 }
 
+function inferSizingMode(
+  context: SizingEvaluationContext,
+): TableModeId | undefined {
+  if (context.mode) return context.mode;
+  if (!context.reportId) return undefined;
+  if (context.reportId === 'en1993-bolt-nonpreloaded') {
+    return 'bolt_nonpreloaded';
+  }
+  if (context.reportId.endsWith('-beam-column-check')) {
+    return 'beam_column_check';
+  }
+  if (context.reportId.endsWith('-beam-check')) {
+    return 'beam_check';
+  }
+  return undefined;
+}
+
+export function evaluateSizingRow(
+  row: SeriesTableRow,
+  context: SizingEvaluationContext | string = 'governing_utilization',
+): RowSizingEvaluation {
+  if (row.error) {
+    return { status: 'not-applicable', reason: row.error };
+  }
+
+  const ctx: SizingEvaluationContext =
+    typeof context === 'string' ? { utilizationKey: context } : context;
+  const mode = inferSizingMode(ctx);
+  const modeMeta = mode ? TABLE_MODES[mode] : undefined;
+
+  const utilizationKeys: readonly string[] =
+    ctx.utilizationKeys && ctx.utilizationKeys.length > 0
+      ? ctx.utilizationKeys
+      : modeMeta?.utilizationKeys && modeMeta.utilizationKeys.length > 0
+        ? modeMeta.utilizationKeys
+        : ctx.utilizationKey
+          ? [ctx.utilizationKey]
+          : modeMeta?.utilizationKey
+            ? [modeMeta.utilizationKey]
+            : ['governing_utilization'];
+
+  let governingUtilization: number | undefined;
+  let missingUtilKey: string | undefined;
+  for (const key of utilizationKeys) {
+    const val = row.outputs[key];
+    if (val === undefined || !Number.isFinite(val)) {
+      missingUtilKey = key;
+      break;
+    }
+    governingUtilization =
+      governingUtilization === undefined
+        ? val
+        : Math.max(governingUtilization, val);
+  }
+
+  const webSlenderness = row.outputs.web_slenderness_ratio;
+  const shearBucklingLimit = row.outputs.shear_buckling_slenderness_limit;
+  const hasWebSlenderness =
+    webSlenderness !== undefined && Number.isFinite(webSlenderness);
+  const hasShearBucklingLimit =
+    shearBucklingLimit !== undefined && Number.isFinite(shearBucklingLimit);
+
+  if (mode === 'beam_column_check') {
+    const shearUtil = row.outputs.shear_utilization;
+    if (shearUtil === undefined || !Number.isFinite(shearUtil)) {
+      return {
+        status: 'not-applicable',
+        reason:
+          'Missing shear utilization output required to verify low-shear interaction applicability (V_Ed <= 0.5 V_pl,Rd)',
+      };
+    }
+    if (shearUtil > 0.5) {
+      return {
+        status: 'not-applicable',
+        governingUtilization,
+        reason: `High shear (V_Ed/V_pl,Rd = ${shearUtil.toFixed(2)} > 0.50): low-shear interaction not applicable (EN 1993-1-1 Cl. 6.2.8)`,
+      };
+    }
+    const sectionClass = row.outputs.section_class;
+    if (
+      sectionClass !== undefined &&
+      Number.isFinite(sectionClass) &&
+      sectionClass > 3
+    ) {
+      return {
+        status: 'not-applicable',
+        governingUtilization,
+        reason:
+          'Class 4 cross-section outside Cl. 6.2.9 / Cl. 6.3.3 beam-column interaction scope',
+      };
+    }
+    if (
+      hasWebSlenderness &&
+      hasShearBucklingLimit &&
+      webSlenderness > shearBucklingLimit
+    ) {
+      return {
+        status: 'not-applicable',
+        governingUtilization,
+        reason: `Web slenderness exceeds shear-buckling exemption (h_w/t_w = ${webSlenderness.toFixed(1)} > ${shearBucklingLimit.toFixed(1)}): EN 1993-1-5 Cl. 5 verification required`,
+      };
+    }
+  } else if (mode === 'beam_check') {
+    const isChs =
+      ctx.reportId === 'en1993-chs-beam-check' || row.entry.profile === 'chs';
+    if (isChs) {
+      const sectionClass = row.outputs.section_class;
+      if (sectionClass === undefined || !Number.isFinite(sectionClass)) {
+        return {
+          status: 'not-applicable',
+          reason:
+            'Missing section class output required to verify CHS shell shear exemption',
+        };
+      }
+      if (sectionClass > 3) {
+        return {
+          status: 'not-applicable',
+          governingUtilization,
+          reason:
+            'Class 4 CHS (d_out/t > 90ε²): EN 1993-1-6 shell shear buckling verification required',
+        };
+      }
+    } else {
+      if (!hasWebSlenderness || !hasShearBucklingLimit) {
+        return {
+          status: 'not-applicable',
+          reason:
+            'Missing web slenderness outputs required to verify shear-buckling exemption (h_w/t_w <= 72ε/η)',
+        };
+      }
+      if (webSlenderness > shearBucklingLimit) {
+        return {
+          status: 'not-applicable',
+          governingUtilization,
+          reason: `Web slenderness exceeds shear-buckling exemption (h_w/t_w = ${webSlenderness.toFixed(1)} > ${shearBucklingLimit.toFixed(1)}): EN 1993-1-5 Cl. 5 verification required`,
+        };
+      }
+    }
+  } else if (
+    hasWebSlenderness &&
+    hasShearBucklingLimit &&
+    webSlenderness > shearBucklingLimit
+  ) {
+    return {
+      status: 'not-applicable',
+      governingUtilization,
+      reason: `Web slenderness exceeds shear-buckling exemption (h_w/t_w = ${webSlenderness.toFixed(1)} > ${shearBucklingLimit.toFixed(1)}): EN 1993-1-5 Cl. 5 verification required`,
+    };
+  }
+
+  if (missingUtilKey !== undefined || governingUtilization === undefined) {
+    return {
+      status: 'not-applicable',
+      reason: `Missing required utilization output (${missingUtilKey ?? utilizationKeys[0]})`,
+    };
+  }
+
+  return {
+    status: governingUtilization <= 1.0 ? 'pass' : 'fail',
+    governingUtilization,
+  };
+}
+
 export function selectLightestPassingSection(
   rows: readonly SeriesTableRow[],
-  utilizationKey = 'governing_utilization',
+  context: SizingEvaluationContext | string = 'governing_utilization',
 ): SizingSummary {
   let lightest: SeriesTableRow | undefined;
+  let lightestUtilization: number | undefined;
   let lowestUtilization: SeriesTableRow | undefined;
+  let lowestUtilizationValue: number | undefined;
   let passingCount = 0;
   let failingCount = 0;
   let errorCount = 0;
 
   for (const row of rows) {
-    const util = row.outputs[utilizationKey];
-    if (row.error || util === undefined || !Number.isFinite(util)) {
+    const evaluation = evaluateSizingRow(row, context);
+    const util = evaluation.governingUtilization;
+    if (
+      evaluation.status === 'not-applicable' ||
+      util === undefined ||
+      !Number.isFinite(util)
+    ) {
       errorCount += 1;
       continue;
     }
-    if (
-      !lowestUtilization ||
-      util <
-        (lowestUtilization.outputs[utilizationKey] ?? Number.POSITIVE_INFINITY)
-    ) {
+    if (lowestUtilizationValue === undefined || util < lowestUtilizationValue) {
       lowestUtilization = row;
+      lowestUtilizationValue = util;
     }
-    if (util <= 1.0) {
+    if (evaluation.status === 'pass') {
       passingCount += 1;
       if (!lightest) {
         lightest = row;
+        lightestUtilization = util;
       } else {
         const rowMass =
           row.massPerMetre ?? row.depthMm ?? Number.POSITIVE_INFINITY;
@@ -381,6 +579,7 @@ export function selectLightestPassingSection(
               (lightest.depthMm ?? Number.POSITIVE_INFINITY))
         ) {
           lightest = row;
+          lightestUtilization = util;
         }
       }
     } else {
@@ -390,7 +589,9 @@ export function selectLightestPassingSection(
 
   return {
     lightest,
+    lightestUtilization,
     lowestUtilization,
+    lowestUtilizationValue,
     passingCount,
     failingCount,
     errorCount,
@@ -402,7 +603,7 @@ export function filterAndSortTableRows(
   rows: readonly SeriesTableRow[],
   filter: TableFilterState,
   sort: TableSortState,
-  utilizationKey?: string,
+  sizingContext?: SizingEvaluationContext | string,
 ): readonly SeriesTableRow[] {
   const tokens = filter.query
     .trim()
@@ -431,14 +632,8 @@ export function filterAndSortTableRows(
     ) {
       return false;
     }
-    if (filter.passingOnly && utilizationKey) {
-      const util = row.outputs[utilizationKey];
-      if (
-        row.error ||
-        util === undefined ||
-        !Number.isFinite(util) ||
-        util > 1.0
-      ) {
+    if (filter.passingOnly && sizingContext) {
+      if (evaluateSizingRow(row, sizingContext).status !== 'pass') {
         return false;
       }
     }

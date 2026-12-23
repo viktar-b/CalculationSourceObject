@@ -19,6 +19,8 @@ export interface TableModeMeta {
   readonly description: string;
   readonly isSizing?: boolean;
   readonly utilizationKey?: string;
+  readonly utilizationKeys?: readonly string[];
+  readonly requiredAuxOutputs?: readonly string[];
 }
 
 export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
@@ -65,6 +67,12 @@ export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
       'Size every section in the series against applied moment, shear, and transverse force with automatic lightest-section selection.',
     isSizing: true,
     utilizationKey: 'governing_utilization',
+    utilizationKeys: ['governing_utilization'],
+    requiredAuxOutputs: [
+      'web_slenderness_ratio',
+      'shear_buckling_slenderness_limit',
+      'section_class',
+    ],
   },
   beam_column_check: {
     id: 'beam_column_check',
@@ -74,6 +82,13 @@ export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
       'Size every section in the series under combined axial compression, biaxial bending, and shear per EN 1993-1-1 Cl. 6.3.3.',
     isSizing: true,
     utilizationKey: 'governing_utilization',
+    utilizationKeys: ['governing_utilization'],
+    requiredAuxOutputs: [
+      'shear_utilization',
+      'web_slenderness_ratio',
+      'shear_buckling_slenderness_limit',
+      'section_class',
+    ],
   },
   bolt_nonpreloaded: {
     id: 'bolt_nonpreloaded',
@@ -82,7 +97,20 @@ export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
     description:
       'EN 1993-1-8 Cl. 3.6 shear, tension, bearing, punching shear, and shear-tension interaction.',
     isSizing: true,
-    utilizationKey: 'combined_shear_tension_ratio',
+    utilizationKeys: [
+      'shear_utilization',
+      'tension_utilization',
+      'bearing_utilization',
+      'punching_shear_utilization',
+      'combined_shear_tension_ratio',
+    ],
+    requiredAuxOutputs: [
+      'shear_utilization',
+      'tension_utilization',
+      'bearing_utilization',
+      'punching_shear_utilization',
+      'combined_shear_tension_ratio',
+    ],
   },
   bolt_preloaded: {
     id: 'bolt_preloaded',
@@ -548,6 +576,13 @@ const MODE_CANDIDATE_COLUMNS: Readonly<
       kind: 'utilization',
     },
     {
+      key: 'shear_utilization',
+      label: 'η_V',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
       key: 'bending_utilization',
       label: 'η_M',
       unit: '-',
@@ -585,6 +620,34 @@ const MODE_CANDIDATE_COLUMNS: Readonly<
       label: 'B_p,Rd',
       unit: 'kN',
       decimals: 1,
+    },
+    {
+      key: 'shear_utilization',
+      label: 'η_v',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'tension_utilization',
+      label: 'η_t',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'bearing_utilization',
+      label: 'η_b',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'punching_shear_utilization',
+      label: 'η_p',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
     },
     {
       key: 'combined_shear_tension_ratio',
@@ -802,6 +865,41 @@ export function resolveTableColumns(
     unit: out.unit || '-',
     decimals: 2,
   }));
+}
+
+export function resolveBatchOutputKeys(
+  mode: TableModeId,
+  definition: CalculationDefinition,
+  columns?: readonly TableColumnSpec[],
+): readonly string[] {
+  const outputNames = new Set(definition.outputs.map((item) => item.name));
+  const resolvedColumns = columns ?? resolveTableColumns(mode, definition);
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  const addIfDeclared = (key: string) => {
+    if (outputNames.has(key) && !seen.has(key)) {
+      seen.add(key);
+      keys.push(key);
+    }
+  };
+
+  for (const col of resolvedColumns) {
+    addIfDeclared(col.key);
+  }
+  if (mode === 'properties') {
+    addIfDeclared('mass_per_metre');
+  }
+  const meta = TABLE_MODES[mode];
+  if (meta.utilizationKey) {
+    addIfDeclared(meta.utilizationKey);
+  }
+  for (const key of meta.utilizationKeys ?? []) {
+    addIfDeclared(key);
+  }
+  for (const key of meta.requiredAuxOutputs ?? []) {
+    addIfDeclared(key);
+  }
+  return keys;
 }
 
 export interface TableParameterControl {

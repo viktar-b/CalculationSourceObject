@@ -20,6 +20,7 @@ import {
   buildBatchCacheKey,
   buildDrilldownHref,
   buildSeriesTableRows,
+  evaluateSizingRow,
   executeChunkedBatch,
   fetchReportDefinition,
   filterAndSortTableRows,
@@ -46,6 +47,7 @@ import {
   getReportIdForProfileMode,
   getSupportedModesForProfile,
   QUICK_SERIES_IDS,
+  resolveBatchOutputKeys,
   resolveModeForReportId,
   resolveParameterControls,
   resolveTableColumns,
@@ -120,6 +122,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
   >(() => new Map());
   const [progress, setProgress] = useState<BatchProgress>();
   const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [loadingContext, setLoadingContext] = useState(false);
   const [computing, setComputing] = useState(false);
   const [error, setError] = useState<string>();
   const [runRevision, setRunRevision] = useState(0);
@@ -222,6 +225,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
   useEffect(() => {
     if (!activeSeries || !activeReportId) return;
     let active = true;
+    setLoadingContext(true);
     setError(undefined);
     setBatchResult(undefined);
     setProgress(undefined);
@@ -240,7 +244,10 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
         setDraftParams(draft);
         setSort(
           TABLE_MODES[selectedMode].isSizing
-            ? { column: 'mass', direction: 'asc' }
+            ? {
+                column: activeSeries.profile === 'bolts' ? 'depth' : 'mass',
+                direction: 'asc',
+              }
             : { column: 'designation', direction: 'asc' },
         );
         setLoadedContext({
@@ -258,6 +265,9 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
               : 'Failed to load series or calculation definition',
           );
         }
+      })
+      .finally(() => {
+        if (active) setLoadingContext(false);
       });
 
     return () => {
@@ -265,18 +275,12 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
     };
   }, [activeSeries, activeReportId, selectedSeriesId, selectedMode]);
 
-  const sections =
-    loadedContext &&
+  const isContextMatching =
+    loadedContext !== undefined &&
     loadedContext.seriesId === selectedSeriesId &&
-    loadedContext.reportId === activeReportId
-      ? loadedContext.sections
-      : [];
-  const definition =
-    loadedContext &&
-    loadedContext.seriesId === selectedSeriesId &&
-    loadedContext.reportId === activeReportId
-      ? loadedContext.definition
-      : undefined;
+    loadedContext.reportId === activeReportId;
+  const sections = isContextMatching ? loadedContext.sections : [];
+  const definition = isContextMatching ? loadedContext.definition : undefined;
 
   const parameterControls = useMemo(
     () =>
@@ -317,14 +321,11 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
       return;
 
     const controller = new AbortController();
-    const outputKeys = columns.map((col) => col.key);
-    if (
-      selectedMode === 'properties' &&
-      definition.outputs.some((out) => out.name === 'mass_per_metre') &&
-      !outputKeys.includes('mass_per_metre')
-    ) {
-      outputKeys.push('mass_per_metre');
-    }
+    const outputKeys = resolveBatchOutputKeys(
+      selectedMode,
+      definition,
+      columns,
+    );
 
     const fixedForBatch: Record<string, number> = {};
     for (const [key, value] of Object.entries(committedParams)) {
@@ -470,24 +471,32 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
     return buildSeriesTableRows(sections, batchResult, massBySectionId);
   }, [sections, batchResult, massBySectionId]);
 
+  const sizingContext = useMemo(
+    () =>
+      activeModeMeta.isSizing
+        ? { mode: selectedMode, reportId: activeReportId }
+        : undefined,
+    [activeModeMeta.isSizing, selectedMode, activeReportId],
+  );
+
   const sizingSummary = useMemo(() => {
-    if (!activeModeMeta.isSizing || allRows.length === 0) return undefined;
-    return selectLightestPassingSection(
-      allRows,
-      activeModeMeta.utilizationKey ?? 'governing_utilization',
-    );
-  }, [activeModeMeta, allRows]);
+    if (!sizingContext || allRows.length === 0) return undefined;
+    return selectLightestPassingSection(allRows, sizingContext);
+  }, [sizingContext, allRows]);
 
   const displayedRows = useMemo(
-    () =>
-      filterAndSortTableRows(
-        allRows,
-        filter,
-        sort,
-        activeModeMeta.utilizationKey,
-      ),
-    [allRows, filter, sort, activeModeMeta.utilizationKey],
+    () => filterAndSortTableRows(allRows, filter, sort, sizingContext),
+    [allRows, filter, sort, sizingContext],
   );
+
+  const isLoading =
+    loadingCatalog ||
+    loadingContext ||
+    computing ||
+    (!error &&
+      (!activeSeries ||
+        !isContextMatching ||
+        (sections.length > 0 && !batchResult)));
 
   const handleSort = useCallback((columnKey: string) => {
     setSort((current) => {
@@ -551,6 +560,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
         seriesId: activeSeries.id,
         standard: activeSeries.standard,
         modeLabel: activeModeMeta.label,
+        modeId: selectedMode,
         reportId: activeReportId,
         parameters: parameterControls.map((control) => ({
           label: control.label,
@@ -647,7 +657,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
           <button
             type="button"
             id="export-csv"
-            disabled={displayedRows.length === 0 || computing}
+            disabled={displayedRows.length === 0 || isLoading}
             onClick={handleExportCsv}
             className="h-8 cursor-pointer border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-50"
           >
@@ -656,7 +666,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
           <button
             type="button"
             id="export-xlsx"
-            disabled={displayedRows.length === 0 || computing}
+            disabled={displayedRows.length === 0 || isLoading}
             onClick={handleExportXlsx}
             className="h-8 cursor-pointer border border-primary bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85 disabled:pointer-events-none disabled:opacity-50"
           >
@@ -859,7 +869,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
           </div>
         )}
 
-        {activeModeMeta.isSizing && sizingSummary && !computing && (
+        {activeModeMeta.isSizing && sizingSummary && !isLoading && (
           <section
             aria-label="Member sizing recommendation"
             data-slot="lightest-passing-banner"
@@ -885,13 +895,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                       </span>
                     )}
                     <span className="text-xs font-medium text-primary tabular-nums">
-                      η ={' '}
-                      {(
-                        sizingSummary.lightest.outputs[
-                          activeModeMeta.utilizationKey ??
-                            'governing_utilization'
-                        ] ?? 0
-                      ).toFixed(2)}
+                      η = {(sizingSummary.lightestUtilization ?? 0).toFixed(2)}
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground tabular-nums">
@@ -921,18 +925,21 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                   No passing section in {activeSeries?.name ?? selectedSeriesId}{' '}
                   for the current design actions (η ≤ 1.00).
                 </p>
-                {sizingSummary.lowestUtilization && (
-                  <p className="text-[11px] text-muted-foreground tabular-nums">
-                    Closest candidate:{' '}
-                    {sizingSummary.lowestUtilization.designation} (η ={' '}
-                    {(
-                      sizingSummary.lowestUtilization.outputs[
-                        activeModeMeta.utilizationKey ?? 'governing_utilization'
-                      ] ?? 0
-                    ).toFixed(2)}
-                    ). Try a heavier series or higher steel grade.
-                  </p>
-                )}
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {sizingSummary.lowestUtilization && (
+                    <>
+                      Closest candidate:{' '}
+                      {sizingSummary.lowestUtilization.designation} (η ={' '}
+                      {(sizingSummary.lowestUtilizationValue ?? 0).toFixed(2)}
+                      ).{' '}
+                    </>
+                  )}
+                  {sizingSummary.errorCount > 0
+                    ? `${sizingSummary.errorCount} outside scope of ${sizingSummary.totalCount} designations. `
+                    : ''}
+                  Try a heavier series, different bolt class, or revised design
+                  parameters.
+                </p>
               </div>
             )}
           </section>
@@ -1018,11 +1025,13 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
           </div>
 
           <div className="flex items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
-            {computing ? (
+            {isLoading ? (
               <span role="status" aria-live="polite" className="text-primary">
-                {progress
-                  ? `Computing ${progress.completedRows}/${progress.totalRows} sections (batch ${Math.min(progress.chunkIndex + 1, progress.totalChunks)}/${progress.totalChunks})…`
-                  : 'Computing verified series…'}
+                {computing
+                  ? progress
+                    ? `Computing ${progress.completedRows}/${progress.totalRows} sections (batch ${Math.min(progress.chunkIndex + 1, progress.totalChunks)}/${progress.totalChunks})…`
+                    : 'Computing verified series…'
+                  : 'Loading section catalog…'}
               </span>
             ) : (
               <>
@@ -1093,13 +1102,15 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {computing && displayedRows.length === 0 ? (
+              {isLoading && displayedRows.length === 0 ? (
                 <tr>
                   <td
                     colSpan={columns.length + 4}
                     className="px-4 py-12 text-center text-xs text-muted-foreground"
                   >
-                    Running verified Eurocode 3 batch evaluation…
+                    {computing
+                      ? 'Running verified Eurocode 3 batch evaluation…'
+                      : 'Loading standard section catalog and calculation definition…'}
                   </td>
                 </tr>
               ) : displayedRows.length === 0 ? (
@@ -1108,23 +1119,20 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                     colSpan={columns.length + 4}
                     className="px-4 py-12 text-center text-xs text-muted-foreground"
                   >
-                    No sections match the active filters.
+                    {error
+                      ? 'Unable to display sections until the error above is resolved.'
+                      : 'No sections match the active filters.'}
                   </td>
                 </tr>
               ) : (
                 displayedRows.map((row) => {
-                  const utilKey = activeModeMeta.utilizationKey;
-                  const util = utilKey ? row.outputs[utilKey] : undefined;
-                  const isPass =
-                    Boolean(activeModeMeta.isSizing) &&
-                    !row.error &&
-                    util !== undefined &&
-                    util <= 1.0;
-                  const isFail =
-                    Boolean(activeModeMeta.isSizing) &&
-                    !row.error &&
-                    util !== undefined &&
-                    util > 1.0;
+                  const evaluation = sizingContext
+                    ? evaluateSizingRow(row, sizingContext)
+                    : undefined;
+                  const isPass = evaluation?.status === 'pass';
+                  const isFail = evaluation?.status === 'fail';
+                  const isNotApplicable =
+                    evaluation?.status === 'not-applicable';
                   const isLightest = row.entry.id === lightestId;
                   const drilldownHref = activeReportId
                     ? buildDrilldownHref(
@@ -1144,7 +1152,9 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                           ? 'bg-primary/10'
                           : isFail
                             ? 'bg-destructive/5'
-                            : ''
+                            : isNotApplicable
+                              ? 'bg-muted/30'
+                              : ''
                       }`}
                     >
                       <td className="px-3 py-2 font-medium whitespace-nowrap">
@@ -1170,6 +1180,14 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                               Lightest
                             </span>
                           )}
+                          {!activeModeMeta.isSizing && row.error && (
+                            <span
+                              title={row.error}
+                              className="inline-block border border-border bg-muted px-1 py-px text-[9px] font-medium text-muted-foreground"
+                            >
+                              N/A
+                            </span>
+                          )}
                         </a>
                       </td>
                       {activeSeries?.profile !== 'bolts' && (
@@ -1192,6 +1210,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                           rawVal > 1.0;
                         const isSafeUtil =
                           column.kind === 'utilization' &&
+                          !isNotApplicable &&
                           rawVal !== undefined &&
                           rawVal <= 1.0;
                         return (
@@ -1202,7 +1221,9 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                                 ? 'font-medium text-destructive'
                                 : isSafeUtil
                                   ? 'font-medium text-primary'
-                                  : ''
+                                  : isNotApplicable
+                                    ? 'text-muted-foreground'
+                                    : ''
                             }`}
                           >
                             {row.error
@@ -1213,9 +1234,9 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
                       })}
                       {activeModeMeta.isSizing && (
                         <td className="px-3 py-2 text-right whitespace-nowrap">
-                          {row.error ? (
+                          {isNotApplicable ? (
                             <span
-                              title={row.error}
+                              title={evaluation.reason}
                               className="inline-block border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
                             >
                               N/A
