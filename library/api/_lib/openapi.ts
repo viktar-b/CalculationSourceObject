@@ -3,7 +3,6 @@ import {
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
   RATE_LIMIT_POLICY_NAME,
-  RATE_LIMIT_TIERS,
 } from './rate-limit.ts';
 import {
   HOSTED_BATCH_MAX_BODY_BYTES,
@@ -119,7 +118,7 @@ export function buildOpenApiSpec(
         'Every calculation executes constrained Python and is independently verified by @cs-object/core before returning outputs or generating reports.',
         `Canonical versioned routes live under /api/v1/* (API-Version: ${API_VERSION}); unversioned /api/* routes remain available as a stable backward-compatible alias with Link rel="successor-version" headers and no scheduled sunset.`,
         `Breaking changes are introduced under a new major path prefix (/api/v2/*), and any future deprecation will emit RFC 9745 Deprecation and RFC 8594 Sunset headers with at least 90 days notice (see ${base}/docs#versioning-and-deprecation).`,
-        `Public endpoints enforce tiered per-IP fixed-window rate limits per warm serverless instance (${RATE_LIMIT_TIERS.single.max} req/${RATE_LIMIT_TIERS.single.windowSeconds}s single/MCP, ${RATE_LIMIT_TIERS.runs.max} req/${RATE_LIMIT_TIERS.runs.windowSeconds}s runs/artifacts, ${RATE_LIMIT_TIERS.batch.max} req/${RATE_LIMIT_TIERS.batch.windowSeconds}s batch) advertised via IETF RateLimit-Policy and RateLimit headers (429 with Retry-After when exceeded).`,
+        `Public endpoints enforce a flat per-IP fixed-window rate limit (${DEFAULT_RATE_LIMIT_MAX} requests / ${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}s per serverless instance) advertised via IETF RateLimit-Policy and RateLimit headers (429 with Retry-After when exceeded).`,
         `Hosted batches are capped at ${HOSTED_BATCH_MAX_ROWS} rows and ${HOSTED_BATCH_MAX_BODY_BYTES / 1024} KiB, and server-side Chromium PDF rendering is disabled on the free tier (render PDF locally from evidence.json or report.html via @cs-object/react or @cs-object/cli; see ${base}/docs#local-pdf).`,
         'No authentication or API key is required. All calculations are provided under Apache-2.0 ("AS IS") and require qualified structural engineer review before design use.',
       ].join(' '),

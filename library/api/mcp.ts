@@ -720,7 +720,7 @@ export function OPTIONS(): Response {
 
 export async function POST(request: Request): Promise<Response> {
   const origin = resolveSiteOrigin(request);
-  const rateLimit = consumeRateLimit(request, { tier: 'single' });
+  const rateLimit = consumeRateLimit(request);
   const rpcHeaders: Record<string, string> = {
     Link: apiCatalogLinkHeader(origin),
     ...rateLimit.headers,
@@ -731,7 +731,7 @@ export async function POST(request: Request): Promise<Response> {
       request,
       null,
       -32029,
-      `Rate limit exceeded (${rateLimit.limit} requests per window for ${rateLimit.policyName}). Retry after ${rateLimit.resetSeconds}s.`,
+      `Rate limit exceeded (${rateLimit.limit} requests per window). Retry after ${rateLimit.resetSeconds}s.`,
       429,
       {
         code: 'rate_limit_exceeded',
@@ -885,29 +885,6 @@ export async function POST(request: Request): Promise<Response> {
         rpcHeaders,
       );
     }
-    let responseHeaders = rpcHeaders;
-    if (toolName === 'cso_calculate_batch') {
-      const batchLimit = consumeRateLimit(request, { tier: 'batch' });
-      responseHeaders = {
-        Link: apiCatalogLinkHeader(origin),
-        ...batchLimit.headers,
-      };
-      if (!batchLimit.allowed) {
-        return jsonRpcError(
-          request,
-          id,
-          -32029,
-          `Batch rate limit exceeded (${batchLimit.limit} requests per window for ${batchLimit.policyName}). Retry after ${batchLimit.resetSeconds}s.`,
-          429,
-          {
-            code: 'rate_limit_exceeded',
-            retry_after: batchLimit.resetSeconds,
-            documentation_url: `${origin.replace(/\/+$/, '')}/docs#rate-limits`,
-          },
-          responseHeaders,
-        );
-      }
-    }
     const result = await handleToolCall(toolName, toolArgs, origin);
     if (!result) {
       return jsonRpcError(
@@ -917,10 +894,10 @@ export async function POST(request: Request): Promise<Response> {
         `Unknown tool: ${toolName}`,
         200,
         undefined,
-        responseHeaders,
+        rpcHeaders,
       );
     }
-    return jsonRpcResult(request, id, result, responseHeaders);
+    return jsonRpcResult(request, id, result, rpcHeaders);
   }
 
   if (rpc.method === 'resources/list') {

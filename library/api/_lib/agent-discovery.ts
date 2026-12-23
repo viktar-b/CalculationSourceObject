@@ -182,7 +182,7 @@ export function renderMcpGuideMarkdown(
     `- **Agent Skill Index**: ${base}/.well-known/agent-skills/index.json`,
     `- **Supported Protocol Versions**: ${MCP_PROTOCOL_VERSIONS.join(', ')}`,
     '- **Transport**: Stateless Streamable HTTP (`POST /mcp` only; `GET /mcp` with `Accept: text/event-stream` returns `405 Method Not Allowed` with `Allow: POST, OPTIONS`)',
-    `- **Rate Limits**: Tiered per-IP quotas (60 req/60s single & MCP, 20 req/60s runs, 10 req/60s batch) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers (${base}/docs#rate-limits)`,
+    `- **Rate Limits**: 60 requests / 60s per IP (100 rows max per hosted batch) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers (${base}/docs#rate-limits)`,
     '',
     '## Available MCP tools',
     '',

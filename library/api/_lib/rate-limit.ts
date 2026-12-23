@@ -1,23 +1,6 @@
-export type RateLimitTier = 'single' | 'runs' | 'batch';
-
-export interface RateLimitPolicySpec {
-  readonly name: string;
-  readonly max: number;
-  readonly windowSeconds: number;
-}
-
-export const RATE_LIMIT_TIERS: Readonly<
-  Record<RateLimitTier, RateLimitPolicySpec>
-> = {
-  single: { name: 'public-single', max: 60, windowSeconds: 60 },
-  runs: { name: 'public-runs', max: 20, windowSeconds: 60 },
-  batch: { name: 'public-batch', max: 10, windowSeconds: 60 },
-};
-
-export const RATE_LIMIT_POLICY_NAME = RATE_LIMIT_TIERS.single.name;
-export const DEFAULT_RATE_LIMIT_MAX = RATE_LIMIT_TIERS.single.max;
-export const DEFAULT_RATE_LIMIT_WINDOW_SECONDS =
-  RATE_LIMIT_TIERS.single.windowSeconds;
+export const RATE_LIMIT_POLICY_NAME = 'public-api';
+export const DEFAULT_RATE_LIMIT_MAX = 60;
+export const DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 const MAX_TRACKED_CLIENTS = 2048;
 
@@ -27,7 +10,6 @@ interface RateLimitBucket {
 }
 
 export interface RateLimitOptions {
-  readonly tier?: RateLimitTier;
   readonly max?: number;
   readonly windowSeconds?: number;
   readonly nowMs?: number;
@@ -45,9 +27,11 @@ export interface RateLimitResult {
 
 const buckets = new Map<string, RateLimitBucket>();
 
-export function rateLimitPolicyHeader(tier: RateLimitTier = 'single'): string {
-  const spec = RATE_LIMIT_TIERS[tier];
-  return `"${spec.name}";q=${spec.max};w=${spec.windowSeconds}`;
+export function rateLimitPolicyHeader(
+  max = DEFAULT_RATE_LIMIT_MAX,
+  windowSeconds = DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+): string {
+  return `"${RATE_LIMIT_POLICY_NAME}";q=${max};w=${windowSeconds}`;
 }
 
 function extractClientIp(request: Request): string {
@@ -83,11 +67,11 @@ export function consumeRateLimit(
   request: Request,
   options?: RateLimitOptions,
 ): RateLimitResult {
-  const spec = RATE_LIMIT_TIERS[options?.tier ?? 'single'];
-  const limit = options?.max ?? spec.max;
-  const windowSeconds = options?.windowSeconds ?? spec.windowSeconds;
+  const limit = options?.max ?? DEFAULT_RATE_LIMIT_MAX;
+  const windowSeconds =
+    options?.windowSeconds ?? DEFAULT_RATE_LIMIT_WINDOW_SECONDS;
   const nowMs = options?.nowMs ?? Date.now();
-  const policyName = options?.scope ?? spec.name;
+  const policyName = options?.scope ?? RATE_LIMIT_POLICY_NAME;
   const key = `${policyName}:${extractClientIp(request)}`;
 
   let bucket = buckets.get(key);

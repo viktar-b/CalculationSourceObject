@@ -27,11 +27,7 @@ import {
   getDefinition,
   getManifestEntry,
 } from './_lib/manifest.ts';
-import {
-  consumeRateLimit,
-  type RateLimitTier,
-  rateLimitPolicyHeader,
-} from './_lib/rate-limit.ts';
+import { consumeRateLimit, rateLimitPolicyHeader } from './_lib/rate-limit.ts';
 import { signRunToken, verifyRunToken } from './_lib/run-token.ts';
 import {
   buildDefaultInputs,
@@ -200,21 +196,6 @@ function isPublicDiscoveryGet(method: string, route: string): boolean {
     return true;
   }
   return false;
-}
-
-function classifyRateLimitTier(route: string): RateLimitTier {
-  const segments = route.split('/').filter((segment) => segment.length > 0);
-  if (segments[0] === 'reports' && segments.length >= 3) {
-    const subpath = segments.slice(2).join('/');
-    if (subpath === TARGET_ROUTE_SEGMENTS.calculateBatch) return 'batch';
-    if (
-      segments[2] === TARGET_ROUTE_SEGMENTS.runs ||
-      subpath === 'default-run'
-    ) {
-      return 'runs';
-    }
-  }
-  return 'single';
 }
 
 function withExtraHeaders(
@@ -684,7 +665,6 @@ async function dispatch(request: Request): Promise<Response> {
   const method = request.method.toUpperCase();
   const isHead = method === 'HEAD';
   const resolved = resolveApiRoute(request);
-  const tier = classifyRateLimitTier(resolved.route);
 
   const apiMetaHeaders: Record<string, string> = {
     'API-Version': API_VERSION,
@@ -710,7 +690,7 @@ async function dispatch(request: Request): Promise<Response> {
   if (isPublicDiscoveryGet(method, resolved.route)) {
     const publicHeaders: Record<string, string> = {
       ...apiMetaHeaders,
-      'RateLimit-Policy': rateLimitPolicyHeader('single'),
+      'RateLimit-Policy': rateLimitPolicyHeader(),
     };
     try {
       return withExtraHeaders(
@@ -723,7 +703,7 @@ async function dispatch(request: Request): Promise<Response> {
     }
   }
 
-  const rateLimit = consumeRateLimit(request, { tier });
+  const rateLimit = consumeRateLimit(request);
   const combinedHeaders: Record<string, string> = {
     ...apiMetaHeaders,
     ...rateLimit.headers,
@@ -733,7 +713,7 @@ async function dispatch(request: Request): Promise<Response> {
     const limited = errorResponse(
       new HttpError(
         429,
-        `Rate limit exceeded (${rateLimit.limit} requests per window for ${rateLimit.policyName}). Retry after ${rateLimit.resetSeconds}s.`,
+        `Rate limit exceeded (${rateLimit.limit} requests per window). Retry after ${rateLimit.resetSeconds}s.`,
       ),
       combinedHeaders,
       origin,
@@ -746,7 +726,7 @@ async function dispatch(request: Request): Promise<Response> {
     if (isPublicCacheableResponse(response)) {
       return withExtraHeaders(response, {
         ...apiMetaHeaders,
-        'RateLimit-Policy': rateLimitPolicyHeader(tier),
+        'RateLimit-Policy': rateLimitPolicyHeader(),
       });
     }
     return withExtraHeaders(response, combinedHeaders);

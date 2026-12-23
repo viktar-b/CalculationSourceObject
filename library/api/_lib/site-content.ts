@@ -484,14 +484,11 @@ export function renderDocsMarkdown(
     '',
     '## Rate limits {#rate-limits}',
     '',
-    '- **Tiered public quotas (60-second fixed window per client IP per warm instance; `OPTIONS` exempt)**:',
-    '  - **Single calculation & MCP (`public-single`)**: **60 requests / 60s** (`POST /calculate`, `GET /api/v1`, non-batch `POST /mcp`).',
-    '  - **Report runs & artifacts (`public-runs`)**: **20 requests / 60s** (`POST /runs`, `GET /default-run`, `GET .../runs/...` on cache miss).',
-    '  - **Batch evaluation (`public-batch`)**: **10 requests / 60s**, max **100 rows**, max **256 KiB** body (`POST /calculate/batch`, MCP `cso_calculate_batch`).',
+    '- **Public quota**: **60 requests per 60-second fixed window per client IP**, enforced per warm serverless instance across `/api/v1/*`, `/api/*`, and `POST /mcp` (`OPTIONS` preflights are exempt).',
     '- **Edge-cached read-only discovery**: `GET /api/v1/reports`, `/reports/{id}`, `/definition`, and `/default-run` are cached at the edge for 24 hours and include `RateLimit-Policy`.',
-    '- **Standard headers**: Uncached API responses include IETF `RateLimit-Policy`, `RateLimit`, `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`.',
+    '- **Standard headers**: Uncached API responses include IETF `RateLimit-Policy` (`"public-api";q=60;w=60`), `RateLimit` (`"public-api";r=<remaining>;t=<resetSeconds>`), `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`.',
+    '- **Batch payload limits**: Hosted batches accept up to **100 rows** and **256 KiB** per request. For larger sweeps (up to 10,000 rows / 4 MiB) with no hosted rate limits, run `cso dev` locally via `@cs-object/cli` + `cs-object`.',
     '- **Exceeded limit (`429`)**: Requests beyond the quota receive HTTP `429 Too Many Requests` (`code: "rate_limit_exceeded"` on REST; JSON-RPC error `-32029` on `POST /mcp`) with a `Retry-After` header in seconds.',
-    '- **High-volume sweeps (>100 rows)**: Run `cso dev` locally via `@cs-object/cli` + `cs-object` for up to 10,000 rows per batch with no hosted rate limits.',
     '',
     '## Error responses {#errors}',
     '',
@@ -638,9 +635,9 @@ cso pdf path/to/calculation.cso.py --function calculate --out calculation.pdf</c
       <section id="rate-limits">
         <h2>Rate limits</h2>
         <ul>
-          <li><strong>Tiered public quotas (60-second fixed window per client IP per warm instance; <code>OPTIONS</code> exempt):</strong> <strong>60 req/60s</strong> for single calculations and MCP (<code>public-single</code>), <strong>20 req/60s</strong> for report runs and artifacts (<code>public-runs</code>), and <strong>10 req/60s</strong> for hosted batches (<code>public-batch</code>, max <strong>100 rows</strong> and <strong>256 KiB</strong> body).</li>
-          <li><strong>IETF RateLimit headers:</strong> Uncached API responses include <code>RateLimit-Policy</code>, <code>RateLimit</code>, <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Edge-cached read-only discovery endpoints (<code>/reports</code>, <code>/definition</code>, <code>/default-run</code>) emit <code>RateLimit-Policy</code>.</li>
-          <li><strong>Handling 429 &amp; large sweeps:</strong> Exceeded requests return HTTP <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds) and <code>code: "rate_limit_exceeded"</code>. For batches over 100 rows (up to 10,000 rows), run <code>cso dev</code> locally with <code>@cs-object/cli</code>.</li>
+          <li><strong>Public quota:</strong> <strong>60 requests per 60-second fixed window per client IP</strong>, enforced per warm serverless instance across <code>/api/v1/*</code>, <code>/api/*</code>, and <code>POST /mcp</code> (<code>OPTIONS</code> preflights are exempt).</li>
+          <li><strong>IETF RateLimit headers:</strong> Uncached API responses include <code>RateLimit-Policy</code> (<code>"public-api";q=60;w=60</code>), <code>RateLimit</code> (<code>"public-api";r=&lt;remaining&gt;;t=&lt;resetSeconds&gt;</code>), <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Edge-cached read-only discovery endpoints (<code>/reports</code>, <code>/definition</code>, <code>/default-run</code>) emit <code>RateLimit-Policy</code>.</li>
+          <li><strong>Batch caps &amp; handling 429:</strong> Hosted batches accept up to <strong>100 rows</strong> and <strong>256 KiB</strong>. Exceeded requests return HTTP <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds) and <code>code: "rate_limit_exceeded"</code>. For larger sweeps (up to 10,000 rows), run <code>cso dev</code> locally with <code>@cs-object/cli</code>.</li>
         </ul>
       </section>
 
@@ -1019,7 +1016,7 @@ export function renderLlmsTxt(
     `- [JSON API Directory (v1)](${base}/api/v1) — live manifest routes (unversioned \`${base}/api\` remains supported)`,
     `- [Calculation Catalog](${base}/api/v1/reports) — JSON list of all ${catalog.length} report IDs`,
     `- [Versioning & Deprecation Policy](${base}/docs#versioning-and-deprecation) — path versioning (\`/api/v1\`), RFC 9745 \`Deprecation\` / RFC 8594 \`Sunset\` policy, and 90-day notice window`,
-    `- [Rate Limits](${base}/docs#rate-limits) — tiered per-IP quotas (60/min single & MCP, 20/min runs, 10/min batch up to 100 rows) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
+    `- [Rate Limits](${base}/docs#rate-limits) — 60 req/60s per IP (100 rows / 256 KiB max per hosted batch) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
     `- [Local PDF Generation](${base}/docs#local-pdf) — render hosted \`evidence.json\` locally with \`@cs-object/react\` (\`<PreparedFormulaSheet />\`) or run \`@cs-object/cli\` (\`cso pdf\`)`,
     `- [Official CLI on npm (@cs-object/cli)](${NPM_CLI_URL}) and [Python package on PyPI (cs-object)](${PYPI_PACKAGE_URL})`,
     `- [About](${base}/about) · [Contact (GitHub)](${base}/contact) · [Privacy](${base}/privacy)`,

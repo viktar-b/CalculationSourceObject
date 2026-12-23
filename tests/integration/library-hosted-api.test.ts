@@ -19,7 +19,6 @@ import {
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
   RATE_LIMIT_POLICY_NAME,
-  RATE_LIMIT_TIERS,
   resetRateLimiter,
 } from '../../library/api/_lib/rate-limit.ts';
 import {
@@ -944,7 +943,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       `"${RATE_LIMIT_POLICY_NAME}";q=${DEFAULT_RATE_LIMIT_MAX};w=${DEFAULT_RATE_LIMIT_WINDOW_SECONDS}`,
     );
     expect(v1DirRes.headers.get('ratelimit')).toMatch(
-      /^"public-single";r=\d+;t=\d+$/,
+      /^"public-api";r=\d+;t=\d+$/,
     );
     expect(v1DirRes.headers.get('ratelimit-limit')).toBe(
       String(DEFAULT_RATE_LIMIT_MAX),
@@ -1081,7 +1080,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       );
       expect(pdfRes.status).toBe(410);
       expect(pdfRes.headers.get('api-version')).toBe('1');
-      expect(pdfRes.headers.get('ratelimit-policy')).toContain('"public-runs"');
+      expect(pdfRes.headers.get('ratelimit-policy')).toContain('"public-api"');
       const pdfBody = (await pdfRes.json()) as Record<string, unknown>;
       expect(pdfBody.code).toBe('pdf_not_hosted');
       expect(String(pdfBody.resolution)).toContain('/docs#local-pdf');
@@ -1123,7 +1122,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       );
       expect(tooLargeRes.status).toBe(413);
       expect(tooLargeRes.headers.get('ratelimit-policy')).toContain(
-        '"public-batch"',
+        '"public-api"',
       );
       const tooLargeBody = (await tooLargeRes.json()) as Record<
         string,
@@ -1159,7 +1158,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     }
   });
 
-  test('consumeRateLimit enforces tiered per-IP fixed windows and resets cleanly', () => {
+  test('consumeRateLimit enforces per-IP fixed windows and resets cleanly', () => {
     const reqA = new Request('https://library.cs-object.com/api/v1/reports', {
       headers: { 'x-forwarded-for': '198.51.100.20, 10.0.0.1' },
     });
@@ -1168,29 +1167,17 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     });
 
     const first = consumeRateLimit(reqA, {
-      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 1_000,
     });
     expect(first.allowed).toBe(true);
     expect(first.remaining).toBe(1);
-    expect(first.headers['RateLimit-Policy']).toBe('"public-single";q=2;w=30');
-    expect(first.headers.RateLimit).toBe('"public-single";r=1;t=30');
+    expect(first.headers['RateLimit-Policy']).toBe('"public-api";q=2;w=30');
+    expect(first.headers.RateLimit).toBe('"public-api";r=1;t=30');
     expect(first.headers['Retry-After']).toBeUndefined();
 
-    const batchHit = consumeRateLimit(reqA, {
-      tier: 'batch',
-      nowMs: 1_000,
-    });
-    expect(batchHit.allowed).toBe(true);
-    expect(batchHit.limit).toBe(RATE_LIMIT_TIERS.batch.max);
-    expect(batchHit.headers['RateLimit-Policy']).toBe(
-      '"public-batch";q=10;w=60',
-    );
-
     const second = consumeRateLimit(reqA, {
-      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 5_000,
@@ -1199,7 +1186,6 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(second.remaining).toBe(0);
 
     const third = consumeRateLimit(reqA, {
-      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 6_000,
@@ -1211,7 +1197,6 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
 
     // Different client IP is unaffected
     const otherIp = consumeRateLimit(reqB, {
-      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 6_000,
@@ -1221,7 +1206,6 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
 
     // After window expiry, client A is allowed again
     const afterReset = consumeRateLimit(reqA, {
-      tier: 'single',
       max: 2,
       windowSeconds: 30,
       nowMs: 31_001,
@@ -1230,7 +1214,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(afterReset.remaining).toBe(1);
   });
 
-  test('REST gateway and POST /mcp enforce tiered 429 with Retry-After while OPTIONS stays exempt', async () => {
+  test('REST gateway and POST /mcp enforce shared flat 60/min 429 with Retry-After while OPTIONS stays exempt', async () => {
     const restIp = '203.0.113.42';
     for (let i = 0; i < DEFAULT_RATE_LIMIT_MAX; i += 1) {
       const ok = await gateway.GET(
@@ -1265,7 +1249,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     expect(preflight.status).toBe(204);
 
-    // POST /mcp shares the single per-IP quota and returns HTTP 429 + Retry-After
+    // POST /mcp shares the same flat per-IP quota and returns HTTP 429 + Retry-After
     const blockedMcp = await mcp.POST(
       new Request('https://library.cs-object.com/mcp', {
         method: 'POST',
@@ -1284,54 +1268,5 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     };
     expect(mcpProblem.error.code).toBe(-32029);
     expect(mcpProblem.error.data.code).toBe('rate_limit_exceeded');
-
-    // MCP cso_calculate_batch enforces the stricter 10/min batch tier independently
-    const batchIp = '203.0.113.99';
-    for (let i = 0; i < RATE_LIMIT_TIERS.batch.max; i += 1) {
-      const res = await mcp.POST(
-        new Request('https://library.cs-object.com/mcp', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-forwarded-for': batchIp,
-          },
-          body: JSON.stringify({
-            jsonrpc: '2.0',
-            id: i + 1,
-            method: 'tools/call',
-            params: {
-              name: 'cso_calculate_batch',
-              arguments: { report_id: 'nonexistent-report', rows: [] },
-            },
-          }),
-        }),
-      );
-      expect(res.status).toBe(200);
-      expect(res.headers.get('ratelimit-policy')).toBe(
-        `"${RATE_LIMIT_TIERS.batch.name}";q=${RATE_LIMIT_TIERS.batch.max};w=${RATE_LIMIT_TIERS.batch.windowSeconds}`,
-      );
-    }
-    const blockedMcpBatch = await mcp.POST(
-      new Request('https://library.cs-object.com/mcp', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-forwarded-for': batchIp,
-        },
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: 99,
-          method: 'tools/call',
-          params: {
-            name: 'cso_calculate_batch',
-            arguments: { report_id: 'nonexistent-report', rows: [] },
-          },
-        }),
-      }),
-    );
-    expect(blockedMcpBatch.status).toBe(429);
-    expect(blockedMcpBatch.headers.get('ratelimit-policy')).toContain(
-      '"public-batch"',
-    );
   });
 });
