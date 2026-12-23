@@ -1343,18 +1343,27 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
           readonly id: string;
           readonly commits: readonly {
             readonly sha: string;
+            readonly categoryCounts: Record<string, number>;
+            readonly stepPreviews: readonly {
+              readonly stepNumber?: number;
+              readonly glyph: string;
+              readonly category: string;
+            }[];
             readonly changes: readonly {
               readonly status: string;
               readonly key: string;
+              readonly category: string;
               readonly changedAspects: readonly string[];
               readonly after?: {
                 readonly kind: string;
+                readonly stepNumber?: number;
                 readonly description: string;
                 readonly comment: string;
                 readonly expr?: { readonly kind: string };
               };
               readonly before?: {
                 readonly kind: string;
+                readonly stepNumber?: number;
                 readonly description: string;
                 readonly comment: string;
                 readonly expr?: { readonly kind: string };
@@ -1371,6 +1380,8 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     const revision = perry?.commits[0];
     expect(revision?.changes.length).toBeGreaterThan(0);
     expect(revision?.changes[0]?.after?.expr?.kind).toBeTruthy();
+    expect(revision?.changes[0]?.after?.stepNumber).toBeGreaterThan(0);
+    expect(revision?.stepPreviews.length).toBeGreaterThan(0);
 
     const chsComp = built.byId.get('en1993-chs-capacity-compression');
     expect(chsComp).toBeDefined();
@@ -1381,6 +1392,8 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(chsAspects).toContain('description');
     expect(chsAspects).toContain('comment');
     expect(chsAspects).toContain('formula');
+    expect(chsComp?.commits[0]?.categoryCounts.math).toBeGreaterThan(0);
+    expect(chsComp?.commits[0]?.categoryCounts.editorial).toBeGreaterThan(0);
 
     const { exprEquals } = await import('../../library/src/history/types.ts');
     expect(

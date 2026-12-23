@@ -1,5 +1,11 @@
+import { AsciiMathView } from '@cs-object/react';
 import { useEffect, useMemo, useState } from 'react';
-import { formatShortDate, type HistoryIndexPayload } from './types.ts';
+import {
+  cleanCommitSubject,
+  formatCategorySummary,
+  formatShortDate,
+  type HistoryIndexPayload,
+} from './types.ts';
 
 interface ChangesIndexPageProps {
   readonly onNavigate: (path: string) => void;
@@ -122,7 +128,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
             </h1>
             <p className="mt-1 text-sm text-slate-600">
               Review revisions to inputs, constants, formulas, notes, and checks
-              — shown in calculation sheet format without code noise.
+              — shown step by step in calculation sheet format.
             </p>
           </div>
 
@@ -180,7 +186,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-2.5">Calculation</th>
                   <th className="hidden px-4 py-2.5 md:table-cell">
-                    Latest revision
+                    Latest revision &amp; steps
                   </th>
                   <th className="px-4 py-2.5 text-right">Revisions</th>
                   <th className="hidden px-4 py-2.5 text-right sm:table-cell">
@@ -228,10 +234,49 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                               `/calc/${encodeURIComponent(item.id)}/changes`,
                             )
                           }
-                          className="block truncate text-left text-slate-600 hover:text-slate-900"
+                          className="block w-full text-left"
                           title={item.latestCommit.subject}
                         >
-                          {item.latestCommit.subject}
+                          <div className="truncate text-slate-700 hover:text-slate-900">
+                            {cleanCommitSubject(item.latestCommit.subject)}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
+                            <span>
+                              {formatCategorySummary(
+                                item.latestCommit.categoryCounts,
+                              )}
+                            </span>
+                            {item.latestCommit.stepPreviews
+                              .slice(0, 3)
+                              .map((step) => {
+                                const isPred =
+                                  step.glyph === 'Constraint' ||
+                                  step.glyph === 'Check' ||
+                                  step.glyph === 'Applicable';
+                                return (
+                                  <span
+                                    key={step.key}
+                                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0 text-slate-700"
+                                  >
+                                    {step.stepNumber !== undefined ? (
+                                      <span className="text-[9.5px] tabular-nums text-slate-400">
+                                        #{step.stepNumber}
+                                      </span>
+                                    ) : null}
+                                    {isPred ? (
+                                      <span>{step.glyph}</span>
+                                    ) : (
+                                      <math
+                                        className="cso-math cso-math--unit"
+                                        display="inline"
+                                      >
+                                        <AsciiMathView expression={step.glyph} />
+                                      </math>
+                                    )}
+                                  </span>
+                                );
+                              })}
+                          </div>
                         </button>
                       ) : (
                         <span className="text-slate-400">—</span>

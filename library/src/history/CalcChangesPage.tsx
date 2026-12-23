@@ -1,10 +1,14 @@
+import { AsciiMathView } from '@cs-object/react';
 import { useCallback, useEffect, useState } from 'react';
-import { FormulaDiffView } from './FormulaDiffView.tsx';
+import { FormulaDiffView, renderInlineSubscripts } from './FormulaDiffView.tsx';
 import {
   type CalcHistoryPayload,
+  cleanCommitSubject,
+  formatCategorySummary,
   formatShortDate,
   githubCommitUrl,
   githubPrUrl,
+  type StepPreview,
 } from './types.ts';
 
 interface CalcChangesPageProps {
@@ -12,22 +16,82 @@ interface CalcChangesPageProps {
   readonly onNavigate: (path: string) => void;
 }
 
-function summarizeChangeCounts(counts: {
-  readonly addedCount: number;
-  readonly modifiedCount: number;
-  readonly removedCount: number;
-}): string {
-  const parts: string[] = [];
-  if (counts.modifiedCount > 0) {
-    parts.push(`${counts.modifiedCount} modified`);
-  }
-  if (counts.addedCount > 0) {
-    parts.push(`${counts.addedCount} added`);
-  }
-  if (counts.removedCount > 0) {
-    parts.push(`${counts.removedCount} removed`);
-  }
-  return parts.join(' · ') || 'No changes';
+function StepPreviewStrip({
+  previews,
+  totalChanges,
+}: {
+  readonly previews: readonly StepPreview[];
+  readonly totalChanges: number;
+}) {
+  if (previews.length === 0) return null;
+  const maxVisible = totalChanges <= 3 ? 3 : 6;
+  const shown = previews.slice(0, maxVisible);
+  const remaining = Math.max(0, totalChanges - shown.length);
+  const showInlineDescription = totalChanges <= 3;
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {shown.map((step) => {
+        const dotCls =
+          step.status === 'added'
+            ? 'bg-emerald-500'
+            : step.status === 'removed'
+              ? 'bg-rose-400'
+              : step.category === 'editorial'
+                ? 'bg-slate-400'
+                : 'bg-amber-400';
+        const isPred =
+          step.glyph === 'Constraint' ||
+          step.glyph === 'Check' ||
+          step.glyph === 'Applicable';
+
+        return (
+          <span
+            key={step.key}
+            title={step.description || step.key}
+            className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-slate-200/90 bg-slate-50/90 px-2 py-0.5 font-sans text-[11px] text-slate-700"
+          >
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotCls}`}
+              aria-hidden="true"
+            />
+            {step.stepNumber !== undefined ? (
+              <span className="shrink-0 text-[10px] font-medium tabular-nums text-slate-400">
+                Step {step.stepNumber}
+              </span>
+            ) : null}
+            {isPred ? (
+              <span className="font-medium text-slate-700">{step.glyph}</span>
+            ) : (
+              <span className="shrink-0 text-[12px] text-slate-900">
+                <math className="cso-math cso-math--unit" display="inline">
+                  <AsciiMathView expression={step.glyph} />
+                </math>
+              </span>
+            )}
+            {showInlineDescription && step.description ? (
+              <span className="truncate text-slate-500">
+                — {renderInlineSubscripts(step.description)}
+              </span>
+            ) : null}
+            {step.isKeyOutput ? (
+              <span
+                className="shrink-0 text-[10px] text-amber-600"
+                title="Key result"
+              >
+                ★
+              </span>
+            ) : null}
+          </span>
+        );
+      })}
+      {remaining > 0 ? (
+        <span className="rounded-md border border-slate-200/70 bg-white px-2 py-0.5 font-sans text-[10.5px] font-medium text-slate-400">
+          +{remaining} more
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 export function CalcChangesPage({
@@ -156,12 +220,6 @@ export function CalcChangesPage({
                   ? 'No calculation flow revisions recorded.'
                   : `${revisions.length} ${revisions.length === 1 ? 'revision' : 'revisions'} affecting inputs, constants, formulas, notes, or checks.`}
               </p>
-              {history.shallow ? (
-                <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 font-sans text-xs text-amber-800">
-                  Built from a shallow repository clone; full multi-commit
-                  history requires <code className="font-mono">VERCEL_DEEP_CLONE=1</code>.
-                </div>
-              ) : null}
             </section>
 
             {history.branchDiff ? (
@@ -176,10 +234,16 @@ export function CalcChangesPage({
                     </span>
                   </div>
                   <span className="text-xs font-medium text-slate-600">
-                    {summarizeChangeCounts(history.branchDiff)}
+                    {formatCategorySummary(
+                      history.branchDiff.categoryCounts,
+                      history.branchDiff.changes.length,
+                    )}
                   </span>
                 </div>
-                <FormulaDiffView changes={history.branchDiff.changes} />
+                <FormulaDiffView
+                  changes={history.branchDiff.changes}
+                  scopeId="pending"
+                />
               </section>
             ) : null}
 
@@ -187,12 +251,15 @@ export function CalcChangesPage({
               <section className="space-y-4">
                 {revisions.map((commit, index) => {
                   const isOpen = expanded.has(commit.sha);
+                  const isNotesOnly =
+                    (commit.categoryCounts.editorial ?? 0) ===
+                    commit.changes.length;
                   return (
                     <article
                       key={commit.sha}
                       className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                      <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5">
                         <button
                           type="button"
                           onClick={() => toggleCommit(commit.sha)}
@@ -207,24 +274,41 @@ export function CalcChangesPage({
                           </span>
                           <div className="min-w-0 flex-1 font-sans">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-semibold text-slate-900">
-                                {commit.subject}
+                              <span
+                                className="text-sm font-semibold text-slate-900"
+                                title={commit.subject}
+                              >
+                                {cleanCommitSubject(commit.subject)}
                               </span>
                               {index === 0 ? (
                                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
                                   Latest
                                 </span>
                               ) : null}
+                              {isNotesOnly ? (
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                                  Notes only
+                                </span>
+                              ) : null}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                               <span>{formatShortDate(commit.date)}</span>
                               <span>·</span>
-                              <span>{summarizeChangeCounts(commit)}</span>
+                              <span>
+                                {formatCategorySummary(
+                                  commit.categoryCounts,
+                                  commit.changes.length,
+                                )}
+                              </span>
                             </div>
+                            <StepPreviewStrip
+                              previews={commit.stepPreviews}
+                              totalChanges={commit.changes.length}
+                            />
                           </div>
                         </button>
 
-                        <div className="flex shrink-0 items-center gap-2 font-sans text-xs">
+                        <div className="flex shrink-0 items-center gap-2 pt-0.5 font-sans text-xs">
                           {commit.prNumber !== undefined ? (
                             <a
                               href={githubPrUrl(commit.prNumber)}
@@ -247,8 +331,11 @@ export function CalcChangesPage({
                       </div>
 
                       {isOpen ? (
-                        <div className="border-t border-slate-200 bg-slate-50/50 p-4">
-                          <FormulaDiffView changes={commit.changes} />
+                        <div className="border-t border-slate-200 bg-slate-50/60 p-4">
+                          <FormulaDiffView
+                            changes={commit.changes}
+                            scopeId={`rev-${commit.shortSha}`}
+                          />
                         </div>
                       ) : null}
                     </article>

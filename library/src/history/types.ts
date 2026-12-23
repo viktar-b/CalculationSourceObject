@@ -50,10 +50,19 @@ export type CalculationItemKind =
   | 'applicable'
   | 'constraint';
 
+export type ChangeCategory =
+  | 'math'
+  | 'constant'
+  | 'input'
+  | 'constraint'
+  | 'editorial';
+
 export interface FormulaSnapshot {
   readonly key: string;
   readonly symbolId: string;
   readonly kind: CalculationItemKind;
+  readonly stepNumber?: number;
+  readonly isKeyOutput?: boolean;
   readonly glyph: string;
   readonly description: string;
   readonly unit: string;
@@ -68,10 +77,23 @@ export interface FormulaSnapshot {
 export interface FormulaChangeEntry {
   readonly status: 'added' | 'modified' | 'removed';
   readonly key: string;
+  readonly category: ChangeCategory;
   readonly changedAspects: readonly string[];
   readonly before?: FormulaSnapshot;
   readonly after?: FormulaSnapshot;
 }
+
+export interface StepPreview {
+  readonly key: string;
+  readonly status: 'added' | 'modified' | 'removed';
+  readonly category: ChangeCategory;
+  readonly stepNumber?: number;
+  readonly glyph: string;
+  readonly description: string;
+  readonly isKeyOutput?: boolean;
+}
+
+export type CategoryCounts = Partial<Record<ChangeCategory, number>>;
 
 export interface FormulaCommitEntry {
   readonly sha: string;
@@ -83,6 +105,8 @@ export interface FormulaCommitEntry {
   readonly addedCount: number;
   readonly modifiedCount: number;
   readonly removedCount: number;
+  readonly categoryCounts: CategoryCounts;
+  readonly stepPreviews: readonly StepPreview[];
   readonly changes: readonly FormulaChangeEntry[];
 }
 
@@ -91,6 +115,8 @@ export interface BranchFormulaDiff {
   readonly addedCount: number;
   readonly modifiedCount: number;
   readonly removedCount: number;
+  readonly categoryCounts: CategoryCounts;
+  readonly stepPreviews: readonly StepPreview[];
   readonly changes: readonly FormulaChangeEntry[];
 }
 
@@ -123,6 +149,8 @@ export interface HistoryIndexReport {
     readonly addedCount: number;
     readonly modifiedCount: number;
     readonly removedCount: number;
+    readonly categoryCounts: CategoryCounts;
+    readonly stepPreviews: readonly StepPreview[];
     readonly prNumber?: number;
   };
 }
@@ -154,6 +182,47 @@ export function formatShortDate(isoDate: string): string {
     month: 'short',
     day: '2-digit',
   });
+}
+
+export function cleanCommitSubject(subject: string): string {
+  const withoutPrefix = subject
+    .replace(/^[a-z]+(?:\([^)]*\))?!?:\s*/i, '')
+    .replace(/\s*\(#\d+\)\s*$/, '')
+    .trim();
+  if (!withoutPrefix) return subject;
+  return withoutPrefix.charAt(0).toUpperCase() + withoutPrefix.slice(1);
+}
+
+export function formatCategorySummary(
+  counts: CategoryCounts,
+  fallbackTotal = 0,
+): string {
+  const parts: string[] = [];
+  const math = counts.math ?? 0;
+  const constant = counts.constant ?? 0;
+  const input = counts.input ?? 0;
+  const constraint = counts.constraint ?? 0;
+  const editorial = counts.editorial ?? 0;
+
+  if (math > 0) parts.push(`${math} ${math === 1 ? 'formula' : 'formulas'}`);
+  if (constant > 0) {
+    parts.push(`${constant} ${constant === 1 ? 'constant' : 'constants'}`);
+  }
+  if (input > 0) parts.push(`${input} ${input === 1 ? 'input' : 'inputs'}`);
+  if (constraint > 0) {
+    parts.push(`${constraint} ${constraint === 1 ? 'check' : 'checks'}`);
+  }
+  if (editorial > 0) {
+    parts.push(
+      parts.length === 0
+        ? `${editorial} ${editorial === 1 ? 'note' : 'notes'} only`
+        : `${editorial} ${editorial === 1 ? 'note' : 'notes'}`,
+    );
+  }
+  if (parts.length > 0) return parts.join(' · ');
+  return fallbackTotal > 0
+    ? `${fallbackTotal} ${fallbackTotal === 1 ? 'step' : 'steps'}`
+    : 'No changes';
 }
 
 export function exprEquals(
@@ -209,5 +278,20 @@ export function boundsEquals(
     a.lt === b.lt &&
     a.le === b.le &&
     (a.reason ?? '') === (b.reason ?? '')
+  );
+}
+
+export function choicesEquals(
+  a: readonly FormulaChoice[] | undefined,
+  b: readonly FormulaChoice[] | undefined,
+): boolean {
+  if (a === b) return true;
+  const listA = a ?? [];
+  const listB = b ?? [];
+  if (listA.length !== listB.length) return false;
+  return listA.every(
+    (item, idx) =>
+      Math.abs(item.value - (listB[idx]?.value ?? Number.NaN)) <= 1e-12 &&
+      item.label === listB[idx]?.label,
   );
 }

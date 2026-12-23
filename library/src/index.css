@@ -30,12 +30,26 @@
   padding: 0 2px;
 }
 
+.cso-lookup-table th.cso-fdiff-tok--before,
+.cso-lookup-table td.cso-fdiff-tok--before {
+  background: rgba(244, 63, 94, 0.16);
+  border-radius: 0;
+  padding: 4px 10px;
+}
+
+.cso-lookup-table th.cso-fdiff-tok--after,
+.cso-lookup-table td.cso-fdiff-tok--after {
+  background: rgba(16, 185, 129, 0.16);
+  border-radius: 0;
+  padding: 4px 10px;
+}
+
 .cso-diff-row--before {
-  background: #fff5f6;
+  background: #fff6f7;
 }
 
 .cso-diff-row--after {
-  background: #f2fdf7;
+  background: #f3fcf7;
 }
 
 .cso-diff-row .cso-lookup-table {

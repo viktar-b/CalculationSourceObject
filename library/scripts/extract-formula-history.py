@@ -21,6 +21,15 @@ MAX_COMMITS_PER_REPORT = 20
 RECORD_SEP = "\x1e"
 FIELD_SEP = "\x1f"
 
+EDITORIAL_ASPECTS = frozenset({"description", "comment", "symbol"})
+CATEGORY_PRIORITY: dict[str, int] = {
+    "math": 0,
+    "constant": 1,
+    "input": 2,
+    "constraint": 3,
+    "editorial": 4,
+}
+
 MATH_FUNCTIONS = frozenset(
     {
         "abs",
@@ -89,6 +98,7 @@ class GitReader:
         self._tree_cache: dict[tuple[str, str], ast.Module | None] = {}
         self._symbol_table_cache: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
         self._callee_outputs_cache: dict[tuple[str, str], dict[str, str]] = {}
+        self._step_meta_cache: dict[tuple[str, str], dict[str, Any] | None] = {}
         self._cat_proc = subprocess.Popen(
             ["git", "cat-file", "--batch"],
             cwd=repo_dir,
@@ -133,7 +143,6 @@ class GitReader:
             return None
         size = int(parts[2])
         raw = self._cat_proc.stdout.read(size)
-        # Consume trailing newline emitted by git cat-file --batch
         self._cat_proc.stdout.read(1)
         return raw.decode("utf-8", errors="replace")
 
@@ -181,7 +190,13 @@ class GitReader:
                         if is_final_annotation(stmt.annotation) and stmt.value is not None:
                             lit = safe_literal(stmt.value)
                             if isinstance(lit, (int, float)) and not isinstance(lit, bool):
-                                meta = {**meta, "is_final": True, "literal_value": lit}
+                                meta = {
+                                    **meta,
+                                    "is_final": True,
+                                    "literal_value": lit,
+                                    "decl_path": repo_path,
+                                    "decl_line": stmt.lineno,
+                                }
                         result[stmt.target.id] = meta
                 elif (
                     isinstance(stmt, ast.Assign)
@@ -199,7 +214,6 @@ class GitReader:
         key = (ref, repo_path)
         if key in self._callee_outputs_cache:
             return self._callee_outputs_cache[key]
-        # Guard recursion before recursing into nested callees.
         self._callee_outputs_cache[key] = {}
         tree = self.parse_module(ref, repo_path)
         if tree is None:
@@ -226,6 +240,137 @@ class GitReader:
                     out[k_val] = g
         self._callee_outputs_cache[key] = out
         return out
+
+    def module_step_meta(self, ref: str, repo_path: str) -> dict[str, Any] | None:
+        """Cached static structure for sheet-aligned step numbering (handles callees + LCA constants)."""
+        key = (ref, repo_path)
+        if key in self._step_meta_cache:
+            return self._step_meta_cache[key]
+        self._step_meta_cache[key] = None
+        tree = self.parse_module(ref, repo_path)
+        if tree is None:
+            return None
+        fn = find_entry_calculation(tree)
+        if fn is None:
+            return None
+        imported_meta, callee_by_fn, _ = resolve_imported_symbols(self, ref, repo_path, tree)
+
+        all_args = [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]
+        param_names: list[str] = []
+        for arg in all_args:
+            if arg.annotation is None:
+                continue
+            meta = extract_annotation_meta(arg.annotation)
+            if not meta and isinstance(arg.annotation, ast.Name):
+                meta = imported_meta.get(arg.annotation.id, {})
+            if meta and "glyph" in meta:
+                param_names.append(arg.arg)
+
+        direct_const_keys: set[tuple[str, int]] = set()
+        for name in collect_referenced_names(fn.body):
+            meta = imported_meta.get(name)
+            if meta and meta.get("is_final") and "literal_value" in meta and "glyph" in meta:
+                direct_const_keys.add(
+                    (meta.get("decl_path", repo_path), int(meta.get("decl_line", 0)))
+                )
+
+        body_ann_count = 0
+        child_calls: list[tuple[str, set[str]]] = []
+        for stmt in iter_body_stmts(fn.body):
+            if (
+                isinstance(stmt, ast.AnnAssign)
+                and isinstance(stmt.target, ast.Name)
+                and stmt.value is not None
+            ):
+                meta = extract_annotation_meta(stmt.annotation)
+                if not meta and isinstance(stmt.annotation, ast.Name):
+                    meta = imported_meta.get(stmt.annotation.id, {})
+                if meta and "glyph" in meta:
+                    body_ann_count += 1
+            elif (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and isinstance(stmt.value, ast.Call)
+            ):
+                callee_path = callee_by_fn.get(call_name(stmt.value.func))
+                if callee_path:
+                    forwarded_kw: set[str] = set()
+                    for kw in stmt.value.keywords:
+                        if kw.arg and is_forwarded_arg(kw.value):
+                            forwarded_kw.add(kw.arg)
+                    child_calls.append((callee_path, forwarded_kw))
+
+        # Collect transitive constant keys referenced by this calculation and its callees
+        all_const_keys = set(direct_const_keys)
+        for callee_path, _ in child_calls:
+            sub = self.module_step_meta(ref, callee_path)
+            if sub:
+                all_const_keys.update(sub["all_const_keys"])
+
+        meta_obj = {
+            "param_names": param_names,
+            "direct_const_keys": direct_const_keys,
+            "all_const_keys": all_const_keys,
+            "body_ann_count": body_ann_count,
+            "child_calls": child_calls,
+        }
+        self._step_meta_cache[key] = meta_obj
+        return meta_obj
+
+
+def is_forwarded_arg(node: ast.expr) -> bool:
+    """True when an argument forwards an existing symbol rather than a numeric literal."""
+    return isinstance(node, (ast.Name, ast.Subscript))
+
+
+def count_callee_steps(
+    reader: GitReader,
+    ref: str,
+    callee_path: str,
+    forwarded_params: set[str],
+    ancestor_hoisted_consts: set[tuple[str, int]],
+    visiting: set[str] | None = None,
+) -> int:
+    seen = set(visiting) if visiting else set()
+    if callee_path in seen:
+        return 0
+    seen.add(callee_path)
+
+    sub = reader.module_step_meta(ref, callee_path)
+    if not sub:
+        return 0
+
+    # Non-forwarded parameters (passed as literals or left at defaults) render as input rows
+    non_forwarded_inputs = sum(
+        1 for p in sub["param_names"] if p not in forwarded_params
+    )
+
+    # Constants hoisted at this callee level (referenced directly here or in >=2 children,
+    # and not already hoisted by an ancestor).
+    child_const_counts: dict[tuple[str, int], int] = {}
+    for child_path, _ in sub["child_calls"]:
+        child_meta = reader.module_step_meta(ref, child_path)
+        if not child_meta:
+            continue
+        for ck in child_meta["all_const_keys"]:
+            child_const_counts[ck] = child_const_counts.get(ck, 0) + 1
+
+    local_hoisted = {
+        ck
+        for ck in sub["all_const_keys"]
+        if ck not in ancestor_hoisted_consts
+        and (ck in sub["direct_const_keys"] or child_const_counts.get(ck, 0) >= 2)
+    }
+    next_hoisted = ancestor_hoisted_consts | local_hoisted
+
+    nested_steps = 0
+    for child_path, child_forwarded in sub["child_calls"]:
+        nested_steps += count_callee_steps(
+            reader, ref, child_path, child_forwarded, next_hoisted, seen
+        )
+
+    return non_forwarded_inputs + len(local_hoisted) + sub["body_ann_count"] + nested_steps
 
 
 def safe_literal(node: ast.expr) -> Any:
@@ -291,7 +436,14 @@ def extract_annotation_meta(expr: ast.expr) -> dict[str, Any]:
     for node in ast.walk(expr):
         if isinstance(node, ast.Call) and call_name(node.func) == "symbol":
             for kw in node.keywords:
-                if kw.arg in {"id", "glyph", "description", "unit", "comment", "conditional"}:
+                if kw.arg in {
+                    "id",
+                    "glyph",
+                    "description",
+                    "unit",
+                    "comment",
+                    "conditional",
+                }:
                     val = safe_literal(kw.value)
                     if isinstance(val, str):
                         meta[kw.arg] = val
@@ -313,15 +465,9 @@ def extract_annotation_meta(expr: ast.expr) -> dict[str, Any]:
         meta["bounds"] = bounds_meta
     lit_vals = extract_literal_values(expr)
     if lit_vals:
-        meta["choices"] = [
-            {"value": v, "label": labels.get(v, "")}
-            for v in lit_vals
-        ]
+        meta["choices"] = [{"value": v, "label": labels.get(v, "")} for v in lit_vals]
     elif labels:
-        meta["choices"] = [
-            {"value": k, "label": v}
-            for k, v in labels.items()
-        ]
+        meta["choices"] = [{"value": k, "label": v} for k, v in labels.items()]
     return meta
 
 
@@ -333,6 +479,43 @@ def find_entry_calculation(tree: ast.Module) -> ast.FunctionDef | None:
             if isinstance(dec, ast.Call) and call_name(dec.func) == "calculation":
                 return node
     return None
+
+
+def extract_key_output_vars(fn: ast.FunctionDef) -> set[str]:
+    """Return local variable names that represent Key Results of this calculation."""
+    explicit_keys: list[str] | None = None
+    for dec in fn.decorator_list:
+        if isinstance(dec, ast.Call) and call_name(dec.func) == "calculation":
+            for kw in dec.keywords:
+                if kw.arg == "metadata":
+                    meta = safe_literal(kw.value)
+                    if isinstance(meta, dict):
+                        raw = meta.get("keyOutputs")
+                        if isinstance(raw, list):
+                            explicit_keys = [k for k in raw if isinstance(k, str)]
+            break
+
+    ret_map: dict[str, str] = {}
+    ordered_vars: list[str] = []
+    if (
+        fn.body
+        and isinstance(fn.body[-1], ast.Return)
+        and isinstance(fn.body[-1].value, ast.Dict)
+    ):
+        ret_dict = fn.body[-1].value
+        for k_node, v_node in zip(ret_dict.keys, ret_dict.values):
+            if k_node is None:
+                continue
+            k_val = safe_literal(k_node)
+            if isinstance(k_val, str) and isinstance(v_node, ast.Name):
+                ret_map[k_val] = v_node.id
+                ordered_vars.append(v_node.id)
+
+    if explicit_keys is not None:
+        return {ret_map[k] for k in explicit_keys if k in ret_map}
+    if len(ordered_vars) <= 4:
+        return set(ordered_vars)
+    return set(ordered_vars[-4:])
 
 
 def resolve_import_module_path(
@@ -377,7 +560,13 @@ def resolve_imported_symbols(
                 if is_final_annotation(stmt.annotation) and stmt.value is not None:
                     lit = safe_literal(stmt.value)
                     if isinstance(lit, (int, float)) and not isinstance(lit, bool):
-                        meta = {**meta, "is_final": True, "literal_value": lit}
+                        meta = {
+                            **meta,
+                            "is_final": True,
+                            "literal_value": lit,
+                            "decl_path": repo_path,
+                            "decl_line": stmt.lineno,
+                        }
                 meta_by_name[stmt.target.id] = meta
         elif isinstance(stmt, ast.ImportFrom):
             resolved = resolve_import_module_path(repo_path, stmt.module, stmt.level)
@@ -413,7 +602,9 @@ def collect_function_glyph_map(
     tree: ast.Module,
     fn: ast.FunctionDef,
 ) -> dict[str, str]:
-    imported_meta, callee_by_fn, _ = resolve_imported_symbols(reader, ref, repo_path, tree)
+    imported_meta, callee_by_fn, _ = resolve_imported_symbols(
+        reader, ref, repo_path, tree
+    )
     glyphs: dict[str, str] = {}
 
     for name, meta in imported_meta.items():
@@ -510,7 +701,11 @@ def expr_to_ast(node: ast.expr, glyphs: dict[str, str]) -> dict[str, Any]:
         }
 
     if isinstance(node, ast.Attribute):
-        if isinstance(node.value, ast.Name) and node.value.id == "math" and node.attr == "pi":
+        if (
+            isinstance(node.value, ast.Name)
+            and node.value.id == "math"
+            and node.attr == "pi"
+        ):
             return {"kind": "sym", "glyph": "pi", "name": "pi"}
         raw = f"{ast.unparse(node)}"
         return {"kind": "sym", "glyph": raw, "name": raw}
@@ -533,11 +728,19 @@ def expr_to_ast(node: ast.expr, glyphs: dict[str, str]) -> dict[str, Any]:
                 and not isinstance(node.operand.value, bool)
             ):
                 return {"kind": "num", "value": -node.operand.value}
-            return {"kind": "unary", "op": "-", "arg": expr_to_ast(node.operand, glyphs)}
+            return {
+                "kind": "unary",
+                "op": "-",
+                "arg": expr_to_ast(node.operand, glyphs),
+            }
         if isinstance(node.op, ast.UAdd):
             return expr_to_ast(node.operand, glyphs)
         if isinstance(node.op, ast.Not):
-            return {"kind": "unary", "op": "not", "arg": expr_to_ast(node.operand, glyphs)}
+            return {
+                "kind": "unary",
+                "op": "not",
+                "arg": expr_to_ast(node.operand, glyphs),
+            }
 
     if isinstance(node, ast.BinOp):
         op_str = BINOP_MAP.get(type(node.op))
@@ -684,9 +887,13 @@ def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[
     if fn is None:
         return []
 
-    imported_meta, _, _ = resolve_imported_symbols(reader, ref, repo_path, tree)
+    imported_meta, callee_by_fn, _ = resolve_imported_symbols(
+        reader, ref, repo_path, tree
+    )
     glyphs = collect_function_glyph_map(reader, ref, repo_path, tree, fn)
+    key_output_vars = extract_key_output_vars(fn)
     items: list[dict[str, Any]] = []
+    step_num = 1
 
     # 1. Inputs (function parameters with symbol metadata)
     pos_args = [*fn.args.posonlyargs, *fn.args.args]
@@ -714,6 +921,7 @@ def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[
             "key": f"input:{arg.arg}",
             "symbolId": meta.get("id", arg.arg),
             "kind": "input",
+            "stepNumber": step_num,
             "glyph": meta["glyph"],
             "description": meta.get("description", ""),
             "unit": meta.get("unit", ""),
@@ -722,6 +930,7 @@ def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[
             "conditional": "brace",
             "signature": expr_signature(default_expr),
         }
+        step_num += 1
         if default_expr is not None:
             entry["expr"] = default_expr
         if "bounds" in meta:
@@ -730,29 +939,61 @@ def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[
             entry["choices"] = meta["choices"]
         items.append(entry)
 
-    # 2. Referenced module-level / imported Final constants
-    referenced = collect_referenced_names(fn.body)
-    for name in referenced:
+    # 2. Referenced module-level / imported Final constants (plus LCA hoisted constants)
+    root_step_meta = reader.module_step_meta(ref, repo_path)
+    root_hoisted_keys: set[tuple[str, int]] = set()
+    if root_step_meta:
+        child_const_counts: dict[tuple[str, int], int] = {}
+        for child_path, _ in root_step_meta["child_calls"]:
+            child_meta = reader.module_step_meta(ref, child_path)
+            if not child_meta:
+                continue
+            for ck in child_meta["all_const_keys"]:
+                child_const_counts[ck] = child_const_counts.get(ck, 0) + 1
+        root_hoisted_keys = {
+            ck
+            for ck in root_step_meta["all_const_keys"]
+            if ck in root_step_meta["direct_const_keys"]
+            or child_const_counts.get(ck, 0) >= 2
+        }
+
+    direct_const_entries: list[tuple[tuple[str, int], str, dict[str, Any]]] = []
+    for name in collect_referenced_names(fn.body):
         meta = imported_meta.get(name)
         if meta and meta.get("is_final") and "literal_value" in meta and "glyph" in meta:
-            const_expr = {"kind": "num", "value": meta["literal_value"]}
-            items.append(
-                {
-                    "key": f"const:{name}",
-                    "symbolId": meta.get("id", name),
-                    "kind": "constant",
-                    "glyph": meta["glyph"],
-                    "description": meta.get("description", ""),
-                    "unit": meta.get("unit", ""),
-                    "comment": meta.get("comment", ""),
-                    "sectionTitle": "Constants",
-                    "conditional": "brace",
-                    "expr": const_expr,
-                    "signature": expr_signature(const_expr),
-                }
-            )
+            ck = (meta.get("decl_path", repo_path), int(meta.get("decl_line", 0)))
+            direct_const_entries.append((ck, name, meta))
 
-    # 3. Body calculation flow: preconditions (assert), constants, formulas, checks, applicability
+    # Order cross-module constants before same-module constants, matching CSO planner
+    direct_const_entries.sort(
+        key=lambda t: (0 if t[0][0] != repo_path else 1, t[0][0], t[0][1])
+    )
+    direct_const_key_set = {t[0] for t in direct_const_entries}
+    # Hoisted constants coming purely from >=2 child calls also occupy step indices
+    extra_hoisted_count = len(root_hoisted_keys - direct_const_key_set)
+
+    for _, name, meta in direct_const_entries:
+        const_expr = {"kind": "num", "value": meta["literal_value"]}
+        items.append(
+            {
+                "key": f"const:{name}",
+                "symbolId": meta.get("id", name),
+                "kind": "constant",
+                "stepNumber": step_num,
+                "glyph": meta["glyph"],
+                "description": meta.get("description", ""),
+                "unit": meta.get("unit", ""),
+                "comment": meta.get("comment", ""),
+                "sectionTitle": "Constants",
+                "conditional": "brace",
+                "expr": const_expr,
+                "signature": expr_signature(const_expr),
+            }
+        )
+        step_num += 1
+    step_num += extra_hoisted_count
+
+    # 3. Body calculation flow: preconditions, callees (for step numbering), constants, formulas, checks
     constraint_counts: dict[str, int] = {}
     for section_title, stmt in iter_sectioned_stmts(fn.body):
         if isinstance(stmt, ast.Assert):
@@ -777,6 +1018,22 @@ def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[
                 }
             )
         elif (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and isinstance(stmt.value, ast.Call)
+        ):
+            callee_path = callee_by_fn.get(call_name(stmt.value.func))
+            if callee_path:
+                forwarded_kw = {
+                    kw.arg
+                    for kw in stmt.value.keywords
+                    if kw.arg and is_forwarded_arg(kw.value)
+                }
+                step_num += count_callee_steps(
+                    reader, ref, callee_path, forwarded_kw, root_hoisted_keys
+                )
+        elif (
             isinstance(stmt, ast.AnnAssign)
             and isinstance(stmt.target, ast.Name)
             and stmt.value is not None
@@ -788,21 +1045,25 @@ def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[
                 continue
             expr = expr_to_ast(stmt.value, glyphs)
             is_const = is_final_annotation(stmt.annotation) or expr.get("kind") == "num"
-            items.append(
-                {
-                    "key": stmt.target.id,
-                    "symbolId": meta.get("id", stmt.target.id),
-                    "kind": "constant" if is_const else "formula",
-                    "glyph": meta["glyph"],
-                    "description": meta.get("description", ""),
-                    "unit": meta.get("unit", ""),
-                    "comment": meta.get("comment", ""),
-                    "sectionTitle": section_title or "",
-                    "conditional": meta.get("conditional", "brace"),
-                    "expr": expr,
-                    "signature": expr_signature(expr),
-                }
-            )
+            is_key = stmt.target.id in key_output_vars
+            entry = {
+                "key": stmt.target.id,
+                "symbolId": meta.get("id", stmt.target.id),
+                "kind": "constant" if is_const else "formula",
+                "stepNumber": step_num,
+                "glyph": meta["glyph"],
+                "description": meta.get("description", ""),
+                "unit": meta.get("unit", ""),
+                "comment": meta.get("comment", ""),
+                "sectionTitle": section_title or "",
+                "conditional": meta.get("conditional", "brace"),
+                "expr": expr,
+                "signature": expr_signature(expr),
+            }
+            if is_key:
+                entry["isKeyOutput"] = True
+            items.append(entry)
+            step_num += 1
         elif isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
             fname = call_name(stmt.value.func)
             if fname in {"check", "applicable"}:
@@ -831,15 +1092,25 @@ def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[
     return items
 
 
+def classify_change(status: str, kind: str, aspects: list[str]) -> str:
+    if status == "modified" and all(
+        a in EDITORIAL_ASPECTS or a.startswith("display:") for a in aspects
+    ):
+        return "editorial"
+    if kind == "formula":
+        return "math"
+    if kind in {"input", "constant"}:
+        return kind
+    return "constraint"
+
+
 def diff_calc_flow(
     before_items: list[dict[str, Any]],
     after_items: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     before_by_key = {item["key"]: item for item in before_items}
     before_by_sym = {
-        item["symbolId"]: item
-        for item in before_items
-        if item.get("symbolId")
+        item["symbolId"]: item for item in before_items if item.get("symbolId")
     }
     before_ic_by_glyph: dict[str, list[dict[str, Any]]] = {}
     for item in before_items:
@@ -851,7 +1122,7 @@ def diff_calc_flow(
             before_constraints_by_desc.setdefault(item["description"], []).append(item)
 
     matched_before_keys: set[str] = set()
-    changes: list[dict[str, Any]] = []
+    after_changes: list[dict[str, Any]] = []
 
     def strip_sig(item: dict[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in item.items() if k != "signature"}
@@ -882,10 +1153,11 @@ def diff_calc_flow(
                 before = cands[0]
 
         if before is None:
-            changes.append(
+            after_changes.append(
                 {
                     "status": "added",
                     "key": after["key"],
+                    "category": classify_change("added", after["kind"], ["added"]),
                     "changedAspects": ["added"],
                     "after": strip_sig(after),
                 }
@@ -921,28 +1193,88 @@ def diff_calc_flow(
             aspects.append(f"display:{before['conditional']}->{after['conditional']}")
 
         if aspects:
-            changes.append(
+            after_changes.append(
                 {
                     "status": "modified",
                     "key": after["key"],
+                    "category": classify_change("modified", after["kind"], aspects),
                     "changedAspects": aspects,
                     "before": strip_sig(before),
                     "after": strip_sig(after),
                 }
             )
 
+    removed_changes: list[dict[str, Any]] = []
     for before in before_items:
         if before["key"] not in matched_before_keys:
-            changes.append(
+            removed_changes.append(
                 {
                     "status": "removed",
                     "key": before["key"],
+                    "category": classify_change("removed", before["kind"], ["removed"]),
                     "changedAspects": ["removed"],
                     "before": strip_sig(before),
                 }
             )
 
-    return changes
+    # Group changes by section in calculation-flow order so removed steps appear
+    # inside their true section instead of duplicating section headings at the end.
+    section_order: list[str] = []
+    for item in after_items:
+        sec = item.get("sectionTitle", "")
+        if sec not in section_order:
+            section_order.append(sec)
+    for item in before_items:
+        sec = item.get("sectionTitle", "")
+        if sec not in section_order:
+            section_order.append(sec)
+
+    by_section: dict[str, list[dict[str, Any]]] = {sec: [] for sec in section_order}
+    for ch in after_changes:
+        sec = (ch.get("after") or ch.get("before") or {}).get("sectionTitle", "")
+        by_section.setdefault(sec, []).append(ch)
+    for ch in removed_changes:
+        sec = (ch.get("before") or {}).get("sectionTitle", "")
+        by_section.setdefault(sec, []).append(ch)
+
+    ordered: list[dict[str, Any]] = []
+    for sec in section_order:
+        ordered.extend(by_section.get(sec, []))
+    return ordered
+
+
+def summarize_changes_metadata(
+    changes: list[dict[str, Any]], max_previews: int
+) -> tuple[dict[str, int], list[dict[str, Any]]]:
+    counts: dict[str, int] = {}
+    for ch in changes:
+        cat = ch["category"]
+        counts[cat] = counts.get(cat, 0) + 1
+
+    def sort_key(ch: dict[str, Any]) -> tuple[int, int, int]:
+        primary = ch.get("after") or ch.get("before") or {}
+        is_key = 0 if primary.get("isKeyOutput") else 1
+        cat_prio = CATEGORY_PRIORITY.get(ch["category"], 9)
+        step = primary.get("stepNumber")
+        return (is_key, cat_prio, step if isinstance(step, int) else 9999)
+
+    previews: list[dict[str, Any]] = []
+    for ch in sorted(changes, key=sort_key)[:max_previews]:
+        primary = ch.get("after") or ch.get("before") or {}
+        p: dict[str, Any] = {
+            "key": ch["key"],
+            "status": ch["status"],
+            "category": ch["category"],
+            "glyph": primary.get("glyph", ""),
+            "description": primary.get("description", ""),
+        }
+        if isinstance(primary.get("stepNumber"), int):
+            p["stepNumber"] = primary["stepNumber"]
+        if primary.get("isKeyOutput"):
+            p["isKeyOutput"] = True
+        previews.append(p)
+
+    return counts, previews
 
 
 def parse_pr_number(subject: str) -> int | None:
@@ -991,7 +1323,13 @@ def load_commits_for_library(repo_dir: Path, max_commits: int) -> list[dict[str,
             if status.startswith("R") and len(cols) >= 3:
                 touched[cols[2]] = ("renamed", cols[1])
             elif len(cols) >= 2:
-                kind = "added" if status == "A" else "deleted" if status == "D" else "modified"
+                kind = (
+                    "added"
+                    if status == "A"
+                    else "deleted"
+                    if status == "D"
+                    else "modified"
+                )
                 touched[cols[1]] = (kind, cols[1] if kind != "added" else None)
 
         if touched:
@@ -1074,7 +1412,6 @@ def _build_formula_history_with_reader(
         rid = report["id"]
         repo_source = f"library/{report['source']}"
 
-        # Include helper .py modules imported by this calculation (e.g. inputs.py, constants.py)
         helper_paths: list[str] = []
         head_tree = reader.parse_module("WORKTREE", repo_source)
         if head_tree is not None:
@@ -1104,7 +1441,6 @@ def _build_formula_history_with_reader(
                 if status_kind == "added" or not prev_path:
                     continue
             else:
-                # Commit only touched a helper module; verify report existed at both revisions.
                 prev_path = repo_source
                 if (
                     reader.read_text(commit["sha"], repo_source) is None
@@ -1120,6 +1456,7 @@ def _build_formula_history_with_reader(
             if not changes:
                 continue
 
+            cat_counts, step_previews = summarize_changes_metadata(changes, max_previews=8)
             commit_entries.append(
                 {
                     "sha": commit["sha"],
@@ -1131,6 +1468,8 @@ def _build_formula_history_with_reader(
                     "addedCount": sum(1 for c in changes if c["status"] == "added"),
                     "modifiedCount": sum(1 for c in changes if c["status"] == "modified"),
                     "removedCount": sum(1 for c in changes if c["status"] == "removed"),
+                    "categoryCounts": cat_counts,
+                    "stepPreviews": step_previews,
                     "changes": changes,
                 }
             )
@@ -1142,6 +1481,9 @@ def _build_formula_history_with_reader(
                 after_wt = extract_calc_flow(reader, "WORKTREE", repo_source)
                 wt_changes = diff_calc_flow(before_wt, after_wt)
                 if wt_changes:
+                    wt_counts, wt_previews = summarize_changes_metadata(
+                        wt_changes, max_previews=8
+                    )
                     branch_diff = {
                         "baseRef": "HEAD"
                         if diff_target == "HEAD"
@@ -1155,6 +1497,8 @@ def _build_formula_history_with_reader(
                         "removedCount": sum(
                             1 for c in wt_changes if c["status"] == "removed"
                         ),
+                        "categoryCounts": wt_counts,
+                        "stepPreviews": wt_previews,
                         "changes": wt_changes,
                     }
 
@@ -1196,6 +1540,8 @@ def _build_formula_history_with_reader(
                             "addedCount": latest_revision["addedCount"],
                             "modifiedCount": latest_revision["modifiedCount"],
                             "removedCount": latest_revision["removedCount"],
+                            "categoryCounts": latest_revision["categoryCounts"],
+                            "stepPreviews": latest_revision["stepPreviews"][:5],
                             **(
                                 {"prNumber": latest_revision["prNumber"]}
                                 if "prNumber" in latest_revision
