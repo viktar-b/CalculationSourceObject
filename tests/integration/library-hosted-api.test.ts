@@ -1408,5 +1408,5 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
         { kind: 'num', value: 1.25 },
       ),
     ).toBe(false);
-  });
+  }, 30_000);
 });

@@ -79,6 +79,32 @@ export default function App() {
           brand="CSO Library"
           liveReload={false}
           preferDefaultRun
+          checksActions={(report) => {
+            if (!report) return null;
+            const href = `/calc/${encodeURIComponent(report.id)}/changes`;
+            return (
+              <a
+                href={href}
+                onClick={(event) => {
+                  if (
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  navigate(href);
+                }}
+                className="inline-flex h-7 items-center rounded-none border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                See Changes
+              </a>
+            );
+          }}
         />
       )}
       <Analytics />
