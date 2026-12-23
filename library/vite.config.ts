@@ -2,6 +2,9 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { buildLibraryHistory } from './scripts/build-history.mjs';
+
+const libraryDir = fileURLToPath(new URL('.', import.meta.url));
 
 function resolveApiOrigin(raw: string | undefined): string | undefined {
   const trimmed = raw?.trim();
@@ -18,6 +21,43 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: 'cso-library-history-dev',
+      configureServer(server) {
+        let cached:
+          | { readonly builtAt: number; readonly data: ReturnType<typeof buildLibraryHistory> }
+          | undefined;
+        const getHistory = () => {
+          const now = Date.now();
+          if (!cached || now - cached.builtAt > 5_000) {
+            cached = { builtAt: now, data: buildLibraryHistory(libraryDir) };
+          }
+          return cached.data;
+        };
+        server.middlewares.use((request, response, next) => {
+          const urlPath = request.url?.split('?')[0];
+          if (!urlPath?.startsWith('/history/')) return next();
+          const name = urlPath.slice('/history/'.length);
+          if (!name.endsWith('.json')) return next();
+          const { index, byId } = getHistory();
+          const key = name.slice(0, -'.json'.length);
+          const payload = key === 'index' ? index : byId.get(decodeURIComponent(key));
+          if (!payload) {
+            response.writeHead(404, {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': 'no-store',
+            });
+            response.end(JSON.stringify({ error: `Unknown history target: ${key}` }));
+            return;
+          }
+          response.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          response.end(JSON.stringify(payload));
+        });
+      },
+    },
     {
       name: 'cso-api-origin-guard',
       configureServer(server) {

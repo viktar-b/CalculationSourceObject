@@ -1269,4 +1269,101 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(mcpProblem.error.code).toBe(-32029);
     expect(mcpProblem.error.data.code).toBe('rate_limit_exceeded');
   });
+
+  test('/changes, /calc/<id>, and /calc/<id>/changes negotiate HTML/Markdown, reject unknown IDs, and buildLibraryHistory extracts real git patches', async () => {
+    const firstId = getCatalog()[0]?.id ?? 'en1993-national-annex';
+
+    const changesHtml = await site.GET(
+      new Request('https://library.cs-object.com/changes', {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(changesHtml.status).toBe(200);
+    expect(changesHtml.headers.get('content-type')).toContain('text/html');
+
+    const changesMd = await site.GET(
+      new Request('https://library.cs-object.com/changes', {
+        headers: { Accept: 'text/markdown' },
+      }),
+    );
+    expect(changesMd.status).toBe(200);
+    expect(changesMd.headers.get('content-type')).toContain('text/markdown');
+    expect(await changesMd.text()).toContain(`/calc/${firstId}/changes`);
+
+    const calcChangesHtml = await site.GET(
+      new Request(`https://library.cs-object.com/calc/${firstId}/changes`, {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(calcChangesHtml.status).toBe(200);
+
+    const calcChangesMd = await site.GET(
+      new Request(`https://library.cs-object.com/calc/${firstId}/changes`, {
+        headers: { Accept: 'text/markdown' },
+      }),
+    );
+    expect(calcChangesMd.status).toBe(200);
+    expect(await calcChangesMd.text()).toContain(`/history/${firstId}.json`);
+
+    const calcDirectHtml = await site.GET(
+      new Request(`https://library.cs-object.com/calc/${firstId}`, {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(calcDirectHtml.status).toBe(200);
+
+    const unknownCalc = await site.GET(
+      new Request(
+        'https://library.cs-object.com/calc/does-not-exist/changes',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(unknownCalc.status).toBe(404);
+
+    const postCalcChanges = await site.POST(
+      new Request(`https://library.cs-object.com/calc/${firstId}/changes`, {
+        method: 'POST',
+      }),
+    );
+    expect(postCalcChanges.status).toBe(405);
+
+    const { buildLibraryHistory } = await import(
+      '../../library/scripts/build-history.mjs'
+    );
+    const built = buildLibraryHistory(libraryDir, { maxCommits: 20 }) as {
+      readonly index: { readonly reports: readonly { readonly id: string }[] };
+      readonly byId: ReadonlyMap<
+        string,
+        {
+          readonly id: string;
+          readonly commits: readonly {
+            readonly sha: string;
+            readonly files: readonly { readonly patch: string }[];
+          }[];
+        }
+      >;
+    };
+    expect(built.index.reports.length).toBeGreaterThanOrEqual(100);
+    const annex = built.byId.get('en1993-national-annex');
+    expect(annex).toBeDefined();
+    expect(annex?.commits.length).toBeGreaterThan(0);
+    expect(annex?.commits[0]?.files[0]?.patch).toContain('diff --git');
+
+    const { parseUnifiedPatch, toSplitRows } = await import(
+      '../../library/src/history/parse-diff.ts'
+    );
+    const parsed = parseUnifiedPatch(
+      'diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,2 @@\n-old = 1\n+new = 2\n keep = 3\n',
+    );
+    expect(parsed.map((line) => line.kind)).toEqual([
+      'hunk',
+      'del',
+      'add',
+      'context',
+    ]);
+    const split = toSplitRows(parsed);
+    expect(split).toHaveLength(3);
+    expect(split[1]?.left?.text).toBe('old = 1');
+    expect(split[1]?.right?.text).toBe('new = 2');
+  });
 });

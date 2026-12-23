@@ -272,6 +272,15 @@ async function main() {
   );
   runOrThrow(npmCommand, ['run', 'build'], { cwd: libraryDir });
 
+  const { writeLibraryHistory } = await import('./build-history.mjs');
+  const historySummary = writeLibraryHistory(
+    libraryDir,
+    join(libraryDir, 'dist', 'history'),
+  );
+  process.stdout.write(
+    `[build:vercel] Generated static git history for ${historySummary.reportCount} reports${historySummary.shallow ? ' (shallow clone; set VERCEL_DEEP_CLONE=1 for full history)' : ''}.\n`,
+  );
+
   const builtIndexPath = join(libraryDir, 'dist', 'index.html');
   if (!existsSync(builtIndexPath)) {
     throw new Error(`Missing built Vite index at ${builtIndexPath}`);
