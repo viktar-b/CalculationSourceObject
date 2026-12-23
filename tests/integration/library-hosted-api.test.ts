@@ -1027,6 +1027,17 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(idxV1Wild).toBeGreaterThan(idxV1Root);
     expect(idxApiWild).toBeGreaterThan(idxV1Wild);
 
+    const catchAllRule = vercelConfig.rewrites.find(
+      (r) => r.destination === '/api/site?__path=/$1',
+    );
+    expect(catchAllRule).toBeDefined();
+    const catchAllRegex = new RegExp(`^${catchAllRule?.source}$`);
+    expect(catchAllRegex.test('/docs')).toBe(true);
+    expect(catchAllRegex.test('/_vercel-other')).toBe(true);
+    expect(catchAllRegex.test('/api/v1/reports')).toBe(false);
+    expect(catchAllRegex.test('/_vercel/insights/script.js')).toBe(false);
+    expect(catchAllRegex.test('/_vercel/insights/view')).toBe(false);
+
     const firstReportId = getCatalog()[0]?.id ?? 'square';
     const pdfRes = await pdfHandler.GET(
       new Request(

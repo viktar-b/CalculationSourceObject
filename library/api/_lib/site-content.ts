@@ -867,6 +867,7 @@ export function renderPrivacyMarkdown(origin = SITE_ORIGIN): string {
     '',
     '- No user registration, sign-in, API key, or personal profile is required to use the interactive workspace, REST API, or MCP server.',
     '- We do not set advertising, cross-site tracking, or behavioral analytics cookies.',
+    '- The interactive browser workspace uses cookieless Vercel Web Analytics for aggregate page-view counts without storing cookies or personal profiles.',
     '',
     '## Calculation inputs and stateless processing',
     '',
@@ -914,6 +915,7 @@ export function renderPrivacyHtml(origin = SITE_ORIGIN): string {
         <h2>Cookies and hosting logs</h2>
         <ul>
           <li><strong>Technical PDF status cookie:</strong> Downloading a PDF sets a single strictly necessary <code>HttpOnly</code>, <code>SameSite=Lax</code> cookie (<code>cso_pdf_status</code>, path <code>/api</code>, 30-minute max-age) indicating whether automated PDF layout verification succeeded for that run.</li>
+          <li><strong>Cookieless Web Analytics:</strong> The interactive browser workspace uses Vercel Web Analytics to measure aggregate page views without cookies, cross-site tracking, or personal profiles.</li>
           <li><strong>Hosting infrastructure:</strong> Requests are served through Vercel, which processes standard HTTP access metadata (IP address, request path, status code, user agent) for routing, reliability, and abuse mitigation.</li>
         </ul>
       </section>
