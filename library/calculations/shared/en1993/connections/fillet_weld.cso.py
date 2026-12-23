@@ -1,4 +1,4 @@
-"""Fillet weld resistance using both the simplified and directional methods per BS EN 1993-1-8 Cl. 4.5.3."""
+"""Fillet weld resistance using simplified, directional, and long-joint methods per BS EN 1993-1-8 Cl. 4.5.3 & 4.11."""
 
 import math
 from typing import Annotated
@@ -7,6 +7,7 @@ from cso_python import (
     CalculationResults,
     bounds,
     calculation,
+    check,
     document_section,
     section,
     symbol,
@@ -18,10 +19,10 @@ from cso_python import (
     id="en1993-fillet-weld",
     title="EN 1993-1-8 fillet weld resistance",
     metadata={
-        "standard": "BS EN 1993-1-8 Cl. 4.5.3",
+        "standard": "BS EN 1993-1-8 Cl. 4.5.3 & 4.11",
         "keyOutputs": [
             "resistance_per_unit_length",
-            "total_resistance",
+            "reduced_total_resistance",
             "simplified_utilization",
             "directional_utilization",
         ],
@@ -103,20 +104,40 @@ def calculate(
             unit="N/mm^2",
         ),
     ] = 50.0,
+    weld_length_for_long_joint: Annotated[
+        float,
+        symbol(
+            glyph="L_{w}",
+            description="Overall lap-joint fillet weld length in load direction (0 disables Cl. 4.11 reduction)",
+            unit="mm",
+        ),
+        bounds(ge=0.0),
+    ] = 0.0,
 ) -> CalculationResults:
     text(
         id="scope",
         content=(
-            "- Cl. 4.5.2(2) requires effective throat thickness a_w >= 3 mm for structural fillet welds.\n"
-            "- Excludes long-weld reduction β_{Lw} (Cl. 4.11) and single-sided fillet weld eccentricity restrictions (Cl. 4.12).\n"
-            "- Normal stress σ_{⊥} > 0 denotes tension across the throat; compressive σ_{⊥} < 0 does not govern the 0.9 f_u / γ_{M2} tensile cap."
+            "- Cl. 4.5.2(2) requires effective throat thickness a_{w} >= 3 mm for structural fillet welds.\n"
+            "- Long-weld reduction β_{Lw,1} (Cl. 4.11 Eq. 4.9) applies to lap joints longer than 150 a_{w}; "
+            "web-to-flange stiffener welds and single-sided weld eccentricity limits (Cl. 4.12) are assessed separately.\n"
+            "- Normal stress σ_{⊥} > 0 denotes tension across the throat; compressive σ_{⊥} < 0 does not govern the 0.9 f_{u} / γ_{M2} tensile cap."
         ),
     )
 
     with document_section(
         id="simplified-method",
-        title="Simplified method (Cl. 4.5.3.3)",
+        title="Simplified method and long-joint reduction (Cl. 4.5.3.3 & 4.11)",
     ):
+        leg_length: Annotated[
+            float,
+            symbol(
+                id="s_w",
+                glyph="s_{w}",
+                description="Equivalent 45-degree equal-leg fillet weld size",
+                unit="mm",
+            ),
+        ] = throat_thickness * math.sqrt(2.0)
+
         design_shear_strength: Annotated[
             float,
             symbol(
@@ -142,10 +163,37 @@ def calculate(
             symbol(
                 id="F_w_Rd_tot",
                 glyph="F_{w,Rd,tot}",
-                description="Total design weld resistance over effective length",
+                description="Unreduced total design weld resistance over effective length",
                 unit="kN",
             ),
         ] = resistance_per_unit_length * effective_length
+
+        long_weld_factor: Annotated[
+            float,
+            symbol(
+                id="beta_Lw_1",
+                glyph="β_{Lw,1}",
+                description="Long-joint fillet weld reduction factor (Cl. 4.11 Eq. 4.9)",
+                unit="",
+            ),
+        ] = (
+            1.0
+            if weld_length_for_long_joint <= 150.0 * throat_thickness
+            else max(
+                0.6,
+                1.2 - 0.2 * weld_length_for_long_joint / (150.0 * throat_thickness),
+            )
+        )
+
+        reduced_total_resistance: Annotated[
+            float,
+            symbol(
+                id="F_w_Rd_red",
+                glyph="F_{w,Rd,red}",
+                description="Long-joint reduced total design weld resistance (Cl. 4.11)",
+                unit="kN",
+            ),
+        ] = long_weld_factor * total_resistance
 
         applied_force_per_unit_length: Annotated[
             float,
@@ -162,11 +210,16 @@ def calculate(
             symbol(
                 id="eta_w_simp",
                 glyph="η_{w,simp}",
-                description="Simplified method utilization ratio (eq. 4.2)",
+                description="Simplified method utilization ratio including long-joint factor (Eq. 4.2 & Cl. 4.11)",
                 unit="",
-                comment="Must not exceed 1.0 (Cl. 4.5.3.3)",
             ),
-        ] = applied_force_per_unit_length / resistance_per_unit_length
+        ] = applied_weld_force / reduced_total_resistance
+        check(
+            id="fillet-weld-simplified-utilization",
+            targets=("simplified_utilization",),
+            explanation="Simplified fillet weld utilization does not exceed 1.0 (EN 1993-1-8 Cl. 4.5.3.3 & 4.11)",
+            predicate=simplified_utilization <= 1.0,
+        )
 
     with document_section(
         id="directional-method",
@@ -212,9 +265,14 @@ def calculate(
                 glyph="η_{w,vm}",
                 description="Directional equivalent (von Mises) utilization ratio",
                 unit="",
-                comment="Must not exceed 1.0 (Cl. 4.5.3.2 eq. 4.1)",
             ),
         ] = equivalent_stress / directional_stress_limit
+        check(
+            id="fillet-weld-directional-vm",
+            targets=("directional_von_mises_utilization",),
+            explanation="Directional equivalent throat stress does not exceed f_u / (β_w γ_{M2}) (Cl. 4.5.3.2 Eq. 4.1)",
+            predicate=directional_von_mises_utilization <= 1.0,
+        )
 
         directional_normal_utilization: Annotated[
             float,
@@ -223,9 +281,14 @@ def calculate(
                 glyph="η_{w,n}",
                 description="Directional tensile normal stress utilization ratio",
                 unit="",
-                comment="Must not exceed 1.0 (Cl. 4.5.3.2 eq. 4.1)",
             ),
         ] = max(0.0, normal_stress_perp) / normal_stress_limit
+        check(
+            id="fillet-weld-directional-normal",
+            targets=("directional_normal_utilization",),
+            explanation="Directional tensile normal throat stress does not exceed 0.9 f_u / γ_{M2} (Cl. 4.5.3.2 Eq. 4.1)",
+            predicate=directional_normal_utilization <= 1.0,
+        )
 
         directional_utilization: Annotated[
             float,
@@ -236,11 +299,20 @@ def calculate(
                 unit="",
             ),
         ] = max(directional_von_mises_utilization, directional_normal_utilization)
+        check(
+            id="fillet-weld-directional-governing",
+            targets=("directional_utilization",),
+            explanation="Governing directional fillet weld utilization does not exceed 1.0 (Cl. 4.5.3.2)",
+            predicate=directional_utilization <= 1.0,
+        )
 
     return {
+        "leg_length": leg_length,
         "design_shear_strength": design_shear_strength,
         "resistance_per_unit_length": resistance_per_unit_length,
         "total_resistance": total_resistance,
+        "long_weld_factor": long_weld_factor,
+        "reduced_total_resistance": reduced_total_resistance,
         "applied_force_per_unit_length": applied_force_per_unit_length,
         "simplified_utilization": simplified_utilization,
         "equivalent_stress": equivalent_stress,

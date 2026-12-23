@@ -102,13 +102,37 @@
     ]
   },
   {
+    "id": "en1993-iso-bolt-geometry",
+    "title": "EN 1993 / ISO metric structural bolt geometry (M12–M36)",
+    "source": "calculations/shared/en1993/connections/iso_bolt_geometry.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Standard ISO 4014/4017, ISO 898-1, EN 1090-2, and EN 14399-7 structural bolt geometry resolver (M12–M36): d_b, A_b, A_s, normal/oversized hole diameters d_0 and d_0,ov, hex head dimensions, countersunk depth, and Table 3.3 minimum detailing distances.",
+    "standards": [
+      "BS EN 1993-1-8",
+      "BS EN 1090-2",
+      "BS EN 14399-7",
+      "ISO 4014",
+      "ISO 898-1"
+    ],
+    "tags": [
+      "ec3",
+      "connections",
+      "bolts",
+      "fasteners",
+      "iso-geometry",
+      "steel"
+    ]
+  },
+  {
     "id": "en1993-bolt-nonpreloaded",
     "title": "EN 1993-1-8 non-preloaded bolt resistance",
     "source": "calculations/shared/en1993/connections/bolt_nonpreloaded.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Non-preloaded bolt shear F_v,Rd, tension F_t,Rd, plate bearing F_b,Rd, punching shear B_p,Rd, and combined shear-tension interaction per BS EN 1993-1-8 Cl. 3.6 Table 3.4.",
+    "description": "Non-preloaded bolt shear F_v,Rd (with Cl. 3.8 long-joint beta_Lf and Cl. 3.6.1(12) packing beta_p reductions), tension F_t,Rd, plate bearing F_b,Rd (with oversized/slotted hole and countersunk depth reductions), punching shear B_p,Rd, and combined shear-tension interaction per BS EN 1993-1-8 Cl. 3.6 & 3.8.",
     "standards": [
       "BS EN 1993-1-8"
     ],
@@ -122,12 +146,12 @@
   },
   {
     "id": "en1993-bolt-preloaded",
-    "title": "EN 1993-1-8 preloaded HSFG bolt slip resistance",
+    "title": "EN 1993-1-8 preloaded HSFG bolt resistance (Categories B, C & E)",
     "source": "calculations/shared/en1993/connections/bolt_preloaded.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Preloaded HSFG bolt (Classes 8.8 and 10.9) design preload F_p,C, Category B (SLS) and Category C (ULS) slip resistances, and Cl. 3.9.2 tension-reduced slip resistance per BS EN 1993-1-8 Cl. 3.9.",
+    "description": "Preloaded HSFG bolt (Classes 8.8 and 10.9) design preload F_p,C, Category B (SLS) and Category C (ULS) slip resistances with Cl. 3.9.2 tension reduction, plus companion ULS shear, bearing, punching shear, and Category E tension checks per BS EN 1993-1-8 Cl. 3.6 & 3.9.",
     "standards": [
       "BS EN 1993-1-8"
     ],
@@ -141,13 +165,32 @@
     ]
   },
   {
+    "id": "en1993-block-tearing",
+    "title": "EN 1993-1-8 block tearing resistance",
+    "source": "calculations/shared/en1993/connections/block_tearing.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Design block tearing resistance for concentric loading V_eff,1,Rd (Eq. 3.9) and eccentric loading V_eff,2,Rd (Eq. 3.10) from net tension area A_nt and net shear area A_nv per BS EN 1993-1-8 Cl. 3.10.2.",
+    "standards": [
+      "BS EN 1993-1-8"
+    ],
+    "tags": [
+      "ec3",
+      "connections",
+      "bolts",
+      "block-tearing",
+      "steel"
+    ]
+  },
+  {
     "id": "en1993-fillet-weld",
     "title": "EN 1993-1-8 fillet weld resistance",
     "source": "calculations/shared/en1993/connections/fillet_weld.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Fillet weld design resistance via the simplified method (f_vw,d, F_w,Rd per unit length and total) and directional method (equivalent von Mises and normal throat stress checks) per BS EN 1993-1-8 Cl. 4.5.3.",
+    "description": "Fillet weld design resistance via the simplified method (f_vw,d, F_w,Rd, Cl. 4.11 long-weld reduction beta_Lw,1, equivalent 45-degree leg length) and directional method (equivalent von Mises and normal throat stress checks) per BS EN 1993-1-8 Cl. 4.5.3 & 4.11.",
     "standards": [
       "BS EN 1993-1-8"
     ],
@@ -156,6 +199,26 @@
       "connections",
       "welds",
       "fillet-weld",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-butt-weld",
+    "title": "EN 1993-1-8 butt weld and T-butt joint resistance",
+    "source": "calculations/shared/en1993/connections/butt_weld.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Full penetration butt weld (Cl. 4.7.1 parent-metal basis), partial penetration butt weld (Cl. 4.7.2 simplified and directional fillet-weld basis), and T-butt joint qualification (Cl. 4.7.3) per BS EN 1993-1-8 Cl. 4.7.",
+    "standards": [
+      "BS EN 1993-1-8"
+    ],
+    "tags": [
+      "ec3",
+      "connections",
+      "welds",
+      "butt-weld",
+      "t-butt",
       "steel"
     ]
   },
