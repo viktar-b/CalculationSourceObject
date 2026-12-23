@@ -158,6 +158,7 @@ def calculate(
     return {
         "exposed_perimeter": exposed_perimeter,
         "exposed_surface_area": exposed_surface_area,
+        "profile_section_factor": profile_section_factor,
         "box_section_factor": box_section_factor,
         "section_factor": section_factor,
     }

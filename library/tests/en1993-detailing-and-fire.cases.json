@@ -1,0 +1,806 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-detailing-and-fire",
+  "description": "Multi-branch compile/verify, guard rejections, and non-duplicative physics invariants for EN 1993-1-2 critical temperature, shadow factor, gross surface areas, and detailing/fire sheets across all 12 EN 1993 steel profiles.",
+  "cases": [
+    {
+      "id": "fire-crit-i-mu0013",
+      "target": "en1993-fire-critical-temperature",
+      "branch": "I-section at lower Eq. (4.22) boundary mu_0 = 0.013",
+      "inputs": {
+        "utilization_degree": 0.013,
+        "profile_section_factor": 215.0,
+        "box_section_factor": 167.0,
+        "shadow_section_type": 1
+      },
+      "checks": [
+        { "kind": "range", "output": "critical_temperature", "gt": 1100.0, "lt": 1200.0 },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 },
+        { "kind": "bound", "left": "effective_section_factor", "op": "<", "right": "critical_temperature" }
+      ]
+    },
+    {
+      "id": "fire-crit-i-mu020",
+      "target": "en1993-fire-critical-temperature",
+      "branch": "I-section at low utilization mu_0 = 0.20",
+      "inputs": {
+        "utilization_degree": 0.20,
+        "profile_section_factor": 215.0,
+        "box_section_factor": 167.0,
+        "shadow_section_type": 1
+      },
+      "checks": [
+        { "kind": "range", "output": "critical_temperature", "gt": 700.0, "lt": 760.0 },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "fire-crit-i-mu050",
+      "target": "en1993-fire-critical-temperature",
+      "branch": "I-section at mid utilization mu_0 = 0.50",
+      "inputs": {
+        "utilization_degree": 0.50,
+        "profile_section_factor": 215.0,
+        "box_section_factor": 167.0,
+        "shadow_section_type": 1
+      },
+      "checks": [
+        { "kind": "range", "output": "critical_temperature", "gt": 560.0, "lt": 610.0 },
+        { "kind": "range", "output": "yield_reduction_at_critical", "gt": 0.45, "lt": 0.60 }
+      ]
+    },
+    {
+      "id": "fire-crit-i-mu080",
+      "target": "en1993-fire-critical-temperature",
+      "branch": "I-section at high utilization mu_0 = 0.80",
+      "inputs": {
+        "utilization_degree": 0.80,
+        "profile_section_factor": 215.0,
+        "box_section_factor": 167.0,
+        "shadow_section_type": 1
+      },
+      "checks": [
+        { "kind": "range", "output": "critical_temperature", "gt": 470.0, "lt": 510.0 }
+      ]
+    },
+    {
+      "id": "fire-crit-i-mu100",
+      "target": "en1993-fire-critical-temperature",
+      "branch": "I-section at upper Eq. (4.22) boundary mu_0 = 1.0",
+      "inputs": {
+        "utilization_degree": 1.0,
+        "profile_section_factor": 215.0,
+        "box_section_factor": 167.0,
+        "shadow_section_type": 1
+      },
+      "checks": [
+        { "kind": "range", "output": "critical_temperature", "gt": 330.0, "lt": 370.0 },
+        { "kind": "range", "output": "yield_reduction_at_critical", "gt": 0.99, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "fire-crit-other-convex",
+      "target": "en1993-fire-critical-temperature",
+      "branch": "Non-I convex section with box > profile caps shadow_factor at 1.0",
+      "inputs": {
+        "utilization_degree": 0.50,
+        "profile_section_factor": 165.0,
+        "box_section_factor": 210.0,
+        "shadow_section_type": 2
+      },
+      "checks": [
+        { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "hot-i-df-4p",
+      "target": "en1993-hot-formed-i-detailing-fire",
+      "branch": "Hot-rolled I-section 4-sided unprotected profile",
+      "inputs": {
+        "section_depth": 457.0,
+        "section_width": 191.0,
+        "web_thickness": 8.5,
+        "flange_thickness": 12.7,
+        "root_radius": 10.2,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "hot-i-df-3b",
+      "target": "en1993-hot-formed-i-detailing-fire",
+      "branch": "Hot-rolled I-section 3-sided box-encased",
+      "inputs": {
+        "section_depth": 457.0,
+        "section_width": 191.0,
+        "web_thickness": 8.5,
+        "flange_thickness": 12.7,
+        "root_radius": 10.2,
+        "exposure_sides": 3,
+        "protection_type": 2,
+        "utilization_degree": 0.60
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_box" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "welded-i-df-4p",
+      "target": "en1993-welded-i-detailing-fire",
+      "branch": "Welded I-section 4-sided unprotected profile",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "welded-i-df-3b",
+      "target": "en1993-welded-i-detailing-fire",
+      "branch": "Welded I-section 3-sided box-encased",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 250.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 20.0,
+        "weld_throat": 6.0,
+        "exposure_sides": 3,
+        "protection_type": 2,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_box" }
+      ]
+    },
+    {
+      "id": "pfc-df-4p",
+      "target": "en1993-pfc-detailing-fire",
+      "branch": "PFC 4-sided unprotected profile",
+      "inputs": {
+        "section_depth": 300.0,
+        "section_width": 90.0,
+        "web_thickness": 9.0,
+        "flange_thickness": 15.5,
+        "root_radius": 12.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "pfc-df-3b",
+      "target": "en1993-pfc-detailing-fire",
+      "branch": "PFC 3-sided box-encased",
+      "inputs": {
+        "section_depth": 300.0,
+        "section_width": 90.0,
+        "web_thickness": 9.0,
+        "flange_thickness": 15.5,
+        "root_radius": 12.0,
+        "exposure_sides": 3,
+        "protection_type": 2,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_box" }
+      ]
+    },
+    {
+      "id": "tee-df-4p",
+      "target": "en1993-tee-split-from-i-detailing-fire",
+      "branch": "Split tee 4-sided unprotected profile",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "chs-df-200x10",
+      "target": "en1993-chs-detailing-fire",
+      "branch": "CHS 200x10 4-sided unprotected (symmetry partner for EHS)",
+      "inputs": {
+        "outside_diameter": 200.0,
+        "wall_thickness": 10.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "ehs-df-300x150",
+      "target": "en1993-ehs-detailing-fire",
+      "branch": "EHS 300x150x8 4-sided unprotected",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "ehs-df-circle-200x10",
+      "target": "en1993-ehs-detailing-fire",
+      "branch": "EHS degenerate circular limit h = b = 200 mm, t = 10 mm",
+      "inputs": {
+        "major_outer_diameter": 200.0,
+        "minor_outer_diameter": 200.0,
+        "wall_thickness": 10.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      }
+    },
+    {
+      "id": "shs-df-hf-200x10",
+      "target": "en1993-shs-detailing-fire",
+      "branch": "Hot-finished SHS 200x10 4-sided unprotected (symmetry partner for RHS)",
+      "inputs": {
+        "section_depth": 200.0,
+        "wall_thickness": 10.0,
+        "manufacturing_process": 1,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "rhs-df-hf-square-200x10",
+      "target": "en1993-rhs-detailing-fire",
+      "branch": "Hot-finished RHS degenerate square limit h = b = 200 mm, t = 10 mm",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 200.0,
+        "wall_thickness": 10.0,
+        "manufacturing_process": 1,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      }
+    },
+    {
+      "id": "shs-df-cf-150x8",
+      "target": "en1993-shs-detailing-fire",
+      "branch": "Cold-formed SHS 150x8 3-sided unprotected (symmetry partner for cold-formed RHS)",
+      "inputs": {
+        "section_depth": 150.0,
+        "wall_thickness": 8.0,
+        "manufacturing_process": 2,
+        "exposure_sides": 3,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_profile" }
+      ]
+    },
+    {
+      "id": "rhs-df-cf-square-150x8",
+      "target": "en1993-rhs-detailing-fire",
+      "branch": "Cold-formed RHS degenerate square limit h = b = 150 mm, t = 8 mm, 3-sided",
+      "inputs": {
+        "section_depth": 150.0,
+        "section_width": 150.0,
+        "wall_thickness": 8.0,
+        "manufacturing_process": 2,
+        "exposure_sides": 3,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      }
+    },
+    {
+      "id": "rhs-df-200x100",
+      "target": "en1993-rhs-detailing-fire",
+      "branch": "Hot-finished RHS 200x100x10 4-sided unprotected",
+      "inputs": {
+        "section_depth": 200.0,
+        "section_width": 100.0,
+        "wall_thickness": 10.0,
+        "manufacturing_process": 1,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.999, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "eq-angle-df-100x10",
+      "target": "en1993-equal-leg-angle-detailing-fire",
+      "branch": "Equal leg angle 100x100x10 4-sided unprotected (symmetry partner for unequal angle)",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "flat_leg_width", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "uneq-angle-df-150x90",
+      "target": "en1993-unequal-leg-angle-detailing-fire",
+      "branch": "Unequal leg angle 150x90x12 4-sided unprotected",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 90.0,
+        "thickness": 12.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "bound", "left": "flat_long_leg_width", "op": ">", "right": "flat_short_leg_width" }
+      ]
+    },
+    {
+      "id": "uneq-angle-df-equal-100x10",
+      "target": "en1993-unequal-leg-angle-detailing-fire",
+      "branch": "Unequal leg angle degenerate equal limit h = b = 100 mm, t = 10 mm",
+      "inputs": {
+        "long_leg": 100.0,
+        "short_leg": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      }
+    },
+    {
+      "id": "b2b-eq-df-100x10",
+      "target": "en1993-back-to-back-equal-angles-detailing-fire",
+      "branch": "Back-to-back equal angles 100x100x10 (s = 10) 4-sided unprotected",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "b2b-uneq-df-150x90-o1",
+      "target": "en1993-back-to-back-unequal-angles-detailing-fire",
+      "branch": "Back-to-back unequal angles 150x90x12 long legs back-to-back",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 90.0,
+        "thickness": 12.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 1,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_4_profile" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "b2b-uneq-df-150x90-o2",
+      "target": "en1993-back-to-back-unequal-angles-detailing-fire",
+      "branch": "Back-to-back unequal angles 150x90x12 short legs back-to-back",
+      "inputs": {
+        "long_leg": 150.0,
+        "short_leg": 90.0,
+        "thickness": 12.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 2,
+        "exposure_sides": 3,
+        "protection_type": 2,
+        "utilization_degree": 0.50
+      },
+      "checks": [
+        { "kind": "bound", "left": "section_factor", "op": "==", "right": "section_factor_3_box" },
+        { "kind": "range", "output": "shadow_factor", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "b2b-uneq-df-equal-100x10",
+      "target": "en1993-back-to-back-unequal-angles-detailing-fire",
+      "branch": "Back-to-back unequal angles degenerate equal limit h = b = 100 mm, t = 10 mm",
+      "inputs": {
+        "long_leg": 100.0,
+        "short_leg": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 1,
+        "exposure_sides": 4,
+        "protection_type": 1,
+        "utilization_degree": 0.50
+      }
+    },
+    {
+      "id": "props-b2b-eq-100x10",
+      "target": "en1993-back-to-back-equal-angles",
+      "branch": "Back-to-back equal angle gross properties with surface_area_per_metre, surface_area_per_tonne, and torsional_constant",
+      "inputs": {
+        "side_length": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0
+      },
+      "checks": [
+        { "kind": "range", "output": "surface_area_per_metre", "gt": 0.0 },
+        { "kind": "range", "output": "surface_area_per_tonne", "gt": 0.0 },
+        { "kind": "range", "output": "torsional_constant", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "props-b2b-uneq-100x10",
+      "target": "en1993-back-to-back-unequal-angles",
+      "branch": "Back-to-back unequal angle gross properties degenerate equal limit h = b = 100 mm",
+      "inputs": {
+        "long_leg": 100.0,
+        "short_leg": 100.0,
+        "thickness": 10.0,
+        "root_radius": 12.0,
+        "toe_radius": 6.0,
+        "angle_spacing": 10.0,
+        "angle_orientation": 1
+      }
+    }
+  ],
+  "rejections": [
+    {
+      "id": "fire-crit-reject-mu-below-min",
+      "target": "en1993-fire-critical-temperature",
+      "guard": "bounds",
+      "reason": "Eq. (4.22) requires utilization degree mu_0 >= 0.013",
+      "inputs": { "utilization_degree": 0.01 }
+    },
+    {
+      "id": "fire-crit-reject-mu-above-max",
+      "target": "en1993-fire-critical-temperature",
+      "guard": "bounds",
+      "reason": "Utilization degree mu_0 cannot exceed 1.0",
+      "inputs": { "utilization_degree": 1.05 }
+    },
+    {
+      "id": "fire-crit-reject-invalid-shadow-type",
+      "target": "en1993-fire-critical-temperature",
+      "guard": "choice",
+      "reason": "shadow_section_type must be 1 or 2",
+      "inputs": { "shadow_section_type": 3 }
+    },
+    {
+      "id": "hot-i-df-reject-depth-below-80",
+      "target": "en1993-hot-formed-i-detailing-fire",
+      "guard": "bounds",
+      "reason": "BS EN 10034 requires I/H nominal depth >= 80 mm",
+      "inputs": { "section_depth": 75.0 }
+    },
+    {
+      "id": "tee-df-reject-depth-below-40",
+      "target": "en1993-tee-split-from-i-detailing-fire",
+      "guard": "bounds",
+      "reason": "Split tee parent BS EN 10034 I/H section requires 2 h_t >= 80 mm",
+      "inputs": { "section_depth": 35.0 }
+    },
+    {
+      "id": "b2b-eq-df-reject-excessive-spacing",
+      "target": "en1993-back-to-back-equal-angles-detailing-fire",
+      "guard": "assert",
+      "reason": "Closely spaced back-to-back angle spacing must not exceed 3 * t_t",
+      "inputs": { "thickness": 10.0, "angle_spacing": 40.0 },
+      "messageIncludes": "3 * t_t"
+    },
+    {
+      "id": "rhs-df-reject-invalid-exposure",
+      "target": "en1993-rhs-detailing-fire",
+      "guard": "choice",
+      "reason": "exposure_sides must be 3 or 4",
+      "inputs": { "exposure_sides": 2 }
+    }
+  ],
+  "invariants": [
+    {
+      "id": "critical-temperature-strictly-decreasing-with-utilization",
+      "kind": "monotonicity",
+      "description": "EN 1993-1-2 Eq. (4.22) critical steel temperature strictly decreases as degree of utilization mu_0 increases",
+      "output": "critical_temperature",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "fire-crit-i-mu0013",
+        "fire-crit-i-mu020",
+        "fire-crit-i-mu050",
+        "fire-crit-i-mu080",
+        "fire-crit-i-mu100"
+      ]
+    },
+    {
+      "id": "yield-reduction-strictly-increasing-with-utilization",
+      "kind": "monotonicity",
+      "description": "Table 3.1 yield reduction factor k_{y,theta} at critical temperature strictly increases as mu_0 increases",
+      "output": "yield_reduction_at_critical",
+      "direction": "strictly-increasing",
+      "cases": [
+        "fire-crit-i-mu0013",
+        "fire-crit-i-mu020",
+        "fire-crit-i-mu050",
+        "fire-crit-i-mu080",
+        "fire-crit-i-mu100"
+      ]
+    },
+    {
+      "id": "all-12-profiles-3sided-lt-4sided-profile",
+      "kind": "bound",
+      "description": "3-sided unprotected/contour fire section factor is strictly less than 4-sided across all 12 EN 1993 profiles",
+      "cases": [
+        "hot-i-df-4p",
+        "welded-i-df-4p",
+        "pfc-df-4p",
+        "tee-df-4p",
+        "chs-df-200x10",
+        "shs-df-hf-200x10",
+        "rhs-df-200x100",
+        "ehs-df-300x150",
+        "eq-angle-df-100x10",
+        "uneq-angle-df-150x90",
+        "b2b-eq-df-100x10",
+        "b2b-uneq-df-150x90-o1"
+      ],
+      "left": "section_factor_3_profile",
+      "op": "<",
+      "right": "section_factor_4_profile"
+    },
+    {
+      "id": "all-12-profiles-3sided-lt-4sided-box",
+      "kind": "bound",
+      "description": "3-sided box-encased fire section factor is strictly less than 4-sided box across all 12 EN 1993 profiles",
+      "cases": [
+        "hot-i-df-4p",
+        "welded-i-df-4p",
+        "pfc-df-4p",
+        "tee-df-4p",
+        "chs-df-200x10",
+        "shs-df-hf-200x10",
+        "rhs-df-200x100",
+        "ehs-df-300x150",
+        "eq-angle-df-100x10",
+        "uneq-angle-df-150x90",
+        "b2b-eq-df-100x10",
+        "b2b-uneq-df-150x90-o1"
+      ],
+      "left": "section_factor_3_box",
+      "op": "<",
+      "right": "section_factor_4_box"
+    },
+    {
+      "id": "reentrant-profiles-box-le-profile-4sided",
+      "kind": "bound",
+      "description": "4-sided box section factor is strictly less than 4-sided profile section factor for all re-entrant open and compound profiles",
+      "cases": [
+        "hot-i-df-4p",
+        "welded-i-df-4p",
+        "pfc-df-4p",
+        "b2b-eq-df-100x10",
+        "b2b-uneq-df-150x90-o1",
+        "b2b-uneq-df-150x90-o2"
+      ],
+      "left": "section_factor_4_box",
+      "op": "<=",
+      "right": "section_factor_4_profile"
+    },
+    {
+      "id": "reentrant-profiles-box-le-profile-3sided",
+      "kind": "bound",
+      "description": "3-sided box section factor is strictly less than 3-sided profile section factor for all re-entrant open and compound profiles",
+      "cases": [
+        "hot-i-df-4p",
+        "welded-i-df-4p",
+        "pfc-df-4p",
+        "b2b-eq-df-100x10",
+        "b2b-uneq-df-150x90-o1",
+        "b2b-uneq-df-150x90-o2"
+      ],
+      "left": "section_factor_3_box",
+      "op": "<=",
+      "right": "section_factor_3_profile"
+    },
+    {
+      "id": "all-12-profiles-effective-le-profile-section-factor",
+      "kind": "bound",
+      "description": "Shadow-corrected unprotected section factor never exceeds the unprotected profile section factor across all 12 profiles",
+      "cases": [
+        "hot-i-df-4p",
+        "welded-i-df-4p",
+        "pfc-df-4p",
+        "tee-df-4p",
+        "chs-df-200x10",
+        "shs-df-hf-200x10",
+        "rhs-df-200x100",
+        "ehs-df-300x150",
+        "eq-angle-df-100x10",
+        "uneq-angle-df-150x90",
+        "b2b-eq-df-100x10",
+        "b2b-uneq-df-150x90-o1"
+      ],
+      "left": "effective_section_factor",
+      "op": "<=",
+      "right": "profile_section_factor"
+    },
+    {
+      "id": "rhs-square-equals-shs-detailing-fire-hf",
+      "kind": "identity",
+      "description": "Hot-finished RHS(h=b=200, t=10) detailing and fire outputs match SHS(h=200, t=10)",
+      "leftCase": "rhs-df-hf-square-200x10",
+      "rightCase": "shs-df-hf-200x10",
+      "pairs": [
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["flat_web_width", "flat_face_width"],
+        ["flat_flange_width", "flat_face_width"],
+        ["inside_depth", "inside_width"],
+        ["section_factor_4_profile", "section_factor_4_profile"],
+        ["section_factor_3_profile", "section_factor_3_profile"],
+        ["section_factor_4_box", "section_factor_4_box"],
+        ["section_factor_3_box", "section_factor_3_box"],
+        ["shadow_factor", "shadow_factor"],
+        ["critical_temperature", "critical_temperature"]
+      ]
+    },
+    {
+      "id": "rhs-square-equals-shs-detailing-fire-cf",
+      "kind": "identity",
+      "description": "Cold-formed RHS(h=b=150, t=8) 3-sided detailing and fire outputs match SHS(h=150, t=8)",
+      "leftCase": "rhs-df-cf-square-150x8",
+      "rightCase": "shs-df-cf-150x8",
+      "pairs": [
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["flat_web_width", "flat_face_width"],
+        ["section_factor", "section_factor"],
+        ["section_factor_3_profile", "section_factor_3_profile"],
+        ["shadow_factor", "shadow_factor"],
+        ["critical_temperature", "critical_temperature"]
+      ]
+    },
+    {
+      "id": "ehs-circle-equals-chs-detailing-fire",
+      "kind": "identity",
+      "description": "EHS(h=b=200, t=10) detailing and fire outputs match CHS(d=200, t=10)",
+      "leftCase": "ehs-df-circle-200x10",
+      "rightCase": "chs-df-200x10",
+      "pairs": [
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["major_inside_diameter", "inside_diameter"],
+        ["minor_inside_diameter", "inside_diameter"],
+        ["flat_face_width", "flat_face_width"],
+        ["section_factor_4_profile", "section_factor_4_profile"],
+        ["section_factor_3_profile", "section_factor_3_profile"],
+        ["section_factor_4_box", "section_factor_4_box"],
+        ["section_factor_3_box", "section_factor_3_box"],
+        ["shadow_factor", "shadow_factor"],
+        ["critical_temperature", "critical_temperature"]
+      ]
+    },
+    {
+      "id": "unequal-angle-equals-equal-angle-detailing-fire",
+      "kind": "identity",
+      "description": "Unequal angle(h=b=100, t=10) detailing and fire outputs match equal leg angle(h=100, t=10)",
+      "leftCase": "uneq-angle-df-equal-100x10",
+      "rightCase": "eq-angle-df-100x10",
+      "pairs": [
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["flat_long_leg_width", "flat_leg_width"],
+        ["flat_short_leg_width", "flat_leg_width"],
+        ["minimum_backmark_clearance", "minimum_backmark_clearance"],
+        ["minimum_flat_short_leg_after_tolerance", "minimum_flat_leg_after_tolerance"],
+        ["section_factor_4_profile", "section_factor_4_profile"],
+        ["section_factor_3_profile", "section_factor_3_profile"],
+        ["section_factor_4_box", "section_factor_4_box"],
+        ["section_factor_3_box", "section_factor_3_box"],
+        ["shadow_factor", "shadow_factor"],
+        ["critical_temperature", "critical_temperature"]
+      ]
+    },
+    {
+      "id": "b2b-unequal-equals-b2b-equal-detailing-fire",
+      "kind": "identity",
+      "description": "Back-to-back unequal angles(h=b=100, t=10) detailing and fire outputs match back-to-back equal angles",
+      "leftCase": "b2b-uneq-df-equal-100x10",
+      "rightCase": "b2b-eq-df-100x10",
+      "pairs": [
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["flat_long_leg_width", "flat_leg_width"],
+        ["flat_short_leg_width", "flat_leg_width"],
+        ["stem_thickness_overall", "stem_thickness_overall"],
+        ["maximum_stem_envelope", "maximum_stem_envelope"],
+        ["minimum_backmark_clearance", "minimum_backmark_clearance"],
+        ["section_factor_4_profile", "section_factor_4_profile"],
+        ["section_factor_3_profile", "section_factor_3_profile"],
+        ["section_factor_4_box", "section_factor_4_box"],
+        ["section_factor_3_box", "section_factor_3_box"],
+        ["shadow_factor", "shadow_factor"],
+        ["critical_temperature", "critical_temperature"]
+      ]
+    },
+    {
+      "id": "b2b-unequal-equals-b2b-equal-properties",
+      "kind": "identity",
+      "description": "Back-to-back unequal angle(h=b) gross properties match back-to-back equal angle on surface areas and torsional constant",
+      "leftCase": "props-b2b-uneq-100x10",
+      "rightCase": "props-b2b-eq-100x10",
+      "pairs": [
+        ["area", "area"],
+        ["mass_per_metre", "mass_per_metre"],
+        ["surface_area_per_metre", "surface_area_per_metre"],
+        ["surface_area_per_tonne", "surface_area_per_tonne"],
+        ["torsional_constant", "torsional_constant"]
+      ]
+    }
+  ]
+}

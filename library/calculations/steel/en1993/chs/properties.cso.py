@@ -92,6 +92,17 @@ def calculate(
             ),
         ] = math.pi * outside_diameter / 1000.0
 
+        surface_area_per_tonne: Annotated[
+            float,
+            symbol(
+                id="A_m_t",
+                glyph="A_{m,t}",
+                description="Surface area per tonne of steel",
+                unit="m^2/t",
+                comment="Factor 1000 converts kg/m to t/m",
+            ),
+        ] = 1000.0 * surface_area_per_metre / mass_per_metre
+
         diameter_to_thickness_ratio: Annotated[
             float,
             symbol(
@@ -182,6 +193,7 @@ def calculate(
         "area": area,
         "mass_per_metre": mass_per_metre,
         "surface_area_per_metre": surface_area_per_metre,
+        "surface_area_per_tonne": surface_area_per_tonne,
         "diameter_to_thickness_ratio": diameter_to_thickness_ratio,
         "second_moment_y": second_moment,
         "second_moment_z": second_moment,
