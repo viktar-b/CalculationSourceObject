@@ -2,6 +2,7 @@
 
 import {
   memo,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -10,10 +11,19 @@ import {
 } from 'react';
 import {
   DEFAULT_GROUP_ID,
+  effectiveReportKind,
   filterAndGroupReports,
   hasMixedReportKinds,
+  type OrganizedWorkspaceDiscipline,
+  organizeWorkspaceCatalog,
   type ReportKindFilter,
   reportHashHref,
+  reportSearchableText,
+  type WorkspaceCatalogDiscipline,
+  type WorkspaceCatalogGroup,
+  type WorkspaceCatalogItem,
+  type WorkspaceCatalogView,
+  type WorkspaceCatalogViewLabels,
   type WorkspaceReportItem,
 } from './navigation.ts';
 import {
@@ -41,12 +51,27 @@ import {
   ScrollAreaViewport,
 } from './ui/scroll-area.tsx';
 
+export interface WorkspaceCatalogConfig<
+  Report extends WorkspaceReportItem = WorkspaceReportItem,
+> {
+  readonly disciplines: readonly WorkspaceCatalogDiscipline[];
+  readonly classify: (
+    report: Report,
+  ) => WorkspaceCatalogItem<Report> | undefined;
+  readonly renderIcon?: (iconKey: string) => ReactNode;
+  readonly viewLabels?: WorkspaceCatalogViewLabels;
+  /** Optional subtle placeholder tooltip in the rail when additional disciplines are planned. */
+  readonly railGrowthHint?: string;
+}
+
 export interface WorkspaceSidebarProps<
   Report extends WorkspaceReportItem = WorkspaceReportItem,
 > {
   readonly reports: readonly Report[];
   readonly selected?: Report;
   readonly onSelect: (report: Report) => void;
+  /** Optional multi-discipline taxonomy enabling the C2 discipline rail + section/topic/clause tree. */
+  readonly catalog?: WorkspaceCatalogConfig<Report>;
   /** Desktop sidebar expanded state. Defaults to true. */
   readonly open?: boolean;
   /** Mobile drawer open state. */
@@ -65,27 +90,105 @@ function reportGroupKey(report?: WorkspaceReportItem): string | undefined {
 
 function standardsSummary(standards?: readonly string[]): string | undefined {
   if (!standards || standards.length === 0) return undefined;
-  if (standards.length <= 2) return standards.join(' · ');
-  return `${standards.slice(0, 2).join(' · ')} +${standards.length - 2}`;
+  return standards.join(' · ');
 }
 
-interface SidebarReportRowProps {
+function reportTooltip(report: WorkspaceReportItem): string {
+  const standards = standardsSummary(report.standards);
+  return standards ? `${report.title} — ${standards}` : report.title;
+}
+
+function matchedStandardsForQuery(
+  report: WorkspaceReportItem,
+  tokens: readonly string[],
+  visibleText: string,
+): string | undefined {
+  if (!report.standards || report.standards.length === 0 || tokens.length === 0)
+    return undefined;
+  const lowerVisible = visibleText.toLowerCase();
+  const matched = report.standards.filter((standard) => {
+    const lowerStd = standard.toLowerCase();
+    return tokens.some(
+      (token) => lowerStd.includes(token) && !lowerVisible.includes(token),
+    );
+  });
+  if (matched.length === 0) return undefined;
+  return matched.slice(0, 2).join(' · ');
+}
+
+function resolveAvailableViews<Report extends WorkspaceReportItem>(
+  discipline: OrganizedWorkspaceDiscipline<Report>,
+): WorkspaceCatalogView[] {
+  const views: WorkspaceCatalogView[] = [];
+  if (discipline.hasSections) views.push('sections');
+  if (discipline.hasTopics) views.push('topics');
+  if (discipline.hasClauses) views.push('clauses');
+  return views;
+}
+
+function defaultViewForEntry<Report extends WorkspaceReportItem>(
+  discipline: OrganizedWorkspaceDiscipline<Report>,
+  entry?: WorkspaceCatalogItem<Report>,
+): WorkspaceCatalogView {
+  if (
+    entry &&
+    entry.disciplineId === discipline.discipline.id &&
+    entry.layer === 'reference' &&
+    discipline.hasClauses
+  ) {
+    return 'clauses';
+  }
+  if (discipline.hasSections) return 'sections';
+  if (discipline.hasClauses) return 'clauses';
+  return 'topics';
+}
+
+function groupsForView<Report extends WorkspaceReportItem>(
+  discipline: OrganizedWorkspaceDiscipline<Report>,
+  view: WorkspaceCatalogView,
+): readonly WorkspaceCatalogGroup<Report>[] {
+  if (view === 'topics' && discipline.hasTopics) return discipline.topics;
+  if (view === 'clauses' && discipline.hasClauses) return discipline.clauses;
+  if (discipline.hasSections) return discipline.sections;
+  return discipline.clauses;
+}
+
+function groupValueForEntry<Report extends WorkspaceReportItem>(
+  discipline: OrganizedWorkspaceDiscipline<Report>,
+  view: WorkspaceCatalogView,
+  entry?: WorkspaceCatalogItem<Report>,
+): string | undefined {
+  if (!entry || entry.disciplineId !== discipline.discipline.id)
+    return undefined;
+  const groups = groupsForView(discipline, view);
+  return groups.find((group) =>
+    group.items.some((item) => item.report.id === entry.report.id),
+  )?.value;
+}
+
+interface CatalogRowProps {
   readonly report: WorkspaceReportItem;
+  readonly label: string;
+  readonly badge?: string;
+  readonly subtext?: string;
   readonly active: boolean;
   readonly onActivate: (id: string) => void;
 }
 
-const SidebarReportRow = memo(function SidebarReportRow({
+const CatalogRow = memo(function CatalogRow({
   report,
+  label,
+  badge,
+  subtext,
   active,
   onActivate,
-}: SidebarReportRowProps) {
-  const standards = standardsSummary(report.standards);
+}: CatalogRowProps) {
   return (
     <li>
       <a
         href={reportHashHref(report.id)}
         aria-current={active ? 'page' : undefined}
+        title={reportTooltip(report)}
         onClick={(event) => {
           if (
             !event.metaKey &&
@@ -98,23 +201,28 @@ const SidebarReportRow = memo(function SidebarReportRow({
           }
         }}
         className={cn(
-          'group/item flex flex-col gap-0.5 border-l-2 px-2.5 py-1.5 text-xs transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset',
+          '-ml-px flex flex-col justify-center rounded-r-md border-l-2 py-1 pl-2.5 pr-2 text-xs leading-snug transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset',
           active
-            ? 'border-sidebar-primary bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-            : 'border-transparent text-sidebar-foreground/85 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
+            ? 'border-sidebar-primary bg-sidebar-primary/10 font-medium text-sidebar-foreground'
+            : 'border-transparent text-muted-foreground hover:border-sidebar-border hover:bg-sidebar-accent/70 hover:text-sidebar-foreground',
         )}
       >
-        <span className="flex items-start justify-between gap-1.5">
-          <span className="min-w-0 flex-1 leading-snug">{report.title}</span>
-          {report.kind === 'shared' && (
-            <span className="mt-0.5 shrink-0 border border-sidebar-border bg-background/70 px-1 py-px text-[9px] font-medium tracking-wider text-muted-foreground uppercase">
-              shared
+        <span className="flex min-w-0 items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {badge && (
+            <span
+              className={cn(
+                'shrink-0 font-mono text-[10px] leading-none tabular-nums',
+                active ? 'text-sidebar-primary' : 'text-muted-foreground/75',
+              )}
+            >
+              {badge}
             </span>
           )}
         </span>
-        {standards && (
-          <span className="truncate text-[10px] leading-tight text-muted-foreground">
-            {standards}
+        {subtext && (
+          <span className="mt-0.5 truncate font-mono text-[10px] leading-tight text-muted-foreground/80">
+            {subtext}
           </span>
         )}
       </a>
@@ -131,7 +239,7 @@ const kindFilters: readonly {
   { value: 'shared', label: 'Shared' },
 ];
 
-function NavigatorList<Report extends WorkspaceReportItem>({
+function GenericNavigatorList<Report extends WorkspaceReportItem>({
   reports,
   selected,
   onSelect,
@@ -149,7 +257,7 @@ function NavigatorList<Report extends WorkspaceReportItem>({
     return activeGroup ? [activeGroup] : [];
   });
   const searchId = useId();
-  const showKindChips = useMemo(() => hasMixedReportKinds(reports), [reports]);
+  const showKindTabs = useMemo(() => hasMixedReportKinds(reports), [reports]);
 
   const reportsById = useMemo(
     () => new Map(reports.map((report) => [report.id, report])),
@@ -164,6 +272,16 @@ function NavigatorList<Report extends WorkspaceReportItem>({
   const filteredCount = useMemo(
     () => groups.reduce((total, group) => total + group.items.length, 0),
     [groups],
+  );
+
+  const queryTokens = useMemo(
+    () =>
+      query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((token) => token.length > 0),
+    [query],
   );
 
   const activeGroupKey = reportGroupKey(selected);
@@ -187,48 +305,78 @@ function NavigatorList<Report extends WorkspaceReportItem>({
     if (target) onSelect(target);
   }
 
+  const activeStandards = standardsSummary(selected?.standards);
+
   return (
-    <nav aria-label="Calculations" className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 space-y-2.5 border-b border-sidebar-border px-3 py-3">
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={searchInputRef}
-            id={searchId}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Filter calculations..."
-            aria-label="Filter calculations"
-            className="h-8 bg-background pl-8 pr-7 text-xs [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear filter"
-              onClick={() => setQuery('')}
-              className="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <CloseIcon className="size-3.5" />
-            </button>
-          )}
+    <nav
+      aria-label="Calculations"
+      className="flex min-h-0 flex-1 flex-col font-sans"
+    >
+      <div className="shrink-0 border-b border-sidebar-border">
+        <div className="px-2.5 pt-2.5 pb-2">
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/80" />
+            <Input
+              ref={searchInputRef}
+              id={searchId}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && query) {
+                  event.preventDefault();
+                  setQuery('');
+                } else if (event.key === 'Enter' && query.trim()) {
+                  const first = groups[0]?.items[0];
+                  if (first) {
+                    event.preventDefault();
+                    onSelect(first);
+                  }
+                }
+              }}
+              placeholder="Filter calculations..."
+              aria-label="Filter calculations"
+              className="h-7 rounded-md border-sidebar-border/90 bg-background pl-7 pr-7 font-sans text-xs placeholder:text-muted-foreground/75 focus-visible:border-sidebar-primary/70 focus-visible:ring-1 focus-visible:ring-sidebar-primary/30 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => setQuery('')}
+                className="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <CloseIcon className="size-3" />
+              </button>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-sidebar-border/80 px-1 font-mono text-[9.5px] text-muted-foreground/70"
+              >
+                /
+              </span>
+            )}
+          </div>
         </div>
 
-        {showKindChips && (
-          <fieldset className="grid grid-cols-3 border border-sidebar-border bg-background/60 p-0.5 text-[11px]">
-            <legend className="sr-only">Filter by calculation kind</legend>
+        {showKindTabs && (
+          <div
+            role="tablist"
+            aria-label="Filter by calculation kind"
+            className="grid grid-cols-3 px-2"
+          >
             {kindFilters.map((option) => {
               const active = kindFilter === option.value;
               return (
                 <button
                   key={option.value}
                   type="button"
-                  aria-pressed={active}
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setKindFilter(option.value)}
                   className={cn(
-                    'cursor-pointer px-2 py-1 text-center transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60',
+                    'relative cursor-pointer px-1.5 py-1.5 text-center text-[11.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60',
                     active
-                      ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                      ? 'text-sidebar-foreground after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-sidebar-primary'
                       : 'text-muted-foreground hover:text-sidebar-foreground',
                   )}
                 >
@@ -236,16 +384,27 @@ function NavigatorList<Report extends WorkspaceReportItem>({
                 </button>
               );
             })}
-          </fieldset>
+          </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
-          <span>
-            {isFiltering
-              ? `${filteredCount} of ${reports.length} ${reports.length === 1 ? 'calculation' : 'calculations'}`
-              : `${reports.length} ${reports.length === 1 ? 'calculation' : 'calculations'}`}
-          </span>
-        </div>
+        {isFiltering && (
+          <div className="flex items-center justify-between gap-2 border-t border-sidebar-border/60 bg-sidebar-accent/35 px-3 py-1 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+            <span>
+              {filteredCount} of {reports.length}{' '}
+              {reports.length === 1 ? 'match' : 'matches'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setKindFilter('all');
+              }}
+              className="cursor-pointer font-sans text-[11px] font-medium text-sidebar-primary hover:underline"
+            >
+              Clear
+            </button>
+          </div>
+        )}
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
@@ -280,34 +439,70 @@ function NavigatorList<Report extends WorkspaceReportItem>({
                     setUserOpenGroups(next);
                   }
                 }}
+                className="py-1"
               >
-                {groups.map((group) => (
-                  <AccordionItem key={group.value} value={group.value}>
-                    <AccordionHeader>
-                      <AccordionTrigger>
-                        <ChevronRightIcon className="size-3.5 shrink-0 transition-transform duration-150 group-data-panel-open:rotate-90" />
-                        <span className="min-w-0 flex-1 truncate">
-                          {group.label}
-                        </span>
-                        <span className="shrink-0 bg-sidebar-accent/80 px-1.5 py-px text-[10px] font-normal text-muted-foreground tabular-nums">
-                          {group.items.length}
-                        </span>
-                      </AccordionTrigger>
-                    </AccordionHeader>
-                    <AccordionPanel>
-                      <ul className="space-y-0.5 px-2 pb-2">
-                        {group.items.map((report) => (
-                          <SidebarReportRow
-                            key={report.id}
-                            report={report}
-                            active={report.id === selected?.id}
-                            onActivate={handleActivate}
-                          />
-                        ))}
-                      </ul>
-                    </AccordionPanel>
-                  </AccordionItem>
-                ))}
+                {groups.map((group) => {
+                  const groupHasMixedKinds = hasMixedReportKinds(group.items);
+                  const containsActive = group.items.some(
+                    (report) => report.id === selected?.id,
+                  );
+                  const isOpen = effectiveOpenGroups.includes(group.value);
+                  return (
+                    <AccordionItem
+                      key={group.value}
+                      value={group.value}
+                      className="border-b-0"
+                    >
+                      <AccordionHeader>
+                        <AccordionTrigger className="px-2.5 py-1.5 text-xs font-medium tracking-normal text-sidebar-foreground/90 normal-case hover:bg-sidebar-accent/70">
+                          <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground/75 transition-transform duration-150 group-data-panel-open:rotate-90" />
+                          <span className="min-w-0 flex-1 truncate">
+                            {group.label}
+                          </span>
+                          {containsActive && !isOpen && (
+                            <span
+                              aria-hidden="true"
+                              className="size-1.5 shrink-0 rounded-full bg-sidebar-primary"
+                            />
+                          )}
+                          <span className="shrink-0 font-mono text-[10.5px] font-normal text-muted-foreground/75 tabular-nums">
+                            {group.items.length}
+                          </span>
+                        </AccordionTrigger>
+                      </AccordionHeader>
+                      <AccordionPanel>
+                        <ul className="mb-1 ml-[17px] border-l border-sidebar-border/90 py-0.5 pr-2">
+                          {group.items.map((report) => {
+                            const matchedStd =
+                              queryTokens.length > 0
+                                ? matchedStandardsForQuery(
+                                    report,
+                                    queryTokens,
+                                    report.title,
+                                  )
+                                : undefined;
+                            return (
+                              <CatalogRow
+                                key={report.id}
+                                report={report}
+                                label={report.title}
+                                badge={
+                                  groupHasMixedKinds &&
+                                  effectiveReportKind(report) === 'shared'
+                                    ? 'shared'
+                                    : undefined
+                                }
+                                subtext={matchedStd}
+                                active={report.id === selected?.id}
+                                onActivate={handleActivate}
+                              />
+                            );
+                          })}
+                        </ul>
+                      </AccordionPanel>
+                    </AccordionItem>
+                  );
+                })}
               </Accordion>
             )}
           </ScrollAreaContent>
@@ -316,6 +511,676 @@ function NavigatorList<Report extends WorkspaceReportItem>({
           <ScrollAreaThumb />
         </ScrollAreaScrollbar>
       </ScrollArea>
+
+      {activeStandards && (
+        <div
+          className="shrink-0 border-t border-sidebar-border/80 bg-sidebar px-3 py-2"
+          title={activeStandards}
+        >
+          <p className="font-mono text-[9.5px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+            Governing standards
+          </p>
+          <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground">
+            {activeStandards}
+          </p>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
+  reports,
+  selected,
+  onSelect,
+  catalog,
+  searchInputRef,
+}: {
+  readonly reports: readonly Report[];
+  readonly selected?: Report;
+  readonly onSelect: (report: Report) => void;
+  readonly catalog: WorkspaceCatalogConfig<Report>;
+  readonly searchInputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const searchId = useId();
+  const [query, setQuery] = useState('');
+
+  const organized = useMemo(
+    () =>
+      organizeWorkspaceCatalog(reports, {
+        disciplines: catalog.disciplines,
+        classify: catalog.classify,
+      }),
+    [reports, catalog],
+  );
+
+  const selectedEntry = selected
+    ? organized.byReportId.get(selected.id)
+    : undefined;
+
+  const initialDiscipline =
+    (selectedEntry
+      ? organized.byDisciplineId.get(selectedEntry.disciplineId)
+      : undefined) ?? organized.disciplines[0];
+
+  const [activeDisciplineId, setActiveDisciplineId] = useState<string>(
+    () => initialDiscipline?.discipline.id ?? '',
+  );
+
+  const resolvedDiscipline =
+    organized.byDisciplineId.get(activeDisciplineId) ??
+    initialDiscipline ??
+    organized.disciplines[0];
+
+  const [viewByDiscipline, setViewByDiscipline] = useState<
+    Readonly<Record<string, WorkspaceCatalogView>>
+  >(() => {
+    if (!initialDiscipline) return {};
+    return {
+      [initialDiscipline.discipline.id]: defaultViewForEntry(
+        initialDiscipline,
+        selectedEntry,
+      ),
+    };
+  });
+
+  const [openGroups, setOpenGroups] = useState<string[]>(() => {
+    if (!initialDiscipline) return [];
+    const view = defaultViewForEntry(initialDiscipline, selectedEntry);
+    const activeGroup = groupValueForEntry(
+      initialDiscipline,
+      view,
+      selectedEntry,
+    );
+    if (activeGroup) return [activeGroup];
+    const firstGroup = groupsForView(initialDiscipline, view)[0];
+    return firstGroup ? [firstGroup.value] : [];
+  });
+
+  useEffect(() => {
+    if (!selectedEntry) return;
+    const discipline = organized.byDisciplineId.get(selectedEntry.disciplineId);
+    if (!discipline) return;
+    const preferredView = defaultViewForEntry(discipline, selectedEntry);
+    setActiveDisciplineId(discipline.discipline.id);
+    setViewByDiscipline((previous) => {
+      const current = previous[discipline.discipline.id];
+      const compatible =
+        (current === 'sections' &&
+          selectedEntry.layer === 'primary' &&
+          discipline.hasSections) ||
+        (current === 'topics' &&
+          selectedEntry.layer === 'primary' &&
+          discipline.hasTopics) ||
+        (current === 'clauses' &&
+          selectedEntry.layer === 'reference' &&
+          discipline.hasClauses);
+      if (compatible) return previous;
+      return { ...previous, [discipline.discipline.id]: preferredView };
+    });
+    setOpenGroups((previous) => {
+      const targetViews: WorkspaceCatalogView[] = [
+        preferredView,
+        ...(selectedEntry.layer === 'primary' && discipline.hasTopics
+          ? (['topics'] as const)
+          : []),
+      ];
+      let next = previous;
+      for (const view of targetViews) {
+        const groupValue = groupValueForEntry(discipline, view, selectedEntry);
+        if (groupValue && !next.includes(groupValue)) {
+          next = [...next, groupValue];
+        }
+      }
+      return next;
+    });
+  }, [selectedEntry, organized]);
+
+  const topDisciplines = useMemo(
+    () => organized.disciplines.filter((item) => !item.discipline.pinnedBottom),
+    [organized.disciplines],
+  );
+  const bottomDisciplines = useMemo(
+    () =>
+      organized.disciplines.filter((item) =>
+        Boolean(item.discipline.pinnedBottom),
+      ),
+    [organized.disciplines],
+  );
+
+  const activeView: WorkspaceCatalogView = useMemo(() => {
+    if (!resolvedDiscipline) return 'sections';
+    const stored = viewByDiscipline[resolvedDiscipline.discipline.id];
+    const available = resolveAvailableViews(resolvedDiscipline);
+    if (stored && available.includes(stored)) return stored;
+    return defaultViewForEntry(resolvedDiscipline, selectedEntry);
+  }, [resolvedDiscipline, viewByDiscipline, selectedEntry]);
+
+  const availableViews = useMemo(
+    () => (resolvedDiscipline ? resolveAvailableViews(resolvedDiscipline) : []),
+    [resolvedDiscipline],
+  );
+
+  const visibleGroups = useMemo(
+    () =>
+      resolvedDiscipline ? groupsForView(resolvedDiscipline, activeView) : [],
+    [resolvedDiscipline, activeView],
+  );
+
+  const queryTokens = useMemo(
+    () =>
+      query
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((token) => token.length > 0),
+    [query],
+  );
+  const isSearching = queryTokens.length > 0;
+
+  const searchResults = useMemo(() => {
+    if (!isSearching) {
+      return {
+        current: [] as WorkspaceCatalogItem<Report>[],
+        other: [] as WorkspaceCatalogItem<Report>[],
+      };
+    }
+    const current: WorkspaceCatalogItem<Report>[] = [];
+    const other: WorkspaceCatalogItem<Report>[] = [];
+    const currentDisciplineId = resolvedDiscipline?.discipline.id;
+
+    for (const entry of organized.entries) {
+      const discipline = organized.byDisciplineId.get(
+        entry.disciplineId,
+      )?.discipline;
+      const haystack = [
+        reportSearchableText(entry.report),
+        entry.sectionLabel,
+        entry.topicLabel,
+        entry.shortLabel,
+        entry.topicItemLabel,
+        entry.badge,
+        discipline?.label,
+        discipline?.code,
+        discipline?.railCode,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      if (!queryTokens.every((token) => haystack.includes(token))) continue;
+
+      if (entry.disciplineId === currentDisciplineId) {
+        current.push(entry);
+      } else {
+        other.push(entry);
+      }
+    }
+    return { current, other };
+  }, [isSearching, queryTokens, organized, resolvedDiscipline]);
+
+  function handleSelectDiscipline(disciplineId: string) {
+    const discipline = organized.byDisciplineId.get(disciplineId);
+    if (!discipline) return;
+    setActiveDisciplineId(disciplineId);
+    const nextView =
+      viewByDiscipline[disciplineId] ??
+      defaultViewForEntry(discipline, selectedEntry);
+    const groups = groupsForView(discipline, nextView);
+    setOpenGroups((previous) => {
+      const hasAnyOpen = groups.some((group) => previous.includes(group.value));
+      if (hasAnyOpen) return previous;
+      const activeGroup = groupValueForEntry(
+        discipline,
+        nextView,
+        selectedEntry,
+      );
+      const target = activeGroup ?? groups[0]?.value;
+      return target ? [...previous, target] : previous;
+    });
+  }
+
+  function handleSelectView(view: WorkspaceCatalogView) {
+    if (!resolvedDiscipline) return;
+    const disciplineId = resolvedDiscipline.discipline.id;
+    setViewByDiscipline((previous) => ({ ...previous, [disciplineId]: view }));
+    const groups = groupsForView(resolvedDiscipline, view);
+    setOpenGroups((previous) => {
+      const hasAnyOpen = groups.some((group) => previous.includes(group.value));
+      if (hasAnyOpen) return previous;
+      const activeGroup = groupValueForEntry(
+        resolvedDiscipline,
+        view,
+        selectedEntry,
+      );
+      const target = activeGroup ?? groups[0]?.value;
+      return target ? [...previous, target] : previous;
+    });
+  }
+
+  function handleActivate(id: string) {
+    const entry = organized.byReportId.get(id);
+    if (!entry) return;
+    const discipline = organized.byDisciplineId.get(entry.disciplineId);
+    if (discipline) {
+      setActiveDisciplineId(discipline.discipline.id);
+    }
+    onSelect(entry.report);
+  }
+
+  if (!resolvedDiscipline) {
+    return (
+      <GenericNavigatorList
+        reports={reports}
+        selected={selected}
+        onSelect={onSelect}
+        searchInputRef={searchInputRef}
+      />
+    );
+  }
+
+  const viewLabels: Required<WorkspaceCatalogViewLabels> = {
+    sections: catalog.viewLabels?.sections ?? 'Sections',
+    topics: catalog.viewLabels?.topics ?? 'Topics',
+    clauses: catalog.viewLabels?.clauses ?? 'Clauses',
+  };
+
+  const totalSearchMatches =
+    searchResults.current.length + searchResults.other.length;
+
+  function renderRailButton(item: OrganizedWorkspaceDiscipline<Report>) {
+    const { discipline, totalCount } = item;
+    const isActive = discipline.id === resolvedDiscipline?.discipline.id;
+    const holdsSelected = selectedEntry?.disciplineId === discipline.id;
+    const title = `${discipline.label}${discipline.code ? ` (${discipline.code})` : ''} · ${totalCount}`;
+
+    return (
+      <button
+        key={discipline.id}
+        type="button"
+        aria-pressed={isActive}
+        aria-label={`${discipline.label}${discipline.code ? ` (${discipline.code})` : ''} (${totalCount})`}
+        title={title}
+        onClick={() => handleSelectDiscipline(discipline.id)}
+        className={cn(
+          'relative flex h-9 w-9 shrink-0 cursor-pointer flex-col items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/70',
+          isActive
+            ? 'bg-sidebar-primary/12 text-sidebar-foreground'
+            : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
+        )}
+      >
+        {isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute top-1.5 bottom-1.5 -left-1 w-[2.5px] rounded-r bg-sidebar-primary"
+          />
+        )}
+        <span
+          className={cn(
+            'font-mono text-[10px] leading-none tracking-tight',
+            isActive ? 'font-semibold text-sidebar-foreground' : 'font-medium',
+          )}
+        >
+          {discipline.railCode}
+        </span>
+        <span className="mt-0.5 max-w-full truncate px-0.5 text-[8.5px] leading-none text-muted-foreground">
+          {discipline.shortLabel}
+        </span>
+        {holdsSelected && !isActive && (
+          <span
+            aria-hidden="true"
+            className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-primary"
+          />
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <nav
+      aria-label="Calculations"
+      className="flex min-h-0 flex-1 overflow-hidden font-sans"
+    >
+      <div
+        role="toolbar"
+        aria-label="Engineering disciplines"
+        aria-orientation="vertical"
+        className="flex w-[46px] shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar py-2"
+      >
+        <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {topDisciplines.map(renderRailButton)}
+          {catalog.railGrowthHint && topDisciplines.length <= 3 && (
+            <div
+              aria-hidden="true"
+              title={catalog.railGrowthHint}
+              className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-dashed border-sidebar-border/80 font-mono text-xs text-muted-foreground/45 select-none"
+            >
+              +
+            </div>
+          )}
+        </div>
+        {bottomDisciplines.length > 0 && (
+          <div className="mt-1.5 flex w-full shrink-0 flex-col items-center gap-1 border-t border-sidebar-border/80 px-1 pt-1.5">
+            {bottomDisciplines.map(renderRailButton)}
+          </div>
+        )}
+      </div>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background/50 dark:bg-sidebar">
+        <div className="shrink-0 border-b border-sidebar-border">
+          <div className="flex items-baseline justify-between gap-2 px-3 pt-2.5 pb-1.5">
+            <div className="flex min-w-0 items-baseline gap-1.5">
+              <span className="truncate text-[13px] font-semibold tracking-tight text-sidebar-foreground">
+                {resolvedDiscipline.discipline.label}
+              </span>
+              {resolvedDiscipline.discipline.code && (
+                <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
+                  {resolvedDiscipline.discipline.code}
+                </span>
+              )}
+            </div>
+            <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground/80 tabular-nums">
+              {resolvedDiscipline.totalCount}
+            </span>
+          </div>
+
+          <div className="px-2.5 pb-2">
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground/80" />
+              <Input
+                ref={searchInputRef}
+                id={searchId}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && query) {
+                    event.preventDefault();
+                    setQuery('');
+                  } else if (event.key === 'Enter' && isSearching) {
+                    const first =
+                      searchResults.current[0] ?? searchResults.other[0];
+                    if (first) {
+                      event.preventDefault();
+                      handleActivate(first.report.id);
+                    }
+                  }
+                }}
+                placeholder={`Filter ${resolvedDiscipline.discipline.label} / all…`}
+                aria-label="Filter calculations"
+                className="h-7 rounded-md border-sidebar-border/90 bg-background pl-7 pr-7 font-sans text-xs placeholder:text-muted-foreground/75 focus-visible:border-sidebar-primary/70 focus-visible:ring-1 focus-visible:ring-sidebar-primary/30 [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  aria-label="Clear filter"
+                  onClick={() => setQuery('')}
+                  className="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <CloseIcon className="size-3" />
+                </button>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-sidebar-border/80 px-1 font-mono text-[9.5px] text-muted-foreground/70"
+                >
+                  /
+                </span>
+              )}
+            </div>
+          </div>
+
+          {!isSearching && availableViews.length > 1 && (
+            <div
+              role="tablist"
+              aria-label={`${resolvedDiscipline.discipline.label} views`}
+              className={cn(
+                'grid px-2',
+                availableViews.length === 2 ? 'grid-cols-2' : 'grid-cols-3',
+              )}
+            >
+              {availableViews.map((view) => {
+                const isActiveTab = activeView === view;
+                const tabHoldsSelected =
+                  selectedEntry?.disciplineId ===
+                    resolvedDiscipline.discipline.id &&
+                  ((view === 'clauses' &&
+                    selectedEntry.layer === 'reference') ||
+                    (view !== 'clauses' && selectedEntry.layer === 'primary'));
+                return (
+                  <button
+                    key={view}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActiveTab}
+                    onClick={() => handleSelectView(view)}
+                    className={cn(
+                      'relative inline-flex cursor-pointer items-center justify-center gap-1 px-1.5 py-1.5 text-[11.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60',
+                      isActiveTab
+                        ? 'text-sidebar-foreground after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-sidebar-primary'
+                        : 'text-muted-foreground hover:text-sidebar-foreground',
+                    )}
+                  >
+                    <span>{viewLabels[view]}</span>
+                    {tabHoldsSelected && !isActiveTab && (
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-sidebar-primary"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {isSearching && (
+            <div className="flex items-center justify-between gap-2 border-t border-sidebar-border/60 bg-sidebar-accent/35 px-3 py-1 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+              <span>
+                {totalSearchMatches}{' '}
+                {totalSearchMatches === 1 ? 'match' : 'matches'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="cursor-pointer font-sans text-[11px] font-medium text-sidebar-primary hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+
+        <ScrollArea className="min-h-0 flex-1">
+          <ScrollAreaViewport>
+            <ScrollAreaContent>
+              {isSearching ? (
+                totalSearchMatches === 0 ? (
+                  <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+                    <p className="text-xs text-muted-foreground">
+                      No matching calculations.
+                    </p>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => setQuery('')}
+                    >
+                      Clear filter
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-3 px-2 py-2">
+                    {searchResults.current.length > 0 && (
+                      <div>
+                        {searchResults.other.length > 0 && (
+                          <p className="mb-1 px-1.5 font-mono text-[9.5px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+                            {resolvedDiscipline.discipline.label} ·{' '}
+                            {searchResults.current.length}
+                          </p>
+                        )}
+                        <ul className="space-y-0.5 border-l border-sidebar-border/80 pl-0">
+                          {searchResults.current.map((entry) => {
+                            const label =
+                              entry.shortLabel ?? entry.report.title;
+                            const matchedStd = matchedStandardsForQuery(
+                              entry.report,
+                              queryTokens,
+                              `${label} ${entry.sectionLabel}`,
+                            );
+                            return (
+                              <CatalogRow
+                                key={entry.report.id}
+                                report={entry.report}
+                                label={label}
+                                badge={entry.badge}
+                                subtext={
+                                  matchedStd
+                                    ? `${entry.sectionLabel} · ${matchedStd}`
+                                    : entry.sectionLabel
+                                }
+                                active={entry.report.id === selected?.id}
+                                onActivate={handleActivate}
+                              />
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+
+                    {searchResults.other.length > 0 && (
+                      <div
+                        className={cn(
+                          searchResults.current.length > 0 &&
+                            'border-t border-sidebar-border/80 pt-2.5',
+                        )}
+                      >
+                        <p className="mb-1 px-1.5 font-mono text-[9.5px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+                          Other disciplines · {searchResults.other.length}
+                        </p>
+                        <ul className="space-y-0.5 border-l border-sidebar-border/80 pl-0">
+                          {searchResults.other.map((entry) => {
+                            const disc = organized.byDisciplineId.get(
+                              entry.disciplineId,
+                            )?.discipline;
+                            const label =
+                              entry.shortLabel ?? entry.report.title;
+                            const matchedStd = matchedStandardsForQuery(
+                              entry.report,
+                              queryTokens,
+                              `${label} ${entry.sectionLabel}`,
+                            );
+                            return (
+                              <CatalogRow
+                                key={entry.report.id}
+                                report={entry.report}
+                                label={label}
+                                badge={disc?.railCode}
+                                subtext={
+                                  matchedStd
+                                    ? `${entry.sectionLabel} · ${matchedStd}`
+                                    : entry.sectionLabel
+                                }
+                                active={entry.report.id === selected?.id}
+                                onActivate={handleActivate}
+                              />
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : (
+                <Accordion
+                  multiple
+                  hiddenUntilFound
+                  value={openGroups}
+                  onValueChange={setOpenGroups}
+                  className="py-1"
+                >
+                  {visibleGroups.map((group) => {
+                    const containsActive = group.items.some(
+                      (entry) => entry.report.id === selected?.id,
+                    );
+                    const isOpen = openGroups.includes(group.value);
+                    const iconNode =
+                      activeView === 'sections' && group.icon
+                        ? catalog.renderIcon?.(group.icon)
+                        : undefined;
+                    return (
+                      <AccordionItem
+                        key={group.value}
+                        value={group.value}
+                        className="border-b-0"
+                      >
+                        <AccordionHeader>
+                          <AccordionTrigger className="px-2.5 py-1.5 text-xs font-medium tracking-normal text-sidebar-foreground/90 normal-case hover:bg-sidebar-accent/70">
+                            <ChevronRightIcon className="size-3 shrink-0 text-muted-foreground/75 transition-transform duration-150 group-data-panel-open:rotate-90" />
+                            {iconNode && (
+                              <span
+                                className={cn(
+                                  'inline-flex size-3.5 shrink-0 items-center justify-center',
+                                  containsActive
+                                    ? 'text-sidebar-primary'
+                                    : 'text-muted-foreground/85',
+                                )}
+                              >
+                                {iconNode}
+                              </span>
+                            )}
+                            <span className="min-w-0 flex-1 truncate">
+                              {group.label}
+                            </span>
+                            {containsActive && !isOpen && (
+                              <span
+                                aria-hidden="true"
+                                className="size-1.5 shrink-0 rounded-full bg-sidebar-primary"
+                              />
+                            )}
+                            <span className="shrink-0 font-mono text-[10.5px] font-normal text-muted-foreground/75 tabular-nums">
+                              {group.items.length}
+                            </span>
+                          </AccordionTrigger>
+                        </AccordionHeader>
+                        <AccordionPanel>
+                          <ul className="mb-1 ml-[19px] border-l border-sidebar-border/90 py-0.5 pr-2">
+                            {group.items.map((entry) => {
+                              const label =
+                                activeView === 'topics'
+                                  ? (entry.topicItemLabel ??
+                                    entry.shortLabel ??
+                                    entry.report.title)
+                                  : (entry.shortLabel ?? entry.report.title);
+                              return (
+                                <CatalogRow
+                                  key={entry.report.id}
+                                  report={entry.report}
+                                  label={label}
+                                  badge={
+                                    activeView === 'clauses'
+                                      ? entry.badge
+                                      : undefined
+                                  }
+                                  active={entry.report.id === selected?.id}
+                                  onActivate={handleActivate}
+                                />
+                              );
+                            })}
+                          </ul>
+                        </AccordionPanel>
+                      </AccordionItem>
+                    );
+                  })}
+                </Accordion>
+              )}
+            </ScrollAreaContent>
+          </ScrollAreaViewport>
+          <ScrollAreaScrollbar orientation="vertical">
+            <ScrollAreaThumb />
+          </ScrollAreaScrollbar>
+        </ScrollArea>
+      </div>
     </nav>
   );
 }
@@ -326,28 +1191,47 @@ export function WorkspaceSidebar<
   reports,
   selected,
   onSelect,
+  catalog,
   open = true,
   mobileOpen = false,
   onMobileOpenChange,
   searchInputRef,
   className,
 }: WorkspaceSidebarProps<Report>) {
+  const hasCatalog = Boolean(catalog && reports.length > 0);
+  const renderNavigator = (
+    selectHandler: (report: Report) => void,
+    inputRef?: RefObject<HTMLInputElement | null>,
+  ) =>
+    hasCatalog && catalog ? (
+      <DisciplineRailNavigator
+        reports={reports}
+        selected={selected}
+        onSelect={selectHandler}
+        catalog={catalog}
+        searchInputRef={inputRef}
+      />
+    ) : (
+      <GenericNavigatorList
+        reports={reports}
+        selected={selected}
+        onSelect={selectHandler}
+        searchInputRef={inputRef}
+      />
+    );
+
   return (
     <>
       {open && (
         <aside
           aria-label="Calculation catalog"
           className={cn(
-            'cso-workspace-sidebar hidden h-full w-72 shrink-0 flex-col border-r border-sidebar-border bg-sidebar font-mono text-sidebar-foreground lg:flex xl:w-80',
+            'cso-workspace-sidebar hidden h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar font-sans text-sidebar-foreground lg:flex',
+            hasCatalog ? 'w-[298px] xl:w-[310px]' : 'w-72 xl:w-80',
             className,
           )}
         >
-          <NavigatorList
-            reports={reports}
-            selected={selected}
-            onSelect={onSelect}
-            searchInputRef={searchInputRef}
-          />
+          {renderNavigator(onSelect, searchInputRef)}
         </aside>
       )}
       <Drawer
@@ -355,19 +1239,18 @@ export function WorkspaceSidebar<
         open={mobileOpen}
         onOpenChange={onMobileOpenChange}
       >
-        <DrawerPopup aria-label="Calculations navigation">
+        <DrawerPopup
+          aria-label="Calculations navigation"
+          className={cn('font-sans', hasCatalog && 'w-[min(92vw,21rem)]')}
+        >
           <div className="flex h-12 shrink-0 items-center border-b border-sidebar-border px-3 pr-11">
             <DrawerTitle>Calculations</DrawerTitle>
           </div>
           <DrawerContent>
-            <NavigatorList
-              reports={reports}
-              selected={selected}
-              onSelect={(report) => {
-                onSelect(report);
-                onMobileOpenChange?.(false);
-              }}
-            />
+            {renderNavigator((report) => {
+              onSelect(report);
+              onMobileOpenChange?.(false);
+            })}
           </DrawerContent>
         </DrawerPopup>
       </Drawer>

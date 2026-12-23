@@ -9,10 +9,13 @@ import {
   formatGroupLabel,
   hasMixedReportKinds,
   matchesReportQuery,
+  organizeWorkspaceCatalog,
   ReportPreview,
   readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
+  type WorkspaceCatalogConfig,
+  type WorkspaceCatalogDiscipline,
   type WorkspaceReportItem,
   WorkspaceSidebar,
 } from '@cs-object/react/workspace';
@@ -69,6 +72,7 @@ describe('@cs-object/react/workspace exports', () => {
     expect(typeof workspace.ReportPreview).toBe('function');
     expect(typeof workspace.resolveNavigationMode).toBe('function');
     expect(typeof workspace.filterAndGroupReports).toBe('function');
+    expect(typeof workspace.organizeWorkspaceCatalog).toBe('function');
 
     expect('CalculationApp' in rootEntry).toBe(false);
     expect('CalculationWorkspace' in rootEntry).toBe(false);
@@ -248,14 +252,141 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(html).not.toContain('>CSO<');
     expect(html).toContain('cso-workspace-sidebar');
     expect(html).toContain('Filter calculations...');
-    expect(html).toContain('4 calculations');
     expect(html).toContain('Steel / Hot Rolled');
     expect(html).toContain('href="#en1993-hot-formed-i-summary"');
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('BS EN 1993-1-1');
+    expect(html).toContain('Governing standards');
     expect(html).toContain('Reports');
     expect(html).toContain('Shared');
     expect(html).toContain('Calculate to preview the report.');
+  });
+
+  test('organizes multi-discipline catalogs into sections, topics, clauses, and pinned disciplines', () => {
+    const disciplines: readonly WorkspaceCatalogDiscipline[] = [
+      {
+        id: 'steel',
+        label: 'Steel',
+        shortLabel: 'Steel',
+        railCode: 'EC3',
+        code: 'EN 1993',
+      },
+      {
+        id: 'concrete',
+        label: 'Concrete',
+        shortLabel: 'Conc',
+        railCode: 'EC2',
+        code: 'EN 1992',
+      },
+      {
+        id: 'geometry',
+        label: 'Geometry',
+        shortLabel: 'Geom',
+        railCode: '2D',
+        code: 'Shared 2D',
+        pinnedBottom: true,
+      },
+    ];
+
+    const catalog: WorkspaceCatalogConfig<WorkspaceReportItem> = {
+      disciplines,
+      classify: (report) => {
+        if (report.id === 'square-section-properties') {
+          return {
+            report,
+            disciplineId: 'geometry',
+            layer: 'primary',
+            sectionKey: 'solid',
+            sectionLabel: 'Solid Shapes',
+            shortLabel: 'Square',
+          };
+        }
+        if (report.kind === 'shared') {
+          return {
+            report,
+            disciplineId: 'steel',
+            layer: 'reference',
+            sectionKey: 'clauses',
+            sectionLabel: 'EN 1993 Clauses',
+            shortLabel: report.title,
+            badge: '1-1',
+          };
+        }
+        return {
+          report,
+          disciplineId: 'steel',
+          layer: 'primary',
+          sectionKey: 'i-section',
+          sectionLabel: 'Hot-rolled I-section',
+          sectionIcon: 'i-beam',
+          topicKey: 'summaries',
+          topicLabel: 'Summaries',
+          shortLabel: 'Yield strength summary',
+          topicItemLabel: 'Hot-rolled I-section',
+        };
+      },
+      renderIcon: (key) =>
+        createElement('span', { 'data-icon': key, 'aria-hidden': 'true' }),
+      railGrowthHint: 'Additional disciplines appear here',
+    };
+
+    const organized = organizeWorkspaceCatalog(sampleCatalog, catalog);
+    // Concrete has no items yet so only Steel + Geometry appear in canonical order
+    expect(organized.disciplines.map((d) => d.discipline.id)).toEqual([
+      'steel',
+      'geometry',
+    ]);
+
+    const steel = organized.byDisciplineId.get('steel');
+    expect(steel?.totalCount).toBe(3);
+    expect(steel?.hasSections).toBe(true);
+    expect(steel?.hasTopics).toBe(true);
+    expect(steel?.hasClauses).toBe(true);
+    expect(steel?.sections[0]?.label).toBe('Hot-rolled I-section');
+    expect(steel?.clauses[0]?.items.map((item) => item.report.id)).toEqual([
+      'en1993-yield-strength',
+      'en1993-internal-plate-reduction',
+    ]);
+
+    const geometry = organized.byDisciplineId.get('geometry');
+    expect(geometry?.totalCount).toBe(1);
+    expect(geometry?.hasSections).toBe(true);
+    expect(geometry?.hasClauses).toBe(false);
+    expect(geometry?.hasTopics).toBe(false);
+
+    const steelHtml = renderToStaticMarkup(
+      createElement(WorkspaceSidebar, {
+        reports: sampleCatalog,
+        selected: sampleCatalog[2],
+        onSelect: () => {},
+        catalog,
+      }),
+    );
+    expect(steelHtml).toContain('aria-label="Engineering disciplines"');
+    expect(steelHtml).toContain('EC3');
+    expect(steelHtml).toContain('2D');
+    expect(steelHtml).toContain('EN 1993');
+    expect(steelHtml).toContain('Sections');
+    expect(steelHtml).toContain('Topics');
+    expect(steelHtml).toContain('Clauses');
+    expect(steelHtml).toContain('Hot-rolled I-section');
+    expect(steelHtml).toContain('Yield strength summary');
+    expect(steelHtml).toContain('data-icon="i-beam"');
+    expect(steelHtml).toContain('aria-current="page"');
+    expect(steelHtml).not.toContain('Concrete');
+
+    // Single-layer discipline omits redundant Sections/Topics/Clauses tablist
+    const geometryHtml = renderToStaticMarkup(
+      createElement(WorkspaceSidebar, {
+        reports: sampleCatalog,
+        selected: sampleCatalog[3],
+        onSelect: () => {},
+        catalog,
+      }),
+    );
+    expect(geometryHtml).toContain('Solid Shapes');
+    expect(geometryHtml).toContain('Square');
+    expect(geometryHtml).not.toContain('role="tablist"');
   });
 
   test('renders CalculationApp safely during SSR', () => {

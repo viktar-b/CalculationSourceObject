@@ -49,7 +49,10 @@ import {
   SidebarIcon,
 } from './ui/icons.tsx';
 import { Input } from './ui/input.tsx';
-import { WorkspaceSidebar } from './WorkspaceNavigator.tsx';
+import {
+  type WorkspaceCatalogConfig,
+  WorkspaceSidebar,
+} from './WorkspaceNavigator.tsx';
 
 export interface CalculationAppProps {
   /** Custom brand content displayed on the left side of the header. Defaults to "CSO". */
@@ -70,6 +73,8 @@ export interface CalculationAppProps {
   readonly liveReload?: boolean;
   /** Prefer CDN-cacheable `GET /api/reports/{id}/default-run` when loading default inputs before falling back to `POST /api/reports/{id}/runs`. Defaults to `false`. */
   readonly preferDefaultRun?: boolean;
+  /** Optional multi-discipline catalog taxonomy enabling the discipline rail + section tree sidebar. */
+  readonly catalog?: WorkspaceCatalogConfig<CatalogReportSummary>;
   /** Optional className applied to the outer `<CalculationWorkspace>`. */
   readonly className?: string;
 }
@@ -209,6 +214,7 @@ export function CalculationApp({
   apiBaseUrl = '',
   liveReload = true,
   preferDefaultRun = false,
+  catalog,
   className,
 }: CalculationAppProps) {
   const base = apiBaseUrl.replace(/\/+$/, '');
@@ -265,6 +271,17 @@ export function CalculationApp({
 
   useEffect(() => {
     if (!isSidebarMode || typeof window === 'undefined') return;
+    const focusSidebarSearch = () => {
+      if (window.matchMedia('(min-width: 1024px)').matches) {
+        setSidebarOpen(true);
+        window.requestAnimationFrame(() => {
+          sidebarSearchRef.current?.focus();
+          sidebarSearchRef.current?.select();
+        });
+      } else {
+        setMobileNavOpen(true);
+      }
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         (event.metaKey || event.ctrlKey) &&
@@ -272,15 +289,27 @@ export function CalculationApp({
         event.key.toLowerCase() === 'k'
       ) {
         event.preventDefault();
-        if (window.matchMedia('(min-width: 1024px)').matches) {
-          setSidebarOpen(true);
-          window.requestAnimationFrame(() => {
-            sidebarSearchRef.current?.focus();
-            sidebarSearchRef.current?.select();
-          });
-        } else {
-          setMobileNavOpen(true);
+        focusSidebarSearch();
+        return;
+      }
+      if (
+        event.key === '/' &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        const target = event.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          target?.isContentEditable
+        ) {
+          return;
         }
+        event.preventDefault();
+        focusSidebarSearch();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -673,11 +702,26 @@ export function CalculationApp({
     </>
   ) : undefined;
 
+  const selectedCatalogItem =
+    selected && catalog ? catalog.classify(selected) : undefined;
+  const selectedDiscipline = selectedCatalogItem
+    ? catalog?.disciplines.find(
+        (discipline) => discipline.id === selectedCatalogItem.disciplineId,
+      )
+    : undefined;
+  const breadcrumbText = selectedCatalogItem
+    ? [selectedDiscipline?.label, selectedCatalogItem.sectionLabel]
+        .filter(Boolean)
+        .join(' / ')
+    : selected?.group
+      ? formatGroupLabel(selected.group)
+      : undefined;
+
   const reportTitle = isSidebarMode ? (
     <div className="cso-workspace-title flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-1">
-      {selected?.group && (
+      {breadcrumbText && (
         <span className="hidden shrink-0 truncate text-[11px] text-muted-foreground xl:inline">
-          {formatGroupLabel(selected.group)} /
+          {breadcrumbText} /
         </span>
       )}
       <span className="min-w-0 truncate text-xs font-medium text-foreground">
@@ -697,6 +741,7 @@ export function CalculationApp({
       reports={reports}
       selected={selected}
       onSelect={selectReport}
+      catalog={catalog}
       open={sidebarOpen}
       mobileOpen={mobileNavOpen}
       onMobileOpenChange={setMobileNavOpen}
