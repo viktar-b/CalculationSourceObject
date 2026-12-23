@@ -88,6 +88,11 @@ function checkBrandingGuardrail() {
     join(libraryDir, 'README.md'),
     join(libraryDir, 'ARCHITECTURE.md'),
     ...collectFiles(
+      join(libraryDir, 'catalog'),
+      (name) =>
+        name.endsWith('.ts') || name.endsWith('.md') || name.endsWith('.json'),
+    ),
+    ...collectFiles(
       join(libraryDir, 'calculations'),
       (name) => name.endsWith('.py') || name.endsWith('.svg'),
     ),

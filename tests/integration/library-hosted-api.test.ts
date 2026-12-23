@@ -870,6 +870,8 @@ describe('7. Streamable HTTP MCP server, discovery cards, and agent skills index
       'cso_get_definition',
       'cso_calculate',
       'cso_calculate_batch',
+      'cso_list_section_series',
+      'cso_search_sections',
     ]);
 
     const searchRes = await rpcPost({

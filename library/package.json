@@ -16,7 +16,7 @@
     "build": "tsc -b && vite build",
     "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "tsc -b --pretty false",
-    "lint": "biome lint src scripts api vite.config.ts",
+    "lint": "biome lint src scripts api catalog vite.config.ts",
     "test": "npm run typecheck"
   },
   "dependencies": {

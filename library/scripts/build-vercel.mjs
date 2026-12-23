@@ -289,6 +289,16 @@ async function main() {
   const { injectPrerenderIntoHtml } = await import(
     '../api/_lib/site-content.ts'
   );
+  const {
+    getAllSections,
+    listSectionSeries,
+    SectionEntrySchema,
+    SectionSeriesSummarySchema,
+  } = await import('../catalog/index.ts');
+  const sectionSeries = listSectionSeries(catalog);
+  for (const item of sectionSeries) SectionSeriesSummarySchema.parse(item);
+  const allSections = getAllSections(catalog);
+  for (const item of allSections) SectionEntrySchema.parse(item);
   const builtIndexHtml = readFileSync(builtIndexPath, 'utf8');
   const prerenderedHtml = injectPrerenderIntoHtml(builtIndexHtml, catalog);
   writeFileSync(join(generatedDir, 'index.html'), prerenderedHtml, 'utf8');
@@ -298,7 +308,7 @@ async function main() {
   rmSync(builtIndexPath, { force: true });
 
   process.stdout.write(
-    `[build:vercel] Done (${manifest.length} reports, definitions + prerendered index + static assets ready).\n`,
+    `[build:vercel] Done (${manifest.length} reports, ${sectionSeries.length} section series / ${allSections.length} sections, definitions + prerendered index + static assets ready).\n`,
   );
 }
 

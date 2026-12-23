@@ -126,6 +126,20 @@ function classifyFailure(
       };
     }
     case 404: {
+      if (message.startsWith('Unknown section series')) {
+        return {
+          code: 'section_series_not_found',
+          title: 'Section series not found',
+          resolution: `List valid section series at GET ${base}/api/v1/sections (or ${base}/api/sections).`,
+        };
+      }
+      if (message.startsWith('Unknown section')) {
+        return {
+          code: 'section_not_found',
+          title: 'Section not found',
+          resolution: `List valid section designations in the series at GET ${base}/api/v1/sections/{series}.`,
+        };
+      }
       if (message.startsWith('Unknown report')) {
         return {
           code: 'report_not_found',

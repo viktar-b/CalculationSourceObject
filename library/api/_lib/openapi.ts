@@ -1,4 +1,5 @@
 import type { CatalogReportSummary } from '@cs-object/core';
+import { SECTION_PROFILES, SECTION_SERIES_IDS } from '../../catalog/schema.ts';
 import {
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
@@ -114,7 +115,7 @@ export function buildOpenApiSpec(
       summary:
         'Public read and stateless calculation API for verified Eurocode 3 and cross-section calculations.',
       description: [
-        `Programmatic REST API serving ${reportCount} maintained CalculationSourceObject (.cso.py) structural engineering calculations (Eurocode 3 / EN 1993 steel design and pure 2D section properties).`,
+        `Programmatic REST API serving ${reportCount} maintained CalculationSourceObject (.cso.py) structural engineering calculations (Eurocode 3 / EN 1993 steel design and pure 2D section properties) and ${SECTION_SERIES_IDS.length} clean-room standard steel section and ISO bolt geometric series under /api/v1/sections.`,
         'Every calculation executes constrained Python and is independently verified by @cs-object/core before returning outputs or generating reports.',
         `Canonical versioned routes live under /api/v1/* (API-Version: ${API_VERSION}); unversioned /api/* routes remain available as a stable backward-compatible alias with Link rel="successor-version" headers and no scheduled sunset.`,
         `Breaking changes are introduced under a new major path prefix (/api/v2/*), and any future deprecation will emit RFC 9745 Deprecation and RFC 8594 Sunset headers with at least 90 days notice (see ${base}/docs#versioning-and-deprecation).`,
@@ -147,6 +148,11 @@ export function buildOpenApiSpec(
         name: 'Discovery',
         description:
           'Discover routes, catalog entries, and static input/output definitions.',
+      },
+      {
+        name: 'Sections',
+        description:
+          'Browse clean-room nominal geometric dimensions for standard European/UK steel section series and ISO structural bolts.',
       },
       {
         name: 'Execution',
@@ -203,6 +209,105 @@ export function buildOpenApiSpec(
                 },
               },
             },
+            '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
+          },
+        },
+      },
+      '/api/v1/sections': {
+        get: {
+          operationId: 'listSectionSeries',
+          tags: ['Sections'],
+          summary: 'List standard steel section and bolt series',
+          description: `Returns all ${SECTION_SERIES_IDS.length} clean-room standard steel section and ISO bolt series with entry counts, governing product standards, Layer C profile mappings, nominal input keys, and compatible calculation report IDs. Cached at the edge for 24 hours.`,
+          responses: {
+            '200': {
+              description: 'Standard section series directory',
+              headers: {
+                'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'RateLimit-Policy': {
+                  $ref: '#/components/headers/RateLimitPolicy',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SectionSeriesListResponse',
+                  },
+                },
+              },
+            },
+            '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
+          },
+        },
+      },
+      '/api/v1/sections/{series}': {
+        get: {
+          operationId: 'listSectionsInSeries',
+          tags: ['Sections'],
+          summary: 'List sections in a standard series',
+          description:
+            'Returns nominal geometric designation entries for one standard steel section or ISO bolt series, with optional substring filter (?q=) and result limit (?limit=). Each entry provides ready-to-use .cso.py inputs and compatible report IDs. Cached at the edge for 24 hours.',
+          parameters: [
+            { $ref: '#/components/parameters/SectionSeries' },
+            { $ref: '#/components/parameters/SectionQuery' },
+            { $ref: '#/components/parameters/SectionLimit' },
+          ],
+          responses: {
+            '200': {
+              description: 'Matching sections within the requested series',
+              headers: {
+                'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'RateLimit-Policy': {
+                  $ref: '#/components/headers/RateLimitPolicy',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SectionSeriesDetailResponse',
+                  },
+                },
+              },
+            },
+            '400': errorResponseRef('Invalid query parameter'),
+            '404': errorResponseRef('Unknown section series'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
+          },
+        },
+      },
+      '/api/v1/sections/{series}/{id}': {
+        get: {
+          operationId: 'getSection',
+          tags: ['Sections'],
+          summary: 'Get one standard section designation and calculation links',
+          description:
+            'Returns nominal geometric designation inputs for a single standard steel section or ISO bolt preset together with compatible report IDs and concrete REST action links for computing properties and resistances live. Cached at the edge for 24 hours.',
+          parameters: [
+            { $ref: '#/components/parameters/SectionSeries' },
+            { $ref: '#/components/parameters/SectionId' },
+          ],
+          responses: {
+            '200': {
+              description:
+                'Single section entry with inputs and concrete calculation action links',
+              headers: {
+                'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'RateLimit-Policy': {
+                  $ref: '#/components/headers/RateLimitPolicy',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SectionDetailResponse',
+                  },
+                },
+              },
+            },
+            '404': errorResponseRef('Unknown section series or section ID'),
             '405': errorResponseRef('HTTP method not allowed'),
             '429': rateLimitErrorResponseRef(),
           },
@@ -645,6 +750,46 @@ export function buildOpenApiSpec(
             'Signed HMAC run token included in URLs returned by POST /api/v1/reports/{id}/runs. Required if the serverless instance has cold-started.',
           schema: { type: 'string' },
         },
+        SectionSeries: {
+          name: 'series',
+          in: 'path',
+          required: true,
+          description:
+            'Standard section series identifier from GET /api/v1/sections (for example "ub", "hea", "rhs_hf", or "iso_bolts").',
+          schema: {
+            type: 'string',
+            enum: [...SECTION_SERIES_IDS],
+            example: 'ub',
+          },
+        },
+        SectionId: {
+          name: 'id',
+          in: 'path',
+          required: true,
+          description:
+            'Section slug identifier within the series (for example "457x191x82", "hea-200", "200x100x10", or "m20").',
+          schema: {
+            type: 'string',
+            pattern: '^[a-z0-9][a-z0-9._-]*$',
+            example: '457x191x82',
+          },
+        },
+        SectionQuery: {
+          name: 'q',
+          in: 'query',
+          required: false,
+          description:
+            'Optional case-insensitive substring or space-separated token filter matched against section ID and designation.',
+          schema: { type: 'string', example: '457x191' },
+        },
+        SectionLimit: {
+          name: 'limit',
+          in: 'query',
+          required: false,
+          description:
+            'Optional maximum number of sections to return (integer between 1 and 500).',
+          schema: { type: 'integer', minimum: 1, maximum: 500, example: 25 },
+        },
       },
       schemas: {
         ApiDirectory: {
@@ -698,6 +843,153 @@ export function buildOpenApiSpec(
               },
             },
           ],
+        },
+        SectionSeriesSummary: {
+          type: 'object',
+          required: [
+            'id',
+            'name',
+            'description',
+            'profile',
+            'standard',
+            'count',
+            'inputKeys',
+            'compatibleReportIds',
+            'links',
+          ],
+          properties: {
+            id: { type: 'string', enum: [...SECTION_SERIES_IDS] },
+            name: { type: 'string' },
+            description: { type: 'string' },
+            profile: { type: 'string', enum: [...SECTION_PROFILES] },
+            standard: { type: 'string' },
+            count: { type: 'integer', minimum: 1 },
+            inputKeys: { type: 'array', items: { type: 'string' } },
+            notes: { type: 'string' },
+            compatibleReportIds: { type: 'array', items: { type: 'string' } },
+            links: {
+              type: 'object',
+              required: ['self'],
+              properties: {
+                self: { type: 'string' },
+              },
+            },
+          },
+        },
+        SectionSeriesListResponse: {
+          type: 'object',
+          required: ['totalSeries', 'totalSections', 'series'],
+          properties: {
+            totalSeries: { type: 'integer', minimum: 1 },
+            totalSections: { type: 'integer', minimum: 1 },
+            series: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/SectionSeriesSummary' },
+            },
+          },
+        },
+        SectionEntry: {
+          type: 'object',
+          required: [
+            'id',
+            'designation',
+            'series',
+            'profile',
+            'standard',
+            'inputs',
+            'compatibleReportIds',
+            'links',
+          ],
+          properties: {
+            id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]*$' },
+            designation: { type: 'string' },
+            series: { type: 'string', enum: [...SECTION_SERIES_IDS] },
+            profile: { type: 'string', enum: [...SECTION_PROFILES] },
+            standard: { type: 'string' },
+            inputs: {
+              type: 'object',
+              description:
+                'Nominal geometric designation inputs mapped to .cso.py calculation parameter names.',
+              additionalProperties: { type: 'number' },
+            },
+            compatibleReportIds: { type: 'array', items: { type: 'string' } },
+            links: {
+              type: 'object',
+              required: ['self'],
+              properties: {
+                self: { type: 'string' },
+              },
+            },
+          },
+        },
+        SectionSeriesDetailResponse: {
+          type: 'object',
+          required: ['series', 'total', 'matched', 'returned', 'sections'],
+          properties: {
+            series: { $ref: '#/components/schemas/SectionSeriesSummary' },
+            total: { type: 'integer', minimum: 0 },
+            matched: { type: 'integer', minimum: 0 },
+            returned: { type: 'integer', minimum: 0 },
+            sections: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/SectionEntry' },
+            },
+          },
+        },
+        SectionDetailResponse: {
+          type: 'object',
+          required: [
+            'id',
+            'designation',
+            'series',
+            'profile',
+            'standard',
+            'inputs',
+            'compatibleReportIds',
+            'links',
+          ],
+          properties: {
+            id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]*$' },
+            designation: { type: 'string' },
+            series: { type: 'string', enum: [...SECTION_SERIES_IDS] },
+            profile: { type: 'string', enum: [...SECTION_PROFILES] },
+            standard: { type: 'string' },
+            inputs: {
+              type: 'object',
+              additionalProperties: { type: 'number' },
+            },
+            compatibleReportIds: { type: 'array', items: { type: 'string' } },
+            links: {
+              type: 'object',
+              required: ['self', 'series', 'reports'],
+              properties: {
+                self: { type: 'string' },
+                series: { type: 'string' },
+                reports: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: [
+                      'id',
+                      'report',
+                      'definition',
+                      'calculate',
+                      'calculateBatch',
+                      'runs',
+                    ],
+                    properties: {
+                      id: { type: 'string' },
+                      report: { type: 'string' },
+                      definition: { type: 'string' },
+                      calculate: { type: 'string' },
+                      calculateBatch: { type: 'string' },
+                      runs: { type: 'string' },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
         InputChoice: {
           type: 'object',

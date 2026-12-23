@@ -25,6 +25,7 @@
     "vite.config.ts",
     "scripts/dev.ts",
     "scripts/cso.ts",
-    "api/**/*.ts"
+    "api/**/*.ts",
+    "catalog/**/*.ts"
   ]
 }

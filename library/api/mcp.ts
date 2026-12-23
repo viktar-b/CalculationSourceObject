@@ -32,6 +32,14 @@ import {
   prepareRunDocument,
 } from './_lib/runtime.ts';
 import {
+  getTotalSectionCount,
+  isSectionSeriesId,
+  listHostedSectionSeries,
+  SECTION_PROFILES,
+  SECTION_SERIES_IDS,
+  searchHostedSections,
+} from './_lib/sections.ts';
+import {
   apiCatalogLinkHeader,
   HTML_CONTENT_TYPE,
   MARKDOWN_CONTENT_TYPE,
@@ -212,6 +220,105 @@ const MCP_TOOLS = [
     },
     annotations: READ_ONLY_ANNOTATIONS,
   },
+  {
+    name: 'cso_list_section_series',
+    title: 'List standard steel section and bolt series',
+    description:
+      'List all clean-room standard European/UK structural steel section series (UB, UC, UBP, IPE, HEA, HEB, PFC, equal/unequal angles, split tees, hot-finished and cold-formed CHS/SHS/RHS, hot-finished EHS) and ISO structural bolt presets with counts, governing standards, Layer C profile mappings, nominal input keys, and compatible report IDs.',
+    inputSchema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: {
+        profile: {
+          type: 'string',
+          enum: [...SECTION_PROFILES],
+          description:
+            'Optional Layer C profile filter (for example "hot_rolled_i", "chs", "pfc", or "bolts").',
+        },
+        standard: {
+          type: 'string',
+          description:
+            'Optional substring filter on governing product standard (for example "EN 10365", "EN 10210", or "ISO 4014").',
+        },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
+  {
+    name: 'cso_search_sections',
+    title: 'Search standard steel sections and bolt presets',
+    description:
+      'Search clean-room nominal steel section and ISO bolt designations by series, profile, keyword query, compatible report_id, or nominal dimension bounds (depth/diameter, width, thickness in mm). Returns exact .cso.py inputs ready to pass into cso_calculate or cso_calculate_batch; supply report_id to project inputs directly for reports with narrower schemas (such as en1993-chs or en1993-bolt-preloaded).',
+    inputSchema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: {
+        series: {
+          type: 'string',
+          enum: [...SECTION_SERIES_IDS],
+          description:
+            'Optional section series ID from cso_list_section_series (for example "ub", "hea", "rhs_hf", "iso_bolts").',
+        },
+        profile: {
+          type: 'string',
+          enum: [...SECTION_PROFILES],
+          description: 'Optional Layer C profile filter.',
+        },
+        query: {
+          type: 'string',
+          description:
+            'Space-separated search terms matched against section ID, designation, series, profile, and standard (for example "457x191" or "IPE 300").',
+        },
+        report_id: {
+          type: 'string',
+          pattern: '^[a-z][a-z0-9-]*$',
+          description:
+            'Optional compatible report ID filter; also projects each returned inputs object to match that report directly.',
+        },
+        min_depth: {
+          type: 'number',
+          minimum: 0,
+          description:
+            'Minimum primary outer dimension in mm (section_depth, outside_diameter, major_outer_diameter, side_length, long_leg, or bolt_diameter).',
+        },
+        max_depth: {
+          type: 'number',
+          minimum: 0,
+          description: 'Maximum primary outer dimension in mm.',
+        },
+        min_width: {
+          type: 'number',
+          minimum: 0,
+          description:
+            'Minimum secondary outer dimension in mm (section_width, section_breadth, minor_outer_diameter, side_length, short_leg, or outside_diameter).',
+        },
+        max_width: {
+          type: 'number',
+          minimum: 0,
+          description: 'Maximum secondary outer dimension in mm.',
+        },
+        min_thickness: {
+          type: 'number',
+          minimum: 0,
+          description:
+            'Minimum primary thickness in mm (wall_thickness, thickness, or flange_thickness).',
+        },
+        max_thickness: {
+          type: 'number',
+          minimum: 0,
+          description: 'Maximum primary thickness in mm.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          default: 25,
+          description: 'Maximum number of matching sections to return.',
+        },
+      },
+    },
+    annotations: READ_ONLY_ANNOTATIONS,
+  },
 ] as const;
 
 const MCP_RESOURCES = [
@@ -226,6 +333,13 @@ const MCP_RESOURCES = [
     uri: 'cso://catalog',
     name: 'Calculation Catalog',
     description: 'Full JSON list of all hosted calculation summaries.',
+    mimeType: 'application/json',
+  },
+  {
+    uri: 'cso://sections',
+    name: 'Standard Steel Section Series Catalog',
+    description:
+      'JSON index of all clean-room standard European/UK steel section series and ISO bolt presets with compatible report IDs.',
     mimeType: 'application/json',
   },
   {
@@ -609,6 +723,156 @@ async function handleToolCall(
     }
   }
 
+  if (name === 'cso_list_section_series') {
+    const profileFilter =
+      typeof args.profile === 'string'
+        ? args.profile.trim().toLowerCase()
+        : undefined;
+    if (
+      profileFilter &&
+      !(SECTION_PROFILES as readonly string[]).includes(profileFilter)
+    ) {
+      return toolFailure(
+        new HttpError(
+          400,
+          `Unknown profile ${args.profile}; valid profiles: ${SECTION_PROFILES.join(', ')}`,
+        ),
+        origin,
+      );
+    }
+    const standardFilter =
+      typeof args.standard === 'string'
+        ? args.standard.trim().toLowerCase()
+        : '';
+    const allSeries = listHostedSectionSeries();
+    const matched = allSeries.filter((item) => {
+      if (profileFilter && item.profile !== profileFilter) return false;
+      if (
+        standardFilter &&
+        !item.standard.toLowerCase().includes(standardFilter)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return toolSuccess({
+      total_series: allSeries.length,
+      total_sections: getTotalSectionCount(),
+      matched: matched.length,
+      series: matched,
+    });
+  }
+
+  if (name === 'cso_search_sections') {
+    let series: (typeof SECTION_SERIES_IDS)[number] | undefined;
+    if (args.series !== undefined) {
+      if (typeof args.series !== 'string' || !args.series.trim()) {
+        return toolFailure(
+          new HttpError(400, 'series must be a non-empty string'),
+          origin,
+        );
+      }
+      const normalized = args.series.trim().toLowerCase();
+      if (!isSectionSeriesId(normalized)) {
+        return toolFailure(
+          new HttpError(404, `Unknown section series ${args.series}`),
+          origin,
+        );
+      }
+      series = normalized;
+    }
+
+    let profile: (typeof SECTION_PROFILES)[number] | undefined;
+    if (args.profile !== undefined) {
+      if (typeof args.profile !== 'string' || !args.profile.trim()) {
+        return toolFailure(
+          new HttpError(400, 'profile must be a non-empty string'),
+          origin,
+        );
+      }
+      const normalized = args.profile.trim().toLowerCase();
+      if (!(SECTION_PROFILES as readonly string[]).includes(normalized)) {
+        return toolFailure(
+          new HttpError(
+            400,
+            `Unknown profile ${args.profile}; valid profiles: ${SECTION_PROFILES.join(', ')}`,
+          ),
+          origin,
+        );
+      }
+      profile = normalized as (typeof SECTION_PROFILES)[number];
+    }
+
+    const parseOptionalBound = (field: string): number | undefined => {
+      const raw = args[field];
+      if (raw === undefined) return undefined;
+      if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) {
+        throw new HttpError(400, `${field} must be a finite number >= 0`);
+      }
+      return raw;
+    };
+
+    let minDepth: number | undefined;
+    let maxDepth: number | undefined;
+    let minWidth: number | undefined;
+    let maxWidth: number | undefined;
+    let minThickness: number | undefined;
+    let maxThickness: number | undefined;
+    try {
+      minDepth = parseOptionalBound('min_depth');
+      maxDepth = parseOptionalBound('max_depth');
+      minWidth = parseOptionalBound('min_width');
+      maxWidth = parseOptionalBound('max_width');
+      minThickness = parseOptionalBound('min_thickness');
+      maxThickness = parseOptionalBound('max_thickness');
+    } catch (error) {
+      return toolFailure(error, origin);
+    }
+
+    const query =
+      typeof args.query === 'string' && args.query.trim()
+        ? args.query.trim()
+        : undefined;
+    const reportId =
+      typeof args.report_id === 'string' && args.report_id.trim()
+        ? args.report_id.trim()
+        : undefined;
+    if (reportId && !getCatalogEntry(reportId)) {
+      return toolFailure(
+        new HttpError(404, `Unknown report ${reportId}`),
+        origin,
+      );
+    }
+
+    const rawLimit =
+      typeof args.limit === 'number' && Number.isInteger(args.limit)
+        ? args.limit
+        : 25;
+    const limit = Math.min(100, Math.max(1, rawLimit));
+
+    const result = searchHostedSections({
+      series,
+      profile,
+      query,
+      reportId,
+      minDepth,
+      maxDepth,
+      minWidth,
+      maxWidth,
+      minThickness,
+      maxThickness,
+      limit,
+    });
+
+    return toolSuccess({
+      total_catalog_sections: getTotalSectionCount(),
+      searched_pool: result.total,
+      matched: result.matched,
+      returned: result.sections.length,
+      sections: result.sections,
+    });
+  }
+
   return null;
 }
 
@@ -631,6 +895,22 @@ function handleResourceRead(uri: string, origin: string) {
           uri,
           mimeType: 'application/json',
           text: JSON.stringify(getCatalog()),
+        },
+      ],
+    };
+  }
+  if (uri === 'cso://sections') {
+    const series = listHostedSectionSeries();
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: 'application/json',
+          text: JSON.stringify({
+            totalSeries: series.length,
+            totalSections: getTotalSectionCount(),
+            series,
+          }),
         },
       ],
     };
@@ -857,7 +1137,7 @@ export async function POST(request: Request): Promise<Response> {
           version: MCP_SERVER_VERSION,
         },
         instructions:
-          'Use cso_search_calculations to find a Eurocode 3 or section-property report ID, cso_get_definition to inspect exact input types, units, choices, and bounds, cso_calculate to execute one verified calculation (with engineering checks and applicability notes included), and cso_calculate_batch for up to 100 rows per hosted request. For local PDF generation or larger batches, install @cs-object/react or @cs-object/cli (see /docs#local-pdf). All tools are public and stateless; human structural engineer sign-off remains required before design use.',
+          'Use cso_search_calculations to find a Eurocode 3 or section-property report ID, cso_list_section_series and cso_search_sections to look up clean-room standard steel section or ISO bolt geometric inputs ready to plug into calculations, cso_get_definition to inspect exact input types, units, choices, and bounds, cso_calculate to execute one verified calculation (with engineering checks and applicability notes included), and cso_calculate_batch for up to 100 rows per hosted request. For local PDF generation or larger batches, install @cs-object/react or @cs-object/cli (see /docs#local-pdf). All tools are public and stateless; human structural engineer sign-off remains required before design use.',
       },
       rpcHeaders,
     );

@@ -45,6 +45,14 @@ import {
   prepareRunDocument,
 } from './_lib/runtime.ts';
 import {
+  getHostedSectionEntry,
+  getHostedSectionSeriesSummary,
+  getTotalSectionCount,
+  isSectionSeriesId,
+  listHostedSectionSeries,
+  searchHostedSections,
+} from './_lib/sections.ts';
+import {
   API_VERSION,
   apiDiscoveryLinkHeader,
   resolveSiteOrigin,
@@ -98,7 +106,7 @@ interface ResolvedApiRoute {
 }
 
 const SAFE_SUCCESSOR_ROUTE_PATTERN =
-  /^\/(?:events|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
+  /^\/(?:events|sections(?:\/[a-z0-9_-]+(?:\/[a-z0-9._-]+)?)?|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
 
 function targetBasePath(reportId: string, apiPrefix: ApiPrefix): string {
   if (apiPrefix === '/api') {
@@ -109,14 +117,30 @@ function targetBasePath(reportId: string, apiPrefix: ApiPrefix): string {
 
 function buildVersionedApiDirectory(apiPrefix: ApiPrefix) {
   const directory = buildApiDirectory('manifest');
-  if (apiPrefix === '/api') return directory;
+  const sectionRoutes = {
+    sections: `${apiPrefix}/sections`,
+    sectionSeries: `${apiPrefix}/sections/:series`,
+    section: `${apiPrefix}/sections/:series/:id`,
+  };
+  if (apiPrefix === '/api') {
+    return {
+      ...directory,
+      routes: {
+        ...directory.routes,
+        ...sectionRoutes,
+      },
+    };
+  }
   const routes: Record<string, string> = {};
   for (const [key, value] of Object.entries(directory.routes)) {
     routes[key] = value.replace(/^\/api(?=\/|$)/, '/api/v1');
   }
   return {
     ...directory,
-    routes,
+    routes: {
+      ...routes,
+      ...sectionRoutes,
+    },
   };
 }
 
@@ -185,8 +209,11 @@ function resolveSuccessorVersionPath(
 
 function isPublicDiscoveryGet(method: string, route: string): boolean {
   if (method !== 'GET' && method !== 'HEAD') return false;
-  if (route === '/reports') return true;
+  if (route === '/reports' || route === '/sections') return true;
   const segments = route.split('/').filter((segment) => segment.length > 0);
+  if (segments[0] === 'sections') {
+    return segments.length >= 2 && segments.length <= 3;
+  }
   if (segments[0] !== 'reports') return false;
   if (segments.length === 2) return true;
   if (
@@ -370,6 +397,121 @@ async function handleRequest(
   }
 
   const segments = route.split('/').filter((segment) => segment.length > 0);
+
+  if (segments[0] === 'sections') {
+    if (segments.length > 3) {
+      throw new HttpError(404, 'Not found');
+    }
+    if (method === 'OPTIONS') {
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    }
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
+
+    if (segments.length === 1) {
+      const series = listHostedSectionSeries().map((item) => ({
+        ...item,
+        links: {
+          self: `${apiPrefix}/sections/${item.id}`,
+        },
+      }));
+      const response = jsonResponse(
+        {
+          totalSeries: series.length,
+          totalSections: getTotalSectionCount(),
+          series,
+        },
+        200,
+        { 'Cache-Control': DISCOVERY_CACHE_CONTROL },
+      );
+      return isHead ? toHeadResponse(response) : response;
+    }
+
+    const rawSeries = decodeSegment(segments[1]).trim().toLowerCase();
+    if (!isSectionSeriesId(rawSeries)) {
+      throw new HttpError(404, `Unknown section series ${segments[1]}`);
+    }
+
+    if (segments.length === 2) {
+      const rawQuery = url.searchParams.get('q')?.trim() || undefined;
+      const rawLimit = url.searchParams.get('limit');
+      let limit: number | undefined;
+      if (rawLimit !== null && rawLimit.trim() !== '') {
+        const trimmed = rawLimit.trim();
+        if (!/^\d+$/.test(trimmed)) {
+          throw new HttpError(
+            400,
+            'Query parameter "limit" must be an integer between 1 and 500',
+          );
+        }
+        const parsedLimit = Number(trimmed);
+        if (parsedLimit < 1 || parsedLimit > 500) {
+          throw new HttpError(
+            400,
+            'Query parameter "limit" must be an integer between 1 and 500',
+          );
+        }
+        limit = parsedLimit;
+      }
+
+      const seriesSummary = getHostedSectionSeriesSummary(rawSeries);
+      const { total, matched, sections } = searchHostedSections({
+        series: rawSeries,
+        query: rawQuery,
+        limit,
+      });
+      const response = jsonResponse(
+        {
+          series: {
+            ...seriesSummary,
+            links: {
+              self: `${apiPrefix}/sections/${rawSeries}`,
+            },
+          },
+          total,
+          matched,
+          returned: sections.length,
+          sections: sections.map((item) => ({
+            ...item,
+            links: {
+              self: `${apiPrefix}/sections/${item.series}/${encodeURIComponent(item.id)}`,
+            },
+          })),
+        },
+        200,
+        { 'Cache-Control': DISCOVERY_CACHE_CONTROL },
+      );
+      return isHead ? toHeadResponse(response) : response;
+    }
+
+    const sectionId = decodeSegment(segments[2]);
+    const entry = getHostedSectionEntry(rawSeries, sectionId);
+    if (!entry) {
+      throw new HttpError(
+        404,
+        `Unknown section ${sectionId} in series ${rawSeries}`,
+      );
+    }
+    const response = jsonResponse(
+      {
+        ...entry,
+        links: {
+          self: `${apiPrefix}/sections/${entry.series}/${encodeURIComponent(entry.id)}`,
+          series: `${apiPrefix}/sections/${entry.series}`,
+          reports: entry.compatibleReportIds.map((compatibleId) => ({
+            id: compatibleId,
+            report: targetBasePath(compatibleId, apiPrefix),
+            ...buildTargetLinks(targetBasePath(compatibleId, apiPrefix)),
+          })),
+        },
+      },
+      200,
+      { 'Cache-Control': DISCOVERY_CACHE_CONTROL },
+    );
+    return isHead ? toHeadResponse(response) : response;
+  }
+
   if (segments[0] !== 'reports' || segments.length < 2) {
     throw new HttpError(404, 'Not found');
   }

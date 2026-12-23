@@ -238,6 +238,7 @@ export function renderHomeFallbackMarkup(
     '        <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>',
     '        <li><a href="/api/v1">JSON API Directory (<code>GET /api/v1</code>)</a></li>',
     '        <li><a href="/api/v1/reports">Full Calculation Catalog (<code>GET /api/v1/reports</code>)</a></li>',
+    '        <li><a href="/api/v1/sections">Standard Steel Section Catalog (<code>GET /api/v1/sections</code>)</a></li>',
     '        <li><a href="/openapi.json">OpenAPI 3.1 Specification (<code>/openapi.json</code>)</a></li>',
     '        <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog (<code>/.well-known/api-catalog</code>)</a></li>',
     '        <li><a href="/.well-known/agent-skills/index.json">Agent Skill Discovery (<code>/.well-known/agent-skills/index.json</code>)</a></li>',
@@ -334,6 +335,7 @@ export function renderHomeMarkdown(
     `- RFC 9727 API Catalog: ${base}/.well-known/api-catalog`,
     `- API Directory (v1): ${base}/api/v1 (unversioned compatibility alias: ${base}/api)`,
     `- Full Calculation Catalog: ${base}/api/v1/reports`,
+    `- Standard Steel Section Catalog: ${base}/api/v1/sections`,
     `- Versioning & Rate Limit Policy: ${base}/docs#versioning-and-deprecation · ${base}/docs#rate-limits`,
     `- About / Contact / Privacy: ${base}/about · ${base}/contact · ${base}/privacy`,
     `- XML Sitemap: ${base}/sitemap.xml`,
@@ -403,6 +405,9 @@ export function renderDocsMarkdown(
     '| --- | --- | --- |',
     '| `GET` | `/api/v1` | Manifest mode, API version, and route templates |',
     '| `GET` | `/api/v1/reports` | Full catalog of calculations (`id`, `title`, `group`, `description`, `standards`, `tags`, `kind`) |',
+    '| `GET` | `/api/v1/sections` | List all clean-room standard steel section and ISO bolt series with counts, standards, profile mappings, and compatible report IDs (edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{series}` | List nominal geometric entries in one section series (optional `?q=` filter and `?limit=`, edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{series}/{id}` | Single section designation with ready-to-use `.cso.py` `inputs` and concrete calculation action links (edge-cached 24h) |',
     '| `GET` | `/api/v1/reports/{id}` | Single report metadata plus concrete action `links` |',
     '| `GET` | `/api/v1/reports/{id}/definition` | Static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and source hashes (edge-cached 24h) |',
     '| `GET` | `/api/v1/reports/{id}/default-run` | Edge-cached (24h) verified run using declared default inputs, with deterministic signed links |',
@@ -413,7 +418,7 @@ export function renderDocsMarkdown(
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}/steps.json?t=...` | Lightweight JSON trace with symbolic formulas, substitutions, scope notes, engineering checks, applicability qualifications, and units |',
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...` | Full verification evidence bundle (including `document` for local `@cs-object/react` rendering) and SHA-256 hashes |',
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}/report.html?t=...` | Standalone HTML FormulaSheet report with embedded CSS and SVG diagrams (ready to print locally to PDF) |',
-    '| `POST` | `/mcp` | Streamable HTTP MCP JSON-RPC 2.0 endpoint (`cso_search_calculations`, `cso_get_definition`, `cso_calculate`, `cso_calculate_batch`) |',
+    '| `POST` | `/mcp` | Streamable HTTP MCP JSON-RPC 2.0 endpoint (`cso_search_calculations`, `cso_get_definition`, `cso_calculate`, `cso_calculate_batch`, `cso_list_section_series`, `cso_search_sections`) |',
     '',
     '## Request rules and strict JSON',
     '',
@@ -573,6 +578,9 @@ export function renderDocsHtml(
           <tbody>
             <tr><td><code>GET</code></td><td><code>/api/v1</code></td><td>Server mode (<code>manifest</code>), API version, and route templates.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports</code></td><td>Catalog of all ${catalog.length} calculations with IDs, titles, groups, descriptions, standards, and tags.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections</code></td><td>Clean-room standard European/UK steel section and ISO bolt series directory (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{series}</code></td><td>Nominal geometric section entries in one series with optional <code>?q=</code> and <code>?limit=</code> filters (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{series}/{id}</code></td><td>Single section designation with ready-to-use <code>inputs</code> and calculation action <code>links</code> (edge-cached 24h).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}</code></td><td>Single report metadata with concrete <code>links</code>.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/definition</code></td><td>Static input schema (<code>numericType</code>, <code>unit</code>, <code>default</code>, <code>choices</code>, <code>bounds</code>) and declared outputs (edge-cached 24h).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/default-run</code></td><td>Edge-cached (24h) verified run for declared default inputs with deterministic signed artifact links.</td></tr>
@@ -1007,7 +1015,7 @@ export function renderLlmsTxt(
     `- [Developer Portal](${base}/developers) — REST API, MCP server, Agent Skill, and official CLI`,
     `- [API Documentation (HTML)](${base}/docs) — endpoints, strict JSON rules, batch format, and error codes`,
     `- [API Documentation (Markdown)](${base}/docs.md) — plain Markdown reference`,
-    `- [Streamable HTTP MCP Server](${base}/mcp) — direct MCP JSON-RPC 2.0 endpoint (\`cso_search_calculations\`, \`cso_get_definition\`, \`cso_calculate\`, \`cso_calculate_batch\`)`,
+    `- [Streamable HTTP MCP Server](${base}/mcp) — direct MCP JSON-RPC 2.0 endpoint (\`cso_search_calculations\`, \`cso_get_definition\`, \`cso_calculate\`, \`cso_calculate_batch\`, \`cso_list_section_series\`, \`cso_search_sections\`)`,
     `- [MCP Server Card](${base}/mcp/server-card) and [Well-known Server Card](${base}/.well-known/mcp/server-card.json)`,
     `- [MCP Registry Manifest](${base}/server.json) and [AI Catalog](${base}/.well-known/ai-catalog.json)`,
     `- [Agent Skills Discovery Index](${base}/.well-known/agent-skills/index.json) — SHA-256 indexed \`SKILL.md\``,
@@ -1015,6 +1023,7 @@ export function renderLlmsTxt(
     `- [RFC 9727 API Catalog](${base}/.well-known/api-catalog) — machine-readable service-desc and service-doc linkset`,
     `- [JSON API Directory (v1)](${base}/api/v1) — live manifest routes (unversioned \`${base}/api\` remains supported)`,
     `- [Calculation Catalog](${base}/api/v1/reports) — JSON list of all ${catalog.length} report IDs`,
+    `- [Standard Steel Section Catalog](${base}/api/v1/sections) — clean-room nominal geometric designations (UB, UC, UBP, IPE, HEA, HEB, PFC, angles, split tees, CHS, SHS, RHS, EHS, ISO bolts)`,
     `- [Versioning & Deprecation Policy](${base}/docs#versioning-and-deprecation) — path versioning (\`/api/v1\`), RFC 9745 \`Deprecation\` / RFC 8594 \`Sunset\` policy, and 90-day notice window`,
     `- [Rate Limits](${base}/docs#rate-limits) — 60 req/60s per IP (100 rows / 256 KiB max per hosted batch) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
     `- [Local PDF Generation](${base}/docs#local-pdf) — render hosted \`evidence.json\` locally with \`@cs-object/react\` (\`<PreparedFormulaSheet />\`) or run \`@cs-object/cli\` (\`cso pdf\`)`,
