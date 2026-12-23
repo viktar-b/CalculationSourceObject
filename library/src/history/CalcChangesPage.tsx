@@ -1,14 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { DiffViewer } from './DiffViewer.tsx';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FormulaDiffView } from './FormulaDiffView.tsx';
 import {
   type CalcHistoryPayload,
-  type DiffViewMode,
   formatShortDate,
-  githubBlobUrl,
   githubCommitUrl,
-  githubCommitsUrl,
   githubPrUrl,
-  PRODUCTION_ORIGIN,
 } from './types.ts';
 
 interface CalcChangesPageProps {
@@ -16,56 +12,24 @@ interface CalcChangesPageProps {
   readonly onNavigate: (path: string) => void;
 }
 
-interface SheetComparisonState {
-  readonly loading: boolean;
-  readonly error?: string;
-  readonly prodHtmlUrl?: string;
-  readonly currentHtmlUrl?: string;
-}
-
-async function fetchDefaultReportHtmlUrl(
-  origin: string,
-  reportId: string,
-  apiPrefix: '/api' | '/api/v1',
-): Promise<string> {
-  const base = `${origin.replace(/\/+$/, '')}${apiPrefix}/reports/${encodeURIComponent(reportId)}`;
-  const defaultRes = await fetch(`${base}/default-run`);
-  if (defaultRes.ok) {
-    const payload = (await defaultRes.json()) as { readonly html?: string };
-    if (payload.html) {
-      return new URL(payload.html, origin).toString();
-    }
+function summarizeChangeCounts(counts: {
+  readonly addedCount: number;
+  readonly modifiedCount: number;
+  readonly removedCount: number;
+}): string {
+  const parts: string[] = [];
+  if (counts.modifiedCount > 0) {
+    parts.push(
+      `${counts.modifiedCount} ${counts.modifiedCount === 1 ? 'formula' : 'formulas'} changed`,
+    );
   }
-  // Fallback for local cso dev server: fetch definition defaults and POST /runs.
-  const defRes = await fetch(`${base}/definition`);
-  if (!defRes.ok) {
-    throw new Error(`Could not load definition (${defRes.status})`);
+  if (counts.addedCount > 0) {
+    parts.push(`${counts.addedCount} added`);
   }
-  const def = (await defRes.json()) as {
-    readonly inputs?: ReadonlyArray<{
-      readonly name: string;
-      readonly defaultValue?: number;
-    }>;
-  };
-  const inputs: Record<string, number> = {};
-  for (const inp of def.inputs ?? []) {
-    if (typeof inp.defaultValue === 'number') {
-      inputs[inp.name] = inp.defaultValue;
-    }
+  if (counts.removedCount > 0) {
+    parts.push(`${counts.removedCount} removed`);
   }
-  const runRes = await fetch(`${base}/runs`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ inputs }),
-  });
-  if (!runRes.ok) {
-    throw new Error(`Could not run calculation (${runRes.status})`);
-  }
-  const run = (await runRes.json()) as { readonly html?: string };
-  if (!run.html) {
-    throw new Error('Calculation run returned no report HTML URL');
-  }
-  return new URL(run.html, origin).toString();
+  return parts.join(' · ') || 'No formula changes';
 }
 
 export function CalcChangesPage({
@@ -75,26 +39,21 @@ export function CalcChangesPage({
   const [history, setHistory] = useState<CalcHistoryPayload>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const [mode, setMode] = useState<DiffViewMode>('unified');
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [showRenderedCompare, setShowRenderedCompare] = useState(false);
-  const [compareState, setCompareState] = useState<SheetComparisonState>({
-    loading: false,
-  });
+  const [showNonFormula, setShowNonFormula] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(undefined);
-    setShowRenderedCompare(false);
-    setCompareState({ loading: false });
+    setShowNonFormula(false);
 
     fetch(`/history/${encodeURIComponent(reportId)}.json`)
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(
             res.status === 404
-              ? `No git history found for calculation "${reportId}".`
+              ? `No change history found for "${reportId}".`
               : `Failed to load history (${res.status})`,
           );
         }
@@ -104,8 +63,10 @@ export function CalcChangesPage({
         if (!active) return;
         setHistory(payload);
         const initialOpen = new Set<string>();
-        if (payload.commits[0]) {
-          initialOpen.add(payload.commits[0].sha);
+        const firstRevision = payload.commits.find((c) => !c.isInitial);
+        const defaultCommit = firstRevision ?? payload.commits[0];
+        if (defaultCommit) {
+          initialOpen.add(defaultCommit.sha);
         }
         setExpanded(initialOpen);
         setLoading(false);
@@ -130,422 +91,278 @@ export function CalcChangesPage({
     });
   }, []);
 
-  const expandAll = useCallback(() => {
-    if (!history) return;
-    setExpanded(new Set(history.commits.map((commit) => commit.sha)));
-  }, [history]);
-
-  const collapseAll = useCallback(() => {
-    setExpanded(new Set());
-  }, []);
-
-  const handleToggleRenderedCompare = useCallback(() => {
-    setShowRenderedCompare((prev) => {
-      const next = !prev;
-      if (next && !compareState.currentHtmlUrl && !compareState.loading) {
-        setCompareState({ loading: true });
-        const currentOrigin = window.location.origin;
-        const isProdOrigin = currentOrigin === PRODUCTION_ORIGIN;
-        Promise.all([
-          fetchDefaultReportHtmlUrl(
-            PRODUCTION_ORIGIN,
-            reportId,
-            '/api/v1',
-          ).catch(() => undefined),
-          isProdOrigin
-            ? Promise.resolve(undefined)
-            : fetchDefaultReportHtmlUrl(currentOrigin, reportId, '/api'),
-        ])
-          .then(([prodHtmlUrl, currentHtmlUrl]) => {
-            setCompareState({
-              loading: false,
-              prodHtmlUrl,
-              currentHtmlUrl: currentHtmlUrl ?? prodHtmlUrl,
-              ...(isProdOrigin
-                ? {
-                    error:
-                      'You are viewing production; open this page on localhost or a PR preview to compare against production.',
-                  }
-                : !prodHtmlUrl
-                  ? {
-                      error:
-                        'Could not reach production (new calculation or offline); showing current rendered sheet only.',
-                    }
-                  : {}),
-            });
-          })
-          .catch((err: unknown) => {
-            setCompareState({
-              loading: false,
-              error: err instanceof Error ? err.message : String(err),
-            });
-          });
-      }
-      return next;
-    });
-  }, [compareState.currentHtmlUrl, compareState.loading, reportId]);
-
-  const allExpanded = Boolean(
-    history &&
-      history.commits.length > 0 &&
-      expanded.size === history.commits.length,
+  const formulaRevisions = useMemo(
+    () => history?.commits.filter((c) => !c.isInitial) ?? [],
+    [history],
+  );
+  const initialCommit = useMemo(
+    () => history?.commits.find((c) => c.isInitial),
+    [history],
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 text-sm">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 font-sans text-sm">
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="font-sans font-semibold tracking-tight text-foreground hover:opacity-80"
+              className="font-semibold tracking-tight text-slate-900 hover:opacity-75"
             >
               CSO Library
             </button>
-            <span className="text-muted-foreground">/</span>
+            <span className="text-slate-300">/</span>
             <button
               type="button"
               onClick={() => onNavigate('/changes')}
-              className="text-muted-foreground hover:text-foreground"
+              className="text-slate-500 hover:text-slate-900"
             >
-              Changes
+              Formula changes
             </button>
-            <span className="text-muted-foreground">/</span>
-            <span className="truncate font-mono text-xs text-foreground">
-              {reportId}
+            <span className="text-slate-300">/</span>
+            <span className="truncate font-medium text-slate-800">
+              {history?.title ?? reportId}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => onNavigate(`/#${encodeURIComponent(reportId)}`)}
-              className="rounded-md border border-border bg-card px-2.5 py-1.5 font-sans font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              Open calculator
-            </button>
-            {history ? (
-              <a
-                href={githubCommitsUrl(history.source)}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-md border border-border bg-card px-2.5 py-1.5 font-sans font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                GitHub history ↗
-              </a>
-            ) : null}
-          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate(`/#${encodeURIComponent(reportId)}`)}
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5 font-sans text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
+          >
+            Open calculator
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-5xl px-4 py-7 sm:px-6">
         {loading ? (
-          <div className="rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
-            Loading git history for <code className="font-mono">{reportId}</code>…
+          <div className="rounded-lg border border-slate-200 bg-white p-6 font-sans text-sm text-slate-500">
+            Loading formula history…
           </div>
         ) : error || !history ? (
-          <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-6 text-sm">
-            <p className="font-medium text-rose-700 dark:text-rose-300">
-              {error ?? 'Unable to load calculation history.'}
+          <div className="rounded-lg border border-rose-200 bg-rose-50 p-6 font-sans text-sm text-rose-800">
+            <p className="font-medium">
+              {error ?? 'Unable to load formula history.'}
             </p>
             <button
               type="button"
               onClick={() => onNavigate('/changes')}
-              className="mt-3 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+              className="mt-3 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               Browse all calculation changes
             </button>
           </div>
         ) : (
           <div className="space-y-6">
-            <section className="space-y-3 border-b border-border pb-5">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="text-xs font-sans uppercase tracking-wider text-muted-foreground">
-                    {history.group}
-                  </div>
-                  <h1 className="font-sans text-xl font-semibold tracking-tight sm:text-2xl">
-                    {history.title}
-                  </h1>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <a
-                      href={githubBlobUrl(history.source)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-mono hover:text-foreground hover:underline"
-                    >
-                      {history.source}
-                    </a>
-                    <span>·</span>
-                    <span>
-                      {history.commits.length}{' '}
-                      {history.commits.length === 1 ? 'commit' : 'commits'}
-                    </span>
-                    {history.branchName ? (
-                      <>
-                        <span>·</span>
-                        <span className="font-mono">
-                          {history.branchName}@{history.headShortSha}
-                        </span>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <fieldset
-                    className="inline-flex overflow-hidden rounded-md border border-border bg-card"
-                    aria-label="Diff layout"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setMode('unified')}
-                      aria-pressed={mode === 'unified'}
-                      className={`px-2.5 py-1.5 font-sans font-medium transition-colors ${
-                        mode === 'unified'
-                          ? 'bg-foreground text-background'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                      }`}
-                    >
-                      Unified
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMode('split')}
-                      aria-pressed={mode === 'split'}
-                      className={`border-l border-border px-2.5 py-1.5 font-sans font-medium transition-colors ${
-                        mode === 'split'
-                          ? 'bg-foreground text-background'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                      }`}
-                    >
-                      Split
-                    </button>
-                  </fieldset>
-
-                  <button
-                    type="button"
-                    onClick={allExpanded ? collapseAll : expandAll}
-                    className="rounded-md border border-border bg-card px-2.5 py-1.5 font-sans font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    {allExpanded ? 'Collapse all' : 'Expand all'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleToggleRenderedCompare}
-                    aria-pressed={showRenderedCompare}
-                    className={`rounded-md border px-2.5 py-1.5 font-sans font-medium transition-colors ${
-                      showRenderedCompare
-                        ? 'border-foreground bg-foreground text-background'
-                        : 'border-border bg-card text-foreground hover:bg-muted'
-                    }`}
-                  >
-                    {showRenderedCompare
-                      ? 'Hide rendered sheet compare'
-                      : 'Compare rendered sheet vs prod'}
-                  </button>
-                </div>
+            <section className="space-y-1.5 border-b border-slate-200 pb-5">
+              <div className="font-sans text-xs font-medium uppercase tracking-wider text-slate-500">
+                {history.group}
               </div>
-
-              {history.trackedFiles.length > 1 ? (
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span className="font-sans">Tracked files:</span>
-                  {history.trackedFiles.map((filePath) => (
-                    <code
-                      key={filePath}
-                      className="rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[11px]"
-                    >
-                      {filePath.split('/').slice(-2).join('/')}
-                    </code>
-                  ))}
-                </div>
-              ) : null}
-
+              <h1 className="font-sans text-2xl font-semibold tracking-tight text-slate-900">
+                {history.title}
+              </h1>
+              <p className="font-sans text-sm text-slate-600">
+                {formulaRevisions.length === 0
+                  ? 'No formula revisions since initial publication.'
+                  : `${formulaRevisions.length} formula ${formulaRevisions.length === 1 ? 'revision' : 'revisions'} recorded — showing only changed, added, or removed equations.`}
+              </p>
               {history.shallow ? (
-                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                  Built from a shallow git clone. Enable{' '}
-                  <code className="font-mono">VERCEL_DEEP_CLONE=1</code> in
-                  Vercel project settings to include full commit history.
+                <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 font-sans text-xs text-amber-800">
+                  Built from a shallow repository clone; full multi-commit
+                  history requires <code className="font-mono">VERCEL_DEEP_CLONE=1</code>.
                 </div>
               ) : null}
             </section>
-
-            {showRenderedCompare ? (
-              <section className="space-y-3 rounded-lg border border-border bg-card p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-sans text-sm font-semibold">
-                    Rendered sheet comparison (Production vs Current)
-                  </h2>
-                  {compareState.error ? (
-                    <span className="text-xs text-amber-700 dark:text-amber-300">
-                      {compareState.error}
-                    </span>
-                  ) : null}
-                </div>
-                {compareState.loading ? (
-                  <p className="text-xs text-muted-foreground">
-                    Running default inputs and loading rendered sheets…
-                  </p>
-                ) : (
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    {compareState.prodHtmlUrl ? (
-                      <div className="overflow-hidden rounded-md border border-border bg-white">
-                        <div className="border-b border-border bg-muted/50 px-3 py-1.5 text-xs font-sans font-medium text-muted-foreground">
-                          Production ({PRODUCTION_ORIGIN})
-                        </div>
-                        <iframe
-                          title="Production rendered calculation sheet"
-                          src={compareState.prodHtmlUrl}
-                          sandbox="allow-same-origin"
-                          className="h-[640px] w-full bg-white"
-                        />
-                      </div>
-                    ) : null}
-                    {compareState.currentHtmlUrl ? (
-                      <div className="overflow-hidden rounded-md border border-border bg-white">
-                        <div className="border-b border-border bg-muted/50 px-3 py-1.5 text-xs font-sans font-medium text-foreground">
-                          Current ({history.branchName || 'local'}@
-                          {history.headShortSha})
-                        </div>
-                        <iframe
-                          title="Current rendered calculation sheet"
-                          src={compareState.currentHtmlUrl}
-                          sandbox="allow-same-origin"
-                          className="h-[640px] w-full bg-white"
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                )}
-              </section>
-            ) : null}
 
             {history.branchDiff ? (
-              <section className="space-y-3 rounded-lg border-2 border-amber-500/40 bg-amber-500/5 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <section className="space-y-3 rounded-xl border-2 border-amber-300 bg-amber-50/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-sans">
                   <div className="flex items-center gap-2">
-                    <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
-                      Unmerged / Branch diff
+                    <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                      Pending changes
                     </span>
-                    <span className="font-sans text-sm font-medium">
-                      Changes vs <code className="font-mono">{history.branchDiff.baseRef}</code>
+                    <span className="text-sm font-medium text-slate-900">
+                      Formula changes compared to {history.branchDiff.baseRef}
                     </span>
                   </div>
-                  <span className="font-mono text-xs tabular-nums">
-                    <span className="text-emerald-600 dark:text-emerald-400">
-                      +{history.branchDiff.additions}
-                    </span>{' '}
-                    <span className="text-rose-600 dark:text-rose-400">
-                      -{history.branchDiff.deletions}
-                    </span>
+                  <span className="text-xs font-medium text-slate-600">
+                    {summarizeChangeCounts(history.branchDiff)}
                   </span>
                 </div>
-                <DiffViewer files={history.branchDiff.files} mode={mode} />
+                <FormulaDiffView changes={history.branchDiff.changes} />
               </section>
             ) : null}
 
-            <section className="space-y-3">
-              <h2 className="font-sans text-sm font-semibold text-muted-foreground">
-                Commit history
-              </h2>
-              {history.commits.length === 0 ? (
-                <div className="rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
-                  No commits recorded in the scanned git history window.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {history.commits.map((commit, index) => {
-                    const isOpen = expanded.has(commit.sha);
-                    return (
-                      <article
-                        key={commit.sha}
-                        className="overflow-hidden rounded-lg border border-border bg-card"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => toggleCommit(commit.sha)}
-                            aria-expanded={isOpen}
-                            className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+            {formulaRevisions.length > 0 ? (
+              <section className="space-y-4">
+                <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Formula revisions
+                </h2>
+                {formulaRevisions.map((commit, index) => {
+                  const isOpen = expanded.has(commit.sha);
+                  return (
+                    <article
+                      key={commit.sha}
+                      className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleCommit(commit.sha)}
+                          aria-expanded={isOpen}
+                          className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                        >
+                          <span
+                            className="mt-0.5 inline-block w-4 shrink-0 text-xs text-slate-400"
+                            aria-hidden="true"
                           >
-                            <span
-                              className="mt-0.5 inline-block w-4 shrink-0 text-xs text-muted-foreground"
-                              aria-hidden="true"
-                            >
-                              {isOpen ? '▾' : '▸'}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-sans text-sm font-medium text-foreground">
-                                  {commit.subject}
-                                </span>
-                                {index === 0 ? (
-                                  <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
-                                    Latest
-                                  </span>
-                                ) : null}
-                              </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
-                                <span>{formatShortDate(commit.date)}</span>
-                                <span>·</span>
-                                <span>{commit.author}</span>
-                                <span>·</span>
-                                <span>
-                                  {commit.files.length}{' '}
-                                  {commit.files.length === 1 ? 'file' : 'files'}
-                                </span>
-                              </div>
-                            </div>
-                          </button>
-
-                          <div className="flex shrink-0 items-center gap-3 text-xs">
-                            <span className="font-mono tabular-nums">
-                              <span className="text-emerald-600 dark:text-emerald-400">
-                                +{commit.additions}
-                              </span>{' '}
-                              <span className="text-rose-600 dark:text-rose-400">
-                                -{commit.deletions}
+                            {isOpen ? '▾' : '▸'}
+                          </span>
+                          <div className="min-w-0 flex-1 font-sans">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-slate-900">
+                                {commit.subject}
                               </span>
-                            </span>
-                            {commit.prNumber !== undefined ? (
-                              <a
-                                href={githubPrUrl(commit.prNumber)}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:bg-muted"
-                              >
-                                #{commit.prNumber}
-                              </a>
-                            ) : null}
+                              {index === 0 ? (
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                                  Latest
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                              <span>{formatShortDate(commit.date)}</span>
+                              <span>·</span>
+                              <span>{summarizeChangeCounts(commit)}</span>
+                            </div>
+                          </div>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-2 font-sans text-xs">
+                          {commit.prNumber !== undefined ? (
                             <a
-                              href={githubCommitUrl(commit.sha)}
+                              href={githubPrUrl(commit.prNumber)}
                               target="_blank"
                               rel="noreferrer"
-                              className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-                              title={`Open commit ${commit.sha} on GitHub`}
+                              className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                             >
-                              {commit.shortSha} ↗
+                              PR #{commit.prNumber}
                             </a>
-                          </div>
+                          ) : null}
+                          <a
+                            href={githubCommitUrl(commit.sha)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] text-slate-400 hover:text-slate-700 hover:underline"
+                          >
+                            GitHub ↗
+                          </a>
                         </div>
+                      </div>
 
-                        {isOpen ? (
-                          <div className="border-t border-border bg-background/60 p-3">
-                            <DiffViewer
-                              files={commit.files}
-                              mode={mode}
-                              commitSha={commit.sha}
-                            />
-                          </div>
-                        ) : null}
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                      {isOpen ? (
+                        <div className="border-t border-slate-200 bg-slate-50/60 p-4">
+                          <FormulaDiffView changes={commit.changes} />
+                        </div>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </section>
+            ) : null}
+
+            {initialCommit ? (
+              <section className="space-y-3">
+                <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Initial publication
+                </h2>
+                <article className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleCommit(initialCommit.sha)}
+                      aria-expanded={expanded.has(initialCommit.sha)}
+                      className="flex min-w-0 flex-1 items-start gap-2.5 text-left font-sans"
+                    >
+                      <span
+                        className="mt-0.5 inline-block w-4 shrink-0 text-xs text-slate-400"
+                        aria-hidden="true"
+                      >
+                        {expanded.has(initialCommit.sha) ? '▾' : '▸'}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-slate-800">
+                          {initialCommit.subject}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-500">
+                          {formatShortDate(initialCommit.date)} ·{' '}
+                          {initialCommit.addedCount} initial{' '}
+                          {initialCommit.addedCount === 1
+                            ? 'formula'
+                            : 'formulas'}
+                        </div>
+                      </div>
+                    </button>
+                    <a
+                      href={githubCommitUrl(initialCommit.sha)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-sans text-[11px] text-slate-400 hover:text-slate-700 hover:underline"
+                    >
+                      GitHub ↗
+                    </a>
+                  </div>
+                  {expanded.has(initialCommit.sha) ? (
+                    <div className="border-t border-slate-200 bg-slate-50/60 p-4">
+                      <FormulaDiffView changes={initialCommit.changes} />
+                    </div>
+                  ) : null}
+                </article>
+              </section>
+            ) : null}
+
+            {history.nonFormulaCommits.length > 0 ? (
+              <section className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowNonFormula((prev) => !prev)}
+                  className="font-sans text-xs text-slate-500 hover:text-slate-800"
+                >
+                  {showNonFormula ? '▾' : '▸'}{' '}
+                  {history.nonFormulaCommits.length} non-formula{' '}
+                  {history.nonFormulaCommits.length === 1
+                    ? 'update'
+                    : 'updates'}{' '}
+                  (documentation, formatting, or metadata only)
+                </button>
+                {showNonFormula ? (
+                  <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white font-sans text-xs">
+                    {history.nonFormulaCommits.map((item) => (
+                      <li
+                        key={item.sha}
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-slate-600"
+                      >
+                        <span>
+                          <span className="mr-2 text-slate-400">
+                            {formatShortDate(item.date)}
+                          </span>
+                          {item.subject}
+                        </span>
+                        <a
+                          href={githubCommitUrl(item.sha)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] text-slate-400 hover:text-slate-700 hover:underline"
+                        >
+                          GitHub ↗
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            ) : null}
           </div>
         )}
       </main>

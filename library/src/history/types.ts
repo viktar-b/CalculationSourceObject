@@ -1,35 +1,84 @@
 export const REPOSITORY_URL =
   'https://github.com/viktar-b/CalculationSourceObject';
-export const PRODUCTION_ORIGIN = 'https://library.cs-object.com';
 
-export interface FileDiffEntry {
-  readonly path: string;
-  readonly oldPath?: string;
-  readonly status: 'added' | 'modified' | 'deleted' | 'renamed';
-  readonly additions: number;
-  readonly deletions: number;
-  readonly truncated: boolean;
-  readonly totalLines: number;
-  readonly patch: string;
+export type FormulaExpr =
+  | { readonly kind: 'num'; readonly value: number }
+  | { readonly kind: 'sym'; readonly glyph: string; readonly name: string }
+  | {
+      readonly kind: 'unary';
+      readonly op: '-' | 'not';
+      readonly arg: FormulaExpr;
+    }
+  | {
+      readonly kind: 'binop';
+      readonly op: string;
+      readonly left: FormulaExpr;
+      readonly right: FormulaExpr;
+    }
+  | {
+      readonly kind: 'call';
+      readonly fn: string;
+      readonly args: readonly FormulaExpr[];
+    }
+  | {
+      readonly kind: 'cond';
+      readonly branches: ReadonlyArray<{
+        readonly condition: FormulaExpr;
+        readonly value: FormulaExpr;
+      }>;
+      readonly otherwise: FormulaExpr;
+    };
+
+export interface FormulaSnapshot {
+  readonly key: string;
+  readonly symbolId: string;
+  readonly kind: 'formula' | 'constant' | 'check' | 'applicable';
+  readonly glyph: string;
+  readonly description: string;
+  readonly unit: string;
+  readonly comment: string;
+  readonly sectionTitle: string;
+  readonly conditional: 'brace' | 'table';
+  readonly expr: FormulaExpr;
 }
 
-export interface CommitHistoryEntry {
+export interface FormulaChangeEntry {
+  readonly status: 'added' | 'modified' | 'removed';
+  readonly key: string;
+  readonly changedAspects: readonly string[];
+  readonly before?: FormulaSnapshot;
+  readonly after?: FormulaSnapshot;
+}
+
+export interface FormulaCommitEntry {
   readonly sha: string;
   readonly shortSha: string;
   readonly date: string;
   readonly author: string;
   readonly subject: string;
   readonly prNumber?: number;
-  readonly additions: number;
-  readonly deletions: number;
-  readonly files: readonly FileDiffEntry[];
+  readonly isInitial: boolean;
+  readonly addedCount: number;
+  readonly modifiedCount: number;
+  readonly removedCount: number;
+  readonly changes: readonly FormulaChangeEntry[];
 }
 
-export interface BranchDiffEntry {
+export interface NonFormulaCommitEntry {
+  readonly sha: string;
+  readonly shortSha: string;
+  readonly date: string;
+  readonly author: string;
+  readonly subject: string;
+  readonly prNumber?: number;
+}
+
+export interface BranchFormulaDiff {
   readonly baseRef: string;
-  readonly additions: number;
-  readonly deletions: number;
-  readonly files: readonly FileDiffEntry[];
+  readonly addedCount: number;
+  readonly modifiedCount: number;
+  readonly removedCount: number;
+  readonly changes: readonly FormulaChangeEntry[];
 }
 
 export interface CalcHistoryPayload {
@@ -37,13 +86,13 @@ export interface CalcHistoryPayload {
   readonly title: string;
   readonly group: string;
   readonly source: string;
-  readonly trackedFiles: readonly string[];
   readonly headSha: string;
   readonly headShortSha: string;
   readonly branchName: string;
   readonly shallow: boolean;
-  readonly branchDiff?: BranchDiffEntry;
-  readonly commits: readonly CommitHistoryEntry[];
+  readonly branchDiff?: BranchFormulaDiff;
+  readonly commits: readonly FormulaCommitEntry[];
+  readonly nonFormulaCommits: readonly NonFormulaCommitEntry[];
 }
 
 export interface HistoryIndexReport {
@@ -51,17 +100,19 @@ export interface HistoryIndexReport {
   readonly title: string;
   readonly group: string;
   readonly source: string;
-  readonly commitCount: number;
+  readonly formulaRevisionCount: number;
+  readonly totalFormulaCommits: number;
   readonly hasBranchDiff: boolean;
-  readonly branchAdditions?: number;
-  readonly branchDeletions?: number;
+  readonly branchChangeCount?: number;
   readonly latestCommit?: {
     readonly sha: string;
     readonly shortSha: string;
     readonly date: string;
     readonly subject: string;
-    readonly additions: number;
-    readonly deletions: number;
+    readonly isInitial: boolean;
+    readonly addedCount: number;
+    readonly modifiedCount: number;
+    readonly removedCount: number;
     readonly prNumber?: number;
   };
 }
@@ -76,22 +127,12 @@ export interface HistoryIndexPayload {
   readonly reports: readonly HistoryIndexReport[];
 }
 
-export type DiffViewMode = 'unified' | 'split';
-
 export function githubCommitUrl(sha: string): string {
   return `${REPOSITORY_URL}/commit/${encodeURIComponent(sha)}`;
 }
 
 export function githubPrUrl(prNumber: number): string {
   return `${REPOSITORY_URL}/pull/${prNumber}`;
-}
-
-export function githubBlobUrl(repoPath: string, ref = 'main'): string {
-  return `${REPOSITORY_URL}/blob/${encodeURIComponent(ref)}/${repoPath}`;
-}
-
-export function githubCommitsUrl(repoPath: string, ref = 'main'): string {
-  return `${REPOSITORY_URL}/commits/${encodeURIComponent(ref)}/${repoPath}`;
 }
 
 export function formatShortDate(isoDate: string): string {
@@ -103,4 +144,45 @@ export function formatShortDate(isoDate: string): string {
     month: 'short',
     day: '2-digit',
   });
+}
+
+export function exprEquals(
+  a: FormulaExpr | undefined,
+  b: FormulaExpr | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'num':
+      return b.kind === 'num' && Math.abs(a.value - b.value) <= 1e-12;
+    case 'sym':
+      return b.kind === 'sym' && a.glyph === b.glyph;
+    case 'unary':
+      return b.kind === 'unary' && a.op === b.op && exprEquals(a.arg, b.arg);
+    case 'binop':
+      return (
+        b.kind === 'binop' &&
+        a.op === b.op &&
+        exprEquals(a.left, b.left) &&
+        exprEquals(a.right, b.right)
+      );
+    case 'call':
+      return (
+        b.kind === 'call' &&
+        a.fn === b.fn &&
+        a.args.length === b.args.length &&
+        a.args.every((arg, i) => exprEquals(arg, b.args[i]))
+      );
+    case 'cond':
+      return (
+        b.kind === 'cond' &&
+        a.branches.length === b.branches.length &&
+        a.branches.every(
+          (br, i) =>
+            exprEquals(br.condition, b.branches[i]?.condition) &&
+            exprEquals(br.value, b.branches[i]?.value),
+        ) &&
+        exprEquals(a.otherwise, b.otherwise)
+      );
+  }
 }

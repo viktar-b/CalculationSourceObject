@@ -34,11 +34,6 @@ function parseRoute(pathname: string): Route {
   return { kind: 'workspace' };
 }
 
-function readHashReportId(): string | undefined {
-  const raw = window.location.hash.replace(/^#/, '').trim();
-  return raw ? decodePart(raw) : undefined;
-}
-
 function readInitialRoute(): Route {
   const parsed = parseRoute(window.location.pathname);
   if (parsed.kind === 'workspace' && parsed.initialReportId) {
@@ -73,15 +68,6 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const openCurrentChanges = useCallback(() => {
-    const activeId = readHashReportId();
-    if (activeId) {
-      navigate(`/calc/${encodeURIComponent(activeId)}/changes`);
-    } else {
-      navigate('/changes');
-    }
-  }, [navigate]);
-
   return (
     <>
       {route.kind === 'changes-index' ? (
@@ -93,15 +79,6 @@ export default function App() {
           brand="CSO Library"
           liveReload={false}
           preferDefaultRun
-          headerActions={
-            <button
-              type="button"
-              onClick={openCurrentChanges}
-              className="inline-flex h-8 items-center rounded-md px-2.5 font-sans text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              Changes
-            </button>
-          }
         />
       )}
       <Analytics />

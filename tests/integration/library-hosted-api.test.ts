@@ -1330,40 +1330,50 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     const { buildLibraryHistory } = await import(
       '../../library/scripts/build-history.mjs'
     );
-    const built = buildLibraryHistory(libraryDir, { maxCommits: 20 }) as {
-      readonly index: { readonly reports: readonly { readonly id: string }[] };
+    const built = buildLibraryHistory(libraryDir, { maxCommits: 40 }) as {
+      readonly index: {
+        readonly reports: readonly {
+          readonly id: string;
+          readonly formulaRevisionCount: number;
+        }[];
+      };
       readonly byId: ReadonlyMap<
         string,
         {
           readonly id: string;
           readonly commits: readonly {
             readonly sha: string;
-            readonly files: readonly { readonly patch: string }[];
+            readonly isInitial: boolean;
+            readonly changes: readonly {
+              readonly status: string;
+              readonly key: string;
+              readonly after?: { readonly expr: { readonly kind: string } };
+              readonly before?: { readonly expr: { readonly kind: string } };
+            }[];
           }[];
         }
       >;
     };
     expect(built.index.reports.length).toBeGreaterThanOrEqual(100);
-    const annex = built.byId.get('en1993-national-annex');
-    expect(annex).toBeDefined();
-    expect(annex?.commits.length).toBeGreaterThan(0);
-    expect(annex?.commits[0]?.files[0]?.patch).toContain('diff --git');
+    const perry = built.byId.get('en1993-perry-robertson-buckling');
+    expect(perry).toBeDefined();
+    const revision = perry?.commits.find((c) => !c.isInitial);
+    expect(revision).toBeDefined();
+    expect(revision?.changes.length).toBeGreaterThan(0);
+    expect(revision?.changes[0]?.after?.expr.kind).toBeTruthy();
 
-    const { parseUnifiedPatch, toSplitRows } = await import(
-      '../../library/src/history/parse-diff.ts'
-    );
-    const parsed = parseUnifiedPatch(
-      'diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,2 @@\n-old = 1\n+new = 2\n keep = 3\n',
-    );
-    expect(parsed.map((line) => line.kind)).toEqual([
-      'hunk',
-      'del',
-      'add',
-      'context',
-    ]);
-    const split = toSplitRows(parsed);
-    expect(split).toHaveLength(3);
-    expect(split[1]?.left?.text).toBe('old = 1');
-    expect(split[1]?.right?.text).toBe('new = 2');
+    const { exprEquals } = await import('../../library/src/history/types.ts');
+    expect(
+      exprEquals(
+        { kind: 'num', value: 1.0 },
+        { kind: 'num', value: 1 },
+      ),
+    ).toBe(true);
+    expect(
+      exprEquals(
+        { kind: 'num', value: 1.0 },
+        { kind: 'num', value: 1.25 },
+      ),
+    ).toBe(false);
   });
 });

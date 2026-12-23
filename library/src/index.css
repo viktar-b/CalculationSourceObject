@@ -1,3 +1,4 @@
+@import "@cs-object/react/style.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./shadcn.css";
@@ -15,4 +16,25 @@
   html {
     @apply font-mono;
   }
+}
+
+.cso-fdiff-tok--before {
+  background: rgba(244, 63, 94, 0.2);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.cso-fdiff-tok--after {
+  background: rgba(16, 185, 129, 0.22);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.cso-fdiff-cnd-table mtd {
+  text-align: left;
+  padding-block: 0.22em;
+}
+
+.cso-fdiff-cnd-table mtd:first-child {
+  padding-right: 1.15em;
 }

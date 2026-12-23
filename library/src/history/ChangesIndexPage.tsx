@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  formatShortDate,
-  type HistoryIndexPayload,
-  REPOSITORY_URL,
-} from './types.ts';
+import { formatShortDate, type HistoryIndexPayload } from './types.ts';
 
 interface ChangesIndexPageProps {
   readonly onNavigate: (path: string) => void;
@@ -14,7 +10,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState('');
-  const [onlyBranchDiff, setOnlyBranchDiff] = useState(false);
+  const [onlyRevisions, setOnlyRevisions] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -28,6 +24,10 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
       .then((payload) => {
         if (!active) return;
         setData(payload);
+        const hasAnyRevision = payload.reports.some(
+          (r) => r.formulaRevisionCount > 0 || r.hasBranchDiff,
+        );
+        setOnlyRevisions(hasAnyRevision);
         setLoading(false);
       })
       .catch((err: unknown) => {
@@ -40,8 +40,11 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
     };
   }, []);
 
-  const branchDiffCount = useMemo(
-    () => data?.reports.filter((item) => item.hasBranchDiff).length ?? 0,
+  const revisedCount = useMemo(
+    () =>
+      data?.reports.filter(
+        (item) => item.formulaRevisionCount > 0 || item.hasBranchDiff,
+      ).length ?? 0,
     [data],
   );
 
@@ -54,13 +57,18 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
       .filter(Boolean);
     return data.reports
       .filter((item) => {
-        if (onlyBranchDiff && !item.hasBranchDiff) return false;
+        if (
+          onlyRevisions &&
+          item.formulaRevisionCount === 0 &&
+          !item.hasBranchDiff
+        ) {
+          return false;
+        }
         if (tokens.length === 0) return true;
         const haystack = [
           item.id,
           item.title,
           item.group,
-          item.source,
           item.latestCommit?.subject ?? '',
         ]
           .join(' ')
@@ -71,59 +79,53 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
         if (a.hasBranchDiff !== b.hasBranchDiff) {
           return a.hasBranchDiff ? -1 : 1;
         }
+        if (
+          (a.formulaRevisionCount > 0) !==
+          (b.formulaRevisionCount > 0)
+        ) {
+          return a.formulaRevisionCount > 0 ? -1 : 1;
+        }
         const dateA = a.latestCommit?.date ?? '';
         const dateB = b.latestCommit?.date ?? '';
         if (dateA !== dateB) return dateB.localeCompare(dateA);
         return a.title.localeCompare(b.title);
       });
-  }, [data, onlyBranchDiff, query]);
+  }, [data, onlyRevisions, query]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2 text-sm">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2 font-sans text-sm">
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="font-sans font-semibold tracking-tight text-foreground hover:opacity-80"
+              className="font-semibold tracking-tight text-slate-900 hover:opacity-75"
             >
               CSO Library
             </button>
-            <span className="text-muted-foreground">/</span>
-            <span className="font-sans font-medium text-foreground">
-              Changes
-            </span>
+            <span className="text-slate-300">/</span>
+            <span className="font-medium text-slate-700">Formula changes</span>
           </div>
-          <div className="flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
-              className="rounded-md border border-border bg-card px-2.5 py-1.5 font-sans font-medium text-foreground hover:bg-muted"
-            >
-              Back to library
-            </button>
-            <a
-              href={`${REPOSITORY_URL}/commits/main/library/calculations`}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-md border border-border bg-card px-2.5 py-1.5 font-sans font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              GitHub log ↗
-            </a>
-          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('/')}
+            className="rounded-md border border-slate-200 bg-white px-3 py-1.5 font-sans text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Back to library
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="mb-6 space-y-3">
+      <main className="mx-auto max-w-5xl px-4 py-7 sm:px-6">
+        <div className="mb-6 space-y-3 font-sans">
           <div>
-            <h1 className="font-sans text-xl font-semibold tracking-tight sm:text-2xl">
-              Calculation Git Changes
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+              Formula Changes
             </h1>
-            <p className="mt-1 font-sans text-sm text-muted-foreground">
-              Inspect commit history and actual unified/split git diffs for
-              every calculation in the library.
+            <p className="mt-1 text-sm text-slate-600">
+              Review how equations, constants, and engineering criteria changed
+              over time — rendered as mathematical formulas without code noise.
             </p>
           </div>
 
@@ -132,60 +134,68 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter by calculation, ID, file path, or commit message…"
-              className="w-full max-w-md rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
+              placeholder="Search calculation or change summary…"
+              className="w-full max-w-md rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
             />
-            {branchDiffCount > 0 ? (
-              <button
-                type="button"
-                onClick={() => setOnlyBranchDiff((prev) => !prev)}
-                aria-pressed={onlyBranchDiff}
-                className={`rounded-md border px-2.5 py-1.5 text-xs font-sans font-medium transition-colors ${
-                  onlyBranchDiff
-                    ? 'border-amber-600 bg-amber-500/20 text-amber-900 dark:text-amber-200'
-                    : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
-              >
-                Branch changes ({branchDiffCount})
-              </button>
-            ) : null}
-            {data ? (
-              <span className="ml-auto font-mono text-xs text-muted-foreground">
-                {filtered.length} / {data.reports.length} calculations ·{' '}
-                {data.branchName}@{data.headShortSha}
-              </span>
+            {revisedCount > 0 ? (
+              <div className="inline-flex overflow-hidden rounded-md border border-slate-200 bg-white text-xs">
+                <button
+                  type="button"
+                  onClick={() => setOnlyRevisions(true)}
+                  aria-pressed={onlyRevisions}
+                  className={`px-3 py-1.5 font-medium transition-colors ${
+                    onlyRevisions
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Revised formulas ({revisedCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnlyRevisions(false)}
+                  aria-pressed={!onlyRevisions}
+                  className={`border-l border-slate-200 px-3 py-1.5 font-medium transition-colors ${
+                    !onlyRevisions
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  All calculations ({data?.reports.length ?? 0})
+                </button>
+              </div>
             ) : null}
           </div>
         </div>
 
         {loading ? (
-          <div className="rounded-md border border-border bg-card p-6 text-sm text-muted-foreground">
-            Loading calculation history index…
+          <div className="rounded-lg border border-slate-200 bg-white p-6 font-sans text-sm text-slate-500">
+            Loading formula change history…
           </div>
         ) : error ? (
-          <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-700 dark:text-rose-300">
+          <div className="rounded-lg border border-rose-200 bg-rose-50 p-6 font-sans text-sm text-rose-800">
             {error}
           </div>
         ) : (
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
-            <table className="w-full border-collapse text-left text-xs">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <table className="w-full border-collapse text-left font-sans text-xs">
               <thead>
-                <tr className="border-b border-border bg-muted/40 font-sans text-[11px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-2.5">Calculation</th>
                   <th className="hidden px-4 py-2.5 md:table-cell">
-                    Latest change
+                    Latest formula update
                   </th>
-                  <th className="px-4 py-2.5 text-right">Commits</th>
+                  <th className="px-4 py-2.5 text-right">Revisions</th>
                   <th className="hidden px-4 py-2.5 text-right sm:table-cell">
                     Updated
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-slate-200">
                 {filtered.map((item) => (
                   <tr
                     key={item.id}
-                    className="transition-colors hover:bg-muted/35"
+                    className="transition-colors hover:bg-slate-50/80"
                   >
                     <td className="px-4 py-3 align-top">
                       <button
@@ -198,20 +208,17 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                         className="group text-left"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-sans text-sm font-medium text-foreground group-hover:underline">
+                          <span className="text-sm font-medium text-slate-900 group-hover:underline">
                             {item.title}
                           </span>
                           {item.hasBranchDiff ? (
-                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] text-amber-800 dark:text-amber-200">
-                              +{item.branchAdditions ?? 0} -
-                              {item.branchDeletions ?? 0}
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                              {item.branchChangeCount ?? 0} pending
                             </span>
                           ) : null}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
-                          <span className="font-sans">{item.group}</span>
-                          <span>·</span>
-                          <span className="font-mono">{item.id}</span>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {item.group}
                         </div>
                       </button>
                     </td>
@@ -224,22 +231,25 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                               `/calc/${encodeURIComponent(item.id)}/changes`,
                             )
                           }
-                          className="block truncate text-left font-sans text-muted-foreground hover:text-foreground"
+                          className="block truncate text-left text-slate-600 hover:text-slate-900"
                           title={item.latestCommit.subject}
                         >
-                          <span className="mr-1.5 font-mono text-[11px] text-foreground/80">
-                            {item.latestCommit.shortSha}
-                          </span>
                           {item.latestCommit.subject}
                         </button>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right align-top font-mono tabular-nums text-muted-foreground">
-                      {item.commitCount}
+                    <td className="px-4 py-3 text-right align-top tabular-nums text-slate-600">
+                      {item.formulaRevisionCount > 0 ? (
+                        <span className="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-800">
+                          {item.formulaRevisionCount}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">0</span>
+                      )}
                     </td>
-                    <td className="hidden whitespace-nowrap px-4 py-3 text-right align-top text-muted-foreground sm:table-cell">
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-right align-top text-slate-500 sm:table-cell">
                       {item.latestCommit
                         ? formatShortDate(item.latestCommit.date)
                         : '—'}
