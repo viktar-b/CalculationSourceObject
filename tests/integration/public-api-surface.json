@@ -265,6 +265,7 @@
       "matchesMathForms",
       "matchesReportQuery",
       "normalizePageSearchQuery",
+      "organizeWorkspaceCatalog",
       "readReportIdFromHash",
       "reportHashHref",
       "reportSearchableText",

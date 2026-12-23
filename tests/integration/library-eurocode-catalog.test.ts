@@ -1,0 +1,162 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { CatalogReportSummary } from '@cs-object/core';
+import {
+  organizeWorkspaceCatalog,
+  type WorkspaceCatalogGroup,
+} from '@cs-object/react/workspace';
+import { describe, expect, test } from 'vitest';
+import {
+  classifyEurocodeReport,
+  eurocodeCatalog,
+} from '../../library/src/lib/eurocode-catalog.tsx';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+function loadLibraryCatalog(): CatalogReportSummary[] {
+  const raw = JSON.parse(
+    readFileSync(join(root, 'library/reports.json'), 'utf8'),
+  ) as CatalogReportSummary[];
+  return raw;
+}
+
+describe('library multi-Eurocode sidebar taxonomy', () => {
+  test('classifies every calculation in library/reports.json with zero drops or collisions', () => {
+    const reports = loadLibraryCatalog();
+    const organized = organizeWorkspaceCatalog(reports, eurocodeCatalog);
+
+    expect(organized.entries).toHaveLength(reports.length);
+    expect(organized.disciplines.map((d) => d.discipline.id)).toEqual([
+      'steel',
+      'geometry',
+    ]);
+
+    const steel = organized.byDisciplineId.get('steel');
+    const geometry = organized.byDisciplineId.get('geometry');
+    expect(steel).toBeDefined();
+    expect(geometry).toBeDefined();
+    if (!steel || !geometry) return;
+
+    expect(steel.primaryCount).toBe(
+      reports.filter((r) => r.kind !== 'shared').length,
+    );
+    expect(steel.referenceCount).toBe(
+      reports.filter((r) => r.kind === 'shared' && r.group?.includes('EN 1993'))
+        .length,
+    );
+    expect(geometry.totalCount).toBe(
+      reports.filter(
+        (r) => r.kind === 'shared' && r.group?.includes('Geometry'),
+      ).length,
+    );
+    expect(steel.totalCount + geometry.totalCount).toBe(reports.length);
+
+    // Every steel report maps to a known profile (never the "other" fallback)
+    expect(steel.sections.some((g) => g.value.endsWith(':other'))).toBe(false);
+    expect(steel.hasSections).toBe(true);
+    expect(steel.hasTopics).toBe(true);
+    expect(steel.hasClauses).toBe(true);
+    expect(geometry.hasClauses).toBe(false);
+    expect(geometry.hasTopics).toBe(false);
+
+    // Zero blank or duplicate display labels within any group across Sections, Topics, and Clauses
+    const assertUniqueLabels = (
+      groups: readonly WorkspaceCatalogGroup<CatalogReportSummary>[],
+      labelOf: (
+        item: WorkspaceCatalogGroup<CatalogReportSummary>['items'][number],
+      ) => string,
+    ) => {
+      for (const group of groups) {
+        const seen = new Set<string>();
+        for (const item of group.items) {
+          const label = labelOf(item).trim();
+          expect(
+            label.length,
+            `${group.label} / ${item.report.id}`,
+          ).toBeGreaterThan(0);
+          expect(
+            seen.has(label),
+            `Duplicate label "${label}" in ${group.label}`,
+          ).toBe(false);
+          seen.add(label);
+        }
+      }
+    };
+
+    assertUniqueLabels(steel.sections, (i) => i.shortLabel ?? i.report.title);
+    assertUniqueLabels(
+      steel.topics,
+      (i) => i.topicItemLabel ?? i.shortLabel ?? i.report.title,
+    );
+    assertUniqueLabels(steel.clauses, (i) => i.shortLabel ?? i.report.title);
+    assertUniqueLabels(
+      geometry.sections,
+      (i) => i.shortLabel ?? i.report.title,
+    );
+  });
+
+  test('activates additional Eurocode disciplines automatically in canonical rail order', () => {
+    const reports = loadLibraryCatalog();
+    const extended: CatalogReportSummary[] = [
+      ...reports,
+      {
+        id: 'en1992-rect-beam-flexure',
+        title: 'EN 1992-1-1: Rectangular RC beam bending resistance',
+        source: 'calculations/concrete/en1992/rect_beam/flexure.cso.py',
+        group: 'EN 1992 · Flexure',
+        kind: 'report',
+        standards: ['BS EN 1992-1-1'],
+        tags: ['ec2', 'concrete', 'beam'],
+      },
+      {
+        id: 'en1992-concrete-grades',
+        title: 'EN 1992-1-1 concrete strength classes',
+        source: 'calculations/shared/en1992/material/grades.cso.py',
+        group: 'Shared · EN 1992',
+        kind: 'shared',
+        standards: ['BS EN 1992-1-1'],
+        tags: ['ec2', 'concrete', 'material'],
+      },
+      {
+        id: 'en1995-glulam-bending',
+        title: 'EN 1995-1-1: Glulam beam bending resistance',
+        source: 'calculations/timber/en1995/glulam/bending.cso.py',
+        group: 'EN 1995 · Bending',
+        kind: 'report',
+        standards: ['BS EN 1995-1-1'],
+        tags: ['ec5', 'timber', 'glulam'],
+      },
+      {
+        id: 'en1990-uls-combinations',
+        title: 'EN 1990: ULS STR/GEO load combinations',
+        source: 'calculations/actions/en1990/combinations/uls.cso.py',
+        group: 'EN 1990 · Load Combinations',
+        kind: 'report',
+        standards: ['BS EN 1990'],
+        tags: ['ec0', 'actions'],
+      },
+    ];
+
+    const sampleConcreteBeam = extended[reports.length];
+    expect(sampleConcreteBeam).toBeDefined();
+    if (!sampleConcreteBeam) return;
+    const concreteBeam = classifyEurocodeReport(sampleConcreteBeam);
+    expect(concreteBeam.disciplineId).toBe('concrete');
+    expect(concreteBeam.sectionLabel).toBe('Rect Beam');
+    expect(concreteBeam.layer).toBe('primary');
+
+    const organized = organizeWorkspaceCatalog(extended, eurocodeCatalog);
+    expect(organized.disciplines.map((d) => d.discipline.id)).toEqual([
+      'steel',
+      'concrete',
+      'timber',
+      'actions',
+      'geometry',
+    ]);
+    expect(organized.byDisciplineId.get('concrete')?.hasClauses).toBe(true);
+    expect(
+      organized.byDisciplineId.get('geometry')?.discipline.pinnedBottom,
+    ).toBe(true);
+  });
+});

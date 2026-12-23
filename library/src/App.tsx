@@ -3,6 +3,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { useCallback, useEffect, useState } from 'react';
 import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
+import { eurocodeCatalog } from './lib/eurocode-catalog.tsx';
 
 type Route =
   | { readonly kind: 'workspace'; readonly initialReportId?: string }
@@ -77,6 +78,7 @@ export default function App() {
       ) : (
         <CalculationApp
           brand="CSO Library"
+          catalog={eurocodeCatalog}
           liveReload={false}
           preferDefaultRun
           checksActions={(report) => {

@@ -32,6 +32,9 @@ export {
   formatGroupLabel,
   hasMixedReportKinds,
   matchesReportQuery,
+  type OrganizedWorkspaceCatalog,
+  type OrganizedWorkspaceDiscipline,
+  organizeWorkspaceCatalog,
   type ReportGroup,
   type ReportKindFilter,
   type ResolvedNavigationMode,
@@ -40,6 +43,12 @@ export {
   reportSearchableText,
   resolveNavigationMode,
   SIDEBAR_REPORT_THRESHOLD,
+  type WorkspaceCatalogDiscipline,
+  type WorkspaceCatalogGroup,
+  type WorkspaceCatalogItem,
+  type WorkspaceCatalogLayer,
+  type WorkspaceCatalogView,
+  type WorkspaceCatalogViewLabels,
   type WorkspaceNavigationMode,
   type WorkspaceReportItem,
 } from './navigation.ts';
@@ -72,6 +81,7 @@ export {
   type SheetOutlineRailProps,
 } from './SheetOutline.tsx';
 export {
+  type WorkspaceCatalogConfig,
   WorkspaceSidebar,
   type WorkspaceSidebarProps,
 } from './WorkspaceNavigator.tsx';

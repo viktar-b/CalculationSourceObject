@@ -12,6 +12,8 @@ export interface WorkspaceReportItem {
 export type WorkspaceNavigationMode = 'auto' | 'dropdown' | 'sidebar';
 export type ResolvedNavigationMode = 'dropdown' | 'sidebar';
 export type ReportKindFilter = 'all' | 'report' | 'shared';
+export type WorkspaceCatalogLayer = 'primary' | 'reference';
+export type WorkspaceCatalogView = 'sections' | 'topics' | 'clauses';
 
 export interface ReportGroup<
   Report extends WorkspaceReportItem = WorkspaceReportItem,
@@ -22,6 +24,86 @@ export interface ReportGroup<
   readonly label: string;
   /** Reports belonging to this group in catalog order. */
   readonly items: readonly Report[];
+}
+
+export interface WorkspaceCatalogDiscipline {
+  /** Stable identifier (e.g. "steel", "concrete", "geometry"). */
+  readonly id: string;
+  /** Full human-readable discipline heading (e.g. "Steel"). */
+  readonly label: string;
+  /** Compact micro-label rendered under the rail code (e.g. "Steel", "Conc"). */
+  readonly shortLabel: string;
+  /** Short 2-3 character badge displayed in the discipline rail (e.g. "EC3", "2D"). */
+  readonly railCode: string;
+  /** Optional standard or domain subtitle displayed beside the heading (e.g. "EN 1993"). */
+  readonly code?: string;
+  /** Pin this discipline to the floor of the rail beneath a hairline divider. */
+  readonly pinnedBottom?: boolean;
+}
+
+export interface WorkspaceCatalogItem<
+  Report extends WorkspaceReportItem = WorkspaceReportItem,
+> {
+  readonly report: Report;
+  readonly disciplineId: string;
+  readonly layer: WorkspaceCatalogLayer;
+  readonly sectionKey: string;
+  readonly sectionLabel: string;
+  readonly sectionOrder?: number;
+  readonly sectionIcon?: string;
+  readonly topicKey?: string;
+  readonly topicLabel?: string;
+  readonly topicOrder?: number;
+  /** Clean de-noised label displayed inside its section or clause group. */
+  readonly shortLabel?: string;
+  /** Clean de-noised label displayed inside the Topics view. */
+  readonly topicItemLabel?: string;
+  /** Quiet right-aligned mono code (e.g. clause part "1-1", "1-8", "NA"). */
+  readonly badge?: string;
+  readonly order?: number;
+}
+
+export interface WorkspaceCatalogViewLabels {
+  readonly sections?: string;
+  readonly topics?: string;
+  readonly clauses?: string;
+}
+
+export interface WorkspaceCatalogGroup<
+  Report extends WorkspaceReportItem = WorkspaceReportItem,
+> {
+  readonly value: string;
+  readonly label: string;
+  readonly icon?: string;
+  readonly order: number;
+  readonly items: readonly WorkspaceCatalogItem<Report>[];
+}
+
+export interface OrganizedWorkspaceDiscipline<
+  Report extends WorkspaceReportItem = WorkspaceReportItem,
+> {
+  readonly discipline: WorkspaceCatalogDiscipline;
+  readonly totalCount: number;
+  readonly primaryCount: number;
+  readonly referenceCount: number;
+  readonly hasSections: boolean;
+  readonly hasTopics: boolean;
+  readonly hasClauses: boolean;
+  readonly sections: readonly WorkspaceCatalogGroup<Report>[];
+  readonly topics: readonly WorkspaceCatalogGroup<Report>[];
+  readonly clauses: readonly WorkspaceCatalogGroup<Report>[];
+}
+
+export interface OrganizedWorkspaceCatalog<
+  Report extends WorkspaceReportItem = WorkspaceReportItem,
+> {
+  readonly disciplines: readonly OrganizedWorkspaceDiscipline<Report>[];
+  readonly entries: readonly WorkspaceCatalogItem<Report>[];
+  readonly byReportId: ReadonlyMap<string, WorkspaceCatalogItem<Report>>;
+  readonly byDisciplineId: ReadonlyMap<
+    string,
+    OrganizedWorkspaceDiscipline<Report>
+  >;
 }
 
 export const SIDEBAR_REPORT_THRESHOLD = 5;
@@ -159,6 +241,215 @@ export function filterAndGroupReports<
     });
   }
   return groups;
+}
+
+function buildCatalogGroups<Report extends WorkspaceReportItem>(
+  items: readonly WorkspaceCatalogItem<Report>[],
+  prefix: string,
+  keyOf: (entry: WorkspaceCatalogItem<Report>) => string,
+  labelOf: (entry: WorkspaceCatalogItem<Report>) => string,
+  orderOf: (entry: WorkspaceCatalogItem<Report>, index: number) => number,
+  iconOf?: (entry: WorkspaceCatalogItem<Report>) => string | undefined,
+): WorkspaceCatalogGroup<Report>[] {
+  const buckets = new Map<
+    string,
+    {
+      label: string;
+      icon?: string;
+      order: number;
+      firstIndex: number;
+      entries: { entry: WorkspaceCatalogItem<Report>; index: number }[];
+    }
+  >();
+
+  for (let index = 0; index < items.length; index += 1) {
+    const entry = items[index];
+    if (!entry) continue;
+    const rawKey = keyOf(entry);
+    const value = `${prefix}:${rawKey}`;
+    let bucket = buckets.get(value);
+    if (!bucket) {
+      bucket = {
+        label: labelOf(entry),
+        icon: iconOf?.(entry),
+        order: orderOf(entry, index),
+        firstIndex: index,
+        entries: [],
+      };
+      buckets.set(value, bucket);
+    }
+    bucket.entries.push({ entry, index });
+  }
+
+  const sortedBuckets = [...buckets.entries()].sort((a, b) => {
+    const orderDiff = a[1].order - b[1].order;
+    return orderDiff !== 0 ? orderDiff : a[1].firstIndex - b[1].firstIndex;
+  });
+
+  return sortedBuckets.map(([value, bucket]) => {
+    bucket.entries.sort((a, b) => {
+      const aOrder = a.entry.order ?? a.index;
+      const bOrder = b.entry.order ?? b.index;
+      return aOrder !== bOrder ? aOrder - bOrder : a.index - b.index;
+    });
+    return {
+      value,
+      label: bucket.label,
+      ...(bucket.icon !== undefined ? { icon: bucket.icon } : {}),
+      order: bucket.order,
+      items: bucket.entries.map((item) => item.entry),
+    };
+  });
+}
+
+const FALLBACK_DISCIPLINE: WorkspaceCatalogDiscipline = {
+  id: 'other',
+  label: DEFAULT_GROUP_ID,
+  shortLabel: 'Other',
+  railCode: 'All',
+};
+
+export function organizeWorkspaceCatalog<
+  Report extends WorkspaceReportItem = WorkspaceReportItem,
+>(
+  reports: readonly Report[],
+  options: {
+    readonly disciplines: readonly WorkspaceCatalogDiscipline[];
+    readonly classify: (
+      report: Report,
+    ) => WorkspaceCatalogItem<Report> | undefined;
+  },
+): OrganizedWorkspaceCatalog<Report> {
+  const disciplineMap = new Map(
+    options.disciplines.map((discipline) => [discipline.id, discipline]),
+  );
+  const entries: WorkspaceCatalogItem<Report>[] = [];
+  const byReportId = new Map<string, WorkspaceCatalogItem<Report>>();
+  const perDiscipline = new Map<string, WorkspaceCatalogItem<Report>[]>();
+
+  for (let index = 0; index < reports.length; index += 1) {
+    const report = reports[index];
+    if (!report) continue;
+    const classified = options.classify(report);
+    const groupKey = report.group?.trim() || DEFAULT_GROUP_ID;
+    const entry: WorkspaceCatalogItem<Report> = classified ?? {
+      report,
+      disciplineId: FALLBACK_DISCIPLINE.id,
+      layer: effectiveReportKind(report) === 'shared' ? 'reference' : 'primary',
+      sectionKey: groupKey,
+      sectionLabel:
+        groupKey === DEFAULT_GROUP_ID
+          ? DEFAULT_GROUP_ID
+          : formatGroupLabel(groupKey),
+      topicKey: groupKey,
+      topicLabel:
+        groupKey === DEFAULT_GROUP_ID
+          ? DEFAULT_GROUP_ID
+          : formatGroupLabel(groupKey),
+      shortLabel: report.title,
+      topicItemLabel: report.title,
+      order: index,
+    };
+
+    entries.push(entry);
+    byReportId.set(report.id, entry);
+
+    let bucket = perDiscipline.get(entry.disciplineId);
+    if (!bucket) {
+      bucket = [];
+      perDiscipline.set(entry.disciplineId, bucket);
+    }
+    bucket.push(entry);
+  }
+
+  const orderedDisciplineIds: string[] = [];
+  for (const discipline of options.disciplines) {
+    if (perDiscipline.has(discipline.id)) {
+      orderedDisciplineIds.push(discipline.id);
+    }
+  }
+  for (const disciplineId of perDiscipline.keys()) {
+    if (!disciplineMap.has(disciplineId)) {
+      orderedDisciplineIds.push(disciplineId);
+    }
+  }
+
+  const disciplines: OrganizedWorkspaceDiscipline<Report>[] = [];
+  const byDisciplineId = new Map<
+    string,
+    OrganizedWorkspaceDiscipline<Report>
+  >();
+
+  for (const disciplineId of orderedDisciplineIds) {
+    const items = perDiscipline.get(disciplineId);
+    if (!items || items.length === 0) continue;
+    const discipline =
+      disciplineMap.get(disciplineId) ??
+      (disciplineId === FALLBACK_DISCIPLINE.id
+        ? FALLBACK_DISCIPLINE
+        : {
+            id: disciplineId,
+            label: formatGroupLabel(disciplineId),
+            shortLabel: formatGroupLabel(disciplineId).slice(0, 5),
+            railCode: disciplineId.slice(0, 3).toUpperCase(),
+          });
+
+    const primaryItems = items.filter((item) => item.layer === 'primary');
+    const referenceItems = items.filter((item) => item.layer === 'reference');
+
+    const sections = buildCatalogGroups(
+      primaryItems,
+      `${disciplineId}:sec`,
+      (item) => item.sectionKey,
+      (item) => item.sectionLabel,
+      (item, index) => item.sectionOrder ?? index,
+      (item) => item.sectionIcon,
+    );
+
+    const topics = buildCatalogGroups(
+      primaryItems,
+      `${disciplineId}:top`,
+      (item) => item.topicKey ?? item.sectionKey,
+      (item) => item.topicLabel ?? item.sectionLabel,
+      (item, index) => item.topicOrder ?? index,
+    );
+
+    const clauses = buildCatalogGroups(
+      referenceItems,
+      `${disciplineId}:cls`,
+      (item) => item.sectionKey,
+      (item) => item.sectionLabel,
+      (item, index) => item.sectionOrder ?? index,
+    );
+
+    const hasDistinctTopics =
+      primaryItems.length > 0 &&
+      primaryItems.some(
+        (item) => item.topicKey && item.topicKey !== item.sectionKey,
+      );
+
+    const organized: OrganizedWorkspaceDiscipline<Report> = {
+      discipline,
+      totalCount: items.length,
+      primaryCount: primaryItems.length,
+      referenceCount: referenceItems.length,
+      hasSections: sections.length > 0,
+      hasTopics: hasDistinctTopics && topics.length > 0,
+      hasClauses: clauses.length > 0,
+      sections,
+      topics,
+      clauses,
+    };
+    disciplines.push(organized);
+    byDisciplineId.set(disciplineId, organized);
+  }
+
+  return {
+    disciplines,
+    entries,
+    byReportId,
+    byDisciplineId,
+  };
 }
 
 export function readReportIdFromHash(hash: string): string | undefined {
