@@ -432,7 +432,7 @@
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic cross-section interaction under axial force and biaxial bending for Class 1–3 sections (Cl. 6.2.9.1 reduced plastic moments M_N,y,Rd / M_N,z,Rd and exponents alpha/beta for I/H, CHS, and RHS/SHS; Cl. 6.2.9.2 / Cl. 6.2.1(7) linear interaction for Class 3 and general open sections).",
+    "description": "Profile-agnostic cross-section interaction under axial force and biaxial bending for Class 1–4 sections (Cl. 6.2.9.1 reduced plastic moments M_N,y,Rd / M_N,z,Rd and exponents alpha/beta for I/H, CHS, and RHS/SHS; Cl. 6.2.9.2 / Cl. 6.2.1(7) linear interaction for Class 3 and general open sections; Cl. 6.2.9.3 Eq. (6.44) effective-section interaction with centroid-shift moments delta M_y,Ed and delta M_z,Ed for Class 4).",
     "standards": [
       "BS EN 1993-1-1"
     ],
@@ -442,6 +442,7 @@
       "interaction",
       "biaxial-bending",
       "axial",
+      "class-4",
       "steel"
     ]
   },
@@ -453,7 +454,7 @@
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic member buckling interaction per BS EN 1993-1-1 Cl. 6.3.3 Eqs. (6.61)–(6.62) using Annex B (Method 2) Tables B.1 and B.2 interaction factors k_yy, k_yz, k_zy, and k_zz for Class 1–3 members.",
+    "description": "Profile-agnostic member buckling interaction per BS EN 1993-1-1 Cl. 6.3.3 Eqs. (6.61)–(6.62) using Annex B (Method 2) Tables B.1 and B.2 interaction factors k_yy, k_yz, k_zy, and k_zz for Class 1–4 members including Class 4 centroid-shift moments delta M_y,Ed and delta M_z,Ed.",
     "standards": [
       "BS EN 1993-1-1"
     ],
@@ -463,6 +464,28 @@
       "interaction",
       "buckling",
       "annex-b",
+      "class-4",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-interaction-cm-factors",
+    "title": "EN 1993-1-1 Annex B Table B.3 equivalent uniform moment factor C_m",
+    "source": "calculations/shared/en1993/resistance/interaction_cm_factors.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "BS EN 1993-1-1 Annex B Table B.3 equivalent uniform moment factors C_m (C_my, C_mz, C_mLT) across linear end-moment diagrams, uniformly distributed loads with end moments, and concentrated loads with end moments.",
+    "standards": [
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "resistance",
+      "interaction",
+      "annex-b",
+      "cm-factors",
       "steel"
     ]
   },
@@ -2318,7 +2341,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–3 hot-rolled I- and H-sections.",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–4 hot-rolled I- and H-sections.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10025-2",
@@ -2343,7 +2366,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.1(7) linear cross-section check and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–3 hot-rolled parallel flange channels (PFC).",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.1(7) / Cl. 6.2.9.3 cross-section check with Class 4 centroid-shift moment delta M_z,Ed and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–4 hot-rolled parallel flange channels (PFC).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10025-2",
@@ -2369,7 +2392,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–4 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10210",
@@ -2395,7 +2418,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–4 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10210",
@@ -2421,7 +2444,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1/B.2 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1/B.2 member buckling check) for Class 1–4 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10210",
@@ -2472,7 +2495,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for hot-rolled I- and H-sections combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "description": "Composed Class 1–4 ULS beam-column design check for hot-rolled I- and H-sections combining axial buckling, plastic shear, Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.9 / Cl. 6.3.3 Annex B checks with Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
@@ -2523,7 +2546,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for hot-rolled parallel flange channels (PFC) combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.1(7) / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "description": "Composed Class 1–4 ULS beam-column design check for hot-rolled parallel flange channels (PFC) combining axial buckling, plastic shear, Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.1(7) / Cl. 6.2.9.3 / Cl. 6.3.3 Annex B checks with Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
@@ -2575,7 +2598,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for circular hollow sections (CHS) combining axial buckling, plastic shear, bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 interaction checks with Cl. 6.2.8 low-shear applicability.",
+    "description": "Composed Class 1–4 ULS beam-column design check for circular hollow sections (CHS) combining axial buckling, plastic shear (with Class 1–3 shell-shear applicability), Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 checks.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10210",
@@ -2626,7 +2649,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for square hollow sections (SHS) combining axial buckling, plastic shear, bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "description": "Composed Class 1–4 ULS beam-column design check for square hollow sections (SHS) combining axial buckling, plastic shear, Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 checks with Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
@@ -2678,7 +2701,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for rectangular hollow sections (RHS) combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "description": "Composed Class 1–4 ULS beam-column design check for rectangular hollow sections (RHS) combining axial buckling, plastic shear, Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.9 / Cl. 6.3.3 Annex B checks with Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
@@ -2882,7 +2905,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction for Class 1–3 doubly symmetric welded I-sections per BS EN 1993-1-1 Cl. 6.2.9 and Cl. 6.3.3 Annex B (Method 2) using welded Table 6.2 and LTB curves.",
+    "description": "Combined axial compression and biaxial bending interaction for Class 1–4 doubly symmetric welded I-sections per BS EN 1993-1-1 Cl. 6.2.9 and Cl. 6.3.3 Annex B (Method 2) using welded Table 6.2 and LTB curves.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 10025-2",
@@ -2934,7 +2957,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(c) plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "description": "Composed Class 1–4 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(c) plastic shear, Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.9 / Cl. 6.3.3 Annex B checks with Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
       "BS EN 1993-1-1",
       "BS EN 1993-1-5",
@@ -2950,6 +2973,165 @@
       "plate-girder",
       "beam-column-check",
       "uls"
+    ]
+  },
+  {
+    "id": "en1993-tee-split-from-i-interaction",
+    "title": "EN 1993: Tee split from I-section axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/tee_split_from_i/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.1(7) / Cl. 6.2.9.3 cross-section check with Class 4 centroid-shift moment delta M_y,Ed and Cl. 6.3.3 Annex B Method 2 member buckling check with flexural-torsional buckling and monosymmetric LTB) for Class 1–4 structural tees split from rolled I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "tee",
+      "interaction",
+      "biaxial-bending",
+      "annex-b",
+      "class-4"
+    ]
+  },
+  {
+    "id": "en1993-tee-split-from-i-beam-check",
+    "title": "EN 1993: Tee split from I-section ULS beam design check",
+    "source": "calculations/steel/en1993/tee_split_from_i/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for structural tees split from rolled I-sections combining stem plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, monosymmetric Cl. 6.3.2 LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "tee",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "en1993-tee-split-from-i-beam-column-check",
+    "title": "EN 1993: Tee split from I-section ULS beam-column design check",
+    "source": "calculations/steel/en1993/tee_split_from_i/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–4 ULS beam-column design check for structural tees split from rolled I-sections combining flexural/flexural-torsional buckling, stem shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.9.3 / Cl. 6.3.3 Annex B checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "tee",
+      "beam-column-check",
+      "uls",
+      "class-4"
+    ]
+  },
+  {
+    "id": "en1993-ehs-interaction",
+    "title": "EN 1993: Elliptical hollow section axial and biaxial bending interaction",
+    "source": "calculations/steel/en1993/ehs/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Combined Interaction",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1/B.2 member buckling check) for Class 1–4 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) elliptical hollow sections (EHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "interaction",
+      "biaxial-bending",
+      "annex-b",
+      "class-4",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-ehs-beam-check",
+    "title": "EN 1993: Elliptical hollow section ULS beam design check",
+    "source": "calculations/steel/en1993/ehs/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed ULS beam design check for elliptical hollow sections (EHS) combining Cl. 6.2.6(3)(g) plastic shear (with Class 1–3 shell-shear applicability), Cl. 6.2.5/6.2.8 high-shear bending, and Cl. 6.3.2 LTB checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "beam-check",
+      "uls",
+      "hot-finished",
+      "cold-formed"
+    ]
+  },
+  {
+    "id": "en1993-ehs-beam-column-check",
+    "title": "EN 1993: Elliptical hollow section ULS beam-column design check",
+    "source": "calculations/steel/en1993/ehs/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Member Design Checks",
+    "kind": "report",
+    "description": "Composed Class 1–4 ULS beam-column design check for elliptical hollow sections (EHS) combining axial buckling, Cl. 6.2.6(3)(g) plastic shear (with Class 1–3 shell-shear applicability), Cl. 6.2.8/6.2.10 high-shear reduced bending and interaction, and Cl. 6.2.9 / Cl. 6.3.3 Annex B checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-6",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "beam-column-check",
+      "uls",
+      "class-4",
+      "hot-finished",
+      "cold-formed"
     ]
   }
 ]

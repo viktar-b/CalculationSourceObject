@@ -380,7 +380,7 @@
     {
       "id": "i-bc-high-shear-na",
       "target": "en1993-hot-formed-i-beam-column-check",
-      "branch": "Hot-rolled I-section beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "branch": "Hot-rolled I-section beam-column high shear V_Ed > 0.5 V_pl,Rd (Cl. 6.2.8/6.2.10 reduced interaction)",
       "inputs": {
         "applied_axial_force": 600.0,
         "applied_moment_y": 100.0,
@@ -413,7 +413,7 @@
     {
       "id": "pfc-bc-high-shear-na",
       "target": "en1993-pfc-beam-column-check",
-      "branch": "PFC beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "branch": "PFC beam-column high shear V_Ed > 0.5 V_pl,Rd (Cl. 6.2.8/6.2.10 reduced interaction)",
       "inputs": {
         "applied_axial_force": 140.0,
         "applied_moment_y": 35.0,
@@ -446,7 +446,7 @@
     {
       "id": "chs-bc-high-shear-na",
       "target": "en1993-chs-beam-column-check",
-      "branch": "CHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "branch": "CHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Cl. 6.2.8/6.2.10 reduced interaction)",
       "inputs": {
         "applied_axial_force": 220.0,
         "applied_moment_y": 16.0,
@@ -479,7 +479,7 @@
     {
       "id": "shs-bc-high-shear-na",
       "target": "en1993-shs-beam-column-check",
-      "branch": "SHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "branch": "SHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Cl. 6.2.8/6.2.10 reduced interaction)",
       "inputs": {
         "applied_axial_force": 450.0,
         "applied_moment_y": 45.0,
@@ -513,7 +513,7 @@
     {
       "id": "rhs-bc-high-shear-na",
       "target": "en1993-rhs-beam-column-check",
-      "branch": "RHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable interaction)",
+      "branch": "RHS beam-column high shear V_Ed > 0.5 V_pl,Rd (Cl. 6.2.8/6.2.10 reduced interaction)",
       "inputs": {
         "applied_axial_force": 300.0,
         "applied_moment_y": 40.0,
@@ -556,63 +556,6 @@
       "reason": "Wall thickness must be less than half the outside diameter",
       "inputs": { "outside_diameter": 100.0, "wall_thickness": 50.0 },
       "messageIncludes": "Wall thickness"
-    },
-    {
-      "id": "i-bc-reject-class4",
-      "target": "en1993-hot-formed-i-beam-column-check",
-      "guard": "choice",
-      "reason": "Class 4 hot-rolled I-section rejected by Cl. 6.2.9/6.3.3 scope guard",
-      "inputs": {
-        "section_depth": 450.0,
-        "section_width": 190.0,
-        "web_thickness": 9.0,
-        "flange_thickness": 14.0,
-        "root_radius": 10.0
-      }
-    },
-    {
-      "id": "pfc-bc-reject-class4",
-      "target": "en1993-pfc-beam-column-check",
-      "guard": "choice",
-      "reason": "Class 4 slender PFC section rejected by Cl. 6.2.9/6.3.3 scope guard",
-      "inputs": {
-        "section_depth": 430.0,
-        "section_width": 100.0,
-        "web_thickness": 6.0,
-        "flange_thickness": 14.0,
-        "root_radius": 10.0
-      }
-    },
-    {
-      "id": "chs-bc-reject-class4",
-      "target": "en1993-chs-beam-column-check",
-      "guard": "choice",
-      "reason": "Class 4 slender CHS tube rejected by Cl. 6.2.9/6.3.3 scope guard",
-      "inputs": {
-        "outside_diameter": 508.0,
-        "wall_thickness": 5.0
-      }
-    },
-    {
-      "id": "shs-bc-reject-class4",
-      "target": "en1993-shs-beam-column-check",
-      "guard": "choice",
-      "reason": "Class 4 slender SHS tube rejected by Cl. 6.2.9/6.3.3 scope guard",
-      "inputs": {
-        "section_depth": 320.0,
-        "wall_thickness": 5.0
-      }
-    },
-    {
-      "id": "rhs-bc-reject-class4",
-      "target": "en1993-rhs-beam-column-check",
-      "guard": "choice",
-      "reason": "Class 4 slender RHS tube rejected by Cl. 6.2.9/6.3.3 scope guard",
-      "inputs": {
-        "section_depth": 400.0,
-        "section_width": 260.0,
-        "wall_thickness": 5.0
-      }
     }
   ],
   "invariants": [

@@ -13,6 +13,8 @@ from cso_python import (
 )
 
 from .interaction_types import (
+    DeltaMomentY,
+    DeltaMomentZ,
     DesignAxialForce,
     DesignMomentY,
     DesignMomentZ,
@@ -48,7 +50,7 @@ def calculate(
         float,
         symbol(
             glyph='N_{"Rd"}',
-            description="Design cross-section axial resistance (N_pl,Rd Class 1–2; N_c,Rd Class 3)",
+            description="Design cross-section axial resistance (N_pl,Rd Class 1–2; N_c,Rd Class 3–4 using A_eff)",
             unit="kN",
         ),
         bounds(gt=0.0),
@@ -57,7 +59,7 @@ def calculate(
         float,
         symbol(
             glyph='M_{"c,y,Rd"}',
-            description="Design major-axis cross-section bending resistance (M_pl,y,Rd Class 1–2; M_el,y,Rd Class 3)",
+            description="Design major-axis cross-section bending resistance (W_pl,y Class 1–2; W_el,y Class 3; W_eff,y Class 4)",
             unit="kNm",
         ),
         bounds(gt=0.0),
@@ -66,7 +68,7 @@ def calculate(
         float,
         symbol(
             glyph='M_{"c,z,Rd"}',
-            description="Design minor-axis cross-section bending resistance (M_pl,z,Rd Class 1–2; M_el,z,Rd Class 3)",
+            description="Design minor-axis cross-section bending resistance (W_pl,z Class 1–2; W_el,z Class 3; W_eff,z Class 4)",
             unit="kNm",
         ),
         bounds(gt=0.0),
@@ -89,19 +91,21 @@ def calculate(
         ),
         bounds(ge=0.0, le=1.0),
     ] = 0.3,
+    delta_moment_y: DeltaMomentY = 0.0,
+    delta_moment_z: DeltaMomentZ = 0.0,
 ) -> CalculationResults:
     text(
         id="scope",
         content=(
-            "- Covers Class 1–3 cross-sections only; Class 4 eccentric-shift (e_{N}) interaction is deferred.\n"
-            "- Enter N_{Ed}, M_{y,Ed}, and M_{z,Ed} as non-negative magnitudes; any Cl. 6.2.8 high-shear moment reduction must be applied upstream.\n"
-            "- When n_{ax} >= 1.0, reduced plastic bending resistances are zero and utilization reports the linear overload sum n_{ax} + M_{y,Ed}/M_{c,y,Rd} + M_{z,Ed}/M_{c,z,Rd}."
+            "- Covers Class 1–4 cross-sections: Cl. 6.2.9.1 plastic interaction (Class 1–2), Cl. 6.2.9.2 / Cl. 6.2.1(7) linear elastic interaction (Class 3 & general open), and Cl. 6.2.9.3 Eq. (6.44) with ΔM_{y,Ed}, ΔM_{z,Ed} (Class 4).\n"
+            "- Enter N_{Ed}, M_{y,Ed}, M_{z,Ed}, ΔM_{y,Ed}, and ΔM_{z,Ed} as non-negative magnitudes; ΔM_{Ed} applies only to Class 4, and Cl. 6.2.8 shear reduction is applied upstream.\n"
+            "- When n_{ax} >= 1.0, reduced plastic resistances are zero and utilization reports the linear overload sum."
         ),
     )
 
     with document_section(
         id="axial-and-ratios",
-        title="Axial ratio, area ratios, and linear elastic interaction",
+        title="Axial ratio, effective moments, area ratios, and linear elastic interaction",
     ):
         axial_utilization: Annotated[
             float,
@@ -112,6 +116,46 @@ def calculate(
                 unit="",
             ),
         ] = applied_axial_force / axial_resistance
+
+        active_delta_moment_y: Annotated[
+            float,
+            symbol(
+                id="dM_y_act",
+                glyph='Δ_{"My,act"}',
+                description="Active Class 4 centroid-shift major-axis moment (0 for Classes 1–3)",
+                unit="kNm",
+            ),
+        ] = delta_moment_y if section_class == 4 else 0.0
+
+        active_delta_moment_z: Annotated[
+            float,
+            symbol(
+                id="dM_z_act",
+                glyph='Δ_{"Mz,act"}',
+                description="Active Class 4 centroid-shift minor-axis moment (0 for Classes 1–3)",
+                unit="kNm",
+            ),
+        ] = delta_moment_z if section_class == 4 else 0.0
+
+        total_moment_y: Annotated[
+            float,
+            symbol(
+                id="M_y_tot",
+                glyph="M_{y,tot}",
+                description="Total design major-axis bending moment M_y,Ed + ΔM_y,Ed (Cl. 6.2.9.3 Eq. (6.44))",
+                unit="kNm",
+            ),
+        ] = applied_moment_y + active_delta_moment_y
+
+        total_moment_z: Annotated[
+            float,
+            symbol(
+                id="M_z_tot",
+                glyph="M_{z,tot}",
+                description="Total design minor-axis bending moment M_z,Ed + ΔM_z,Ed (Cl. 6.2.9.3 Eq. (6.44))",
+                unit="kNm",
+            ),
+        ] = applied_moment_z + active_delta_moment_z
 
         capped_web_area_ratio: Annotated[
             float,
@@ -138,13 +182,13 @@ def calculate(
             symbol(
                 id="U_lin",
                 glyph='U_{"lin"}',
-                description="Conservative linear interaction ratio (Cl. 6.2.1(7) / Cl. 6.2.9.2 Class 3)",
+                description="Linear interaction ratio (Cl. 6.2.1(7) / Cl. 6.2.9.2 Class 3 / Cl. 6.2.9.3 Eq. (6.44) Class 4)",
                 unit="",
             ),
         ] = (
             axial_utilization
-            + applied_moment_y / moment_resistance_y
-            + applied_moment_z / moment_resistance_z
+            + total_moment_y / moment_resistance_y
+            + total_moment_z / moment_resistance_z
         )
 
     with document_section(
@@ -267,20 +311,36 @@ def calculate(
             symbol(
                 id="M_N_y_lin",
                 glyph='M_{"N,y,lin"}',
-                description="Linear-interaction reduced major-axis moment resistance for Class 3 or general open sections",
+                description="Linear-interaction reduced major-axis moment resistance for Class 3–4 or general open sections",
                 unit="kNm",
             ),
-        ] = 0.0 if axial_utilization >= 1.0 else moment_resistance_y * (1.0 - axial_utilization)
+        ] = (
+            0.0
+            if axial_utilization >= 1.0
+            else max(
+                0.0,
+                moment_resistance_y * (1.0 - axial_utilization)
+                - active_delta_moment_y,
+            )
+        )
 
         linear_moment_z: Annotated[
             float,
             symbol(
                 id="M_N_z_lin",
                 glyph='M_{"N,z,lin"}',
-                description="Linear-interaction reduced minor-axis moment resistance for Class 3 or general open sections",
+                description="Linear-interaction reduced minor-axis moment resistance for Class 3–4 or general open sections",
                 unit="kNm",
             ),
-        ] = 0.0 if axial_utilization >= 1.0 else moment_resistance_z * (1.0 - axial_utilization)
+        ] = (
+            0.0
+            if axial_utilization >= 1.0
+            else max(
+                0.0,
+                moment_resistance_z * (1.0 - axial_utilization)
+                - active_delta_moment_z,
+            )
+        )
 
         reduced_moment_resistance_y: Annotated[
             float,
@@ -292,7 +352,7 @@ def calculate(
             ),
         ] = (
             linear_moment_y
-            if (section_class == 3 or profile_family == 4)
+            if (section_class >= 3 or profile_family == 4)
             else ih_moment_y
             if profile_family == 1
             else chs_moment_y
@@ -310,7 +370,7 @@ def calculate(
             ),
         ] = (
             linear_moment_z
-            if (section_class == 3 or profile_family == 4)
+            if (section_class >= 3 or profile_family == 4)
             else ih_moment_z
             if profile_family == 1
             else chs_moment_z
@@ -346,7 +406,7 @@ def calculate(
             ),
         ] = (
             1.0
-            if (section_class == 3 or profile_family == 4)
+            if (section_class >= 3 or profile_family == 4)
             else 2.0
             if profile_family <= 2
             else rhs_biaxial_exponent
@@ -362,7 +422,7 @@ def calculate(
             ),
         ] = (
             1.0
-            if (section_class == 3 or profile_family == 4)
+            if (section_class >= 3 or profile_family == 4)
             else max(5.0 * axial_utilization, 1.0)
             if profile_family == 1
             else 2.0
@@ -448,7 +508,7 @@ def calculate(
             ),
         ] = (
             linear_interaction_ratio
-            if (section_class == 3 or profile_family == 4)
+            if (section_class >= 3 or profile_family == 4)
             else plastic_interaction_utilization
         )
 

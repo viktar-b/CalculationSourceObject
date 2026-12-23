@@ -388,17 +388,19 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
     }
   }, 180_000);
 
-  test('beam_column_check assemblies produce Pass, Fail, and Cl. 6.2.8 low-shear Not-applicable propagation across all 5 profiles', () => {
+  test('beam_column_check assemblies produce Pass, Fail, and Cl. 6.2.8/6.2.10 high-shear reduced interaction across all 5 profiles', () => {
     const bcCases: {
       profile: string;
       source: string;
+      shearAppId: string;
       safeInputs: Record<string, number>;
       failInputs: Record<string, number>;
-      highShearNaInputs: Record<string, number>;
+      highShearInputs: Record<string, number>;
     }[] = [
       {
         profile: 'hot_rolled_i',
         source: 'steel/en1993/hot_rolled_i/beam_column_check.cso.py',
+        shearAppId: 'shear-buckling-exemption',
         safeInputs: {
           applied_axial_force: 500,
           applied_moment_y: 85,
@@ -411,7 +413,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
           applied_moment_z: 75,
           applied_shear: 120,
         },
-        highShearNaInputs: {
+        highShearInputs: {
           applied_axial_force: 500,
           applied_moment_y: 85,
           applied_moment_z: 20,
@@ -421,6 +423,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       {
         profile: 'pfc',
         source: 'steel/en1993/pfc/beam_column_check.cso.py',
+        shearAppId: 'shear-buckling-exemption',
         safeInputs: {
           applied_axial_force: 140,
           applied_moment_y: 35,
@@ -433,7 +436,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
           applied_moment_z: 25,
           applied_shear: 90,
         },
-        highShearNaInputs: {
+        highShearInputs: {
           applied_axial_force: 140,
           applied_moment_y: 35,
           applied_moment_z: 5,
@@ -443,6 +446,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       {
         profile: 'chs',
         source: 'steel/en1993/chs/beam_column_check.cso.py',
+        shearAppId: 'chs-shell-shear-exemption',
         safeInputs: {
           applied_axial_force: 220,
           applied_moment_y: 16,
@@ -455,7 +459,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
           applied_moment_z: 30,
           applied_shear: 80,
         },
-        highShearNaInputs: {
+        highShearInputs: {
           applied_axial_force: 220,
           applied_moment_y: 16,
           applied_moment_z: 6,
@@ -465,6 +469,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       {
         profile: 'shs',
         source: 'steel/en1993/shs/beam_column_check.cso.py',
+        shearAppId: 'shear-buckling-exemption',
         safeInputs: {
           applied_axial_force: 450,
           applied_moment_y: 45,
@@ -477,7 +482,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
           applied_moment_z: 90,
           applied_shear: 140,
         },
-        highShearNaInputs: {
+        highShearInputs: {
           applied_axial_force: 450,
           applied_moment_y: 45,
           applied_moment_z: 20,
@@ -487,6 +492,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       {
         profile: 'rhs',
         source: 'steel/en1993/rhs/beam_column_check.cso.py',
+        shearAppId: 'shear-buckling-exemption',
         safeInputs: {
           applied_axial_force: 300,
           applied_moment_y: 40,
@@ -499,7 +505,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
           applied_moment_z: 60,
           applied_shear: 120,
         },
-        highShearNaInputs: {
+        highShearInputs: {
           applied_axial_force: 300,
           applied_moment_y: 40,
           applied_moment_z: 10,
@@ -509,14 +515,12 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
     ];
 
     for (const tc of bcCases) {
-      // Safe: all checks Pass, low-shear applicability Applicable
       const safeVerify = verifyCase(tc.source, tc.safeInputs);
       expect(safeVerify.status, `${tc.profile} safe verify`).toBe(0);
       const safeOutcomes = executeAndDeriveOutcomes(tc.source, tc.safeInputs);
-      expect(
-        safeOutcomes.applicability['low-shear-interaction'],
-        tc.profile,
-      ).toBe('applicable');
+      expect(safeOutcomes.applicability[tc.shearAppId], tc.profile).toBe(
+        'applicable',
+      );
       for (const id of [
         'compression-utilization',
         'shear-utilization',
@@ -531,14 +535,12 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
         );
       }
 
-      // Over-utilized: interaction and governing checks Fail
       const failVerify = verifyCase(tc.source, tc.failInputs);
       expect(failVerify.status, `${tc.profile} fail verify`).toBe(0);
       const failOutcomes = executeAndDeriveOutcomes(tc.source, tc.failInputs);
-      expect(
-        failOutcomes.applicability['low-shear-interaction'],
-        tc.profile,
-      ).toBe('applicable');
+      expect(failOutcomes.applicability[tc.shearAppId], tc.profile).toBe(
+        'applicable',
+      );
       expect(failOutcomes.checks['governing-utilization'], tc.profile).toBe(
         'fail',
       );
@@ -547,33 +549,39 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
         tc.profile,
       ).toBe('fail');
 
-      // High shear (V_Ed > 0.5 V_pl,Rd): low-shear-interaction is Not applicable and
-      // propagates onto bending, interaction, and governing checks while compression & shear pass
-      const naVerify = verifyCase(tc.source, tc.highShearNaInputs);
-      expect(naVerify.status, `${tc.profile} high-shear verify`).toBe(0);
-      const naOutcomes = executeAndDeriveOutcomes(
+      const hiVerify = verifyCase(tc.source, tc.highShearInputs);
+      expect(hiVerify.status, `${tc.profile} high-shear verify`).toBe(0);
+      const hiOutcomes = executeAndDeriveOutcomes(
         tc.source,
-        tc.highShearNaInputs,
+        tc.highShearInputs,
       );
-      expect(
-        naOutcomes.applicability['low-shear-interaction'],
-        tc.profile,
-      ).toBe('not-applicable');
-      expect(naOutcomes.checks['compression-utilization'], tc.profile).toBe(
-        'pass',
+      expect(hiOutcomes.applicability[tc.shearAppId], tc.profile).toBe(
+        'applicable',
       );
-      expect(naOutcomes.checks['shear-utilization'], tc.profile).toBe('pass');
+      expect(hiOutcomes.checks['shear-utilization'], tc.profile).toBe('pass');
       for (const id of [
+        'compression-utilization',
         'bending-utilization',
         'cross-section-interaction-utilization',
         'member-interaction-6-61',
         'member-interaction-6-62',
         'governing-utilization',
       ]) {
-        expect(naOutcomes.checks[id], `${tc.profile} high-shear ${id}`).toBe(
-          'not-applicable',
-        );
+        expect(
+          hiOutcomes.checks[id],
+          `${tc.profile} high-shear ${id}`,
+        ).not.toBe('not-applicable');
       }
+      expect(
+        hiOutcomes.rootOutputs.active_bending_resistance,
+        `${tc.profile} high-shear caps M_Rd`,
+      ).toBeLessThanOrEqual(safeOutcomes.rootOutputs.active_bending_resistance);
+      expect(
+        hiOutcomes.rootOutputs.cross_section_interaction_utilization,
+        `${tc.profile} high-shear raises cross-section interaction`,
+      ).toBeGreaterThan(
+        safeOutcomes.rootOutputs.cross_section_interaction_utilization,
+      );
     }
   }, 180_000);
 

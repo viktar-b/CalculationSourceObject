@@ -1,0 +1,1089 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-class4-interaction-tee-ehs",
+  "description": "Multi-branch verification, guard rejections, and physics invariants for Annex B Table B.3 C_m factors, Class 4 and Cl. 6.2.8/6.2.10 high-shear combined interaction across all 8 steel profiles, and Split Tee + EHS interaction and ULS member checks.",
+  "cases": [
+    {
+      "id": "cm-linear-psi-pos1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 linear end moments uniform sagging (psi = +1.0)",
+      "inputs": { "diagram_type": 1, "moment_ratio": 1.0 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "equivalent_moment_factor",
+          "ge": 0.4,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "cm-linear-psi-zero",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 linear end moments triangular (psi = 0.0)",
+      "inputs": { "diagram_type": 1, "moment_ratio": 0.0 }
+    },
+    {
+      "id": "cm-linear-psi-neg05",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 linear end moments at 0.4 floor boundary (psi = -0.5)",
+      "inputs": { "diagram_type": 1, "moment_ratio": -0.5 }
+    },
+    {
+      "id": "cm-linear-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 linear end moments double curvature clamped at 0.4 (psi = -1.0)",
+      "inputs": { "diagram_type": 1, "moment_ratio": -1.0 }
+    },
+    {
+      "id": "cm-udl-span-pos1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 UDL span-moment governing (alpha_h = +1.0)",
+      "inputs": { "diagram_type": 2, "moment_regime": 1, "moment_ratio": 1.0 }
+    },
+    {
+      "id": "cm-udl-span-zero",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 UDL simply supported span-moment governing (alpha_h = 0.0)",
+      "inputs": { "diagram_type": 2, "moment_regime": 1, "moment_ratio": 0.0 }
+    },
+    {
+      "id": "cm-udl-span-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 UDL span-moment governing opposite signs (alpha_h = -1.0)",
+      "inputs": { "diagram_type": 2, "moment_regime": 1, "moment_ratio": -1.0 }
+    },
+    {
+      "id": "cm-udl-end-pos1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 UDL end-moment governing continuity boundary (alpha_s = +1.0)",
+      "inputs": { "diagram_type": 2, "moment_regime": 2, "moment_ratio": 1.0 }
+    },
+    {
+      "id": "cm-udl-end-pos05",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 UDL end-moment governing positive ratio (alpha_s = +0.5)",
+      "inputs": { "diagram_type": 2, "moment_regime": 2, "moment_ratio": 0.5 }
+    },
+    {
+      "id": "cm-udl-end-zero",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 UDL end-moment governing clamped at 0.4 (alpha_s = 0.0)",
+      "inputs": { "diagram_type": 2, "moment_regime": 2, "moment_ratio": 0.0 }
+    },
+    {
+      "id": "cm-udl-end-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 UDL end-moment governing opposite signs boundary (alpha_s = -1.0)",
+      "inputs": { "diagram_type": 2, "moment_regime": 2, "moment_ratio": -1.0 }
+    },
+    {
+      "id": "cm-point-span-pos1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 concentrated load span-moment governing (alpha_h = +1.0)",
+      "inputs": { "diagram_type": 3, "moment_regime": 1, "moment_ratio": 1.0 }
+    },
+    {
+      "id": "cm-point-span-zero",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 concentrated load simply supported (alpha_h = 0.0)",
+      "inputs": { "diagram_type": 3, "moment_regime": 1, "moment_ratio": 0.0 }
+    },
+    {
+      "id": "cm-point-span-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 concentrated load span-moment governing opposite signs (alpha_h = -1.0)",
+      "inputs": { "diagram_type": 3, "moment_regime": 1, "moment_ratio": -1.0 }
+    },
+    {
+      "id": "cm-point-end-pos1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 concentrated load end-moment governing boundary (alpha_s = +1.0)",
+      "inputs": { "diagram_type": 3, "moment_regime": 2, "moment_ratio": 1.0 }
+    },
+    {
+      "id": "cm-point-end-neg02",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 concentrated load end-moment governing clamped at 0.4 (alpha_s = -0.2)",
+      "inputs": { "diagram_type": 3, "moment_regime": 2, "moment_ratio": -0.2 }
+    },
+    {
+      "id": "cm-point-end-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 concentrated load end-moment governing opposite signs boundary (alpha_s = -1.0)",
+      "inputs": { "diagram_type": 3, "moment_regime": 2, "moment_ratio": -1.0 }
+    },
+    {
+      "id": "cs-class4-zero-shift",
+      "target": "en1993-interaction-cross-section",
+      "branch": "Layer B Class 4 cross-section interaction with zero centroid shift",
+      "inputs": {
+        "section_class": 4,
+        "profile_family": 4,
+        "delta_moment_y": 0.0,
+        "delta_moment_z": 0.0
+      }
+    },
+    {
+      "id": "cs-class4-with-shift",
+      "target": "en1993-interaction-cross-section",
+      "branch": "Layer B Class 4 cross-section interaction with centroid-shift moments delta M_y,Ed and delta M_z,Ed",
+      "inputs": {
+        "section_class": 4,
+        "profile_family": 4,
+        "delta_moment_y": 25.0,
+        "delta_moment_z": 8.0
+      }
+    },
+    {
+      "id": "annexb-class3-ref",
+      "target": "en1993-interaction-member-annex-b",
+      "branch": "Layer B Class 3 elastic Annex B member interaction baseline",
+      "inputs": {
+        "section_class": 3,
+        "torsional_susceptibility": 2,
+        "delta_moment_y": 0.0,
+        "delta_moment_z": 0.0
+      }
+    },
+    {
+      "id": "annexb-class4-zero-shift",
+      "target": "en1993-interaction-member-annex-b",
+      "branch": "Layer B Class 4 Annex B member interaction with zero centroid shift matches Class 3 elastic factors",
+      "inputs": {
+        "section_class": 4,
+        "torsional_susceptibility": 2,
+        "delta_moment_y": 0.0,
+        "delta_moment_z": 0.0
+      }
+    },
+    {
+      "id": "annexb-class4-with-shift",
+      "target": "en1993-interaction-member-annex-b",
+      "branch": "Layer B Class 4 Annex B member interaction with non-zero centroid-shift moments",
+      "inputs": {
+        "section_class": 4,
+        "torsional_susceptibility": 2,
+        "delta_moment_y": 25.0,
+        "delta_moment_z": 8.0
+      }
+    },
+    {
+      "id": "i-int-class4",
+      "target": "en1993-hot-formed-i-interaction",
+      "branch": "Hot-rolled I-section Class 4 slender web combined interaction",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 190.0,
+        "web_thickness": 9.0,
+        "flange_thickness": 14.0,
+        "root_radius": 10.0,
+        "steel_grade": 355,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 100.0,
+        "applied_moment_z": 15.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "governing_utilization", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "i-bc-class4",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section Class 4 beam-column check",
+      "inputs": {
+        "section_depth": 450.0,
+        "section_width": 190.0,
+        "web_thickness": 9.0,
+        "flange_thickness": 14.0,
+        "root_radius": 10.0,
+        "steel_grade": 355,
+        "applied_axial_force": 300.0,
+        "applied_moment_y": 80.0,
+        "applied_moment_z": 12.0,
+        "applied_shear": 120.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "welded-i-int-class4",
+      "target": "en1993-welded-i-interaction",
+      "branch": "Welded I-section Class 4 plate girder combined interaction",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 250.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 14.0,
+        "weld_throat": 5.0,
+        "applied_axial_force": 600.0,
+        "applied_moment_y": 250.0,
+        "applied_moment_z": 20.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "welded-i-bc-class4",
+      "target": "en1993-welded-i-beam-column-check",
+      "branch": "Welded I-section Class 4 beam-column check",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 250.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 14.0,
+        "weld_throat": 5.0,
+        "applied_axial_force": 500.0,
+        "applied_moment_y": 200.0,
+        "applied_moment_z": 15.0,
+        "applied_shear": 180.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "pfc-int-class4",
+      "target": "en1993-pfc-interaction",
+      "branch": "PFC Class 4 slender channel interaction with minor-axis centroid shift delta M_z,Ed",
+      "inputs": {
+        "section_depth": 430.0,
+        "section_width": 100.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 14.0,
+        "root_radius": 10.0,
+        "steel_grade": 355,
+        "applied_axial_force": 200.0,
+        "applied_moment_y": 40.0,
+        "applied_moment_z": 4.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "pfc-bc-class4",
+      "target": "en1993-pfc-beam-column-check",
+      "branch": "PFC Class 4 beam-column check",
+      "inputs": {
+        "section_depth": 430.0,
+        "section_width": 100.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 14.0,
+        "root_radius": 10.0,
+        "steel_grade": 355,
+        "applied_axial_force": 150.0,
+        "applied_moment_y": 30.0,
+        "applied_moment_z": 3.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "chs-int-class4",
+      "target": "en1993-chs-interaction",
+      "branch": "CHS Class 4 thin-walled circular tube combined interaction",
+      "inputs": {
+        "outside_diameter": 406.4,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 50.0,
+        "applied_moment_z": 15.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "chs-bc-class4",
+      "target": "en1993-chs-beam-column-check",
+      "branch": "CHS Class 4 beam-column check",
+      "inputs": {
+        "outside_diameter": 406.4,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "applied_axial_force": 350.0,
+        "applied_moment_y": 45.0,
+        "applied_moment_z": 12.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "shs-int-class4",
+      "target": "en1993-shs-interaction",
+      "branch": "SHS Class 4 slender square tube combined interaction",
+      "inputs": {
+        "section_depth": 250.0,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "applied_axial_force": 350.0,
+        "applied_moment_y": 40.0,
+        "applied_moment_z": 15.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "shs-bc-class4",
+      "target": "en1993-shs-beam-column-check",
+      "branch": "SHS Class 4 beam-column check",
+      "inputs": {
+        "section_depth": 250.0,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "applied_axial_force": 300.0,
+        "applied_moment_y": 35.0,
+        "applied_moment_z": 12.0,
+        "applied_shear": 120.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "rhs-int-class4-square",
+      "target": "en1993-rhs-interaction",
+      "branch": "Degenerate square Class 4 RHS (h = b = 250, t = 5) matches SHS Class 4 interaction",
+      "inputs": {
+        "section_depth": 250.0,
+        "section_width": 250.0,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "torsional_susceptibility": 1,
+        "applied_axial_force": 350.0,
+        "applied_moment_y": 40.0,
+        "applied_moment_z": 15.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "rhs-bc-class4-square",
+      "target": "en1993-rhs-beam-column-check",
+      "branch": "Degenerate square Class 4 RHS beam-column check matches SHS Class 4 beam-column check",
+      "inputs": {
+        "section_depth": 250.0,
+        "section_width": 250.0,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "torsional_susceptibility": 1,
+        "applied_axial_force": 300.0,
+        "applied_moment_y": 35.0,
+        "applied_moment_z": 12.0,
+        "applied_shear": 120.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "i-bc-low-shear-ref",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section beam-column low shear V_Ed < 0.5 V_pl,Rd baseline",
+      "inputs": {
+        "torsional_susceptibility": 1,
+        "applied_axial_force": 500.0,
+        "applied_moment_y": 85.0,
+        "applied_moment_z": 20.0,
+        "applied_shear": 120.0
+      }
+    },
+    {
+      "id": "i-bc-high-shear-reduced",
+      "target": "en1993-hot-formed-i-beam-column-check",
+      "branch": "Hot-rolled I-section beam-column high shear V_Ed > 0.5 V_pl,Rd reduces resistances smoothly",
+      "inputs": {
+        "torsional_susceptibility": 1,
+        "applied_axial_force": 500.0,
+        "applied_moment_y": 85.0,
+        "applied_moment_z": 20.0,
+        "applied_shear": 480.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "tee-int-default-class4",
+      "target": "en1993-tee-split-from-i-interaction",
+      "branch": "Split Tee default Class 4 compression with centroid-shift moment delta M_y,Ed > 0",
+      "inputs": {},
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "delta_moment_y", "gt": 0.0 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "tee-int-stocky-flange-comp",
+      "target": "en1993-tee-split-from-i-interaction",
+      "branch": "Stocky Class 1 Split Tee interaction with flange in compression (z_j > 0)",
+      "inputs": {
+        "section_breadth": 180.0,
+        "section_depth": 140.0,
+        "web_thickness": 16.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "bending_direction": 1,
+        "applied_axial_force": 250.0,
+        "applied_moment_y": 25.0,
+        "applied_moment_z": 5.0,
+        "buckling_length_lt": 5000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "range", "output": "monosymmetry_parameter_zj", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-int-stocky-stem-comp",
+      "target": "en1993-tee-split-from-i-interaction",
+      "branch": "Stocky Class 1 Split Tee interaction with stem toe in compression (z_j < 0)",
+      "inputs": {
+        "section_breadth": 180.0,
+        "section_depth": 140.0,
+        "web_thickness": 16.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "bending_direction": 2,
+        "applied_axial_force": 250.0,
+        "applied_moment_y": 25.0,
+        "applied_moment_z": 5.0,
+        "buckling_length_lt": 5000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "range", "output": "monosymmetry_parameter_zj", "lt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-beam-safe",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "branch": "Split Tee ULS beam check safe flange-in-compression defaults",
+      "inputs": {},
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "tee-beam-high-shear",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "branch": "Split Tee ULS beam check with Cl. 6.2.8 high shear V_Ed > 0.5 V_pl,Rd",
+      "inputs": {
+        "applied_shear": 500.0
+      },
+      "checks": [
+        { "kind": "range", "output": "high_shear_reduction_factor", "gt": 0.0 },
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "tee-beam-stem-comp",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "branch": "Split Tee ULS beam check with stem toe in compression (Class 4 stem, z_j < 0)",
+      "inputs": {
+        "bending_direction": 2,
+        "applied_moment_y": 25.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "tee-bc-safe",
+      "target": "en1993-tee-split-from-i-beam-column-check",
+      "branch": "Split Tee ULS beam-column check safe Class 4 defaults",
+      "inputs": {},
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "tee-bc-high-shear",
+      "target": "en1993-tee-split-from-i-beam-column-check",
+      "branch": "Split Tee ULS beam-column check with Cl. 6.2.8/6.2.10 high shear V_Ed > 0.5 V_pl,Rd",
+      "inputs": {
+        "applied_shear": 520.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "ehs-int-default",
+      "target": "en1993-ehs-interaction",
+      "branch": "EHS default Class 2 combined interaction",
+      "inputs": {},
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "ehs-int-table-b2-class4",
+      "target": "en1993-ehs-interaction",
+      "branch": "EHS Class 4 cold-formed S460 unrestrained Table B.2 interaction",
+      "inputs": {
+        "major_outer_diameter": 500.0,
+        "minor_outer_diameter": 250.0,
+        "wall_thickness": 6.0,
+        "manufacturing_process": 2,
+        "steel_grade": 460,
+        "delivery_condition": 3,
+        "torsional_susceptibility": 2,
+        "buckling_length_lt": 12000.0,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 80.0,
+        "applied_moment_z": 15.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "ehs-int-chs-limit-class1",
+      "target": "en1993-ehs-interaction",
+      "branch": "Degenerate circular Class 1 EHS (h = b = 168.3, t = 6.3) matches CHS interaction",
+      "inputs": {
+        "major_outer_diameter": 168.3,
+        "minor_outer_diameter": 168.3,
+        "wall_thickness": 6.3,
+        "steel_grade": 355,
+        "applied_axial_force": 220.0,
+        "applied_moment_y": 16.0,
+        "applied_moment_z": 6.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 }
+      ]
+    },
+    {
+      "id": "chs-int-ref-class1",
+      "target": "en1993-chs-interaction",
+      "branch": "Reference Class 1 CHS matching circular EHS h = b limit",
+      "inputs": {
+        "outside_diameter": 168.3,
+        "wall_thickness": 6.3,
+        "steel_grade": 355,
+        "applied_axial_force": 220.0,
+        "applied_moment_y": 16.0,
+        "applied_moment_z": 6.0
+      }
+    },
+    {
+      "id": "ehs-int-chs-limit-class4",
+      "target": "en1993-ehs-interaction",
+      "branch": "Degenerate circular Class 4 EHS (h = b = 406.4, t = 5.0) matches CHS Class 4 interaction",
+      "inputs": {
+        "major_outer_diameter": 406.4,
+        "minor_outer_diameter": 406.4,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 50.0,
+        "applied_moment_z": 15.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "ehs-beam-safe",
+      "target": "en1993-ehs-beam-check",
+      "branch": "EHS ULS beam check safe Class 1 defaults",
+      "inputs": {},
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "ehs-beam-high-shear",
+      "target": "en1993-ehs-beam-check",
+      "branch": "EHS ULS beam check with Cl. 6.2.8 high shear V_Ed > 0.5 V_pl,Rd",
+      "inputs": {
+        "applied_shear": 500.0
+      },
+      "checks": [
+        { "kind": "range", "output": "high_shear_reduction_factor", "gt": 0.0 },
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "ehs-beam-chs-limit",
+      "target": "en1993-ehs-beam-check",
+      "branch": "Degenerate circular EHS (h = b = 193.7, t = 8.0) beam check matches CHS beam check",
+      "inputs": {
+        "major_outer_diameter": 193.7,
+        "minor_outer_diameter": 193.7,
+        "wall_thickness": 8.0,
+        "steel_grade": 355,
+        "applied_moment_y": 60.0,
+        "applied_shear": 140.0
+      }
+    },
+    {
+      "id": "chs-beam-ref-limit",
+      "target": "en1993-chs-beam-check",
+      "branch": "Reference CHS (193.7 x 8.0) beam check matching circular EHS",
+      "inputs": {
+        "outside_diameter": 193.7,
+        "wall_thickness": 8.0,
+        "steel_grade": 355,
+        "applied_moment_y": 60.0,
+        "applied_shear": 140.0
+      }
+    },
+    {
+      "id": "ehs-bc-safe",
+      "target": "en1993-ehs-beam-column-check",
+      "branch": "EHS ULS beam-column check safe Class 2 defaults",
+      "inputs": {},
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        {
+          "kind": "range",
+          "output": "governing_utilization",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "ehs-bc-high-shear",
+      "target": "en1993-ehs-beam-column-check",
+      "branch": "EHS ULS beam-column check with Cl. 6.2.8/6.2.10 high shear V_Ed > 0.5 V_pl,Rd",
+      "inputs": {
+        "applied_shear": 420.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "ehs-bc-chs-limit-class4",
+      "target": "en1993-ehs-beam-column-check",
+      "branch": "Degenerate circular Class 4 EHS (h = b = 406.4, t = 5.0) beam-column check matches CHS Class 4",
+      "inputs": {
+        "major_outer_diameter": 406.4,
+        "minor_outer_diameter": 406.4,
+        "wall_thickness": 5.0,
+        "steel_grade": 355,
+        "applied_axial_force": 350.0,
+        "applied_moment_y": 45.0,
+        "applied_moment_z": 12.0,
+        "applied_shear": 100.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    }
+  ],
+  "rejections": [
+    {
+      "id": "cm-reject-invalid-diagram",
+      "target": "en1993-interaction-cm-factors",
+      "guard": "choice",
+      "reason": "Table B.3 diagram type must be 1, 2, or 3",
+      "inputs": { "diagram_type": 4 }
+    },
+    {
+      "id": "cm-reject-invalid-regime",
+      "target": "en1993-interaction-cm-factors",
+      "guard": "choice",
+      "reason": "Moment regime must be 1 (span governing) or 2 (end governing)",
+      "inputs": { "moment_regime": 3 }
+    },
+    {
+      "id": "cm-reject-ratio-above-1",
+      "target": "en1993-interaction-cm-factors",
+      "guard": "bounds",
+      "reason": "Moment ratio cannot exceed +1.0",
+      "inputs": { "moment_ratio": 1.2 }
+    },
+    {
+      "id": "cm-reject-ratio-below-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "guard": "bounds",
+      "reason": "Moment ratio cannot be below -1.0",
+      "inputs": { "moment_ratio": -1.2 }
+    },
+    {
+      "id": "cs-reject-negative-delta-my",
+      "target": "en1993-interaction-cross-section",
+      "guard": "bounds",
+      "reason": "Additional centroid-shift moment delta M_y,Ed must be non-negative",
+      "inputs": { "delta_moment_y": -5.0 }
+    },
+    {
+      "id": "annexb-reject-negative-delta-mz",
+      "target": "en1993-interaction-member-annex-b",
+      "guard": "bounds",
+      "reason": "Additional centroid-shift moment delta M_z,Ed must be non-negative",
+      "inputs": { "delta_moment_z": -2.0 }
+    },
+    {
+      "id": "tee-int-reject-narrow-breadth",
+      "target": "en1993-tee-split-from-i-interaction",
+      "guard": "assert",
+      "reason": "Section breadth must exceed web thickness plus twice root radius",
+      "inputs": {
+        "section_breadth": 30.0,
+        "web_thickness": 12.0,
+        "root_radius": 15.0
+      },
+      "messageIncludes": "Section breadth"
+    },
+    {
+      "id": "tee-beam-reject-bearing-gt-stiffener",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "guard": "assert",
+      "reason": "Stiff bearing length s_s must not exceed transverse stiffener spacing a_st",
+      "inputs": {
+        "stiff_bearing_length": 2500.0,
+        "stiffener_spacing": 2000.0
+      },
+      "messageIncludes": "Stiff bearing length"
+    },
+    {
+      "id": "tee-bc-reject-s420-part2",
+      "target": "en1993-tee-split-from-i-beam-column-check",
+      "guard": "assert",
+      "reason": "S420 is not covered in EN 10025-2",
+      "inputs": { "steel_grade": 420, "en10025_part": 2 },
+      "messageIncludes": "S420"
+    },
+    {
+      "id": "ehs-int-reject-major-lt-minor",
+      "target": "en1993-ehs-interaction",
+      "guard": "assert",
+      "reason": "Major outer diameter must be at least minor outer diameter",
+      "inputs": {
+        "major_outer_diameter": 120.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0
+      },
+      "messageIncludes": "Major outer diameter"
+    },
+    {
+      "id": "ehs-beam-reject-cold-formed-thick",
+      "target": "en1993-ehs-beam-check",
+      "guard": "assert",
+      "reason": "Cold-formed hollow sections cover nominal wall thickness t <= 40 mm",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 200.0,
+        "wall_thickness": 45.0,
+        "manufacturing_process": 2
+      },
+      "messageIncludes": "Cold-formed"
+    },
+    {
+      "id": "ehs-bc-reject-thick-wall",
+      "target": "en1993-ehs-beam-column-check",
+      "guard": "assert",
+      "reason": "Minor outer diameter must exceed twice wall thickness",
+      "inputs": {
+        "major_outer_diameter": 200.0,
+        "minor_outer_diameter": 100.0,
+        "wall_thickness": 50.0
+      },
+      "messageIncludes": "Minor outer diameter"
+    }
+  ],
+  "invariants": [
+    {
+      "id": "cm-bounds-04-to-10",
+      "kind": "range",
+      "description": "Annex B Table B.3 C_m stays within [0.4, 1.0] across all diagram types and regimes",
+      "cases": [
+        "cm-linear-psi-pos1",
+        "cm-linear-psi-zero",
+        "cm-linear-psi-neg05",
+        "cm-linear-psi-neg1",
+        "cm-udl-span-pos1",
+        "cm-udl-span-zero",
+        "cm-udl-span-neg1",
+        "cm-udl-end-pos1",
+        "cm-udl-end-pos05",
+        "cm-udl-end-zero",
+        "cm-udl-end-neg1",
+        "cm-point-span-pos1",
+        "cm-point-span-zero",
+        "cm-point-span-neg1",
+        "cm-point-end-pos1",
+        "cm-point-end-neg02",
+        "cm-point-end-neg1"
+      ],
+      "output": "equivalent_moment_factor",
+      "ge": 0.4,
+      "le": 1.0
+    },
+    {
+      "id": "cm-linear-non-increasing-as-psi-drops",
+      "kind": "monotonicity",
+      "description": "Linear end-moment C_m is non-increasing as psi moves from +1 to -1",
+      "output": "equivalent_moment_factor",
+      "direction": "non-increasing",
+      "cases": [
+        "cm-linear-psi-pos1",
+        "cm-linear-psi-zero",
+        "cm-linear-psi-neg05",
+        "cm-linear-psi-neg1"
+      ]
+    },
+    {
+      "id": "cm-udl-continuity-pos1",
+      "kind": "identity",
+      "description": "UDL span-governing (alpha_h = +1) and end-governing (alpha_s = +1) meet identically at C_m = 1.0",
+      "leftCase": "cm-udl-span-pos1",
+      "rightCase": "cm-udl-end-pos1",
+      "pairs": [["equivalent_moment_factor", "equivalent_moment_factor"]]
+    },
+    {
+      "id": "cm-udl-continuity-neg1",
+      "kind": "identity",
+      "description": "UDL span-governing (alpha_h = -1) and end-governing (alpha_s = -1) meet identically at C_m = 0.90",
+      "leftCase": "cm-udl-span-neg1",
+      "rightCase": "cm-udl-end-neg1",
+      "pairs": [["equivalent_moment_factor", "equivalent_moment_factor"]]
+    },
+    {
+      "id": "cm-point-continuity-pos1",
+      "kind": "identity",
+      "description": "Concentrated-load span-governing (alpha_h = +1) and end-governing (alpha_s = +1) meet identically at C_m = 1.0",
+      "leftCase": "cm-point-span-pos1",
+      "rightCase": "cm-point-end-pos1",
+      "pairs": [["equivalent_moment_factor", "equivalent_moment_factor"]]
+    },
+    {
+      "id": "cm-point-continuity-neg1",
+      "kind": "identity",
+      "description": "Concentrated-load span-governing (alpha_h = -1) and end-governing (alpha_s = -1) meet identically at C_m = 0.80",
+      "leftCase": "cm-point-span-neg1",
+      "rightCase": "cm-point-end-neg1",
+      "pairs": [["equivalent_moment_factor", "equivalent_moment_factor"]]
+    },
+    {
+      "id": "cs-class4-shift-increases-utilization",
+      "kind": "monotonicity",
+      "description": "Positive Class 4 centroid-shift moments delta M_y,Ed / delta M_z,Ed strictly increase Cl. 6.2.9.3 Eq. (6.44) utilization",
+      "output": "cross_section_utilization",
+      "direction": "strictly-increasing",
+      "cases": ["cs-class4-zero-shift", "cs-class4-with-shift"]
+    },
+    {
+      "id": "annexb-class4-zero-shift-matches-class3",
+      "kind": "identity",
+      "description": "Class 4 Annex B interaction with zero centroid shift uses the exact same elastic factors and ratios as Class 3",
+      "leftCase": "annexb-class3-ref",
+      "rightCase": "annexb-class4-zero-shift",
+      "pairs": [
+        ["k_yy", "k_yy"],
+        ["k_yz", "k_yz"],
+        ["k_zy", "k_zy"],
+        ["k_zz", "k_zz"],
+        ["interaction_ratio_6_61", "interaction_ratio_6_61"],
+        ["interaction_ratio_6_62", "interaction_ratio_6_62"],
+        ["governing_interaction_ratio", "governing_interaction_ratio"]
+      ]
+    },
+    {
+      "id": "annexb-class4-shift-increases-ratio",
+      "kind": "monotonicity",
+      "description": "Positive Class 4 centroid-shift moments strictly increase Cl. 6.3.3 member interaction ratio",
+      "output": "governing_interaction_ratio",
+      "direction": "strictly-increasing",
+      "cases": ["annexb-class4-zero-shift", "annexb-class4-with-shift"]
+    },
+    {
+      "id": "high-shear-reduces-i-bc-bending-resistance",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly reduces active bending resistance on hot-rolled I beam-column check",
+      "output": "active_bending_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["i-bc-low-shear-ref", "i-bc-high-shear-reduced"]
+    },
+    {
+      "id": "high-shear-increases-i-bc-cs-interaction",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly increases cross-section interaction utilization on hot-rolled I beam-column check",
+      "output": "cross_section_interaction_utilization",
+      "direction": "strictly-increasing",
+      "cases": ["i-bc-low-shear-ref", "i-bc-high-shear-reduced"]
+    },
+    {
+      "id": "high-shear-reduces-tee-beam-bending",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly reduces Split Tee beam cross-section bending resistance",
+      "output": "bending_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["tee-beam-safe", "tee-beam-high-shear"]
+    },
+    {
+      "id": "high-shear-increases-tee-bc-cs-interaction",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly increases Split Tee beam-column cross-section interaction utilization",
+      "output": "cross_section_interaction_utilization",
+      "direction": "strictly-increasing",
+      "cases": ["tee-bc-safe", "tee-bc-high-shear"]
+    },
+    {
+      "id": "high-shear-reduces-ehs-beam-bending",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly reduces EHS beam cross-section bending resistance",
+      "output": "bending_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["ehs-beam-safe", "ehs-beam-high-shear"]
+    },
+    {
+      "id": "high-shear-increases-ehs-bc-cs-interaction",
+      "kind": "monotonicity",
+      "description": "High shear V_Ed > 0.5 V_pl,Rd strictly increases EHS beam-column cross-section interaction utilization",
+      "output": "cross_section_interaction_utilization",
+      "direction": "strictly-increasing",
+      "cases": ["ehs-bc-safe", "ehs-bc-high-shear"]
+    },
+    {
+      "id": "tee-stem-comp-higher-member-interaction-than-flange-comp",
+      "kind": "monotonicity",
+      "description": "Stocky Class 1 Split Tee with stem toe in compression has strictly higher member interaction ratio than flange in compression",
+      "output": "member_interaction_ratio",
+      "direction": "strictly-increasing",
+      "cases": ["tee-int-stocky-flange-comp", "tee-int-stocky-stem-comp"]
+    },
+    {
+      "id": "ehs-h-equals-b-matches-chs-int-class1",
+      "kind": "identity",
+      "description": "Class 1 circular EHS (h = b) interaction matches CHS interaction identically",
+      "leftCase": "ehs-int-chs-limit-class1",
+      "rightCase": "chs-int-ref-class1",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["compression_resistance", "compression_resistance"],
+        ["bending_resistance_y", "bending_resistance_y"],
+        ["cross_section_utilization", "cross_section_utilization"],
+        ["member_interaction_ratio", "member_interaction_ratio"],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    },
+    {
+      "id": "ehs-h-equals-b-matches-chs-int-class4",
+      "kind": "identity",
+      "description": "Class 4 circular EHS (h = b) interaction matches CHS Class 4 interaction identically",
+      "leftCase": "ehs-int-chs-limit-class4",
+      "rightCase": "chs-int-class4",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["compression_resistance", "compression_resistance"],
+        ["bending_resistance_y", "bending_resistance_y"],
+        ["cross_section_utilization", "cross_section_utilization"],
+        ["member_interaction_ratio", "member_interaction_ratio"],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    },
+    {
+      "id": "ehs-h-equals-b-matches-chs-beam",
+      "kind": "identity",
+      "description": "Circular EHS (h = b) beam check matches CHS beam check identically",
+      "leftCase": "ehs-beam-chs-limit",
+      "rightCase": "chs-beam-ref-limit",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["plastic_shear_resistance", "plastic_shear_resistance"],
+        ["bending_resistance", "bending_resistance"],
+        ["governing_bending_resistance", "governing_bending_resistance"],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    },
+    {
+      "id": "ehs-h-equals-b-matches-chs-bc-class4",
+      "kind": "identity",
+      "description": "Class 4 circular EHS (h = b) beam-column check matches CHS Class 4 beam-column check identically",
+      "leftCase": "ehs-bc-chs-limit-class4",
+      "rightCase": "chs-bc-class4",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["governing_buckling_resistance", "governing_buckling_resistance"],
+        ["plastic_shear_resistance", "plastic_shear_resistance"],
+        ["active_bending_resistance", "active_bending_resistance"],
+        [
+          "cross_section_interaction_utilization",
+          "cross_section_interaction_utilization"
+        ],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    },
+    {
+      "id": "rhs-h-equals-b-matches-shs-int-class4",
+      "kind": "identity",
+      "description": "Class 4 square RHS (h = b) interaction matches SHS Class 4 interaction identically",
+      "leftCase": "rhs-int-class4-square",
+      "rightCase": "shs-int-class4",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["compression_resistance", "compression_resistance"],
+        ["bending_resistance_y", "bending_resistance_y"],
+        ["cross_section_utilization", "cross_section_utilization"],
+        ["member_interaction_ratio", "member_interaction_ratio"],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    },
+    {
+      "id": "rhs-h-equals-b-matches-shs-bc-class4",
+      "kind": "identity",
+      "description": "Class 4 square RHS (h = b) beam-column check matches SHS Class 4 beam-column check identically",
+      "leftCase": "rhs-bc-class4-square",
+      "rightCase": "shs-bc-class4",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["governing_buckling_resistance", "governing_buckling_resistance"],
+        ["plastic_shear_resistance", "plastic_shear_resistance"],
+        ["active_bending_resistance", "active_bending_resistance"],
+        [
+          "cross_section_interaction_utilization",
+          "cross_section_interaction_utilization"
+        ],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    }
+  ]
+}

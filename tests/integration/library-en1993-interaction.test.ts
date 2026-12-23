@@ -553,17 +553,17 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
     }
   }, 180_000);
 
-  test('invalid-input bounds, Literal choices, and Class 4 scope guards reject cleanly', () => {
+  test('invalid-input bounds, Literal choices, and domain guards reject cleanly', () => {
     const invalidCases: {
       label: string;
       source: string;
       inputs: Record<string, number>;
     }[] = [
-      // Layer B Class 4 guards & bounds
+      // Layer B bounds & choices
       {
-        label: 'CS Class 4 guard rejected',
+        label: 'CS invalid section class rejected',
         source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
-        inputs: { section_class: 4 },
+        inputs: { section_class: 5 },
       },
       {
         label: 'CS invalid profile family rejected',
@@ -586,9 +586,9 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
         inputs: { web_area_ratio: 1.2 },
       },
       {
-        label: 'Annex B Class 4 guard rejected',
+        label: 'Annex B invalid section class rejected',
         source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
-        inputs: { section_class: 4 },
+        inputs: { section_class: 5 },
       },
       {
         label: 'Annex B invalid torsional_susceptibility rejected',
@@ -614,60 +614,6 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
         label: 'Annex B zero slenderness_y rejected',
         source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
         inputs: { slenderness_y: 0 },
-      },
-      // Layer C Class 4 guards across all 5 profiles
-      {
-        label: 'hot_rolled_i Class 4 slender web rejected by guard',
-        source: 'steel/en1993/hot_rolled_i/interaction.cso.py',
-        inputs: {
-          section_depth: 450,
-          section_width: 190,
-          web_thickness: 9,
-          flange_thickness: 14,
-          root_radius: 10,
-          steel_grade: 355,
-        },
-      },
-      {
-        label: 'pfc Class 4 slender section rejected by guard',
-        source: 'steel/en1993/pfc/interaction.cso.py',
-        inputs: {
-          section_depth: 500,
-          section_width: 150,
-          web_thickness: 4,
-          flange_thickness: 6,
-          root_radius: 8,
-          steel_grade: 460,
-          en10025_part: 3,
-        },
-      },
-      {
-        label: 'chs Class 4 slender tube rejected by guard',
-        source: 'steel/en1993/chs/interaction.cso.py',
-        inputs: {
-          outside_diameter: 508,
-          wall_thickness: 5,
-          steel_grade: 355,
-        },
-      },
-      {
-        label: 'shs Class 4 slender tube rejected by guard',
-        source: 'steel/en1993/shs/interaction.cso.py',
-        inputs: {
-          section_depth: 320,
-          wall_thickness: 5,
-          steel_grade: 355,
-        },
-      },
-      {
-        label: 'rhs Class 4 slender tube rejected by guard',
-        source: 'steel/en1993/rhs/interaction.cso.py',
-        inputs: {
-          section_depth: 400,
-          section_width: 260,
-          wall_thickness: 5,
-          steel_grade: 355,
-        },
       },
       // Profile domain preconditions
       {
