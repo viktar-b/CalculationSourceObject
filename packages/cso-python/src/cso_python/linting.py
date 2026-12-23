@@ -47,6 +47,8 @@ ORDERED_OPS = (ast.Lt, ast.LtE, ast.Gt, ast.GtE)
 
 MAX_TEXT_CHARS = 600
 MAX_TEXT_BULLETS = 6
+MAX_KEY_OUTPUTS = 4
+MIN_CONDITIONAL_TABLE_BRANCHES = 5
 
 _GREEK_LATEX: dict[str, str] = {
     r"\alpha": "α",
@@ -109,6 +111,30 @@ def _extract_annotation_glyph(annotation: ast.expr) -> str:
                         return ""
                     return val if isinstance(val, str) else ""
     return ""
+
+
+def _annotation_uses_conditional_table(annotation: ast.expr) -> bool:
+    for node in ast.walk(annotation):
+        if isinstance(node, ast.Call) and authoring_name(node.func) == "symbol":
+            for kw in node.keywords:
+                if kw.arg == "conditional":
+                    try:
+                        val = ast.literal_eval(kw.value)
+                    except (ValueError, TypeError):
+                        return False
+                    return val == "table"
+    return False
+
+
+def _conditional_branch_count(expr: ast.expr) -> int:
+    if not isinstance(expr, ast.IfExp):
+        return 0
+    branches = 1
+    current: ast.expr = expr
+    while isinstance(current, ast.IfExp):
+        branches += 1
+        current = current.orelse
+    return branches
 
 
 def _discover_project_constants(root: Path) -> list[_ProjectConstant]:
@@ -427,6 +453,7 @@ def _lint_file(
             if definition is not None
             else _extract_return_keys(node)
         )
+        has_key_outputs_meta = False
         for kw in calc_dec.keywords:
             if kw.arg == "metadata":
                 try:
@@ -434,6 +461,7 @@ def _lint_file(
                 except (ValueError, TypeError):
                     meta = None
                 if isinstance(meta, dict) and "keyOutputs" in meta:
+                    has_key_outputs_meta = True
                     key_outputs = meta["keyOutputs"]
                     if not isinstance(key_outputs, list) or not all(
                         isinstance(item, str) for item in key_outputs
@@ -448,19 +476,46 @@ def _lint_file(
                                 "Provide a list of string keys matching the final return dictionary.",
                             )
                         )
-                    elif return_keys is not None:
-                        for item in key_outputs:
-                            if item not in return_keys:
-                                findings.append(
-                                    _finding(
-                                        rel,
-                                        kw.lineno,
-                                        "error",
-                                        "UNKNOWN_KEY_OUTPUT",
-                                        f"metadata['keyOutputs'] entry {item!r} is not in the return dictionary.",
-                                        "Match a key returned by the calculation or remove the entry.",
+                    else:
+                        if return_keys is not None:
+                            for item in key_outputs:
+                                if item not in return_keys:
+                                    findings.append(
+                                        _finding(
+                                            rel,
+                                            kw.lineno,
+                                            "error",
+                                            "UNKNOWN_KEY_OUTPUT",
+                                            f"metadata['keyOutputs'] entry {item!r} is not in the return dictionary.",
+                                            "Match a key returned by the calculation or remove the entry.",
+                                        )
                                     )
+                        if len(key_outputs) > MAX_KEY_OUTPUTS:
+                            findings.append(
+                                _finding(
+                                    rel,
+                                    kw.lineno,
+                                    "warning",
+                                    "KEY_OUTPUTS_EXCESSIVE",
+                                    f"metadata['keyOutputs'] lists {len(key_outputs)} entries (recommended maximum is {MAX_KEY_OUTPUTS}).",
+                                    f"Keep keyOutputs to the 1-{MAX_KEY_OUTPUTS} headline engineering results (omit intermediates, upstream properties, and fixed constants).",
                                 )
+                            )
+        if (
+            not has_key_outputs_meta
+            and return_keys is not None
+            and len(return_keys) > MAX_KEY_OUTPUTS
+        ):
+            findings.append(
+                _finding(
+                    rel,
+                    calc_dec.lineno,
+                    "warning",
+                    "KEY_OUTPUTS_UNCURATED",
+                    f"Calculation returns {len(return_keys)} outputs without declaring metadata['keyOutputs'].",
+                    f"Declare metadata={{'keyOutputs': [...]}} with the 1-{MAX_KEY_OUTPUTS} headline results.",
+                )
+            )
 
         param_names = {arg.arg for arg in all_parameter_nodes(node)}
         for stmt in node.body:
@@ -542,19 +597,35 @@ def _lint_file(
                 isinstance(stmt, ast.AnnAssign)
                 and isinstance(stmt.target, ast.Name)
                 and stmt.value is not None
-                and numeric_literal_value(stmt.value) is not None
-                and not uses_final(stmt.annotation)
             ):
-                findings.append(
-                    _finding(
-                        rel,
-                        stmt.lineno,
-                        "warning",
-                        "UNMARKED_CONSTANT_LITERAL",
-                        f"Body literal {stmt.target.id!r} assigns a fixed numeric value without Final[...].",
-                        "Wrap the annotation in Final[...] (or import a shared module-level Final constant) to mark it as an explicit constant.",
+                if numeric_literal_value(stmt.value) is not None and not uses_final(
+                    stmt.annotation
+                ):
+                    findings.append(
+                        _finding(
+                            rel,
+                            stmt.lineno,
+                            "warning",
+                            "UNMARKED_CONSTANT_LITERAL",
+                            f"Body literal {stmt.target.id!r} assigns a fixed numeric value without Final[...].",
+                            "Wrap the annotation in Final[...] (or import a shared module-level Final constant) to mark it as an explicit constant.",
+                        )
                     )
-                )
+                if not uses_final(stmt.annotation) and _annotation_uses_conditional_table(
+                    stmt.annotation
+                ):
+                    branches = _conditional_branch_count(stmt.value)
+                    if 0 < branches < MIN_CONDITIONAL_TABLE_BRANCHES:
+                        findings.append(
+                            _finding(
+                                rel,
+                                stmt.lineno,
+                                "warning",
+                                "CONDITIONAL_TABLE_TOO_SMALL",
+                                f"Symbol {stmt.target.id!r} uses conditional='table' for {branches} branches (reserve tables for {MIN_CONDITIONAL_TABLE_BRANCHES}+ branches).",
+                                "Remove conditional='table' so the conditional renders as a piecewise brace.",
+                            )
+                        )
 
         sym_calls = _extract_symbol_calls(node)
         all_glyphs = [s["glyph"] for s in sym_calls]

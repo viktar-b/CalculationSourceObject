@@ -71,13 +71,7 @@ from .inputs import (
         "keyOutputs": [
             "section_class",
             "plastic_shear_resistance",
-            "bending_resistance",
-            "buckling_moment_resistance",
-            "transverse_force_resistance",
-            "shear_utilization",
-            "bending_utilization",
-            "ltb_utilization",
-            "web_transverse_force_utilization",
+            "governing_bending_resistance",
             "governing_utilization",
         ],
     },
@@ -204,7 +198,6 @@ def calculate(
                 glyph="m_{LT,eff}",
                 description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
                 unit="",
-                conditional="table",
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
@@ -325,7 +318,6 @@ def calculate(
                 glyph="u_{My}",
                 description="Cross-section major-axis bending utilization M_y,Ed / M_c,Rd (Cl. 6.2.5 / 6.2.8)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             applied_moment_y / bending_cap["bending_resistance"]

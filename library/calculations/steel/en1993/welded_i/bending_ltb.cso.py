@@ -53,11 +53,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
         "keyOutputs": [
             "section_class",
-            "governing_yield_strength",
             "bending_resistance",
-            "elastic_critical_moment",
-            "ltb_slenderness",
-            "modified_ltb_reduction_factor",
             "buckling_moment_resistance",
             "governing_bending_resistance",
         ],
@@ -213,7 +209,6 @@ def calculate(
                 glyph="α_{LT}",
                 description="Welded I-section LTB imperfection factor (Table 6.4 / Table 6.5 / UK NA.2.17: curve c for r_hb <= 2, d for r_hb > 2)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.49 if depth_to_width_ratio <= 2.0 else 0.76
 
@@ -225,7 +220,6 @@ def calculate(
                 description="Welded I-section LTB plateau slenderness",
                 unit="",
                 comment="UK NA.2.17(b): 0.2 for welded sections; CEN Cl. 6.3.2.3: 0.4",
-                conditional="table",
             ),
         ] = 0.2 if national_annex == 1 else annex["lambda_lt_0"]
 
@@ -237,7 +231,6 @@ def calculate(
                 description="Welded I-section LTB curve correction factor",
                 unit="",
                 comment="UK NA.2.17(b): 1.0 for welded sections; CEN Cl. 6.3.2.3: 0.75",
-                conditional="table",
             ),
         ] = 1.0 if national_annex == 1 else annex["beta_lt"]
 
@@ -249,7 +242,6 @@ def calculate(
                 description="Active LTB curve method (1 = Cl. 6.3.2.3, 2 = Cl. 6.3.2.2 general case)",
                 unit="",
                 comment="UK NA.2.17(b) falls back to Cl. 6.3.2.2 when h_t / b_t > 3.1",
-                conditional="table",
             ),
         ] = 2 if (ltb_method == 2 or (national_annex == 1 and depth_to_width_ratio > 3.1)) else 1
 

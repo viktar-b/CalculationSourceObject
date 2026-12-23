@@ -40,10 +40,6 @@ from .inputs import SectionDepth, SectionWidth, WallThickness
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.2.3 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
-            "area",
-            "net_area",
-            "yield_strength",
-            "ultimate_strength",
             "plastic_tension_resistance",
             "ultimate_tension_resistance",
             "tension_resistance",

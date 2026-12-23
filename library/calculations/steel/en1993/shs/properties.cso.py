@@ -29,11 +29,7 @@ from .inputs import SectionDepth, WallThickness
             "area",
             "mass_per_metre",
             "second_moment_y",
-            "radius_of_gyration_y",
-            "elastic_modulus_y",
             "plastic_modulus_y",
-            "torsional_constant",
-            "shear_area_z",
         ],
     },
 )
@@ -93,7 +89,6 @@ def calculate(
                 description="Inner corner radius",
                 unit="mm",
                 comment="EN 10210-2: 1.0 t; EN 10219-2: 1.0 t / 1.5 t / 2.0 t",
-                conditional="table",
             ),
         ] = (
             wall_thickness
@@ -113,7 +108,6 @@ def calculate(
                 description="Outer corner radius",
                 unit="mm",
                 comment="EN 10210-2: 1.5 t; EN 10219-2: 2.0 t / 2.5 t / 3.0 t",
-                conditional="table",
             ),
         ] = (
             1.5 * wall_thickness

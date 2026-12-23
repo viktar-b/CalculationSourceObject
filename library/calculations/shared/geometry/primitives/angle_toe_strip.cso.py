@@ -20,9 +20,7 @@ from cso_python import (
     metadata={
         "keyOutputs": [
             "strip_area",
-            "horizontal_first_moment_about_back",
             "horizontal_second_moment_about_back",
-            "vertical_first_moment_about_back",
             "vertical_second_moment_about_back",
         ],
     },

@@ -53,9 +53,7 @@ from .inputs import (
         "keyOutputs": [
             "section_class",
             "plastic_shear_resistance",
-            "bending_resistance",
-            "shear_utilization",
-            "bending_utilization",
+            "governing_bending_resistance",
             "governing_utilization",
         ],
     },
@@ -158,7 +156,6 @@ def calculate(
                 glyph="γ_{c}",
                 description="Governing cross-section partial factor (γ_M0 for Class 1–3; γ_M1,sh for Class 4)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             annex["gamma_m1_shell"]
@@ -222,7 +219,6 @@ def calculate(
                 glyph="u_{My}",
                 description="Bending utilization M_y,Ed / M_c,Rd with LTB not governing (Cl. 6.2.5 / 6.2.8 / 6.3.2.1(2))",
                 unit="",
-                conditional="table",
             ),
         ] = (
             applied_moment_y / bending_cap["bending_resistance"]

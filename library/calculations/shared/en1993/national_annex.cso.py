@@ -12,6 +12,7 @@ from .annexes import NationalAnnex
     title="EN 1993 National Annex parameters",
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.1 & 6.3.2.3 / BS EN 1993-1-6 Cl. 8.5.2 / BS EN 1993-1-8 Table 2.1 / UK NA",
+        "keyOutputs": ["gamma_m2"],
     },
 )
 @section(id="national-annex", title="National Annex parameters", root=True)
@@ -61,7 +62,6 @@ def calculate(
             description="Partial factor for resistance of cross-sections in tension to fracture",
             unit="",
             comment="EN 1993-1-1 Cl. 6.1(1) / UK NA.2.15",
-            conditional="table",
         ),
     ] = 1.1 if national_annex == 1 else 1.25
 

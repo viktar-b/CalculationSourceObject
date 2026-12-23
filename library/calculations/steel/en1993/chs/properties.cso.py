@@ -26,13 +26,8 @@ from .inputs import OutsideDiameter, WallThickness
         "keyOutputs": [
             "area",
             "mass_per_metre",
-            "diameter_to_thickness_ratio",
             "second_moment_y",
-            "radius_of_gyration_y",
-            "elastic_modulus_y",
             "plastic_modulus_y",
-            "torsional_constant",
-            "shear_area_z",
         ],
     },
 )

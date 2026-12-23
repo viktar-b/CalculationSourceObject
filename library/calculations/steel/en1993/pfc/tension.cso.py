@@ -42,10 +42,6 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.2.3 / BS EN 10025-2/-3/-4:2019",
         "keyOutputs": [
-            "area",
-            "net_area",
-            "governing_yield_strength",
-            "governing_ultimate_strength",
             "plastic_tension_resistance",
             "ultimate_tension_resistance",
             "tension_resistance",

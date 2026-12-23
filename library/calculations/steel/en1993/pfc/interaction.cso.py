@@ -74,10 +74,6 @@ from .inputs import (
         "keyOutputs": [
             "section_class",
             "cross_section_utilization",
-            "k_yy",
-            "k_yz",
-            "k_zy",
-            "k_zz",
             "member_interaction_ratio",
             "governing_utilization",
         ],
@@ -207,7 +203,6 @@ def calculate(
                 glyph="C_{w}",
                 description="Internal web class under pure compression (Table 5.2 sheet 1)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -226,7 +221,6 @@ def calculate(
                 glyph="C_{f}",
                 description="Outstand flange class under pure compression (Table 5.2 sheet 2)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -255,7 +249,6 @@ def calculate(
                 glyph="W_{y,gov}",
                 description="Governing major-axis section modulus (W_pl,y Class 1–2; W_el,y Class 3)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             profile["plastic_modulus_y"]
@@ -270,7 +263,6 @@ def calculate(
                 glyph="W_{z,gov}",
                 description="Governing minor-axis section modulus (W_pl,z Class 1–2; W_el,z Class 3)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             profile["plastic_modulus_z"]
@@ -349,7 +341,6 @@ def calculate(
                 glyph="m_{LT,eff}",
                 description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
                 unit="",
-                conditional="table",
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
@@ -412,7 +403,6 @@ def calculate(
                 glyph='χ_{"LT,gov"}',
                 description="Active LTB reduction factor (1.0 when laterally restrained / Table B.1)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1.0
@@ -427,7 +417,6 @@ def calculate(
                 glyph='M_{"b,y,Rd,gov"}',
                 description="Active major-axis buckling moment resistance for Cl. 6.3.3",
                 unit="kNm",
-                conditional="table",
             ),
         ] = (
             moment_resistance_y_m1

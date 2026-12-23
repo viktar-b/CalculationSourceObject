@@ -52,11 +52,7 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.2.5 & 6.2.8 / BS EN 1993-1-6:2007 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
-            "equivalent_diameter",
             "section_class",
-            "yield_strength",
-            "cross_section_partial_factor",
-            "effective_modulus",
             "governing_section_modulus",
             "bending_resistance",
         ],
@@ -156,7 +152,6 @@ def calculate(
                 glyph="D_{e,b}",
                 description="Active bending equivalent circular diameter for selected axis",
                 unit="mm",
-                conditional="table",
             ),
         ] = equivalent_diameter_y if bending_axis == 1 else equivalent_diameter_z
 
@@ -188,7 +183,6 @@ def calculate(
                 description="Cross-section class in bending about selected axis (1 to 4)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3) applied to D_e,b / t_t",
-                conditional="table",
             ),
         ] = (
             1
@@ -207,7 +201,6 @@ def calculate(
                 glyph="W_{pl,act}",
                 description="Plastic section modulus about active bending axis",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = profile["plastic_modulus_y"] if bending_axis == 1 else profile["plastic_modulus_z"]
 
@@ -218,7 +211,6 @@ def calculate(
                 glyph="W_{el,act}",
                 description="Elastic section modulus about active bending axis",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = profile["elastic_modulus_y"] if bending_axis == 1 else profile["elastic_modulus_z"]
 
@@ -412,7 +404,6 @@ def calculate(
                 glyph="γ_{c}",
                 description="Governing cross-section partial factor (γ_M0 for Class 1–3; γ_M1,sh for Class 4)",
                 unit="",
-                conditional="table",
             ),
         ] = annex["gamma_m1_shell"] if section_class == 4 else annex["gamma_m0"]
 

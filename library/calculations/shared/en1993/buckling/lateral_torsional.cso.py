@@ -23,8 +23,6 @@ from .ltb_types import LtbMethod, MomentModificationKc
         "standard": "BS EN 1993-1-1 Cl. 6.3.2.1–6.3.2.3 / UK NA.2.17",
         "keyOutputs": [
             "ltb_slenderness",
-            "ltb_reduction_factor",
-            "moment_modification_factor",
             "modified_ltb_reduction_factor",
             "buckling_moment_resistance",
         ],
@@ -137,7 +135,6 @@ def calculate(
                 glyph='bar(lambda)_{"LT,0,eff"}',
                 description="Active LTB plateau slenderness",
                 unit="",
-                conditional="table",
             ),
         ] = lambda_lt_0 if ltb_method == 1 else 0.2
 
@@ -148,7 +145,6 @@ def calculate(
                 glyph='β_{"LT,eff"}',
                 description="Active LTB curve correction factor",
                 unit="",
-                conditional="table",
             ),
         ] = beta_lt if ltb_method == 1 else 1.0
 

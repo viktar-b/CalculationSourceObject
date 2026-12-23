@@ -11,6 +11,7 @@ from cso_python import CalculationResults, bounds, calculation, section, symbol,
     title="EN 1993-1-5 internal compression element reduction",
     metadata={
         "standard": "BS EN 1993-1-5:2006+A2:2019 Cl. 4.4 / Table 4.1",
+        "keyOutputs": ["plate_slenderness", "reduction_factor"],
     },
 )
 @section(

@@ -492,6 +492,7 @@ const planPreparedDocumentRender = (
       ),
     ),
   ];
+  const constantSet = new Set(document.constantSymbolIds ?? []);
   const outputSet = new Set(document.outputSymbolIds ?? []);
   const outputSymbols = (document.outputSymbolIds ?? [])
     .map((id) => symbols.get(id))
@@ -508,13 +509,17 @@ const planPreparedDocumentRender = (
               symbol !== undefined && symbol.valueTree.result.kind === 'number',
           )
       : [];
+  const derivedOutputSymbols = outputSymbols.filter(
+    (symbol) => !constantSet.has(symbol.id),
+  );
+  const fallbackOutputPool =
+    derivedOutputSymbols.length > 0 ? derivedOutputSymbols : outputSymbols;
   const keyResultSymbols =
     declaredKeyOutputs.length > 0
       ? declaredKeyOutputs
-      : outputSymbols.length <= 12
-        ? outputSymbols
-        : outputSymbols.slice(-6);
-  const constantSet = new Set(document.constantSymbolIds ?? []);
+      : fallbackOutputPool.length <= 4
+        ? fallbackOutputPool
+        : fallbackOutputPool.slice(-4);
   const inputSet = new Set<string>();
   if (document.source.kind === 'execution') {
     const rootInputNames = new Set(Object.keys(document.source.resolvedInputs));

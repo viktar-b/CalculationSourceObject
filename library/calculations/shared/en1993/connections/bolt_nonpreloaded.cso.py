@@ -31,7 +31,6 @@ from .types import (
             "shear_resistance",
             "tension_resistance",
             "bearing_resistance",
-            "punching_shear_resistance",
             "combined_shear_tension_ratio",
         ],
     },
@@ -200,7 +199,6 @@ def calculate(
                 glyph="f_{yb}",
                 description="Nominal yield strength of bolt (Table 3.1)",
                 unit="N/mm^2",
-                conditional="table",
             ),
         ] = (
             240.0
@@ -219,7 +217,6 @@ def calculate(
                 glyph="f_{ub}",
                 description="Nominal ultimate tensile strength of bolt (Table 3.1)",
                 unit="N/mm^2",
-                conditional="table",
             ),
         ] = (
             400.0
@@ -248,7 +245,6 @@ def calculate(
                 glyph="A_{v}",
                 description="Bolt cross-sectional area in the shear plane",
                 unit="mm^2",
-                conditional="table",
             ),
         ] = tensile_stress_area if shear_plane_location == 1 else gross_shank_area
 
@@ -259,7 +255,6 @@ def calculate(
                 glyph="α_{v}",
                 description="Shear resistance coefficient (Table 3.4)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.5 if shear_plane_location == 1 and bolt_class == 109 else 0.6
 
@@ -294,7 +289,6 @@ def calculate(
                 glyph="k_{2}",
                 description="Bolt head factor for tension resistance (Table 3.4)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.9 if bolt_head_type == 1 else 0.63
 
@@ -341,7 +335,6 @@ def calculate(
                 glyph="α_{d}",
                 description="Geometric bearing factor parallel to load direction (Table 3.4)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             end_distance / (3.0 * hole_diameter)
@@ -370,7 +363,6 @@ def calculate(
                 glyph="k_{1}",
                 description="Bearing reduction factor perpendicular to load direction (Table 3.4)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             min(

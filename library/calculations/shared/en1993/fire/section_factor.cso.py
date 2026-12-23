@@ -12,12 +12,7 @@ from .types import FireExposureSides, FireProtectionType
     title="EN 1993-1-2 fire section factor A_m/V",
     metadata={
         "standard": "BS EN 1993-1-2:2005 Tables 4.2 & 4.3",
-        "keyOutputs": [
-            "exposed_perimeter",
-            "exposed_surface_area",
-            "box_section_factor",
-            "section_factor",
-        ],
+        "keyOutputs": ["box_section_factor", "section_factor"],
     },
 )
 @section(id="fire-section-factor", title="Fire section factor", root=True)

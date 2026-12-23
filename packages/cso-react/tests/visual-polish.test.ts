@@ -1209,7 +1209,10 @@ describe('visual polish contracts', () => {
     });
     const outputNames = Array.from({ length: 14 }, (_, i) => `r${i + 1}`);
     const outputIds = outputNames.map(symId);
-    const buildDoc = (keyOutputSymbolIds?: string[]) =>
+    const buildDoc = (
+      keyOutputSymbolIds?: string[],
+      constantSymbolIds?: string[],
+    ) =>
       PreparedDocumentSchema.parse({
         documentVersion: '2',
         title: 'Section check',
@@ -1266,6 +1269,7 @@ describe('visual polish contracts', () => {
         detachedSymbols: [],
         outputSymbolIds: outputIds,
         ...(keyOutputSymbolIds ? { keyOutputSymbolIds } : {}),
+        ...(constantSymbolIds ? { constantSymbolIds } : {}),
         assets: [
           {
             asset: {
@@ -1284,12 +1288,12 @@ describe('visual polish contracts', () => {
     const fallbackHtml = renderToStaticMarkup(
       createElement(PreparedFormulaSheet, { document: buildDoc() }),
     );
-    expect(fallbackHtml).toContain('6 of 14 outputs');
+    expect(fallbackHtml).toContain('4 of 14 outputs');
     expect(fallbackHtml).toContain(
       'cso-key-results-ledger cso-key-results-ledger--with-units',
     );
-    expect(fallbackHtml).toContain('href="#cso-step-11">Step 11</a>');
-    expect(fallbackHtml).toContain('id="cso-step-11"');
+    expect(fallbackHtml).toContain('href="#cso-step-13">Step 13</a>');
+    expect(fallbackHtml).toContain('id="cso-step-13"');
     expect(fallbackHtml).not.toContain('cso-key-results-grid');
     expect(fallbackHtml).not.toContain('cso-quantity-cells--derived');
     expect(fallbackHtml).not.toContain('cso-quantity-group--no-notes');
@@ -1326,6 +1330,23 @@ describe('visual polish contracts', () => {
     expect(declaredHtml).toContain('7 of 14 outputs');
     expect(declaredHtml.match(/class="cso-key-result-row"/g)).toHaveLength(7);
     expect(declaredHtml).toContain('href="#cso-step-3">Step 3</a>');
+
+    const constantsExcludedHtml = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, {
+        document: buildDoc(undefined, outputIds.slice(0, 12)),
+      }),
+    );
+    const keyResultsSlice = /<aside id="cso-key-results"[\s\S]*?<\/aside>/.exec(
+      constantsExcludedHtml,
+    )?.[0];
+    expect(keyResultsSlice).toBeDefined();
+    expect(keyResultsSlice).toContain('2 of 14 outputs');
+    expect(keyResultsSlice?.match(/class="cso-key-result-row"/g)).toHaveLength(
+      2,
+    );
+    expect(keyResultsSlice).toContain('Output 13');
+    expect(keyResultsSlice).toContain('Output 14');
+    expect(keyResultsSlice).not.toContain('Output 12');
   });
 
   test('#189 wraps each split long-addition term in a single mrow with untrimmed + spacing', () => {

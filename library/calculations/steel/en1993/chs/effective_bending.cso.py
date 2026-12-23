@@ -43,11 +43,7 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007 / BS EN 10210-1 / BS EN 10219-1",
         "keyOutputs": [
-            "area",
-            "yield_strength",
             "section_class",
-            "characteristic_buckling_stress",
-            "effective_area",
             "effective_second_moment_y",
             "effective_modulus_y",
         ],
@@ -117,7 +113,6 @@ def calculate(
                 description="Cross-section class in bending (1 to 4)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3)",
-                conditional="table",
             ),
         ] = (
             1

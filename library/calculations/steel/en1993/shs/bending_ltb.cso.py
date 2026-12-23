@@ -39,10 +39,7 @@ from .inputs import SectionDepth, WallThickness
         "standard": "BS EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2.1 / BS EN 1993-1-5",
         "keyOutputs": [
             "section_class",
-            "yield_strength",
-            "governing_section_modulus",
             "bending_resistance",
-            "ltb_reduction_factor",
             "buckling_moment_resistance",
             "governing_bending_resistance",
         ],

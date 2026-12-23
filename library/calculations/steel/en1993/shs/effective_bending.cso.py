@@ -35,11 +35,7 @@ from .inputs import SectionDepth, WallThickness
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
-            "area",
-            "yield_strength",
             "section_class",
-            "effective_area",
-            "neutral_axis_shift",
             "effective_second_moment_y",
             "effective_modulus_y",
         ],
@@ -130,7 +126,6 @@ def calculate(
                 description="Cross-section class in pure bending (1 to 4; compression flange governs)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 1 of 3)",
-                conditional="table",
             ),
         ] = (
             1

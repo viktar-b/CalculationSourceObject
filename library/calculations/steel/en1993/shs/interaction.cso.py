@@ -58,10 +58,6 @@ from .inputs import SectionDepth, WallThickness
         "keyOutputs": [
             "section_class",
             "cross_section_utilization",
-            "k_yy",
-            "k_yz",
-            "k_zy",
-            "k_zz",
             "member_interaction_ratio",
             "governing_utilization",
         ],
@@ -157,7 +153,6 @@ def calculate(
                 glyph='C_{"class"}',
                 description="SHS internal-wall pure-compression class (Table 5.2 sheet 1; Class 4 rejected by guard)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -176,7 +171,6 @@ def calculate(
                 glyph="W_{y,gov}",
                 description="Governing section modulus (W_pl Class 1–2; W_el Class 3)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             profile["plastic_modulus_y"]
@@ -244,7 +238,6 @@ def calculate(
                 glyph="α_{fb}",
                 description="Flexural buckling imperfection factor (Table 6.2: a0/a hot-finished, c cold-formed)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.49

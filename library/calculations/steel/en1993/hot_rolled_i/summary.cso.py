@@ -40,10 +40,6 @@ from .inputs import (
         "keyOutputs": [
             "area",
             "mass_per_metre",
-            "second_moment_y",
-            "second_moment_z",
-            "web_yield_strength",
-            "flange_yield_strength",
             "governing_yield_strength",
             "plastic_axial_resistance",
         ],

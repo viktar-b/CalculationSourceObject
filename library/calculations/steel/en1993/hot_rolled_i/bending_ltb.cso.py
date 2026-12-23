@@ -53,11 +53,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
         "keyOutputs": [
             "section_class",
-            "governing_yield_strength",
             "bending_resistance",
-            "elastic_critical_moment",
-            "ltb_slenderness",
-            "modified_ltb_reduction_factor",
             "buckling_moment_resistance",
             "governing_bending_resistance",
         ],
@@ -207,7 +203,6 @@ def calculate(
                 glyph="α_{LT,UK}",
                 description="UK NA.2.17 rolled I/H imperfection factor (b for r_hb <= 2, c for 2 < r_hb <= 3.1, d for r_hb > 3.1)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.34
@@ -224,7 +219,6 @@ def calculate(
                 glyph="α_{LT,CEN}",
                 description="CEN Table 6.5 rolled I imperfection factor (b for r_hb <= 2, c for r_hb > 2)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.34 if depth_to_width_ratio <= 2.0 else 0.49
 
@@ -235,7 +229,6 @@ def calculate(
                 glyph="α_{LT,gen}",
                 description="Table 6.4 general-case rolled I imperfection factor (a for r_hb <= 2, b for r_hb > 2)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.21 if depth_to_width_ratio <= 2.0 else 0.34
 
@@ -246,7 +239,6 @@ def calculate(
                 glyph="α_{LT}",
                 description="Governing LTB imperfection factor (Table 6.3 / 6.4 / 6.5 / UK NA.2.17)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             general_imperfection_factor

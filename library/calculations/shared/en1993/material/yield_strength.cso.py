@@ -54,7 +54,6 @@ def calculate(
             glyph="f_{y,235}",
             description="Yield strength for S235 (BS EN 10025-2:2019)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = (
         195.0
@@ -238,7 +237,6 @@ def calculate(
             glyph="f_{u,235}",
             description="Ultimate tensile strength for S235 (BS EN 10025-2:2019)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 350.0 if thickness > 100.0 else 360.0
     fu_275: Annotated[

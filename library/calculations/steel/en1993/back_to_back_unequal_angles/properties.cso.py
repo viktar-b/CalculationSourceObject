@@ -36,11 +36,6 @@ from .inputs import (
             "mass_per_metre",
             "second_moment_y",
             "second_moment_z",
-            "radius_of_gyration_y",
-            "radius_of_gyration_z",
-            "elastic_modulus_y",
-            "elastic_modulus_z",
-            "torsional_constant",
         ],
     },
 )
@@ -103,7 +98,6 @@ def calculate(
                 glyph="h_{v}",
                 description="Back-to-back vertical leg length",
                 unit="mm",
-                conditional="table",
             ),
         ] = long_leg if angle_orientation == 1 else short_leg
 
@@ -114,7 +108,6 @@ def calculate(
                 glyph="b_{h}",
                 description="Horizontal outstand leg length of each angle",
                 unit="mm",
-                conditional="table",
             ),
         ] = short_leg if angle_orientation == 1 else long_leg
 

@@ -27,7 +27,6 @@ def calculate(
             description="Correlation factor for fillet welds (EN 1993-1-8 Table 4.1)",
             unit="",
             comment="Applies across EN 10025, EN 10210, and EN 10219 steel grades",
-            conditional="table",
         ),
     ] = (
         0.8

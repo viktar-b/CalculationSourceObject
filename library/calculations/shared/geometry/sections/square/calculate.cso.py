@@ -21,9 +21,7 @@ from cso_python import (
     metadata={
         "keyOutputs": [
             "area",
-            "perimeter",
             "second_moment_x",
-            "radius_gyration_x",
             "elastic_modulus",
             "plastic_modulus",
         ],

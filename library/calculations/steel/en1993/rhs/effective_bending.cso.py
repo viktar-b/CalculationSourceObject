@@ -40,11 +40,7 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
-            "area",
-            "yield_strength",
             "section_class",
-            "effective_area",
-            "neutral_axis_shift",
             "effective_second_moment",
             "effective_modulus",
         ],
@@ -101,7 +97,6 @@ def calculate(
                 glyph="h_{act}",
                 description="Section dimension in the plane of bending (h_t for y-y; b_t for z-z)",
                 unit="mm",
-                conditional="table",
             ),
         ] = section_depth if bending_axis == 1 else section_width
 
@@ -112,7 +107,6 @@ def calculate(
                 glyph="b_{act}",
                 description="Compression flange width perpendicular to bending plane (b_t for y-y; h_t for z-z)",
                 unit="mm",
-                conditional="table",
             ),
         ] = section_width if bending_axis == 1 else section_depth
 
@@ -123,7 +117,6 @@ def calculate(
                 glyph="I_{act}",
                 description="Gross second moment of area about the active bending axis",
                 unit="mm^4",
-                conditional="table",
             ),
         ] = profile["second_moment_y"] if bending_axis == 1 else profile["second_moment_z"]
 
@@ -134,7 +127,6 @@ def calculate(
                 glyph="c_{f,act}/t_{t}",
                 description="Active compression flange flat width-to-thickness ratio",
                 unit="",
-                conditional="table",
             ),
         ] = (
             profile["flange_slenderness_ratio"]
@@ -149,7 +141,6 @@ def calculate(
                 glyph="c_{w,act}/t_{t}",
                 description="Active web flat width-to-thickness ratio",
                 unit="",
-                conditional="table",
             ),
         ] = (
             profile["web_slenderness_ratio"]
@@ -194,7 +185,6 @@ def calculate(
                 glyph="C_{w}",
                 description="Active web class in pure bending (Table 5.2 sheet 1: 72/83/124 ε)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -213,7 +203,6 @@ def calculate(
                 glyph="C_{f}",
                 description="Active compression flange class (Table 5.2 sheet 1: 33/38/42 ε)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -552,7 +541,6 @@ def calculate(
                 glyph="I_{eff,y}",
                 description="Effective second moment of area about major axis y-y (gross I_y when z-z active)",
                 unit="mm^4",
-                conditional="table",
             ),
         ] = effective_second_moment if bending_axis == 1 else profile["second_moment_y"]
 
@@ -563,7 +551,6 @@ def calculate(
                 glyph="W_{eff,y}",
                 description="Effective elastic section modulus about major axis y-y (gross W_el,y when z-z active)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = effective_modulus if bending_axis == 1 else profile["elastic_modulus_y"]
 
@@ -574,7 +561,6 @@ def calculate(
                 glyph="I_{eff,z}",
                 description="Effective second moment of area about minor axis z-z (gross I_z when y-y active)",
                 unit="mm^4",
-                conditional="table",
             ),
         ] = effective_second_moment if bending_axis == 2 else profile["second_moment_z"]
 
@@ -585,7 +571,6 @@ def calculate(
                 glyph="W_{eff,z}",
                 description="Effective elastic section modulus about minor axis z-z (gross W_el,z when y-y active)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = effective_modulus if bending_axis == 2 else profile["elastic_modulus_z"]
 

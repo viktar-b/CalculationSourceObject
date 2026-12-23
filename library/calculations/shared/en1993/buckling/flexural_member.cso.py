@@ -17,7 +17,6 @@ from shared.en1993.material.constants import STEEL_YOUNG_MODULUS
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.3.1.1–6.3.1.3",
         "keyOutputs": [
-            "elastic_critical_force",
             "slenderness",
             "reduction_factor",
             "buckling_resistance",

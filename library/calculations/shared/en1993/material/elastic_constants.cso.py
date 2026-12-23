@@ -17,6 +17,7 @@ from .constants import (
     title="EN 1993-1-1 structural steel elastic constants",
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 3.2.6 / BS EN 1991-1-1 Table A.4",
+        "keyOutputs": ["shear_modulus"],
     },
 )
 @section(

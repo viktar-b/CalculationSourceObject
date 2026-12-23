@@ -40,9 +40,6 @@ from .inputs import OutsideDiameter, WallThickness
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.2.6 & 6.2.8 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
-            "area",
-            "shear_area_z",
-            "yield_strength",
             "plastic_shear_resistance",
             "shear_utilization",
             "high_shear_reduction_factor",

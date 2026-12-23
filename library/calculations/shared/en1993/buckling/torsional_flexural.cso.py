@@ -28,10 +28,7 @@ from shared.en1993.material.constants import (
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.3.1.4",
         "keyOutputs": [
-            "polar_radius_of_gyration_squared",
-            "elastic_critical_torsional_force",
             "torsional_buckling_resistance",
-            "elastic_critical_torsional_flexural_force",
             "torsional_flexural_buckling_resistance",
         ],
     },

@@ -45,12 +45,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "section_class",
-            "effective_area",
-            "governing_yield_strength",
             "compression_resistance",
-            "buckling_resistance_y",
-            "buckling_resistance_z",
-            "buckling_resistance_t",
             "governing_buckling_resistance",
         ],
     },
@@ -150,7 +145,6 @@ def calculate(
                 glyph="α_{y}",
                 description="Imperfection factor for major-axis flexural buckling (Table 6.2 welded I: curve b for t_f <= 40 mm, c for t_f > 40 mm)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.34 if flange_thickness <= 40.0 else 0.49
 
@@ -161,7 +155,6 @@ def calculate(
                 glyph="α_{z}",
                 description="Imperfection factor for minor-axis flexural and torsional buckling (Cl. 6.3.1.4(3), Table 6.2 welded I: curve c for t_f <= 40 mm, d for t_f > 40 mm)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.49 if flange_thickness <= 40.0 else 0.76
 

@@ -27,11 +27,8 @@ from .interaction_types import (
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.2.9 & Cl. 6.2.1(7)",
         "keyOutputs": [
-            "axial_utilization",
             "reduced_moment_resistance_y",
             "reduced_moment_resistance_z",
-            "alpha_exponent",
-            "beta_exponent",
             "cross_section_utilization",
         ],
     },
@@ -292,7 +289,6 @@ def calculate(
                 glyph='M_{"N,y,Rd"}',
                 description="Governing axial-reduced design major-axis moment resistance",
                 unit="kNm",
-                conditional="table",
             ),
         ] = (
             linear_moment_y
@@ -311,7 +307,6 @@ def calculate(
                 glyph='M_{"N,z,Rd"}',
                 description="Governing axial-reduced design minor-axis moment resistance",
                 unit="kNm",
-                conditional="table",
             ),
         ] = (
             linear_moment_z
@@ -348,7 +343,6 @@ def calculate(
                 glyph="α_{bi}",
                 description="Biaxial interaction exponent for major-axis bending (Cl. 6.2.9.1(6), eq. 6.41)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1.0
@@ -365,7 +359,6 @@ def calculate(
                 glyph="β_{bi}",
                 description="Biaxial interaction exponent for minor-axis bending (Cl. 6.2.9.1(6), eq. 6.41)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1.0
@@ -452,7 +445,6 @@ def calculate(
                 glyph='U_{"cs"}',
                 description="Governing cross-section interaction utilization (<= 1.0 required)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             linear_interaction_ratio

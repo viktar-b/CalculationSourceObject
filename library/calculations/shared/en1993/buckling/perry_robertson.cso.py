@@ -11,6 +11,7 @@ from cso_python import CalculationResults, bounds, calculation, section, symbol,
     title="EN 1993-1-1 Perry-Robertson buckling reduction",
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.3.1.2 / Cl. 6.3.1.4 / Table 6.1",
+        "keyOutputs": ["reduction_factor"],
     },
 )
 @section(id="buckling-reduction", title="Buckling reduction factor", root=True)

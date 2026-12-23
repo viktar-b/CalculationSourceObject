@@ -31,10 +31,6 @@ from .interaction_types import (
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.3.3 & Annex B (Method 2)",
         "keyOutputs": [
-            "k_yy",
-            "k_yz",
-            "k_zy",
-            "k_zz",
             "interaction_ratio_6_61",
             "interaction_ratio_6_62",
             "governing_interaction_ratio",
@@ -178,7 +174,6 @@ def calculate(
                 glyph="k_{yy}",
                 description="Governing interaction factor k_yy (Annex B Tables B.1–B.2)",
                 unit="",
-                conditional="table",
             ),
         ] = k_yy_class12 if section_class <= 2 else k_yy_class3
 
@@ -226,7 +221,6 @@ def calculate(
                 glyph="k_{zz}",
                 description="Governing interaction factor k_zz (Annex B Tables B.1–B.2)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             k_zz_class3
@@ -243,7 +237,6 @@ def calculate(
                 glyph="k_{yz}",
                 description="Governing interaction factor k_yz (0.6 k_zz Class 1–2; k_zz Class 3)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.6 * k_zz if section_class <= 2 else k_zz
 
@@ -254,7 +247,6 @@ def calculate(
                 glyph='k_{"zy,B1"}',
                 description="Table B.1 k_zy for members not susceptible to torsional deformations (0.6 k_yy Class 1–2; 0.8 k_yy Class 3)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.6 * k_yy if section_class <= 2 else 0.8 * k_yy
 
@@ -313,7 +305,6 @@ def calculate(
                 glyph="k_{zy}",
                 description="Governing interaction factor k_zy (Annex B Table B.1 or Table B.2)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             k_zy_table_b1

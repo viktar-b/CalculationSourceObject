@@ -44,10 +44,6 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-6:2007 / BS EN 10210-1 / BS EN 10219-1",
         "keyOutputs": [
-            "area",
-            "yield_strength",
-            "equivalent_diameter",
-            "equivalent_slenderness_ratio",
             "section_class",
             "effective_area",
             "area_reduction_ratio",
@@ -150,7 +146,6 @@ def calculate(
                 description="Cross-section class in pure compression (1 to 4)",
                 unit="",
                 comment="BS EN 1993-1-1 Table 5.2 (sheet 3 of 3) applied to D_e,c / t_t",
-                conditional="table",
             ),
         ] = (
             1

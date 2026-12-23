@@ -83,12 +83,8 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 Cl. 6.2.4–6.2.9 & Cl. 6.3.1–6.3.3 Annex B / BS EN 1993-1-5 Cl. 5.1",
         "keyOutputs": [
             "section_class",
-            "compression_utilization",
-            "shear_utilization",
-            "bending_utilization",
-            "cross_section_interaction_utilization",
-            "member_interaction_utilization_6_61",
-            "member_interaction_utilization_6_62",
+            "governing_buckling_resistance",
+            "active_bending_resistance",
             "governing_utilization",
         ],
     },
@@ -245,7 +241,6 @@ def calculate(
                 glyph="C_{w}",
                 description="Internal web class under pure compression (Table 5.2 sheet 1)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -264,7 +259,6 @@ def calculate(
                 glyph="C_{f}",
                 description="Outstand flange class under pure compression (Table 5.2 sheet 2)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -293,7 +287,6 @@ def calculate(
                 glyph="W_{y,gov}",
                 description="Governing major-axis section modulus (W_pl,y Class 1–2; W_el,y Class 3)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             profile["plastic_modulus_y"]
@@ -308,7 +301,6 @@ def calculate(
                 glyph="W_{z,gov}",
                 description="Governing minor-axis section modulus (W_pl,z Class 1–2; W_el,z Class 3)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             profile["plastic_modulus_z"]
@@ -400,7 +392,6 @@ def calculate(
                 glyph="α_{y}",
                 description="Imperfection factor for major-axis flexural buckling (Table 6.2 welded I: b for t_f <= 40 mm, c for t_f > 40 mm)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.34 if flange_thickness <= 40.0 else 0.49
 
@@ -411,7 +402,6 @@ def calculate(
                 glyph="α_{z}",
                 description="Imperfection factor for minor-axis flexural and torsional buckling (Cl. 6.3.1.4(3), Table 6.2 welded I: c for t_f <= 40 mm, d for t_f > 40 mm)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.49 if flange_thickness <= 40.0 else 0.76
 
@@ -422,7 +412,6 @@ def calculate(
                 glyph="α_{LT}",
                 description="Welded I-section LTB imperfection factor (Table 6.4 / Table 6.5 / UK NA.2.17: c for r_hb <= 2, d for r_hb > 2)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.49 if depth_to_width_ratio <= 2.0 else 0.76
 
@@ -434,7 +423,6 @@ def calculate(
                 description="Welded I-section LTB plateau slenderness",
                 unit="",
                 comment="UK NA.2.17(b): 0.2 for welded sections; CEN Cl. 6.3.2.3: 0.4",
-                conditional="table",
             ),
         ] = 0.2 if national_annex == 1 else annex["lambda_lt_0"]
 
@@ -446,7 +434,6 @@ def calculate(
                 description="Welded I-section LTB curve correction factor",
                 unit="",
                 comment="UK NA.2.17(b): 1.0 for welded sections; CEN Cl. 6.3.2.3: 0.75",
-                conditional="table",
             ),
         ] = 1.0 if national_annex == 1 else annex["beta_lt"]
 
@@ -458,7 +445,6 @@ def calculate(
                 description="Active LTB curve method (1 = Cl. 6.3.2.3, 2 = Cl. 6.3.2.2 general case)",
                 unit="",
                 comment="UK NA.2.17(b) falls back to Cl. 6.3.2.2 when h_t / b_t > 3.1",
-                conditional="table",
             ),
         ] = 2 if (ltb_method == 2 or (national_annex == 1 and depth_to_width_ratio > 3.1)) else 1
 
@@ -549,7 +535,6 @@ def calculate(
                 glyph='M_{"b,y,Rd,gov"}',
                 description="Active major-axis buckling moment resistance for Cl. 6.3.3",
                 unit="kNm",
-                conditional="table",
             ),
         ] = (
             moment_resistance_y_m1

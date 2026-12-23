@@ -41,12 +41,7 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
-            "area",
-            "flange_yield_strength",
-            "web_yield_strength",
             "section_class",
-            "effective_area",
-            "neutral_axis_shift",
             "effective_second_moment_y",
             "effective_modulus_y",
         ],
@@ -217,7 +212,6 @@ def calculate(
                 description="Internal web class in pure bending (1 to 4)",
                 unit="",
                 comment="EN 1993-1-1 Table 5.2 (sheet 1 of 3)",
-                conditional="table",
             ),
         ] = (
             1
@@ -237,7 +231,6 @@ def calculate(
                 description="Compression flange outstand class (1 to 4)",
                 unit="",
                 comment="EN 1993-1-1 Table 5.2 (sheet 2 of 3)",
-                conditional="table",
             ),
         ] = (
             1
