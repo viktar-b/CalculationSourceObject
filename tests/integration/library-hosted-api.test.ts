@@ -1334,7 +1334,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       readonly index: {
         readonly reports: readonly {
           readonly id: string;
-          readonly formulaRevisionCount: number;
+          readonly revisionCount: number;
         }[];
       };
       readonly byId: ReadonlyMap<
@@ -1343,12 +1343,22 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
           readonly id: string;
           readonly commits: readonly {
             readonly sha: string;
-            readonly isInitial: boolean;
             readonly changes: readonly {
               readonly status: string;
               readonly key: string;
-              readonly after?: { readonly expr: { readonly kind: string } };
-              readonly before?: { readonly expr: { readonly kind: string } };
+              readonly changedAspects: readonly string[];
+              readonly after?: {
+                readonly kind: string;
+                readonly description: string;
+                readonly comment: string;
+                readonly expr?: { readonly kind: string };
+              };
+              readonly before?: {
+                readonly kind: string;
+                readonly description: string;
+                readonly comment: string;
+                readonly expr?: { readonly kind: string };
+              };
             }[];
           }[];
         }
@@ -1357,10 +1367,20 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(built.index.reports.length).toBeGreaterThanOrEqual(100);
     const perry = built.byId.get('en1993-perry-robertson-buckling');
     expect(perry).toBeDefined();
-    const revision = perry?.commits.find((c) => !c.isInitial);
-    expect(revision).toBeDefined();
+    expect(perry?.commits.length).toBeGreaterThan(0);
+    const revision = perry?.commits[0];
     expect(revision?.changes.length).toBeGreaterThan(0);
-    expect(revision?.changes[0]?.after?.expr.kind).toBeTruthy();
+    expect(revision?.changes[0]?.after?.expr?.kind).toBeTruthy();
+
+    const chsComp = built.byId.get('en1993-chs-capacity-compression');
+    expect(chsComp).toBeDefined();
+    expect(chsComp?.commits.length).toBeGreaterThan(0);
+    const chsAspects = chsComp?.commits[0]?.changes.flatMap(
+      (c) => c.changedAspects,
+    );
+    expect(chsAspects).toContain('description');
+    expect(chsAspects).toContain('comment');
+    expect(chsAspects).toContain('formula');
 
     const { exprEquals } = await import('../../library/src/history/types.ts');
     expect(

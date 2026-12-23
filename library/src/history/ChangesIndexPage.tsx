@@ -25,7 +25,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
         if (!active) return;
         setData(payload);
         const hasAnyRevision = payload.reports.some(
-          (r) => r.formulaRevisionCount > 0 || r.hasBranchDiff,
+          (r) => r.revisionCount > 0 || r.hasBranchDiff,
         );
         setOnlyRevisions(hasAnyRevision);
         setLoading(false);
@@ -43,7 +43,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
   const revisedCount = useMemo(
     () =>
       data?.reports.filter(
-        (item) => item.formulaRevisionCount > 0 || item.hasBranchDiff,
+        (item) => item.revisionCount > 0 || item.hasBranchDiff,
       ).length ?? 0,
     [data],
   );
@@ -59,7 +59,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
       .filter((item) => {
         if (
           onlyRevisions &&
-          item.formulaRevisionCount === 0 &&
+          item.revisionCount === 0 &&
           !item.hasBranchDiff
         ) {
           return false;
@@ -79,11 +79,8 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
         if (a.hasBranchDiff !== b.hasBranchDiff) {
           return a.hasBranchDiff ? -1 : 1;
         }
-        if (
-          (a.formulaRevisionCount > 0) !==
-          (b.formulaRevisionCount > 0)
-        ) {
-          return a.formulaRevisionCount > 0 ? -1 : 1;
+        if ((a.revisionCount > 0) !== (b.revisionCount > 0)) {
+          return a.revisionCount > 0 ? -1 : 1;
         }
         const dateA = a.latestCommit?.date ?? '';
         const dateB = b.latestCommit?.date ?? '';
@@ -105,7 +102,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
               CSO Library
             </button>
             <span className="text-slate-300">/</span>
-            <span className="font-medium text-slate-700">Formula changes</span>
+            <span className="font-medium text-slate-700">Changes</span>
           </div>
           <button
             type="button"
@@ -121,11 +118,11 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
         <div className="mb-6 space-y-3 font-sans">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Formula Changes
+              Calculation Changes
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Review how equations, constants, and engineering criteria changed
-              over time — rendered as mathematical formulas without code noise.
+              Review revisions to inputs, constants, formulas, notes, and checks
+              — shown in calculation sheet format without code noise.
             </p>
           </div>
 
@@ -149,7 +146,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                       : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  Revised formulas ({revisedCount})
+                  Revised ({revisedCount})
                 </button>
                 <button
                   type="button"
@@ -170,7 +167,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
 
         {loading ? (
           <div className="rounded-lg border border-slate-200 bg-white p-6 font-sans text-sm text-slate-500">
-            Loading formula change history…
+            Loading calculation change history…
           </div>
         ) : error ? (
           <div className="rounded-lg border border-rose-200 bg-rose-50 p-6 font-sans text-sm text-rose-800">
@@ -183,7 +180,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-2.5">Calculation</th>
                   <th className="hidden px-4 py-2.5 md:table-cell">
-                    Latest formula update
+                    Latest revision
                   </th>
                   <th className="px-4 py-2.5 text-right">Revisions</th>
                   <th className="hidden px-4 py-2.5 text-right sm:table-cell">
@@ -241,9 +238,9 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right align-top tabular-nums text-slate-600">
-                      {item.formulaRevisionCount > 0 ? (
+                      {item.revisionCount > 0 ? (
                         <span className="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-800">
-                          {item.formulaRevisionCount}
+                          {item.revisionCount}
                         </span>
                       ) : (
                         <span className="text-slate-400">0</span>

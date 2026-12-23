@@ -108,9 +108,9 @@ function renderChangesIndexMarkdown(
 ): string {
   const base = origin.replace(/\/+$/, '');
   const lines = [
-    '# CSO Calculation Library — Git Changes',
+    '# CSO Calculation Library — Changes',
     '',
-    `Per-calculation commit history and unified git diffs for all ${catalog.length} maintained calculations.`,
+    `Per-calculation revision history for all ${catalog.length} maintained calculations.`,
     '',
     `- Static JSON index: \`${base}/history/index.json\``,
     `- Repository history: ${REPOSITORY_URL}/commits/main/library/calculations`,

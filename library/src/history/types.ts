@@ -29,17 +29,40 @@ export type FormulaExpr =
       readonly otherwise: FormulaExpr;
     };
 
+export interface FormulaBounds {
+  readonly gt?: number;
+  readonly ge?: number;
+  readonly lt?: number;
+  readonly le?: number;
+  readonly reason?: string;
+}
+
+export interface FormulaChoice {
+  readonly value: number;
+  readonly label: string;
+}
+
+export type CalculationItemKind =
+  | 'input'
+  | 'constant'
+  | 'formula'
+  | 'check'
+  | 'applicable'
+  | 'constraint';
+
 export interface FormulaSnapshot {
   readonly key: string;
   readonly symbolId: string;
-  readonly kind: 'formula' | 'constant' | 'check' | 'applicable';
+  readonly kind: CalculationItemKind;
   readonly glyph: string;
   readonly description: string;
   readonly unit: string;
   readonly comment: string;
   readonly sectionTitle: string;
   readonly conditional: 'brace' | 'table';
-  readonly expr: FormulaExpr;
+  readonly expr?: FormulaExpr;
+  readonly bounds?: FormulaBounds;
+  readonly choices?: readonly FormulaChoice[];
 }
 
 export interface FormulaChangeEntry {
@@ -57,20 +80,10 @@ export interface FormulaCommitEntry {
   readonly author: string;
   readonly subject: string;
   readonly prNumber?: number;
-  readonly isInitial: boolean;
   readonly addedCount: number;
   readonly modifiedCount: number;
   readonly removedCount: number;
   readonly changes: readonly FormulaChangeEntry[];
-}
-
-export interface NonFormulaCommitEntry {
-  readonly sha: string;
-  readonly shortSha: string;
-  readonly date: string;
-  readonly author: string;
-  readonly subject: string;
-  readonly prNumber?: number;
 }
 
 export interface BranchFormulaDiff {
@@ -92,7 +105,6 @@ export interface CalcHistoryPayload {
   readonly shallow: boolean;
   readonly branchDiff?: BranchFormulaDiff;
   readonly commits: readonly FormulaCommitEntry[];
-  readonly nonFormulaCommits: readonly NonFormulaCommitEntry[];
 }
 
 export interface HistoryIndexReport {
@@ -100,8 +112,7 @@ export interface HistoryIndexReport {
   readonly title: string;
   readonly group: string;
   readonly source: string;
-  readonly formulaRevisionCount: number;
-  readonly totalFormulaCommits: number;
+  readonly revisionCount: number;
   readonly hasBranchDiff: boolean;
   readonly branchChangeCount?: number;
   readonly latestCommit?: {
@@ -109,7 +120,6 @@ export interface HistoryIndexReport {
     readonly shortSha: string;
     readonly date: string;
     readonly subject: string;
-    readonly isInitial: boolean;
     readonly addedCount: number;
     readonly modifiedCount: number;
     readonly removedCount: number;
@@ -185,4 +195,19 @@ export function exprEquals(
         exprEquals(a.otherwise, b.otherwise)
       );
   }
+}
+
+export function boundsEquals(
+  a: FormulaBounds | undefined,
+  b: FormulaBounds | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.gt === b.gt &&
+    a.ge === b.ge &&
+    a.lt === b.lt &&
+    a.le === b.le &&
+    (a.reason ?? '') === (b.reason ?? '')
+  );
 }

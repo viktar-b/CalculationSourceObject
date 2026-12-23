@@ -1,8 +1,8 @@
-"""Extract static formula-level git diffs from library/calculations/*.cso.py.
+"""Extract static calculation-flow git diffs from library/calculations/*.cso.py.
 
-Reads historical revisions via `git show` and parses them with Python's `ast`
-module (without executing historical code) so non-technical reviewers can
-inspect rendered MathML formula changes across git history.
+Reads historical revisions via `git cat-file --batch` and parses them with
+Python's `ast` module (without executing historical code) so non-technical
+reviewers can inspect rendered calculation-sheet diffs across git history.
 """
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ class GitReader:
         return tree
 
     def module_symbol_meta(self, ref: str, repo_path: str) -> dict[str, dict[str, Any]]:
-        """Extract symbol(...) metadata from top-level TypeAlias and Final declarations."""
+        """Extract symbol/bounds/Literal metadata from top-level TypeAlias and Final declarations."""
         key = (ref, repo_path)
         if key in self._symbol_table_cache:
             return self._symbol_table_cache[key]
@@ -174,13 +174,21 @@ class GitReader:
         if tree is not None:
             for stmt in tree.body:
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-                    meta = extract_symbol_meta(stmt.annotation)
+                    meta = extract_annotation_meta(stmt.annotation)
                     if not meta and stmt.value is not None:
-                        meta = extract_symbol_meta(stmt.value)
+                        meta = extract_annotation_meta(stmt.value)
                     if meta:
+                        if is_final_annotation(stmt.annotation) and stmt.value is not None:
+                            lit = safe_literal(stmt.value)
+                            if isinstance(lit, (int, float)) and not isinstance(lit, bool):
+                                meta = {**meta, "is_final": True, "literal_value": lit}
                         result[stmt.target.id] = meta
-                elif isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
-                    meta = extract_symbol_meta(stmt.value)
+                elif (
+                    isinstance(stmt, ast.Assign)
+                    and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                ):
+                    meta = extract_annotation_meta(stmt.value)
                     if meta:
                         result[stmt.targets[0].id] = meta
         self._symbol_table_cache[key] = result
@@ -201,7 +209,11 @@ class GitReader:
             return {}
         glyphs = collect_function_glyph_map(self, ref, repo_path, tree, fn)
         out: dict[str, str] = {}
-        if fn.body and isinstance(fn.body[-1], ast.Return) and isinstance(fn.body[-1].value, ast.Dict):
+        if (
+            fn.body
+            and isinstance(fn.body[-1], ast.Return)
+            and isinstance(fn.body[-1].value, ast.Dict)
+        ):
             ret_dict = fn.body[-1].value
             for k_node, v_node in zip(ret_dict.keys, ret_dict.values):
                 if k_node is None:
@@ -237,18 +249,80 @@ def is_final_annotation(annotation: ast.expr) -> bool:
     return call_name(annotation) == "Final"
 
 
-def extract_symbol_meta(expr: ast.expr) -> dict[str, Any]:
+def extract_literal_values(expr: ast.expr) -> list[int | float]:
+    for node in ast.walk(expr):
+        if isinstance(node, ast.Subscript) and call_name(node.value) == "Literal":
+            raw_nodes = (
+                list(node.slice.elts)
+                if isinstance(node.slice, ast.Tuple)
+                else [node.slice]
+            )
+            values: list[int | float] = []
+            for item in raw_nodes:
+                val = safe_literal(item)
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    values.append(val)
+            if values:
+                return values
+    return []
+
+
+def extract_bounds_meta(expr: ast.expr) -> dict[str, Any] | None:
+    for node in ast.walk(expr):
+        if isinstance(node, ast.Call) and call_name(node.func) == "bounds":
+            b: dict[str, Any] = {}
+            for kw in node.keywords:
+                if kw.arg in {"gt", "ge", "lt", "le"}:
+                    val = safe_literal(kw.value)
+                    if isinstance(val, (int, float)) and not isinstance(val, bool):
+                        b[kw.arg] = val
+                elif kw.arg == "reason":
+                    val = safe_literal(kw.value)
+                    if isinstance(val, str) and val:
+                        b["reason"] = val
+            if b:
+                return b
+    return None
+
+
+def extract_annotation_meta(expr: ast.expr) -> dict[str, Any]:
+    meta: dict[str, Any] = {}
+    labels: dict[int | float, str] = {}
     for node in ast.walk(expr):
         if isinstance(node, ast.Call) and call_name(node.func) == "symbol":
-            meta: dict[str, Any] = {}
             for kw in node.keywords:
                 if kw.arg in {"id", "glyph", "description", "unit", "comment", "conditional"}:
                     val = safe_literal(kw.value)
                     if isinstance(val, str):
                         meta[kw.arg] = val
-            if "glyph" in meta:
-                return meta
-    return {}
+                elif kw.arg == "labels":
+                    val = safe_literal(kw.value)
+                    if isinstance(val, dict):
+                        for lk, lv in val.items():
+                            if (
+                                isinstance(lk, (int, float))
+                                and not isinstance(lk, bool)
+                                and isinstance(lv, str)
+                            ):
+                                labels[lk] = lv
+            break
+    if "glyph" not in meta:
+        return {}
+    bounds_meta = extract_bounds_meta(expr)
+    if bounds_meta:
+        meta["bounds"] = bounds_meta
+    lit_vals = extract_literal_values(expr)
+    if lit_vals:
+        meta["choices"] = [
+            {"value": v, "label": labels.get(v, "")}
+            for v in lit_vals
+        ]
+    elif labels:
+        meta["choices"] = [
+            {"value": k, "label": v}
+            for k, v in labels.items()
+        ]
+    return meta
 
 
 def find_entry_calculation(tree: ast.Module) -> ast.FunctionDef | None:
@@ -261,7 +335,9 @@ def find_entry_calculation(tree: ast.Module) -> ast.FunctionDef | None:
     return None
 
 
-def resolve_import_module_path(current_repo_path: str, module: str | None, level: int) -> str | None:
+def resolve_import_module_path(
+    current_repo_path: str, module: str | None, level: int
+) -> str | None:
     if level > 0:
         base_parts = Path(current_repo_path).parts[:-1]
         up = level - 1
@@ -286,17 +362,22 @@ def resolve_imported_symbols(
     ref: str,
     repo_path: str,
     tree: ast.Module,
-) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    """Return (alias/constant symbol metadata by local name, callee repo paths by local fn name)."""
+) -> tuple[dict[str, dict[str, Any]], dict[str, str], list[str]]:
+    """Return (alias/constant symbol metadata by local name, callee repo paths, imported helper .py paths)."""
     meta_by_name: dict[str, dict[str, Any]] = {}
     callee_by_fn: dict[str, str] = {}
+    helper_py_paths: list[str] = []
 
     for stmt in tree.body:
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-            meta = extract_symbol_meta(stmt.annotation)
+            meta = extract_annotation_meta(stmt.annotation)
             if not meta and stmt.value is not None:
-                meta = extract_symbol_meta(stmt.value)
+                meta = extract_annotation_meta(stmt.value)
             if meta:
+                if is_final_annotation(stmt.annotation) and stmt.value is not None:
+                    lit = safe_literal(stmt.value)
+                    if isinstance(lit, (int, float)) and not isinstance(lit, bool):
+                        meta = {**meta, "is_final": True, "literal_value": lit}
                 meta_by_name[stmt.target.id] = meta
         elif isinstance(stmt, ast.ImportFrom):
             resolved = resolve_import_module_path(repo_path, stmt.module, stmt.level)
@@ -309,20 +390,20 @@ def resolve_imported_symbols(
                     local = alias.asname or alias.name
                     callee_by_fn[local] = cso_path
             elif reader.read_text(ref, py_path) is not None:
+                helper_py_paths.append(py_path)
                 imported_meta = reader.module_symbol_meta(ref, py_path)
                 for alias in stmt.names:
                     local = alias.asname or alias.name
                     if alias.name in imported_meta:
                         meta_by_name[local] = imported_meta[alias.name]
             else:
-                # Could be `from _cso_bindings.shared.en1993 import national_annex`
                 for alias in stmt.names:
                     local = alias.asname or alias.name
                     cand_cso = f"{resolved}/{alias.name}.cso.py"
                     if reader.read_text(ref, cand_cso) is not None:
                         callee_by_fn[local] = cand_cso
 
-    return meta_by_name, callee_by_fn
+    return meta_by_name, callee_by_fn, helper_py_paths
 
 
 def collect_function_glyph_map(
@@ -332,34 +413,35 @@ def collect_function_glyph_map(
     tree: ast.Module,
     fn: ast.FunctionDef,
 ) -> dict[str, str]:
-    imported_meta, callee_by_fn = resolve_imported_symbols(reader, ref, repo_path, tree)
+    imported_meta, callee_by_fn, _ = resolve_imported_symbols(reader, ref, repo_path, tree)
     glyphs: dict[str, str] = {}
 
-    # Module-level / imported Final constants
     for name, meta in imported_meta.items():
         if "glyph" in meta:
             glyphs[name] = meta["glyph"]
 
-    # Function parameters (inline symbol(...) or imported TypeAlias)
     all_args = [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]
     for arg in all_args:
         if arg.annotation is None:
             continue
-        meta = extract_symbol_meta(arg.annotation)
+        meta = extract_annotation_meta(arg.annotation)
         if not meta and isinstance(arg.annotation, ast.Name):
             meta = imported_meta.get(arg.annotation.id, {})
         if "glyph" in meta:
             glyphs[arg.arg] = meta["glyph"]
 
-    # Body assignments and helper calls
     for stmt in iter_body_stmts(fn.body):
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
-            meta = extract_symbol_meta(stmt.annotation)
+            meta = extract_annotation_meta(stmt.annotation)
             if not meta and isinstance(stmt.annotation, ast.Name):
                 meta = imported_meta.get(stmt.annotation.id, {})
             if "glyph" in meta:
                 glyphs[stmt.target.id] = meta["glyph"]
-        elif isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+        elif (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+        ):
             target_name = stmt.targets[0].id
             if isinstance(stmt.value, ast.Call):
                 callee_path = callee_by_fn.get(call_name(stmt.value.func))
@@ -411,7 +493,11 @@ def pretty_fallback_glyph(name: str) -> str:
 
 
 def expr_to_ast(node: ast.expr, glyphs: dict[str, str]) -> dict[str, Any]:
-    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, (int, float))
+        and not isinstance(node.value, bool)
+    ):
         return {"kind": "num", "value": node.value}
 
     if isinstance(node, ast.Name):
@@ -441,7 +527,11 @@ def expr_to_ast(node: ast.expr, glyphs: dict[str, str]) -> dict[str, Any]:
 
     if isinstance(node, ast.UnaryOp):
         if isinstance(node.op, ast.USub):
-            if isinstance(node.operand, ast.Constant) and isinstance(node.operand.value, (int, float)) and not isinstance(node.operand.value, bool):
+            if (
+                isinstance(node.operand, ast.Constant)
+                and isinstance(node.operand.value, (int, float))
+                and not isinstance(node.operand.value, bool)
+            ):
                 return {"kind": "num", "value": -node.operand.value}
             return {"kind": "unary", "op": "-", "arg": expr_to_ast(node.operand, glyphs)}
         if isinstance(node.op, ast.UAdd):
@@ -463,7 +553,12 @@ def expr_to_ast(node: ast.expr, glyphs: dict[str, str]) -> dict[str, Any]:
         op_str = "and" if isinstance(node.op, ast.And) else "or"
         cur = expr_to_ast(node.values[0], glyphs)
         for nxt in node.values[1:]:
-            cur = {"kind": "binop", "op": op_str, "left": cur, "right": expr_to_ast(nxt, glyphs)}
+            cur = {
+                "kind": "binop",
+                "op": op_str,
+                "left": cur,
+                "right": expr_to_ast(nxt, glyphs),
+            }
         return cur
 
     if isinstance(node, ast.Compare):
@@ -522,12 +617,13 @@ def expr_to_ast(node: ast.expr, glyphs: dict[str, str]) -> dict[str, Any]:
     return {"kind": "sym", "glyph": raw, "name": raw}
 
 
-def expr_signature(expr: dict[str, Any]) -> str:
+def expr_signature(expr: dict[str, Any] | None) -> str:
     """Canonical mathematical signature ignoring Python variable names (uses glyphs & numbers)."""
+    if expr is None:
+        return "NONE"
     kind = expr.get("kind")
     if kind == "num":
         val = expr["value"]
-        # Normalize 1.0 == 1 so float/int spelling cleanup doesn't count as formula change
         return f"N({float(val):.12g})"
     if kind == "sym":
         return f"S({expr.get('glyph', '')})"
@@ -547,7 +643,40 @@ def expr_signature(expr: dict[str, Any]) -> str:
     return json.dumps(expr, sort_keys=True)
 
 
-def extract_calc_formulas(reader: GitReader, ref: str, repo_path: str) -> list[dict[str, Any]]:
+def bounds_signature(bounds: dict[str, Any] | None) -> str:
+    if not bounds:
+        return ""
+    norm: dict[str, Any] = {}
+    for k in ("gt", "ge", "lt", "le"):
+        if k in bounds:
+            norm[k] = f"{float(bounds[k]):.12g}"
+    if "reason" in bounds:
+        norm["reason"] = bounds["reason"]
+    return json.dumps(norm, sort_keys=True)
+
+
+def choices_signature(choices: list[dict[str, Any]] | None) -> str:
+    if not choices:
+        return ""
+    return json.dumps(
+        [{"v": f"{float(c['value']):.12g}", "l": c.get("label", "")} for c in choices],
+        sort_keys=True,
+    )
+
+
+def collect_referenced_names(stmts: list[ast.stmt]) -> list[str]:
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for stmt in stmts:
+        for node in ast.walk(stmt):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                if node.id not in seen:
+                    seen.add(node.id)
+                    ordered.append(node.id)
+    return ordered
+
+
+def extract_calc_flow(reader: GitReader, ref: str, repo_path: str) -> list[dict[str, Any]]:
     tree = reader.parse_module(ref, repo_path)
     if tree is None:
         return []
@@ -555,13 +684,104 @@ def extract_calc_formulas(reader: GitReader, ref: str, repo_path: str) -> list[d
     if fn is None:
         return []
 
-    imported_meta, _ = resolve_imported_symbols(reader, ref, repo_path, tree)
+    imported_meta, _, _ = resolve_imported_symbols(reader, ref, repo_path, tree)
     glyphs = collect_function_glyph_map(reader, ref, repo_path, tree, fn)
     items: list[dict[str, Any]] = []
 
+    # 1. Inputs (function parameters with symbol metadata)
+    pos_args = [*fn.args.posonlyargs, *fn.args.args]
+    pos_defaults: list[ast.expr | None] = [
+        None
+    ] * (len(pos_args) - len(fn.args.defaults)) + list(fn.args.defaults)
+    all_arg_pairs: list[tuple[ast.arg, ast.expr | None]] = list(
+        zip(pos_args, pos_defaults)
+    ) + list(zip(fn.args.kwonlyargs, fn.args.kw_defaults))
+
+    for arg, default_node in all_arg_pairs:
+        if arg.annotation is None:
+            continue
+        meta = extract_annotation_meta(arg.annotation)
+        if not meta and isinstance(arg.annotation, ast.Name):
+            meta = imported_meta.get(arg.annotation.id, {})
+        if not meta or "glyph" not in meta:
+            continue
+        default_val = safe_literal(default_node) if default_node is not None else None
+        has_default = isinstance(default_val, (int, float)) and not isinstance(
+            default_val, bool
+        )
+        default_expr = {"kind": "num", "value": default_val} if has_default else None
+        entry: dict[str, Any] = {
+            "key": f"input:{arg.arg}",
+            "symbolId": meta.get("id", arg.arg),
+            "kind": "input",
+            "glyph": meta["glyph"],
+            "description": meta.get("description", ""),
+            "unit": meta.get("unit", ""),
+            "comment": meta.get("comment", ""),
+            "sectionTitle": "Inputs",
+            "conditional": "brace",
+            "signature": expr_signature(default_expr),
+        }
+        if default_expr is not None:
+            entry["expr"] = default_expr
+        if "bounds" in meta:
+            entry["bounds"] = meta["bounds"]
+        if "choices" in meta:
+            entry["choices"] = meta["choices"]
+        items.append(entry)
+
+    # 2. Referenced module-level / imported Final constants
+    referenced = collect_referenced_names(fn.body)
+    for name in referenced:
+        meta = imported_meta.get(name)
+        if meta and meta.get("is_final") and "literal_value" in meta and "glyph" in meta:
+            const_expr = {"kind": "num", "value": meta["literal_value"]}
+            items.append(
+                {
+                    "key": f"const:{name}",
+                    "symbolId": meta.get("id", name),
+                    "kind": "constant",
+                    "glyph": meta["glyph"],
+                    "description": meta.get("description", ""),
+                    "unit": meta.get("unit", ""),
+                    "comment": meta.get("comment", ""),
+                    "sectionTitle": "Constants",
+                    "conditional": "brace",
+                    "expr": const_expr,
+                    "signature": expr_signature(const_expr),
+                }
+            )
+
+    # 3. Body calculation flow: preconditions (assert), constants, formulas, checks, applicability
+    constraint_counts: dict[str, int] = {}
     for section_title, stmt in iter_sectioned_stmts(fn.body):
-        if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
-            meta = extract_symbol_meta(stmt.annotation)
+        if isinstance(stmt, ast.Assert):
+            expr = expr_to_ast(stmt.test, glyphs)
+            sig = expr_signature(expr)
+            idx = constraint_counts.get(sig, 0)
+            constraint_counts[sig] = idx + 1
+            msg = safe_literal(stmt.msg) if stmt.msg is not None else ""
+            items.append(
+                {
+                    "key": f"constraint:{sig}:{idx}",
+                    "symbolId": "",
+                    "kind": "constraint",
+                    "glyph": "Constraint",
+                    "description": msg if isinstance(msg, str) else "",
+                    "unit": "",
+                    "comment": "",
+                    "sectionTitle": section_title or "Input constraints",
+                    "conditional": "brace",
+                    "expr": expr,
+                    "signature": sig,
+                }
+            )
+        elif (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and stmt.value is not None
+        ):
+            meta = extract_annotation_meta(stmt.annotation)
             if not meta and isinstance(stmt.annotation, ast.Name):
                 meta = imported_meta.get(stmt.annotation.id, {})
             if not meta or "glyph" not in meta:
@@ -611,7 +831,7 @@ def extract_calc_formulas(reader: GitReader, ref: str, repo_path: str) -> list[d
     return items
 
 
-def diff_formula_lists(
+def diff_calc_flow(
     before_items: list[dict[str, Any]],
     after_items: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -621,6 +841,15 @@ def diff_formula_lists(
         for item in before_items
         if item.get("symbolId")
     }
+    before_ic_by_glyph: dict[str, list[dict[str, Any]]] = {}
+    for item in before_items:
+        if item["kind"] in {"input", "constant"}:
+            before_ic_by_glyph.setdefault(item["glyph"], []).append(item)
+    before_constraints_by_desc: dict[str, list[dict[str, Any]]] = {}
+    for item in before_items:
+        if item["kind"] == "constraint" and item.get("description"):
+            before_constraints_by_desc.setdefault(item["description"], []).append(item)
+
     matched_before_keys: set[str] = set()
     changes: list[dict[str, Any]] = []
 
@@ -629,10 +858,29 @@ def diff_formula_lists(
 
     for after in after_items:
         before = before_by_key.get(after["key"])
+        if before is not None and before["key"] in matched_before_keys:
+            before = None
         if before is None and after.get("symbolId"):
             cand = before_by_sym.get(after["symbolId"])
             if cand is not None and cand["key"] not in matched_before_keys:
                 before = cand
+        if before is None and after["kind"] in {"input", "constant"}:
+            cands = [
+                c
+                for c in before_ic_by_glyph.get(after["glyph"], [])
+                if c["key"] not in matched_before_keys
+            ]
+            if len(cands) == 1:
+                before = cands[0]
+        if before is None and after["kind"] == "constraint" and after.get("description"):
+            cands = [
+                c
+                for c in before_constraints_by_desc.get(after["description"], [])
+                if c["key"] not in matched_before_keys
+            ]
+            if cands:
+                before = cands[0]
+
         if before is None:
             changes.append(
                 {
@@ -646,13 +894,30 @@ def diff_formula_lists(
 
         matched_before_keys.add(before["key"])
         aspects: list[str] = []
+        if before["kind"] != after["kind"]:
+            aspects.append(f"role:{before['kind']}->{after['kind']}")
         if before["signature"] != after["signature"]:
-            aspects.append("formula" if after["kind"] != "constant" else "value")
+            if after["kind"] == "input":
+                aspects.append("default")
+            elif after["kind"] == "constant":
+                aspects.append("value")
+            else:
+                aspects.append("formula")
+        if before["description"] != after["description"]:
+            aspects.append("description")
+        if before["comment"] != after["comment"]:
+            aspects.append("comment")
         if before["unit"] != after["unit"]:
             aspects.append("unit")
         if before["glyph"] != after["glyph"]:
             aspects.append("symbol")
-        if before["conditional"] != after["conditional"]:
+        if bounds_signature(before.get("bounds")) != bounds_signature(after.get("bounds")):
+            aspects.append("bounds")
+        if choices_signature(before.get("choices")) != choices_signature(after.get("choices")):
+            aspects.append("choices")
+        before_is_cond = (before.get("expr") or {}).get("kind") == "cond"
+        after_is_cond = (after.get("expr") or {}).get("kind") == "cond"
+        if (before_is_cond or after_is_cond) and before["conditional"] != after["conditional"]:
             aspects.append(f"display:{before['conditional']}->{after['conditional']}")
 
         if aspects:
@@ -746,12 +1011,16 @@ def load_commits_for_library(repo_dir: Path, max_commits: int) -> list[dict[str,
     return commits
 
 
-def build_formula_history(library_dir: Path, max_commits: int = MAX_COMMITS_GLOBAL) -> dict[str, Any]:
+def build_formula_history(
+    library_dir: Path, max_commits: int = MAX_COMMITS_GLOBAL
+) -> dict[str, Any]:
     repo_dir = library_dir.resolve().parent
     reports = json.loads((library_dir / "reports.json").read_text(encoding="utf-8"))
     reader = GitReader(repo_dir)
     try:
-        return _build_formula_history_with_reader(library_dir, repo_dir, reports, reader, max_commits)
+        return _build_formula_history_with_reader(
+            library_dir, repo_dir, reports, reader, max_commits
+        )
     finally:
         reader.close()
 
@@ -763,11 +1032,12 @@ def _build_formula_history_with_reader(
     reader: GitReader,
     max_commits: int,
 ) -> dict[str, Any]:
-
     head_sha = (run_git(repo_dir, ["rev-parse", "HEAD"]) or "").strip()
     head_short = (run_git(repo_dir, ["rev-parse", "--short", "HEAD"]) or "").strip()
     branch_name = (run_git(repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"]) or "").strip()
-    shallow = (run_git(repo_dir, ["rev-parse", "--is-shallow-repository"]) or "").strip() == "true"
+    shallow = (
+        run_git(repo_dir, ["rev-parse", "--is-shallow-repository"]) or ""
+    ).strip() == "true"
 
     base_ref: str | None = None
     merge_base: str | None = None
@@ -779,13 +1049,19 @@ def _build_formula_history_with_reader(
             break
 
     diff_target = merge_base if (merge_base and merge_base != head_sha) else "HEAD"
-    changed_worktree_raw = run_git(
-        repo_dir,
-        ["diff", "--name-only", diff_target, "--", "library/calculations"],
-    ) or ""
-    changed_worktree_paths = {p.strip() for p in changed_worktree_raw.splitlines() if p.strip()}
+    changed_worktree_raw = (
+        run_git(
+            repo_dir,
+            ["diff", "--name-only", diff_target, "--", "library/calculations"],
+        )
+        or ""
+    )
+    changed_worktree_paths = {
+        p.strip() for p in changed_worktree_raw.splitlines() if p.strip()
+    }
 
     commits = load_commits_for_library(repo_dir, max_commits)
+    commit_order = {c["sha"]: idx for idx, c in enumerate(commits)}
     commits_by_path: dict[str, list[dict[str, Any]]] = {}
     for commit in commits:
         for path in commit["touched"]:
@@ -797,65 +1073,92 @@ def _build_formula_history_with_reader(
     for report in reports:
         rid = report["id"]
         repo_source = f"library/{report['source']}"
-        rel_commits = commits_by_path.get(repo_source, [])[:MAX_COMMITS_PER_REPORT]
+
+        # Include helper .py modules imported by this calculation (e.g. inputs.py, constants.py)
+        helper_paths: list[str] = []
+        head_tree = reader.parse_module("WORKTREE", repo_source)
+        if head_tree is not None:
+            _, _, helper_paths = resolve_imported_symbols(
+                reader, "WORKTREE", repo_source, head_tree
+            )
+
+        watched_paths = [repo_source, *helper_paths]
+        seen_shas: set[str] = set()
+        candidate_commits: list[dict[str, Any]] = []
+        for path in watched_paths:
+            for c in commits_by_path.get(path, []):
+                if c["sha"] not in seen_shas:
+                    seen_shas.add(c["sha"])
+                    candidate_commits.append(c)
+        candidate_commits.sort(key=lambda c: commit_order[c["sha"]])
+        rel_commits = candidate_commits[:MAX_COMMITS_PER_REPORT]
 
         commit_entries: list[dict[str, Any]] = []
-        non_formula_commits: list[dict[str, Any]] = []
 
         for commit in rel_commits:
-            status_kind, prev_path = commit["touched"][repo_source]
-            after_items = extract_calc_formulas(reader, commit["sha"], repo_source)
-            if status_kind == "added" or not commit["parentSha"] or not prev_path:
-                before_items: list[dict[str, Any]] = []
-                is_initial = True
+            if not commit["parentSha"]:
+                continue
+            touched_main = commit["touched"].get(repo_source)
+            if touched_main is not None:
+                status_kind, prev_path = touched_main
+                if status_kind == "added" or not prev_path:
+                    continue
             else:
-                before_items = extract_calc_formulas(reader, commit["parentSha"], prev_path)
-                is_initial = len(before_items) == 0
+                # Commit only touched a helper module; verify report existed at both revisions.
+                prev_path = repo_source
+                if (
+                    reader.read_text(commit["sha"], repo_source) is None
+                    or reader.read_text(commit["parentSha"], prev_path) is None
+                ):
+                    continue
 
-            changes = diff_formula_lists(before_items, after_items)
-            base_entry: dict[str, Any] = {
-                "sha": commit["sha"],
-                "shortSha": commit["shortSha"],
-                "date": commit["date"],
-                "author": commit["author"],
-                "subject": commit["subject"],
-                **({"prNumber": commit["prNumber"]} if "prNumber" in commit else {}),
-                "isInitial": is_initial,
-                "addedCount": sum(1 for c in changes if c["status"] == "added"),
-                "modifiedCount": sum(1 for c in changes if c["status"] == "modified"),
-                "removedCount": sum(1 for c in changes if c["status"] == "removed"),
-                "changes": changes,
-            }
-            if changes:
-                commit_entries.append(base_entry)
-            else:
-                non_formula_commits.append(
-                    {
-                        "sha": commit["sha"],
-                        "shortSha": commit["shortSha"],
-                        "date": commit["date"],
-                        "author": commit["author"],
-                        "subject": commit["subject"],
-                        **({"prNumber": commit["prNumber"]} if "prNumber" in commit else {}),
-                    }
-                )
+            before_items = extract_calc_flow(reader, commit["parentSha"], prev_path)
+            if not before_items:
+                continue
+            after_items = extract_calc_flow(reader, commit["sha"], repo_source)
+            changes = diff_calc_flow(before_items, after_items)
+            if not changes:
+                continue
+
+            commit_entries.append(
+                {
+                    "sha": commit["sha"],
+                    "shortSha": commit["shortSha"],
+                    "date": commit["date"],
+                    "author": commit["author"],
+                    "subject": commit["subject"],
+                    **({"prNumber": commit["prNumber"]} if "prNumber" in commit else {}),
+                    "addedCount": sum(1 for c in changes if c["status"] == "added"),
+                    "modifiedCount": sum(1 for c in changes if c["status"] == "modified"),
+                    "removedCount": sum(1 for c in changes if c["status"] == "removed"),
+                    "changes": changes,
+                }
+            )
 
         branch_diff = None
-        if repo_source in changed_worktree_paths:
-            before_wt = extract_calc_formulas(reader, diff_target, repo_source)
-            after_wt = extract_calc_formulas(reader, "WORKTREE", repo_source)
-            wt_changes = diff_formula_lists(before_wt, after_wt)
-            if wt_changes:
-                branch_diff = {
-                    "baseRef": "HEAD" if diff_target == "HEAD" else (base_ref or "main"),
-                    "addedCount": sum(1 for c in wt_changes if c["status"] == "added"),
-                    "modifiedCount": sum(1 for c in wt_changes if c["status"] == "modified"),
-                    "removedCount": sum(1 for c in wt_changes if c["status"] == "removed"),
-                    "changes": wt_changes,
-                }
+        if any(p in changed_worktree_paths for p in watched_paths):
+            before_wt = extract_calc_flow(reader, diff_target, repo_source)
+            if before_wt:
+                after_wt = extract_calc_flow(reader, "WORKTREE", repo_source)
+                wt_changes = diff_calc_flow(before_wt, after_wt)
+                if wt_changes:
+                    branch_diff = {
+                        "baseRef": "HEAD"
+                        if diff_target == "HEAD"
+                        else (base_ref or "main"),
+                        "addedCount": sum(
+                            1 for c in wt_changes if c["status"] == "added"
+                        ),
+                        "modifiedCount": sum(
+                            1 for c in wt_changes if c["status"] == "modified"
+                        ),
+                        "removedCount": sum(
+                            1 for c in wt_changes if c["status"] == "removed"
+                        ),
+                        "changes": wt_changes,
+                    }
 
-        revision_commits = [c for c in commit_entries if not c["isInitial"]]
-        latest_revision = revision_commits[0] if revision_commits else (commit_entries[0] if commit_entries else None)
+        latest_revision = commit_entries[0] if commit_entries else None
 
         by_id[rid] = {
             "id": rid,
@@ -868,7 +1171,6 @@ def _build_formula_history_with_reader(
             "shallow": shallow,
             **({"branchDiff": branch_diff} if branch_diff else {}),
             "commits": commit_entries,
-            "nonFormulaCommits": non_formula_commits,
         }
 
         summaries.append(
@@ -877,13 +1179,10 @@ def _build_formula_history_with_reader(
                 "title": report["title"],
                 "group": report.get("group", "Calculations"),
                 "source": repo_source,
-                "formulaRevisionCount": len(revision_commits),
-                "totalFormulaCommits": len(commit_entries),
+                "revisionCount": len(commit_entries),
                 "hasBranchDiff": branch_diff is not None,
                 **(
-                    {
-                        "branchChangeCount": len(branch_diff["changes"]),
-                    }
+                    {"branchChangeCount": len(branch_diff["changes"])}
                     if branch_diff
                     else {}
                 ),
@@ -894,7 +1193,6 @@ def _build_formula_history_with_reader(
                             "shortSha": latest_revision["shortSha"],
                             "date": latest_revision["date"],
                             "subject": latest_revision["subject"],
-                            "isInitial": latest_revision["isInitial"],
                             "addedCount": latest_revision["addedCount"],
                             "modifiedCount": latest_revision["modifiedCount"],
                             "removedCount": latest_revision["removedCount"],

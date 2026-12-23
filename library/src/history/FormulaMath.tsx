@@ -2,7 +2,7 @@ import { AsciiMathView } from '@cs-object/react';
 import { Fragment, type ReactNode } from 'react';
 import { exprEquals, type FormulaExpr, type FormulaSnapshot } from './types.ts';
 
-type DiffTone = 'before' | 'after' | 'neutral';
+export type DiffTone = 'before' | 'after' | 'neutral';
 
 const PRECEDENCE: Record<string, number> = {
   or: 1,
@@ -34,7 +34,7 @@ const OP_DISPLAY: Record<string, string> = {
   '^': '\u2295',
 };
 
-function formatNum(value: number): string {
+export function formatMathNum(value: number): string {
   if (!Number.isFinite(value)) return String(value);
   if (Number.isInteger(value)) {
     return Math.abs(value) >= 10000
@@ -44,7 +44,10 @@ function formatNum(value: number): string {
   return String(Number(value.toPrecision(10)));
 }
 
-function diffClass(tone: DiffTone, changed: boolean): string | undefined {
+export function diffTokenClass(
+  tone: DiffTone,
+  changed: boolean,
+): string | undefined {
   if (!changed || tone === 'neutral') return undefined;
   return tone === 'before'
     ? 'cso-fdiff-tok--before'
@@ -79,13 +82,15 @@ function renderExpr(
 
   if (node.kind === 'num') {
     return (
-      <mn className={diffClass(tone, isDiff)}>{formatNum(node.value)}</mn>
+      <mn className={diffTokenClass(tone, isDiff)}>
+        {formatMathNum(node.value)}
+      </mn>
     );
   }
 
   if (node.kind === 'sym') {
     return (
-      <mrow className={diffClass(tone, isDiff)}>
+      <mrow className={diffTokenClass(tone, isDiff)}>
         <AsciiMathView expression={node.glyph} />
       </mrow>
     );
@@ -101,7 +106,7 @@ function renderExpr(
     const wrapArg =
       node.arg.kind === 'binop' && (PRECEDENCE[node.arg.op] ?? 9) < 7;
     return (
-      <mrow className={diffClass(tone, highlightWhole)}>
+      <mrow className={diffTokenClass(tone, highlightWhole)}>
         {node.op === 'not' ? (
           <mtext>not&nbsp;</mtext>
         ) : (
@@ -124,7 +129,7 @@ function renderExpr(
 
     if (node.op === '/') {
       return (
-        <mfrac className={diffClass(tone, highlightWhole)}>
+        <mfrac className={diffTokenClass(tone, highlightWhole)}>
           <mrow>{renderExpr(node.left, otherLeft, childTone)}</mrow>
           <mrow>{renderExpr(node.right, otherRight, childTone)}</mrow>
         </mfrac>
@@ -135,7 +140,7 @@ function renderExpr(
       const wrapBase =
         node.left.kind === 'binop' || node.left.kind === 'unary';
       return (
-        <msup className={diffClass(tone, highlightWhole)}>
+        <msup className={diffTokenClass(tone, highlightWhole)}>
           <mrow>
             {wrapBase ? <mo>(</mo> : null}
             {renderExpr(node.left, otherLeft, childTone)}
@@ -150,7 +155,7 @@ function renderExpr(
     const wrapRight = needsParens(node.right, node.op, 'right');
 
     return (
-      <mrow className={diffClass(tone, highlightWhole)}>
+      <mrow className={diffTokenClass(tone, highlightWhole)}>
         {wrapLeft ? <mo>(</mo> : null}
         {renderExpr(node.left, otherLeft, childTone)}
         {wrapLeft ? <mo>)</mo> : null}
@@ -179,7 +184,7 @@ function renderExpr(
 
     if (node.fn === 'sqrt' && node.args[0]) {
       return (
-        <msqrt className={diffClass(tone, highlightWhole)}>
+        <msqrt className={diffTokenClass(tone, highlightWhole)}>
           <mrow>
             {renderExpr(
               node.args[0],
@@ -193,7 +198,7 @@ function renderExpr(
 
     if (node.fn === 'abs' && node.args[0]) {
       return (
-        <mrow className={diffClass(tone, highlightWhole)}>
+        <mrow className={diffTokenClass(tone, highlightWhole)}>
           <mo>|</mo>
           {renderExpr(
             node.args[0],
@@ -206,7 +211,7 @@ function renderExpr(
     }
 
     return (
-      <mrow className={diffClass(tone, highlightWhole)}>
+      <mrow className={diffTokenClass(tone, highlightWhole)}>
         <mi mathvariant="normal">{node.fn}</mi>
         <mo>(</mo>
         {node.args.map((arg, index) => (
@@ -235,7 +240,7 @@ function renderExpr(
     highlightWhole || (isRoot && !sameCond) ? 'neutral' : tone;
 
   return (
-    <mrow className={diffClass(tone, highlightWhole)}>
+    <mrow className={diffTokenClass(tone, highlightWhole)}>
       <mo stretchy="true" fence="true" lspace="0" rspace="0.2em">
         {'{'}
       </mo>
@@ -246,7 +251,7 @@ function renderExpr(
           return (
             <mtr
               key={index}
-              className={diffClass(childTone, branchAddedOrRemoved)}
+              className={diffTokenClass(childTone, branchAddedOrRemoved)}
             >
               <mtd>
                 {renderExpr(
@@ -294,8 +299,12 @@ export function FormulaMath({
   readonly other?: FormulaSnapshot;
   readonly tone: DiffTone;
 }) {
+  if (!snapshot.expr) return null;
+
   const isPredicate =
-    snapshot.kind === 'check' || snapshot.kind === 'applicable';
+    snapshot.kind === 'check' ||
+    snapshot.kind === 'applicable' ||
+    snapshot.kind === 'constraint';
 
   if (
     !isPredicate &&
@@ -303,7 +312,7 @@ export function FormulaMath({
     snapshot.expr.kind === 'cond'
   ) {
     const cond = snapshot.expr;
-    const otherCond = other?.expr.kind === 'cond' ? other.expr : undefined;
+    const otherCond = other?.expr?.kind === 'cond' ? other.expr : undefined;
     return (
       <div className="cso-lookup-wrap overflow-x-auto">
         <table className="cso-lookup-table">
@@ -364,7 +373,7 @@ export function FormulaMath({
           <mrow>{renderExpr(snapshot.expr, other?.expr, tone, true)}</mrow>
         ) : (
           <mrow>
-            <mrow className={diffClass(tone, symbolChanged)}>
+            <mrow className={diffTokenClass(tone, symbolChanged)}>
               <AsciiMathView expression={snapshot.glyph} />
             </mrow>
             <mo form="infix" lspace="0.28em" rspace="0.28em">
@@ -375,30 +384,5 @@ export function FormulaMath({
         )}
       </math>
     </div>
-  );
-}
-
-export function UnitBadge({
-  unit,
-  highlightTone,
-}: {
-  readonly unit: string;
-  readonly highlightTone?: DiffTone;
-}) {
-  if (!unit) return null;
-  const toneCls =
-    highlightTone === 'before'
-      ? 'bg-rose-200/80 text-rose-900 border-rose-300'
-      : highlightTone === 'after'
-        ? 'bg-emerald-200/80 text-emerald-900 border-emerald-300'
-        : 'bg-slate-100 text-slate-700 border-slate-200';
-  return (
-    <span
-      className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] ${toneCls}`}
-    >
-      <math className="cso-math cso-math--unit" display="inline">
-        <AsciiMathView expression={unit} />
-      </math>
-    </span>
   );
 }
