@@ -1743,6 +1743,29 @@
     ]
   },
   {
+    "id": "en1993-unequal-leg-angle-effective-bending",
+    "title": "EN 1993: Unequal leg angle effective properties (pure bending)",
+    "source": "calculations/steel/en1993/unequal_angle/effective_bending.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification and governing Class 4 effective bending properties about geometric axes y-y and z-z (tip vs. heel in compression, with rounded-toe clipping and iterative NA shift) for restrained hot-rolled unequal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "bending",
+      "class-4"
+    ]
+  },
+  {
     "id": "en1993-back-to-back-equal-angles-effective-bending",
     "title": "EN 1993: Back-to-back equal angles effective properties (pure bending)",
     "source": "calculations/steel/en1993/back_to_back_equal_angles/effective_bending.cso.py",
@@ -1760,6 +1783,30 @@
       "steel",
       "ec3",
       "angle",
+      "bending",
+      "class-4"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-unequal-angles-effective-bending",
+    "title": "EN 1993: Back-to-back unequal angles effective properties (pure bending)",
+    "source": "calculations/steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Effective Bending",
+    "kind": "report",
+    "description": "Cross-section classification and governing Class 4 effective y-y bending properties (stem tips vs. flanges in compression, long or short legs vertical) for back-to-back unequal leg angles.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "double-angle",
       "bending",
       "class-4"
     ]
@@ -2240,6 +2287,102 @@
       "unequal-angle",
       "tension",
       "connections"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-equal-angles-tension",
+    "title": "EN 1993: Back-to-back equal angles tension resistance",
+    "source": "calculations/steel/en1993/back_to_back_equal_angles/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Axial tension resistance for back-to-back equal leg angles covering concentric double-gusset bolted and welded Cl. 6.2.3 checks plus single-side eccentric bolted Cl. 3.10.3 (beta_2/beta_3) checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-8",
+      "BS EN 10056-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "double-angle",
+      "tension",
+      "connections"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-unequal-angles-tension",
+    "title": "EN 1993: Back-to-back unequal angles tension resistance",
+    "source": "calculations/steel/en1993/back_to_back_unequal_angles/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Axial tension resistance for back-to-back unequal leg angles (long or short legs back-to-back) covering concentric bolted and welded Cl. 6.2.3 checks plus single-side eccentric bolted Cl. 3.10.3 (beta_2/beta_3) checks.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 1993-1-8",
+      "BS EN 10056-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "double-angle",
+      "tension",
+      "connections"
+    ]
+  },
+  {
+    "id": "en1993-tee-split-from-i-tension",
+    "title": "EN 1993: Tee split from I-section tension resistance",
+    "source": "calculations/steel/en1993/tee_split_from_i/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for structural tees split from rolled I- or H-sections per BS EN 1993-1-1 Cl. 6.2.3 with separate stem and flange strength stepping.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10025-2",
+      "BS EN 10025-3",
+      "BS EN 10025-4"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "tee",
+      "tension"
+    ]
+  },
+  {
+    "id": "en1993-ehs-tension",
+    "title": "EN 1993: Elliptical hollow section tension resistance",
+    "source": "calculations/steel/en1993/ehs/tension.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Tension Capacity",
+    "kind": "report",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) elliptical hollow sections (EHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "BS EN 10210",
+      "BS EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "tension",
+      "hot-finished",
+      "cold-formed"
     ]
   },
   {

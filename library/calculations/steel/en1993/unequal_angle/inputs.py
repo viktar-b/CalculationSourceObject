@@ -136,3 +136,16 @@ BoltPitchP1: TypeAlias = Annotated[
     ),
     bounds(gt=0),
 ]
+
+BendingAxis: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="a_{bend}",
+        description="Geometric bending axis (restrained against orthogonal bending and twist)",
+        unit="",
+        labels={
+            1: "Axis y-y (parallel to short leg b_t)",
+            2: "Axis z-z (parallel to long leg h_t)",
+        },
+    ),
+]
