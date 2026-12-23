@@ -223,7 +223,7 @@ def calculate(
 
     with document_section(
         id="directional-method",
-        title="Directional method (Cl. 4.5.3.2)",
+        title="Directional method (Cl. 4.5.3.2 & 4.11)",
     ):
         equivalent_stress: Annotated[
             float,
@@ -243,20 +243,20 @@ def calculate(
             symbol(
                 id="sigma_w_lim",
                 glyph="σ_{w,lim}",
-                description="Design equivalent stress limit (eq. 4.1)",
+                description="Design equivalent stress limit including long-joint factor (eq. 4.1 & Cl. 4.11)",
                 unit="N/mm^2",
             ),
-        ] = ultimate_strength / (correlation_factor * gamma_m2)
+        ] = long_weld_factor * ultimate_strength / (correlation_factor * gamma_m2)
 
         normal_stress_limit: Annotated[
             float,
             symbol(
                 id="sigma_perp_lim",
                 glyph='σ_{"⊥",lim}',
-                description="Design tensile normal stress limit across throat (eq. 4.1)",
+                description="Design tensile normal stress limit across throat including long-joint factor (eq. 4.1 & Cl. 4.11)",
                 unit="N/mm^2",
             ),
-        ] = 0.9 * ultimate_strength / gamma_m2
+        ] = long_weld_factor * 0.9 * ultimate_strength / gamma_m2
 
         directional_von_mises_utilization: Annotated[
             float,
@@ -270,7 +270,7 @@ def calculate(
         check(
             id="fillet-weld-directional-vm",
             targets=("directional_von_mises_utilization",),
-            explanation="Directional equivalent throat stress does not exceed f_u / (β_w γ_{M2}) (Cl. 4.5.3.2 Eq. 4.1)",
+            explanation="Directional equivalent throat stress does not exceed β_{Lw,1} f_u / (β_w γ_{M2}) (Cl. 4.5.3.2 Eq. 4.1 & Cl. 4.11)",
             predicate=directional_von_mises_utilization <= 1.0,
         )
 
@@ -286,7 +286,7 @@ def calculate(
         check(
             id="fillet-weld-directional-normal",
             targets=("directional_normal_utilization",),
-            explanation="Directional tensile normal throat stress does not exceed 0.9 f_u / γ_{M2} (Cl. 4.5.3.2 Eq. 4.1)",
+            explanation="Directional tensile normal throat stress does not exceed β_{Lw,1} 0.9 f_u / γ_{M2} (Cl. 4.5.3.2 Eq. 4.1 & Cl. 4.11)",
             predicate=directional_normal_utilization <= 1.0,
         )
 
@@ -302,7 +302,7 @@ def calculate(
         check(
             id="fillet-weld-directional-governing",
             targets=("directional_utilization",),
-            explanation="Governing directional fillet weld utilization does not exceed 1.0 (Cl. 4.5.3.2)",
+            explanation="Governing directional fillet weld utilization does not exceed 1.0 (Cl. 4.5.3.2 & 4.11)",
             predicate=directional_utilization <= 1.0,
         )
 

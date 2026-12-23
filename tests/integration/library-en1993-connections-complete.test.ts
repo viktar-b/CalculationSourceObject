@@ -3,7 +3,12 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CommandReportSchema } from '@cs-object/core';
+import {
+  CommandReportSchema,
+  parseExecutionResponse,
+  prepareExecutionDocument,
+  verifyExecution,
+} from '@cs-object/core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { resolvePython } from '../../scripts/resolve-python.ts';
 
@@ -49,6 +54,43 @@ function verifyCase(relSource: string, inputs: Record<string, number> = {}) {
   ]);
   const parsed = CommandReportSchema.parse(JSON.parse(res.stdout));
   return { status: res.status, stderr: res.stderr, parsed };
+}
+
+function executeCase(relSource: string, inputs: Record<string, number> = {}) {
+  const res = spawnSync(
+    python,
+    [
+      '-I',
+      '-X',
+      'utf8',
+      '-m',
+      'cso_python',
+      'execute',
+      join(workCalcs, relSource),
+      '--function',
+      'calculate',
+      '--project-root',
+      workCalcs,
+      '--inputs-json',
+      JSON.stringify(inputs),
+      '--supported-execution-protocol',
+      '4',
+      '--supported-execution-protocol',
+      '5',
+    ],
+    {
+      cwd: tempDir,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  );
+  const parsed = parseExecutionResponse(JSON.parse(res.stdout));
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid execution payload for ${relSource}: ${parsed.error.message}`,
+    );
+  }
+  return { status: res.status, stderr: res.stderr, response: parsed.data };
 }
 
 beforeAll(() => {
@@ -141,9 +183,40 @@ describe('EN 1993-1-8 complete connections suite', () => {
           bolt_class: 109,
           slip_category: 1,
           hole_type: 2,
-          applied_tension: 80,
+          hole_bearing_type: 3,
+          bolt_head_type: 2,
+          plate_thickness: 16,
+          countersunk_depth: 13,
+          applied_tension: 40,
+          applied_tension_uls: 80,
           applied_shear_sls: 35,
           applied_shear_uls: 55,
+        },
+      },
+      {
+        label: 'bolt_preloaded Category B valid with F_v,Ed > F_s,Rd',
+        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        inputs: {
+          bolt_class: 88,
+          slip_category: 1,
+          hole_type: 1,
+          applied_tension: 0,
+          applied_tension_uls: 0,
+          applied_shear_sls: 50,
+          applied_shear_uls: 75,
+        },
+      },
+      {
+        label: 'bolt_preloaded Category B combined ULS shear-tension fail',
+        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        inputs: {
+          bolt_class: 88,
+          slip_category: 1,
+          hole_type: 1,
+          applied_shear_sls: 10,
+          applied_shear_uls: 80,
+          applied_tension: 65,
+          applied_tension_uls: 100,
         },
       },
       {
@@ -164,6 +237,22 @@ describe('EN 1993-1-8 complete connections suite', () => {
           effective_length: 2000,
           applied_weld_force: 1800,
           weld_length_for_long_joint: 2000,
+        },
+      },
+      {
+        label: 'fillet_weld long lap pure shear directional == simplified',
+        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        inputs: {
+          throat_thickness: 6,
+          effective_length: 2700,
+          ultimate_strength: 470,
+          correlation_factor: 0.9,
+          gamma_m2: 1.25,
+          applied_weld_force: 3000,
+          normal_stress_perp: 0,
+          shear_stress_perp: 0,
+          shear_stress_parallel: 185.1851851851852,
+          weld_length_for_long_joint: 2700,
         },
       },
       {
@@ -332,6 +421,84 @@ assert pre_lost["tension_reduced_slip_resistance"] == 0.0
 assert math.isfinite(pre_lost["tension_reduced_slip_utilization"])
 assert pre_lost["tension_reduced_slip_utilization"] > 1.0
 
+# 3a. Separate SLS vs ULS tension on Category B
+cat_b_sls_only = bolt_preloaded(
+    bolt_class=88,
+    slip_category=1,
+    applied_tension=20.0,
+    applied_tension_uls=0.0,
+    applied_shear_sls=30.0,
+    applied_shear_uls=50.0,
+)
+cat_b_sep = bolt_preloaded(
+    bolt_class=88,
+    slip_category=1,
+    applied_tension=20.0,
+    applied_tension_uls=60.0,
+    applied_shear_sls=30.0,
+    applied_shear_uls=50.0,
+)
+assert math.isclose(
+    cat_b_sep["tension_reduced_slip_resistance"],
+    cat_b_sls_only["tension_reduced_slip_resistance"],
+    rel_tol=1e-12,
+)
+assert math.isclose(cat_b_sep["active_slip_tension"], 20.0, rel_tol=1e-12)
+assert math.isclose(cat_b_sep["governing_tension_uls"], 60.0, rel_tol=1e-12)
+assert cat_b_sep["category_e_tension_utilization"] > cat_b_sls_only["category_e_tension_utilization"]
+assert cat_b_sep["combined_shear_tension_ratio"] > cat_b_sls_only["combined_shear_tension_ratio"]
+
+# 3b. Preloaded countersunk bearing depth reduction (Table 3.4 note 2)
+pre_hex = bolt_preloaded(
+    bolt_class=109,
+    bolt_head_type=1,
+    plate_thickness=16.0,
+    countersunk_depth=13.0,
+)
+pre_csk = bolt_preloaded(
+    bolt_class=109,
+    bolt_head_type=2,
+    plate_thickness=16.0,
+    countersunk_depth=13.0,
+)
+assert math.isclose(pre_hex["effective_bearing_thickness"], 16.0, rel_tol=1e-12)
+assert math.isclose(pre_csk["effective_bearing_thickness"], 9.5, rel_tol=1e-12)
+assert math.isclose(
+    pre_csk["bearing_resistance"],
+    (9.5 / 16.0) * pre_hex["bearing_resistance"],
+    rel_tol=1e-12,
+)
+
+# 3c. Preloaded oversized (0.8) vs short-slotted perpendicular (0.6) bearing factor (Cl. 3.6.1(4))
+pre_norm = bolt_preloaded(bolt_class=88, hole_type=1, hole_bearing_type=1)
+pre_ov = bolt_preloaded(bolt_class=88, hole_type=2, hole_bearing_type=2)
+pre_ssp = bolt_preloaded(bolt_class=88, hole_type=2, hole_bearing_type=3)
+pre_lsp = bolt_preloaded(bolt_class=88, hole_type=3, hole_bearing_type=1)
+assert math.isclose(pre_ov["hole_factor"], 0.85, rel_tol=1e-12)
+assert math.isclose(pre_ssp["hole_factor"], 0.85, rel_tol=1e-12)
+assert math.isclose(pre_lsp["hole_factor"], 0.70, rel_tol=1e-12)
+assert math.isclose(pre_ov["bearing_resistance"], 0.8 * pre_norm["bearing_resistance"], rel_tol=1e-12)
+assert math.isclose(pre_ssp["bearing_resistance"], 0.6 * pre_norm["bearing_resistance"], rel_tol=1e-12)
+assert math.isclose(pre_ssp["bearing_resistance"], pre_lsp["bearing_resistance"], rel_tol=1e-12)
+
+# 3d. Preloaded ULS combined shear-tension interaction (Table 3.2 / Table 3.4)
+pre_comb = bolt_preloaded(
+    bolt_class=88,
+    slip_category=1,
+    applied_shear_sls=10.0,
+    applied_shear_uls=80.0,
+    applied_tension=65.0,
+    applied_tension_uls=100.0,
+)
+assert pre_comb["shear_utilization"] < 1.0
+assert pre_comb["category_e_tension_utilization"] < 1.0
+assert math.isclose(
+    pre_comb["combined_shear_tension_ratio"],
+    80.0 / pre_comb["shear_resistance"] + 100.0 / (1.4 * pre_comb["tension_resistance"]),
+    rel_tol=1e-12,
+)
+assert pre_comb["combined_shear_tension_ratio"] > 1.35
+
 # 4. Block tearing invariants
 bt1 = block_tearing(loading_eccentricity=1, net_tension_area=400.0, net_shear_area=1200.0)
 bt2 = block_tearing(loading_eccentricity=2, net_tension_area=400.0, net_shear_area=1200.0)
@@ -352,9 +519,35 @@ fw_450 = fillet_weld(throat_thickness=6.0, effective_length=100.0, weld_length_f
 fw_600 = fillet_weld(throat_thickness=6.0, effective_length=100.0, weld_length_for_long_joint=3600.0)
 assert math.isclose(fw_0["leg_length"], 6.0 * math.sqrt(2.0), rel_tol=1e-12)
 assert math.isclose(fw_0["reduced_total_resistance"], fw_150["reduced_total_resistance"], rel_tol=1e-12)
+assert math.isclose(fw_0["directional_stress_limit"], fw_150["directional_stress_limit"], rel_tol=1e-12)
+assert math.isclose(fw_0["normal_stress_limit"], fw_150["normal_stress_limit"], rel_tol=1e-12)
 assert fw_450["reduced_total_resistance"] < fw_300["reduced_total_resistance"] < fw_150["reduced_total_resistance"]
 assert math.isclose(fw_450["reduced_total_resistance"], 0.6 * fw_0["total_resistance"], rel_tol=1e-12)
+assert math.isclose(fw_450["directional_stress_limit"], 0.6 * fw_0["directional_stress_limit"], rel_tol=1e-12)
+assert math.isclose(fw_450["normal_stress_limit"], 0.6 * fw_0["normal_stress_limit"], rel_tol=1e-12)
 assert math.isclose(fw_600["reduced_total_resistance"], fw_450["reduced_total_resistance"], rel_tol=1e-12)
+
+# Long lap weld pure longitudinal shear agrees identically between simplified and directional methods
+tau_long = 3000.0 * 1000.0 / (6.0 * 2700.0)
+fw_lap = fillet_weld(
+    throat_thickness=6.0,
+    effective_length=2700.0,
+    ultimate_strength=470.0,
+    correlation_factor=0.9,
+    gamma_m2=1.25,
+    applied_weld_force=3000.0,
+    normal_stress_perp=0.0,
+    shear_stress_perp=0.0,
+    shear_stress_parallel=tau_long,
+    weld_length_for_long_joint=2700.0,
+)
+assert math.isclose(fw_lap["long_weld_factor"], 0.6, rel_tol=1e-12)
+assert fw_lap["simplified_utilization"] > 1.2
+assert math.isclose(fw_lap["directional_utilization"], fw_lap["simplified_utilization"], rel_tol=1e-12)
+
+# Hex head non-preloaded bolt accepts countersunk_depth > plate_thickness without error
+np_hex_deep = bolt_nonpreloaded(bolt_head_type=1, plate_thickness=10.0, countersunk_depth=13.0)
+assert math.isclose(np_hex_deep["effective_bearing_thickness"], 10.0, rel_tol=1e-12)
 
 # 6. Butt weld Cl. 4.7.1, 4.7.2, 4.7.3 invariants
 bw_fp = butt_weld(butt_weld_type=1, connected_thickness=12.0, effective_throat=12.0, unwelded_root_gap=2.0)
@@ -376,4 +569,179 @@ assert math.isclose(bw_fp["full_pen_axial_resistance"], math.sqrt(3.0) * bw_fp["
     });
     expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
   }, 30_000);
+
+  test('engineering check, applicability, and guard regressions cover all 6 cross-check fixes', () => {
+    // 1. Valid Category B joint with F_v,Ed > F_s,Rd passes all checks; ULS slip is Not applicable
+    const catB = executeCase(
+      'shared/en1993/connections/bolt_preloaded.cso.py',
+      {
+        bolt_class: 88,
+        slip_category: 1,
+        hole_type: 1,
+        applied_tension: 0,
+        applied_tension_uls: 0,
+        applied_shear_sls: 50,
+        applied_shear_uls: 75,
+      },
+    );
+    expect(catB.status, catB.stderr).toBe(0);
+    expect(catB.response.ok).toBe(true);
+    if (!catB.response.ok) return;
+    const catBVerified = verifyExecution({
+      execution: catB.response.execution,
+    });
+    expect(catBVerified.ok).toBe(true);
+    const catBChecks = Object.fromEntries(
+      (catB.response.execution.checkOutcomes ?? []).map((item) => [
+        item.checkId,
+        item.value,
+      ]),
+    );
+    const catBApps = Object.fromEntries(
+      (catB.response.execution.applicabilityOutcomes ?? []).map((item) => [
+        item.applicabilityId,
+        item.value,
+      ]),
+    );
+    expect(catBApps['category-b-sls-slip-applicable']).toBe(true);
+    expect(catBApps['category-c-uls-slip-applicable']).toBe(false);
+    expect(catBChecks['governing-slip-utilization']).toBe(true);
+    expect(catBChecks['tension-reduced-slip-utilization']).toBe(true);
+    expect(catBChecks['category-e-tension-utilization']).toBe(true);
+    expect(catBChecks['uls-bolt-shear-utilization']).toBe(true);
+    expect(catBChecks['uls-plate-bearing-utilization']).toBe(true);
+    expect(catBChecks['combined-shear-tension-uls']).toBe(true);
+
+    const catBDoc = prepareExecutionDocument({
+      execution: catB.response.execution,
+      assets: [],
+    });
+    const checksSection = catBDoc.sections.find(
+      (sec) =>
+        sec.title ===
+        'Category B, Category C, and Category E utilization checks (Table 3.2)',
+    );
+    expect(checksSection).toBeDefined();
+    const ulsSlipNote = checksSection?.applicabilityNotes?.find(
+      (item) => item.id === 'category-c-uls-slip-applicable',
+    );
+    expect(ulsSlipNote?.value).toBe(false);
+    const slsSlipNote = checksSection?.applicabilityNotes?.find(
+      (item) => item.id === 'category-b-sls-slip-applicable',
+    );
+    expect(slsSlipNote?.value).toBe(true);
+    const govSlipCheck = checksSection?.engineeringChecks?.find(
+      (item) => item.id === 'governing-slip-utilization',
+    );
+    expect(govSlipCheck?.value).toBe(true);
+    expect(govSlipCheck?.reasons).toBeUndefined();
+    const ulsSlipSymbolId = catB.response.execution.authoring?.outputs.find(
+      (item) => item.name === 'slip_utilization_uls',
+    )?.symbolId;
+    const govSlipSymbolId = catB.response.execution.authoring?.outputs.find(
+      (item) => item.name === 'governing_slip_utilization',
+    )?.symbolId;
+    expect(ulsSlipSymbolId).toBeDefined();
+    expect(govSlipSymbolId).toBeDefined();
+    const ulsSlipItem = checksSection?.items.find(
+      (item) =>
+        (item.kind === 'symbol' && item.symbol.id === ulsSlipSymbolId) ||
+        (item.kind === 'symbolRef' && item.id === ulsSlipSymbolId),
+    );
+    expect(ulsSlipItem).toBeDefined();
+    if (ulsSlipItem?.kind === 'symbol' || ulsSlipItem?.kind === 'symbolRef') {
+      expect(ulsSlipItem.applicability?.state).toBe('not-applicable');
+    }
+    const govSlipItem = checksSection?.items.find(
+      (item) =>
+        (item.kind === 'symbol' && item.symbol.id === govSlipSymbolId) ||
+        (item.kind === 'symbolRef' && item.id === govSlipSymbolId),
+    );
+    expect(govSlipItem).toBeDefined();
+    if (govSlipItem?.kind === 'symbol' || govSlipItem?.kind === 'symbolRef') {
+      expect(govSlipItem.applicability).toBeUndefined();
+    }
+
+    // 2. Preloaded ULS combined shear + tension interaction fails at ~1.356 while individual checks pass
+    const catBComb = executeCase(
+      'shared/en1993/connections/bolt_preloaded.cso.py',
+      {
+        bolt_class: 88,
+        slip_category: 1,
+        hole_type: 1,
+        applied_shear_sls: 10,
+        applied_shear_uls: 80,
+        applied_tension: 65,
+        applied_tension_uls: 100,
+      },
+    );
+    expect(catBComb.status, catBComb.stderr).toBe(0);
+    expect(catBComb.response.ok).toBe(true);
+    if (!catBComb.response.ok) return;
+    const combChecks = Object.fromEntries(
+      (catBComb.response.execution.checkOutcomes ?? []).map((item) => [
+        item.checkId,
+        item.value,
+      ]),
+    );
+    expect(combChecks['uls-bolt-shear-utilization']).toBe(true);
+    expect(combChecks['category-e-tension-utilization']).toBe(true);
+    expect(combChecks['combined-shear-tension-uls']).toBe(false);
+    const combRatio = catBComb.response.execution.authoring?.outputs.find(
+      (item) => item.name === 'combined_shear_tension_ratio',
+    )?.value;
+    expect(combRatio).toBeCloseTo(1.356495, 4);
+
+    // 3. Long lap weld directional and simplified methods both fail identically under Cl. 4.11
+    const longWeld = executeCase(
+      'shared/en1993/connections/fillet_weld.cso.py',
+      {
+        throat_thickness: 6,
+        effective_length: 2700,
+        ultimate_strength: 470,
+        correlation_factor: 0.9,
+        gamma_m2: 1.25,
+        applied_weld_force: 3000,
+        normal_stress_perp: 0,
+        shear_stress_perp: 0,
+        shear_stress_parallel: (3000 * 1000) / (6 * 2700),
+        weld_length_for_long_joint: 2700,
+      },
+    );
+    expect(longWeld.status, longWeld.stderr).toBe(0);
+    expect(longWeld.response.ok).toBe(true);
+    if (!longWeld.response.ok) return;
+    const weldChecks = Object.fromEntries(
+      (longWeld.response.execution.checkOutcomes ?? []).map((item) => [
+        item.checkId,
+        item.value,
+      ]),
+    );
+    expect(weldChecks['fillet-weld-simplified-utilization']).toBe(false);
+    expect(weldChecks['fillet-weld-directional-vm']).toBe(false);
+    expect(weldChecks['fillet-weld-directional-governing']).toBe(false);
+
+    // 4. Countersunk depth c_cs > t_p rejected for both preloaded and non-preloaded countersunk bolts
+    const npReject = verifyCase(
+      'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+      {
+        bolt_head_type: 2,
+        plate_thickness: 10,
+        countersunk_depth: 13,
+      },
+    );
+    expect(npReject.status).not.toBe(0);
+    expect(npReject.parsed.ok).toBe(false);
+
+    const preReject = verifyCase(
+      'shared/en1993/connections/bolt_preloaded.cso.py',
+      {
+        bolt_head_type: 2,
+        plate_thickness: 12,
+        countersunk_depth: 13,
+      },
+    );
+    expect(preReject.status).not.toBe(0);
+    expect(preReject.parsed.ok).toBe(false);
+  }, 60_000);
 });

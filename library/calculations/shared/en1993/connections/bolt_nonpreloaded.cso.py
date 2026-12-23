@@ -181,7 +181,7 @@ def calculate(
         float,
         symbol(
             glyph="t_{pack}",
-            description="Total thickness of packing plates between connected plies (0 disables Cl. 3.6.1(12) reduction)",
+            description="Thickness of packing plates (thicker packing for double-shear splices with packings on both sides; 0 disables Cl. 3.6.1(12))",
             unit="mm",
         ),
         bounds(ge=0.0),
@@ -209,8 +209,8 @@ def calculate(
         spacing_perpendicular >= 2.4 * hole_diameter
     ), "Spacing p_2 must satisfy EN 1993-1-8 Table 3.3 minimum p_2 >= 2.4 d_0"
     assert (
-        countersunk_depth < 2.0 * plate_thickness
-    ), "Countersunk depth c_cs must be less than twice plate thickness 2 t_p"
+        bolt_head_type != 2 or countersunk_depth <= plate_thickness
+    ), "Countersunk depth c_cs must not exceed plate thickness t_p for countersunk bolts"
 
     text(
         id="scope",
@@ -479,7 +479,7 @@ def calculate(
                 unit="mm",
             ),
         ] = (
-            max(plate_thickness - 0.5 * countersunk_depth, 0.0)
+            plate_thickness - 0.5 * countersunk_depth
             if bolt_head_type == 2
             else plate_thickness
         )
