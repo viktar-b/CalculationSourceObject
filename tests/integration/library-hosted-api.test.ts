@@ -1,5 +1,14 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError } from '@cs-object/cli/server';
@@ -1332,6 +1341,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     const built = buildLibraryHistory(libraryDir, { maxCommits: 40 }) as {
       readonly index: {
+        readonly shallow: boolean;
         readonly reports: readonly {
           readonly id: string;
           readonly revisionCount: number;
@@ -1374,26 +1384,132 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       >;
     };
     expect(built.index.reports.length).toBeGreaterThanOrEqual(100);
-    const perry = built.byId.get('en1993-perry-robertson-buckling');
-    expect(perry).toBeDefined();
-    expect(perry?.commits.length).toBeGreaterThan(0);
-    const revision = perry?.commits[0];
-    expect(revision?.changes.length).toBeGreaterThan(0);
-    expect(revision?.changes[0]?.after?.expr?.kind).toBeTruthy();
-    expect(revision?.changes[0]?.after?.stepNumber).toBeGreaterThan(0);
-    expect(revision?.stepPreviews.length).toBeGreaterThan(0);
+    expect(built.byId.has('en1993-perry-robertson-buckling')).toBe(true);
+    expect(built.byId.has('en1993-chs-capacity-compression')).toBe(true);
 
-    const chsComp = built.byId.get('en1993-chs-capacity-compression');
-    expect(chsComp).toBeDefined();
-    expect(chsComp?.commits.length).toBeGreaterThan(0);
-    const chsAspects = chsComp?.commits[0]?.changes.flatMap(
-      (c) => c.changedAspects,
-    );
-    expect(chsAspects).toContain('description');
-    expect(chsAspects).toContain('comment');
-    expect(chsAspects).toContain('formula');
-    expect(chsComp?.commits[0]?.categoryCounts.math).toBeGreaterThan(0);
-    expect(chsComp?.commits[0]?.categoryCounts.editorial).toBeGreaterThan(0);
+    if (!built.index.shallow) {
+      const perry = built.byId.get('en1993-perry-robertson-buckling');
+      expect(perry?.commits.length).toBeGreaterThan(0);
+      const revision = perry?.commits[0];
+      expect(revision?.changes.length).toBeGreaterThan(0);
+      expect(revision?.changes[0]?.after?.expr?.kind).toBeTruthy();
+      expect(revision?.changes[0]?.after?.stepNumber).toBeGreaterThan(0);
+      expect(revision?.stepPreviews.length).toBeGreaterThan(0);
+
+      const chsComp = built.byId.get('en1993-chs-capacity-compression');
+      expect(chsComp?.commits.length).toBeGreaterThan(0);
+      const chsAspects = chsComp?.commits[0]?.changes.flatMap(
+        (c) => c.changedAspects,
+      );
+      expect(chsAspects).toContain('description');
+      expect(chsAspects).toContain('comment');
+      expect(chsAspects).toContain('formula');
+      expect(chsComp?.commits[0]?.categoryCounts.math).toBeGreaterThan(0);
+      expect(chsComp?.commits[0]?.categoryCounts.editorial).toBeGreaterThan(0);
+    }
+
+    // Deterministic 2-commit synthetic repo check (runs identically in shallow CI clones)
+    const scratchRepo = mkdtempSync(join(tmpdir(), 'cso-history-test-'));
+    try {
+      const scratchLib = join(scratchRepo, 'library');
+      const calcDir = join(scratchLib, 'calculations', 'demo');
+      mkdirSync(calcDir, { recursive: true });
+      writeFileSync(
+        join(scratchLib, 'reports.json'),
+        JSON.stringify([
+          {
+            id: 'demo-beam',
+            title: 'Demo beam check',
+            group: 'Demo',
+            source: 'calculations/demo/beam.cso.py',
+            function: 'calculate',
+          },
+        ]),
+      );
+      const calcFile = join(calcDir, 'beam.cso.py');
+      const runGitInTmp = (args: string[]) =>
+        execFileSync('git', args, {
+          cwd: scratchRepo,
+          env: {
+            ...process.env,
+            GIT_AUTHOR_NAME: 'Test',
+            GIT_AUTHOR_EMAIL: 'test@example.com',
+            GIT_COMMITTER_NAME: 'Test',
+            GIT_COMMITTER_EMAIL: 'test@example.com',
+          },
+          stdio: 'pipe',
+        });
+      runGitInTmp(['init', '-b', 'main']);
+      writeFileSync(
+        calcFile,
+        [
+          'from typing import Annotated',
+          'from cso_python import CalculationResults, calculation, symbol',
+          '',
+          '@calculation(id="demo-beam", title="Demo beam check", metadata={"keyOutputs": ["moment"]})',
+          'def calculate(',
+          '    load: Annotated[float, symbol(glyph="w", description="Line load", unit="kN/m")] = 10.0,',
+          '    span: Annotated[float, symbol(glyph="L", description="Beam span", unit="m")] = 6.0,',
+          ') -> CalculationResults:',
+          '    moment: Annotated[float, symbol(glyph="M", description="Bending moment", unit="kNm", comment="Old note")] = load * span**2 / 8.0',
+          '    return {"moment": moment}',
+          '',
+        ].join('\n'),
+      );
+      runGitInTmp(['add', '.']);
+      runGitInTmp(['commit', '-m', 'feat(library): add demo beam']);
+
+      writeFileSync(
+        calcFile,
+        [
+          'from typing import Annotated',
+          'from cso_python import CalculationResults, calculation, symbol',
+          '',
+          '@calculation(id="demo-beam", title="Demo beam check", metadata={"keyOutputs": ["moment"]})',
+          'def calculate(',
+          '    load: Annotated[float, symbol(glyph="w", description="Line load", unit="kN/m")] = 10.0,',
+          '    span: Annotated[float, symbol(glyph="L", description="Beam span", unit="m")] = 6.0,',
+          ') -> CalculationResults:',
+          '    moment: Annotated[float, symbol(glyph="M", description="Design bending moment", unit="kNm", comment="Updated clause")] = 1.35 * load * span**2 / 8.0',
+          '    return {"moment": moment}',
+          '',
+        ].join('\n'),
+      );
+      runGitInTmp(['add', '.']);
+      runGitInTmp(['commit', '-m', 'fix(library): apply load factor to moment']);
+
+      const synthetic = buildLibraryHistory(scratchLib, { maxCommits: 10 }) as {
+        readonly byId: ReadonlyMap<
+          string,
+          {
+            readonly commits: readonly {
+              readonly categoryCounts: Record<string, number>;
+              readonly stepPreviews: readonly {
+                readonly stepNumber?: number;
+                readonly isKeyOutput?: boolean;
+              }[];
+              readonly changes: readonly {
+                readonly changedAspects: readonly string[];
+                readonly after?: { readonly stepNumber?: number };
+              }[];
+            }[];
+          }
+        >;
+      };
+      const demo = synthetic.byId.get('demo-beam');
+      // Only the post-initial revision is emitted (initial commit omitted)
+      expect(demo?.commits).toHaveLength(1);
+      const rev = demo?.commits[0];
+      expect(rev?.categoryCounts.math).toBe(1);
+      expect(rev?.stepPreviews[0]?.stepNumber).toBe(3);
+      expect(rev?.stepPreviews[0]?.isKeyOutput).toBe(true);
+      expect(rev?.changes[0]?.after?.stepNumber).toBe(3);
+      expect(rev?.changes[0]?.changedAspects).toEqual(
+        expect.arrayContaining(['formula', 'description', 'comment']),
+      );
+    } finally {
+      rmSync(scratchRepo, { recursive: true, force: true });
+    }
 
     const { exprEquals } = await import('../../library/src/history/types.ts');
     expect(
