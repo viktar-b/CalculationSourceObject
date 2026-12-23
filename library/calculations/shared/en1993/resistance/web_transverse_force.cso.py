@@ -29,10 +29,6 @@ from .types import (
     metadata={
         "standard": "BS EN 1993-1-5:2006+A2:2019 Cl. 6.1–6.5",
         "keyOutputs": [
-            "buckling_coefficient",
-            "elastic_critical_force",
-            "effective_loaded_length",
-            "slenderness",
             "reduction_factor",
             "effective_length",
             "transverse_force_resistance",
@@ -179,7 +175,6 @@ def calculate(
                 glyph="k_{F}",
                 description="Selected buckling coefficient for transverse loading (Fig. 6.1)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             buckling_coefficient_type_a
@@ -286,7 +281,6 @@ def calculate(
                 glyph="l_{y,tr}",
                 description="Selected trial effective loaded length",
                 unit="mm",
-                conditional="table",
             ),
         ] = trial_loaded_length_c if load_type == 3 else trial_loaded_length_ab
 
@@ -312,7 +306,6 @@ def calculate(
                 glyph="m_{2}",
                 description="Web slenderness parameter (Cl. 6.5 Eq. (6.9))",
                 unit="",
-                conditional="table",
             ),
         ] = web_parameter_m2_trial if trial_slenderness > 0.5 else 0.0
 
@@ -361,7 +354,6 @@ def calculate(
                 glyph="l_{y}",
                 description="Governing effective loaded length",
                 unit="mm",
-                conditional="table",
             ),
         ] = loaded_length_c if load_type == 3 else loaded_length_ab
 

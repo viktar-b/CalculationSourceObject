@@ -32,13 +32,8 @@ from .inputs import (
         "keyOutputs": [
             "area",
             "mass_per_metre",
-            "centroid_y",
-            "centroid_z",
-            "principal_axis_angle_deg",
             "second_moment_u",
             "second_moment_v",
-            "radius_of_gyration_v",
-            "torsional_constant",
         ],
     },
 )

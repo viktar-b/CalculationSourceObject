@@ -46,12 +46,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 Cl. 6.2.4, 6.2.5, 6.3.1 & 6.3.3 Annex B / BS EN 1993-1-5",
         "keyOutputs": [
             "section_class",
-            "web_eccentricity",
-            "minor_bending_resistance",
-            "concentric_buckling_resistance",
             "web_connected_cross_section_resistance",
-            "web_connected_buckling_resistance_ytf",
-            "web_connected_buckling_resistance_z",
             "governing_web_connected_resistance",
         ],
     },
@@ -270,7 +265,6 @@ def calculate(
                 glyph="W_{z,gov}",
                 description="Governing minor-axis section modulus (W_pl,z Class 1–2; W_el,z Class 3; W_eff,z Class 4)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             effective_section["plastic_modulus_z"]
@@ -375,7 +369,6 @@ def calculate(
                 description="Annex B Table B.1 slope coefficient for k_zz (C_mz = 1.0)",
                 unit="",
                 comment="Class 1–2: min(max(2 λ̄_z - 0.6, 0), 1.4); Class 3–4: min(0.6 λ̄_z, 0.6)",
-                conditional="table",
             ),
         ] = (
             min(max(2.0 * buckling_z["slenderness"] - 0.6, 0.0), 1.4)
@@ -390,7 +383,6 @@ def calculate(
                 glyph="η_{yz}",
                 description="Annex B ratio k_yz / k_zz (0.6 for Class 1–2; 1.0 for Class 3–4)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.6 if effective_section["section_class"] <= 2 else 1.0
 

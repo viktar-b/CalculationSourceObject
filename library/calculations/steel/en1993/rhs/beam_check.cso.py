@@ -58,11 +58,7 @@ from .inputs import SectionDepth, SectionWidth, WallThickness
         "keyOutputs": [
             "section_class",
             "plastic_shear_resistance",
-            "bending_resistance",
-            "buckling_moment_resistance",
-            "shear_utilization",
-            "bending_utilization",
-            "ltb_utilization",
+            "governing_bending_resistance",
             "governing_utilization",
         ],
     },
@@ -202,7 +198,6 @@ def calculate(
                 glyph="m_{LT,eff}",
                 description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
                 unit="",
-                conditional="table",
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
@@ -213,7 +208,6 @@ def calculate(
                 glyph="α_{LT,HF,UK}",
                 description="UK NA.2.17 hot-finished hollow-section LTB imperfection factor (b/c/d)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.34
@@ -230,7 +224,6 @@ def calculate(
                 glyph="α_{LT,CF,UK}",
                 description="UK NA.2.17 cold-formed hollow-section LTB imperfection factor (c/d)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.49 if depth_to_width_ratio <= 2.0 else 0.76
 
@@ -241,7 +234,6 @@ def calculate(
                 glyph="α_{LT}",
                 description="Governing LTB imperfection factor (UK NA.2.17 Cl. 6.3.2.3 or Cl. 6.3.2.2 curve d)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.76
@@ -303,7 +295,6 @@ def calculate(
                 glyph='M_{"b,Rd,gov"}',
                 description="Design buckling resistance moment (equals M_c,Rd when h_t <= b_t)",
                 unit="kNm",
-                conditional="table",
             ),
         ] = (
             bending_cap["bending_resistance"]
@@ -356,7 +347,6 @@ def calculate(
                 glyph="u_{My}",
                 description="Cross-section major-axis bending utilization M_y,Ed / M_c,Rd (Cl. 6.2.5 / 6.2.8)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             applied_moment_y / bending_cap["bending_resistance"]
@@ -380,7 +370,6 @@ def calculate(
                 glyph="u_{LT}",
                 description="Lateral-torsional buckling utilization M_y,Ed / M_b,Rd (equals u_My when h_t <= b_t)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             applied_moment_y / buckling_moment_resistance

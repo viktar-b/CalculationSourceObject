@@ -52,12 +52,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
             "section_class",
-            "effective_area",
-            "governing_yield_strength",
             "compression_resistance",
-            "buckling_resistance_u",
-            "buckling_resistance_v",
-            "buckling_resistance_tf",
             "governing_buckling_resistance",
         ],
     },

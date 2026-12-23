@@ -20,12 +20,10 @@ from cso_python import (
     metadata={
         "standard": "BS EN 1993-1-8 Cl. 4.5.3",
         "keyOutputs": [
-            "design_shear_strength",
             "resistance_per_unit_length",
             "total_resistance",
             "simplified_utilization",
-            "directional_von_mises_utilization",
-            "directional_normal_utilization",
+            "directional_utilization",
         ],
     },
 )

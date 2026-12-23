@@ -41,13 +41,27 @@ def calculate(
             glyph="f_{y,16}",
             description="Yield strength for thickness up to 16 mm",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 235.0 if steel_grade == 235 else 275.0 if steel_grade == 275 else 355.0
 
     yield_strength: Annotated[
         float,
-        symbol(glyph="f_{y,nom}", description="Nominal yield strength", unit="N/mm^2", conditional="table"),
-    ] = fy_thin if thickness <= 16.0 else fy_thin - 10.0 if thickness <= 40.0 else fy_thin - 20.0
+        symbol(
+            glyph="f_{y,nom}",
+            description="Nominal yield strength",
+            unit="N/mm^2",
+            conditional="table",
+        ),
+    ] = (
+        fy_thin
+        if thickness <= 16.0
+        else fy_thin - 10.0
+        if thickness <= 40.0
+        else fy_thin - 20.0
+        if thickness <= 63.0
+        else fy_thin - 30.0
+        if thickness <= 80.0
+        else fy_thin - 40.0
+    )
 
     return {"fy_thin": fy_thin, "yield_strength": yield_strength}

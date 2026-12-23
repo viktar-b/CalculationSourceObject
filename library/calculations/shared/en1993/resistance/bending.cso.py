@@ -12,12 +12,7 @@ from shared.en1993.buckling.ltb_types import ShearReductionFactor
     title="EN 1993-1-1 cross-section bending resistance",
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.2.5 & Cl. 6.2.8",
-        "keyOutputs": [
-            "governing_section_modulus",
-            "unreduced_bending_resistance",
-            "reduced_section_modulus",
-            "bending_resistance",
-        ],
+        "keyOutputs": ["governing_section_modulus", "bending_resistance"],
     },
 )
 @section(
@@ -121,7 +116,6 @@ def calculate(
             glyph="W_{gov}",
             description="Governing section modulus for cross-section bending (Cl. 6.2.5, eqs. 6.13–6.15)",
             unit="mm^3",
-            conditional="table",
         ),
     ] = (
         plastic_modulus
@@ -149,7 +143,6 @@ def calculate(
             glyph="W_{V}",
             description="Shear-reduced effective bending modulus (Cl. 6.2.8)",
             unit="mm^3",
-            conditional="table",
         ),
     ] = (
         governing_section_modulus

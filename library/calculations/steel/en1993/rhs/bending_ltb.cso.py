@@ -56,12 +56,7 @@ from .inputs import SectionDepth, SectionWidth, WallThickness
         "standard": "BS EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
         "keyOutputs": [
             "section_class",
-            "yield_strength",
             "bending_resistance",
-            "elastic_critical_moment",
-            "ltb_limiting_length",
-            "ltb_slenderness",
-            "modified_ltb_reduction_factor",
             "buckling_moment_resistance",
             "governing_bending_resistance",
         ],
@@ -156,7 +151,6 @@ def calculate(
                 glyph="m_{LT,eff}",
                 description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
                 unit="",
-                conditional="table",
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
@@ -167,7 +161,6 @@ def calculate(
                 glyph="α_{LT,HF,UK}",
                 description="UK NA.2.17 hot-finished hollow-section imperfection factor (b for r_hb <= 2, c for 2 < r_hb <= 3.1, d for r_hb > 3.1)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.34
@@ -184,7 +177,6 @@ def calculate(
                 glyph="α_{LT,CF,UK}",
                 description="UK NA.2.17 cold-formed hollow-section imperfection factor (c for r_hb <= 2, d for r_hb > 2)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.49 if depth_to_width_ratio <= 2.0 else 0.76
 
@@ -195,7 +187,6 @@ def calculate(
                 glyph="α_{LT}",
                 description="Governing LTB imperfection factor (UK NA.2.17 Cl. 6.3.2.3 hollow-section curves or Cl. 6.3.2.2 general-case curve d)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.76
@@ -212,7 +203,6 @@ def calculate(
                 glyph='bar(lambda)_{"LT,0,act"}',
                 description="Active LTB plateau slenderness governing limiting length L_c,LT",
                 unit="",
-                conditional="table",
             ),
         ] = annex["lambda_lt_0"] if effective_ltb_method == 1 else 0.2
 

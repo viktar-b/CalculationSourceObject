@@ -62,7 +62,6 @@ def calculate(
             glyph="f_{y,235}",
             description="Yield strength for S235JRH (EN 10210-1 / EN 10219-1 Table A.3)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 215.0 if thickness > 40.0 else 225.0 if thickness > 16.0 else 235.0
 
@@ -73,7 +72,6 @@ def calculate(
             glyph="f_{y,275}",
             description="Yield strength for S275 hollow sections (EN 10210-1 / EN 10219-1)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 255.0 if thickness > 40.0 else 265.0 if thickness > 16.0 else 275.0
 
@@ -84,7 +82,6 @@ def calculate(
             glyph="f_{y,355}",
             description="Yield strength for S355 hollow sections (EN 10210-1 / EN 10219-1)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 335.0 if thickness > 40.0 else 345.0 if thickness > 16.0 else 355.0
 
@@ -95,7 +92,6 @@ def calculate(
             glyph="f_{y,420}",
             description="Yield strength for S420NH/NLH (EN 10210-1) or S420MH/MLH (EN 10219-1)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 390.0 if thickness > 40.0 else 400.0 if thickness > 16.0 else 420.0
 
@@ -106,7 +102,6 @@ def calculate(
             glyph="f_{y,460}",
             description="Yield strength for S460NH/NLH (EN 10210-1 / EN 10219-1) or S460MH/MLH (EN 10219-1)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 430.0 if thickness > 40.0 else 440.0 if thickness > 16.0 else 460.0
 
@@ -148,7 +143,6 @@ def calculate(
             glyph="f_{u,275}",
             description="Ultimate tensile strength for S275 hollow sections",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = (
         410.0
@@ -167,7 +161,6 @@ def calculate(
             glyph="f_{u,355}",
             description="Ultimate tensile strength for S355 hollow sections",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = (
         510.0
@@ -184,7 +177,6 @@ def calculate(
             glyph="f_{u,420}",
             description="Ultimate tensile strength for S420NH/NLH (EN 10210-1) or S420MH/MLH (EN 10219-1)",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 520.0 if delivery_condition == 2 else 500.0
 
@@ -195,7 +187,6 @@ def calculate(
             glyph="f_{u,460}",
             description="Ultimate tensile strength for S460NH/NLH or S460MH/MLH",
             unit="N/mm^2",
-            conditional="table",
         ),
     ] = 540.0 if delivery_condition == 2 else 530.0
 

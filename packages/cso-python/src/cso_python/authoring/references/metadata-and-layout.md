@@ -22,8 +22,8 @@ def calculate():
 ```
 
 - **`standard`** and **`reference`** render in the document header strip below the title. Do not repeat them as the first sentence of a `text()` block.
-- **`keyOutputs`** lists public return-dictionary keys to pin into the `KEY RESULTS` summary bar at the top of the sheet. Every name must match a key in the final return dictionary (checked by `cso lint`).
-- When `keyOutputs` is omitted, `KEY RESULTS` displays all numeric outputs if there are 12 or fewer, or the last 6 if there are more than 12.
+- **`keyOutputs`** lists the **1–4** headline public return-dictionary keys to pin into the `Key results` summary card at the top of the sheet. Every name must match a key in the final return dictionary (checked by `cso lint`). Keep `keyOutputs` tightly curated to final engineering answers (governing resistance, governing utilization, primary section properties) — omit intermediate calculation steps, upstream inputs/properties already shown earlier, and `Final` constants already shown in the `Constants` band. Always declare `keyOutputs` when a calculation returns more than 4 outputs.
+- When `keyOutputs` is omitted, `Key results` excludes `Final` constants (when at least one derived output exists) and displays up to 4 derived outputs (or the last 4 if more than 4 exist).
 
 ## Automatic report layout features
 
@@ -53,6 +53,9 @@ Run `cso lint <path-or-dir> [--project-root <dir>] [--strict] [--json]` to catch
 | Code | Severity | Meaning and fix |
 | --- | --- | --- |
 | `UNKNOWN_KEY_OUTPUT` | error | Entry in `metadata["keyOutputs"]` is not in the final return dictionary. Fix or remove the key. |
+| `KEY_OUTPUTS_EXCESSIVE` | warning | `metadata["keyOutputs"]` lists more than 4 entries. Trim to the 1–4 headline engineering results. |
+| `KEY_OUTPUTS_UNCURATED` | warning | Calculation returns more than 4 outputs without declaring `metadata["keyOutputs"]`. Declare the 1–4 headline results explicitly. |
+| `CONDITIONAL_TABLE_TOO_SMALL` | warning | `symbol(..., conditional="table")` is attached to an `if`/`else` chain with fewer than 5 branches. Remove `conditional="table"` to render a piecewise brace. |
 | `SVG_NON_PASSIVE` | error | Co-located `figure()` SVG contains active or external markup. Replace with passive SVG 1.1. |
 | `SINGLE_PARAM_ASSERT` | warning | Leading `assert` checks a single parameter against a literal bound. Move to `bounds(...)`. |
 | `UNMARKED_CONSTANT_LITERAL` | warning | Body annotated assignment holds a fixed numeric literal without `Final[...]`. Wrap in `Final[...]` or import a shared module-level `Final` constant. |

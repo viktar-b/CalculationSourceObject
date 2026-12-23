@@ -44,12 +44,7 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 Cl. 6.2.3 / BS EN 1993-1-8 Cl. 3.10.3 / Table 3.8",
         "keyOutputs": [
-            "area",
-            "net_area",
-            "yield_strength",
-            "ultimate_strength",
             "plastic_tension_resistance",
-            "net_section_factor",
             "single_leg_ultimate_resistance",
             "tension_resistance",
         ],
@@ -156,7 +151,6 @@ def calculate(
                 glyph="β_{2}",
                 description="Reduction factor for 2 bolts in one line (EN 1993-1-8 Table 3.8)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.4
@@ -173,7 +167,6 @@ def calculate(
                 glyph="β_{3}",
                 description="Reduction factor for 3 or more bolts in one line (EN 1993-1-8 Table 3.8)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.5
@@ -190,7 +183,6 @@ def calculate(
                 glyph="β_{gov}",
                 description="Active Table 3.8 net-section factor (0 for 1-bolt Eq. 3.11)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.0 if bolt_count == 1 else beta_2 if bolt_count == 2 else beta_3
 
@@ -215,7 +207,6 @@ def calculate(
                 description="Design single-leg eccentric net-section ultimate resistance (EN 1993-1-8 Eqs. 3.11–3.13)",
                 unit="kN",
                 comment="Uses γ_M2,conn from EN 1993-1-8 Table 2.1",
-                conditional="table",
             ),
         ] = (
             2.0

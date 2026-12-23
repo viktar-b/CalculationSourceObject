@@ -363,3 +363,140 @@ def calculate(
             lint_payload = json.loads(lint_res.stdout)
             self.assertFalse(lint_payload["ok"])
             self.assertEqual(lint_payload["diagnostics"][0]["code"], "INVALID_PROJECT_ROOT")
+
+    def test_lint_flags_small_conditional_tables_and_excessive_or_uncurated_key_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root / "small_table.cso.py",
+                """
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+
+@calculation(id="small-table", title="Small table")
+@section(id="small-table", title="Small table", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x_{el}", description="Input", unit="mm")] = 10.0,
+) -> CalculationResults:
+    two_branch: Annotated[
+        float,
+        symbol(glyph="a_{el}", description="Two branch", unit="", conditional="table"),
+    ] = 1.0 if x <= 10.0 else 2.0
+    four_branch: Annotated[
+        float,
+        symbol(glyph="b_{el}", description="Four branch", unit="", conditional="table"),
+    ] = 1.0 if x <= 10.0 else 2.0 if x <= 20.0 else 3.0 if x <= 30.0 else 4.0
+    five_branch: Annotated[
+        float,
+        symbol(glyph="c_{el}", description="Five branch", unit="", conditional="table"),
+    ] = (
+        1.0
+        if x <= 10.0
+        else 2.0
+        if x <= 20.0
+        else 3.0
+        if x <= 30.0
+        else 4.0
+        if x <= 40.0
+        else 5.0
+    )
+    brace_small: Annotated[
+        float,
+        symbol(glyph="d_{el}", description="Brace small", unit=""),
+    ] = 1.0 if x <= 10.0 else 2.0
+    return {
+        "two_branch": two_branch,
+        "four_branch": four_branch,
+        "five_branch": five_branch,
+        "brace_small": brace_small,
+    }
+""".lstrip(),
+            )
+            res = _run_cli("lint", str(root / "small_table.cso.py"), "--strict")
+            self.assertEqual(res.returncode, 1, res.stdout)
+            payload = json.loads(res.stdout)
+            small_findings = [
+                f for f in payload["findings"] if f["code"] == "CONDITIONAL_TABLE_TOO_SMALL"
+            ]
+            self.assertEqual(len(small_findings), 2, payload["findings"])
+            self.assertIn("two_branch", small_findings[0]["message"])
+            self.assertIn("four_branch", small_findings[1]["message"])
+
+            _write(
+                root / "excessive_keys.cso.py",
+                """
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+
+@calculation(
+    id="excessive-keys",
+    title="Excessive keys",
+    metadata={"keyOutputs": ["a", "b", "c", "d", "e"]},
+)
+@section(id="excessive-keys", title="Excessive keys", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x_{el}", description="Input", unit="mm")] = 10.0,
+) -> CalculationResults:
+    a: Annotated[float, symbol(glyph="a_{el}", description="A", unit="mm")] = x + 1.0
+    b: Annotated[float, symbol(glyph="b_{el}", description="B", unit="mm")] = x + 2.0
+    c: Annotated[float, symbol(glyph="c_{el}", description="C", unit="mm")] = x + 3.0
+    d: Annotated[float, symbol(glyph="d_{el}", description="D", unit="mm")] = x + 4.0
+    e: Annotated[float, symbol(glyph="e_{el}", description="E", unit="mm")] = x + 5.0
+    return {"a": a, "b": b, "c": c, "d": d, "e": e}
+""".lstrip(),
+            )
+            res_ex = _run_cli("lint", str(root / "excessive_keys.cso.py"), "--strict")
+            self.assertEqual(res_ex.returncode, 1, res_ex.stdout)
+            codes_ex = [f["code"] for f in json.loads(res_ex.stdout)["findings"]]
+            self.assertEqual(codes_ex, ["KEY_OUTPUTS_EXCESSIVE"])
+
+            _write(
+                root / "uncurated_keys.cso.py",
+                """
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+
+@calculation(id="uncurated-keys", title="Uncurated keys")
+@section(id="uncurated-keys", title="Uncurated keys", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x_{el}", description="Input", unit="mm")] = 10.0,
+) -> CalculationResults:
+    a: Annotated[float, symbol(glyph="a_{el}", description="A", unit="mm")] = x + 1.0
+    b: Annotated[float, symbol(glyph="b_{el}", description="B", unit="mm")] = x + 2.0
+    c: Annotated[float, symbol(glyph="c_{el}", description="C", unit="mm")] = x + 3.0
+    d: Annotated[float, symbol(glyph="d_{el}", description="D", unit="mm")] = x + 4.0
+    e: Annotated[float, symbol(glyph="e_{el}", description="E", unit="mm")] = x + 5.0
+    return {"a": a, "b": b, "c": c, "d": d, "e": e}
+""".lstrip(),
+            )
+            res_unc = _run_cli("lint", str(root / "uncurated_keys.cso.py"), "--strict")
+            self.assertEqual(res_unc.returncode, 1, res_unc.stdout)
+            codes_unc = [f["code"] for f in json.loads(res_unc.stdout)["findings"]]
+            self.assertEqual(codes_unc, ["KEY_OUTPUTS_UNCURATED"])
+
+            _write(
+                root / "curated_keys.cso.py",
+                """
+from typing import Annotated
+from cso_python import CalculationResults, calculation, section, symbol
+
+@calculation(
+    id="curated-keys",
+    title="Curated keys",
+    metadata={"keyOutputs": ["a", "b", "c", "d"]},
+)
+@section(id="curated-keys", title="Curated keys", root=True)
+def calculate(
+    x: Annotated[float, symbol(glyph="x_{el}", description="Input", unit="mm")] = 10.0,
+) -> CalculationResults:
+    a: Annotated[float, symbol(glyph="a_{el}", description="A", unit="mm")] = x + 1.0
+    b: Annotated[float, symbol(glyph="b_{el}", description="B", unit="mm")] = x + 2.0
+    c: Annotated[float, symbol(glyph="c_{el}", description="C", unit="mm")] = x + 3.0
+    d: Annotated[float, symbol(glyph="d_{el}", description="D", unit="mm")] = x + 4.0
+    e: Annotated[float, symbol(glyph="e_{el}", description="E", unit="mm")] = x + 5.0
+    return {"a": a, "b": b, "c": c, "d": d, "e": e}
+""".lstrip(),
+            )
+            res_ok = _run_cli("lint", str(root / "curated_keys.cso.py"), "--strict")
+            self.assertEqual(res_ok.returncode, 0, res_ok.stdout)
+            self.assertEqual(json.loads(res_ok.stdout)["findings"], [])

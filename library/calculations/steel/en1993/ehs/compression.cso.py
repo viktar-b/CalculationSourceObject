@@ -50,13 +50,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 Cl. 6.2.4 & 6.3.1 / BS EN 1993-1-6:2007 / BS EN 10210 / BS EN 10219",
         "keyOutputs": [
             "section_class",
-            "equivalent_diameter",
-            "effective_area",
-            "yield_strength",
             "compression_resistance",
-            "buckling_resistance_y",
-            "buckling_resistance_z",
-            "buckling_resistance",
             "governing_compression_resistance",
         ],
     },
@@ -145,7 +139,6 @@ def calculate(
                 description="Governing cross-section partial factor (γ_M0 for Class 1–3; γ_M1,sh for Class 4)",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.2.4; BS EN 1993-1-6 Cl. 8.5.2 for Class 4",
-                conditional="table",
             ),
         ] = (
             annex["gamma_m1_shell"]
@@ -176,7 +169,6 @@ def calculate(
                 description="Governing cross-section compression resistance (Cl. 6.2.4 for Class 1–3; N_{sh,Rd} for Class 4)",
                 unit="kN",
                 comment="Applies γ_{M0} for Class 1–3 and shell check N_{sh,Rd} (γ_{M1,sh}) for Class 4",
-                conditional="table",
             ),
         ] = (
             shell_buckling_resistance
@@ -194,7 +186,6 @@ def calculate(
                 description="Buckling curve imperfection factor",
                 unit="",
                 comment="EN 1993-1-1 Tables 6.1–6.2: hot-finished a0 (S460) / a; cold-formed c",
-                conditional="table",
             ),
         ] = (
             0.49

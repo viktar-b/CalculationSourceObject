@@ -41,13 +41,8 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
-            "area",
-            "yield_strength",
             "section_class",
-            "neutral_axis_shift",
             "effective_second_moment_y",
-            "stem_sc_effective_modulus",
-            "flange_fc_effective_modulus",
             "effective_modulus_y",
         ],
     },

@@ -13,6 +13,7 @@ from .modes import OutstandStressMode
     title="EN 1993-1-5 outstand compression element reduction",
     metadata={
         "standard": "BS EN 1993-1-5 Cl. 4.4 / Table 4.2",
+        "keyOutputs": ["plate_slenderness", "reduction_factor"],
     },
 )
 @section(

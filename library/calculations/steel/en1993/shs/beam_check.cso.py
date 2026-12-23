@@ -46,9 +46,7 @@ from .inputs import SectionDepth, WallThickness
         "keyOutputs": [
             "section_class",
             "plastic_shear_resistance",
-            "bending_resistance",
-            "shear_utilization",
-            "bending_utilization",
+            "governing_bending_resistance",
             "governing_utilization",
         ],
     },
@@ -210,7 +208,6 @@ def calculate(
                 glyph="u_{My}",
                 description="Bending utilization M_y,Ed / M_c,Rd with LTB not governing (Cl. 6.2.5 / 6.2.8 / 6.3.2.1(2))",
                 unit="",
-                conditional="table",
             ),
         ] = (
             applied_moment_y / bending_cap["bending_resistance"]

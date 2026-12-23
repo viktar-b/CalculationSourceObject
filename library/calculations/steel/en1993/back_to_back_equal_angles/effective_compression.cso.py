@@ -40,9 +40,6 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5 / BS EN 10056-1",
         "keyOutputs": [
-            "area",
-            "governing_yield_strength",
-            "leg_slenderness_ratio",
             "section_class",
             "effective_area",
             "area_reduction_factor",

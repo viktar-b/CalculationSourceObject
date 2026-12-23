@@ -40,10 +40,6 @@ from .inputs import (
     metadata={
         "standard": "BS EN 1993-1-1 / BS EN 1993-1-5",
         "keyOutputs": [
-            "area",
-            "governing_yield_strength",
-            "web_slenderness_ratio",
-            "flange_slenderness_ratio",
             "section_class",
             "effective_area",
             "area_reduction_factor",
@@ -159,7 +155,6 @@ def calculate(
                 description="Internal web class in uniform compression (1 to 4)",
                 unit="",
                 comment="EN 1993-1-1 Table 5.2 (sheet 1 of 3)",
-                conditional="table",
             ),
         ] = (
             1
@@ -179,7 +174,6 @@ def calculate(
                 description="Outstand flange class in uniform compression (1 to 4)",
                 unit="",
                 comment="EN 1993-1-1 Table 5.2 (sheet 2 of 3)",
-                conditional="table",
             ),
         ] = (
             1

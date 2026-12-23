@@ -99,7 +99,6 @@ def calculate(
                 glyph="f_{ub}",
                 description="Nominal ultimate tensile strength of bolt (Table 3.1)",
                 unit="N/mm^2",
-                conditional="table",
             ),
         ] = 800.0 if bolt_class == 88 else 1000.0
 
@@ -169,7 +168,6 @@ def calculate(
                 glyph='γ_{"M3,act"}',
                 description="Active slip partial factor for the selected connection category",
                 unit="",
-                conditional="table",
             ),
         ] = gamma_m3_ser if slip_category == 1 else gamma_m3
 

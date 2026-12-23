@@ -45,11 +45,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2.1 / BS EN 1993-1-6:2007",
         "keyOutputs": [
             "section_class",
-            "yield_strength",
-            "cross_section_partial_factor",
-            "governing_section_modulus",
             "bending_resistance",
-            "ltb_reduction_factor",
             "buckling_moment_resistance",
             "governing_bending_resistance",
         ],
@@ -114,7 +110,6 @@ def calculate(
                 description="Governing cross-section partial factor (γ_M0 for Class 1–3; γ_M1,sh for Class 4)",
                 unit="",
                 comment="BS EN 1993-1-1 Cl. 6.2.5; BS EN 1993-1-6 Cl. 8.5.2 for Class 4",
-                conditional="table",
             ),
         ] = (
             annex["gamma_m1_shell"]

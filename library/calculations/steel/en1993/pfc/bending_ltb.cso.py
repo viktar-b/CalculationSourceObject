@@ -53,11 +53,7 @@ from .inputs import (
         "standard": "BS EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
         "keyOutputs": [
             "section_class",
-            "governing_yield_strength",
             "bending_resistance",
-            "elastic_critical_moment",
-            "ltb_slenderness",
-            "modified_ltb_reduction_factor",
             "buckling_moment_resistance",
             "governing_bending_resistance",
         ],
@@ -174,7 +170,6 @@ def calculate(
                 glyph="m_{LT,eff}",
                 description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
                 unit="",
-                conditional="table",
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 

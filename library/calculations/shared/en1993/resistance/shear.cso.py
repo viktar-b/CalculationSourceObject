@@ -24,9 +24,6 @@ from .types import DesignShearForce, ShearBucklingEta
         "keyOutputs": [
             "plastic_shear_resistance",
             "shear_utilization",
-            "web_slenderness_ratio",
-            "shear_buckling_slenderness_limit",
-            "shear_buckling_slenderness_utilization",
             "high_shear_reduction_factor",
         ],
     },
@@ -166,7 +163,6 @@ def calculate(
                 glyph="ρ_{V}",
                 description="High-shear reduction factor for bending-shear interaction (Cl. 6.2.8 Eq. (6.29))",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.0

@@ -34,11 +34,6 @@ from .inputs import (
             "mass_per_metre",
             "second_moment_y",
             "second_moment_z",
-            "elastic_modulus_y",
-            "plastic_modulus_y",
-            "torsional_constant",
-            "warping_constant",
-            "shear_area_z",
         ],
     },
 )

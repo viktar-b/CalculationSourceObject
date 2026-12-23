@@ -76,10 +76,6 @@ from .inputs import (
         "keyOutputs": [
             "section_class",
             "cross_section_utilization",
-            "k_yy",
-            "k_yz",
-            "k_zy",
-            "k_zz",
             "member_interaction_ratio",
             "governing_utilization",
         ],
@@ -211,7 +207,6 @@ def calculate(
                 glyph='C_{"class"}',
                 description="Governing pure-compression cross-section class (Table 5.2 sheet 1; Class 4 rejected by guard)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1
@@ -230,7 +225,6 @@ def calculate(
                 glyph="W_{y,gov}",
                 description="Governing major-axis section modulus (W_pl,y Class 1–2; W_el,y Class 3)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             profile["plastic_modulus_y"]
@@ -245,7 +239,6 @@ def calculate(
                 glyph="W_{z,gov}",
                 description="Governing minor-axis section modulus (W_pl,z Class 1–2; W_el,z Class 3)",
                 unit="mm^3",
-                conditional="table",
             ),
         ] = (
             profile["plastic_modulus_z"]
@@ -340,7 +333,6 @@ def calculate(
                 glyph="α_{fb}",
                 description="Flexural buckling imperfection factor (Table 6.2: a0/a hot-finished, c cold-formed)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.49
@@ -367,7 +359,6 @@ def calculate(
                 glyph="m_{LT,eff}",
                 description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
                 unit="",
-                conditional="table",
             ),
         ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
 
@@ -378,7 +369,6 @@ def calculate(
                 glyph="α_{LT,HF,UK}",
                 description="UK NA.2.17 hot-finished hollow-section LTB imperfection factor (b/c/d)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.34
@@ -395,7 +385,6 @@ def calculate(
                 glyph="α_{LT,CF,UK}",
                 description="UK NA.2.17 cold-formed hollow-section LTB imperfection factor (c/d)",
                 unit="",
-                conditional="table",
             ),
         ] = 0.49 if depth_to_width_ratio <= 2.0 else 0.76
 
@@ -406,7 +395,6 @@ def calculate(
                 glyph="α_{LT}",
                 description="Governing LTB imperfection factor (UK NA.2.17 Cl. 6.3.2.3 or Cl. 6.3.2.2 curve d)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             0.76
@@ -423,7 +411,6 @@ def calculate(
                 glyph='m_{"tor,eff"}',
                 description="Active torsional susceptibility (1 = Table B.1 forced when h_t <= b_t; 2 = Table B.2)",
                 unit="",
-                conditional="table",
             ),
         ] = 1 if section_depth <= section_width else torsional_susceptibility
 
@@ -476,7 +463,6 @@ def calculate(
                 glyph='χ_{"LT,gov"}',
                 description="Active LTB reduction factor (1.0 under Table B.1 or when h_t <= b_t)",
                 unit="",
-                conditional="table",
             ),
         ] = (
             1.0
@@ -491,7 +477,6 @@ def calculate(
                 glyph='M_{"b,y,Rd,gov"}',
                 description="Active major-axis buckling moment resistance for Cl. 6.3.3",
                 unit="kNm",
-                conditional="table",
             ),
         ] = (
             moment_resistance_y_m1
