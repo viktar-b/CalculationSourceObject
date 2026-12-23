@@ -1,12 +1,15 @@
 import { CalculationApp } from '@cs-object/react/workspace';
 import { Analytics } from '@vercel/analytics/react';
 import { useCallback, useEffect, useState } from 'react';
+import { SectionPresetPicker } from './catalog/SectionPresetPicker.tsx';
 import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
 import { eurocodeCatalog } from './lib/eurocode-catalog.tsx';
+import { SeriesTablesPage } from './tables/SeriesTablesPage.tsx';
 
 type Route =
   | { readonly kind: 'workspace'; readonly initialReportId?: string }
+  | { readonly kind: 'tables' }
   | { readonly kind: 'changes-index' }
   | { readonly kind: 'calc-changes'; readonly reportId: string };
 
@@ -21,6 +24,9 @@ function decodePart(raw: string): string {
 function parseRoute(pathname: string): Route {
   const trimmed =
     pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname || '/';
+  if (trimmed === '/tables') {
+    return { kind: 'tables' };
+  }
   if (trimmed === '/changes') {
     return { kind: 'changes-index' };
   }
@@ -35,22 +41,16 @@ function parseRoute(pathname: string): Route {
   return { kind: 'workspace' };
 }
 
-function readInitialRoute(): Route {
-  const parsed = parseRoute(window.location.pathname);
-  if (parsed.kind === 'workspace' && parsed.initialReportId) {
-    const targetHash = `#${encodeURIComponent(parsed.initialReportId)}`;
-    if (window.location.hash !== targetHash) {
-      window.history.replaceState(null, '', `/${targetHash}`);
-    }
-    return { kind: 'workspace' };
-  }
-  return parsed;
+function readCurrentRoute(): Route {
+  if (typeof window === 'undefined') return { kind: 'workspace' };
+  return parseRoute(window.location.pathname);
 }
 
 export default function App() {
-  const [route, setRoute] = useState<Route>(readInitialRoute);
+  const [route, setRoute] = useState<Route>(readCurrentRoute);
 
   const navigate = useCallback((target: string) => {
+    if (typeof window === 'undefined') return;
     const resolved = new URL(target, window.location.origin);
     window.history.pushState(
       null,
@@ -62,8 +62,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
     const onPopState = () => {
-      setRoute(parseRoute(window.location.pathname));
+      setRoute(readCurrentRoute());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -71,7 +72,9 @@ export default function App() {
 
   return (
     <>
-      {route.kind === 'changes-index' ? (
+      {route.kind === 'tables' ? (
+        <SeriesTablesPage onNavigate={navigate} />
+      ) : route.kind === 'changes-index' ? (
         <ChangesIndexPage onNavigate={navigate} />
       ) : route.kind === 'calc-changes' ? (
         <CalcChangesPage reportId={route.reportId} onNavigate={navigate} />
@@ -81,6 +84,37 @@ export default function App() {
           catalog={eurocodeCatalog}
           liveReload={false}
           preferDefaultRun
+          initialReportId={route.initialReportId}
+          onSelectReport={(report) => {
+            if (typeof window === 'undefined') return;
+            window.history.replaceState(
+              null,
+              '',
+              `/#${encodeURIComponent(report.id)}`,
+            );
+          }}
+          headerActions={
+            <a
+              href="/tables"
+              onClick={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                navigate('/tables');
+              }}
+              className="inline-flex h-8 shrink-0 items-center justify-center border border-transparent px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+            >
+              Series Tables
+            </a>
+          }
           checksActions={(report) => {
             if (!report) return null;
             const href = `/calc/${encodeURIComponent(report.id)}/changes`;
@@ -107,6 +141,9 @@ export default function App() {
               </a>
             );
           }}
+          renderInputToolbar={(context) => (
+            <SectionPresetPicker context={context} onOpenTables={navigate} />
+          )}
         />
       )}
       <Analytics />

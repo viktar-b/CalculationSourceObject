@@ -1,0 +1,886 @@
+import type { CalculationDefinition } from '@cs-object/core';
+import type { SectionProfile, SectionSeriesId } from '../catalog/api.ts';
+
+export type TableModeId =
+  | 'properties'
+  | 'compression'
+  | 'bending_ltb'
+  | 'shear_web'
+  | 'tension'
+  | 'beam_check'
+  | 'beam_column_check'
+  | 'bolt_nonpreloaded'
+  | 'bolt_preloaded';
+
+export interface TableModeMeta {
+  readonly id: TableModeId;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly description: string;
+  readonly isSizing?: boolean;
+  readonly utilizationKey?: string;
+}
+
+export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
+  properties: {
+    id: 'properties',
+    label: 'Gross Section Properties',
+    shortLabel: 'Properties',
+    description:
+      'Nominal area, mass per metre, second moments of area, radii of gyration, section moduli, and torsional constants.',
+  },
+  compression: {
+    id: 'compression',
+    label: 'Axial Compression Buckling',
+    shortLabel: 'Compression',
+    description:
+      'EN 1993-1-1 section classification, effective area, and flexural/torsional buckling resistance N_b,Rd.',
+  },
+  bending_ltb: {
+    id: 'bending_ltb',
+    label: 'Bending & LTB Resistance',
+    shortLabel: 'Bending & LTB',
+    description:
+      'Cross-section bending resistance M_c,Rd and lateral-torsional buckling resistance M_b,Rd.',
+  },
+  shear_web: {
+    id: 'shear_web',
+    label: 'Shear & Web Force',
+    shortLabel: 'Shear & Web',
+    description:
+      'Plastic shear resistance V_pl,Rd, shear utilization, high-shear factor, and web transverse force resistance F_Rd.',
+  },
+  tension: {
+    id: 'tension',
+    label: 'Axial Tension Resistance',
+    shortLabel: 'Tension',
+    description:
+      'Gross plastic yielding N_pl,Rd and net-section ultimate fracture N_u,Rd tension resistance.',
+  },
+  beam_check: {
+    id: 'beam_check',
+    label: 'Beam Sizing (ULS)',
+    shortLabel: 'Beam Sizer',
+    description:
+      'Size every section in the series against applied moment, shear, and transverse force with automatic lightest-section selection.',
+    isSizing: true,
+    utilizationKey: 'governing_utilization',
+  },
+  beam_column_check: {
+    id: 'beam_column_check',
+    label: 'Beam-Column Sizing (ULS)',
+    shortLabel: 'Beam-Column Sizer',
+    description:
+      'Size every section in the series under combined axial compression, biaxial bending, and shear per EN 1993-1-1 Cl. 6.3.3.',
+    isSizing: true,
+    utilizationKey: 'governing_utilization',
+  },
+  bolt_nonpreloaded: {
+    id: 'bolt_nonpreloaded',
+    label: 'Non-Preloaded Bolt Resistance',
+    shortLabel: 'Non-Preloaded',
+    description:
+      'EN 1993-1-8 Cl. 3.6 shear, tension, bearing, punching shear, and shear-tension interaction.',
+    isSizing: true,
+    utilizationKey: 'combined_shear_tension_ratio',
+  },
+  bolt_preloaded: {
+    id: 'bolt_preloaded',
+    label: 'Preloaded HSFG Slip Resistance',
+    shortLabel: 'Preloaded HSFG',
+    description:
+      'EN 1993-1-8 Cl. 3.9 design preload F_p,C, Category B/C slip resistance, and tension-reduced slip resistance.',
+  },
+};
+
+export const TABLE_MODE_ORDER: readonly TableModeId[] = [
+  'properties',
+  'compression',
+  'bending_ltb',
+  'shear_web',
+  'tension',
+  'beam_check',
+  'beam_column_check',
+  'bolt_nonpreloaded',
+  'bolt_preloaded',
+];
+
+export const PROFILE_MODE_REPORTS: Readonly<
+  Record<SectionProfile, Readonly<Partial<Record<TableModeId, string>>>>
+> = {
+  hot_rolled_i: {
+    properties: 'en1993-hot-formed-i-section',
+    compression: 'en1993-hot-formed-i-capacity-compression',
+    bending_ltb: 'en1993-hot-formed-i-bending-ltb',
+    shear_web: 'en1993-hot-formed-i-shear-web',
+    tension: 'en1993-hot-formed-i-tension',
+    beam_check: 'en1993-hot-formed-i-beam-check',
+    beam_column_check: 'en1993-hot-formed-i-beam-column-check',
+  },
+  pfc: {
+    properties: 'en1993-pfc',
+    compression: 'en1993-pfc-capacity-compression',
+    bending_ltb: 'en1993-pfc-bending-ltb',
+    shear_web: 'en1993-pfc-shear-web',
+    tension: 'en1993-pfc-tension',
+    beam_check: 'en1993-pfc-beam-check',
+    beam_column_check: 'en1993-pfc-beam-column-check',
+  },
+  chs: {
+    properties: 'en1993-chs',
+    compression: 'en1993-chs-capacity-compression',
+    bending_ltb: 'en1993-chs-bending-ltb',
+    shear_web: 'en1993-chs-shear',
+    tension: 'en1993-chs-tension',
+    beam_check: 'en1993-chs-beam-check',
+    beam_column_check: 'en1993-chs-beam-column-check',
+  },
+  shs: {
+    properties: 'en1993-shs',
+    compression: 'en1993-shs-capacity-compression',
+    bending_ltb: 'en1993-shs-bending-ltb',
+    shear_web: 'en1993-shs-shear',
+    tension: 'en1993-shs-tension',
+    beam_check: 'en1993-shs-beam-check',
+    beam_column_check: 'en1993-shs-beam-column-check',
+  },
+  rhs: {
+    properties: 'en1993-rhs',
+    compression: 'en1993-rhs-capacity-compression',
+    bending_ltb: 'en1993-rhs-bending-ltb',
+    shear_web: 'en1993-rhs-shear',
+    tension: 'en1993-rhs-tension',
+    beam_check: 'en1993-rhs-beam-check',
+    beam_column_check: 'en1993-rhs-beam-column-check',
+  },
+  ehs: {
+    properties: 'en1993-ehs',
+    compression: 'en1993-ehs-capacity-compression',
+    bending_ltb: 'en1993-ehs-bending',
+  },
+  tee_split_from_i: {
+    properties: 'en1993-tee-split-from-i',
+    compression: 'en1993-tee-split-from-i-capacity-compression',
+  },
+  equal_leg_angle: {
+    properties: 'en1993-equal-leg-angle',
+    compression: 'en1993-equal-leg-angle-capacity-compression',
+    tension: 'en1993-equal-leg-angle-tension',
+  },
+  unequal_angle: {
+    properties: 'en1993-unequal-leg-angle',
+    compression: 'en1993-unequal-leg-angle-capacity-compression',
+    tension: 'en1993-unequal-leg-angle-tension',
+  },
+  bolts: {
+    bolt_nonpreloaded: 'en1993-bolt-nonpreloaded',
+    bolt_preloaded: 'en1993-bolt-preloaded',
+  },
+};
+
+export interface SeriesGroupMeta {
+  readonly label: string;
+  readonly ids: readonly SectionSeriesId[];
+}
+
+export const SERIES_GROUPS: readonly SeriesGroupMeta[] = [
+  {
+    label: 'Rolled I & H Sections',
+    ids: ['ub', 'uc', 'ubp', 'ipe', 'hea', 'heb'],
+  },
+  { label: 'Channels', ids: ['pfc'] },
+  {
+    label: 'Hot-Finished Hollow Sections',
+    ids: ['chs_hf', 'shs_hf', 'rhs_hf', 'ehs_hf'],
+  },
+  { label: 'Cold-Formed Hollow Sections', ids: ['chs_cf', 'shs_cf', 'rhs_cf'] },
+  {
+    label: 'Structural Tees & Angles',
+    ids: ['tee_ub', 'tee_uc', 'equal_angle', 'unequal_angle'],
+  },
+  { label: 'Structural Fasteners', ids: ['iso_bolts'] },
+];
+
+export const QUICK_SERIES_IDS: readonly SectionSeriesId[] = [
+  'ub',
+  'uc',
+  'ipe',
+  'hea',
+  'heb',
+  'pfc',
+  'chs_hf',
+  'shs_hf',
+  'rhs_hf',
+];
+
+export interface TableColumnSpec {
+  readonly key: string;
+  readonly label: string;
+  readonly unit: string;
+  readonly scale?: number;
+  readonly decimals?: number;
+  readonly kind?: 'number' | 'class' | 'utilization';
+}
+
+const MODE_CANDIDATE_COLUMNS: Readonly<
+  Record<TableModeId, readonly TableColumnSpec[]>
+> = {
+  properties: [
+    { key: 'area', label: 'A', unit: 'cm²', scale: 1e-2, decimals: 1 },
+    {
+      key: 'second_moment_y',
+      label: 'I_y',
+      unit: 'cm⁴',
+      scale: 1e-4,
+      decimals: 0,
+    },
+    {
+      key: 'second_moment_z',
+      label: 'I_z',
+      unit: 'cm⁴',
+      scale: 1e-4,
+      decimals: 0,
+    },
+    {
+      key: 'second_moment_u',
+      label: 'I_u',
+      unit: 'cm⁴',
+      scale: 1e-4,
+      decimals: 1,
+    },
+    {
+      key: 'second_moment_v',
+      label: 'I_v',
+      unit: 'cm⁴',
+      scale: 1e-4,
+      decimals: 1,
+    },
+    { key: 'radius_of_gyration_y', label: 'i_y', unit: 'mm', decimals: 1 },
+    { key: 'radius_of_gyration_z', label: 'i_z', unit: 'mm', decimals: 1 },
+    { key: 'radius_of_gyration_u', label: 'i_u', unit: 'mm', decimals: 1 },
+    { key: 'radius_of_gyration_v', label: 'i_v', unit: 'mm', decimals: 1 },
+    {
+      key: 'elastic_modulus_y',
+      label: 'W_el,y',
+      unit: 'cm³',
+      scale: 1e-3,
+      decimals: 1,
+    },
+    {
+      key: 'plastic_modulus_y',
+      label: 'W_pl,y',
+      unit: 'cm³',
+      scale: 1e-3,
+      decimals: 1,
+    },
+    {
+      key: 'elastic_modulus_u',
+      label: 'W_el,u',
+      unit: 'cm³',
+      scale: 1e-3,
+      decimals: 1,
+    },
+    {
+      key: 'elastic_modulus_v',
+      label: 'W_el,v',
+      unit: 'cm³',
+      scale: 1e-3,
+      decimals: 1,
+    },
+    {
+      key: 'torsional_constant',
+      label: 'I_T',
+      unit: 'cm⁴',
+      scale: 1e-4,
+      decimals: 1,
+    },
+    {
+      key: 'shear_area_z',
+      label: 'A_v,z',
+      unit: 'cm²',
+      scale: 1e-2,
+      decimals: 1,
+    },
+  ],
+  compression: [
+    {
+      key: 'section_class',
+      label: 'Class',
+      unit: '-',
+      decimals: 0,
+      kind: 'class',
+    },
+    {
+      key: 'governing_yield_strength',
+      label: 'f_y',
+      unit: 'N/mm²',
+      decimals: 0,
+    },
+    { key: 'yield_strength', label: 'f_y', unit: 'N/mm²', decimals: 0 },
+    {
+      key: 'effective_area',
+      label: 'A_eff',
+      unit: 'cm²',
+      scale: 1e-2,
+      decimals: 1,
+    },
+    { key: 'compression_resistance', label: 'N_c,Rd', unit: 'kN', decimals: 1 },
+    {
+      key: 'buckling_resistance_y',
+      label: 'N_b,y,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'buckling_resistance_z',
+      label: 'N_b,z,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'buckling_resistance_v',
+      label: 'N_b,v,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'flexural_buckling_resistance',
+      label: 'N_b,flex,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'governing_buckling_resistance',
+      label: 'N_b,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'governing_compression_resistance',
+      label: 'N_b,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+  ],
+  bending_ltb: [
+    {
+      key: 'section_class',
+      label: 'Class',
+      unit: '-',
+      decimals: 0,
+      kind: 'class',
+    },
+    {
+      key: 'governing_yield_strength',
+      label: 'f_y',
+      unit: 'N/mm²',
+      decimals: 0,
+    },
+    { key: 'yield_strength', label: 'f_y', unit: 'N/mm²', decimals: 0 },
+    {
+      key: 'governing_section_modulus',
+      label: 'W_gov',
+      unit: 'cm³',
+      scale: 1e-3,
+      decimals: 1,
+    },
+    { key: 'bending_resistance', label: 'M_c,Rd', unit: 'kNm', decimals: 1 },
+    { key: 'elastic_critical_moment', label: 'M_cr', unit: 'kNm', decimals: 1 },
+    { key: 'ltb_reduction_factor', label: 'χ_LT', unit: '-', decimals: 3 },
+    {
+      key: 'buckling_moment_resistance',
+      label: 'M_b,Rd',
+      unit: 'kNm',
+      decimals: 1,
+    },
+    {
+      key: 'governing_bending_resistance',
+      label: 'M_gov,Rd',
+      unit: 'kNm',
+      decimals: 1,
+    },
+  ],
+  shear_web: [
+    {
+      key: 'shear_area_z',
+      label: 'A_v,z',
+      unit: 'cm²',
+      scale: 1e-2,
+      decimals: 1,
+    },
+    {
+      key: 'plastic_shear_resistance',
+      label: 'V_pl,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'shear_utilization',
+      label: 'η_V',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'high_shear_reduction_factor',
+      label: 'ρ_V',
+      unit: '-',
+      decimals: 3,
+    },
+    {
+      key: 'transverse_force_resistance',
+      label: 'F_Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+  ],
+  tension: [
+    { key: 'area', label: 'A', unit: 'cm²', scale: 1e-2, decimals: 1 },
+    { key: 'net_area', label: 'A_net', unit: 'cm²', scale: 1e-2, decimals: 1 },
+    {
+      key: 'governing_yield_strength',
+      label: 'f_y',
+      unit: 'N/mm²',
+      decimals: 0,
+    },
+    { key: 'yield_strength', label: 'f_y', unit: 'N/mm²', decimals: 0 },
+    {
+      key: 'plastic_tension_resistance',
+      label: 'N_pl,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'ultimate_tension_resistance',
+      label: 'N_u,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    { key: 'tension_resistance', label: 'N_t,Rd', unit: 'kN', decimals: 1 },
+  ],
+  beam_check: [
+    {
+      key: 'section_class',
+      label: 'Class',
+      unit: '-',
+      decimals: 0,
+      kind: 'class',
+    },
+    {
+      key: 'plastic_shear_resistance',
+      label: 'V_pl,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'governing_bending_resistance',
+      label: 'M_b,Rd',
+      unit: 'kNm',
+      decimals: 1,
+    },
+    {
+      key: 'transverse_force_resistance',
+      label: 'F_Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'shear_utilization',
+      label: 'η_V',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'bending_utilization',
+      label: 'η_M',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'ltb_utilization',
+      label: 'η_LT',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'web_transverse_force_utilization',
+      label: 'η_F',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'governing_utilization',
+      label: 'η_max',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+  ],
+  beam_column_check: [
+    {
+      key: 'section_class',
+      label: 'Class',
+      unit: '-',
+      decimals: 0,
+      kind: 'class',
+    },
+    {
+      key: 'governing_buckling_resistance',
+      label: 'N_b,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'active_bending_resistance',
+      label: 'M_b,Rd',
+      unit: 'kNm',
+      decimals: 1,
+    },
+    {
+      key: 'compression_utilization',
+      label: 'η_N',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'bending_utilization',
+      label: 'η_M',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'member_interaction_utilization_6_61',
+      label: 'η_6.61',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'member_interaction_utilization_6_62',
+      label: 'η_6.62',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+    {
+      key: 'governing_utilization',
+      label: 'η_max',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+  ],
+  bolt_nonpreloaded: [
+    { key: 'shear_resistance', label: 'F_v,Rd', unit: 'kN', decimals: 1 },
+    { key: 'tension_resistance', label: 'F_t,Rd', unit: 'kN', decimals: 1 },
+    { key: 'bearing_resistance', label: 'F_b,Rd', unit: 'kN', decimals: 1 },
+    {
+      key: 'punching_shear_resistance',
+      label: 'B_p,Rd',
+      unit: 'kN',
+      decimals: 1,
+    },
+    {
+      key: 'combined_shear_tension_ratio',
+      label: 'η_V+T',
+      unit: '-',
+      decimals: 2,
+      kind: 'utilization',
+    },
+  ],
+  bolt_preloaded: [
+    { key: 'preload_force', label: 'F_p,C', unit: 'kN', decimals: 1 },
+    {
+      key: 'slip_resistance_sls',
+      label: 'F_s,Rd,ser',
+      unit: 'kN',
+      decimals: 1,
+    },
+    { key: 'slip_resistance_uls', label: 'F_s,Rd', unit: 'kN', decimals: 1 },
+    {
+      key: 'tension_reduced_slip_resistance',
+      label: 'F_s,Rd,t',
+      unit: 'kN',
+      decimals: 1,
+    },
+  ],
+};
+
+const MODE_PARAMETER_KEYS: Readonly<Record<TableModeId, readonly string[]>> = {
+  properties: [],
+  compression: [
+    'steel_grade',
+    'national_annex',
+    'buckling_length_y',
+    'buckling_length_z',
+    'buckling_length',
+    'buckling_length_u',
+    'buckling_length_v',
+    'buckling_length_t',
+  ],
+  bending_ltb: [
+    'steel_grade',
+    'national_annex',
+    'buckling_length_lt',
+    'moment_factor_c1',
+    'ltb_method',
+    'bending_axis',
+  ],
+  shear_web: [
+    'steel_grade',
+    'national_annex',
+    'applied_shear',
+    'stiff_bearing_length',
+  ],
+  tension: [
+    'steel_grade',
+    'national_annex',
+    'net_area_ratio',
+    'bolt_count',
+    'hole_diameter',
+    'edge_distance_e2',
+    'bolt_pitch_p1',
+  ],
+  beam_check: [
+    'applied_moment_y',
+    'applied_shear',
+    'applied_transverse_force',
+    'buckling_length_lt',
+    'moment_factor_c1',
+    'steel_grade',
+    'national_annex',
+  ],
+  beam_column_check: [
+    'applied_axial_force',
+    'applied_moment_y',
+    'applied_moment_z',
+    'applied_shear',
+    'buckling_length_y',
+    'buckling_length_z',
+    'buckling_length_lt',
+    'steel_grade',
+    'national_annex',
+  ],
+  bolt_nonpreloaded: [
+    'bolt_class',
+    'plate_thickness',
+    'plate_ultimate_strength',
+    'number_of_shear_planes',
+    'applied_shear',
+    'applied_tension',
+  ],
+  bolt_preloaded: [
+    'bolt_class',
+    'slip_category',
+    'friction_surfaces',
+    'slip_factor',
+    'applied_tension',
+  ],
+};
+
+const PARAMETER_FRIENDLY_LABELS: Readonly<Record<string, string>> = {
+  steel_grade: 'Steel Grade',
+  national_annex: 'National Annex',
+  buckling_length_y: 'L_cr,y',
+  buckling_length_z: 'L_cr,z',
+  buckling_length: 'L_cr',
+  buckling_length_u: 'L_cr,u',
+  buckling_length_v: 'L_cr,v',
+  buckling_length_t: 'L_cr,T',
+  buckling_length_lt: 'L_LT',
+  moment_factor_c1: 'C_1',
+  ltb_method: 'LTB Method',
+  bending_axis: 'Bending Axis',
+  applied_moment_y: 'M_y,Ed',
+  applied_moment_z: 'M_z,Ed',
+  applied_shear: 'V_Ed',
+  applied_axial_force: 'N_Ed',
+  applied_transverse_force: 'F_Ed',
+  stiff_bearing_length: 's_s',
+  net_area_ratio: 'A_net / A',
+  bolt_count: 'Bolts',
+  hole_diameter: 'd_0',
+  edge_distance_e2: 'e_2',
+  bolt_pitch_p1: 'p_1',
+  bolt_class: 'Bolt Class',
+  plate_thickness: 't_p',
+  plate_ultimate_strength: 'f_u',
+  number_of_shear_planes: 'Shear Planes',
+  applied_tension: 'F_t,Ed',
+  slip_category: 'Category',
+  friction_surfaces: 'Surfaces',
+  slip_factor: 'μ',
+};
+
+const MODE_DEFAULT_OVERRIDES: Readonly<
+  Partial<Record<TableModeId, Readonly<Record<string, number>>>>
+> = {
+  compression: {
+    steel_grade: 355,
+    national_annex: 1,
+    buckling_length_y: 4000,
+    buckling_length_z: 4000,
+    buckling_length: 4000,
+    buckling_length_t: 4000,
+    buckling_length_u: 2000,
+    buckling_length_v: 2000,
+  },
+  bending_ltb: {
+    steel_grade: 355,
+    national_annex: 1,
+    buckling_length_lt: 4000,
+    moment_factor_c1: 1.0,
+  },
+  beam_check: {
+    steel_grade: 355,
+    national_annex: 1,
+    buckling_length_lt: 4000,
+    moment_factor_c1: 1.0,
+  },
+  beam_column_check: {
+    steel_grade: 355,
+    national_annex: 1,
+    buckling_length_y: 4000,
+    buckling_length_z: 4000,
+    buckling_length_lt: 4000,
+  },
+};
+
+export function getSupportedModesForProfile(
+  profile: SectionProfile,
+): readonly TableModeMeta[] {
+  const mapping = PROFILE_MODE_REPORTS[profile];
+  return TABLE_MODE_ORDER.filter((mode) => Boolean(mapping[mode])).map(
+    (mode) => TABLE_MODES[mode],
+  );
+}
+
+export function getReportIdForProfileMode(
+  profile: SectionProfile,
+  mode: TableModeId,
+): string | undefined {
+  return PROFILE_MODE_REPORTS[profile][mode];
+}
+
+export function getPropertiesReportIdForProfile(
+  profile: SectionProfile,
+): string | undefined {
+  return PROFILE_MODE_REPORTS[profile].properties;
+}
+
+export function resolveModeForReportId(
+  profile: SectionProfile,
+  reportId: string | undefined,
+): TableModeId {
+  if (reportId) {
+    const mapping = PROFILE_MODE_REPORTS[profile];
+    for (const mode of TABLE_MODE_ORDER) {
+      if (mapping[mode] === reportId) return mode;
+    }
+  }
+  const supported = getSupportedModesForProfile(profile);
+  return supported[0]?.id ?? 'properties';
+}
+
+export function resolveTableColumns(
+  mode: TableModeId,
+  definition: CalculationDefinition,
+): readonly TableColumnSpec[] {
+  const outputNames = new Set(definition.outputs.map((item) => item.name));
+  const candidates = MODE_CANDIDATE_COLUMNS[mode];
+  const matched = candidates.filter((col) => outputNames.has(col.key));
+  if (matched.length > 0) return matched;
+  return definition.outputs.slice(0, 8).map((out) => ({
+    key: out.name,
+    label: out.glyph || out.name,
+    unit: out.unit || '-',
+    decimals: 2,
+  }));
+}
+
+export interface TableParameterControl {
+  readonly name: string;
+  readonly label: string;
+  readonly unit: string;
+  readonly numericType: 'int' | 'float';
+  readonly defaultValue: number;
+  readonly choices?: readonly {
+    readonly value: number;
+    readonly label?: string;
+  }[];
+  readonly min?: number;
+  readonly max?: number;
+}
+
+export function resolveParameterControls(
+  mode: TableModeId,
+  definition: CalculationDefinition,
+): readonly TableParameterControl[] {
+  const desired = MODE_PARAMETER_KEYS[mode];
+  const byName = new Map(definition.inputs.map((input) => [input.name, input]));
+  const overrides = MODE_DEFAULT_OVERRIDES[mode];
+  const controls: TableParameterControl[] = [];
+
+  for (const name of desired) {
+    const input = byName.get(name);
+    if (!input) continue;
+    let defaultValue = input.default ?? 0;
+    const override = overrides?.[name];
+    if (override !== undefined) {
+      const choiceOk =
+        !input.choices ||
+        input.choices.length === 0 ||
+        input.choices.some((c) => c.value === override);
+      const minOk =
+        (input.bounds?.gt === undefined || override > input.bounds.gt) &&
+        (input.bounds?.ge === undefined || override >= input.bounds.ge);
+      const maxOk =
+        (input.bounds?.lt === undefined || override < input.bounds.lt) &&
+        (input.bounds?.le === undefined || override <= input.bounds.le);
+      if (choiceOk && minOk && maxOk) {
+        defaultValue = override;
+      }
+    }
+    controls.push({
+      name: input.name,
+      label: PARAMETER_FRIENDLY_LABELS[input.name] ?? input.description,
+      unit: input.unit,
+      numericType: input.numericType,
+      defaultValue,
+      choices: input.choices,
+      min: input.bounds?.ge ?? input.bounds?.gt,
+      max: input.bounds?.le ?? input.bounds?.lt,
+    });
+  }
+  return controls;
+}
+
+export function formatScaledValue(
+  raw: number | undefined,
+  column: Pick<TableColumnSpec, 'scale' | 'decimals' | 'kind'>,
+): string {
+  if (raw === undefined || !Number.isFinite(raw)) return '—';
+  const scaled = column.scale ? raw * column.scale : raw;
+  if (column.kind === 'class') {
+    return String(Math.round(scaled));
+  }
+  const decimals = column.decimals ?? 2;
+  return scaled.toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+export function scaleColumnNumber(
+  raw: number | undefined,
+  column: Pick<TableColumnSpec, 'scale'>,
+): number | undefined {
+  if (raw === undefined || !Number.isFinite(raw)) return undefined;
+  return column.scale ? raw * column.scale : raw;
+}

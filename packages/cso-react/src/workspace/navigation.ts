@@ -453,7 +453,11 @@ export function organizeWorkspaceCatalog<
 }
 
 export function readReportIdFromHash(hash: string): string | undefined {
-  const raw = hash.replace(/^#/, '').trim();
+  const withoutHash = hash.replace(/^#/, '');
+  const queryIndex = withoutHash.indexOf('?');
+  const raw = (
+    queryIndex === -1 ? withoutHash : withoutHash.slice(0, queryIndex)
+  ).trim();
   if (!raw) return undefined;
   try {
     return decodeURIComponent(raw);
@@ -462,6 +466,89 @@ export function readReportIdFromHash(hash: string): string | undefined {
   }
 }
 
-export function reportHashHref(reportId: string): string {
-  return `#${encodeURIComponent(reportId)}`;
+const RESERVED_INPUT_URL_KEYS = new Set([
+  'report',
+  'inputs',
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+function assignNumericUrlParams(
+  target: Record<string, number>,
+  params: URLSearchParams,
+): void {
+  const rawJsonInputs = params.get('inputs');
+  if (rawJsonInputs) {
+    try {
+      const parsed: unknown = JSON.parse(rawJsonInputs);
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        !Array.isArray(parsed)
+      ) {
+        for (const [key, value] of Object.entries(parsed)) {
+          if (
+            !RESERVED_INPUT_URL_KEYS.has(key) &&
+            typeof value === 'number' &&
+            Number.isFinite(value)
+          ) {
+            target[key] = value;
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed JSON inputs parameter.
+    }
+  }
+  for (const [key, rawValue] of params.entries()) {
+    if (RESERVED_INPUT_URL_KEYS.has(key)) continue;
+    const trimmed = rawValue.trim();
+    if (!trimmed) continue;
+    const numeric = Number(trimmed);
+    if (Number.isFinite(numeric)) {
+      target[key] = numeric;
+    }
+  }
+}
+
+export function readInputOverridesFromUrl(
+  search: string,
+  hash = '',
+): Record<string, number> {
+  const overrides: Record<string, number> = {};
+  const trimmedSearch = search.replace(/^\?/, '').trim();
+  if (trimmedSearch) {
+    assignNumericUrlParams(overrides, new URLSearchParams(trimmedSearch));
+  }
+  const withoutHash = hash.replace(/^#/, '');
+  const hashQueryIndex = withoutHash.indexOf('?');
+  if (hashQueryIndex !== -1) {
+    const hashQuery = withoutHash.slice(hashQueryIndex + 1).trim();
+    if (hashQuery) {
+      assignNumericUrlParams(overrides, new URLSearchParams(hashQuery));
+    }
+  }
+  return overrides;
+}
+
+export function reportHashHref(
+  reportId: string,
+  inputs?: Readonly<Record<string, number>>,
+): string {
+  const base = `#${encodeURIComponent(reportId)}`;
+  if (!inputs) return base;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(inputs)) {
+    if (
+      RESERVED_INPUT_URL_KEYS.has(key) ||
+      typeof value !== 'number' ||
+      !Number.isFinite(value)
+    ) {
+      continue;
+    }
+    params.set(key, Object.is(value, -0) ? '0' : String(value));
+  }
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
 }

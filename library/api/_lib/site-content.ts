@@ -1,4 +1,5 @@
 import type { CatalogReportSummary } from '@cs-object/core';
+import { listSectionSeries } from '../../catalog/index.ts';
 import {
   DISCUSSIONS_URL,
   GITHUB_PROFILE_URL,
@@ -118,6 +119,7 @@ function renderStandardPageShell(options: {
 ${options.bodyHtml}
       <footer>
         <a href="/">Library</a>
+        <a href="/tables">Series Tables</a>
         <a href="/developers">Developers</a>
         <a href="/docs">API Docs</a>
         <a href="/mcp">MCP Server</a>
@@ -233,6 +235,7 @@ export function renderHomeFallbackMarkup(
     `    <p>${escapeHtml(SITE_DESCRIPTION)} Browse ${reportCount} maintained calculations interactively in this workspace or call them programmatically through the public REST API and Streamable HTTP MCP server with zero authentication.</p>`,
     '    <nav aria-label="Library documentation and machine-readable indexes">',
     '      <ul>',
+    '        <li><a href="/tables">Interactive Series Resistance &amp; Member Sizing Tables (<code>/tables</code>)</a></li>',
     '        <li><a href="/developers">Developer Portal (REST API, MCP, CLI)</a></li>',
     '        <li><a href="/docs">API Documentation and Quickstart</a></li>',
     '        <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>',
@@ -302,6 +305,127 @@ export function injectPrerenderIntoHtml(
   );
 }
 
+export function renderTablesFallbackMarkup(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const series = listSectionSeries(catalog);
+  const seriesItems = series
+    .map(
+      (item) =>
+        `          <li><strong>${escapeHtml(item.name)}</strong> (<code>${escapeHtml(item.id)}</code>, ${item.count} entries, ${escapeHtml(item.standard)}) — ${item.compatibleReportIds.length} compatible calculations.</li>`,
+    )
+    .join('\n');
+
+  return [
+    '<div style="max-width:56rem;margin:0 auto;padding:2rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">',
+    '  <header>',
+    '    <nav aria-label="Workspace navigation"><a href="/">Calculations Workspace</a> · <a href="/tables">Series Tables</a> · <a href="/docs">API Docs</a></nav>',
+    '    <h1>Eurocode 3 Series Resistance &amp; Member Sizing Tables</h1>',
+    `    <p>Compute verified EN 1993 section properties, compression buckling, bending and LTB, shear and web bearing, axial tension, and ULS member sizing tables live across ${series.length} standard series via <code>POST ${escapeHtml(base)}/api/v1/reports/{id}/calculate/batch</code>. Click any row to open the full verified FormulaSheet or export CSV and Excel workbooks.</p>`,
+    '  </header>',
+    '  <main>',
+    '    <section>',
+    `      <h2>Available section series (${series.length} series)</h2>`,
+    '      <ul>',
+    seriesItems,
+    '      </ul>',
+    '    </section>',
+    '  </main>',
+    '</div>',
+  ].join('\n');
+}
+
+export function injectTablesPrerenderIntoHtml(
+  templateHtml: string,
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const markup = renderTablesFallbackMarkup(catalog, origin);
+  const title = `Series Resistance & Sizing Tables — ${SITE_NAME}`;
+  let html = templateHtml.replace(
+    /<title>[^<]*<\/title>/,
+    `<title>${escapeHtml(title)}</title>`,
+  );
+  html = html.replace(
+    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/,
+    `<link rel="canonical" href="${escapeHtml(`${base}/tables`)}" />`,
+  );
+  const startIdx = html.indexOf(PRERENDER_START_MARKER);
+  const endIdx = html.indexOf(PRERENDER_END_MARKER);
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    return (
+      html.slice(0, startIdx + PRERENDER_START_MARKER.length) +
+      '\n' +
+      markup +
+      '\n      ' +
+      html.slice(endIdx)
+    );
+  }
+  return html.replace(
+    '<div id="root"></div>',
+    `<div id="root">${PRERENDER_START_MARKER}\n${markup}\n${PRERENDER_END_MARKER}</div>`,
+  );
+}
+
+export function renderTablesMarkdown(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const series = listSectionSeries(catalog);
+  const seriesLines = series.map(
+    (item) =>
+      `- **${item.name}** (\`${item.id}\`, ${item.count} entries, ${item.standard}) — \`GET ${base}/api/v1/sections/${item.id}\``,
+  );
+
+  return [
+    `# Series Resistance & Member Sizing Tables — ${SITE_NAME}`,
+    '',
+    `Interactive Eurocode 3 (EN 1993) series property tables, member resistance tables, and ULS member sizer across **${series.length} standard series** evaluated live via \`POST ${base}/api/v1/reports/{id}/calculate/batch\`.`,
+    '',
+    '## Capabilities',
+    '',
+    '- Gross section properties, axial compression buckling, bending and lateral-torsional buckling, shear and web transverse force, axial tension, ULS beam sizing, and ULS beam-column sizing.',
+    '- Automatic lightest-passing-section selection based on verified mass per metre (`kg/m`) and governing utilization (`<= 1.0`).',
+    '- One-click drilldown from any table row into the verified symbolic FormulaSheet with pre-populated section geometry and active design parameters.',
+    '- CSV and Excel (`.xlsx`) export with parameter metadata and engineering units.',
+    '',
+    '## Standard series',
+    '',
+    ...seriesLines,
+    '',
+    `Browse calculations at ${base}/ or inspect the REST API at ${base}/docs.`,
+    '',
+  ].join('\n');
+}
+
+export function renderReportMarkdown(
+  report: CatalogReportSummary,
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const standards =
+    report.standards && report.standards.length > 0
+      ? `\n- **Standards**: ${report.standards.join(', ')}`
+      : '';
+  return [
+    `# ${report.title}`,
+    '',
+    report.description ??
+      `Verified calculation \`${report.id}\` on ${SITE_NAME}.`,
+    '',
+    `- **Report ID**: \`${report.id}\`${standards}`,
+    `- **Interactive FormulaSheet**: ${base}/#${encodeURIComponent(report.id)}`,
+    `- **Static Definition**: \`GET ${base}/api/v1/reports/${encodeURIComponent(report.id)}/definition\``,
+    `- **Calculate**: \`POST ${base}/api/v1/reports/${encodeURIComponent(report.id)}/calculate\``,
+    `- **Batch**: \`POST ${base}/api/v1/reports/${encodeURIComponent(report.id)}/calculate/batch\``,
+    '',
+  ].join('\n');
+}
+
 export function renderHomeMarkdown(
   catalog: readonly CatalogReportSummary[],
   origin = SITE_ORIGIN,
@@ -322,6 +446,7 @@ export function renderHomeMarkdown(
     '',
     '## Key links',
     '',
+    `- Series Resistance & Sizing Tables: ${base}/tables`,
     `- Developer Portal (API, MCP, CLI): ${base}/developers`,
     `- API Documentation (HTML / Markdown): ${base}/docs`,
     `- API Documentation (Markdown): ${base}/docs.md`,
@@ -1014,6 +1139,7 @@ export function renderLlmsTxt(
     '## Primary endpoints and docs',
     '',
     `- [Interactive Library Home](${base}/) — supports \`Accept: text/markdown\` content negotiation`,
+    `- [Series Resistance & Member Sizing Tables](${base}/tables) — interactive EN 1993 series tables, member sizer, and CSV/Excel export`,
     `- [Developer Portal](${base}/developers) — REST API, MCP server, Agent Skill, and official CLI`,
     `- [API Documentation (HTML)](${base}/docs) — endpoints, strict JSON rules, batch format, and error codes`,
     `- [API Documentation (Markdown)](${base}/docs.md) — plain Markdown reference`,
@@ -1122,6 +1248,7 @@ export function renderSitemapXml(origin = SITE_ORIGIN): string {
   const base = origin.replace(/\/+$/, '');
   const urls = [
     { loc: `${base}/`, priority: '1.0' },
+    { loc: `${base}/tables`, priority: '0.95' },
     { loc: `${base}/developers`, priority: '0.9' },
     { loc: `${base}/docs`, priority: '0.9' },
     { loc: `${base}/mcp`, priority: '0.9' },

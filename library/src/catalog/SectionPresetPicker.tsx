@@ -1,0 +1,319 @@
+import type { CalculationAppInputToolbarContext } from '@cs-object/react/workspace';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  fetchSectionSeriesList,
+  fetchSeriesSections,
+  filterCatalogEntries,
+  findCompatibleSeries,
+  formatSectionDimensionsSummary,
+  projectPresetInputsForCalculation,
+  SERIES_SHORT_LABELS,
+  type SectionCatalogEntryDto,
+  type SectionSeriesId,
+  type SectionSeriesSummaryDto,
+} from './api.ts';
+
+export interface SectionPresetPickerProps {
+  readonly context: CalculationAppInputToolbarContext;
+  readonly onOpenTables?: (href: string) => void;
+}
+
+export function SectionPresetPicker({
+  context,
+  onOpenTables,
+}: SectionPresetPickerProps) {
+  const { reportId, definition, values, busy, applyInputs } = context;
+  const [seriesList, setSeriesList] = useState<
+    readonly SectionSeriesSummaryDto[]
+  >([]);
+  const [selectedSeries, setSelectedSeries] = useState<SectionSeriesId | 'all'>(
+    'all',
+  );
+  const [sectionsBySeries, setSectionsBySeries] = useState<
+    Readonly<
+      Partial<Record<SectionSeriesId, readonly SectionCatalogEntryDto[]>>
+    >
+  >({});
+  const [query, setQuery] = useState('');
+  const [autoCalculate, setAutoCalculate] = useState(true);
+  const [appliedLabel, setAppliedLabel] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    let active = true;
+    void fetchSectionSeriesList()
+      .then((list) => {
+        if (active) setSeriesList(list);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load section catalog',
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const compatibleSeries = useMemo(
+    () => findCompatibleSeries(seriesList, reportId),
+    [seriesList, reportId],
+  );
+
+  useEffect(() => {
+    setAppliedLabel(undefined);
+    setQuery('');
+    if (compatibleSeries.length === 1) {
+      setSelectedSeries(compatibleSeries[0].id);
+    } else {
+      setSelectedSeries('all');
+    }
+  }, [reportId, compatibleSeries]);
+
+  const seriesToLoad = useMemo<readonly SectionSeriesId[]>(() => {
+    if (compatibleSeries.length === 0) return [];
+    if (selectedSeries === 'all') {
+      return compatibleSeries.map((item) => item.id);
+    }
+    return compatibleSeries.some((item) => item.id === selectedSeries)
+      ? [selectedSeries]
+      : [compatibleSeries[0].id];
+  }, [compatibleSeries, selectedSeries]);
+
+  useEffect(() => {
+    if (seriesToLoad.length === 0) return;
+    const missing = seriesToLoad.filter((id) => !sectionsBySeries[id]);
+    if (missing.length === 0) return;
+    let active = true;
+    setLoading(true);
+    setError(undefined);
+    void Promise.all(
+      missing.map(async (id) => [id, await fetchSeriesSections(id)] as const),
+    )
+      .then((entries) => {
+        if (!active) return;
+        setSectionsBySeries((previous) => {
+          const next = { ...previous };
+          for (const [id, list] of entries) {
+            next[id] = list;
+          }
+          return next;
+        });
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : 'Unable to load sections',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [seriesToLoad, sectionsBySeries]);
+
+  const declaredInputNames = useMemo(
+    () => new Set(definition.inputs.map((input) => input.name)),
+    [definition.inputs],
+  );
+
+  const visibleEntries = useMemo(() => {
+    const combined: SectionCatalogEntryDto[] = [];
+    for (const seriesId of seriesToLoad) {
+      const items = sectionsBySeries[seriesId];
+      if (items) combined.push(...items);
+    }
+    return filterCatalogEntries(combined, query);
+  }, [seriesToLoad, sectionsBySeries, query]);
+
+  if (compatibleSeries.length === 0) {
+    return null;
+  }
+
+  const isBoltReport = compatibleSeries[0]?.profile === 'bolts';
+  const defaultTablesSeries =
+    selectedSeries === 'all' ? compatibleSeries[0].id : selectedSeries;
+  const tablesHref = `/tables?series=${encodeURIComponent(defaultTablesSeries)}&report=${encodeURIComponent(reportId)}`;
+
+  function handleSelectPreset(entry: SectionCatalogEntryDto) {
+    const projected = projectPresetInputsForCalculation(
+      entry,
+      reportId,
+      declaredInputNames,
+      values,
+    );
+    applyInputs(projected, { calculate: autoCalculate });
+    setAppliedLabel(entry.designation);
+  }
+
+  return (
+    <section
+      aria-labelledby="section-preset-title"
+      data-slot="section-preset-picker"
+      className="space-y-2.5 border border-border bg-muted/30 p-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="section-preset-title"
+          className="font-heading text-xs font-semibold tracking-tight text-foreground"
+        >
+          {isBoltReport ? 'Standard bolt preset' : 'Standard section preset'}
+        </h2>
+        <a
+          href={tablesHref}
+          onClick={(event) => {
+            if (
+              onOpenTables &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.altKey
+            ) {
+              event.preventDefault();
+              onOpenTables(tablesHref);
+            }
+          }}
+          className="text-[11px] font-medium text-primary hover:underline"
+        >
+          Series tables →
+        </a>
+      </div>
+
+      {compatibleSeries.length > 1 && (
+        <fieldset className="flex flex-wrap gap-1 border-0 p-0">
+          <legend className="sr-only">Filter by standard series</legend>
+          <button
+            type="button"
+            aria-pressed={selectedSeries === 'all'}
+            onClick={() => setSelectedSeries('all')}
+            className={`cursor-pointer border px-1.5 py-0.5 text-[10px] transition-colors ${
+              selectedSeries === 'all'
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-background text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            All ({compatibleSeries.reduce((sum, s) => sum + s.count, 0)})
+          </button>
+          {compatibleSeries.map((series) => {
+            const active = selectedSeries === series.id;
+            return (
+              <button
+                key={series.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSelectedSeries(series.id)}
+                className={`cursor-pointer border px-1.5 py-0.5 text-[10px] transition-colors ${
+                  active
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-background text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {SERIES_SHORT_LABELS[series.id]}
+              </button>
+            );
+          })}
+        </fieldset>
+      )}
+
+      <div className="space-y-1.5">
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+          placeholder={
+            isBoltReport
+              ? 'Search bolt size (e.g. M20, M24)…'
+              : 'Search designation (e.g. 457x191, IPE 300)…'
+          }
+          aria-label="Search standard section presets"
+          className="h-8 w-full border border-input bg-background px-2.5 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+        />
+        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span className="tabular-nums">
+            {loading
+              ? 'Loading catalog…'
+              : `${visibleEntries.length} ${visibleEntries.length === 1 ? 'preset' : 'presets'}`}
+          </span>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
+            <input
+              type="checkbox"
+              checked={autoCalculate}
+              onChange={(event) =>
+                setAutoCalculate(event.currentTarget.checked)
+              }
+              className="size-3 accent-primary"
+            />
+            <span>Auto-calculate</span>
+          </label>
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-[11px] text-destructive">
+          {error}
+        </p>
+      )}
+
+      <div
+        role="listbox"
+        aria-label="Matching standard presets"
+        className="max-h-48 divide-y divide-border overflow-y-auto border border-border bg-background"
+      >
+        {visibleEntries.length === 0 ? (
+          <p className="px-2.5 py-4 text-center text-[11px] text-muted-foreground">
+            {loading
+              ? 'Loading standard catalog…'
+              : 'No matching designations.'}
+          </p>
+        ) : (
+          visibleEntries.slice(0, 120).map((entry) => {
+            const isApplied = appliedLabel === entry.designation;
+            return (
+              <button
+                key={`${entry.series}:${entry.id}`}
+                type="button"
+                role="option"
+                aria-selected={isApplied}
+                disabled={busy}
+                onClick={() => handleSelectPreset(entry)}
+                className={`flex w-full cursor-pointer flex-col gap-0.5 px-2.5 py-1.5 text-left transition-colors disabled:opacity-50 ${
+                  isApplied
+                    ? 'bg-primary/10 text-foreground'
+                    : 'hover:bg-muted/60 text-foreground'
+                }`}
+              >
+                <span className="flex items-center justify-between gap-2 text-xs font-medium">
+                  <span className="truncate">{entry.designation}</span>
+                  <span className="shrink-0 text-[10px] font-normal text-muted-foreground">
+                    {isApplied ? 'Applied' : SERIES_SHORT_LABELS[entry.series]}
+                  </span>
+                </span>
+                <span className="truncate text-[10px] text-muted-foreground tabular-nums">
+                  {formatSectionDimensionsSummary(entry)}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {appliedLabel && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-[11px] font-medium text-primary"
+        >
+          Loaded nominal dimensions for {appliedLabel}.
+        </p>
+      )}
+    </section>
+  );
+}

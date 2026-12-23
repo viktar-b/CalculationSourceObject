@@ -11,6 +11,7 @@ import {
   matchesReportQuery,
   organizeWorkspaceCatalog,
   ReportPreview,
+  readInputOverridesFromUrl,
   readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
@@ -213,16 +214,35 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     ).toEqual(['en1993-yield-strength', 'en1993-hot-formed-i-summary']);
   });
 
-  test('round-trips URL hashes safely', () => {
+  test('round-trips URL hashes and seeded input overrides safely', () => {
     expect(reportHashHref('en1993-hot-formed-i-summary')).toBe(
       '#en1993-hot-formed-i-summary',
     );
+    expect(
+      reportHashHref('en1993-hot-formed-i-summary', {
+        width: 191.3,
+        grade: 355,
+        ignored: Number.NaN,
+      }),
+    ).toBe('#en1993-hot-formed-i-summary?width=191.3&grade=355');
     expect(readReportIdFromHash('#en1993-hot-formed-i-summary')).toBe(
       'en1993-hot-formed-i-summary',
     );
+    expect(
+      readReportIdFromHash(
+        '#en1993-hot-formed-i-summary?width=191.3&grade=355',
+      ),
+    ).toBe('en1993-hot-formed-i-summary');
     expect(readReportIdFromHash('')).toBeUndefined();
     expect(readReportIdFromHash('#')).toBeUndefined();
     expect(readReportIdFromHash('#%E0%A4%A')).toBe('%E0%A4%A');
+
+    expect(
+      readInputOverridesFromUrl(
+        '?report=demo&inputs=%7B%22a%22%3A10%2C%22b%22%3A20%7D&b=25',
+        '#demo?b=30&c=4.5&bad=abc',
+      ),
+    ).toEqual({ a: 10, b: 30, c: 4.5 });
   });
 });
 

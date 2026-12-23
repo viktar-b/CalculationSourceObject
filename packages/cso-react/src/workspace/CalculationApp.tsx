@@ -21,12 +21,14 @@ import {
   WorkspaceReportMenu,
 } from './CalculationWorkspace.tsx';
 import {
+  applyNumericInputOverrides,
   canCalculateInputValues,
   defaultInputValues,
   mergeReloadedInputValues,
 } from './inputs.ts';
 import {
   formatGroupLabel,
+  readInputOverridesFromUrl,
   readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
@@ -54,6 +56,19 @@ import {
   WorkspaceSidebar,
 } from './WorkspaceNavigator.tsx';
 
+export interface CalculationAppInputToolbarContext {
+  readonly reportId: string;
+  readonly report: CatalogReportSummary;
+  readonly definition: CalculationDefinition;
+  readonly values: Readonly<Record<string, string>>;
+  readonly busy: boolean;
+  /** Apply numeric overrides to matching inputs. Calculates immediately by default when valid. */
+  readonly applyInputs: (
+    overrides: Readonly<Record<string, number>>,
+    options?: { readonly calculate?: boolean },
+  ) => void;
+}
+
 export interface CalculationAppProps {
   /** Custom brand content displayed on the left side of the header. Defaults to "CSO". */
   readonly brand?: ReactNode;
@@ -63,6 +78,16 @@ export interface CalculationAppProps {
   readonly checksActions?:
     | ReactNode
     | ((report: CatalogReportSummary | undefined) => ReactNode);
+  /** Optional domain-agnostic toolbar rendered above the inputs form inside the Inputs drawer. */
+  readonly renderInputToolbar?: (
+    context: CalculationAppInputToolbarContext,
+  ) => ReactNode;
+  /** Optional report ID to select initially (takes precedence over URL hash/query). */
+  readonly initialReportId?: string;
+  /** Optional numeric input overrides applied to the initial report load. */
+  readonly initialInputs?: Readonly<Record<string, number>>;
+  /** Optional callback invoked when the user switches reports in the workspace navigator. */
+  readonly onSelectReport?: (report: CatalogReportSummary) => void;
   /**
    * Navigation layout strategy:
    * - `'auto'` (default): compact header dropdown for up to 5 ungrouped reports;
@@ -215,6 +240,10 @@ export function CalculationApp({
   brand,
   headerActions,
   checksActions,
+  renderInputToolbar,
+  initialReportId,
+  initialInputs,
+  onSelectReport,
   navigation = 'auto',
   apiBaseUrl = '',
   liveReload = true,
@@ -225,6 +254,7 @@ export function CalculationApp({
   const base = apiBaseUrl.replace(/\/+$/, '');
   const [reports, setReports] = useState<Report[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
+  const [seedNonce, setSeedNonce] = useState(0);
   const [definition, setDefinition] = useState<CalculationDefinition>();
   const [values, setValues] = useState<Record<string, string>>({});
   const [run, setRun] = useState<Run>();
@@ -251,6 +281,14 @@ export function CalculationApp({
   }>();
 
   const revision = useRef(0);
+  const pendingSeededInputsRef = useRef<{
+    readonly reportId: string;
+    readonly overrides: Readonly<Record<string, number>>;
+  }>(undefined);
+  const initialReportIdRef = useRef(initialReportId);
+  initialReportIdRef.current = initialReportId;
+  const initialInputsRef = useRef(initialInputs);
+  initialInputsRef.current = initialInputs;
   const previewRef = useRef<HTMLElement>(null);
   const previewIframeRef = useRef<HTMLIFrameElement>(null);
   const outlineScrollNonce = useRef(0);
@@ -335,12 +373,18 @@ export function CalculationApp({
   }, [isSidebarMode]);
 
   function selectReport(report: Report) {
+    pendingSeededInputsRef.current = undefined;
     setSelectedId(report.id);
     setActiveSheet(null);
     setPageSearchActiveIndex(0);
     setOutlineScrollTarget(undefined);
-    if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', reportHashHref(report.id));
+    if (onSelectReport) {
+      onSelectReport(report);
+    } else if (typeof window !== 'undefined') {
+      const targetHref = window.location.search
+        ? `${window.location.pathname}${reportHashHref(report.id)}`
+        : reportHashHref(report.id);
+      window.history.replaceState(null, '', targetHref);
     }
   }
 
@@ -418,10 +462,37 @@ export function CalculationApp({
           typeof window !== 'undefined'
             ? readReportIdFromHash(window.location.hash)
             : undefined;
+        const queryReportId =
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search)
+                .get('report')
+                ?.trim() || undefined
+            : undefined;
+        const requestedId =
+          initialReportIdRef.current ?? hashId ?? queryReportId;
         const initial =
-          (hashId
-            ? catalog.find((report) => report.id === hashId)
+          (requestedId
+            ? catalog.find((report) => report.id === requestedId)
             : undefined) ?? catalog[0];
+        if (initial) {
+          const urlOverrides =
+            typeof window !== 'undefined'
+              ? readInputOverridesFromUrl(
+                  window.location.search,
+                  window.location.hash,
+                )
+              : {};
+          const mergedOverrides: Record<string, number> = {
+            ...urlOverrides,
+            ...(initialInputsRef.current ?? {}),
+          };
+          if (Object.keys(mergedOverrides).length > 0) {
+            pendingSeededInputsRef.current = {
+              reportId: initial.id,
+              overrides: mergedOverrides,
+            };
+          }
+        }
         setSelectedId(initial?.id);
         if (catalog.length === 0) {
           setStatus('No runnable reports are configured.');
@@ -445,11 +516,22 @@ export function CalculationApp({
     if (typeof window === 'undefined') return;
     const onHashChange = () => {
       const targetId = readReportIdFromHash(window.location.hash);
-      if (!targetId || targetId === selectedIdRef.current) return;
+      if (!targetId) return;
       const match = reportsRef.current.find((report) => report.id === targetId);
-      if (match) {
+      if (!match) return;
+      const hashOverrides = readInputOverridesFromUrl('', window.location.hash);
+      const hasOverrides = Object.keys(hashOverrides).length > 0;
+      if (hasOverrides) {
+        pendingSeededInputsRef.current = {
+          reportId: match.id,
+          overrides: hashOverrides,
+        };
+      }
+      if (match.id !== selectedIdRef.current) {
         setSelectedId(match.id);
         setActiveSheet(null);
+      } else if (hasOverrides) {
+        setSeedNonce((nonce) => nonce + 1);
       }
     };
     window.addEventListener('hashchange', onHashChange);
@@ -483,10 +565,27 @@ export function CalculationApp({
         if (!active) return;
         setDefinition(parsed);
         const defaults = defaultInputValues(parsed.inputs);
-        setValues(defaults);
+        let initialValues = defaults;
+        let hasSeededOverrides = false;
+        const pendingSeed = pendingSeededInputsRef.current;
+        if (pendingSeed && pendingSeed.reportId === currentReport.id) {
+          pendingSeededInputsRef.current = undefined;
+          const applied = applyNumericInputOverrides(
+            parsed.inputs,
+            defaults,
+            pendingSeed.overrides,
+          );
+          initialValues = applied.values;
+          hasSeededOverrides = applied.appliedCount > 0;
+        }
+        setValues(initialValues);
         setStatus('Enter inputs and calculate.');
-        if (parsed.inputs.every((input) => input.default !== undefined)) {
-          if (preferDefaultRun) {
+        if (canCalculateInputValues(parsed.inputs, initialValues)) {
+          if (
+            !hasSeededOverrides &&
+            preferDefaultRun &&
+            parsed.inputs.every((input) => input.default !== undefined)
+          ) {
             const started = ++revision.current;
             setBusy(true);
             setStatus('Loading report…');
@@ -507,7 +606,7 @@ export function CalculationApp({
             }
             if (!active || started !== revision.current) return;
           }
-          void calculateRef.current(currentReport, parsed, defaults);
+          void calculateRef.current(currentReport, parsed, initialValues);
         }
       } catch (error) {
         if (active) {
@@ -522,7 +621,7 @@ export function CalculationApp({
       active = false;
       revision.current += 1;
     };
-  }, [base, preferDefaultRun, selectedId]);
+  }, [base, preferDefaultRun, seedNonce, selectedId]);
 
   const handleLiveReloadRef = useRef<() => Promise<void>>(async () => {});
   handleLiveReloadRef.current = async () => {
@@ -606,6 +705,32 @@ export function CalculationApp({
     setBusy(false);
     setStatus('Inputs changed. Calculate again to update the report.');
     setProblem(undefined);
+  }
+
+  function applyInputs(
+    overrides: Readonly<Record<string, number>>,
+    options?: { readonly calculate?: boolean },
+  ) {
+    if (!definition || !selected) return;
+    const { values: nextValues, appliedCount } = applyNumericInputOverrides(
+      definition.inputs,
+      valuesRef.current,
+      overrides,
+    );
+    if (appliedCount === 0) return;
+    revision.current += 1;
+    setValues(nextValues);
+    setProblem(undefined);
+    if (
+      options?.calculate !== false &&
+      canCalculateInputValues(definition.inputs, nextValues)
+    ) {
+      void calculate(selected, definition, nextValues);
+    } else {
+      setRun(undefined);
+      setBusy(false);
+      setStatus('Inputs changed. Calculate again to update the report.');
+    }
   }
 
   function printReport() {
@@ -1045,6 +1170,17 @@ export function CalculationApp({
                 title: 'Inputs',
                 content: (
                   <>
+                    {renderInputToolbar &&
+                      definition &&
+                      selected &&
+                      renderInputToolbar({
+                        reportId: selected.id,
+                        report: selected,
+                        definition,
+                        values,
+                        busy,
+                        applyInputs,
+                      })}
                     <WorkspaceInputs
                       fields={definition?.inputs ?? []}
                       values={values}
