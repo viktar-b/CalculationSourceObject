@@ -1507,6 +1507,26 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
+      const sidebar = page.locator('.cso-workspace-sidebar');
+      await sidebar.waitFor({ state: 'visible' });
+      expect(
+        await sidebar
+          .getByRole('button', { name: /Steel \(EN 1993\)/ })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+      await sidebar
+        .locator(
+          'a[aria-current="page"][href="#en1993-hot-formed-i-beam-check"]',
+        )
+        .waitFor({ state: 'visible' });
+      await page
+        .locator('a[href="/calc/en1993-hot-formed-i-beam-check/changes"]', {
+          hasText: 'See Changes',
+        })
+        .waitFor({ state: 'visible' });
+      await page
+        .locator('a[href="/tables"]', { hasText: 'Series Tables' })
+        .waitFor({ state: 'visible' });
       await page.getByRole('button', { name: 'Inputs' }).click();
       expect(await page.locator('#input-section_depth').inputValue()).toBe(
         '460.0',
