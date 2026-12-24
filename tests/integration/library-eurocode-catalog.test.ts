@@ -94,6 +94,25 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
       geometry.sections,
       (i) => i.shortLabel ?? i.report.title,
     );
+
+    const tolerancesGroup = steel.clauses.find(
+      (g) => g.value === 'steel:cls:ec3-tolerances',
+    );
+    expect(tolerancesGroup).toBeDefined();
+    expect(tolerancesGroup?.label).toBe('Rolling Tolerances');
+    expect(tolerancesGroup?.order).toBe(60);
+    expect(tolerancesGroup?.items.map((item) => item.report.id)).toEqual([
+      'en1993-tolerances-en10034-ih',
+      'en1993-tolerances-en10279-channels',
+      'en1993-tolerances-en10056-angles',
+      'en1993-tolerances-en10210-hollow',
+      'en1993-tolerances-en10219-hollow',
+    ]);
+    for (const item of tolerancesGroup?.items ?? []) {
+      expect(item.badge).toBe('Tol');
+      expect(item.shortLabel).toBeDefined();
+      expect(item.shortLabel).not.toMatch(/^[\s:·\-–—]/);
+    }
   });
 
   test('activates additional Eurocode disciplines automatically in canonical rail order', () => {
