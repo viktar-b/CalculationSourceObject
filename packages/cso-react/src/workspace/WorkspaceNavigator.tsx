@@ -916,7 +916,6 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
     const { discipline, totalCount } = item;
     const isActive =
       !activeSurface && discipline.id === resolvedDiscipline?.discipline.id;
-    const holdsSelected = selectedEntry?.disciplineId === discipline.id;
     const title = `${discipline.label}${discipline.code ? ` (${discipline.code})` : ''} · ${totalCount}`;
 
     const button = (
@@ -951,12 +950,6 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
         <span className="mt-0.5 max-w-full truncate px-0.5 text-[8.5px] leading-none text-muted-foreground">
           {discipline.shortLabel}
         </span>
-        {holdsSelected && !isActive && (
-          <span
-            aria-hidden="true"
-            className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-primary"
-          />
-        )}
       </button>
     );
 
@@ -1096,13 +1089,6 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
                 >
                   {availableViews.map((view) => {
                     const isActiveTab = activeView === view;
-                    const tabHoldsSelected =
-                      selectedEntry?.disciplineId ===
-                        resolvedDiscipline.discipline.id &&
-                      ((view === 'clauses' &&
-                        selectedEntry.layer === 'reference') ||
-                        (view !== 'clauses' &&
-                          selectedEntry.layer === 'primary'));
                     return (
                       <button
                         key={view}
@@ -1118,12 +1104,6 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
                         )}
                       >
                         <span>{viewLabels[view]}</span>
-                        {tabHoldsSelected && !isActiveTab && (
-                          <span
-                            aria-hidden="true"
-                            className="size-1.5 rounded-full bg-sidebar-primary"
-                          />
-                        )}
                       </button>
                     );
                   })}
