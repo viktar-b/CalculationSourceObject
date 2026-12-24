@@ -1392,9 +1392,9 @@ function startDevServer(): Promise<{
   });
 }
 
-describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown, and preset picker', () => {
-  test('renders /tables, computes UB/CHS/SHS via live /calculate/batch, filters, exports CSV/XLSX, drills into FormulaSheet, and applies presets', {
-    timeout: 120_000,
+describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer, export, round-trip persistence, and preset picker', () => {
+  test('navigates between calculations and EC3 rail Tables inside persistent workspace shell, preserves state across round-trips, supports direct /tables URLs, and applies presets', {
+    timeout: 150_000,
   }, async () => {
     const bindingsDir = join(libraryDir, 'calculations', '_cso_bindings');
     const hadBindings = existsSync(bindingsDir);
@@ -1422,23 +1422,88 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
         if (msg.type() === 'error') pageErrors.push(msg.text());
       });
 
-      // 1. Load /tables and verify live UB gross properties batch
-      await page.goto(`${server.origin}/tables`, {
+      // 1. Start on / -> verify persistent top bar with NO disconnected "Series Tables" header button,
+      //    and verify EC3 + Tables are grouped together in the left discipline rail.
+      await page.goto(`${server.origin}/`, {
         waitUntil: 'domcontentloaded',
       });
-      await page.getByRole('heading', { name: /Series Resistance/i }).waitFor();
+      const toolbar = page.locator('.cso-workspace-toolbar');
+      await toolbar.waitFor({ state: 'visible' });
+      expect(await toolbar.textContent()).toContain('CSO Library');
+      expect(
+        await toolbar
+          .locator('a[href="/tables"], button', { hasText: 'Series Tables' })
+          .count(),
+      ).toBe(0);
+
+      const sidebar = page.locator('.cso-workspace-sidebar');
+      await sidebar.waitFor({ state: 'visible' });
+      const steelGroup = sidebar.locator(
+        '[data-slot="rail-discipline-group"][data-discipline-id="steel"]',
+      );
+      await steelGroup.waitFor({ state: 'visible' });
+      const steelRailBtn = steelGroup.getByRole('button', {
+        name: /Steel \(EN 1993\)/,
+      });
+      const tablesRailBtn = steelGroup.getByRole('button', {
+        name: /Series Tables \(EN 1993\)/,
+      });
+      expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('false');
+
+      // 2. Click Tables in the left rail -> persistent top bar stays mounted with contextual breadcrumb & export buttons
+      await tablesRailBtn.click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await toolbar.waitFor({ state: 'visible' });
+      expect(await toolbar.textContent()).toContain('CSO Library');
+      expect(await toolbar.textContent()).toContain('Steel / Series Tables');
+      await toolbar.locator('#export-csv').waitFor({ state: 'visible' });
+      await toolbar.locator('#export-xlsx').waitFor({ state: 'visible' });
+      expect(
+        await toolbar.getByRole('button', { name: 'Inputs' }).count(),
+      ).toBe(0);
+      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('false');
+
+      // Sidebar body switches to the 19-series catalog browser with all 5 groups
+      const seriesSidebar = sidebar.locator(
+        '[data-slot="series-tables-sidebar"]',
+      );
+      await seriesSidebar.waitFor({ state: 'visible' });
+      expect(
+        await seriesSidebar
+          .locator('[data-slot="series-sidebar-item"]')
+          .count(),
+      ).toBe(19);
+      const sidebarText = (await seriesSidebar.textContent()) ?? '';
+      for (const groupName of [
+        'Rolled I & H',
+        'Channels & Tees',
+        'Hollow Sections',
+        'Angles',
+        'Fasteners',
+      ]) {
+        expect(sidebarText).toContain(groupName);
+      }
+
+      // Live UB gross properties batch completes
       await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
       await page.getByText('Verified', { exact: true }).waitFor();
 
-      // 2. Switch to CHS HF and SHS HF and verify live batch computation
-      await page.getByRole('button', { name: 'CHS (HF)', exact: true }).click();
+      // 3. Pick CHS (HF) and SHS (HF) from the sidebar catalog browser (including search filter)
+      await seriesSidebar.locator('[data-series-id="chs_hf"]').click();
       await page.getByText('168.3x6.3 CHS').waitFor({ timeout: 30_000 });
 
-      await page.getByRole('button', { name: 'SHS (HF)', exact: true }).click();
+      const seriesFilter = seriesSidebar.getByRole('searchbox', {
+        name: 'Filter series',
+      });
+      await seriesFilter.fill('SHS');
+      await seriesSidebar.locator('[data-series-id="shs_hf"]').click();
       await page.getByText('200x200x10 SHS').waitFor({ timeout: 30_000 });
+      await seriesFilter.fill('');
 
-      // 3. Switch back to UB and enter Beam Sizer mode
-      await page.getByRole('button', { name: 'UB', exact: true }).click();
+      // 4. Switch back to UB in sidebar and enter Beam Sizer mode
+      await seriesSidebar.locator('[data-series-id="ub"]').click();
       await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
 
@@ -1463,8 +1528,11 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
       const class4Tooltip = await class4Badge.first().getAttribute('title');
       expect(class4Tooltip?.length).toBeGreaterThan(10);
 
-      // 4c. Switch back to Beam Sizer, filter by 457x191, and export CSV & Excel
+      // 4c. Switch back to Beam Sizer, set custom applied moment (250 kNm), filter by 457x191, and export CSV & Excel
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
+      await banner.waitFor({ timeout: 30_000 });
+      await page.locator('#param-applied_moment_y').fill('250');
+      await page.locator('#compute-table').click();
       await banner.waitFor({ timeout: 30_000 });
       await page.getByLabel('Filter sections by designation').fill('457x191');
       await page
@@ -1494,39 +1562,43 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
       expect(xlsxBytes[0]).toBe(0x50);
       expect(xlsxBytes[1]).toBe(0x4b);
 
-      // 5. Click 457x191x82 UB row to drill down into pre-populated FormulaSheet
+      // 5. Click 457x191x82 UB row -> opens FormulaSheet inside the SAME persistent CalculationApp shell
       await page.getByRole('link', { name: /457x191x82 UB/ }).click();
       await page.waitForFunction(() =>
         window.location.hash.startsWith('#en1993-hot-formed-i-beam-check?'),
       );
       expect(page.url()).toContain('section_depth=460');
       expect(page.url()).toContain('section_width=191.3');
+      expect(page.url()).toContain('applied_moment_y=250');
 
-      // Wait for FormulaSheet iframe to finish calculating and verify inputs pre-populated
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
-      const sidebar = page.locator('.cso-workspace-sidebar');
-      await sidebar.waitFor({ state: 'visible' });
+      await toolbar.waitFor({ state: 'visible' });
       expect(
-        await sidebar
-          .getByRole('button', { name: /Steel \(EN 1993\)/ })
-          .getAttribute('aria-pressed'),
-      ).toBe('true');
+        await toolbar
+          .locator('a[href="/tables"], button', { hasText: 'Series Tables' })
+          .count(),
+      ).toBe(0);
+      expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('false');
       await sidebar
         .locator(
           'a[aria-current="page"][href="#en1993-hot-formed-i-beam-check"]',
         )
         .waitFor({ state: 'visible' });
+      const backToTableLink = page.locator('[data-slot="back-to-table-link"]', {
+        hasText: '← Back to UB Table',
+      });
+      await backToTableLink.waitFor({ state: 'visible' });
       await page
         .locator('a[href="/calc/en1993-hot-formed-i-beam-check/changes"]', {
           hasText: 'See Changes',
         })
         .waitFor({ state: 'visible' });
-      await page
-        .locator('a[href="/tables"]', { hasText: 'Series Tables' })
-        .waitFor({ state: 'visible' });
+
+      // Verify seeded inputs + SectionPresetPicker inside Inputs drawer
       await page.getByRole('button', { name: 'Inputs' }).click();
       expect(await page.locator('#input-section_depth').inputValue()).toBe(
         '460.0',
@@ -1534,8 +1606,10 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
       expect(await page.locator('#input-section_width').inputValue()).toBe(
         '191.3',
       );
+      expect(await page.locator('#input-applied_moment_y').inputValue()).toBe(
+        '250.0',
+      );
 
-      // 6. Use Standard Section Preset Picker inside Inputs drawer: verify truncation notice, then pick IPE 300
       const picker = page.locator('[data-slot="section-preset-picker"]');
       await picker.waitFor();
       await picker
@@ -1556,7 +1630,65 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
 
-      // 7. Verify HF vs CF CHS preset applied state highlights ONLY the selected series in All view
+      // 6. Click "← Back to UB Table" -> instantaneous return with preserved series, mode, load, and filter
+      await backToTableLink.click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        await seriesSidebar
+          .locator('[data-series-id="ub"]')
+          .getAttribute('aria-current'),
+      ).toBe('true');
+      expect(
+        await page
+          .getByRole('tab', { name: /Beam Sizer/i })
+          .getAttribute('aria-selected'),
+      ).toBe('true');
+      expect(await page.locator('#param-applied_moment_y').inputValue()).toBe(
+        '250',
+      );
+      expect(
+        await page.getByLabel('Filter sections by designation').inputValue(),
+      ).toBe('457x191');
+      await page
+        .locator('tbody')
+        .getByRole('link', { name: /457x191x82 UB/ })
+        .waitFor({ state: 'visible' });
+
+      // Clicking EC3 in the rail returns to calculation sheet in 1 click, and Tables returns again
+      await steelRailBtn.click();
+      await page.waitForFunction(() => window.location.pathname === '/');
+      expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
+      await tablesRailBtn.click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      expect(await page.locator('#param-applied_moment_y').inputValue()).toBe(
+        '250',
+      );
+
+      // 7. Direct URL load /tables?series=shs&mode=beam_check opens persistent CalculationApp directly on SHS Beam Sizer
+      await page.goto(`${server.origin}/tables?series=shs&mode=beam_check`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await toolbar.waitFor({ state: 'visible' });
+      expect(await toolbar.textContent()).toContain('CSO Library');
+      await toolbar.locator('#export-csv').waitFor({ state: 'visible' });
+      await page
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await page
+          .locator(
+            '[data-slot="series-tables-sidebar"] [data-series-id="shs_hf"]',
+          )
+          .getAttribute('aria-current'),
+      ).toBe('true');
+      expect(
+        await page
+          .getByRole('tab', { name: /Beam Sizer/i })
+          .getAttribute('aria-selected'),
+      ).toBe('true');
+
+      // 8. Verify HF vs CF CHS preset applied state + "Open tables ↗" inside SectionPresetPicker
       await page.goto(
         `${server.origin}/#en1993-chs-beam-check?outside_diameter=48.3&wall_thickness=5&manufacturing_process=1`,
         {
@@ -1582,6 +1714,19 @@ describe('6. Live Playwright smoke test: /tables, batch sizer, export, drilldown
           .locator('[role="option"][aria-selected="true"]')
           .count(),
       ).toBe(1);
+      await chsPicker.getByRole('link', { name: /Open tables/i }).click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await page
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await page
+          .locator(
+            '[data-slot="series-tables-sidebar"] [data-series-id="chs_hf"]',
+          )
+          .getAttribute('aria-current'),
+      ).toBe('true');
+
       expect(pageErrors).toEqual([]);
     } finally {
       await browser.close();

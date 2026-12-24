@@ -213,20 +213,25 @@ export interface SeriesGroupMeta {
 
 export const SERIES_GROUPS: readonly SeriesGroupMeta[] = [
   {
-    label: 'Rolled I & H Sections',
+    label: 'Rolled I & H',
     ids: ['ub', 'uc', 'ubp', 'ipe', 'hea', 'heb'],
   },
-  { label: 'Channels', ids: ['pfc'] },
   {
-    label: 'Hot-Finished Hollow Sections',
-    ids: ['chs_hf', 'shs_hf', 'rhs_hf', 'ehs_hf'],
+    label: 'Channels & Tees',
+    ids: ['pfc', 'tee_ub', 'tee_uc'],
   },
-  { label: 'Cold-Formed Hollow Sections', ids: ['chs_cf', 'shs_cf', 'rhs_cf'] },
   {
-    label: 'Structural Tees & Angles',
-    ids: ['tee_ub', 'tee_uc', 'equal_angle', 'unequal_angle'],
+    label: 'Hollow Sections',
+    ids: ['chs_hf', 'shs_hf', 'rhs_hf', 'ehs_hf', 'chs_cf', 'shs_cf', 'rhs_cf'],
   },
-  { label: 'Structural Fasteners', ids: ['iso_bolts'] },
+  {
+    label: 'Angles',
+    ids: ['equal_angle', 'unequal_angle'],
+  },
+  {
+    label: 'Fasteners',
+    ids: ['iso_bolts'],
+  },
 ];
 
 export const QUICK_SERIES_IDS: readonly SectionSeriesId[] = [

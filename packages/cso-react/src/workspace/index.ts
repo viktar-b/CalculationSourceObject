@@ -13,6 +13,7 @@ export {
   CalculationApp,
   type CalculationAppInputToolbarContext,
   type CalculationAppProps,
+  type CalculationAppReportRequest,
 } from './CalculationApp.tsx';
 export {
   CalculationWorkspace,
@@ -84,6 +85,8 @@ export {
 } from './sheet-outline.ts';
 export {
   type WorkspaceCatalogConfig,
+  type WorkspaceCustomSurface,
   WorkspaceSidebar,
   type WorkspaceSidebarProps,
+  type WorkspaceSurfaceSidebarContext,
 } from './WorkspaceNavigator.tsx';

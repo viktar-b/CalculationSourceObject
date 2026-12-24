@@ -200,7 +200,7 @@ export function SectionPresetPicker({
           }}
           className="text-[11px] font-medium text-primary hover:underline"
         >
-          Series tables →
+          Open tables ↗
         </a>
       </div>
 

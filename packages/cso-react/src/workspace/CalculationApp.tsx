@@ -53,8 +53,15 @@ import {
 import { Input } from './ui/input.tsx';
 import {
   type WorkspaceCatalogConfig,
+  type WorkspaceCustomSurface,
   WorkspaceSidebar,
 } from './WorkspaceNavigator.tsx';
+
+export interface CalculationAppReportRequest {
+  readonly reportId: string;
+  readonly inputs?: Readonly<Record<string, number>>;
+  readonly nonce: number;
+}
 
 export interface CalculationAppInputToolbarContext {
   readonly reportId: string;
@@ -86,8 +93,16 @@ export interface CalculationAppProps {
   readonly initialReportId?: string;
   /** Optional numeric input overrides applied to the initial report load. */
   readonly initialInputs?: Readonly<Record<string, number>>;
+  /** Optional imperative request to open a report (and optional numeric input overrides) while keeping CalculationApp mounted. */
+  readonly reportRequest?: CalculationAppReportRequest;
   /** Optional callback invoked when the user switches reports in the workspace navigator. */
   readonly onSelectReport?: (report: CatalogReportSummary) => void;
+  /** Optional custom workspace surfaces rendered inside the persistent workspace shell and discipline rail. */
+  readonly surfaces?: readonly WorkspaceCustomSurface[];
+  /** Active custom surface ID, or undefined when viewing calculation sheets. */
+  readonly activeSurfaceId?: string;
+  /** Callback invoked when activating a custom surface or returning to calculation sheets (`undefined`). */
+  readonly onSelectSurface?: (surfaceId: string | undefined) => void;
   /**
    * Navigation layout strategy:
    * - `'auto'` (default): compact header dropdown for up to 5 ungrouped reports;
@@ -243,7 +258,11 @@ export function CalculationApp({
   renderInputToolbar,
   initialReportId,
   initialInputs,
+  reportRequest,
   onSelectReport,
+  surfaces,
+  activeSurfaceId,
+  onSelectSurface,
   navigation = 'auto',
   apiBaseUrl = '',
   liveReload = true,
@@ -252,8 +271,12 @@ export function CalculationApp({
   className,
 }: CalculationAppProps) {
   const base = apiBaseUrl.replace(/\/+$/, '');
+  const activeSurface = activeSurfaceId
+    ? surfaces?.find((surface) => surface.id === activeSurfaceId)
+    : undefined;
   const [reports, setReports] = useState<Report[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
+  const [sheetActivated, setSheetActivated] = useState(() => !activeSurface);
   const [seedNonce, setSeedNonce] = useState(0);
   const [definition, setDefinition] = useState<CalculationDefinition>();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -285,10 +308,18 @@ export function CalculationApp({
     readonly reportId: string;
     readonly overrides: Readonly<Record<string, number>>;
   }>(undefined);
+  const lastHandledRequestNonceRef = useRef<number>(undefined);
+  const lastAppliedHashRef = useRef<string>(
+    typeof window !== 'undefined' ? window.location.hash : '',
+  );
   const initialReportIdRef = useRef(initialReportId);
   initialReportIdRef.current = initialReportId;
   const initialInputsRef = useRef(initialInputs);
   initialInputsRef.current = initialInputs;
+  const activeSurfaceRef = useRef(activeSurface);
+  activeSurfaceRef.current = activeSurface;
+  const reportRequestRef = useRef(reportRequest);
+  reportRequestRef.current = reportRequest;
   const previewRef = useRef<HTMLElement>(null);
   const previewIframeRef = useRef<HTMLIFrameElement>(null);
   const outlineScrollNonce = useRef(0);
@@ -302,7 +333,17 @@ export function CalculationApp({
 
   const selected = reports.find((report) => report.id === selectedId);
   const resolvedNav = resolveNavigationMode(reports, navigation);
-  const isSidebarMode = resolvedNav === 'sidebar';
+  const isSidebarMode =
+    resolvedNav === 'sidebar' ||
+    (navigation !== 'dropdown' && Boolean(activeSurface));
+
+  useEffect(() => {
+    if (activeSurface) {
+      setActiveSheet(null);
+    } else {
+      setSheetActivated(true);
+    }
+  }, [activeSurface]);
   const curl = buildApiSnippet({
     mode: apiMode,
     baseUrl: base,
@@ -373,6 +414,9 @@ export function CalculationApp({
   }, [isSidebarMode]);
 
   function selectReport(report: Report) {
+    if (activeSurface) {
+      onSelectSurface?.(undefined);
+    }
     pendingSeededInputsRef.current = undefined;
     setSelectedId(report.id);
     setActiveSheet(null);
@@ -385,6 +429,9 @@ export function CalculationApp({
         ? `${window.location.pathname}${reportHashHref(report.id)}`
         : reportHashHref(report.id);
       window.history.replaceState(null, '', targetHref);
+    }
+    if (typeof window !== 'undefined') {
+      lastAppliedHashRef.current = window.location.hash;
     }
   }
 
@@ -459,22 +506,25 @@ export function CalculationApp({
         if (!active) return;
         setReports(catalog);
         const hashId =
-          typeof window !== 'undefined'
+          !activeSurfaceRef.current && typeof window !== 'undefined'
             ? readReportIdFromHash(window.location.hash)
             : undefined;
         const queryReportId =
-          typeof window !== 'undefined'
+          !activeSurfaceRef.current && typeof window !== 'undefined'
             ? new URLSearchParams(window.location.search)
                 .get('report')
                 ?.trim() || undefined
             : undefined;
         const requestedId =
-          initialReportIdRef.current ?? hashId ?? queryReportId;
+          reportRequestRef.current?.reportId ??
+          initialReportIdRef.current ??
+          hashId ??
+          queryReportId;
         const initial =
           (requestedId
             ? catalog.find((report) => report.id === requestedId)
             : undefined) ?? catalog[0];
-        if (initial) {
+        if (initial && !activeSurfaceRef.current) {
           const urlOverrides =
             typeof window !== 'undefined'
               ? readInputOverridesFromUrl(
@@ -513,33 +563,77 @@ export function CalculationApp({
   }, [base]);
 
   useEffect(() => {
+    if (!reportRequest || reports.length === 0) return;
+    if (lastHandledRequestNonceRef.current === reportRequest.nonce) return;
+    const match = reports.find(
+      (report) => report.id === reportRequest.reportId,
+    );
+    if (!match) return;
+    lastHandledRequestNonceRef.current = reportRequest.nonce;
+    const overrides = reportRequest.inputs;
+    if (overrides && Object.keys(overrides).length > 0) {
+      pendingSeededInputsRef.current = {
+        reportId: match.id,
+        overrides,
+      };
+    } else {
+      pendingSeededInputsRef.current = undefined;
+    }
+    if (typeof window !== 'undefined') {
+      lastAppliedHashRef.current = window.location.hash;
+    }
+    setActiveSheet(null);
+    setPageSearchActiveIndex(0);
+    setOutlineScrollTarget(undefined);
+    if (match.id !== selectedIdRef.current) {
+      setSelectedId(match.id);
+    } else {
+      setSeedNonce((nonce) => nonce + 1);
+    }
+  }, [reportRequest, reports]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onHashChange = () => {
-      const targetId = readReportIdFromHash(window.location.hash);
+    const syncFromLocation = (event: Event) => {
+      const currentHash = window.location.hash;
+      const targetId = readReportIdFromHash(currentHash);
       if (!targetId) return;
       const match = reportsRef.current.find((report) => report.id === targetId);
       if (!match) return;
-      const hashOverrides = readInputOverridesFromUrl('', window.location.hash);
+      const hashOverrides = readInputOverridesFromUrl('', currentHash);
       const hasOverrides = Object.keys(hashOverrides).length > 0;
-      if (hasOverrides) {
+      const hashChanged = currentHash !== lastAppliedHashRef.current;
+      if (match.id !== selectedIdRef.current) {
+        if (hasOverrides) {
+          pendingSeededInputsRef.current = {
+            reportId: match.id,
+            overrides: hashOverrides,
+          };
+        } else {
+          pendingSeededInputsRef.current = undefined;
+        }
+        lastAppliedHashRef.current = currentHash;
+        setSelectedId(match.id);
+        setActiveSheet(null);
+      } else if (hasOverrides && (event.type === 'hashchange' || hashChanged)) {
         pendingSeededInputsRef.current = {
           reportId: match.id,
           overrides: hashOverrides,
         };
-      }
-      if (match.id !== selectedIdRef.current) {
-        setSelectedId(match.id);
-        setActiveSheet(null);
-      } else if (hasOverrides) {
+        lastAppliedHashRef.current = currentHash;
         setSeedNonce((nonce) => nonce + 1);
       }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', syncFromLocation);
+    window.addEventListener('popstate', syncFromLocation);
+    return () => {
+      window.removeEventListener('hashchange', syncFromLocation);
+      window.removeEventListener('popstate', syncFromLocation);
+    };
   }, []);
 
   useEffect(() => {
-    if (!selectedId) return;
+    if (!selectedId || !sheetActivated) return;
     const currentReport = reportsRef.current.find(
       (report) => report.id === selectedId,
     );
@@ -621,7 +715,7 @@ export function CalculationApp({
       active = false;
       revision.current += 1;
     };
-  }, [base, preferDefaultRun, seedNonce, selectedId]);
+  }, [base, preferDefaultRun, seedNonce, selectedId, sheetActivated]);
 
   const handleLiveReloadRef = useRef<() => Promise<void>>(async () => {});
   handleLiveReloadRef.current = async () => {
@@ -847,7 +941,18 @@ export function CalculationApp({
       ? formatGroupLabel(selected.group)
       : undefined;
 
-  const reportTitle = isSidebarMode ? (
+  const reportTitle = activeSurface ? (
+    <div className="cso-workspace-title flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-1">
+      {activeSurface.breadcrumb && (
+        <span className="hidden shrink-0 truncate text-[11px] text-muted-foreground lg:inline">
+          {activeSurface.breadcrumb} /
+        </span>
+      )}
+      <span className="min-w-0 truncate text-xs font-medium text-foreground">
+        {activeSurface.title ?? activeSurface.label}
+      </span>
+    </div>
+  ) : isSidebarMode ? (
     <div className="cso-workspace-title flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-1">
       {breadcrumbText && (
         <span className="hidden shrink-0 truncate text-[11px] text-muted-foreground xl:inline">
@@ -872,6 +977,9 @@ export function CalculationApp({
       selected={selected}
       onSelect={selectReport}
       catalog={catalog}
+      surfaces={surfaces}
+      activeSurfaceId={activeSurface?.id}
+      onSelectSurface={onSelectSurface}
       open={sidebarOpen}
       mobileOpen={mobileNavOpen}
       onMobileOpenChange={setMobileNavOpen}
@@ -895,8 +1003,16 @@ export function CalculationApp({
       leadingNav={leadingNav}
       sidebar={sidebar}
       previewRef={previewRef}
+      previewLabel={activeSurface ? activeSurface.label : undefined}
+      previewClassName={
+        activeSurface
+          ? isSidebarMode
+            ? 'bg-background p-4 sm:px-6 sm:py-5'
+            : 'block bg-background p-4 sm:px-6 sm:py-5'
+          : undefined
+      }
       outline={
-        mountRightRail ? (
+        !activeSurface && mountRightRail ? (
           <SheetOutlineRail
             entries={outlineEntries}
             activeId={activeOutlineId}
@@ -909,168 +1025,177 @@ export function CalculationApp({
       }
       reportTitle={reportTitle}
       className={className}
-      onInputs={() => setActiveSheet('inputs')}
+      hideInputsButton={Boolean(activeSurface)}
+      onInputs={activeSurface ? undefined : () => setActiveSheet('inputs')}
       onClose={() => setActiveSheet(null)}
       beforeInputs={
-        <>
-          {headerActions}
-          <Button
-            type="button"
-            variant="ghost"
-            aria-haspopup="dialog"
-            onClick={() => setActiveSheet('api')}
-          >
-            API
-          </Button>
-        </>
+        activeSurface ? (
+          activeSurface.headerActions
+        ) : (
+          <>
+            {headerActions}
+            <Button
+              type="button"
+              variant="ghost"
+              aria-haspopup="dialog"
+              onClick={() => setActiveSheet('api')}
+            >
+              API
+            </Button>
+          </>
+        )
       }
       afterInputs={
-        <Button
-          type="button"
-          id="pdf"
-          disabled={!run || busy}
-          onClick={() => void downloadPdf()}
-        >
-          {run && !run.pdf ? 'Print / PDF' : 'PDF'}
-        </Button>
+        activeSurface ? undefined : (
+          <Button
+            type="button"
+            id="pdf"
+            disabled={!run || busy}
+            onClick={() => void downloadPdf()}
+          >
+            {run && !run.pdf ? 'Print / PDF' : 'PDF'}
+          </Button>
+        )
       }
-      status={status}
-      problem={problem}
+      status={activeSurface ? undefined : status}
+      problem={activeSurface ? undefined : problem}
       checks={
-        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b px-4 py-2 text-xs sm:px-6">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-            <dl
-              id="checks"
-              aria-label="Verification status"
-              className="flex flex-wrap gap-x-5 gap-y-1"
-            >
-              {visibleChecks.map(([key, label]) => {
-                const value = run?.checks[key].status;
-                return (
-                  <div key={key} className="flex items-baseline gap-1">
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd
-                      className={
-                        value === 'passed'
-                          ? 'font-medium text-primary'
-                          : value === 'failed'
-                            ? 'font-medium text-destructive'
-                            : 'text-muted-foreground'
-                      }
-                    >
-                      {checkText(value)}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-            {typeof checksActions === 'function'
-              ? checksActions(selected)
-              : checksActions}
-          </div>
-          <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
-            {showSubbarOutline && (
-              <SheetOutlineMenu
-                entries={outlineEntries}
-                activeId={activeOutlineId}
-                onSelect={jumpToOutlineSection}
-              />
-            )}
-            <div
-              data-slot="page-search"
-              className={cn(
-                'flex h-7 w-72 max-w-full shrink-0 items-center gap-1 rounded-none border border-input bg-background pl-2 pr-0.5 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50 dark:bg-input/30 sm:w-80',
-                !run &&
-                  'cursor-not-allowed bg-input/50 opacity-50 dark:bg-input/80',
+        activeSurface ? undefined : (
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b px-4 py-2 text-xs sm:px-6">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              <dl
+                id="checks"
+                aria-label="Verification status"
+                className="flex flex-wrap gap-x-5 gap-y-1"
+              >
+                {visibleChecks.map(([key, label]) => {
+                  const value = run?.checks[key].status;
+                  return (
+                    <div key={key} className="flex items-baseline gap-1">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd
+                        className={
+                          value === 'passed'
+                            ? 'font-medium text-primary'
+                            : value === 'failed'
+                              ? 'font-medium text-destructive'
+                              : 'text-muted-foreground'
+                        }
+                      >
+                        {checkText(value)}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              {typeof checksActions === 'function'
+                ? checksActions(selected)
+                : checksActions}
+            </div>
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
+              {showSubbarOutline && (
+                <SheetOutlineMenu
+                  entries={outlineEntries}
+                  activeId={activeOutlineId}
+                  onSelect={jumpToOutlineSection}
+                />
               )}
-            >
-              <SearchIcon className="pointer-events-none size-3.5 shrink-0 text-muted-foreground" />
-              <Input
-                id="page-search"
-                type="search"
-                value={pageSearchQuery}
-                disabled={!run}
-                onChange={(event) => {
-                  setPageSearchQuery(event.currentTarget.value);
-                  setPageSearchActiveIndex(0);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    stepPageSearchMatch(event.shiftKey ? -1 : 1);
-                  } else if (event.key === 'Escape' && pageSearchQuery) {
-                    event.preventDefault();
-                    setPageSearchQuery('');
-                    setPageSearchActiveIndex(0);
-                  }
-                }}
-                placeholder="Find text or glyph…"
-                aria-label="Find keyword or glyph on page"
-                className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 py-0 text-xs focus-visible:border-transparent focus-visible:ring-0 disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent [&::-webkit-search-cancel-button]:hidden"
-              />
-              {hasPageSearch && (
-                <span
-                  id="page-search-count"
-                  aria-live="polite"
-                  className={cn(
-                    'shrink-0 px-0.5 font-mono text-[11px] whitespace-nowrap tabular-nums',
-                    pageSearchMatchCount > 0
-                      ? 'text-muted-foreground'
-                      : 'text-destructive',
-                  )}
-                >
-                  {displayMatchNumber}/{pageSearchMatchCount}
-                </span>
-              )}
-              {pageSearchQuery && (
-                <button
-                  type="button"
-                  aria-label="Clear page search"
-                  onClick={() => {
-                    setPageSearchQuery('');
+              <div
+                data-slot="page-search"
+                className={cn(
+                  'flex h-7 w-72 max-w-full shrink-0 items-center gap-1 rounded-none border border-input bg-background pl-2 pr-0.5 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50 dark:bg-input/30 sm:w-80',
+                  !run &&
+                    'cursor-not-allowed bg-input/50 opacity-50 dark:bg-input/80',
+                )}
+              >
+                <SearchIcon className="pointer-events-none size-3.5 shrink-0 text-muted-foreground" />
+                <Input
+                  id="page-search"
+                  type="search"
+                  value={pageSearchQuery}
+                  disabled={!run}
+                  onChange={(event) => {
+                    setPageSearchQuery(event.currentTarget.value);
                     setPageSearchActiveIndex(0);
                   }}
-                  className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  <CloseIcon className="size-3" />
-                </button>
-              )}
-              {hasPageSearch && (
-                <>
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      stepPageSearchMatch(event.shiftKey ? -1 : 1);
+                    } else if (event.key === 'Escape' && pageSearchQuery) {
+                      event.preventDefault();
+                      setPageSearchQuery('');
+                      setPageSearchActiveIndex(0);
+                    }
+                  }}
+                  placeholder="Find text or glyph…"
+                  aria-label="Find keyword or glyph on page"
+                  className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 py-0 text-xs focus-visible:border-transparent focus-visible:ring-0 disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent [&::-webkit-search-cancel-button]:hidden"
+                />
+                {hasPageSearch && (
                   <span
-                    aria-hidden="true"
-                    className="h-3.5 w-px shrink-0 bg-border"
-                  />
-                  <div className="flex shrink-0 items-center">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Previous match"
-                      disabled={pageSearchMatchCount === 0}
-                      onClick={() => stepPageSearchMatch(-1)}
-                    >
-                      <ChevronUpIcon className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Next match"
-                      disabled={pageSearchMatchCount === 0}
-                      onClick={() => stepPageSearchMatch(1)}
-                    >
-                      <ChevronDownIcon className="size-3.5" />
-                    </Button>
-                  </div>
-                </>
-              )}
+                    id="page-search-count"
+                    aria-live="polite"
+                    className={cn(
+                      'shrink-0 px-0.5 font-mono text-[11px] whitespace-nowrap tabular-nums',
+                      pageSearchMatchCount > 0
+                        ? 'text-muted-foreground'
+                        : 'text-destructive',
+                    )}
+                  >
+                    {displayMatchNumber}/{pageSearchMatchCount}
+                  </span>
+                )}
+                {pageSearchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear page search"
+                    onClick={() => {
+                      setPageSearchQuery('');
+                      setPageSearchActiveIndex(0);
+                    }}
+                    className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <CloseIcon className="size-3" />
+                  </button>
+                )}
+                {hasPageSearch && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="h-3.5 w-px shrink-0 bg-border"
+                    />
+                    <div className="flex shrink-0 items-center">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label="Previous match"
+                        disabled={pageSearchMatchCount === 0}
+                        onClick={() => stepPageSearchMatch(-1)}
+                      >
+                        <ChevronUpIcon className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label="Next match"
+                        disabled={pageSearchMatchCount === 0}
+                        onClick={() => stepPageSearchMatch(1)}
+                      >
+                        <ChevronDownIcon className="size-3.5" />
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )
       }
       panel={
-        activeSheet === null
+        activeSurface || activeSheet === null
           ? null
           : activeSheet === 'api'
             ? {
@@ -1211,21 +1336,25 @@ export function CalculationApp({
               }
       }
     >
-      <ReportPreview
-        htmlUrl={run ? resolveApiAsset(base, run.html) : undefined}
-        iframeRef={previewIframeRef}
-        searchQuery={pageSearchQuery}
-        activeMatchIndex={pageSearchActiveIndex}
-        onSearchMatchCountChange={(count) => {
-          setPageSearchMatchCount(count);
-          setPageSearchActiveIndex((current) =>
-            count === 0 ? 0 : current % count,
-          );
-        }}
-        onOutlineChange={setOutlineEntries}
-        onActiveOutlineIdChange={setActiveOutlineId}
-        scrollTarget={outlineScrollTarget}
-      />
+      {activeSurface ? (
+        activeSurface.renderMain()
+      ) : (
+        <ReportPreview
+          htmlUrl={run ? resolveApiAsset(base, run.html) : undefined}
+          iframeRef={previewIframeRef}
+          searchQuery={pageSearchQuery}
+          activeMatchIndex={pageSearchActiveIndex}
+          onSearchMatchCountChange={(count) => {
+            setPageSearchMatchCount(count);
+            setPageSearchActiveIndex((current) =>
+              count === 0 ? 0 : current % count,
+            );
+          }}
+          onOutlineChange={setOutlineEntries}
+          onActiveOutlineIdChange={setActiveOutlineId}
+          scrollTarget={outlineScrollTarget}
+        />
+      )}
     </CalculationWorkspace>
   );
 }

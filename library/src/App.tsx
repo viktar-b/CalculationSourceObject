@@ -1,17 +1,38 @@
-import { CalculationApp } from '@cs-object/react/workspace';
+import {
+  CalculationApp,
+  type CalculationAppReportRequest,
+  type WorkspaceCustomSurface,
+} from '@cs-object/react/workspace';
 import { Analytics } from '@vercel/analytics/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SectionSeriesId } from './catalog/api.ts';
 import { SectionPresetPicker } from './catalog/SectionPresetPicker.tsx';
 import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
 import { eurocodeCatalog } from './lib/eurocode-catalog.tsx';
-import { SeriesTablesPage } from './tables/SeriesTablesPage.tsx';
+import {
+  parseTableQueryFromSearch,
+  type SeriesTableDrilldownPayload,
+  SeriesTablesHeaderActions,
+  SeriesTablesSidebar,
+  SeriesTablesWorkspaceView,
+  TOTAL_SECTION_SERIES_COUNT,
+  useSeriesTablesState,
+} from './tables/SeriesTablesPage.tsx';
+import type { TableModeId } from './tables/table-config.ts';
 
 type Route =
   | { readonly kind: 'workspace'; readonly initialReportId?: string }
   | { readonly kind: 'tables' }
   | { readonly kind: 'changes-index' }
   | { readonly kind: 'calc-changes'; readonly reportId: string };
+
+interface TableReturnContext {
+  readonly seriesId: SectionSeriesId;
+  readonly seriesShortLabel: string;
+  readonly mode: TableModeId;
+  readonly href: string;
+}
 
 function decodePart(raw: string): string {
   try {
@@ -46,35 +67,146 @@ function readCurrentRoute(): Route {
   return parseRoute(window.location.pathname);
 }
 
+function readInitialWorkspaceUrl(): string {
+  if (typeof window === 'undefined') return '/';
+  const parsed = parseRoute(window.location.pathname);
+  if (parsed.kind === 'workspace') {
+    return `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  }
+  return '/';
+}
+
 export default function App() {
   const [route, setRoute] = useState<Route>(readCurrentRoute);
+  const [reportRequest, setReportRequest] =
+    useState<CalculationAppReportRequest>();
+  const [lastTableReturn, setLastTableReturn] = useState<TableReturnContext>();
+  const requestNonceRef = useRef(0);
+  const lastWorkspaceUrlRef = useRef(readInitialWorkspaceUrl());
 
-  const navigate = useCallback((target: string) => {
-    if (typeof window === 'undefined') return;
-    const resolved = new URL(target, window.location.origin);
-    window.history.pushState(
-      null,
-      '',
-      `${resolved.pathname}${resolved.search}${resolved.hash}`,
-    );
-    setRoute(parseRoute(resolved.pathname));
-    window.scrollTo({ top: 0 });
+  const initialTableQuery = useMemo(() => {
+    if (typeof window === 'undefined') return undefined;
+    if (parseRoute(window.location.pathname).kind !== 'tables') {
+      return undefined;
+    }
+    return parseTableQueryFromSearch(window.location.search);
   }, []);
+
+  const handleTableDrilldown = useCallback(
+    (payload: SeriesTableDrilldownPayload) => {
+      setLastTableReturn({
+        seriesId: payload.seriesId,
+        seriesShortLabel: payload.seriesShortLabel,
+        mode: payload.mode,
+        href: payload.tableHref,
+      });
+      lastWorkspaceUrlRef.current = payload.href;
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', payload.href);
+      }
+      requestNonceRef.current += 1;
+      setReportRequest({
+        reportId: payload.reportId,
+        inputs: payload.inputs,
+        nonce: requestNonceRef.current,
+      });
+      setRoute({ kind: 'workspace' });
+    },
+    [],
+  );
+
+  const tablesState = useSeriesTablesState({
+    active: route.kind === 'tables',
+    initialQuery: initialTableQuery,
+    onDrilldown: handleTableDrilldown,
+  });
+
+  const navigate = useCallback(
+    (target: string) => {
+      if (typeof window === 'undefined') return;
+      const resolved = new URL(target, window.location.origin);
+      const nextRoute = parseRoute(resolved.pathname);
+      if (nextRoute.kind === 'tables') {
+        tablesState.applyTableQuery(parseTableQueryFromSearch(resolved.search));
+      } else if (nextRoute.kind === 'workspace') {
+        lastWorkspaceUrlRef.current = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+      }
+      window.history.pushState(
+        null,
+        '',
+        `${resolved.pathname}${resolved.search}${resolved.hash}`,
+      );
+      setRoute(nextRoute);
+      window.scrollTo({ top: 0 });
+    },
+    [tablesState.applyTableQuery],
+  );
+
+  const handleSelectSurface = useCallback(
+    (surfaceId: string | undefined) => {
+      if (surfaceId === 'tables') {
+        const targetHref = tablesState.currentTableHref;
+        if (typeof window !== 'undefined') {
+          window.history.pushState(null, '', targetHref);
+        }
+        setRoute({ kind: 'tables' });
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', lastWorkspaceUrlRef.current || '/');
+      }
+      setRoute({ kind: 'workspace' });
+    },
+    [tablesState.currentTableHref],
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onPopState = () => {
-      setRoute(readCurrentRoute());
+      const nextRoute = readCurrentRoute();
+      if (nextRoute.kind === 'tables') {
+        tablesState.applyTableQuery(
+          parseTableQueryFromSearch(window.location.search),
+        );
+      }
+      setRoute(nextRoute);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [tablesState.applyTableQuery]);
+
+  const workspaceSurfaces = useMemo<readonly WorkspaceCustomSurface[]>(
+    () => [
+      {
+        id: 'tables',
+        label: 'Series Tables',
+        shortLabel: 'Tables',
+        railCode: '⊞',
+        code: 'EN 1993',
+        parentDisciplineId: 'steel',
+        count: tablesState.seriesList.length || TOTAL_SECTION_SERIES_COUNT,
+        breadcrumb: 'Steel / Series Tables',
+        title: tablesState.activeSeries?.name ?? 'Series Tables',
+        headerActions: <SeriesTablesHeaderActions state={tablesState} />,
+        renderSidebar: (ctx) => (
+          <SeriesTablesSidebar
+            state={tablesState}
+            searchInputRef={ctx?.searchInputRef}
+            onAfterSelect={ctx?.closeMobileNav}
+          />
+        ),
+        renderMain: () => <SeriesTablesWorkspaceView state={tablesState} />,
+      },
+    ],
+    [tablesState],
+  );
+
+  const isHistoryRoute =
+    route.kind === 'changes-index' || route.kind === 'calc-changes';
 
   return (
     <>
-      {route.kind === 'tables' ? (
-        <SeriesTablesPage onNavigate={navigate} />
-      ) : route.kind === 'changes-index' ? (
+      {route.kind === 'changes-index' ? (
         <ChangesIndexPage onNavigate={navigate} />
       ) : route.kind === 'calc-changes' ? (
         <CalcChangesPage reportId={route.reportId} onNavigate={navigate} />
@@ -82,63 +214,76 @@ export default function App() {
         <CalculationApp
           brand="CSO Library"
           catalog={eurocodeCatalog}
+          surfaces={workspaceSurfaces}
+          activeSurfaceId={route.kind === 'tables' ? 'tables' : undefined}
+          onSelectSurface={handleSelectSurface}
+          reportRequest={reportRequest}
           liveReload={false}
-          preferDefaultRun
-          initialReportId={route.initialReportId}
-          onSelectReport={(report) => {
-            if (typeof window === 'undefined') return;
-            window.history.replaceState(
-              null,
-              '',
-              `/#${encodeURIComponent(report.id)}`,
-            );
-          }}
-          headerActions={
-            <a
-              href="/tables"
-              onClick={(event) => {
-                if (
-                  event.defaultPrevented ||
-                  event.button !== 0 ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                ) {
-                  return;
-                }
-                event.preventDefault();
-                navigate('/tables');
-              }}
-              className="inline-flex h-8 shrink-0 items-center justify-center border border-transparent px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
-            >
-              Series Tables
-            </a>
+          preferDefaultRun={import.meta.env.PROD}
+          initialReportId={
+            !isHistoryRoute && route.kind === 'workspace'
+              ? route.initialReportId
+              : undefined
           }
+          onSelectReport={(report) => {
+            const href = `/#${encodeURIComponent(report.id)}`;
+            lastWorkspaceUrlRef.current = href;
+            if (typeof window === 'undefined') return;
+            window.history.replaceState(null, '', href);
+          }}
           checksActions={(report) => {
-            if (!report) return null;
-            const href = `/calc/${encodeURIComponent(report.id)}/changes`;
+            if (!report && !lastTableReturn) return null;
+            const changesHref = report
+              ? `/calc/${encodeURIComponent(report.id)}/changes`
+              : undefined;
             return (
-              <a
-                href={href}
-                onClick={(event) => {
-                  if (
-                    event.defaultPrevented ||
-                    event.button !== 0 ||
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  ) {
-                    return;
-                  }
-                  event.preventDefault();
-                  navigate(href);
-                }}
-                className="inline-flex h-7 items-center rounded-none border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                See Changes
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                {lastTableReturn && (
+                  <a
+                    href={lastTableReturn.href}
+                    data-slot="back-to-table-link"
+                    onClick={(event) => {
+                      if (
+                        event.defaultPrevented ||
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                      handleSelectSurface('tables');
+                    }}
+                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+                  >
+                    ← Back to {lastTableReturn.seriesShortLabel} Table
+                  </a>
+                )}
+                {changesHref && (
+                  <a
+                    href={changesHref}
+                    onClick={(event) => {
+                      if (
+                        event.defaultPrevented ||
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                      navigate(changesHref);
+                    }}
+                    className="inline-flex h-7 items-center rounded-none border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    See Changes
+                  </a>
+                )}
+              </div>
             );
           }}
           renderInputToolbar={(context) => (
