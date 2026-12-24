@@ -103,7 +103,7 @@
   },
   {
     "id": "en1993-iso-bolt-geometry",
-    "title": "EN 1993 / ISO metric structural bolt geometry (M12–M36)",
+    "title": "EN 1993-1-8 ISO metric structural bolt geometry (M12–M36)",
     "source": "calculations/shared/en1993/connections/iso_bolt_geometry.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",

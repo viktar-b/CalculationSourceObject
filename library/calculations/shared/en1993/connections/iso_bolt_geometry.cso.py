@@ -17,7 +17,7 @@ from .types import IsoBoltSize
 
 @calculation(
     id="en1993-iso-bolt-geometry",
-    title="EN 1993 / ISO metric structural bolt geometry (M12–M36)",
+    title="EN 1993-1-8 ISO metric structural bolt geometry (M12–M36)",
     metadata={
         "standard": "ISO 4014/4017, ISO 898-1, BS EN 1090-2 Table 11, BS EN 14399-7 & BS EN 1993-1-8 Table 3.3",
         "keyOutputs": [
