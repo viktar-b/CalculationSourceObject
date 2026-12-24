@@ -14,6 +14,8 @@ from cso_python import (
 
 from .interaction_types import (
     AnnexBSectionType,
+    DeltaMomentY,
+    DeltaMomentZ,
     DesignAxialForce,
     DesignMomentY,
     DesignMomentZ,
@@ -106,19 +108,21 @@ def calculate(
     c_my: EquivalentMomentFactorY = 0.9,
     c_mz: EquivalentMomentFactorZ = 0.9,
     c_mlt: EquivalentMomentFactorLT = 0.9,
+    delta_moment_y: DeltaMomentY = 0.0,
+    delta_moment_z: DeltaMomentZ = 0.0,
 ) -> CalculationResults:
     text(
         id="scope",
         content=(
-            "- Uses Method 2 (Annex B Tables B.1 and B.2) for Class 1–3 uniform members; Annex A (Method 1) and Class 4 eccentric-shift moments ΔM_{Ed} are deferred.\n"
-            "- Enter N_{Ed}, M_{y,Ed}, and M_{z,Ed} as non-negative magnitudes; when not susceptible to torsional deformations (Table B.1), supply M_{b,y,Rd} = M_{y,Rk} / γ_{M1} (χ_{LT} = 1.0).\n"
-            "- Interaction factors k_{ij} are clamped non-negative under extreme axial overloads (μ > 1.0) so applied moments cannot reduce reported over-utilization."
+            "- Uses Method 2 (Annex B Tables B.1–B.2) for Class 1–4 uniform members; Class 3–4 use elastic k_{ij}, and Class 4 adds ΔM_{y,Ed}, ΔM_{z,Ed} in Eqs. (6.61)–(6.62); Annex A is excluded.\n"
+            "- Enter N_{Ed}, M_{y,Ed}, M_{z,Ed}, ΔM_{y,Ed}, and ΔM_{z,Ed} as non-negative magnitudes (ΔM_{Ed} applies to Class 4 only); for Table B.1 supply M_{b,y,Rd} = M_{y,Rk} / γ_{M1} (χ_{LT} = 1.0).\n"
+            "- Interaction factors k_{ij} are clamped non-negative when μ > 1.0 so moments cannot reduce over-utilization."
         ),
     )
 
     with document_section(
         id="axial-buckling-ratios",
-        title="Axial buckling utilization ratios",
+        title="Axial buckling utilization ratios and Class 4 effective moments",
     ):
         axial_buckling_ratio_y: Annotated[
             float,
@@ -139,6 +143,46 @@ def calculate(
                 unit="",
             ),
         ] = applied_axial_force / buckling_resistance_z
+
+        active_delta_moment_y: Annotated[
+            float,
+            symbol(
+                id="dM_y_act",
+                glyph='Δ_{"My,act"}',
+                description="Active Class 4 centroid-shift major-axis moment (0 for Classes 1–3)",
+                unit="kNm",
+            ),
+        ] = delta_moment_y if section_class == 4 else 0.0
+
+        active_delta_moment_z: Annotated[
+            float,
+            symbol(
+                id="dM_z_act",
+                glyph='Δ_{"Mz,act"}',
+                description="Active Class 4 centroid-shift minor-axis moment (0 for Classes 1–3)",
+                unit="kNm",
+            ),
+        ] = delta_moment_z if section_class == 4 else 0.0
+
+        total_moment_y: Annotated[
+            float,
+            symbol(
+                id="M_y_tot",
+                glyph="M_{y,tot}",
+                description="Total design major-axis moment M_y,Ed + ΔM_y,Ed for Cl. 6.3.3 Eqs. (6.61)–(6.62)",
+                unit="kNm",
+            ),
+        ] = applied_moment_y + active_delta_moment_y
+
+        total_moment_z: Annotated[
+            float,
+            symbol(
+                id="M_z_tot",
+                glyph="M_{z,tot}",
+                description="Total design minor-axis moment M_z,Ed + ΔM_z,Ed for Cl. 6.3.3 Eqs. (6.61)–(6.62)",
+                unit="kNm",
+            ),
+        ] = applied_moment_z + active_delta_moment_z
 
     with document_section(
         id="interaction-factors",
@@ -162,7 +206,7 @@ def calculate(
             symbol(
                 id="k_yy_el",
                 glyph='k_{"yy,el"}',
-                description="Class 3 major-axis interaction factor (Table B.1: C_my (1 + 0.6 λ̄_y μ_y) <= C_my (1 + 0.6 μ_y))",
+                description="Class 3–4 major-axis interaction factor (Table B.1: C_my (1 + 0.6 λ̄_y μ_y) <= C_my (1 + 0.6 μ_y))",
                 unit="",
             ),
         ] = c_my * (1.0 + 0.6 * min(slenderness_y, 1.0) * axial_buckling_ratio_y)
@@ -209,7 +253,7 @@ def calculate(
             symbol(
                 id="k_zz_el",
                 glyph='k_{"zz,el"}',
-                description="Class 3 minor-axis interaction factor (Table B.1: C_mz (1 + 0.6 λ̄_z μ_z) <= C_mz (1 + 0.6 μ_z))",
+                description="Class 3–4 minor-axis interaction factor (Table B.1: C_mz (1 + 0.6 λ̄_z μ_z) <= C_mz (1 + 0.6 μ_z))",
                 unit="",
             ),
         ] = c_mz * (1.0 + 0.6 * min(slenderness_z, 1.0) * axial_buckling_ratio_z)
@@ -224,7 +268,7 @@ def calculate(
             ),
         ] = (
             k_zz_class3
-            if section_class == 3
+            if section_class >= 3
             else k_zz_i_class12
             if annex_b_section_type == 1
             else k_zz_hollow_class12
@@ -235,7 +279,7 @@ def calculate(
             symbol(
                 id="k_yz",
                 glyph="k_{yz}",
-                description="Governing interaction factor k_yz (0.6 k_zz Class 1–2; k_zz Class 3)",
+                description="Governing interaction factor k_yz (0.6 k_zz Class 1–2; k_zz Class 3–4)",
                 unit="",
             ),
         ] = 0.6 * k_zz if section_class <= 2 else k_zz
@@ -245,7 +289,7 @@ def calculate(
             symbol(
                 id="k_zy_B1",
                 glyph='k_{"zy,B1"}',
-                description="Table B.1 k_zy for members not susceptible to torsional deformations (0.6 k_yy Class 1–2; 0.8 k_yy Class 3)",
+                description="Table B.1 k_zy for members not susceptible to torsional deformations (0.6 k_yy Class 1–2; 0.8 k_yy Class 3–4)",
                 unit="",
             ),
         ] = 0.6 * k_yy if section_class <= 2 else 0.8 * k_yy
@@ -289,7 +333,7 @@ def calculate(
             symbol(
                 id="k_zy_B2e",
                 glyph='k_{"zy,B2,el"}',
-                description="Table B.2 Class 3 k_zy for members susceptible to torsional deformations",
+                description="Table B.2 Class 3–4 k_zy for members susceptible to torsional deformations",
                 unit="",
             ),
         ] = max(
@@ -328,8 +372,8 @@ def calculate(
             ),
         ] = (
             axial_buckling_ratio_y
-            + k_yy * (applied_moment_y / buckling_moment_resistance_y)
-            + k_yz * (applied_moment_z / moment_resistance_z_m1)
+            + k_yy * (total_moment_y / buckling_moment_resistance_y)
+            + k_yz * (total_moment_z / moment_resistance_z_m1)
         )
 
         interaction_ratio_6_62: Annotated[
@@ -342,8 +386,8 @@ def calculate(
             ),
         ] = (
             axial_buckling_ratio_z
-            + k_zy * (applied_moment_y / buckling_moment_resistance_y)
-            + k_zz * (applied_moment_z / moment_resistance_z_m1)
+            + k_zy * (total_moment_y / buckling_moment_resistance_y)
+            + k_zz * (total_moment_z / moment_resistance_z_m1)
         )
 
         governing_interaction_ratio: Annotated[

@@ -292,7 +292,7 @@ describe('EN 1993 welded I-section profile suite', () => {
     expect(naOutcomes.checks['bending-utilization']).not.toBe('not-applicable');
   }, 120_000);
 
-  test('welded_i beam_column_check produces Pass, Fail, Applicable, and Cl. 6.2.8 low-shear Not-applicable propagation', () => {
+  test('welded_i beam_column_check produces Pass, Fail, Applicable, and Cl. 6.2.8/6.2.10 high-shear reduced interaction', () => {
     const source = 'steel/en1993/welded_i/beam_column_check.cso.py';
 
     const safeInputs = {
@@ -305,9 +305,6 @@ describe('EN 1993 welded I-section profile suite', () => {
     expect(safeVerify.status).toBe(0);
     const safeOutcomes = executeAndDeriveOutcomes(source, safeInputs);
     expect(safeOutcomes.applicability['shear-buckling-exemption']).toBe(
-      'applicable',
-    );
-    expect(safeOutcomes.applicability['low-shear-interaction']).toBe(
       'applicable',
     );
     for (const id of [
@@ -331,7 +328,7 @@ describe('EN 1993 welded I-section profile suite', () => {
     const failVerify = verifyCase(source, failInputs);
     expect(failVerify.status).toBe(0);
     const failOutcomes = executeAndDeriveOutcomes(source, failInputs);
-    expect(failOutcomes.applicability['low-shear-interaction']).toBe(
+    expect(failOutcomes.applicability['shear-buckling-exemption']).toBe(
       'applicable',
     );
     expect(failOutcomes.checks['cross-section-interaction-utilization']).toBe(
@@ -345,23 +342,33 @@ describe('EN 1993 welded I-section profile suite', () => {
       applied_moment_z: 20,
       applied_shear: 450,
     };
-    const naVerify = verifyCase(source, highShearInputs);
-    expect(naVerify.status).toBe(0);
-    const naOutcomes = executeAndDeriveOutcomes(source, highShearInputs);
-    expect(naOutcomes.applicability['low-shear-interaction']).toBe(
-      'not-applicable',
+    const hiVerify = verifyCase(source, highShearInputs);
+    expect(hiVerify.status).toBe(0);
+    const hiOutcomes = executeAndDeriveOutcomes(source, highShearInputs);
+    expect(hiOutcomes.applicability['shear-buckling-exemption']).toBe(
+      'applicable',
     );
-    expect(naOutcomes.checks['compression-utilization']).toBe('pass');
-    expect(naOutcomes.checks['shear-utilization']).toBe('pass');
+    expect(hiOutcomes.checks['shear-utilization']).toBe('pass');
     for (const id of [
+      'compression-utilization',
       'bending-utilization',
       'cross-section-interaction-utilization',
       'member-interaction-6-61',
       'member-interaction-6-62',
       'governing-utilization',
     ]) {
-      expect(naOutcomes.checks[id], `high-shear ${id}`).toBe('not-applicable');
+      expect(hiOutcomes.checks[id], `high-shear ${id}`).not.toBe(
+        'not-applicable',
+      );
     }
+    expect(
+      hiOutcomes.rootOutputs.active_bending_resistance,
+    ).toBeLessThanOrEqual(safeOutcomes.rootOutputs.active_bending_resistance);
+    expect(
+      hiOutcomes.rootOutputs.cross_section_interaction_utilization,
+    ).toBeGreaterThan(
+      safeOutcomes.rootOutputs.cross_section_interaction_utilization,
+    );
   }, 120_000);
 
   test('html --check-layout passes across all 10 welded_i modules', () => {

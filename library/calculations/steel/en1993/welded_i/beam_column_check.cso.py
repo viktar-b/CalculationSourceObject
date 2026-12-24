@@ -33,6 +33,12 @@ from _cso_bindings.shared.en1993.material.yield_strength import (
 from _cso_bindings.shared.en1993.national_annex import (
     calculate as national_annex_factors,
 )
+from _cso_bindings.shared.en1993.plates.internal_element import (
+    calculate as internal_plate_reduction,
+)
+from _cso_bindings.shared.en1993.plates.outstand_element import (
+    calculate as outstand_plate_reduction,
+)
 from _cso_bindings.shared.en1993.resistance.interaction_cross_section import (
     calculate as interaction_cross_section,
 )
@@ -80,7 +86,7 @@ from .inputs import (
     id="en1993-welded-i-beam-column-check",
     title="EN 1993: Welded I-section ULS beam-column design check",
     metadata={
-        "standard": "BS EN 1993-1-1 Cl. 6.2.4–6.2.9 & Cl. 6.3.1–6.3.3 Annex B / BS EN 1993-1-5 Cl. 5.1",
+        "standard": "BS EN 1993-1-1 Cl. 6.2.4–6.2.10 & Cl. 6.3.1–6.3.3 Annex B / BS EN 1993-1-5",
         "keyOutputs": [
             "section_class",
             "governing_buckling_resistance",
@@ -156,9 +162,9 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Evaluates Class 1–3 ULS welded beam-columns under non-negative N_{Ed}, M_{y,Ed}, M_{z,Ed}, and V_{Ed} (Class 4 and primary torsion excluded).\n"
-            "- Unreduced Cl. 6.2.9 and 6.3.3 Annex B interaction requires V_{Ed} <= 0.5 V_{pl,Rd}; plastic shear (A_{v,z,d} = η_{v} h_{w,c} t_{w}) requires h_{w,c}/t_{w} <= 72 ε/η_{v}.\n"
-            "- Under UK NA.2.17(b), welded LTB uses λ̄_{LT,0} = 0.2, β_{LT} = 1.0, and Cl. 6.3.2.2 fallback for h_{t}/b_{t} > 3.1; CEN Cl. 6.3.2.3 uses 0.4 and 0.75."
+            "- Evaluates Class 1–4 ULS welded beam-columns under non-negative N_{Ed}, M_{y,Ed}, M_{z,Ed}, and V_{Ed} (Class 4 uses EN 1993-1-5 effective properties with ΔM_{Ed} = 0; primary torsion excluded).\n"
+            "- High shear V_{Ed} > 0.5 V_{pl,Rd} applies Cl. 6.2.8 / 6.2.10 reduced web yield (1 - ρ_{V}) f_{y}; plastic shear requires h_{w,c}/t_{w} <= 72 ε/η_{v}.\n"
+            "- UK NA.2.17(b) uses λ̄_{LT,0} = 0.2, β_{LT} = 1.0, and Cl. 6.3.2.2 fallback for h_{t}/b_{t} > 3.1."
         ),
     )
     annex = national_annex_factors(national_annex=national_annex)
@@ -179,10 +185,21 @@ def calculate(
         steel_grade=steel_grade,
         en10025_part=en10025_part,
     )
+    web_comp = internal_plate_reduction(
+        slenderness_ratio=profile["web_slenderness_ratio"],
+        yield_strength=web_material["yield_strength"],
+        stress_ratio=1.0,
+    )
+    flange_comp = outstand_plate_reduction(
+        slenderness_ratio=profile["flange_slenderness_ratio"],
+        yield_strength=flange_material["yield_strength"],
+        stress_ratio=1.0,
+        stress_mode=1,
+    )
 
     with document_section(
-        id="classification-and-resistances",
-        title="Cross-section classification and design resistances",
+        id="classification-and-effective-compression",
+        title="Cross-section classification and Class 4 effective properties",
     ):
         clear_web_depth: Annotated[
             float,
@@ -214,26 +231,6 @@ def calculate(
             ),
         ] = min(web_material["yield_strength"], flange_material["yield_strength"])
 
-        web_epsilon: Annotated[
-            float,
-            symbol(
-                id="eps_w",
-                glyph="ε_{w}",
-                description="Web steel grade factor sqrt(235 / f_y,w)",
-                unit="",
-            ),
-        ] = math.sqrt(235.0 / web_material["yield_strength"])
-
-        flange_epsilon: Annotated[
-            float,
-            symbol(
-                id="eps_f",
-                glyph="ε_{f}",
-                description="Flange steel grade factor sqrt(235 / f_y,fl)",
-                unit="",
-            ),
-        ] = math.sqrt(235.0 / flange_material["yield_strength"])
-
         web_class: Annotated[
             int,
             symbol(
@@ -244,11 +241,11 @@ def calculate(
             ),
         ] = (
             1
-            if profile["web_slenderness_ratio"] <= 33.0 * web_epsilon
+            if profile["web_slenderness_ratio"] <= 33.0 * web_comp["epsilon"]
             else 2
-            if profile["web_slenderness_ratio"] <= 38.0 * web_epsilon
+            if profile["web_slenderness_ratio"] <= 38.0 * web_comp["epsilon"]
             else 3
-            if profile["web_slenderness_ratio"] <= 42.0 * web_epsilon
+            if profile["web_slenderness_ratio"] <= 42.0 * web_comp["epsilon"]
             else 4
         )
 
@@ -262,11 +259,11 @@ def calculate(
             ),
         ] = (
             1
-            if profile["flange_slenderness_ratio"] <= 9.0 * flange_epsilon
+            if profile["flange_slenderness_ratio"] <= 9.0 * flange_comp["epsilon"]
             else 2
-            if profile["flange_slenderness_ratio"] <= 10.0 * flange_epsilon
+            if profile["flange_slenderness_ratio"] <= 10.0 * flange_comp["epsilon"]
             else 3
-            if profile["flange_slenderness_ratio"] <= 14.0 * flange_epsilon
+            if profile["flange_slenderness_ratio"] <= 14.0 * flange_comp["epsilon"]
             else 4
         )
 
@@ -275,23 +272,361 @@ def calculate(
             symbol(
                 id="C_class",
                 glyph='C_{"class"}',
-                description="Governing pure-compression cross-section class (Class 4 rejected by Cl. 6.2.9/6.3.3 guard)",
+                description="Governing pure-compression cross-section class (1 to 4)",
                 unit="",
             ),
         ] = max(web_class, flange_class)
+
+        web_comp_loss_area: Annotated[
+            float,
+            symbol(
+                id="A_loss_wc",
+                glyph='A_{"loss,wc"}',
+                description="Ineffective flat web area under pure compression (0 for Class 1–3)",
+                unit="mm^2",
+            ),
+        ] = (
+            profile["web_clear_depth"]
+            * web_thickness
+            * (1.0 - web_comp["reduction_factor"])
+            if section_class == 4
+            else 0.0
+        )
+
+        flange_comp_loss_area: Annotated[
+            float,
+            symbol(
+                id="A_loss_fc",
+                glyph='A_{"loss,fc"}',
+                description="Ineffective flange outstand area under pure compression (0 for Class 1–3)",
+                unit="mm^2",
+            ),
+        ] = (
+            4.0
+            * profile["flange_outstand_width"]
+            * flange_thickness
+            * (1.0 - flange_comp["reduction_factor"])
+            if section_class == 4
+            else 0.0
+        )
+
+        effective_area: Annotated[
+            float,
+            symbol(
+                id="A_eff",
+                glyph="A_{eff}",
+                description="Effective cross-sectional area in compression (A_sec for Class 1–3)",
+                unit="mm^2",
+            ),
+        ] = profile["area"] - flange_comp_loss_area - web_comp_loss_area
+
+        bend_y_flange_lost_width: Annotated[
+            float,
+            symbol(
+                id="b_lost_fy",
+                glyph='b_{"lost,fy"}',
+                description="Ineffective tip width of one compression flange outstand in y-y bending",
+                unit="mm",
+            ),
+        ] = (
+            profile["flange_outstand_width"] * (1.0 - flange_comp["reduction_factor"])
+            if section_class == 4
+            else 0.0
+        )
+
+        bend_y_flange_lost_area: Annotated[
+            float,
+            symbol(
+                id="A_lost_fy",
+                glyph='A_{"lost,fy"}',
+                description="Ineffective area of the single compression flange in y-y bending",
+                unit="mm^2",
+            ),
+        ] = 2.0 * bend_y_flange_lost_width * flange_thickness
+
+        bend_y_flange_shift: Annotated[
+            float,
+            symbol(
+                id="e_N_fy",
+                glyph='e_{"N,fy"}',
+                description="Intermediate neutral-axis shift from compression flange loss (EN 1993-1-5 Cl. 4.3(4))",
+                unit="mm",
+            ),
+        ] = (
+            bend_y_flange_lost_area
+            * profile["flange_centroid_half_spacing"]
+            / (profile["area"] - bend_y_flange_lost_area)
+        )
+
+        web_stress_ratio_y: Annotated[
+            float,
+            symbol(
+                id="psi_wy",
+                glyph="ψ_{w,y}",
+                description="Web edge stress ratio in y-y bending after flange reduction",
+                unit="",
+            ),
+        ] = (bend_y_flange_shift - profile["web_clear_depth"] / 2.0) / (
+            profile["web_clear_depth"] / 2.0 + bend_y_flange_shift
+        )
+
+        flange_stress_ratio_z: Annotated[
+            float,
+            symbol(
+                id="psi_fz",
+                glyph="ψ_{f,z}",
+                description="Compressed flange outstand stress ratio in pure z-z bending",
+                unit="",
+            ),
+        ] = (section_width / 2.0 - profile["flange_outstand_width"]) / (
+            section_width / 2.0
+        )
+
+    web_bend_y = internal_plate_reduction(
+        slenderness_ratio=profile["web_slenderness_ratio"],
+        yield_strength=web_material["yield_strength"],
+        stress_ratio=web_stress_ratio_y,
+    )
+    flange_bend_z = outstand_plate_reduction(
+        slenderness_ratio=profile["flange_slenderness_ratio"],
+        yield_strength=flange_material["yield_strength"],
+        stress_ratio=flange_stress_ratio_z,
+        stress_mode=1,
+    )
+
+    with document_section(
+        id="effective-moduli-and-resistances",
+        title="Effective bending moduli and unreduced resistances",
+    ):
+        bend_y_web_comp_depth: Annotated[
+            float,
+            symbol(
+                id="b_c_wy",
+                glyph='b_{"c,wy"}',
+                description="Compressed flat web depth in y-y bending",
+                unit="mm",
+            ),
+        ] = min(
+            profile["web_clear_depth"],
+            profile["web_clear_depth"] / 2.0 + bend_y_flange_shift,
+        )
+
+        bend_y_web_eff_width: Annotated[
+            float,
+            symbol(
+                id="b_eff_wy",
+                glyph='b_{"eff,wy"}',
+                description="Effective compressed web depth in y-y bending",
+                unit="mm",
+            ),
+        ] = (
+            web_bend_y["reduction_factor"] * bend_y_web_comp_depth
+            if section_class == 4
+            else bend_y_web_comp_depth
+        )
+
+        bend_y_web_lost_width: Annotated[
+            float,
+            symbol(
+                id="b_lost_wy",
+                glyph='b_{"lost,wy"}',
+                description="Ineffective web strip width in y-y bending",
+                unit="mm",
+            ),
+        ] = bend_y_web_comp_depth - bend_y_web_eff_width
+
+        bend_y_web_lost_area: Annotated[
+            float,
+            symbol(
+                id="A_lost_wy",
+                glyph='A_{"lost,wy"}',
+                description="Ineffective web strip area in y-y bending",
+                unit="mm^2",
+            ),
+        ] = bend_y_web_lost_width * web_thickness
+
+        bend_y_web_lever_arm: Annotated[
+            float,
+            symbol(
+                id="d_wy",
+                glyph="d_{w,y}",
+                description="Lever arm from gross y-y axis to lost web strip centroid",
+                unit="mm",
+            ),
+        ] = (
+            profile["web_clear_depth"] / 2.0
+            - web_bend_y["edge_one_fraction"] * bend_y_web_eff_width
+            - bend_y_web_lost_width / 2.0
+        )
+
+        bend_y_eff_area: Annotated[
+            float,
+            symbol(
+                id="A_eff_by",
+                glyph='A_{"eff,by"}',
+                description="Effective cross-section area in pure y-y bending",
+                unit="mm^2",
+            ),
+        ] = profile["area"] - bend_y_flange_lost_area - bend_y_web_lost_area
+
+        bend_y_na_shift: Annotated[
+            float,
+            symbol(
+                id="e_N_by",
+                glyph='e_{"N,by"}',
+                description="Neutral-axis shift toward tension flange in pure y-y bending",
+                unit="mm",
+            ),
+        ] = (
+            bend_y_flange_lost_area * profile["flange_centroid_half_spacing"]
+            + bend_y_web_lost_area * bend_y_web_lever_arm
+        ) / bend_y_eff_area
+
+        bend_y_flange_lost_inertia: Annotated[
+            float,
+            symbol(
+                id="I_lost_fy",
+                glyph='I_{"lost,fy"}',
+                description="Second moment of area of lost flange strips about gross y-y",
+                unit="mm^4",
+            ),
+        ] = (
+            2.0 * bend_y_flange_lost_width * flange_thickness**3 / 12.0
+            + bend_y_flange_lost_area * profile["flange_centroid_half_spacing"] ** 2
+        )
+
+        bend_y_web_lost_inertia: Annotated[
+            float,
+            symbol(
+                id="I_lost_wy",
+                glyph='I_{"lost,wy"}',
+                description="Second moment of area of lost web strip about gross y-y",
+                unit="mm^4",
+            ),
+        ] = (
+            web_thickness * bend_y_web_lost_width**3 / 12.0
+            + bend_y_web_lost_area * bend_y_web_lever_arm**2
+        )
+
+        effective_second_moment_y: Annotated[
+            float,
+            symbol(
+                id="I_eff_y",
+                glyph="I_{eff,y}",
+                description="Effective second moment of area about major axis (y-y)",
+                unit="mm^4",
+            ),
+        ] = (
+            profile["second_moment_y"]
+            - bend_y_flange_lost_inertia
+            - bend_y_web_lost_inertia
+            - bend_y_eff_area * bend_y_na_shift**2
+        )
+
+        effective_modulus_y: Annotated[
+            float,
+            symbol(
+                id="W_eff_y",
+                glyph="W_{eff,y}",
+                description="Effective major-axis elastic modulus (Class 4)",
+                unit="mm^3",
+            ),
+        ] = effective_second_moment_y / (section_depth / 2.0 + bend_y_na_shift)
+
+        bend_z_flange_lost_width: Annotated[
+            float,
+            symbol(
+                id="b_lost_fz",
+                glyph='b_{"lost,fz"}',
+                description="Ineffective tip width of one compressed flange outstand in z-z bending",
+                unit="mm",
+            ),
+        ] = (
+            profile["flange_outstand_width"]
+            * (1.0 - flange_bend_z["reduction_factor"])
+            if section_class == 4
+            else 0.0
+        )
+
+        bend_z_flange_lost_area: Annotated[
+            float,
+            symbol(
+                id="A_lost_fz",
+                glyph='A_{"lost,fz"}',
+                description="Total ineffective area of the two compressed flange tips in z-z bending",
+                unit="mm^2",
+            ),
+        ] = 2.0 * bend_z_flange_lost_width * flange_thickness
+
+        bend_z_flange_lever_arm: Annotated[
+            float,
+            symbol(
+                id="d_fz",
+                glyph="d_{f,z}",
+                description="Lever arm from gross z-z axis to lost flange tip centroid",
+                unit="mm",
+            ),
+        ] = section_width / 2.0 - bend_z_flange_lost_width / 2.0
+
+        bend_z_eff_area: Annotated[
+            float,
+            symbol(
+                id="A_eff_bz",
+                glyph='A_{"eff,bz"}',
+                description="Effective cross-section area in pure z-z bending",
+                unit="mm^2",
+            ),
+        ] = profile["area"] - bend_z_flange_lost_area
+
+        bend_z_na_shift: Annotated[
+            float,
+            symbol(
+                id="e_N_bz",
+                glyph='e_{"N,bz"}',
+                description="Neutral-axis shift toward tension flange tips in pure z-z bending",
+                unit="mm",
+            ),
+        ] = bend_z_flange_lost_area * bend_z_flange_lever_arm / bend_z_eff_area
+
+        effective_second_moment_z: Annotated[
+            float,
+            symbol(
+                id="I_eff_z",
+                glyph="I_{eff,z}",
+                description="Effective second moment of area about minor axis (z-z)",
+                unit="mm^4",
+            ),
+        ] = (
+            profile["second_moment_z"]
+            - 2.0 * flange_thickness * bend_z_flange_lost_width**3 / 12.0
+            - bend_z_flange_lost_area * bend_z_flange_lever_arm**2
+            - bend_z_eff_area * bend_z_na_shift**2
+        )
+
+        effective_modulus_z: Annotated[
+            float,
+            symbol(
+                id="W_eff_z",
+                glyph="W_{eff,z}",
+                description="Effective minor-axis elastic modulus (Class 4)",
+                unit="mm^3",
+            ),
+        ] = effective_second_moment_z / (section_width / 2.0 + bend_z_na_shift)
 
         governing_modulus_y: Annotated[
             float,
             symbol(
                 id="W_y_gov",
                 glyph="W_{y,gov}",
-                description="Governing major-axis section modulus (W_pl,y Class 1–2; W_el,y Class 3)",
+                description="Governing major-axis section modulus (W_pl,y Class 1–2; W_el,y Class 3; W_eff,y Class 4)",
                 unit="mm^3",
             ),
         ] = (
             profile["plastic_modulus_y"]
             if section_class <= 2
             else profile["elastic_modulus_y"]
+            if section_class == 3
+            else effective_modulus_y
         )
 
         governing_modulus_z: Annotated[
@@ -299,44 +634,16 @@ def calculate(
             symbol(
                 id="W_z_gov",
                 glyph="W_{z,gov}",
-                description="Governing minor-axis section modulus (W_pl,z Class 1–2; W_el,z Class 3)",
+                description="Governing minor-axis section modulus (W_pl,z Class 1–2; W_el,z Class 3; W_eff,z Class 4)",
                 unit="mm^3",
             ),
         ] = (
             profile["plastic_modulus_z"]
             if section_class <= 2
             else profile["elastic_modulus_z"]
+            if section_class == 3
+            else effective_modulus_z
         )
-
-        compression_resistance: Annotated[
-            float,
-            symbol(
-                id="N_c_Rd",
-                glyph='N_{"c,Rd"}',
-                description="Design cross-section axial resistance (Cl. 6.2.4)",
-                unit="kN",
-            ),
-        ] = profile["area"] * governing_yield_strength / (annex["gamma_m0"] * 1000.0)
-
-        bending_resistance_y: Annotated[
-            float,
-            symbol(
-                id="M_c_y_Rd",
-                glyph='M_{"c,y,Rd"}',
-                description="Design major-axis cross-section bending resistance (Cl. 6.2.5)",
-                unit="kNm",
-            ),
-        ] = governing_modulus_y * governing_yield_strength / (annex["gamma_m0"] * 1.0e6)
-
-        bending_resistance_z: Annotated[
-            float,
-            symbol(
-                id="M_c_z_Rd",
-                glyph='M_{"c,z,Rd"}',
-                description="Design minor-axis cross-section bending resistance (Cl. 6.2.5)",
-                unit="kNm",
-            ),
-        ] = governing_modulus_z * governing_yield_strength / (annex["gamma_m0"] * 1.0e6)
 
         moment_resistance_y_m1: Annotated[
             float,
@@ -357,19 +664,6 @@ def calculate(
                 unit="kNm",
             ),
         ] = governing_modulus_z * governing_yield_strength / (annex["gamma_m1"] * 1.0e6)
-
-        web_area_ratio: Annotated[
-            float,
-            symbol(
-                id="r_aw",
-                glyph="r_{aw}",
-                description="Geometric web-to-gross area ratio (A - 2 b_t t_f) / A",
-                unit="",
-            ),
-        ] = max(
-            (profile["area"] - 2.0 * section_width * flange_thickness) / profile["area"],
-            0.0,
-        )
 
     with document_section(
         id="buckling-curves",
@@ -459,7 +753,7 @@ def calculate(
     )
 
     buckling_y = flexural_buckling(
-        effective_area=profile["area"],
+        effective_area=effective_area,
         yield_strength=governing_yield_strength,
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
@@ -468,7 +762,7 @@ def calculate(
     )
 
     buckling_z = flexural_buckling(
-        effective_area=profile["area"],
+        effective_area=effective_area,
         yield_strength=governing_yield_strength,
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
@@ -477,7 +771,7 @@ def calculate(
     )
 
     buckling_t = torsional_flexural_buckling(
-        effective_area=profile["area"],
+        effective_area=effective_area,
         yield_strength=governing_yield_strength,
         radius_of_gyration_1=profile["radius_of_gyration_y"],
         radius_of_gyration_2=profile["radius_of_gyration_z"],
@@ -511,18 +805,169 @@ def calculate(
     )
 
     with document_section(
-        id="governing-member-resistances",
-        title="Governing axial and major-axis bending resistances",
+        id="shear-reduced-and-governing-resistances",
+        title="High-shear reduced resistances and governing capacities",
     ):
+        sheared_web_area: Annotated[
+            float,
+            symbol(
+                id="A_w_sh",
+                glyph="A_{w,sh}",
+                description="Effective clear web area subject to Cl. 6.2.8 / 6.2.10 yield reduction (1 - ρ_V) f_y",
+                unit="mm^2",
+            ),
+        ] = clear_web_depth * web_thickness - web_comp_loss_area
+
+        shear_reduced_area: Annotated[
+            float,
+            symbol(
+                id="A_eff_V",
+                glyph='A_{"eff,V"}',
+                description="Shear-reduced effective axial area A_eff - ρ_V A_w,sh",
+                unit="mm^2",
+            ),
+        ] = effective_area - shear_cap["high_shear_reduction_factor"] * sheared_web_area
+
+        compression_resistance_v: Annotated[
+            float,
+            symbol(
+                id="N_c_V_Rd",
+                glyph='N_{"c,V,Rd"}',
+                description="Shear-reduced cross-section axial resistance (Cl. 6.2.4 / 6.2.10)",
+                unit="kN",
+            ),
+        ] = shear_reduced_area * governing_yield_strength / (annex["gamma_m0"] * 1000.0)
+
+        web_shear_modulus_y: Annotated[
+            float,
+            symbol(
+                id="W_wy_sh",
+                glyph="W_{wy,sh}",
+                description="Web contribution to major-axis modulus reduced under high shear (Cl. 6.2.8(5))",
+                unit="mm^3",
+            ),
+        ] = (
+            clear_web_depth**2 * web_thickness / 4.0
+            if section_class <= 2
+            else (
+                web_thickness * clear_web_depth**3 / 12.0 - bend_y_web_lost_inertia
+            )
+            / (section_depth / 2.0 + bend_y_na_shift)
+        )
+
+        shear_reduced_modulus_y: Annotated[
+            float,
+            symbol(
+                id="W_y_V",
+                glyph="W_{y,V}",
+                description="Shear-reduced major-axis section modulus W_y,gov - ρ_V W_wy,sh",
+                unit="mm^3",
+            ),
+        ] = (
+            governing_modulus_y
+            - shear_cap["high_shear_reduction_factor"] * web_shear_modulus_y
+        )
+
+        bending_resistance_y_v: Annotated[
+            float,
+            symbol(
+                id="M_c_y_V_Rd",
+                glyph='M_{"c,y,V,Rd"}',
+                description="Shear-reduced major-axis cross-section bending resistance (Cl. 6.2.8)",
+                unit="kNm",
+            ),
+        ] = (
+            shear_reduced_modulus_y
+            * governing_yield_strength
+            / (annex["gamma_m0"] * 1.0e6)
+        )
+
+        web_shear_modulus_z: Annotated[
+            float,
+            symbol(
+                id="W_wz_sh",
+                glyph="W_{wz,sh}",
+                description="Web contribution to minor-axis modulus reduced under high shear (Cl. 6.2.8)",
+                unit="mm^3",
+            ),
+        ] = (
+            clear_web_depth * web_thickness**2 / 4.0
+            if section_class <= 2
+            else (clear_web_depth * web_thickness**3 / 12.0)
+            / (section_width / 2.0 + bend_z_na_shift)
+        )
+
+        shear_reduced_modulus_z: Annotated[
+            float,
+            symbol(
+                id="W_z_V",
+                glyph="W_{z,V}",
+                description="Shear-reduced minor-axis section modulus W_z,gov - ρ_V W_wz,sh",
+                unit="mm^3",
+            ),
+        ] = (
+            governing_modulus_z
+            - shear_cap["high_shear_reduction_factor"] * web_shear_modulus_z
+        )
+
+        bending_resistance_z_v: Annotated[
+            float,
+            symbol(
+                id="M_c_z_V_Rd",
+                glyph='M_{"c,z,V,Rd"}',
+                description="Shear-reduced minor-axis cross-section bending resistance (Cl. 6.2.8)",
+                unit="kNm",
+            ),
+        ] = (
+            shear_reduced_modulus_z
+            * governing_yield_strength
+            / (annex["gamma_m0"] * 1.0e6)
+        )
+
+        web_area_ratio_v: Annotated[
+            float,
+            symbol(
+                id="r_aw_V",
+                glyph="r_{aw,V}",
+                description="Active web-to-area ratio after Cl. 6.2.8 shear reduction",
+                unit="",
+            ),
+        ] = max(
+            (shear_reduced_area - 2.0 * section_width * flange_thickness)
+            / shear_reduced_area,
+            0.0,
+        )
+
+        buckling_resistance_y_v: Annotated[
+            float,
+            symbol(
+                id="N_b_y_V_Rd",
+                glyph='N_{"b,y,V,Rd"}',
+                description="Major-axis buckling resistance capped by shear-reduced cross-section capacity",
+                unit="kN",
+            ),
+        ] = min(buckling_y["buckling_resistance"], compression_resistance_v)
+
+        buckling_resistance_z_v: Annotated[
+            float,
+            symbol(
+                id="N_b_z_V_Rd",
+                glyph='N_{"b,z,V,Rd"}',
+                description="Minor-axis buckling resistance capped by shear-reduced cross-section capacity",
+                unit="kN",
+            ),
+        ] = min(buckling_z["buckling_resistance"], compression_resistance_v)
+
         governing_buckling_resistance: Annotated[
             float,
             symbol(
                 id="N_b_Rd",
                 glyph="N_{b,Rd}",
-                description="Governing concentric buckling resistance min(N_b,y,Rd, N_b,z,Rd, N_b,T,Rd)",
+                description="Governing concentric buckling resistance min(N_c,V,Rd, N_b,y,Rd, N_b,z,Rd, N_b,T,Rd)",
                 unit="kN",
             ),
         ] = min(
+            compression_resistance_v,
             buckling_y["buckling_resistance"],
             buckling_z["buckling_resistance"],
             buckling_t["torsional_buckling_resistance"],
@@ -533,24 +978,35 @@ def calculate(
             symbol(
                 id="M_b_y_Rd_gov",
                 glyph='M_{"b,y,Rd,gov"}',
-                description="Active major-axis buckling moment resistance for Cl. 6.3.3",
+                description="Active major-axis buckling moment resistance capped by shear-reduced bending capacity",
                 unit="kNm",
             ),
-        ] = (
+        ] = min(
+            bending_resistance_y_v,
             moment_resistance_y_m1
             if torsional_susceptibility == 1
-            else ltb_cap["buckling_moment_resistance"]
+            else ltb_cap["buckling_moment_resistance"],
         )
+
+        moment_resistance_z_m1_v: Annotated[
+            float,
+            symbol(
+                id="M_z_M1_V_Rd",
+                glyph='M_{"z,M1,V,Rd"}',
+                description="Minor-axis member moment resistance capped by shear-reduced bending capacity",
+                unit="kNm",
+            ),
+        ] = min(moment_resistance_z_m1, bending_resistance_z_v)
 
         active_bending_resistance: Annotated[
             float,
             symbol(
                 id="M_Rd_act",
                 glyph='M_{"Rd,act"}',
-                description="Active major-axis bending resistance min(M_c,y,Rd, M_b,y,Rd,gov)",
+                description="Active major-axis bending resistance min(M_c,y,V,Rd, M_b,y,Rd,gov)",
                 unit="kNm",
             ),
-        ] = min(bending_resistance_y, buckling_moment_resistance_y)
+        ] = min(bending_resistance_y_v, buckling_moment_resistance_y)
 
     cs_cap = interaction_cross_section(
         section_class=section_class,
@@ -558,11 +1014,13 @@ def calculate(
         applied_axial_force=applied_axial_force,
         applied_moment_y=applied_moment_y,
         applied_moment_z=applied_moment_z,
-        axial_resistance=compression_resistance,
-        moment_resistance_y=bending_resistance_y,
-        moment_resistance_z=bending_resistance_z,
-        web_area_ratio=web_area_ratio,
+        axial_resistance=compression_resistance_v,
+        moment_resistance_y=bending_resistance_y_v,
+        moment_resistance_z=bending_resistance_z_v,
+        web_area_ratio=web_area_ratio_v,
         flange_area_ratio=0.0,
+        delta_moment_y=0.0,
+        delta_moment_z=0.0,
     )
 
     member_cap = interaction_member_annex_b(
@@ -572,15 +1030,17 @@ def calculate(
         applied_axial_force=applied_axial_force,
         applied_moment_y=applied_moment_y,
         applied_moment_z=applied_moment_z,
-        buckling_resistance_y=buckling_y["buckling_resistance"],
-        buckling_resistance_z=buckling_z["buckling_resistance"],
+        buckling_resistance_y=buckling_resistance_y_v,
+        buckling_resistance_z=buckling_resistance_z_v,
         buckling_moment_resistance_y=buckling_moment_resistance_y,
-        moment_resistance_z_m1=moment_resistance_z_m1,
+        moment_resistance_z_m1=moment_resistance_z_m1_v,
         slenderness_y=buckling_y["slenderness"],
         slenderness_z=buckling_z["slenderness"],
         c_my=c_my,
         c_mz=c_mz,
         c_mlt=c_mlt,
+        delta_moment_y=0.0,
+        delta_moment_z=0.0,
     )
 
     with document_section(
@@ -636,14 +1096,14 @@ def calculate(
             symbol(
                 id="u_My",
                 glyph="u_{My}",
-                description="Major-axis bending utilization M_y,Ed / M_Rd,act (Cl. 6.2.5 / 6.3.2)",
+                description="Major-axis bending utilization M_y,Ed / M_Rd,act (Cl. 6.2.5 / 6.2.8 / 6.3.2)",
                 unit="",
             ),
         ] = applied_moment_y / active_bending_resistance
         check(
             id="bending-utilization",
             targets=("bending_utilization",),
-            explanation="Major-axis bending utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.5 / 6.3.2)",
+            explanation="Major-axis bending utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.5 / 6.2.8 / 6.3.2)",
             predicate=bending_utilization <= 1.0,
         )
 
@@ -652,7 +1112,7 @@ def calculate(
             symbol(
                 id="u_cs_int",
                 glyph='u_{"cs,int"}',
-                description="Cross-section axial and biaxial bending interaction utilization (Cl. 6.2.9)",
+                description="Cross-section axial and biaxial bending interaction utilization (Cl. 6.2.9 / 6.2.10)",
                 unit="",
             ),
         ] = cs_cap["cross_section_utilization"]
@@ -677,24 +1137,10 @@ def calculate(
             ),
         ] = member_cap["interaction_ratio_6_62"]
 
-        applicable(
-            id="low-shear-interaction",
-            targets=(
-                "bending_utilization",
-                "cross_section_interaction_utilization",
-                "member_interaction_utilization_6_61",
-                "member_interaction_utilization_6_62",
-            ),
-            explanation=(
-                "Applied shear V_Ed does not exceed 0.5 V_pl,Rd (EN 1993-1-1 Cl. 6.2.8); "
-                "unreduced bending, Cl. 6.2.9, and Cl. 6.3.3 Annex B interaction checks apply"
-            ),
-            predicate=applied_shear <= 0.5 * shear_cap["plastic_shear_resistance"],
-        )
         check(
             id="cross-section-interaction-utilization",
             targets=("cross_section_interaction_utilization",),
-            explanation="Cross-section axial-bending interaction utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.9)",
+            explanation="Cross-section axial-bending interaction utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.9 / 6.2.10)",
             predicate=cross_section_interaction_utilization <= 1.0,
         )
         check(

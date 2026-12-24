@@ -254,6 +254,8 @@ def calculate(
         ] = min(ehs_bending["bending_resistance"], buckling_moment_resistance)
 
     return {
+        "area": ehs_bending["area"],
+        "gamma_m1": ehs_bending["gamma_m1"],
         "equivalent_diameter": ehs_bending["equivalent_diameter"],
         "section_class": ehs_bending["section_class"],
         "yield_strength": ehs_bending["yield_strength"],

@@ -201,6 +201,26 @@ def calculate(
             ),
         ] = 0.5 * (mid_surface_radius / wall_thickness)
 
+        long_cylinder_cx: Annotated[
+            float,
+            symbol(
+                id="C_x_lng",
+                glyph='C_{"x,lng"}',
+                description="Long-cylinder meridional buckling stress factor (BS EN 1993-1-6 Eq. (D.7))",
+                unit="",
+            ),
+        ] = max(
+            0.6,
+            1.0
+            + (0.2 / boundary_condition_factor)
+            * (
+                1.0
+                - 2.0
+                * shell_length_parameter
+                * (wall_thickness / mid_surface_radius)
+            ),
+        )
+
         buckling_stress_factor: Annotated[
             float,
             symbol(
@@ -217,17 +237,7 @@ def calculate(
             if shell_length_parameter < 1.7
             else 1.0
             if shell_length_parameter <= long_cylinder_limit
-            else max(
-                0.6,
-                1.0
-                + (0.2 / boundary_condition_factor)
-                * (
-                    1.0
-                    - 2.0
-                    * shell_length_parameter
-                    * (wall_thickness / mid_surface_radius)
-                ),
-            )
+            else long_cylinder_cx
         )
 
         critical_meridional_stress: Annotated[

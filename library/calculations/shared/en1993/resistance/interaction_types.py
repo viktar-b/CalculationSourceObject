@@ -5,15 +5,16 @@ from typing import Annotated, Literal, TypeAlias
 from cso_python import bounds, symbol
 
 InteractionSectionClass: TypeAlias = Annotated[
-    Literal[1, 2, 3],
+    Literal[1, 2, 3, 4],
     symbol(
         glyph='C_{"sec"}',
-        description="Cross-section class (Class 1–3; Class 4 eccentric-shift interaction deferred)",
+        description="Cross-section class (EN 1993-1-1 Table 5.2, Classes 1–4)",
         unit="",
         labels={
             1: "Class 1 (plastic)",
             2: "Class 2 (compact)",
             3: "Class 3 (elastic)",
+            4: "Class 4 (slender / effective)",
         },
     ),
 ]
@@ -137,4 +138,71 @@ InteractionBucklingLengthZ: TypeAlias = Annotated[
         unit="mm",
     ),
     bounds(gt=0.0),
+]
+
+DeltaMomentY: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="Δ_{My,Ed}",
+        description="Class 4 additional major-axis moment magnitude N_Ed |e_N,y| (Cl. 6.2.9.3 / Cl. 6.3.3)",
+        unit="kNm",
+    ),
+    bounds(ge=0.0),
+]
+
+DeltaMomentZ: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="Δ_{Mz,Ed}",
+        description="Class 4 additional minor-axis moment magnitude N_Ed |e_N,z| (Cl. 6.2.9.3 / Cl. 6.3.3)",
+        unit="kNm",
+    ),
+    bounds(ge=0.0),
+]
+
+CmDiagramType: TypeAlias = Annotated[
+    Literal[1, 2, 3],
+    symbol(
+        glyph='d_{"Cm"}',
+        description="Bending moment diagram type between bracing points (Annex B Table B.3)",
+        unit="",
+        labels={
+            1: "Linear end moments (ratio ψ)",
+            2: "Uniformly distributed load with end moments",
+            3: "Concentrated load with end moments",
+        },
+    ),
+]
+
+CmMomentRegime: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph='r_{"Cm"}',
+        description="Governing moment regime for transverse loading (Table B.3 rows 2–3; unused for linear diagram)",
+        unit="",
+        labels={
+            1: "Span moment governs (|M_s| >= |M_h|, ratio α_h = M_h / M_s)",
+            2: "End moment governs (|M_h| >= |M_s|, ratio α_s = M_s / M_h)",
+        },
+    ),
+]
+
+CmMomentRatio: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="r_{M}",
+        description="Bending moment ratio in [-1, 1] (ψ for linear; α_h = M_h/M_s or α_s = M_s/M_h for transverse load)",
+        unit="",
+    ),
+    bounds(ge=-1.0, le=1.0, reason="EN 1993-1-1 Annex B Table B.3"),
+]
+
+CmEndMomentRatio: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="ψ_{Cm}",
+        description="End-moment ratio ψ = M_2 / M_1 in [-1, 1] for transverse-load diagrams (Table B.3)",
+        unit="",
+    ),
+    bounds(ge=-1.0, le=1.0, reason="EN 1993-1-1 Annex B Table B.3"),
 ]

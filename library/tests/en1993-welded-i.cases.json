@@ -1008,7 +1008,7 @@
     {
       "id": "bc-high-shear-na",
       "target": "en1993-welded-i-beam-column-check",
-      "branch": "Welded I-section beam-column high shear V_Ed > 0.5 V_pl,Rd (Not applicable low-shear interaction)",
+      "branch": "Welded I-section beam-column high shear V_Ed > 0.5 V_pl,Rd (Cl. 6.2.8/6.2.10 reduced interaction)",
       "inputs": {
         "applied_axial_force": 500.0,
         "applied_moment_y": 85.0,
@@ -1097,32 +1097,6 @@
       "inputs": {
         "stiff_bearing_length": 2500.0,
         "stiffener_spacing": 2000.0
-      }
-    },
-    {
-      "id": "reject-interaction-class4",
-      "target": "en1993-welded-i-interaction",
-      "guard": "choice",
-      "reason": "Class 4 slender welded I-section rejected by Cl. 6.2.9/6.3.3 scope guard",
-      "inputs": {
-        "section_depth": 800.0,
-        "section_width": 250.0,
-        "web_thickness": 8.0,
-        "flange_thickness": 14.0,
-        "weld_throat": 5.0
-      }
-    },
-    {
-      "id": "reject-bc-class4",
-      "target": "en1993-welded-i-beam-column-check",
-      "guard": "choice",
-      "reason": "Class 4 slender welded I-section rejected by beam-column Cl. 6.2.9/6.3.3 scope guard",
-      "inputs": {
-        "section_depth": 800.0,
-        "section_width": 250.0,
-        "web_thickness": 8.0,
-        "flange_thickness": 14.0,
-        "weld_throat": 5.0
       }
     }
   ],
