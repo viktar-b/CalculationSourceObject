@@ -216,9 +216,14 @@ describe('EN 1993-1-1 Class 4 & high-shear interaction, Table B.3 C_m, and Split
         inputs: { diagram_type: 2, moment_regime: 2, moment_ratio: -0.6 },
       },
       {
-        label: 'C_m point load end governing negative ratio',
+        label: 'C_m point load end governing negative ratio with psi = -1.0',
         source: 'shared/en1993/resistance/interaction_cm_factors.cso.py',
-        inputs: { diagram_type: 3, moment_regime: 2, moment_ratio: -0.75 },
+        inputs: {
+          diagram_type: 3,
+          moment_regime: 2,
+          moment_ratio: -0.5,
+          end_moment_ratio_psi: -1.0,
+        },
       },
       {
         label: 'Layer B Class 4 cross-section with shift',
@@ -344,18 +349,21 @@ describe('EN 1993-1-1 Class 4 & high-shear interaction, Table B.3 C_m, and Split
   }, 240_000);
 
   test('Split Tee and EHS beam and beam-column checks produce Pass, Fail, high-shear reduction, and Not-applicable outcomes', () => {
-    // 1. Split Tee beam_check: Pass, Fail, slender-stem shear Not-applicable
+    // 1. Split Tee beam_check: Pass (stocky UC default), Fail, slender UB stem-bearing NA, and V_Ed >= V_pl,Rd zero-guard
     const teeBeamSafe = executeAndDeriveOutcomes(
       'steel/en1993/tee_split_from_i/beam_check.cso.py',
     );
     expect(teeBeamSafe.applicability['shear-buckling-exemption']).toBe(
       'applicable',
     );
+    expect(
+      teeBeamSafe.applicability['stem-outstand-compression-slenderness'],
+    ).toBe('applicable');
     for (const id of [
       'shear-utilization',
       'bending-utilization',
       'ltb-utilization',
-      'web-transverse-force-utilization',
+      'stem-bearing-utilization',
       'governing-utilization',
     ]) {
       expect(teeBeamSafe.checks[id], `tee beam safe ${id}`).toBe('pass');
@@ -367,6 +375,88 @@ describe('EN 1993-1-1 Class 4 & high-shear interaction, Table B.3 C_m, and Split
     );
     expect(teeBeamFail.checks['bending-utilization']).toBe('fail');
     expect(teeBeamFail.checks['governing-utilization']).toBe('fail');
+
+    const teeBeamSlenderUb = executeAndDeriveOutcomes(
+      'steel/en1993/tee_split_from_i/beam_check.cso.py',
+      {
+        section_breadth: 253,
+        section_depth: 338.9,
+        web_thickness: 11.7,
+        flange_thickness: 16.2,
+        root_radius: 15.2,
+        applied_moment_y: 120,
+        applied_shear: 180,
+        applied_transverse_force: 100,
+      },
+    );
+    expect(teeBeamSlenderUb.applicability['shear-buckling-exemption']).toBe(
+      'applicable',
+    );
+    expect(
+      teeBeamSlenderUb.applicability['stem-outstand-compression-slenderness'],
+    ).toBe('not-applicable');
+    expect(teeBeamSlenderUb.checks['stem-bearing-utilization']).toBe(
+      'not-applicable',
+    );
+    expect(teeBeamSlenderUb.checks['shear-utilization']).toBe('pass');
+    expect(teeBeamSlenderUb.checks['bending-utilization']).toBe('pass');
+    expect(teeBeamSlenderUb.checks['ltb-utilization']).toBe('pass');
+
+    const teeBeamSlenderUbNoTransverse = executeAndDeriveOutcomes(
+      'steel/en1993/tee_split_from_i/beam_check.cso.py',
+      {
+        section_breadth: 253,
+        section_depth: 338.9,
+        web_thickness: 11.7,
+        flange_thickness: 16.2,
+        root_radius: 15.2,
+        applied_moment_y: 120,
+        applied_shear: 180,
+        applied_transverse_force: 0,
+      },
+    );
+    expect(
+      teeBeamSlenderUbNoTransverse.checks['stem-bearing-utilization'],
+    ).toBe('not-applicable');
+    expect(teeBeamSlenderUbNoTransverse.checks['governing-utilization']).toBe(
+      'pass',
+    );
+
+    const teeBeamAtVpl = executeAndDeriveOutcomes(
+      'steel/en1993/tee_split_from_i/beam_check.cso.py',
+      {
+        section_breadth: 253,
+        section_depth: 338.9,
+        web_thickness: 11.7,
+        flange_thickness: 16.2,
+        root_radius: 15.2,
+        applied_moment_y: 120,
+        applied_shear: 714.75,
+        applied_transverse_force: 0,
+      },
+    );
+    expect(teeBeamAtVpl.rootOutputs.shear_utilization).toBeGreaterThanOrEqual(
+      0.9999,
+    );
+    expect(teeBeamAtVpl.checks['bending-utilization']).toBe('fail');
+    expect(teeBeamAtVpl.checks['governing-utilization']).toBe('fail');
+
+    const teeBeamAboveVpl = executeAndDeriveOutcomes(
+      'steel/en1993/tee_split_from_i/beam_check.cso.py',
+      {
+        section_breadth: 253,
+        section_depth: 338.9,
+        web_thickness: 11.7,
+        flange_thickness: 16.2,
+        root_radius: 15.2,
+        applied_moment_y: 120,
+        applied_shear: 857.7,
+        applied_transverse_force: 0,
+      },
+    );
+    expect(teeBeamAboveVpl.rootOutputs.shear_utilization).toBeGreaterThan(1.19);
+    expect(teeBeamAboveVpl.checks['shear-utilization']).toBe('fail');
+    expect(teeBeamAboveVpl.checks['governing-utilization']).toBe('fail');
 
     const teeBeamNa = executeAndDeriveOutcomes(
       'steel/en1993/tee_split_from_i/beam_check.cso.py',
@@ -582,24 +672,40 @@ from _cso_bindings.steel.en1993.shs.interaction import calculate as shs_int
 from _cso_bindings.steel.en1993.shs.beam_column_check import calculate as shs_bc
 from _cso_bindings.steel.en1993.rhs.interaction import calculate as rhs_int
 from _cso_bindings.steel.en1993.rhs.beam_column_check import calculate as rhs_bc
+from _cso_bindings.steel.en1993.tee_split_from_i.beam_check import calculate as tee_beam
 from _cso_bindings.steel.en1993.tee_split_from_i.interaction import calculate as tee_int
 from _cso_bindings.steel.en1993.tee_split_from_i.beam_column_check import calculate as tee_bc
 from _cso_bindings.steel.en1993.ehs.interaction import calculate as ehs_int
 from _cso_bindings.steel.en1993.ehs.beam_check import calculate as ehs_beam
 from _cso_bindings.steel.en1993.ehs.beam_column_check import calculate as ehs_bc
 
-# 1. Table B.3 C_m bounds, monotonicity, and regime-boundary continuity
+# 1. Table B.3 C_m bounds, psi sub-rows (AC:2009), and regime-boundary continuity across all psi
 for dtype in (1, 2, 3):
     for regime in (1, 2):
-        for r in (-1.0, -0.5, -0.2, 0.0, 0.25, 0.5, 1.0):
-            val = calc_cm(diagram_type=dtype, moment_regime=regime, moment_ratio=r)["equivalent_moment_factor"]
-            assert 0.4 <= val <= 1.0 + 1e-12
+        for psi in (-1.0, -0.5, 0.0, 0.5, 1.0):
+            for r in (-1.0, -0.5, -0.2, 0.0, 0.25, 0.5, 1.0):
+                val = calc_cm(diagram_type=dtype, moment_regime=regime, moment_ratio=r, end_moment_ratio_psi=psi)["equivalent_moment_factor"]
+                assert 0.4 <= val <= 1.0 + 1e-12, (dtype, regime, psi, r, val)
 
 for dtype in (2, 3):
-    for boundary in (-1.0, 1.0):
-        c_span = calc_cm(diagram_type=dtype, moment_regime=1, moment_ratio=boundary)["equivalent_moment_factor"]
-        c_end = calc_cm(diagram_type=dtype, moment_regime=2, moment_ratio=boundary)["equivalent_moment_factor"]
-        assert math.isclose(c_span, c_end, rel_tol=1e-12), (dtype, boundary, c_span, c_end)
+    for psi in (-1.0, -0.5, 0.0, 0.5, 1.0):
+        for boundary in (-1.0, 1.0):
+            c_span = calc_cm(diagram_type=dtype, moment_regime=1, moment_ratio=boundary, end_moment_ratio_psi=psi)["equivalent_moment_factor"]
+            c_end = calc_cm(diagram_type=dtype, moment_regime=2, moment_ratio=boundary, end_moment_ratio_psi=psi)["equivalent_moment_factor"]
+            assert math.isclose(c_span, c_end, rel_tol=1e-12), (dtype, psi, boundary, c_span, c_end)
+
+for dtype, regime, r, psi, expected in (
+    (2, 1, -1.0, -1.0, 1.0000),
+    (2, 1, -0.5, -1.0, 0.9750),
+    (2, 2, -1.0, -1.0, 1.0000),
+    (2, 2, -0.5, -1.0, 0.6000),
+    (3, 1, -1.0, -1.0, 1.0000),
+    (3, 1, -0.5, -1.0, 0.9500),
+    (3, 2, -1.0, -1.0, 1.0000),
+    (3, 2, -0.5, -1.0, 0.6000),
+):
+    got = calc_cm(diagram_type=dtype, moment_regime=regime, moment_ratio=r, end_moment_ratio_psi=psi)["equivalent_moment_factor"]
+    assert math.isclose(got, expected, rel_tol=1e-12, abs_tol=1e-12), (dtype, regime, r, psi, got, expected)
 
 # 2. Layer B Class 4 zero-shift equals Class 3 elastic, and positive shift strictly increases utilization
 cs_c3 = calc_cs(section_class=3, profile_family=4)
@@ -687,6 +793,60 @@ for v_ed in (120.0, 450.0):
     sbc = shs_bc(section_depth=250.0, wall_thickness=5.0, applied_axial_force=300.0, applied_moment_y=35.0, applied_moment_z=12.0, applied_shear=v_ed)
     for k in ("section_class", "governing_buckling_resistance", "plastic_shear_resistance", "active_bending_resistance", "cross_section_interaction_utilization", "governing_utilization"):
         assert math.isclose(rbc[k], sbc[k], rel_tol=1e-12), (v_ed, k, rbc[k], sbc[k])
+
+# 6. CHS & EHS full-section high-shear retention (1 - rho_V), exact beam_check agreement, and V >= V_pl zero-guard
+v_pl_chs = chs_beam(outside_diameter=168.3, wall_thickness=6.3)["plastic_shear_resistance"]
+for frac in (0.5, 0.7, 0.8, 0.9, 1.0, 1.2):
+    v = frac * v_pl_chs
+    cb = chs_beam(outside_diameter=168.3, wall_thickness=6.3, applied_moment_y=15.0, applied_shear=v)
+    cbc = chs_bc(outside_diameter=168.3, wall_thickness=6.3, buckling_length_y=500.0, buckling_length_z=500.0, buckling_length_t=500.0, applied_axial_force=0.0, applied_moment_y=15.0, applied_moment_z=0.0, applied_shear=v)
+    ebc = ehs_bc(major_outer_diameter=168.3, minor_outer_diameter=168.3, wall_thickness=6.3, buckling_length_y=500.0, buckling_length_z=500.0, buckling_length_t=500.0, buckling_length_lt=500.0, applied_axial_force=0.0, applied_moment_y=15.0, applied_moment_z=0.0, applied_shear=v)
+    assert math.isclose(cb["bending_resistance"], cbc["active_bending_resistance"], rel_tol=1e-12, abs_tol=1e-12), (frac, cb["bending_resistance"], cbc["active_bending_resistance"])
+    assert math.isclose(cb["bending_utilization"], cbc["bending_utilization"], rel_tol=1e-12, abs_tol=1e-12), (frac, cb["bending_utilization"], cbc["bending_utilization"])
+    for k in ("governing_buckling_resistance", "active_bending_resistance", "compression_utilization", "shear_utilization", "bending_utilization", "cross_section_interaction_utilization", "governing_utilization"):
+        assert math.isclose(cbc[k], ebc[k], rel_tol=1e-12, abs_tol=1e-12), (frac, k, cbc[k], ebc[k])
+    if frac >= 1.0:
+        assert cbc["active_bending_resistance"] == 0.0 and cbc["governing_buckling_resistance"] == 0.0
+
+v_pl_ehs = ehs_beam(major_outer_diameter=300.0, minor_outer_diameter=150.0, wall_thickness=8.0)["plastic_shear_resistance"]
+for frac in (0.9, 1.0, 1.2):
+    ebc = ehs_bc(major_outer_diameter=300.0, minor_outer_diameter=150.0, wall_thickness=8.0, buckling_length_y=500.0, buckling_length_z=500.0, buckling_length_t=500.0, buckling_length_lt=500.0, applied_axial_force=0.0, applied_moment_y=30.0, applied_moment_z=0.0, applied_shear=frac * v_pl_ehs)
+    if frac == 0.9:
+        assert ebc["active_bending_resistance"] <= 49.65
+    else:
+        assert ebc["active_bending_resistance"] == 0.0 and ebc["governing_buckling_resistance"] == 0.0
+
+# 7. Split Tee exact stem-reduced high-shear bending & single-flange local stem bearing benchmarks
+stocky_tee = dict(section_breadth=180.0, section_depth=140.0, web_thickness=16.0, flange_thickness=18.0, root_radius=12.0)
+v_pl_st = tee_bc(**stocky_tee, applied_shear=0.0)["plastic_shear_resistance"]
+for frac, upper in ((0.8, 35.45), (0.9, 22.40), (1.0, 5.18), (1.2, 5.18)):
+    v = frac * v_pl_st
+    tbc = tee_bc(**stocky_tee, buckling_length_y=300.0, buckling_length_z=300.0, buckling_length_t=300.0, buckling_length_lt=300.0, torsional_susceptibility=1, applied_axial_force=0.0, applied_moment_y=10.0, applied_moment_z=0.0, applied_shear=v)
+    tbm = tee_beam(**stocky_tee, buckling_length_lt=300.0, applied_moment_y=10.0, applied_shear=v, applied_transverse_force=0.0)
+    assert tbc["active_bending_resistance"] <= upper + 1e-9, (frac, tbc["active_bending_resistance"], upper)
+    assert math.isclose(tbc["active_bending_resistance"], tbm["bending_resistance"], rel_tol=1e-12)
+
+ub_tee = dict(section_breadth=253.0, section_depth=338.9, web_thickness=11.7, flange_thickness=16.2, root_radius=15.2)
+v_pl_ub = tee_beam(**ub_tee, applied_transverse_force=0.0)["plastic_shear_resistance"]
+tbc_ub_v1 = tee_bc(**ub_tee, buckling_length_y=300.0, buckling_length_z=300.0, buckling_length_t=300.0, buckling_length_lt=300.0, torsional_susceptibility=1, applied_axial_force=0.0, applied_moment_y=10.0, applied_moment_z=0.0, applied_shear=v_pl_ub)
+assert tbc_ub_v1["active_bending_resistance"] <= 3.93
+
+# 8. Class 4 Split Tee centroid-shift direction invariance under pure compression
+for kw, exp_ucs, exp_umb in (
+    (ub_tee, 0.3583, 0.7117),
+    (dict(section_breadth=191.3, section_depth=230.0, web_thickness=9.9, flange_thickness=16.0, root_radius=10.2), 0.4371, 0.8549),
+    (dict(section_breadth=307.4, section_depth=157.25, web_thickness=12.0, flange_thickness=18.7, root_radius=15.2), 0.1544, 0.4239),
+):
+    r1 = tee_int(**kw, bending_direction=1, applied_axial_force=400.0, applied_moment_y=0.0, applied_moment_z=0.0)
+    r2 = tee_int(**kw, bending_direction=2, applied_axial_force=400.0, applied_moment_y=0.0, applied_moment_z=0.0)
+    b1 = tee_bc(**kw, bending_direction=1, applied_axial_force=400.0, applied_moment_y=0.0, applied_moment_z=0.0, applied_shear=0.0)
+    b2 = tee_bc(**kw, bending_direction=2, applied_axial_force=400.0, applied_moment_y=0.0, applied_moment_z=0.0, applied_shear=0.0)
+    assert math.isclose(r1["cross_section_utilization"], r2["cross_section_utilization"], rel_tol=1e-12)
+    assert math.isclose(r1["member_interaction_ratio"], r2["member_interaction_ratio"], rel_tol=1e-12)
+    assert math.isclose(b1["cross_section_interaction_utilization"], b2["cross_section_interaction_utilization"], rel_tol=1e-12)
+    assert math.isclose(b1["governing_utilization"], b2["governing_utilization"], rel_tol=1e-12)
+    assert abs(r1["cross_section_utilization"] - exp_ucs) < 1e-4, (r1["cross_section_utilization"], exp_ucs)
+    assert abs(r1["member_interaction_ratio"] - exp_umb) < 1e-4, (r1["member_interaction_ratio"], exp_umb)
 `;
     const res = spawnSync(python, ['-I', '-X', 'utf8', '-c', script], {
       cwd: tempDir,

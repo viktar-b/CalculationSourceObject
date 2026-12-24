@@ -196,3 +196,13 @@ CmMomentRatio: TypeAlias = Annotated[
     ),
     bounds(ge=-1.0, le=1.0, reason="EN 1993-1-1 Annex B Table B.3"),
 ]
+
+CmEndMomentRatio: TypeAlias = Annotated[
+    float,
+    symbol(
+        glyph="ψ_{Cm}",
+        description="End-moment ratio ψ = M_2 / M_1 in [-1, 1] for transverse-load diagrams (Table B.3)",
+        unit="",
+    ),
+    bounds(ge=-1.0, le=1.0, reason="EN 1993-1-1 Annex B Table B.3"),
+]

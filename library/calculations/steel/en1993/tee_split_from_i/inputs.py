@@ -76,3 +76,16 @@ TeeBendingDirection: TypeAlias = Annotated[
         },
     ),
 ]
+
+TeeBearingLocation: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="b_{loc}",
+        description="Concentrated transverse bearing location on tee flange",
+        unit="",
+        labels={
+            1: "Interior bearing (both sides disperse)",
+            2: "End support bearing (one side limited by c_end)",
+        },
+    ),
+]

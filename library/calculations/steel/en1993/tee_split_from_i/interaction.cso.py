@@ -150,7 +150,7 @@ def calculate(
         id="scope",
         content=(
             "- Covers Class 1–4 rolled split tees under concentric axial compression and biaxial bending using Cl. 6.2.1(7) / Cl. 6.2.9.3 linear interaction and Annex B Method 2.\n"
-            "- Class 4 includes centroid-shift moment ΔM_{y,Ed} = N_{Ed} |e_{N,y}| / 1000 (ΔM_{z,Ed} = 0 by z-z symmetry); minor-axis buckling uses min(N_{b,z,Rd}, N_{b,TF,Rd}).\n"
+            "- Class 4 includes centroid-shift moment ΔM_{y,Ed} = N_{Ed} |e_{N,y}| / 1000 evaluated in its physical compression sense (stem toe when e_{N,y} > 0, flange when e_{N,y} < 0; ΔM_{z,Ed} = 0 by z-z symmetry); minor-axis buckling uses min(N_{b,z,Rd}, N_{b,TF,Rd}).\n"
             "- Major-axis LTB accounts for monosymmetry z_{j} across flange-compressed and stem-compressed senses; excludes high-shear reduction and primary torsion."
         ),
     )
@@ -427,12 +427,60 @@ def calculate(
             symbol(
                 id="dM_y_Ed",
                 glyph="Δ_{My,Ed}",
-                description="Class 4 additional major-axis moment N_Ed |e_N,y| / 1000 (Cl. 6.2.9.3)",
+                description="Class 4 additional major-axis moment magnitude N_Ed |e_N,y| / 1000 (Cl. 6.2.9.3)",
                 unit="kNm",
             ),
         ] = (
             applied_axial_force * abs(centroid_shift_z) / 1000.0
-            if section_class == 4
+            if comp_section_class == 4
+            else 0.0
+        )
+
+        delta_moment_y_primary: Annotated[
+            float,
+            symbol(
+                id="dM_y_pri",
+                glyph='Δ_{"My,pri"}',
+                description="Class 4 centroid-shift moment acting in the selected bending sense (additive with M_y,Ed)",
+                unit="kNm",
+            ),
+        ] = (
+            applied_axial_force * (-centroid_shift_z) / 1000.0
+            if (
+                comp_section_class == 4
+                and bending_direction == 1
+                and centroid_shift_z < 0.0
+            )
+            else applied_axial_force * centroid_shift_z / 1000.0
+            if (
+                comp_section_class == 4
+                and bending_direction == 2
+                and centroid_shift_z > 0.0
+            )
+            else 0.0
+        )
+
+        delta_moment_y_opposing: Annotated[
+            float,
+            symbol(
+                id="dM_y_opp",
+                glyph='Δ_{"My,opp"}',
+                description="Class 4 centroid-shift moment acting in the opposite bending sense (stem toe when e_N,y > 0 and d_bend = 1)",
+                unit="kNm",
+            ),
+        ] = (
+            applied_axial_force * centroid_shift_z / 1000.0
+            if (
+                comp_section_class == 4
+                and bending_direction == 1
+                and centroid_shift_z > 0.0
+            )
+            else applied_axial_force * (-centroid_shift_z) / 1000.0
+            if (
+                comp_section_class == 4
+                and bending_direction == 2
+                and centroid_shift_z < 0.0
+            )
             else 0.0
         )
 
@@ -453,6 +501,50 @@ def calculate(
             else min(
                 effective["elastic_modulus_y"],
                 effective["effective_modulus_stem_compression"],
+            )
+        )
+
+        opposing_major_class: Annotated[
+            int,
+            symbol(
+                id="C_sec_y_opp",
+                glyph='C_{"sec,y,opp"}',
+                description="Major-axis bending class for the opposite bending sense (1 to 4)",
+                unit="",
+            ),
+        ] = (
+            effective["section_class_stem_compression"]
+            if bending_direction == 1
+            else effective["section_class_flange_compression"]
+        )
+
+        opposing_section_class: Annotated[
+            int,
+            symbol(
+                id="C_class_opp",
+                glyph='C_{"class,opp"}',
+                description="Governing cross-section class for the opposite bending sense (1 to 4)",
+                unit="",
+            ),
+        ] = max(comp_section_class, opposing_major_class, minor_section_class)
+
+        opposing_effective_modulus_y: Annotated[
+            float,
+            symbol(
+                id="W_eff_y_opp",
+                glyph='W_{"eff,y,opp"}',
+                description="Major-axis effective section modulus for the opposite bending sense",
+                unit="mm^3",
+            ),
+        ] = (
+            min(
+                effective["elastic_modulus_y"],
+                effective["effective_modulus_stem_compression"],
+            )
+            if bending_direction == 1
+            else min(
+                effective["elastic_modulus_y"],
+                effective["effective_modulus_flange_compression"],
             )
         )
 
@@ -588,6 +680,38 @@ def calculate(
             else minor_effective_modulus_z
         )
 
+        opposing_ltb_modulus_y: Annotated[
+            float,
+            symbol(
+                id="W_y_ltb_opp",
+                glyph='W_{"y,LTB,opp"}',
+                description="Major-axis pure-bending modulus for opposite bending sense LTB slenderness",
+                unit="mm^3",
+            ),
+        ] = (
+            effective["plastic_modulus_y"]
+            if opposing_major_class <= 2
+            else effective["elastic_modulus_y"]
+            if opposing_major_class == 3
+            else opposing_effective_modulus_y
+        )
+
+        opposing_interaction_modulus_y: Annotated[
+            float,
+            symbol(
+                id="W_y_int_opp",
+                glyph='W_{"y,int,opp"}',
+                description="Major-axis modulus for opposite bending sense interaction",
+                unit="mm^3",
+            ),
+        ] = (
+            effective["plastic_modulus_y"]
+            if opposing_section_class <= 2
+            else effective["elastic_modulus_y"]
+            if opposing_section_class == 3
+            else opposing_effective_modulus_y
+        )
+
         tw_stem_depth: Annotated[
             float,
             symbol(
@@ -720,6 +844,16 @@ def calculate(
             else -monosymmetry_zj_flange
         )
 
+        monosymmetry_parameter_zj_opposing: Annotated[
+            float,
+            symbol(
+                id="z_j_opp",
+                glyph="z_{j,opp}",
+                description="Signed monosymmetry parameter for the opposite bending sense (-z_j,act)",
+                unit="mm",
+            ),
+        ] = -monosymmetry_parameter_zj
+
         compression_resistance: Annotated[
             float,
             symbol(
@@ -735,11 +869,25 @@ def calculate(
             symbol(
                 id="M_c_y_Rd",
                 glyph='M_{"c,y,Rd"}',
-                description="Design major-axis cross-section bending resistance for interaction",
+                description="Design major-axis cross-section bending resistance for selected bending sense",
                 unit="kNm",
             ),
         ] = (
             interaction_modulus_y
+            * governing_yield_strength
+            / (annex["gamma_m0"] * 1.0e6)
+        )
+
+        opposing_bending_resistance_y: Annotated[
+            float,
+            symbol(
+                id="M_c_y_opp_Rd",
+                glyph='M_{"c,y,opp,Rd"}',
+                description="Design major-axis cross-section bending resistance for opposite bending sense",
+                unit="kNm",
+            ),
+        ] = (
+            opposing_interaction_modulus_y
             * governing_yield_strength
             / (annex["gamma_m0"] * 1.0e6)
         )
@@ -768,6 +916,20 @@ def calculate(
             ),
         ] = (
             interaction_modulus_y
+            * governing_yield_strength
+            / (annex["gamma_m1"] * 1.0e6)
+        )
+
+        opposing_moment_resistance_y_m1: Annotated[
+            float,
+            symbol(
+                id="M_y_M1_opp_Rd",
+                glyph='M_{"y,M1,opp,Rd"}',
+                description="Opposite-sense major-axis characteristic moment resistance divided by γ_M1",
+                unit="kNm",
+            ),
+        ] = (
+            opposing_interaction_modulus_y
             * governing_yield_strength
             / (annex["gamma_m1"] * 1.0e6)
         )
@@ -835,7 +997,7 @@ def calculate(
         imperfection_factor=imperfection_factor_c,
         gamma_m1=annex["gamma_m1"],
     )
-    critical_cap = elastic_critical_moment(
+    critical_primary = elastic_critical_moment(
         second_moment_z=effective["second_moment_z"],
         torsional_constant=effective["torsional_constant"],
         warping_constant=effective["warping_constant"],
@@ -846,9 +1008,31 @@ def calculate(
         moment_factor_c3=moment_factor_c3,
         monosymmetry_parameter_zj=monosymmetry_parameter_zj,
     )
-    ltb_cap = lateral_torsional_buckling(
-        elastic_critical_moment=critical_cap["elastic_critical_moment"],
+    ltb_primary = lateral_torsional_buckling(
+        elastic_critical_moment=critical_primary["elastic_critical_moment"],
         section_modulus_y=major_ltb_modulus_y,
+        yield_strength=governing_yield_strength,
+        imperfection_factor_lt=imperfection_factor_lt,
+        ltb_method=2,
+        lambda_lt_0=0.2,
+        beta_lt=1.0,
+        gamma_m1=annex["gamma_m1"],
+        moment_modification_kc=1.0,
+    )
+    critical_opposing = elastic_critical_moment(
+        second_moment_z=effective["second_moment_z"],
+        torsional_constant=effective["torsional_constant"],
+        warping_constant=effective["warping_constant"],
+        buckling_length_lt=buckling_length_lt,
+        moment_factor_c1=moment_factor_c1,
+        moment_factor_c2=moment_factor_c2,
+        load_height_zg=load_height_zg,
+        moment_factor_c3=moment_factor_c3,
+        monosymmetry_parameter_zj=monosymmetry_parameter_zj_opposing,
+    )
+    ltb_opposing = lateral_torsional_buckling(
+        elastic_critical_moment=critical_opposing["elastic_critical_moment"],
+        section_modulus_y=opposing_ltb_modulus_y,
         yield_strength=governing_yield_strength,
         imperfection_factor_lt=imperfection_factor_lt,
         ltb_method=2,
@@ -896,26 +1080,61 @@ def calculate(
                 description="Active LTB reduction factor (1.0 when laterally restrained / Table B.1)",
                 unit="",
             ),
-        ] = 1.0 if torsional_susceptibility == 1 else ltb_cap["ltb_reduction_factor"]
+        ] = (
+            1.0
+            if torsional_susceptibility == 1
+            else ltb_primary["ltb_reduction_factor"]
+        )
 
         buckling_moment_resistance_y: Annotated[
             float,
             symbol(
                 id="M_b_y_Rd_gov",
                 glyph='M_{"b,y,Rd,gov"}',
-                description="Active major-axis buckling moment resistance for Cl. 6.3.3",
+                description="Active major-axis buckling moment resistance for Cl. 6.3.3 (selected bending sense)",
                 unit="kNm",
             ),
         ] = (
             moment_resistance_y_m1
             if torsional_susceptibility == 1
             else min(
-                ltb_cap["buckling_moment_resistance"],
+                ltb_primary["buckling_moment_resistance"],
                 ltb_reduction_factor * moment_resistance_y_m1,
             )
         )
 
-    cs = interaction_cross_section(
+        opposing_ltb_reduction_factor: Annotated[
+            float,
+            symbol(
+                id="chi_LT_opp",
+                glyph='χ_{"LT,opp"}',
+                description="Opposite-sense LTB reduction factor for Class 4 centroid-shift direction",
+                unit="",
+            ),
+        ] = (
+            1.0
+            if torsional_susceptibility == 1
+            else ltb_opposing["ltb_reduction_factor"]
+        )
+
+        opposing_buckling_moment_resistance_y: Annotated[
+            float,
+            symbol(
+                id="M_b_y_opp_Rd",
+                glyph='M_{"b,y,opp,Rd"}',
+                description="Opposite-sense major-axis buckling moment resistance for Class 4 centroid-shift check",
+                unit="kNm",
+            ),
+        ] = (
+            opposing_moment_resistance_y_m1
+            if torsional_susceptibility == 1
+            else min(
+                ltb_opposing["buckling_moment_resistance"],
+                opposing_ltb_reduction_factor * opposing_moment_resistance_y_m1,
+            )
+        )
+
+    cs_primary = interaction_cross_section(
         section_class=section_class,
         profile_family=4,
         applied_axial_force=applied_axial_force,
@@ -926,11 +1145,26 @@ def calculate(
         moment_resistance_z=bending_resistance_z,
         web_area_ratio=0.0,
         flange_area_ratio=0.0,
-        delta_moment_y=delta_moment_y,
+        delta_moment_y=delta_moment_y_primary,
         delta_moment_z=0.0,
     )
 
-    member = interaction_member_annex_b(
+    cs_opposing = interaction_cross_section(
+        section_class=opposing_section_class,
+        profile_family=4,
+        applied_axial_force=applied_axial_force,
+        applied_moment_y=0.0,
+        applied_moment_z=applied_moment_z,
+        axial_resistance=compression_resistance,
+        moment_resistance_y=opposing_bending_resistance_y,
+        moment_resistance_z=bending_resistance_z,
+        web_area_ratio=0.0,
+        flange_area_ratio=0.0,
+        delta_moment_y=delta_moment_y_opposing,
+        delta_moment_z=0.0,
+    )
+
+    member_primary = interaction_member_annex_b(
         section_class=section_class,
         annex_b_section_type=1,
         torsional_susceptibility=torsional_susceptibility,
@@ -946,14 +1180,95 @@ def calculate(
         c_my=c_my,
         c_mz=c_mz,
         c_mlt=c_mlt,
-        delta_moment_y=delta_moment_y,
+        delta_moment_y=delta_moment_y_primary,
+        delta_moment_z=0.0,
+    )
+
+    member_opposing = interaction_member_annex_b(
+        section_class=opposing_section_class,
+        annex_b_section_type=1,
+        torsional_susceptibility=torsional_susceptibility,
+        applied_axial_force=applied_axial_force,
+        applied_moment_y=0.0,
+        applied_moment_z=applied_moment_z,
+        buckling_resistance_y=y_buckling["buckling_resistance"],
+        buckling_resistance_z=governing_minor_buckling_resistance,
+        buckling_moment_resistance_y=opposing_buckling_moment_resistance_y,
+        moment_resistance_z_m1=moment_resistance_z_m1,
+        slenderness_y=y_buckling["slenderness"],
+        slenderness_z=governing_minor_slenderness,
+        c_my=c_my,
+        c_mz=c_mz,
+        c_mlt=c_mlt,
+        delta_moment_y=delta_moment_y_opposing,
         delta_moment_z=0.0,
     )
 
     with document_section(
         id="governing-interaction",
-        title="Governing interaction utilization",
+        title="Governing interaction utilization across bending and Class 4 shift senses",
     ):
+        cross_section_utilization: Annotated[
+            float,
+            symbol(
+                id="U_cs_gov",
+                glyph='U_{"cs,gov"}',
+                description="Governing Cl. 6.2.1(7)/6.2.9.3 cross-section utilization across bending and Class 4 shift senses",
+                unit="",
+            ),
+        ] = (
+            max(
+                cs_primary["cross_section_utilization"],
+                cs_opposing["cross_section_utilization"],
+            )
+            if delta_moment_y_opposing > 0.0
+            else cs_primary["cross_section_utilization"]
+        )
+
+        interaction_ratio_6_61: Annotated[
+            float,
+            symbol(
+                id="U_b_y_gov",
+                glyph='U_{"b,y,gov"}',
+                description="Governing Cl. 6.3.3 Eq. (6.61) ratio across bending and Class 4 shift senses",
+                unit="",
+            ),
+        ] = (
+            max(
+                member_primary["interaction_ratio_6_61"],
+                member_opposing["interaction_ratio_6_61"],
+            )
+            if delta_moment_y_opposing > 0.0
+            else member_primary["interaction_ratio_6_61"]
+        )
+
+        interaction_ratio_6_62: Annotated[
+            float,
+            symbol(
+                id="U_b_z_gov",
+                glyph='U_{"b,z,gov"}',
+                description="Governing Cl. 6.3.3 Eq. (6.62) ratio across bending and Class 4 shift senses",
+                unit="",
+            ),
+        ] = (
+            max(
+                member_primary["interaction_ratio_6_62"],
+                member_opposing["interaction_ratio_6_62"],
+            )
+            if delta_moment_y_opposing > 0.0
+            else member_primary["interaction_ratio_6_62"]
+        )
+
+        member_interaction_ratio: Annotated[
+            float,
+            symbol(
+                id="U_mb_gov",
+                glyph='U_{"mb,gov"}',
+                description="Governing Cl. 6.3.3 member buckling interaction ratio max(Eq. 6.61, Eq. 6.62)",
+                unit="",
+            ),
+        ] = max(interaction_ratio_6_61, interaction_ratio_6_62)
+
         governing_utilization: Annotated[
             float,
             symbol(
@@ -962,7 +1277,7 @@ def calculate(
                 description="Governing utilization across Cl. 6.2.1(7)/6.2.9.3 cross-section and Cl. 6.3.3 member checks (<= 1.0 required)",
                 unit="",
             ),
-        ] = max(cs["cross_section_utilization"], member["governing_interaction_ratio"])
+        ] = max(cross_section_utilization, member_interaction_ratio)
 
     return {
         "section_class": section_class,
@@ -978,15 +1293,15 @@ def calculate(
         "buckling_resistance_tf": tf_buckling["torsional_flexural_buckling_resistance"],
         "ltb_reduction_factor": ltb_reduction_factor,
         "buckling_moment_resistance_y": buckling_moment_resistance_y,
-        "reduced_moment_resistance_y": cs["reduced_moment_resistance_y"],
-        "reduced_moment_resistance_z": cs["reduced_moment_resistance_z"],
-        "cross_section_utilization": cs["cross_section_utilization"],
-        "k_yy": member["k_yy"],
-        "k_yz": member["k_yz"],
-        "k_zy": member["k_zy"],
-        "k_zz": member["k_zz"],
-        "interaction_ratio_6_61": member["interaction_ratio_6_61"],
-        "interaction_ratio_6_62": member["interaction_ratio_6_62"],
-        "member_interaction_ratio": member["governing_interaction_ratio"],
+        "reduced_moment_resistance_y": cs_primary["reduced_moment_resistance_y"],
+        "reduced_moment_resistance_z": cs_primary["reduced_moment_resistance_z"],
+        "cross_section_utilization": cross_section_utilization,
+        "k_yy": member_primary["k_yy"],
+        "k_yz": member_primary["k_yz"],
+        "k_zy": member_primary["k_zy"],
+        "k_zz": member_primary["k_zz"],
+        "interaction_ratio_6_61": interaction_ratio_6_61,
+        "interaction_ratio_6_62": interaction_ratio_6_62,
+        "member_interaction_ratio": member_interaction_ratio,
         "governing_utilization": governing_utilization,
     }

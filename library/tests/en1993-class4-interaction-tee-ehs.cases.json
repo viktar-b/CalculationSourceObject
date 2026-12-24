@@ -110,8 +110,96 @@
     {
       "id": "cm-point-end-neg1",
       "target": "en1993-interaction-cm-factors",
-      "branch": "Table B.3 concentrated load end-moment governing opposite signs boundary (alpha_s = -1.0)",
+      "branch": "Table B.3 concentrated load end-moment governing opposite signs boundary (alpha_s = -1.0, psi = 0.0)",
       "inputs": { "diagram_type": 3, "moment_regime": 2, "moment_ratio": -1.0 }
+    },
+    {
+      "id": "cm-udl-span-neg1-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 UDL span-moment governing double-curvature ends (alpha_h = -1.0, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 2,
+        "moment_regime": 1,
+        "moment_ratio": -1.0,
+        "end_moment_ratio_psi": -1.0
+      }
+    },
+    {
+      "id": "cm-udl-span-neg05-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 UDL span-moment governing double-curvature ends (alpha_h = -0.5, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 2,
+        "moment_regime": 1,
+        "moment_ratio": -0.5,
+        "end_moment_ratio_psi": -1.0
+      }
+    },
+    {
+      "id": "cm-udl-end-neg1-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 UDL end-moment governing double-curvature ends (alpha_s = -1.0, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 2,
+        "moment_regime": 2,
+        "moment_ratio": -1.0,
+        "end_moment_ratio_psi": -1.0
+      }
+    },
+    {
+      "id": "cm-udl-end-neg05-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 UDL end-moment governing double-curvature ends (alpha_s = -0.5, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 2,
+        "moment_regime": 2,
+        "moment_ratio": -0.5,
+        "end_moment_ratio_psi": -1.0
+      }
+    },
+    {
+      "id": "cm-point-span-neg1-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 concentrated load span-moment governing double-curvature ends (alpha_h = -1.0, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 3,
+        "moment_regime": 1,
+        "moment_ratio": -1.0,
+        "end_moment_ratio_psi": -1.0
+      }
+    },
+    {
+      "id": "cm-point-span-neg05-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 concentrated load span-moment governing double-curvature ends (alpha_h = -0.5, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 3,
+        "moment_regime": 1,
+        "moment_ratio": -0.5,
+        "end_moment_ratio_psi": -1.0
+      }
+    },
+    {
+      "id": "cm-point-end-neg1-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 concentrated load end-moment governing double-curvature ends (alpha_s = -1.0, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 3,
+        "moment_regime": 2,
+        "moment_ratio": -1.0,
+        "end_moment_ratio_psi": -1.0
+      }
+    },
+    {
+      "id": "cm-point-end-neg05-psi-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "branch": "Table B.3 AC:2009 concentrated load end-moment governing double-curvature ends (alpha_s = -0.5, psi = -1.0)",
+      "inputs": {
+        "diagram_type": 3,
+        "moment_regime": 2,
+        "moment_ratio": -0.5,
+        "end_moment_ratio_psi": -1.0
+      }
     },
     {
       "id": "cs-class4-zero-shift",
@@ -473,12 +561,81 @@
       ]
     },
     {
+      "id": "tee-int-pure-comp-dir1",
+      "target": "en1993-tee-split-from-i-interaction",
+      "branch": "Class 4 Split Tee pure compression with default bending_direction=1 evaluates delta M_y,Ed in physical stem-compression sense",
+      "inputs": {
+        "bending_direction": 1,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 0.0,
+        "applied_moment_z": 0.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "delta_moment_y", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-int-pure-comp-dir2",
+      "target": "en1993-tee-split-from-i-interaction",
+      "branch": "Class 4 Split Tee pure compression with bending_direction=2 matches bending_direction=1 identically",
+      "inputs": {
+        "bending_direction": 2,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 0.0,
+        "applied_moment_z": 0.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "delta_moment_y", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-int-ub457-pure-comp-dir1",
+      "target": "en1993-tee-split-from-i-interaction",
+      "branch": "Half 457x191x82 UB Class 4 Split Tee pure compression with bending_direction=1",
+      "inputs": {
+        "section_breadth": 191.3,
+        "section_depth": 230.0,
+        "web_thickness": 9.9,
+        "flange_thickness": 16.0,
+        "root_radius": 10.2,
+        "bending_direction": 1,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 0.0,
+        "applied_moment_z": 0.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "tee-int-ub457-pure-comp-dir2",
+      "target": "en1993-tee-split-from-i-interaction",
+      "branch": "Half 457x191x82 UB Class 4 Split Tee pure compression with bending_direction=2 matches bending_direction=1",
+      "inputs": {
+        "section_breadth": 191.3,
+        "section_depth": 230.0,
+        "web_thickness": 9.9,
+        "flange_thickness": 16.0,
+        "root_radius": 10.2,
+        "bending_direction": 2,
+        "applied_axial_force": 400.0,
+        "applied_moment_y": 0.0,
+        "applied_moment_z": 0.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
       "id": "tee-beam-safe",
       "target": "en1993-tee-split-from-i-beam-check",
-      "branch": "Split Tee ULS beam check safe flange-in-compression defaults",
+      "branch": "Split Tee ULS beam check safe stocky UC-split defaults with active single-flange local stem bearing",
       "inputs": {},
       "checks": [
         { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "range", "output": "stem_bearing_resistance", "gt": 0.0 },
         {
           "kind": "range",
           "output": "governing_utilization",
@@ -488,11 +645,32 @@
       ]
     },
     {
+      "id": "tee-beam-end-support-zero",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "branch": "Split Tee ULS beam check end-support local stem bearing with c_end = 0",
+      "inputs": {
+        "bearing_location": 2,
+        "end_distance": 0.0
+      },
+      "checks": [
+        { "kind": "range", "output": "stem_bearing_resistance", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-beam-end-support-full",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "branch": "Split Tee ULS beam check end-support local stem bearing with c_end >= t_f + r_t matches interior dispersion",
+      "inputs": {
+        "bearing_location": 2,
+        "end_distance": 50.0
+      }
+    },
+    {
       "id": "tee-beam-high-shear",
       "target": "en1993-tee-split-from-i-beam-check",
-      "branch": "Split Tee ULS beam check with Cl. 6.2.8 high shear V_Ed > 0.5 V_pl,Rd",
+      "branch": "Split Tee ULS beam check with Cl. 6.2.8(3) stem-reduced high shear V_Ed > 0.5 V_pl,Rd",
       "inputs": {
-        "applied_shear": 500.0
+        "applied_shear": 250.0
       },
       "checks": [
         { "kind": "range", "output": "high_shear_reduction_factor", "gt": 0.0 },
@@ -502,13 +680,57 @@
     {
       "id": "tee-beam-stem-comp",
       "target": "en1993-tee-split-from-i-beam-check",
-      "branch": "Split Tee ULS beam check with stem toe in compression (Class 4 stem, z_j < 0)",
+      "branch": "Slender UB-split Tee ULS beam check with stem toe in compression (Class 4 stem, z_j < 0)",
       "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
         "bending_direction": 2,
-        "applied_moment_y": 25.0
+        "applied_moment_y": 25.0,
+        "applied_transverse_force": 0.0
       },
       "checks": [
         { "kind": "branchFlag", "output": "section_class", "value": 4 }
+      ]
+    },
+    {
+      "id": "tee-beam-ub-at-vpl",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "branch": "Slender UB-split Tee ULS beam check at V_Ed = V_pl,Rd (714.75 kN) avoids ZeroDivisionError",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "applied_moment_y": 120.0,
+        "applied_shear": 714.75,
+        "applied_transverse_force": 0.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "ge": 0.999 },
+        { "kind": "range", "output": "bending_resistance", "gt": 0.0, "le": 5.89 }
+      ]
+    },
+    {
+      "id": "tee-beam-ub-above-vpl",
+      "target": "en1993-tee-split-from-i-beam-check",
+      "branch": "Slender UB-split Tee ULS beam check at V_Ed = 1.2 V_pl,Rd (857.70 kN) avoids ZeroDivisionError",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "applied_moment_y": 120.0,
+        "applied_shear": 857.7,
+        "applied_transverse_force": 0.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "ge": 1.199 },
+        { "kind": "range", "output": "governing_utilization", "ge": 1.199 }
       ]
     },
     {
@@ -529,12 +751,58 @@
     {
       "id": "tee-bc-high-shear",
       "target": "en1993-tee-split-from-i-beam-column-check",
-      "branch": "Split Tee ULS beam-column check with Cl. 6.2.8/6.2.10 high shear V_Ed > 0.5 V_pl,Rd",
+      "branch": "Split Tee ULS beam-column check with Cl. 6.2.8(3)/6.2.10 high shear V_Ed > 0.5 V_pl,Rd",
       "inputs": {
         "applied_shear": 520.0
       },
       "checks": [
         { "kind": "range", "output": "shear_utilization", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "tee-bc-default-at-vpl",
+      "target": "en1993-tee-split-from-i-beam-column-check",
+      "branch": "Default Class 4 Split Tee beam-column check at V_Ed = V_pl,Rd leaves local flange elastic capacity only (<= 3.93 kNm)",
+      "inputs": {
+        "buckling_length_y": 300.0,
+        "buckling_length_z": 300.0,
+        "buckling_length_t": 300.0,
+        "buckling_length_lt": 300.0,
+        "torsional_susceptibility": 1,
+        "applied_axial_force": 0.0,
+        "applied_moment_y": 10.0,
+        "applied_moment_z": 0.0,
+        "applied_shear": 714.75
+      },
+      "checks": [
+        { "kind": "range", "output": "active_bending_resistance", "gt": 0.0, "le": 3.93 },
+        { "kind": "range", "output": "shear_utilization", "ge": 0.999 }
+      ]
+    },
+    {
+      "id": "tee-bc-stocky-at-vpl",
+      "target": "en1993-tee-split-from-i-beam-column-check",
+      "branch": "Stocky Class 1 Split Tee 180x140x16x18 at V_Ed >= V_pl,Rd leaves local flange plastic capacity only (<= 5.18 kNm)",
+      "inputs": {
+        "section_breadth": 180.0,
+        "section_depth": 140.0,
+        "web_thickness": 16.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "buckling_length_y": 300.0,
+        "buckling_length_z": 300.0,
+        "buckling_length_t": 300.0,
+        "buckling_length_lt": 300.0,
+        "torsional_susceptibility": 1,
+        "applied_axial_force": 0.0,
+        "applied_moment_y": 10.0,
+        "applied_moment_z": 0.0,
+        "applied_shear": 450.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "range", "output": "active_bending_resistance", "gt": 0.0, "le": 5.18 },
+        { "kind": "range", "output": "shear_utilization", "ge": 1.0 }
       ]
     },
     {
@@ -715,6 +983,50 @@
       "checks": [
         { "kind": "branchFlag", "output": "section_class", "value": 4 }
       ]
+    },
+    {
+      "id": "chs-bc-at-vpl",
+      "target": "en1993-chs-beam-column-check",
+      "branch": "CHS 168.3x6.3 beam-column check at V_Ed >= V_pl,Rd gives zero residual resistance without ZeroDivisionError",
+      "inputs": {
+        "outside_diameter": 168.3,
+        "wall_thickness": 6.3,
+        "buckling_length_y": 500.0,
+        "buckling_length_z": 500.0,
+        "buckling_length_t": 500.0,
+        "applied_axial_force": 0.0,
+        "applied_moment_y": 15.0,
+        "applied_moment_z": 0.0,
+        "applied_shear": 450.0
+      },
+      "checks": [
+        { "kind": "range", "output": "active_bending_resistance", "ge": 0.0, "lt": 1e-9 },
+        { "kind": "range", "output": "governing_buckling_resistance", "ge": 0.0, "lt": 1e-9 },
+        { "kind": "range", "output": "shear_utilization", "ge": 1.0 }
+      ]
+    },
+    {
+      "id": "ehs-bc-chs-limit-at-vpl",
+      "target": "en1993-ehs-beam-column-check",
+      "branch": "Circular EHS 168.3x168.3x6.3 beam-column check at V_Ed >= V_pl,Rd matches CHS identically",
+      "inputs": {
+        "major_outer_diameter": 168.3,
+        "minor_outer_diameter": 168.3,
+        "wall_thickness": 6.3,
+        "buckling_length_y": 500.0,
+        "buckling_length_z": 500.0,
+        "buckling_length_t": 500.0,
+        "buckling_length_lt": 500.0,
+        "applied_axial_force": 0.0,
+        "applied_moment_y": 15.0,
+        "applied_moment_z": 0.0,
+        "applied_shear": 450.0
+      },
+      "checks": [
+        { "kind": "range", "output": "active_bending_resistance", "ge": 0.0, "lt": 1e-9 },
+        { "kind": "range", "output": "governing_buckling_resistance", "ge": 0.0, "lt": 1e-9 },
+        { "kind": "range", "output": "shear_utilization", "ge": 1.0 }
+      ]
     }
   ],
   "rejections": [
@@ -747,6 +1059,13 @@
       "inputs": { "moment_ratio": -1.2 }
     },
     {
+      "id": "cm-reject-psi-below-neg1",
+      "target": "en1993-interaction-cm-factors",
+      "guard": "bounds",
+      "reason": "End-moment ratio psi cannot be below -1.0",
+      "inputs": { "diagram_type": 2, "end_moment_ratio_psi": -1.2 }
+    },
+    {
       "id": "cs-reject-negative-delta-my",
       "target": "en1993-interaction-cross-section",
       "guard": "bounds",
@@ -773,15 +1092,13 @@
       "messageIncludes": "Section breadth"
     },
     {
-      "id": "tee-beam-reject-bearing-gt-stiffener",
+      "id": "tee-beam-reject-invalid-bearing-location",
       "target": "en1993-tee-split-from-i-beam-check",
-      "guard": "assert",
-      "reason": "Stiff bearing length s_s must not exceed transverse stiffener spacing a_st",
+      "guard": "choice",
+      "reason": "Bearing location must be 1 (interior) or 2 (end support)",
       "inputs": {
-        "stiff_bearing_length": 2500.0,
-        "stiffener_spacing": 2000.0
-      },
-      "messageIncludes": "Stiff bearing length"
+        "bearing_location": 3
+      }
     },
     {
       "id": "tee-bc-reject-s420-part2",
@@ -851,7 +1168,15 @@
         "cm-point-span-neg1",
         "cm-point-end-pos1",
         "cm-point-end-neg02",
-        "cm-point-end-neg1"
+        "cm-point-end-neg1",
+        "cm-udl-span-neg1-psi-neg1",
+        "cm-udl-span-neg05-psi-neg1",
+        "cm-udl-end-neg1-psi-neg1",
+        "cm-udl-end-neg05-psi-neg1",
+        "cm-point-span-neg1-psi-neg1",
+        "cm-point-span-neg05-psi-neg1",
+        "cm-point-end-neg1-psi-neg1",
+        "cm-point-end-neg05-psi-neg1"
       ],
       "output": "equivalent_moment_factor",
       "ge": 0.4,
@@ -897,10 +1222,86 @@
     {
       "id": "cm-point-continuity-neg1",
       "kind": "identity",
-      "description": "Concentrated-load span-governing (alpha_h = -1) and end-governing (alpha_s = -1) meet identically at C_m = 0.80",
+      "description": "Concentrated-load span-governing (alpha_h = -1) and end-governing (alpha_s = -1) meet identically at C_m = 0.80 when psi = 0",
       "leftCase": "cm-point-span-neg1",
       "rightCase": "cm-point-end-neg1",
       "pairs": [["equivalent_moment_factor", "equivalent_moment_factor"]]
+    },
+    {
+      "id": "cm-udl-continuity-neg1-psi-neg1",
+      "kind": "identity",
+      "description": "UDL span-governing (alpha_h = -1) and end-governing (alpha_s = -1) meet identically at C_m = 1.00 when psi = -1",
+      "leftCase": "cm-udl-span-neg1-psi-neg1",
+      "rightCase": "cm-udl-end-neg1-psi-neg1",
+      "pairs": [["equivalent_moment_factor", "equivalent_moment_factor"]]
+    },
+    {
+      "id": "cm-point-continuity-neg1-psi-neg1",
+      "kind": "identity",
+      "description": "Concentrated-load span-governing (alpha_h = -1) and end-governing (alpha_s = -1) meet identically at C_m = 1.00 when psi = -1",
+      "leftCase": "cm-point-span-neg1-psi-neg1",
+      "rightCase": "cm-point-end-neg1-psi-neg1",
+      "pairs": [["equivalent_moment_factor", "equivalent_moment_factor"]]
+    },
+    {
+      "id": "tee-beam-end-support-less-than-interior",
+      "kind": "monotonicity",
+      "description": "End-support local stem bearing with c_end = 0 has strictly lower resistance than interior bearing",
+      "output": "stem_bearing_resistance",
+      "direction": "strictly-increasing",
+      "cases": ["tee-beam-end-support-zero", "tee-beam-safe"]
+    },
+    {
+      "id": "tee-beam-end-support-converges-to-interior",
+      "kind": "identity",
+      "description": "End-support local stem bearing with c_end >= t_f + r_t equals interior local stem bearing identically",
+      "leftCase": "tee-beam-end-support-full",
+      "rightCase": "tee-beam-safe",
+      "pairs": [
+        ["stem_bearing_length", "stem_bearing_length"],
+        ["stem_bearing_resistance", "stem_bearing_resistance"]
+      ]
+    },
+    {
+      "id": "tee-class4-pure-comp-direction-invariance",
+      "kind": "identity",
+      "description": "Class 4 Split Tee pure compression produces identical utilization under bending_direction = 1 and bending_direction = 2",
+      "leftCase": "tee-int-pure-comp-dir1",
+      "rightCase": "tee-int-pure-comp-dir2",
+      "pairs": [
+        ["cross_section_utilization", "cross_section_utilization"],
+        ["interaction_ratio_6_61", "interaction_ratio_6_61"],
+        ["interaction_ratio_6_62", "interaction_ratio_6_62"],
+        ["member_interaction_ratio", "member_interaction_ratio"],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    },
+    {
+      "id": "tee-ub457-class4-pure-comp-direction-invariance",
+      "kind": "identity",
+      "description": "Half 457x191x82 UB Class 4 Split Tee pure compression matches identically across bending_direction = 1 and 2",
+      "leftCase": "tee-int-ub457-pure-comp-dir1",
+      "rightCase": "tee-int-ub457-pure-comp-dir2",
+      "pairs": [
+        ["cross_section_utilization", "cross_section_utilization"],
+        ["member_interaction_ratio", "member_interaction_ratio"],
+        ["governing_utilization", "governing_utilization"]
+      ]
+    },
+    {
+      "id": "ehs-h-equals-b-matches-chs-bc-at-vpl",
+      "kind": "identity",
+      "description": "Circular EHS (h = b = 168.3) beam-column check at V_Ed >= V_pl,Rd matches CHS identically",
+      "leftCase": "ehs-bc-chs-limit-at-vpl",
+      "rightCase": "chs-bc-at-vpl",
+      "pairs": [
+        ["governing_buckling_resistance", "governing_buckling_resistance"],
+        ["active_bending_resistance", "active_bending_resistance"],
+        ["shear_utilization", "shear_utilization"],
+        ["bending_utilization", "bending_utilization"],
+        ["cross_section_interaction_utilization", "cross_section_interaction_utilization"],
+        ["governing_utilization", "governing_utilization"]
+      ]
     },
     {
       "id": "cs-class4-shift-increases-utilization",

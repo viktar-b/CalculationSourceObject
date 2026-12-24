@@ -139,7 +139,7 @@ def calculate(
         id="scope",
         content=(
             "- Evaluates Class 1–4 ULS CHS beam-column checks (closed tube, LTB not governing, Annex B Table B.1); Class 4 uses BS EN 1993-1-6:2007 Annex D.1.2 shell buckling with γ_{M1,sh} and ΔM_{Ed} = 0.\n"
-            "- High shear V_{Ed} > 0.5 V_{pl,Rd} applies Cl. 6.2.8 / 6.2.10 reduced yield (1 - ρ_{V}) f_{y} on shear area A_{v,z} = 2 A / π.\n"
+            "- High shear V_{Ed} > 0.5 V_{pl,Rd} applies full-section Cl. 6.2.8 / 6.2.10 retention factor η_{V} = max(0, 1 - ρ_{V}) across axial and bending resistances (zero residual capacity at V_{Ed} >= V_{pl,Rd}).\n"
             "- Plastic shear check applies to Class 1–3; Class 4 shell shear buckling requires EN 1993-1-6."
         ),
     )
@@ -515,25 +515,15 @@ def calculate(
         id="shear-reduced-resistances",
         title="High-shear reduced resistances (Cl. 6.2.8 / 6.2.10)",
     ):
-        shear_area_fraction: Annotated[
-            float,
-            symbol(
-                id="r_Av",
-                glyph="r_{Av}",
-                description="Sheared area fraction A_v,z / A_t = 2 / π (Cl. 6.2.6(3)(g))",
-                unit="",
-            ),
-        ] = profile["shear_area_z"] / profile["area"]
-
         shear_retention_factor: Annotated[
             float,
             symbol(
                 id="eta_V",
                 glyph="η_{V}",
-                description="Cross-section resistance retention factor 1 - ρ_V r_Av under high shear",
+                description="Full-section Cl. 6.2.8 / 6.2.10 resistance retention factor max(0, 1 - ρ_V) under high shear",
                 unit="",
             ),
-        ] = 1.0 - shear_cap["high_shear_reduction_factor"] * shear_area_fraction
+        ] = max(0.0, 1.0 - shear_cap["high_shear_reduction_factor"])
 
         compression_resistance_v: Annotated[
             float,
@@ -585,15 +575,85 @@ def calculate(
             ),
         ] = min(buckling_moment_resistance_y, bending_resistance_y_v)
 
+        cs_axial_resistance_input: Annotated[
+            float,
+            symbol(
+                id="N_c_cs",
+                glyph='N_{"c,cs"}',
+                description="Positive axial resistance input forwarded to Cl. 6.2.9 cross-section interaction",
+                unit="kN",
+            ),
+        ] = (
+            compression_resistance_v
+            if shear_retention_factor > 0.0
+            else compression_resistance
+        )
+
+        cs_bending_resistance_input: Annotated[
+            float,
+            symbol(
+                id="M_c_cs",
+                glyph='M_{"c,cs"}',
+                description="Positive bending resistance input forwarded to Cl. 6.2.9 cross-section interaction",
+                unit="kNm",
+            ),
+        ] = (
+            bending_resistance_y_v
+            if shear_retention_factor > 0.0
+            else bending_resistance_y
+        )
+
+        mb_buckling_resistance_y_input: Annotated[
+            float,
+            symbol(
+                id="N_by_mb",
+                glyph='N_{"by,mb"}',
+                description="Positive major-axis buckling resistance input forwarded to Cl. 6.3.3 check",
+                unit="kN",
+            ),
+        ] = (
+            buckling_resistance_y_v
+            if shear_retention_factor > 0.0
+            else buckling_y["buckling_resistance"]
+        )
+
+        mb_buckling_resistance_z_input: Annotated[
+            float,
+            symbol(
+                id="N_bz_mb",
+                glyph='N_{"bz,mb"}',
+                description="Positive minor-axis buckling resistance input forwarded to Cl. 6.3.3 check",
+                unit="kN",
+            ),
+        ] = (
+            buckling_resistance_z_v
+            if shear_retention_factor > 0.0
+            else buckling_z["buckling_resistance"]
+        )
+
+        mb_moment_resistance_input: Annotated[
+            float,
+            symbol(
+                id="M_by_mb",
+                glyph='M_{"by,mb"}',
+                description="Positive member moment resistance input forwarded to Cl. 6.3.3 check",
+                unit="kNm",
+            ),
+        ] = (
+            buckling_moment_resistance_y_v
+            if shear_retention_factor > 0.0
+            else buckling_moment_resistance_y
+        )
+
     cs_cap = interaction_cross_section(
         section_class=section_class,
         profile_family=2,
         applied_axial_force=applied_axial_force,
         applied_moment_y=applied_moment_y,
         applied_moment_z=applied_moment_z,
-        axial_resistance=compression_resistance_v,
-        moment_resistance_y=bending_resistance_y_v,
-        moment_resistance_z=bending_resistance_y_v,
+        axial_resistance=cs_axial_resistance_input,
+        moment_resistance_y=cs_bending_resistance_input,
+        moment_resistance_z=cs_bending_resistance_input,
         web_area_ratio=0.0,
         flange_area_ratio=0.0,
         delta_moment_y=0.0,
@@ -607,10 +667,10 @@ def calculate(
         applied_axial_force=applied_axial_force,
         applied_moment_y=applied_moment_y,
         applied_moment_z=applied_moment_z,
-        buckling_resistance_y=buckling_resistance_y_v,
-        buckling_resistance_z=buckling_resistance_z_v,
-        buckling_moment_resistance_y=buckling_moment_resistance_y_v,
-        moment_resistance_z_m1=buckling_moment_resistance_y_v,
+        buckling_resistance_y=mb_buckling_resistance_y_input,
+        buckling_resistance_z=mb_buckling_resistance_z_input,
+        buckling_moment_resistance_y=mb_moment_resistance_input,
+        moment_resistance_z_m1=mb_moment_resistance_input,
         slenderness_y=buckling_y["slenderness"],
         slenderness_z=buckling_z["slenderness"],
         c_my=c_my,
@@ -624,6 +684,21 @@ def calculate(
         id="uls-design-checks",
         title="Ultimate limit state utilization checks",
     ):
+        unreduced_governing_buckling_resistance: Annotated[
+            float,
+            symbol(
+                id="N_b_0_Rd",
+                glyph='N_{"b,0,Rd"}',
+                description="Unreduced governing design compression resistance min(N_c,Rd, N_b,y,Rd, N_b,z,Rd, N_b,T,Rd)",
+                unit="kN",
+            ),
+        ] = min(
+            compression_resistance,
+            buckling_y["buckling_resistance"],
+            buckling_z["buckling_resistance"],
+            buckling_t["torsional_buckling_resistance"],
+        )
+
         governing_buckling_resistance: Annotated[
             float,
             symbol(
@@ -632,12 +707,17 @@ def calculate(
                 description="Governing design compression resistance min(N_c,V,Rd, N_b,y,Rd, N_b,z,Rd, N_b,T,Rd)",
                 unit="kN",
             ),
-        ] = min(
-            compression_resistance_v,
-            buckling_y["buckling_resistance"],
-            buckling_z["buckling_resistance"],
-            buckling_t["torsional_buckling_resistance"],
-        )
+        ] = min(compression_resistance_v, unreduced_governing_buckling_resistance)
+
+        unreduced_active_bending_resistance: Annotated[
+            float,
+            symbol(
+                id="M_Rd_0",
+                glyph='M_{"Rd,0"}',
+                description="Unreduced active major-axis bending resistance min(M_c,y,Rd, M_b,y,Rd,gov)",
+                unit="kNm",
+            ),
+        ] = min(bending_resistance_y, buckling_moment_resistance_y)
 
         active_bending_resistance: Annotated[
             float,
@@ -654,10 +734,17 @@ def calculate(
             symbol(
                 id="u_N",
                 glyph="u_{N}",
-                description="Member axial compression buckling utilization N_Ed / N_b,Rd (Cl. 6.3.1)",
+                description="Member axial compression buckling utilization N_Ed / N_b,Rd (Cl. 6.3.1 / 6.2.10)",
                 unit="",
             ),
-        ] = applied_axial_force / governing_buckling_resistance
+        ] = (
+            applied_axial_force / governing_buckling_resistance
+            if governing_buckling_resistance > 0.0
+            else 0.0
+            if applied_axial_force == 0.0
+            else shear_cap["shear_utilization"]
+            + applied_axial_force / unreduced_governing_buckling_resistance
+        )
         check(
             id="compression-utilization",
             targets=("compression_utilization",),
@@ -698,7 +785,14 @@ def calculate(
                 description="Bending utilization M_y,Ed / M_Rd,act with LTB not governing (Cl. 6.2.5 / 6.2.8)",
                 unit="",
             ),
-        ] = applied_moment_y / active_bending_resistance
+        ] = (
+            applied_moment_y / active_bending_resistance
+            if active_bending_resistance > 0.0
+            else 0.0
+            if applied_moment_y == 0.0
+            else shear_cap["shear_utilization"]
+            + applied_moment_y / unreduced_active_bending_resistance
+        )
         check(
             id="bending-utilization",
             targets=("bending_utilization",),
@@ -714,7 +808,17 @@ def calculate(
                 description="Cross-section axial and biaxial bending interaction utilization (Cl. 6.2.9 / 6.2.10)",
                 unit="",
             ),
-        ] = cs_cap["cross_section_utilization"]
+        ] = (
+            cs_cap["cross_section_utilization"]
+            if shear_retention_factor > 0.0
+            else 0.0
+            if (
+                applied_axial_force == 0.0
+                and applied_moment_y == 0.0
+                and applied_moment_z == 0.0
+            )
+            else shear_cap["shear_utilization"] + cs_cap["cross_section_utilization"]
+        )
 
         member_interaction_utilization_6_61: Annotated[
             float,
@@ -724,7 +828,17 @@ def calculate(
                 description="Member buckling interaction utilization Eq. (6.61) (Cl. 6.3.3 Annex B)",
                 unit="",
             ),
-        ] = member_cap["interaction_ratio_6_61"]
+        ] = (
+            member_cap["interaction_ratio_6_61"]
+            if shear_retention_factor > 0.0
+            else 0.0
+            if (
+                applied_axial_force == 0.0
+                and applied_moment_y == 0.0
+                and applied_moment_z == 0.0
+            )
+            else shear_cap["shear_utilization"] + member_cap["interaction_ratio_6_61"]
+        )
 
         member_interaction_utilization_6_62: Annotated[
             float,
@@ -734,7 +848,17 @@ def calculate(
                 description="Member buckling interaction utilization Eq. (6.62) (Cl. 6.3.3 Annex B)",
                 unit="",
             ),
-        ] = member_cap["interaction_ratio_6_62"]
+        ] = (
+            member_cap["interaction_ratio_6_62"]
+            if shear_retention_factor > 0.0
+            else 0.0
+            if (
+                applied_axial_force == 0.0
+                and applied_moment_y == 0.0
+                and applied_moment_z == 0.0
+            )
+            else shear_cap["shear_utilization"] + member_cap["interaction_ratio_6_62"]
+        )
 
         check(
             id="cross-section-interaction-utilization",
