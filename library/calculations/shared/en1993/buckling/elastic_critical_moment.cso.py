@@ -1,4 +1,4 @@
-"""Elastic critical moment for lateral-torsional buckling of doubly symmetric beams."""
+"""Elastic critical moment for lateral-torsional buckling of doubly and monosymmetric beams."""
 
 import math
 from typing import Annotated
@@ -10,7 +10,14 @@ from shared.en1993.material.constants import (
     STEEL_YOUNG_MODULUS,
 )
 
-from .ltb_types import LtbBucklingLength, MomentFactorC1
+from .ltb_types import (
+    LoadHeightZg,
+    LtbBucklingLength,
+    MomentFactorC1,
+    MomentFactorC2,
+    MomentFactorC3,
+    MonosymmetryParameterZj,
+)
 
 
 @calculation(
@@ -79,13 +86,17 @@ def calculate(
         ),
         bounds(gt=0),
     ] = 1.0,
+    moment_factor_c2: MomentFactorC2 = 0.0,
+    load_height_zg: LoadHeightZg = 0.0,
+    moment_factor_c3: MomentFactorC3 = 0.0,
+    monosymmetry_parameter_zj: MonosymmetryParameterZj = 0.0,
 ) -> CalculationResults:
     text(
         id="scope",
         content=(
-            "- Uniform doubly symmetric cross-section (or monosymmetric bent about its symmetry axis) "
-            "with transverse loads applied at the shear centre (C_{2} = z_{g} = 0).\n"
-            "- Excludes destabilizing load-height effects, monosymmetric flange inequality, and cantilevers."
+            "- Uniform doubly symmetric or monosymmetric cross-section bent in the plane of symmetry (NCCI SN003a 3-factor formulation).\n"
+            "- Sign convention: z_{g} > 0 toward compression flange is destabilizing (reduces M_{cr}); z_{j} > 0 with larger flange in compression increases M_{cr} and z_{j} < 0 with stem toe / smaller flange in compression decreases M_{cr}.\n"
+            "- Reduces identically to the doubly symmetric shear-centre formula when z_{g} = 0 and z_{j} = 0; excludes cantilevers and tapered members."
         ),
     )
 
@@ -144,6 +155,19 @@ def calculate(
         ),
     ] = shear_modulus * torsional_constant / elastic_critical_minor_force
 
+    effective_asymmetry_offset: Annotated[
+        float,
+        symbol(
+            id="z_asym",
+            glyph="z_{asym}",
+            description="Combined load-height and monosymmetry offset (C_2 z_g - C_3 z_j)",
+            unit="mm",
+        ),
+    ] = (
+        moment_factor_c2 * load_height_zg
+        - moment_factor_c3 * monosymmetry_parameter_zj
+    )
+
     elastic_critical_moment_nmm: Annotated[
         float,
         symbol(
@@ -155,7 +179,14 @@ def calculate(
     ] = (
         moment_factor_c1
         * elastic_critical_minor_force
-        * math.sqrt(warping_stiffness_term + torsional_stiffness_term)
+        * (
+            math.sqrt(
+                warping_stiffness_term
+                + torsional_stiffness_term
+                + effective_asymmetry_offset**2
+            )
+            - effective_asymmetry_offset
+        )
     )
 
     elastic_critical_moment: Annotated[

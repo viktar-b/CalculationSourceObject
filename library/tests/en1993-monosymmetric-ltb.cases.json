@@ -1,0 +1,928 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-monosymmetric-ltb",
+  "description": "Multi-branch verification, guard rejections, and structural physics invariants for monosymmetric/load-height M_cr, C1/C2/C3/k_c moment factors, Split Tee bending & LTB, and EHS bending & LTB.",
+  "cases": [
+    {
+      "id": "mf-linear-psi-pos1",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Linear end moments uniform sagging (psi = +1.0)",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 1.0 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "ge": 1.0,
+          "lt": 1.01
+        },
+        {
+          "kind": "range",
+          "output": "moment_factor_c3",
+          "gt": 0.99,
+          "le": 1.0
+        },
+        {
+          "kind": "range",
+          "output": "moment_modification_kc",
+          "gt": 0.0,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "mf-linear-psi-pos05",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Linear end moments gradient (psi = +0.5)",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 0.5 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 1.3,
+          "lt": 1.32
+        },
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.99, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "mf-linear-psi-zero",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Linear end moments triangular (psi = 0.0)",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 0.0 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 1.76,
+          "lt": 1.78
+        },
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.99, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "mf-linear-psi-neg05",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Linear end moments double curvature (psi = -0.5)",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -0.5 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 2.32,
+          "lt": 2.34
+        },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
+      ]
+    },
+    {
+      "id": "mf-linear-psi-neg075",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Linear end moments double curvature peak (psi = -0.75)",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -0.75 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 2.56,
+          "lt": 2.58
+        },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
+      ]
+    },
+    {
+      "id": "mf-linear-psi-neg1",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Linear end moments antisymmetric (psi = -1.0)",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -1.0 },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "moment_factor_c1",
+          "gt": 2.54,
+          "lt": 2.56
+        },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
+      ]
+    },
+    {
+      "id": "mf-udl-ss",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Simply supported UDL",
+      "inputs": { "loading_case": 2 },
+      "checks": [
+        { "kind": "range", "output": "moment_factor_c2", "gt": 0.0, "lt": 2.0 },
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "mf-point-ss",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Simply supported central point load",
+      "inputs": { "loading_case": 3 },
+      "checks": [
+        { "kind": "range", "output": "moment_factor_c2", "gt": 0.0, "lt": 2.0 },
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.0, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "mf-two-point",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Equal two-point loads at third points",
+      "inputs": { "loading_case": 4 },
+      "checks": [
+        { "kind": "range", "output": "moment_factor_c2", "gt": 0.0, "lt": 2.0 },
+        { "kind": "range", "output": "moment_factor_c3", "gt": 0.0, "lt": 1.0 },
+        {
+          "kind": "range",
+          "output": "moment_modification_kc",
+          "ge": 0.98,
+          "le": 1.0
+        }
+      ]
+    },
+    {
+      "id": "mf-udl-fixed",
+      "target": "en1993-ltb-moment-factors",
+      "branch": "Fixed-end UDL",
+      "inputs": { "loading_case": 5 },
+      "checks": [
+        { "kind": "range", "output": "moment_factor_c1", "gt": 2.0, "lt": 3.0 },
+        { "kind": "range", "output": "moment_factor_c2", "gt": 1.0, "lt": 2.0 },
+        { "kind": "range", "output": "moment_factor_c3", "ge": 0.0, "lt": 0.01 }
+      ]
+    },
+    {
+      "id": "mcr-doubly-sym-base",
+      "target": "en1993-elastic-critical-moment",
+      "branch": "Doubly symmetric beam with default zero offsets (z_g = 0, z_j = 0)",
+      "inputs": {}
+    },
+    {
+      "id": "mcr-doubly-sym-nonzero-c2-c3-zero-offsets",
+      "target": "en1993-elastic-critical-moment",
+      "branch": "Doubly symmetric beam with non-zero C_2, C_3 and zero offsets reduces identically to base",
+      "inputs": {
+        "moment_factor_c2": 0.454,
+        "load_height_zg": 0.0,
+        "moment_factor_c3": 0.525,
+        "monosymmetry_parameter_zj": 0.0
+      }
+    },
+    {
+      "id": "mcr-zg-stabilizing",
+      "target": "en1993-elastic-critical-moment",
+      "branch": "UDL with stabilizing load height below shear centre (z_g < 0)",
+      "inputs": {
+        "moment_factor_c1": 1.127,
+        "moment_factor_c2": 0.454,
+        "load_height_zg": -225.0
+      }
+    },
+    {
+      "id": "mcr-zg-shear-centre",
+      "target": "en1993-elastic-critical-moment",
+      "branch": "UDL with load applied at shear centre (z_g = 0)",
+      "inputs": {
+        "moment_factor_c1": 1.127,
+        "moment_factor_c2": 0.454,
+        "load_height_zg": 0.0
+      }
+    },
+    {
+      "id": "mcr-zg-destabilizing",
+      "target": "en1993-elastic-critical-moment",
+      "branch": "UDL with destabilizing load height above shear centre (z_g > 0)",
+      "inputs": {
+        "moment_factor_c1": 1.127,
+        "moment_factor_c2": 0.454,
+        "load_height_zg": 225.0
+      }
+    },
+    {
+      "id": "mcr-zj-flange-comp",
+      "target": "en1993-elastic-critical-moment",
+      "branch": "Monosymmetric section with larger flange in compression (z_j > 0)",
+      "inputs": {
+        "moment_factor_c3": 1.0,
+        "monosymmetry_parameter_zj": 120.0
+      }
+    },
+    {
+      "id": "mcr-zj-stem-comp",
+      "target": "en1993-elastic-critical-moment",
+      "branch": "Monosymmetric section with stem toe in compression (z_j < 0)",
+      "inputs": {
+        "moment_factor_c3": 1.0,
+        "monosymmetry_parameter_zj": -120.0
+      }
+    },
+    {
+      "id": "tee-flange-comp-short",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Rolled tee flange in compression, short unrestrained length",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "bending_direction": 1,
+        "buckling_length_lt": 2000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "range", "output": "monosymmetry_parameter_zj", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-flange-comp-mid",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Rolled tee flange in compression, medium unrestrained length",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "bending_direction": 1,
+        "buckling_length_lt": 6000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "range", "output": "monosymmetry_parameter_zj", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-flange-comp-long",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Rolled tee flange in compression, long unrestrained length",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "bending_direction": 1,
+        "buckling_length_lt": 12000.0
+      }
+    },
+    {
+      "id": "tee-flange-comp-c1-high",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Rolled tee flange in compression, higher C_1 moment gradient",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "bending_direction": 1,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.88
+      }
+    },
+    {
+      "id": "tee-stem-comp-mid",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Rolled tee stem toe in compression (Class 4 stem, negative z_j)",
+      "inputs": {
+        "section_breadth": 253.0,
+        "section_depth": 338.9,
+        "web_thickness": 11.7,
+        "flange_thickness": 16.2,
+        "root_radius": 15.2,
+        "bending_direction": 2,
+        "buckling_length_lt": 6000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "range", "output": "monosymmetry_parameter_zj", "lt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-stocky-flange-comp",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Stocky Class 1/2 tee flange in compression (equal M_c,Rd baseline for pure z_j comparison)",
+      "inputs": {
+        "section_breadth": 180.0,
+        "section_depth": 160.0,
+        "web_thickness": 16.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "bending_direction": 1,
+        "buckling_length_lt": 6000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        { "kind": "range", "output": "monosymmetry_parameter_zj", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-stocky-stem-comp",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Stocky Class 1/2 tee stem toe in compression (same M_c,Rd, lower M_b,Rd via z_j < 0)",
+      "inputs": {
+        "section_breadth": 180.0,
+        "section_depth": 160.0,
+        "web_thickness": 16.0,
+        "flange_thickness": 18.0,
+        "root_radius": 12.0,
+        "bending_direction": 2,
+        "buckling_length_lt": 6000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 2 },
+        { "kind": "range", "output": "monosymmetry_parameter_zj", "lt": 0.0 }
+      ]
+    },
+    {
+      "id": "tee-flange-comp-zg-stabilizing",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Rolled tee under UDL with stabilizing load height (z_g < 0)",
+      "inputs": {
+        "bending_direction": 1,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.127,
+        "moment_factor_c2": 0.454,
+        "load_height_zg": -150.0,
+        "moment_factor_c3": 0.525
+      }
+    },
+    {
+      "id": "tee-flange-comp-zg-destabilizing",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Rolled tee under UDL with destabilizing load height (z_g > 0)",
+      "inputs": {
+        "bending_direction": 1,
+        "buckling_length_lt": 6000.0,
+        "moment_factor_c1": 1.127,
+        "moment_factor_c2": 0.454,
+        "load_height_zg": 150.0,
+        "moment_factor_c3": 0.525
+      }
+    },
+    {
+      "id": "tee-class3-minor-and-major",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Class 3 tee flange in compression with Class 3 minor axis and high shear",
+      "inputs": {
+        "section_breadth": 260.0,
+        "section_depth": 220.0,
+        "web_thickness": 14.0,
+        "flange_thickness": 10.0,
+        "root_radius": 10.0,
+        "bending_direction": 1,
+        "rho_v": 0.3
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 },
+        { "kind": "branchFlag", "output": "minor_section_class", "value": 3 },
+        {
+          "kind": "bound",
+          "left": "bending_resistance",
+          "op": "<",
+          "right": "unreduced_bending_resistance"
+        }
+      ]
+    },
+    {
+      "id": "tee-class4-both-axes",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "branch": "Class 4 tee in both major-axis flange compression and minor-axis bending",
+      "inputs": {
+        "section_breadth": 400.0,
+        "section_depth": 300.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 10.0,
+        "root_radius": 12.0,
+        "bending_direction": 1
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        { "kind": "branchFlag", "output": "minor_section_class", "value": 4 },
+        { "kind": "range", "output": "minor_bending_resistance", "gt": 0.0 }
+      ]
+    },
+    {
+      "id": "ehs-major-short",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Class 1 major-axis EHS short span on LTB plateau",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 2000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "bound",
+          "left": "buckling_moment_resistance",
+          "op": "==",
+          "right": "bending_resistance"
+        }
+      ]
+    },
+    {
+      "id": "ehs-major-mid",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Class 1 major-axis EHS slender span with active LTB",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 12000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 1 },
+        {
+          "kind": "range",
+          "output": "ltb_reduction_factor",
+          "gt": 0.0,
+          "lt": 1.0
+        }
+      ]
+    },
+    {
+      "id": "ehs-major-long",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Class 1 major-axis EHS very slender span",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 24000.0
+      }
+    },
+    {
+      "id": "ehs-major-c1-high",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Class 1 major-axis EHS with higher C_1 moment gradient",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 12000.0,
+        "moment_factor_c1": 1.348
+      }
+    },
+    {
+      "id": "ehs-major-class2",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Class 2 major-axis EHS beam",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 6.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 12000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 2 }
+      ]
+    },
+    {
+      "id": "ehs-major-class3",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Class 3 major-axis EHS beam",
+      "inputs": {
+        "major_outer_diameter": 400.0,
+        "minor_outer_diameter": 200.0,
+        "wall_thickness": 6.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 12000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 3 }
+      ]
+    },
+    {
+      "id": "ehs-major-class4-local-governs",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Class 4 major-axis EHS where local shell check (gamma_M1,sh) governs",
+      "inputs": {
+        "major_outer_diameter": 500.0,
+        "minor_outer_diameter": 250.0,
+        "wall_thickness": 6.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 12000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "bound",
+          "left": "governing_bending_resistance",
+          "op": "<=",
+          "right": "bending_resistance"
+        }
+      ]
+    },
+    {
+      "id": "ehs-minor-axis-no-ltb",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Minor-axis (z-z) EHS bending is not susceptible to LTB (M_b,Rd == M_c,Rd)",
+      "inputs": {
+        "major_outer_diameter": 300.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0,
+        "bending_axis": 2,
+        "buckling_length_lt": 20000.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "ltb_slenderness",
+          "ge": 0.0,
+          "lt": 0.001
+        },
+        {
+          "kind": "bound",
+          "left": "buckling_moment_resistance",
+          "op": "==",
+          "right": "bending_resistance"
+        },
+        {
+          "kind": "bound",
+          "left": "governing_bending_resistance",
+          "op": "==",
+          "right": "bending_resistance"
+        }
+      ]
+    },
+    {
+      "id": "ehs-chs-limit-class1",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Degenerate circular EHS (h = b) Class 1 reduces identically to CHS",
+      "inputs": {
+        "major_outer_diameter": 219.1,
+        "minor_outer_diameter": 219.1,
+        "wall_thickness": 6.3,
+        "bending_axis": 1,
+        "buckling_length_lt": 20000.0
+      },
+      "checks": [
+        {
+          "kind": "range",
+          "output": "ltb_slenderness",
+          "ge": 0.0,
+          "lt": 0.001
+        },
+        {
+          "kind": "bound",
+          "left": "buckling_moment_resistance",
+          "op": "==",
+          "right": "bending_resistance"
+        }
+      ]
+    },
+    {
+      "id": "chs-ref-class1",
+      "target": "en1993-chs-bending-ltb",
+      "branch": "Reference Class 1 CHS matching EHS h = b limit",
+      "inputs": {
+        "outside_diameter": 219.1,
+        "wall_thickness": 6.3
+      }
+    },
+    {
+      "id": "ehs-chs-limit-class4",
+      "target": "en1993-ehs-bending-ltb",
+      "branch": "Degenerate circular EHS (h = b) Class 4 reduces identically to CHS",
+      "inputs": {
+        "major_outer_diameter": 508.0,
+        "minor_outer_diameter": 508.0,
+        "wall_thickness": 5.0,
+        "bending_axis": 1,
+        "buckling_length_lt": 20000.0,
+        "shell_length": 4000.0
+      },
+      "checks": [
+        { "kind": "branchFlag", "output": "section_class", "value": 4 },
+        {
+          "kind": "range",
+          "output": "ltb_slenderness",
+          "ge": 0.0,
+          "lt": 0.001
+        },
+        {
+          "kind": "bound",
+          "left": "buckling_moment_resistance",
+          "op": "==",
+          "right": "bending_resistance"
+        }
+      ]
+    },
+    {
+      "id": "chs-ref-class4",
+      "target": "en1993-chs-bending-ltb",
+      "branch": "Reference Class 4 CHS matching EHS h = b limit",
+      "inputs": {
+        "outside_diameter": 508.0,
+        "wall_thickness": 5.0,
+        "shell_length": 4000.0
+      }
+    }
+  ],
+  "rejections": [
+    {
+      "id": "mf-reject-invalid-case",
+      "target": "en1993-ltb-moment-factors",
+      "guard": "choice",
+      "reason": "Loading case must be an integer choice 1..5",
+      "inputs": { "loading_case": 6 }
+    },
+    {
+      "id": "mf-reject-psi-above-1",
+      "target": "en1993-ltb-moment-factors",
+      "guard": "bounds",
+      "reason": "End-moment ratio psi cannot exceed +1.0",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": 1.2 }
+    },
+    {
+      "id": "mf-reject-psi-below-neg1",
+      "target": "en1993-ltb-moment-factors",
+      "guard": "bounds",
+      "reason": "End-moment ratio psi cannot be below -1.0",
+      "inputs": { "loading_case": 1, "end_moment_ratio_psi": -1.1 }
+    },
+    {
+      "id": "mcr-reject-negative-c2",
+      "target": "en1993-elastic-critical-moment",
+      "guard": "bounds",
+      "reason": "Moment factor C_2 must be non-negative",
+      "inputs": { "moment_factor_c2": -0.1 }
+    },
+    {
+      "id": "mcr-reject-negative-c3",
+      "target": "en1993-elastic-critical-moment",
+      "guard": "bounds",
+      "reason": "Moment factor C_3 must be non-negative",
+      "inputs": { "moment_factor_c3": -0.2 }
+    },
+    {
+      "id": "tee-reject-invalid-direction",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "guard": "choice",
+      "reason": "Tee bending direction must be 1 (flange) or 2 (stem toe)",
+      "inputs": { "bending_direction": 3 }
+    },
+    {
+      "id": "tee-reject-narrow-breadth",
+      "target": "en1993-tee-split-from-i-bending-ltb",
+      "guard": "assert",
+      "reason": "Breadth must exceed web thickness plus twice root radius",
+      "inputs": {
+        "section_breadth": 30.0,
+        "web_thickness": 12.0,
+        "root_radius": 15.0
+      },
+      "messageIncludes": "Section breadth"
+    },
+    {
+      "id": "ehs-reject-major-lt-minor",
+      "target": "en1993-ehs-bending-ltb",
+      "guard": "assert",
+      "reason": "Major outer diameter must be at least minor outer diameter",
+      "inputs": {
+        "major_outer_diameter": 120.0,
+        "minor_outer_diameter": 150.0,
+        "wall_thickness": 8.0
+      },
+      "messageIncludes": "Major outer diameter"
+    },
+    {
+      "id": "ehs-reject-invalid-axis",
+      "target": "en1993-ehs-bending-ltb",
+      "guard": "choice",
+      "reason": "Bending axis must be 1 (major) or 2 (minor)",
+      "inputs": { "bending_axis": 3 }
+    }
+  ],
+  "invariants": [
+    {
+      "id": "mf-linear-c1-non-decreasing-as-psi-drops",
+      "kind": "monotonicity",
+      "description": "Linear end-moment C_1 is non-decreasing as psi moves from +1 (uniform) to -1 (double curvature)",
+      "output": "moment_factor_c1",
+      "direction": "non-decreasing",
+      "cases": [
+        "mf-linear-psi-pos1",
+        "mf-linear-psi-pos05",
+        "mf-linear-psi-zero",
+        "mf-linear-psi-neg05",
+        "mf-linear-psi-neg1"
+      ]
+    },
+    {
+      "id": "mf-linear-kc-strictly-decreasing-as-psi-drops",
+      "kind": "monotonicity",
+      "description": "Table 6.6 k_c decreases strictly as psi moves from +1 to -1",
+      "output": "moment_modification_kc",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "mf-linear-psi-pos1",
+        "mf-linear-psi-pos05",
+        "mf-linear-psi-zero",
+        "mf-linear-psi-neg05",
+        "mf-linear-psi-neg1"
+      ]
+    },
+    {
+      "id": "mf-linear-c3-non-increasing-as-psi-drops",
+      "kind": "monotonicity",
+      "description": "Linear end-moment monosymmetry factor C_3 holds 1.0 for single curvature (psi >= 0) and drops to 0 under moment reversal (psi < 0)",
+      "output": "moment_factor_c3",
+      "direction": "non-increasing",
+      "cases": [
+        "mf-linear-psi-pos1",
+        "mf-linear-psi-pos05",
+        "mf-linear-psi-zero",
+        "mf-linear-psi-neg05",
+        "mf-linear-psi-neg075",
+        "mf-linear-psi-neg1"
+      ]
+    },
+    {
+      "id": "mf-linear-c3-constant-single-curvature",
+      "kind": "identity",
+      "description": "ENV 1993-1-1 Table F.1.1 C_3 stays identical (1.000) across single-curvature linear end moments (psi = +1.0 and psi = 0.0)",
+      "leftCase": "mf-linear-psi-pos1",
+      "rightCase": "mf-linear-psi-zero",
+      "pairs": [["moment_factor_c3", "moment_factor_c3"]]
+    },
+    {
+      "id": "mf-two-point-kc-exceeds-udl",
+      "kind": "monotonicity",
+      "description": "Equal third-point loading has a fuller moment diagram than simply supported UDL, so its k_c is strictly greater",
+      "output": "moment_modification_kc",
+      "direction": "strictly-increasing",
+      "cases": ["mf-udl-ss", "mf-two-point"]
+    },
+    {
+      "id": "mcr-zero-offsets-identity",
+      "kind": "identity",
+      "description": "General 3-factor M_cr reduces identically to doubly symmetric formula when z_g = z_j = 0 regardless of C_2, C_3",
+      "leftCase": "mcr-doubly-sym-base",
+      "rightCase": "mcr-doubly-sym-nonzero-c2-c3-zero-offsets",
+      "pairs": [
+        ["elastic_critical_minor_force", "elastic_critical_minor_force"],
+        ["elastic_critical_moment", "elastic_critical_moment"]
+      ]
+    },
+    {
+      "id": "mcr-load-height-monotonicity",
+      "kind": "monotonicity",
+      "description": "M_cr strictly decreases from stabilizing (z_g < 0) through shear centre (z_g = 0) to destabilizing (z_g > 0)",
+      "output": "elastic_critical_moment",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "mcr-zg-stabilizing",
+        "mcr-zg-shear-centre",
+        "mcr-zg-destabilizing"
+      ]
+    },
+    {
+      "id": "mcr-monosymmetry-zj-monotonicity",
+      "kind": "monotonicity",
+      "description": "M_cr strictly decreases from flange-in-compression (z_j > 0) through doubly symmetric (z_j = 0) to stem-in-compression (z_j < 0)",
+      "output": "elastic_critical_moment",
+      "direction": "strictly-decreasing",
+      "cases": ["mcr-zj-flange-comp", "mcr-doubly-sym-base", "mcr-zj-stem-comp"]
+    },
+    {
+      "id": "tee-stem-comp-lt-flange-comp-default",
+      "kind": "monotonicity",
+      "description": "Default rolled tee M_b,Rd is strictly lower with stem toe in compression than flange in compression",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["tee-flange-comp-mid", "tee-stem-comp-mid"]
+    },
+    {
+      "id": "tee-stem-comp-lt-flange-comp-stocky",
+      "kind": "monotonicity",
+      "description": "Stocky Class 1/2 tee with identical M_c,Rd has strictly lower M_b,Rd when stem toe is in compression than flange in compression",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["tee-stocky-flange-comp", "tee-stocky-stem-comp"]
+    },
+    {
+      "id": "tee-buckling-non-increasing-in-length",
+      "kind": "monotonicity",
+      "description": "Tee M_b,Rd is non-increasing as unrestrained length grows",
+      "output": "buckling_moment_resistance",
+      "direction": "non-increasing",
+      "cases": [
+        "tee-flange-comp-short",
+        "tee-flange-comp-mid",
+        "tee-flange-comp-long"
+      ]
+    },
+    {
+      "id": "tee-buckling-non-decreasing-in-c1",
+      "kind": "monotonicity",
+      "description": "Tee M_b,Rd is non-decreasing as moment factor C_1 increases",
+      "output": "buckling_moment_resistance",
+      "direction": "non-decreasing",
+      "cases": ["tee-flange-comp-mid", "tee-flange-comp-c1-high"]
+    },
+    {
+      "id": "tee-destabilizing-zg-reduces-mb",
+      "kind": "monotonicity",
+      "description": "Tee M_b,Rd strictly decreases from stabilizing (z_g < 0) to destabilizing (z_g > 0) load height",
+      "output": "buckling_moment_resistance",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "tee-flange-comp-zg-stabilizing",
+        "tee-flange-comp-zg-destabilizing"
+      ]
+    },
+    {
+      "id": "tee-buckling-le-cross-section",
+      "kind": "bound",
+      "description": "Tee M_b,Rd never exceeds unreduced cross-section bending resistance M_c,0,Rd",
+      "cases": [
+        "tee-flange-comp-short",
+        "tee-flange-comp-mid",
+        "tee-flange-comp-long",
+        "tee-stem-comp-mid",
+        "tee-stocky-flange-comp",
+        "tee-stocky-stem-comp",
+        "tee-class3-minor-and-major",
+        "tee-class4-both-axes"
+      ],
+      "left": "buckling_moment_resistance",
+      "op": "<=",
+      "right": "unreduced_bending_resistance"
+    },
+    {
+      "id": "ehs-buckling-non-increasing-in-length",
+      "kind": "monotonicity",
+      "description": "Major-axis EHS M_b,Rd is non-increasing as unrestrained length grows",
+      "output": "buckling_moment_resistance",
+      "direction": "non-increasing",
+      "cases": ["ehs-major-short", "ehs-major-mid", "ehs-major-long"]
+    },
+    {
+      "id": "ehs-buckling-non-decreasing-in-c1",
+      "kind": "monotonicity",
+      "description": "Major-axis EHS M_b,Rd is non-decreasing as moment factor C_1 increases",
+      "output": "buckling_moment_resistance",
+      "direction": "non-decreasing",
+      "cases": ["ehs-major-mid", "ehs-major-c1-high"]
+    },
+    {
+      "id": "ehs-chi-lt-unit-interval",
+      "kind": "range",
+      "description": "EHS LTB reduction factor stays within (0, 1]",
+      "cases": [
+        "ehs-major-short",
+        "ehs-major-mid",
+        "ehs-major-long",
+        "ehs-major-class2",
+        "ehs-major-class3",
+        "ehs-major-class4-local-governs",
+        "ehs-minor-axis-no-ltb",
+        "ehs-chs-limit-class1",
+        "ehs-chs-limit-class4"
+      ],
+      "output": "ltb_reduction_factor",
+      "gt": 0.0,
+      "le": 1.0
+    },
+    {
+      "id": "ehs-h-equals-b-matches-chs-class1",
+      "kind": "identity",
+      "description": "Class 1 EHS at h = b reduces identically to CHS bending & LTB",
+      "leftCase": "ehs-chs-limit-class1",
+      "rightCase": "chs-ref-class1",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["governing_section_modulus", "governing_section_modulus"],
+        ["bending_resistance", "bending_resistance"],
+        ["ltb_reduction_factor", "ltb_reduction_factor"],
+        ["buckling_moment_resistance", "buckling_moment_resistance"],
+        ["governing_bending_resistance", "governing_bending_resistance"]
+      ]
+    },
+    {
+      "id": "ehs-h-equals-b-matches-chs-class4",
+      "kind": "identity",
+      "description": "Class 4 EHS at h = b reduces identically to CHS bending & LTB",
+      "leftCase": "ehs-chs-limit-class4",
+      "rightCase": "chs-ref-class4",
+      "pairs": [
+        ["section_class", "section_class"],
+        ["cross_section_partial_factor", "cross_section_partial_factor"],
+        ["governing_section_modulus", "governing_section_modulus"],
+        ["bending_resistance", "bending_resistance"],
+        ["ltb_reduction_factor", "ltb_reduction_factor"],
+        ["buckling_moment_resistance", "buckling_moment_resistance"],
+        ["governing_bending_resistance", "governing_bending_resistance"]
+      ]
+    }
+  ]
+}
