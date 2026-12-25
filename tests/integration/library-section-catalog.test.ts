@@ -2,13 +2,14 @@ import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   executeDevBatch,
@@ -20,6 +21,7 @@ import {
   CalculationDefinitionSchema,
 } from '@cs-object/core';
 import { beforeEach, describe, expect, test } from 'vitest';
+import { extractFunctionParamNames } from '../../library/api/_lib/manifest.ts';
 import type { buildOpenApiSpec } from '../../library/api/_lib/openapi.ts';
 import { resetRateLimiter } from '../../library/api/_lib/rate-limit.ts';
 import * as gateway from '../../library/api/gateway.ts';
@@ -34,6 +36,7 @@ import {
   getTotalSectionCount,
   listSectionCatalogs,
   listSectionSeries,
+  primaryWidthMm,
   projectInputsForReport,
   SECTION_CATALOG_IDS,
   SECTION_SERIES_IDS,
@@ -42,63 +45,17 @@ import {
   SectionCatalogListEntrySchema,
   SectionCatalogMetadataSchema,
   SectionSeriesSummarySchema,
+  searchSections,
 } from '../../library/catalog/index.ts';
 import { resolvePython } from '../../library/scripts/lib-runner-utils.mjs';
+import {
+  checkBrandingGuardrail,
+  checkCatalogStandardsGuardrail,
+} from '../../library/scripts/verify-library.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const libraryDir = join(repoRoot, 'library');
 const catalogDir = join(libraryDir, 'catalog');
-
-function collectTextFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...collectTextFiles(full));
-    } else if (
-      entry.name.endsWith('.ts') ||
-      entry.name.endsWith('.md') ||
-      entry.name.endsWith('.json')
-    ) {
-      out.push(full);
-    }
-  }
-  return out.sort();
-}
-
-const DISALLOWED_PATTERNS: readonly {
-  readonly label: string;
-  readonly regex: RegExp;
-}[] = [
-  {
-    label: 'term-1',
-    regex: new RegExp(`\\b${['blue', 'book'].join('\\s+')}\\b`, 'i'),
-  },
-  { label: 'term-2', regex: new RegExp(['blue', 'book'].join('-'), 'i') },
-  { label: 'term-3', regex: new RegExp(['blue', 'book'].join('_'), 'i') },
-  {
-    label: 'term-4',
-    regex: new RegExp(`\\b${['steel', 'for', 'life'].join('\\s+')}\\b`, 'i'),
-  },
-  {
-    label: 'term-5',
-    regex: new RegExp(`\\b${['sci', 'p363'].join('[\\s-]?')}\\b`, 'i'),
-  },
-  {
-    label: 'term-6',
-    regex: new RegExp(`\\b${['sci', 'p202'].join('[\\s-]?')}\\b`, 'i'),
-  },
-  {
-    label: 'term-7',
-    regex: new RegExp(`\\b${['bs', '5950'].join('\\s*')}\\b`, 'i'),
-  },
-  { label: 'non-cen-bs-en', regex: /\bBS\s+EN\b/i },
-  { label: 'non-cen-din-en', regex: /\bDIN\s+EN\b/i },
-  { label: 'non-cen-nf-en', regex: /\bNF\s+EN\b/i },
-  { label: 'non-cen-nen-en', regex: /\bNEN\s+EN\b/i },
-  { label: 'non-cen-bs-4-1', regex: /\bBS\s+4-1\b/i },
-  { label: 'legacy-layer-c', regex: /\bLayer\s+C\b/i },
-];
 
 const FORBIDDEN_COMPUTED_OR_COMMERCIAL_KEYS = new Set([
   'area',
@@ -629,20 +586,247 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     }
     expect(provenance).not.toContain('iso_bolts');
 
-    const files = collectTextFiles(catalogDir);
-    expect(files.length).toBeGreaterThanOrEqual(7);
-    for (const filePath of files) {
-      const content = readFileSync(filePath, 'utf8');
-      for (const { label, regex } of DISALLOWED_PATTERNS) {
-        expect(regex.test(filePath), `${filePath} path matched ${label}`).toBe(
-          false,
-        );
-        expect(
-          regex.test(content),
-          `${filePath} content matched ${label}`,
-        ).toBe(false);
+    const branding = checkBrandingGuardrail(libraryDir);
+    expect(branding.ok).toBe(true);
+    expect(branding.scannedFiles).toBeGreaterThanOrEqual(7);
+
+    const catalogStandards = checkCatalogStandardsGuardrail(libraryDir);
+    expect(catalogStandards.ok).toBe(true);
+    expect(catalogStandards.scannedFiles).toBeGreaterThanOrEqual(7);
+  });
+
+  test('primaryWidthMm and searchSections width filters cover all 150 SHS entries (shs_hf and shs_cf)', () => {
+    for (const entry of getAllSectionListEntries()) {
+      const width = primaryWidthMm(entry);
+      expect(
+        width,
+        `${entry.catalog}/${entry.series}/${entry.id} primaryWidthMm`,
+      ).toBeGreaterThan(0);
+      if (entry.shape === 'shs') {
+        expect(width).toBe(entry.inputs.section_depth);
       }
     }
+
+    const shsHfAll = searchSections({
+      series: 'shs_hf',
+      minWidth: 40,
+      maxWidth: 400,
+    });
+    expect(shsHfAll.total).toBe(74);
+    expect(shsHfAll.matched).toBe(74);
+    expect(shsHfAll.sections).toHaveLength(74);
+
+    const shsCfAll = searchSections({
+      series: 'shs_cf',
+      minWidth: 40,
+      maxWidth: 400,
+    });
+    expect(shsCfAll.total).toBe(76);
+    expect(shsCfAll.matched).toBe(76);
+    expect(shsCfAll.sections).toHaveLength(76);
+
+    const shsHfBand = searchSections({
+      series: 'shs_hf',
+      minWidth: 100,
+      maxWidth: 150,
+    });
+    expect(shsHfBand.matched).toBe(20);
+    expect(shsHfBand.sections).toHaveLength(20);
+    for (const entry of shsHfBand.sections) {
+      expect(entry.inputs.section_depth).toBeGreaterThanOrEqual(100);
+      expect(entry.inputs.section_depth).toBeLessThanOrEqual(150);
+    }
+
+    const shsCfBand = searchSections({
+      series: 'shs_cf',
+      minWidth: 100,
+      maxWidth: 150,
+    });
+    expect(shsCfBand.matched).toBe(21);
+    expect(shsCfBand.sections).toHaveLength(21);
+    for (const entry of shsCfBand.sections) {
+      expect(entry.inputs.section_depth).toBeGreaterThanOrEqual(100);
+      expect(entry.inputs.section_depth).toBeLessThanOrEqual(150);
+    }
+  });
+
+  test('verify-library guardrails reject hyphenated/compact non-CEN citations, branding tokens, .json files, and paths', () => {
+    const writeTempLibraryFile = (relPath: string, content: string): string => {
+      const dir = mkdtempSync(join(tmpdir(), 'cso-guardrail-test-'));
+      const full = join(dir, relPath);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content, 'utf8');
+      return dir;
+    };
+
+    const nonCenCases: readonly {
+      readonly relPath: string;
+      readonly content: string;
+      readonly expected: RegExp;
+    }[] = [
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// BS-EN 10365\n',
+        expected: /BS EN/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// BS_EN_10365\n',
+        expected: /BS EN/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// DIN-EN 10365\n',
+        expected: /DIN EN/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// NF_EN 10365\n',
+        expected: /NF EN/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// NEN-EN 10365\n',
+        expected: /NEN EN/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// BS4-1\n',
+        expected: /BS 4-1/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// BS5950\n',
+        expected: /BS 5950/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// UK-NA and DIN_NA\n',
+        expected: /UK\/DIN\/NF\/NEN NA/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// NF-NA and NEN_NA\n',
+        expected: /UK\/DIN\/NF\/NEN NA/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// EN 1993-1-1/NA\n',
+        expected: /EN 199x\/NA/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: '// EN1993/NA\n',
+        expected: /EN 199x\/NA/u,
+      },
+      {
+        relPath: 'catalog/sample.md',
+        content: 'Legacy Layer C reference\n',
+        expected: /Layer C/u,
+      },
+      {
+        relPath: 'catalog/meta.json',
+        content: '{"standard": "BS-EN 10210-2"}\n',
+        expected: /meta\.json:1.*BS EN/u,
+      },
+      {
+        relPath: 'catalog/bs_en_10365.json',
+        content: '{"standard": "EN 10365"}\n',
+        expected: /bs_en_10365\.json:0.*BS EN/u,
+      },
+      {
+        relPath: 'catalog/uk-na-notes.md',
+        content: 'Clean body\n',
+        expected: /uk-na-notes\.md:0.*UK\/DIN\/NF\/NEN NA/u,
+      },
+    ];
+
+    for (const tc of nonCenCases) {
+      const dir = writeTempLibraryFile(tc.relPath, tc.content);
+      try {
+        expect(
+          () => checkCatalogStandardsGuardrail(dir),
+          `${tc.relPath} (${tc.content.trim()})`,
+        ).toThrow(tc.expected);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    const brandingCases: readonly {
+      readonly relPath: string;
+      readonly content: string;
+      readonly expected: RegExp;
+    }[] = [
+      {
+        relPath: 'catalog/sample.ts',
+        content: `// https://${['steel', 'for', 'life'].join('')}.example\n`,
+        expected: /Steel for Life/u,
+      },
+      {
+        relPath: 'catalog/sample.md',
+        content: `${['steel', 'for', 'life'].join('-')}\n`,
+        expected: /Steel for Life/u,
+      },
+      {
+        relPath: 'catalog/sample.json',
+        content: `{"ref": "${['sci', 'p363'].join('_')}"}\n`,
+        expected: /SCI P363/u,
+      },
+      {
+        relPath: 'catalog/sample.ts',
+        content: `const ref = '${['sci', 'p202'].join('_')}';\n`,
+        expected: /SCI P202/u,
+      },
+      {
+        relPath: `catalog/${['steel', 'for', 'life'].join('-')}.json`,
+        content: '{"standard": "EN 10365"}\n',
+        expected: /:0.*Steel for Life/u,
+      },
+    ];
+
+    for (const tc of brandingCases) {
+      const dir = writeTempLibraryFile(tc.relPath, tc.content);
+      try {
+        expect(
+          () => checkBrandingGuardrail(dir),
+          `${tc.relPath} (${tc.content.trim()})`,
+        ).toThrow(tc.expected);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test('extractFunctionParamNames skips docstrings, comments, and escaped quotes inside triple-quoted strings', () => {
+    const source = [
+      '"""',
+      'Module docstring example:',
+      'def calculate(fake_in_docstring: float = 1.0):',
+      '    pass',
+      'Escaped triple quotes inside docstring: \\"\\"\\"',
+      'def calculate(fake_after_escaped_triple: float = 2.0):',
+      '    pass',
+      '"""',
+      '# def calculate(fake_in_comment: float = 3.0):',
+      "EXAMPLE = 'line1 \\",
+      "def calculate(fake_in_single_string: float = 4.0):'",
+      '',
+      'def calculate(',
+      '    # leading comment',
+      '    section_depth: Annotated[float, symbol(description="""Depth \\"\\"\\", fake_param: float""")] = 200.0,',
+      "    section_width: Annotated[float, symbol(description='Width \\'quoted\\', other')] = 100.0,",
+      '    wall_thickness: Annotated[float, bounds(gt=0)] = 6.3,',
+      ') -> CalculationResults:',
+      '    return {}',
+    ].join('\n');
+
+    expect(extractFunctionParamNames(source, 'calculate')).toEqual([
+      'section_depth',
+      'section_width',
+      'wall_thickness',
+    ]);
+    expect(extractFunctionParamNames(source, 'missing_fn')).toBeUndefined();
   });
 });
 
@@ -869,9 +1053,13 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
     );
     expect(ukRes.status).toBe(200);
     const ukBody = (await ukRes.json()) as {
+      totalCatalogs: number;
       totalSeries: number;
+      catalogs: { id: string }[];
       series: { id: string }[];
     };
+    expect(ukBody.totalCatalogs).toBe(1);
+    expect(ukBody.catalogs.map((c) => c.id)).toEqual(['en']);
     expect(ukBody.series.map((s) => s.id)).toEqual(['ub', 'uc', 'ubp']);
     expect(ukBody.totalSeries).toBe(3);
 
@@ -1043,6 +1231,8 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
       'https://library.cs-object.com/api/v1/sections?region=us',
       'https://library.cs-object.com/api/v1/sections?shape=bolts',
       'https://library.cs-object.com/api/v1/sections/en?region=invalid',
+      'https://library.cs-object.com/api/v1/sections/en/ub?limit=',
+      'https://library.cs-object.com/api/v1/sections/en/ub?limit=%20',
       'https://library.cs-object.com/api/v1/sections/en/ub?limit=0',
       'https://library.cs-object.com/api/v1/sections/en/ub?limit=501',
       'https://library.cs-object.com/api/v1/sections/en/ub?report_id=en1993-chs',
@@ -1055,8 +1245,17 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
       expect(res.headers.get('content-type')).toBe(
         'application/problem+json; charset=utf-8',
       );
-      const body = (await res.json()) as { code: string };
+      const body = (await res.json()) as {
+        code: string;
+        error: string;
+        resolution: string;
+      };
       expect(body.code, badUrl).toBe('invalid_request');
+      expect(body.resolution, badUrl).not.toContain('UTF-8 JSON');
+      if (badUrl.includes('report_id=en1993-chs')) {
+        expect(body.error, badUrl).toMatch(/^Query parameter "report_id"/u);
+        expect(body.resolution, badUrl).toContain('report_id');
+      }
     }
 
     const unknownCatalogRes = await gateway.GET(
@@ -1365,6 +1564,10 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
     expect(docsMd).toContain('?report_id=');
     expect(docsMd).toContain('cso_list_section_series');
     expect(docsMd).toContain('cso_search_sections');
+    expect(docsMd).toContain('section_catalog_not_found');
+    expect(docsMd).toContain('section_series_not_found');
+    expect(docsMd).toContain('section_not_found');
+    expect(docsMd).toContain('/sections*');
     expect(docsMd).not.toContain('ISO bolt');
 
     const docsHtml = await site
@@ -1376,6 +1579,10 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
       .text();
     expect(docsHtml).toContain('/api/v1/sections/{catalog}/{series}');
     expect(docsHtml).toContain('?report_id=');
+    expect(docsHtml).toContain('section_catalog_not_found');
+    expect(docsHtml).toContain('section_series_not_found');
+    expect(docsHtml).toContain('section_not_found');
+    expect(docsHtml).toContain('/sections*');
 
     const llms = await site
       .GET(new Request('https://library.cs-object.com/llms.txt'))
@@ -1545,6 +1752,98 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
       outside_diameter: 168.3,
       wall_thickness: 6.3,
     });
+
+    const shsWidthSearchRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 41,
+      method: 'tools/call',
+      params: {
+        name: 'cso_search_sections',
+        arguments: {
+          series: 'shs_hf',
+          min_width: 100,
+          max_width: 150,
+          limit: 100,
+        },
+      },
+    });
+    const shsWidthSearchBody = (await shsWidthSearchRes.json()) as {
+      result: {
+        isError: boolean;
+        structuredContent: {
+          matched: number;
+          returned: number;
+          sections: SectionCatalogEntry[];
+        };
+      };
+    };
+    expect(shsWidthSearchBody.result.isError).toBe(false);
+    expect(shsWidthSearchBody.result.structuredContent.matched).toBe(20);
+    expect(shsWidthSearchBody.result.structuredContent.returned).toBe(20);
+
+    const badListCatalogRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 50,
+      method: 'tools/call',
+      params: {
+        name: 'cso_list_section_series',
+        arguments: { catalog: 'unknown_catalog' },
+      },
+    });
+    const badListCatalogBody = (await badListCatalogRes.json()) as {
+      result: { isError: boolean; structuredContent: { code: string } };
+    };
+    expect(badListCatalogBody.result.isError).toBe(true);
+    expect(badListCatalogBody.result.structuredContent.code).toBe(
+      'section_catalog_not_found',
+    );
+
+    const emptyStandardListRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 51,
+      method: 'tools/call',
+      params: {
+        name: 'cso_list_section_series',
+        arguments: { standard: 'NONEXISTENT_STD' },
+      },
+    });
+    const emptyStandardListBody = (await emptyStandardListRes.json()) as {
+      result: {
+        isError: boolean;
+        structuredContent: {
+          matched: number;
+          catalogs: { id: string }[];
+          series: { id: string }[];
+        };
+      };
+    };
+    expect(emptyStandardListBody.result.isError).toBe(false);
+    expect(emptyStandardListBody.result.structuredContent.matched).toBe(0);
+    expect(emptyStandardListBody.result.structuredContent.catalogs).toEqual([]);
+    expect(emptyStandardListBody.result.structuredContent.series).toEqual([]);
+
+    for (const badReportId of ['', '   ', 123, null]) {
+      const badReportIdRes = await rpcPost({
+        jsonrpc: '2.0',
+        id: 52,
+        method: 'tools/call',
+        params: {
+          name: 'cso_search_sections',
+          arguments: { series: 'ipe', report_id: badReportId },
+        },
+      });
+      const badReportIdBody = (await badReportIdRes.json()) as {
+        result: {
+          isError: boolean;
+          structuredContent: { status: number; code: string };
+        };
+      };
+      expect(badReportIdBody.result.isError).toBe(true);
+      expect(badReportIdBody.result.structuredContent.status).toBe(400);
+      expect(badReportIdBody.result.structuredContent.code).toBe(
+        'invalid_request',
+      );
+    }
 
     const badCatalogRes = await rpcPost({
       jsonrpc: '2.0',

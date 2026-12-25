@@ -26,12 +26,12 @@ function fromRolledITuples(
   }));
 }
 
-function roundHalf(value: number): number {
+function roundTo2Decimals(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
 function formatNominalNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(value);
+  return String(value);
 }
 
 function deriveSplitTees(
@@ -51,7 +51,7 @@ function deriveSplitTees(
       designation: `${id} ${suffix}`,
       inputs: {
         section_breadth: parent.inputs.section_width,
-        section_depth: roundHalf(parent.inputs.section_depth / 2),
+        section_depth: roundTo2Decimals(parent.inputs.section_depth / 2),
         web_thickness: parent.inputs.web_thickness,
         flange_thickness: parent.inputs.flange_thickness,
         root_radius: parent.inputs.root_radius,

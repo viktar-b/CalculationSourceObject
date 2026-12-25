@@ -316,12 +316,13 @@ const MCP_TOOLS = [
           type: 'number',
           minimum: 0,
           description:
-            'Minimum secondary outer dimension in mm (section_width, section_breadth, minor_outer_diameter, side_length, short_leg, or outside_diameter).',
+            'Minimum secondary outer dimension in mm (section_width, section_breadth, minor_outer_diameter, side_length, short_leg, outside_diameter, or section_depth for SHS).',
         },
         max_width: {
           type: 'number',
           minimum: 0,
-          description: 'Maximum secondary outer dimension in mm.',
+          description:
+            'Maximum secondary outer dimension in mm (same width mapping as min_width, including section_depth for SHS).',
         },
         min_thickness: {
           type: 'number',
@@ -761,10 +762,7 @@ async function handleToolCall(
       const normalized = args.catalog.trim().toLowerCase();
       if (!isSectionCatalogId(normalized)) {
         return toolFailure(
-          new HttpError(
-            400,
-            `Unknown catalog ${args.catalog}; valid catalogs: ${SECTION_CATALOG_IDS.join(', ')}`,
-          ),
+          new HttpError(404, `Unknown section catalog ${args.catalog}`),
           origin,
         );
       }
@@ -818,9 +816,6 @@ async function handleToolCall(
         ? args.standard.trim().toLowerCase()
         : '';
     const allCatalogs = listHostedSectionCatalogs();
-    const catalogs = catalogFilter
-      ? allCatalogs.filter((item) => item.id === catalogFilter)
-      : allCatalogs;
     const allSeries = listHostedSectionSeries();
     const matched = listHostedSectionSeries({
       catalog: catalogFilter,
@@ -835,6 +830,15 @@ async function handleToolCall(
       }
       return true;
     });
+    const matchedCatalogIds =
+      regionFilter || shapeFilter || standardFilter
+        ? new Set(matched.map((item) => item.catalog))
+        : undefined;
+    const catalogs = allCatalogs.filter(
+      (item) =>
+        (!catalogFilter || item.id === catalogFilter) &&
+        (!matchedCatalogIds || matchedCatalogIds.has(item.id)),
+    );
     return toolSuccess({
       total_catalogs: allCatalogs.length,
       total_series: allSeries.length,
@@ -954,15 +958,21 @@ async function handleToolCall(
       typeof args.query === 'string' && args.query.trim()
         ? args.query.trim()
         : undefined;
-    const reportId =
-      typeof args.report_id === 'string' && args.report_id.trim()
-        ? args.report_id.trim()
-        : undefined;
-    if (reportId && !getCatalogEntry(reportId)) {
-      return toolFailure(
-        new HttpError(404, `Unknown report ${reportId}`),
-        origin,
-      );
+    let reportId: string | undefined;
+    if (args.report_id !== undefined) {
+      if (typeof args.report_id !== 'string' || !args.report_id.trim()) {
+        return toolFailure(
+          new HttpError(400, 'report_id must be a non-empty string'),
+          origin,
+        );
+      }
+      reportId = args.report_id.trim();
+      if (!getCatalogEntry(reportId)) {
+        return toolFailure(
+          new HttpError(404, `Unknown report ${reportId}`),
+          origin,
+        );
+      }
     }
 
     const rawLimit =

@@ -461,14 +461,6 @@ async function handleRequest(
       const region = parseOptionalRegion();
       const shape = parseOptionalShape();
 
-      const catalogs = listHostedSectionCatalogs()
-        .filter((item) => !catalogFilter || item.id === catalogFilter)
-        .map((item) => ({
-          ...item,
-          links: {
-            self: `${apiPrefix}/sections/${item.id}`,
-          },
-        }));
       const series = listHostedSectionSeries({
         catalog: catalogFilter,
         region,
@@ -480,6 +472,22 @@ async function handleRequest(
           catalog: `${apiPrefix}/sections/${item.catalog}`,
         },
       }));
+      const matchedCatalogIds =
+        region || shape
+          ? new Set(series.map((item) => item.catalog))
+          : undefined;
+      const catalogs = listHostedSectionCatalogs()
+        .filter(
+          (item) =>
+            (!catalogFilter || item.id === catalogFilter) &&
+            (!matchedCatalogIds || matchedCatalogIds.has(item.id)),
+        )
+        .map((item) => ({
+          ...item,
+          links: {
+            self: `${apiPrefix}/sections/${item.id}`,
+          },
+        }));
       const totalSections = series.reduce((sum, item) => sum + item.count, 0);
       const response = jsonResponse(
         {
@@ -554,7 +562,7 @@ async function handleRequest(
       const rawQuery = url.searchParams.get('q')?.trim() || undefined;
       const rawLimit = url.searchParams.get('limit');
       let limit: number | undefined;
-      if (rawLimit !== null && rawLimit.trim() !== '') {
+      if (rawLimit !== null) {
         const trimmed = rawLimit.trim();
         if (!/^\d+$/.test(trimmed)) {
           throw new HttpError(

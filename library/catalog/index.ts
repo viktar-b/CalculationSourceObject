@@ -56,6 +56,7 @@ interface CatalogDefinition {
   readonly name: string;
   readonly description: string;
   readonly unitSystem: UnitSystem;
+  readonly compatibleReportSourcePattern: RegExp;
 }
 
 const CATALOG_DEFINITIONS: Readonly<
@@ -67,6 +68,8 @@ const CATALOG_DEFINITIONS: Readonly<
     description:
       'Clean-room nominal geometric designations for European (EN) structural steel cross-sections (EN 10365, EN 10210-2, EN 10219-2, and EN 10056-1).',
     unitSystem: 'mm',
+    compatibleReportSourcePattern:
+      /^calculations\/standards\/en1993\/[^/]+\/[^/]+\/assemblies\/([^/]+)\//u,
   },
 };
 
@@ -465,16 +468,14 @@ export function resolveCompatibleReportIds(
   reports?: readonly ReportSourceRef[],
 ): readonly string[] {
   const list = reports ?? loadDefaultReports();
-  if (catalog === 'en') {
-    const pattern = new RegExp(
-      `^calculations/standards/en1993/[^/]+/[^/]+/assemblies/${shape}/`,
-      'u',
-    );
-    return list
-      .filter((item) => item.source !== undefined && pattern.test(item.source))
-      .map((item) => item.id);
-  }
-  return [];
+  const pattern = CATALOG_DEFINITIONS[catalog].compatibleReportSourcePattern;
+  return list
+    .filter((item) => {
+      if (item.source === undefined) return false;
+      const match = pattern.exec(item.source);
+      return match?.[1] === shape;
+    })
+    .map((item) => item.id);
 }
 
 export function getSectionCatalogMetadata(
@@ -671,7 +672,7 @@ export function primaryDepthMm(
 }
 
 export function primaryWidthMm(
-  entry: Pick<SectionCatalogListEntry, 'inputs'>,
+  entry: Pick<SectionCatalogListEntry, 'shape' | 'inputs'>,
 ): number | undefined {
   const i = entry.inputs;
   return (
@@ -680,7 +681,8 @@ export function primaryWidthMm(
     i.minor_outer_diameter ??
     i.side_length ??
     i.short_leg ??
-    i.outside_diameter
+    i.outside_diameter ??
+    (entry.shape === 'shs' ? i.section_depth : undefined)
   );
 }
 

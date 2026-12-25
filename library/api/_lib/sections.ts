@@ -107,7 +107,7 @@ export function resolveHostedSectionReportId(
   if (!seriesSummary.compatibleReportIds.includes(reportId)) {
     throw new HttpError(
       400,
-      `Report ${reportId} is not compatible with section series ${catalogId}/${seriesId}; compatible reports: ${seriesSummary.compatibleReportIds.join(', ')}`,
+      `Query parameter "report_id" (${reportId}) is not compatible with section series ${catalogId}/${seriesId}; compatible reports: ${seriesSummary.compatibleReportIds.join(', ')}`,
     );
   }
   return reportId;

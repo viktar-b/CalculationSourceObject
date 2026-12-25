@@ -107,7 +107,9 @@ function classifyFailure(
         return {
           code: 'invalid_request',
           title: 'Invalid request',
-          resolution: `Inspect valid query parameters in ${base}/openapi.json and ${base}/docs.`,
+          resolution: message.includes('is not compatible with section series')
+            ? `Pass a compatible report_id query parameter listed in the error message or inspect series.compatibleReportIds at GET ${base}/api/v1/sections.`
+            : `Inspect valid query parameters in ${base}/openapi.json and ${base}/docs.`,
         };
       }
       if (

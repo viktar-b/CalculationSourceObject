@@ -491,7 +491,7 @@ export function renderDocsMarkdown(
     '## Rate limits {#rate-limits}',
     '',
     '- **Public quota**: **60 requests per 60-second fixed window per client IP**, enforced per warm serverless instance across `/api/v1/*`, `/api/*`, and `POST /mcp` (`OPTIONS` preflights are exempt).',
-    '- **Edge-cached read-only discovery**: `GET /api/v1/reports`, `/reports/{id}`, `/definition`, and `/default-run` are cached at the edge for 24 hours and include `RateLimit-Policy`.',
+    '- **Edge-cached read-only discovery**: `GET /api/v1/reports`, `/reports/{id}`, `/definition`, `/default-run`, and `/sections*` are cached at the edge for 24 hours and include `RateLimit-Policy`.',
     '- **Standard headers**: Uncached API responses include IETF `RateLimit-Policy` (`"public-api";q=60;w=60`), `RateLimit` (`"public-api";r=<remaining>;t=<resetSeconds>`), `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`.',
     '- **Batch payload limits**: Hosted batches accept up to **100 rows** and **256 KiB** per request. For larger sweeps (up to 10,000 rows / 4 MiB) with no hosted rate limits, run `cso dev` locally via `@cs-object/cli` + `cs-object`.',
     '- **Exceeded limit (`429`)**: Requests beyond the quota receive HTTP `429 Too Many Requests` (`code: "rate_limit_exceeded"` on REST; JSON-RPC error `-32029` on `POST /mcp`) with a `Retry-After` header in seconds.',
@@ -503,7 +503,7 @@ export function renderDocsMarkdown(
     '| HTTP Status | `code` | Meaning and resolution |',
     '| --- | --- | --- |',
     '| `400` | `invalid_inputs`, `input_precondition_failed`, `invalid_request` | Malformed JSON, unknown/invalid input, violated bounds/choices, batch > 100 rows, or failed precondition (`diagnostics[].message` gives the exact rule). |',
-    '| `404` | `report_not_found`, `run_not_found`, `not_found` | Unknown route, unknown report ID (check `GET /api/v1/reports`), or missing/expired run token (re-run `POST /runs`). |',
+    '| `404` | `report_not_found`, `section_catalog_not_found`, `section_series_not_found`, `section_not_found`, `run_not_found`, `not_found` | Unknown route, unknown report ID (check `GET /api/v1/reports`), unknown section catalog/series/designation (check `GET /api/v1/sections`), or missing/expired run token (re-run `POST /runs`). |',
     '| `405` | `method_not_allowed` | Unsupported HTTP method for the route; check the `Allow` response header. |',
     '| `409` | `source_conflict` | Calculation source hash changed since the run token was issued; re-fetch `/definition` and re-run. |',
     '| `410` | `pdf_not_hosted` | Server-side PDF rendering is disabled on the free tier; render locally from `evidence.json` or `report.html` (see `#local-pdf`). |',
@@ -646,7 +646,7 @@ cso pdf path/to/calculation.cso.py --function calculate --out calculation.pdf</c
         <h2>Rate limits</h2>
         <ul>
           <li><strong>Public quota:</strong> <strong>60 requests per 60-second fixed window per client IP</strong>, enforced per warm serverless instance across <code>/api/v1/*</code>, <code>/api/*</code>, and <code>POST /mcp</code> (<code>OPTIONS</code> preflights are exempt).</li>
-          <li><strong>IETF RateLimit headers:</strong> Uncached API responses include <code>RateLimit-Policy</code> (<code>"public-api";q=60;w=60</code>), <code>RateLimit</code> (<code>"public-api";r=&lt;remaining&gt;;t=&lt;resetSeconds&gt;</code>), <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Edge-cached read-only discovery endpoints (<code>/reports</code>, <code>/definition</code>, <code>/default-run</code>) emit <code>RateLimit-Policy</code>.</li>
+          <li><strong>IETF RateLimit headers:</strong> Uncached API responses include <code>RateLimit-Policy</code> (<code>"public-api";q=60;w=60</code>), <code>RateLimit</code> (<code>"public-api";r=&lt;remaining&gt;;t=&lt;resetSeconds&gt;</code>), <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Edge-cached read-only discovery endpoints (<code>/reports</code>, <code>/definition</code>, <code>/default-run</code>, <code>/sections*</code>) emit <code>RateLimit-Policy</code>.</li>
           <li><strong>Batch caps &amp; handling 429:</strong> Hosted batches accept up to <strong>100 rows</strong> and <strong>256 KiB</strong>. Exceeded requests return HTTP <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds) and <code>code: "rate_limit_exceeded"</code>. For larger sweeps (up to 10,000 rows), run <code>cso dev</code> locally with <code>@cs-object/cli</code>.</li>
         </ul>
       </section>
@@ -660,7 +660,7 @@ cso pdf path/to/calculation.cso.py --function calculate --out calculation.pdf</c
           </thead>
           <tbody>
             <tr><td><code>400</code></td><td><code>invalid_inputs</code>, <code>input_precondition_failed</code>, <code>invalid_request</code></td><td>Fix JSON syntax, numeric tokens, bounds/choices, batch row count (&le; 100), or cross-parameter preconditions listed in <code>diagnostics</code>.</td></tr>
-            <tr><td><code>404</code></td><td><code>report_not_found</code>, <code>run_not_found</code>, <code>not_found</code></td><td>Verify the report ID against <code>GET /api/v1/reports</code> or create a fresh run via <code>POST /runs</code>.</td></tr>
+            <tr><td><code>404</code></td><td><code>report_not_found</code>, <code>section_catalog_not_found</code>, <code>section_series_not_found</code>, <code>section_not_found</code>, <code>run_not_found</code>, <code>not_found</code></td><td>Verify the report ID against <code>GET /api/v1/reports</code>, verify the section catalog/series/designation against <code>GET /api/v1/sections</code>, or create a fresh run via <code>POST /runs</code>.</td></tr>
             <tr><td><code>405</code></td><td><code>method_not_allowed</code></td><td>Use one of the HTTP methods listed in the <code>Allow</code> response header.</td></tr>
             <tr><td><code>409</code></td><td><code>source_conflict</code></td><td>Re-fetch <code>/definition</code> and re-run after deployment updates.</td></tr>
             <tr><td><code>410</code></td><td><code>pdf_not_hosted</code></td><td>Hosted PDF rendering is disabled; render locally from <code>evidence.json</code> or <code>report.html</code> (see <a href="#local-pdf">Local PDF generation</a>).</td></tr>
