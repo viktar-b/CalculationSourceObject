@@ -120,6 +120,7 @@ const STEEL_TOPIC_ORDER = new Map<string, number>([
   ['Tension Capacity', 70],
   ['Combined Interaction', 80],
   ['Member Design Checks', 90],
+  ['Detailing & Fire', 95],
 ]);
 
 function capitalizeFirst(value: string): string {
@@ -400,6 +401,9 @@ function detectSteelStep(report: CatalogReportSummary): {
     if (tags.has('beam-check') || /\bbeam\b/i.test(title)) {
       return { order: 90, label: 'ULS beam check' };
     }
+  }
+  if (group.includes('Detailing & Fire') || id.includes('detailing-fire')) {
+    return { order: 95, label: 'Detailing & fire' };
   }
   return {
     order: 99,

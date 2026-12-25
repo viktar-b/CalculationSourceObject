@@ -138,6 +138,31 @@ def calculate(
             ),
         ] = area * STEEL_DENSITY / 1.0e6
 
+        surface_area_per_metre: Annotated[
+            float,
+            symbol(
+                id="A_m",
+                glyph="A_{m}",
+                description="Surface area per unit length",
+                unit="m^2/m",
+            ),
+        ] = (
+            4.0 * side_length
+            - (2.0 - math.pi / 2.0) * root_radius
+            - (4.0 - math.pi) * toe_radius
+        ) / 1000.0
+
+        surface_area_per_tonne: Annotated[
+            float,
+            symbol(
+                id="A_m_t",
+                glyph="A_{m,t}",
+                description="Surface area per tonne of steel",
+                unit="m^2/t",
+                comment="Factor 1000 converts kg/m to t/m",
+            ),
+        ] = 1000.0 * surface_area_per_metre / mass_per_metre
+
         leg_slenderness_ratio: Annotated[
             float,
             symbol(
@@ -513,6 +538,8 @@ def calculate(
     return {
         "area": area,
         "mass_per_metre": mass_per_metre,
+        "surface_area_per_metre": surface_area_per_metre,
+        "surface_area_per_tonne": surface_area_per_tonne,
         "centroid_distance": centroid_distance,
         "leg_slenderness_ratio": leg_slenderness_ratio,
         "second_moment_y": second_moment_y,

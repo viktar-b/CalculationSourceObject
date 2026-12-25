@@ -113,6 +113,47 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
       expect(item.shortLabel).toBeDefined();
       expect(item.shortLabel).not.toMatch(/^[\s:·\-–—]/);
     }
+
+    const detailingFireTopic = steel.topics.find(
+      (g) => g.value === 'steel:top:detailing-fire',
+    );
+    expect(detailingFireTopic).toBeDefined();
+    expect(detailingFireTopic?.label).toBe('Detailing & Fire');
+    expect(detailingFireTopic?.order).toBe(95);
+    expect(detailingFireTopic?.items).toHaveLength(12);
+    for (const item of detailingFireTopic?.items ?? []) {
+      expect(item.shortLabel).toBe('Detailing & fire');
+      expect(item.order).toBe(95);
+      expect(item.topicItemLabel).toBe(item.sectionLabel);
+    }
+    for (const section of steel.sections) {
+      const detailingItem = section.items.find((item) =>
+        item.report.id.includes('detailing-fire'),
+      );
+      expect(
+        detailingItem,
+        `${section.label} missing detailing-fire`,
+      ).toBeDefined();
+      expect(detailingItem?.shortLabel).toBe('Detailing & fire');
+      expect(detailingItem?.order).toBe(95);
+    }
+
+    const fireClauseGroup = steel.clauses.find(
+      (g) => g.value === 'steel:cls:ec3-1-2',
+    );
+    expect(fireClauseGroup).toBeDefined();
+    expect(fireClauseGroup?.label).toBe('EN 1993-1-2 · Fire');
+    expect(fireClauseGroup?.order).toBe(50);
+    expect(fireClauseGroup?.items.map((item) => item.report.id)).toEqual([
+      'en1993-fire-section-factor',
+      'en1993-fire-temperature-reduction',
+      'en1993-fire-critical-temperature',
+    ]);
+    for (const item of fireClauseGroup?.items ?? []) {
+      expect(item.badge).toBe('1-2');
+      expect(item.shortLabel).toBeDefined();
+      expect(item.shortLabel).not.toMatch(/^[\s:·\-–—]/);
+    }
   });
 
   test('activates additional Eurocode disciplines automatically in canonical rail order', () => {
