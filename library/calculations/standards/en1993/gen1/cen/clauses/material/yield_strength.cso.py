@@ -1,9 +1,10 @@
-"""Nominal steel yield and ultimate strengths per EN 10025-2/-3/-4:2019 and EN 1993-1-1 Table 3.1."""
+"""Nominal steel yield and ultimate strengths per EN 10025-2/-3/-4:2019 and EN 1993-1-1:2005+AC:2009 Table 3.1."""
 
 from typing import Annotated
 
 from cso_python import (
     CalculationResults,
+    applicable,
     bounds,
     calculation,
     document_section,
@@ -19,7 +20,7 @@ from .grades import En10025Part, SteelGrade, StrengthBasis
     id="en1993-yield-strength",
     title="EN 10025-2/-3/-4 and EN 1993-1-1 Table 3.1 nominal strength",
     metadata={
-        "standard": "EN 1993-1-1 Cl. 3.2.1 & Table 3.1 / EN 10025-2/-3/-4:2019",
+        "standard": "EN 1993-1-1:2005+AC:2009 Cl. 3.2.1 & Table 3.1 / EN 10025-2/-3/-4:2019",
         "keyOutputs": ["yield_strength", "ultimate_strength"],
     },
 )
@@ -45,17 +46,17 @@ def calculate(
     ), "S460 under EN 10025-2 applies only to long products with 3 <= t <= 150 mm"
     assert (
         strength_source != 2 or thickness <= 80.0
-    ), "EN 1993-1-1 Table 3.1 simplified values cover nominal thickness t <= 80 mm only"
+    ), "EN 1993-1-1:2005+AC:2009 Table 3.1 simplified values cover nominal thickness t <= 80 mm only"
     assert (
         strength_source != 2 or not (en10025_part == 2 and steel_grade == 460)
-    ), "EN 1993-1-1 Table 3.1 lists S460 only under EN 10025-3 (N/NL) and EN 10025-4 (M/ML)"
+    ), "EN 1993-1-1:2005+AC:2009 Table 3.1 lists S460 only under EN 10025-3 (N/NL) and EN 10025-4 (M/ML)"
 
     text(
         id="scope",
         content=(
             "Nominal minimum yield strength f_y (R_eH) and tensile strength f_u (R_m) "
             "per EN 1993-1-1 Cl. 3.2.1(1)(a) (EN 10025-2/-3/-4:2019 product standards) "
-            "or Cl. 3.2.1(1)(b) (EN 1993-1-1 Table 3.1 simplified values).\n\n"
+            "or Cl. 3.2.1(1)(b) (EN 1993-1-1:2005+AC:2009 Table 3.1 simplified values).\n\n"
             "- Part 2 S460 covers long products only.\n"
             "- Superseded EN 10025-4:2004 capped flat products at 120 mm.\n"
             "- Excludes structural hollow sections (use hollow_section_strength for EN 10210-1 and EN 10219-1)."
@@ -385,16 +386,26 @@ def calculate(
             else fu_460
         )
 
+        applicable(
+            id="product-standard-basis",
+            targets=("yield_strength_product", "ultimate_strength_product"),
+            explanation=(
+                "EN 10025-2/-3/-4:2019 product-standard strength lookup applies only when "
+                "strength basis s_mat = 1 (Cl. 3.2.1(1)(a))"
+            ),
+            predicate=strength_source == 1,
+        )
+
     with document_section(
         id="table-3-1",
-        title="EN 1993-1-1 Table 3.1 simplified values (Cl. 3.2.1(1)(b))",
+        title="EN 1993-1-1:2005+AC:2009 Table 3.1 simplified values (Cl. 3.2.1(1)(b))",
     ):
         yield_strength_table31: Annotated[
             float,
             symbol(
                 id="f_y_t31",
                 glyph="f_{y,T3.1}",
-                description="Nominal yield strength per EN 1993-1-1 Table 3.1 (t <= 40 mm / 40 < t <= 80 mm)",
+                description="Nominal yield strength per EN 1993-1-1:2005+AC:2009 Table 3.1 (t <= 40 mm / 40 < t <= 80 mm)",
                 unit="N/mm^2",
                 conditional="table",
             ),
@@ -425,7 +436,7 @@ def calculate(
             symbol(
                 id="f_u_t31_p2",
                 glyph="f_{u,T3.1,2}",
-                description="EN 1993-1-1 Table 3.1 ultimate strength for EN 10025-2 grades",
+                description="EN 1993-1-1:2005+AC:2009 Table 3.1 ultimate strength for EN 10025-2 grades",
                 unit="N/mm^2",
                 conditional="table",
             ),
@@ -436,9 +447,18 @@ def calculate(
             if steel_grade == 275 and thickness <= 40.0
             else 410.0
             if steel_grade == 275
-            else 510.0
+            else 490.0
             if thickness <= 40.0
             else 470.0
+        )
+        applicable(
+            id="table-3-1-part2",
+            targets=("fu_table31_p2",),
+            explanation=(
+                "EN 1993-1-1:2005+AC:2009 Table 3.1 EN 10025-2 lookup applies only when "
+                "s_mat = 2 and p_std = 2"
+            ),
+            predicate=strength_source == 2 and en10025_part == 2,
         )
 
         fu_table31_p3: Annotated[
@@ -446,7 +466,7 @@ def calculate(
             symbol(
                 id="f_u_t31_p3",
                 glyph="f_{u,T3.1,3}",
-                description="EN 1993-1-1 Table 3.1 ultimate strength for EN 10025-3 (N/NL) grades",
+                description="EN 1993-1-1:2005+AC:2009 Table 3.1 ultimate strength for EN 10025-3 (N/NL) grades",
                 unit="N/mm^2",
                 conditional="table",
             ),
@@ -460,12 +480,17 @@ def calculate(
             else 470.0
             if steel_grade == 355
             else 520.0
-            if steel_grade == 420 and thickness <= 40.0
-            else 500.0
             if steel_grade == 420
             else 540.0
-            if thickness <= 40.0
-            else 510.0
+        )
+        applicable(
+            id="table-3-1-part3",
+            targets=("fu_table31_p3",),
+            explanation=(
+                "EN 1993-1-1:2005+AC:2009 Table 3.1 EN 10025-3 (N/NL) lookup applies only when "
+                "s_mat = 2 and p_std = 3"
+            ),
+            predicate=strength_source == 2 and en10025_part == 3,
         )
 
         fu_table31_p4: Annotated[
@@ -473,7 +498,7 @@ def calculate(
             symbol(
                 id="f_u_t31_p4",
                 glyph="f_{u,T3.1,4}",
-                description="EN 1993-1-1 Table 3.1 ultimate strength for EN 10025-4 (M/ML) grades",
+                description="EN 1993-1-1:2005+AC:2009 Table 3.1 ultimate strength for EN 10025-4 (M/ML) grades",
                 unit="N/mm^2",
                 conditional="table",
             ),
@@ -492,7 +517,16 @@ def calculate(
             if steel_grade == 420
             else 540.0
             if thickness <= 40.0
-            else 510.0
+            else 530.0
+        )
+        applicable(
+            id="table-3-1-part4",
+            targets=("fu_table31_p4",),
+            explanation=(
+                "EN 1993-1-1:2005+AC:2009 Table 3.1 EN 10025-4 (M/ML) lookup applies only when "
+                "s_mat = 2 and p_std = 4"
+            ),
+            predicate=strength_source == 2 and en10025_part == 4,
         )
 
         ultimate_strength_table31: Annotated[
@@ -500,7 +534,7 @@ def calculate(
             symbol(
                 id="f_u_t31",
                 glyph="f_{u,T3.1}",
-                description="Nominal ultimate tensile strength per EN 1993-1-1 Table 3.1",
+                description="Nominal ultimate tensile strength per EN 1993-1-1:2005+AC:2009 Table 3.1",
                 unit="N/mm^2",
             ),
         ] = (
@@ -509,6 +543,16 @@ def calculate(
             else fu_table31_p3
             if en10025_part == 3
             else fu_table31_p4
+        )
+
+        applicable(
+            id="table-3-1-basis",
+            targets=("yield_strength_table31", "ultimate_strength_table31"),
+            explanation=(
+                "EN 1993-1-1:2005+AC:2009 Table 3.1 simplified lookup applies only when "
+                "strength basis s_mat = 2 (Cl. 3.2.1(1)(b))"
+            ),
+            predicate=strength_source == 2,
         )
 
     with document_section(

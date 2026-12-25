@@ -81,7 +81,7 @@ LambdaLt0: TypeAlias = Annotated[
         description="Plateau length for lateral-torsional buckling of rolled or equivalent welded sections",
         unit="",
     ),
-    bounds(ge=0.0, le=1.0, reason="EN 1993-1-1 Cl. 6.3.2.3(1)"),
+    bounds(ge=0.0, le=0.4, reason="EN 1993-1-1 Cl. 6.3.2.3(1) max 0.4"),
 ]
 
 BetaLt: TypeAlias = Annotated[

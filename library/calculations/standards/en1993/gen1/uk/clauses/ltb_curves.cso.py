@@ -1,6 +1,6 @@
 """UK NA.2.17 lateral-torsional buckling curve selection and plateau parameters."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from cso_python import CalculationResults, bounds, calculation, section, symbol, text
 
@@ -138,17 +138,43 @@ def calculate(
         else 0.76
     )
 
+    GENERAL_LAMBDA_LT_0: Final[
+        Annotated[
+            float,
+            symbol(
+                glyph='bar(lambda)_{"LT,0,gen"}',
+                description="EN 1993-1-1 Cl. 6.3.2.2 general-case LTB plateau slenderness",
+                unit="",
+                comment="EN 1993-1-1 Cl. 6.3.2.2(1)",
+            ),
+        ]
+    ] = 0.2
+
+    GENERAL_BETA_LT: Final[
+        Annotated[
+            float,
+            symbol(
+                glyph='β_{"LT,gen"}',
+                description="EN 1993-1-1 Cl. 6.3.2.2 general-case LTB curve factor",
+                unit="",
+                comment="EN 1993-1-1 Cl. 6.3.2.2(1)",
+            ),
+        ]
+    ] = 1.0
+
     lambda_lt_0: Annotated[
         float,
         symbol(
             id="lambda_LT_0_uk_act",
             glyph='bar(lambda)_{"LT,0,act"}',
-            description="Active LTB plateau slenderness under UK NA.2.17",
+            description="Active LTB plateau slenderness (UK NA.2.17 / Cl. 6.3.2.2)",
             unit="",
         ),
     ] = (
-        UK_LAMBDA_LT_0_WELDED
-        if (active_ltb_method == 2 or uk_ltb_profile == 2)
+        GENERAL_LAMBDA_LT_0
+        if active_ltb_method == 2
+        else UK_LAMBDA_LT_0_WELDED
+        if uk_ltb_profile == 2
         else UK_LAMBDA_LT_0_ROLLED
     )
 
@@ -157,12 +183,14 @@ def calculate(
         symbol(
             id="beta_LT_uk_act",
             glyph='β_{"LT,act"}',
-            description="Active LTB curve correction factor under UK NA.2.17",
+            description="Active LTB curve correction factor (UK NA.2.17 / Cl. 6.3.2.2)",
             unit="",
         ),
     ] = (
-        UK_BETA_LT_WELDED
-        if (active_ltb_method == 2 or uk_ltb_profile == 2)
+        GENERAL_BETA_LT
+        if active_ltb_method == 2
+        else UK_BETA_LT_WELDED
+        if uk_ltb_profile == 2
         else UK_BETA_LT_ROLLED
     )
 

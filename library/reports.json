@@ -2893,7 +2893,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for doubly symmetric three-plate welded I-sections and plate girders: area, mass per metre, Table 5.2 flat widths clear of 45° fillet welds, second moments of area, elastic/plastic moduli, thin-walled torsion I_T, Vlasov warping I_w, and Cl. 6.2.6(3)(c) gross web shear area A_v,z.",
+    "description": "Gross section properties for doubly symmetric three-plate welded I-sections and plate girders: area, mass per metre, Table 5.2 flat widths clear of 45° fillet welds, second moments of area, elastic/plastic moduli, thin-walled torsion I_T, Vlasov warping I_w, and Cl. 6.2.6(3)(d) gross web shear area A_v,z.",
     "standards": [
       "EN 1993-1-1"
     ],
@@ -3020,7 +3020,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(c) A_v,z = eta h_w t_w), high-shear factor rho_V (Cl. 6.2.8), EN 1993-1-5 Cl. 5.1(2) web shear-buckling slenderness check, and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
+    "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(d) A_v,z = eta h_w t_w), high-shear factor rho_V (Cl. 6.2.8), EN 1993-1-5 Cl. 5.1(2) web shear-buckling slenderness check, and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",
@@ -3097,7 +3097,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed ULS beam design check for doubly symmetric welded I-sections combining Cl. 6.2.6(3)(c) plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 welded LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
+    "description": "Composed ULS beam design check for doubly symmetric welded I-sections combining Cl. 6.2.6(3)(d) plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 welded LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",
@@ -3123,7 +3123,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(c) plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "description": "Composed Class 1–3 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(d) plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",

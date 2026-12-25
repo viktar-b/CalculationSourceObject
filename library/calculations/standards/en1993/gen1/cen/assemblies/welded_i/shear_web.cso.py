@@ -118,7 +118,7 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Evaluates major-plane welded web shear (Cl. 6.2.6(3)(c), A_{v,z,d} = η_{v} h_{w} t_{w}) "
+            "- Evaluates major-plane welded web shear (Cl. 6.2.6(3)(d), A_{v,z,d} = η_{v} h_{w} t_{w}) "
             "and unstiffened open-web transverse force resistance using h_{w} = h_{t} - 2 t_{f}.\n"
             "- Steps web and flange yield strengths separately at t_{w} and t_{f}.\n"
             "- Excludes minor-axis shear (y-y), torsion, and combined bending-shear-axial interaction."
@@ -158,7 +158,7 @@ def calculate(
             symbol(
                 id="A_v_z_d",
                 glyph="A_{v,z,d}",
-                description="Welded shear area parallel to web η h_w t_w (EN 1993-1-1 Cl. 6.2.6(3)(c))",
+                description="Welded shear area parallel to web η h_w t_w (EN 1993-1-1 Cl. 6.2.6(3)(d))",
                 unit="mm^2",
             ),
         ] = eta * profile["shear_area_z"]

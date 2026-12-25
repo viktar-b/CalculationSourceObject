@@ -181,7 +181,7 @@ def calculate(
             symbol(
                 id="A_v_z_d",
                 glyph="A_{v,z,d}",
-                description="Welded shear area parallel to web η h_w t_w (EN 1993-1-1 Cl. 6.2.6(3)(c))",
+                description="Welded shear area parallel to web η h_w t_w (EN 1993-1-1 Cl. 6.2.6(3)(d))",
                 unit="mm^2",
             ),
         ] = eta * clear_web_depth * web_thickness

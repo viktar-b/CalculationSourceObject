@@ -1,9 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
+import { resolveAffectedLibrarySeeds } from '../../scripts/repo-cli.ts';
 import { resolvePython } from '../../scripts/resolve-python.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -275,5 +282,106 @@ describe('authoring CLI integration with installed cs-object', () => {
     expect(
       lintPayload.findings.every((item) => item.severity === 'error'),
     ).toBe(true);
+  });
+
+  test('resolveAffectedLibrarySeeds tracks cross-directory .py helpers, transitive helpers, and relative figure() SVGs', () => {
+    const libraryCalcsDir = join(root, 'library/calculations');
+
+    // 1. Editing ndp_types.py seeds all 59 importing CEN .cso.py modules across directories
+    const ndpSeeds = resolveAffectedLibrarySeeds(
+      ['standards/en1993/gen1/cen/clauses/ndp_types.py'],
+      libraryCalcsDir,
+    );
+    expect(ndpSeeds.length).toBeGreaterThanOrEqual(59);
+    expect(ndpSeeds).toContain(
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_check.cso.py',
+    );
+    expect(ndpSeeds).toContain(
+      'standards/en1993/gen1/cen/assemblies/welded_i/beam_column_check.cso.py',
+    );
+    expect(ndpSeeds).toContain(
+      'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
+    );
+
+    // 2. Editing cen/assemblies/hot_rolled_i/inputs.py seeds BOTH CEN and UK hot_rolled_i assemblies
+    const inputsSeeds = resolveAffectedLibrarySeeds(
+      ['standards/en1993/gen1/cen/assemblies/hot_rolled_i/inputs.py'],
+      libraryCalcsDir,
+    );
+    expect(inputsSeeds).toContain(
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_check.cso.py',
+    );
+    expect(inputsSeeds).toContain(
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
+    );
+    expect(inputsSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_check.cso.py',
+    );
+    expect(inputsSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_column_check.cso.py',
+    );
+    expect(inputsSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
+    );
+    expect(inputsSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/interaction.cso.py',
+    );
+
+    // 3. Editing cen/assemblies/hot_rolled_i/diagram.svg seeds BOTH CEN and UK hot_rolled_i assemblies
+    const svgSeeds = resolveAffectedLibrarySeeds(
+      ['standards/en1993/gen1/cen/assemblies/hot_rolled_i/diagram.svg'],
+      libraryCalcsDir,
+    );
+    expect(svgSeeds).toContain(
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_check.cso.py',
+    );
+    expect(svgSeeds).toContain(
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/properties.cso.py',
+    );
+    expect(svgSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_check.cso.py',
+    );
+    expect(svgSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_column_check.cso.py',
+    );
+    expect(svgSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
+    );
+    expect(svgSeeds).toContain(
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/interaction.cso.py',
+    );
+
+    // 4. Transitive helper -> helper -> .cso.py imports (relative + absolute) in a synthetic tree
+    const dir = makeTempDir();
+    mkdirSync(join(dir, 'standards/en1993/gen1/cen/clauses'), {
+      recursive: true,
+    });
+    mkdirSync(join(dir, 'standards/en1993/gen1/uk/clauses'), {
+      recursive: true,
+    });
+    mkdirSync(join(dir, 'standards/en1993/gen1/uk/assemblies/beam'), {
+      recursive: true,
+    });
+    writeFileSync(
+      join(dir, 'standards/en1993/gen1/cen/clauses/base_types.py'),
+      'X = 1\n',
+      'utf8',
+    );
+    writeFileSync(
+      join(dir, 'standards/en1993/gen1/uk/clauses/mid_helper.py'),
+      'from standards.en1993.gen1.cen.clauses.base_types import X\n',
+      'utf8',
+    );
+    writeFileSync(
+      join(dir, 'standards/en1993/gen1/uk/assemblies/beam/check.cso.py'),
+      'from ...clauses.mid_helper import X\n',
+      'utf8',
+    );
+    expect(
+      resolveAffectedLibrarySeeds(
+        ['standards/en1993/gen1/cen/clauses/base_types.py'],
+        dir,
+      ),
+    ).toEqual(['standards/en1993/gen1/uk/assemblies/beam/check.cso.py']);
   });
 });

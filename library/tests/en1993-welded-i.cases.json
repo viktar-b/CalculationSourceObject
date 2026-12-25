@@ -1341,7 +1341,7 @@
     {
       "id": "welded-eta-scales-shear-area",
       "kind": "monotonicity",
-      "description": "Increasing eta from 1.0 to 1.2 strictly increases Cl. 6.2.6(3)(c) welded shear area A_v,z",
+      "description": "Increasing eta from 1.0 to 1.2 strictly increases Cl. 6.2.6(3)(d) welded shear area A_v,z",
       "output": "shear_area_z",
       "direction": "strictly-increasing",
       "cases": ["shear-eta-1-0", "shear-eta-1-2"]

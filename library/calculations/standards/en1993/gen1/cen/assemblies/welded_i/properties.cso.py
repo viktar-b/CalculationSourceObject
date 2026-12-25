@@ -28,7 +28,7 @@ from .inputs import (
     id="en1993-welded-i-properties",
     title="EN 1993: Welded I-section properties",
     metadata={
-        "standard": "EN 1993-1-1 Table 5.2 & Cl. 6.2.6(3)(c)",
+        "standard": "EN 1993-1-1 Table 5.2 & Cl. 6.2.6(3)(d)",
         "keyOutputs": [
             "area",
             "mass_per_metre",
@@ -79,7 +79,7 @@ def calculate(
             "- Doubly symmetric three-plate welded I-sections and plate girders only (excludes unequal flanges).\n"
             "- Conservatively neglects fillet weld metal area and inertia while deducting 45° weld legs sqrt(2) a_{w} from Table 5.2 flat widths c_{w} and c_{f}.\n"
             "- Uses thin-walled St Venant I_{T} = (2 b_{t} t_{f}^3 + h_{w} t_{w}^3) / 3 and Vlasov I_{w} = t_{f} b_{t}^3 (h_{t} - t_{f})^2 / 24.\n"
-            "- Gross web shear area A_{v,z} = h_{w} t_{w} applies Cl. 6.2.6(3)(c) at base η_{v} = 1.0."
+            "- Gross web shear area A_{v,z} = h_{w} t_{w} applies Cl. 6.2.6(3)(d) at base η_{v} = 1.0."
         ),
     )
 
@@ -189,7 +189,7 @@ def calculate(
             symbol(
                 id="A_v_z",
                 glyph="A_{v,z}",
-                description="Gross web shear area parallel to web (EN 1993-1-1 Cl. 6.2.6(3)(c), base η = 1.0)",
+                description="Gross web shear area parallel to web (EN 1993-1-1 Cl. 6.2.6(3)(d), base η = 1.0)",
                 unit="mm^2",
             ),
         ] = clear_web_depth * web_thickness

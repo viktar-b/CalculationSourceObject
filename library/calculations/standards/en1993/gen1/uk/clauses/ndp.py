@@ -107,7 +107,7 @@ UK_GAMMA_M1_SHELL: Final[
             glyph='γ_{"M1,sh,UK"}',
             description="UK NA partial factor for resistance of shells to buckling (Class 4 CHS/EHS)",
             unit="",
-            comment="NA to BS EN 1993-1-6 Cl. NA.2.4",
+            comment="EN 1993-1-6 Cl. 8.5.2(2) minimum recommended (no UK NA published)",
         ),
     ]
 ] = 1.1

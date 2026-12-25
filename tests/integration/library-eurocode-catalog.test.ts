@@ -89,6 +89,68 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
     ]);
     expect(deGroup?.items[0]?.badge).toBe('DE');
 
+    // All UK and DE shortLabels are compact (<= 28 chars) and distinct within their first 26 chars
+    const seenNaPrefixes = new Set<string>();
+    for (const item of [...(ukGroup?.items ?? []), ...(deGroup?.items ?? [])]) {
+      const label = (item.shortLabel ?? '').trim();
+      expect(label.length, item.report.id).toBeGreaterThan(0);
+      expect(label.length, `${item.report.id}: "${label}"`).toBeLessThanOrEqual(
+        28,
+      );
+      const prefix26 = label.slice(0, 26);
+      expect(
+        seenNaPrefixes.has(prefix26),
+        `Ambiguous 26-char prefix "${prefix26}" for ${item.report.id} ("${label}")`,
+      ).toBe(false);
+      seenNaPrefixes.add(prefix26);
+    }
+
+    // Stripping optional `source` from every report preserves UK/DE Clauses classification with zero leak
+    const withoutSource = reports.map(({ source: _source, ...rest }) => rest);
+    const organizedNoSource = organizeWorkspaceCatalog(
+      withoutSource,
+      eurocodeCatalog,
+    );
+    const steelNoSource = organizedNoSource.byDisciplineId.get('steel');
+    expect(steelNoSource).toBeDefined();
+    if (steelNoSource) {
+      for (const group of [
+        ...steelNoSource.sections,
+        ...steelNoSource.topics,
+      ]) {
+        for (const item of group.items) {
+          expect(item.report.id).not.toMatch(/^(?:uk|de)-/);
+        }
+      }
+      const ukNoSource = steelNoSource.clauses.find(
+        (g) => g.value === 'steel:cls:ec3-national-annex-uk',
+      );
+      const deNoSource = steelNoSource.clauses.find(
+        (g) => g.value === 'steel:cls:ec3-national-annex-de',
+      );
+      expect(ukNoSource?.items).toHaveLength(18);
+      expect(deNoSource?.items).toHaveLength(1);
+      expect(ukNoSource?.items.map((i) => i.shortLabel)).toEqual(
+        ukGroup?.items.map((i) => i.shortLabel),
+      );
+      expect(deNoSource?.items.map((i) => i.shortLabel)).toEqual(
+        deGroup?.items.map((i) => i.shortLabel),
+      );
+    }
+
+    // Future non-Eurocode US standard (aisc360/ed2022/us/) is NOT misclassified as a National Annex
+    const usBeam = classifyEurocodeReport({
+      id: 'aisc360-w-shape-flexure',
+      title: 'AISC 360: W-shape flexure resistance',
+      source:
+        'calculations/standards/aisc360/ed2022/us/assemblies/w_shape/flexure.cso.py',
+      group: 'AISC 360 · Flexure',
+      kind: 'report',
+      standards: ['AISC 360-22'],
+    });
+    expect(usBeam.sectionKey).not.toContain('national-annex');
+    expect(usBeam.badge).not.toBe('US');
+
     // Every steel report maps to a known profile (never the "other" fallback)
     expect(steel.sections.some((g) => g.value.endsWith(':other'))).toBe(false);
     expect(steel.hasSections).toBe(true);

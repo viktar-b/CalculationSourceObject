@@ -167,9 +167,11 @@ const DISALLOWED_LEGACY_PROPERTY_KEYS = [
 const DISALLOWED_LEGACY_CLASS_FLAGS_RE = /\bis_class_(?:one|two|three|four)\b/u;
 const DISALLOWED_LEGACY_GLYPH_RE =
   /\bglyph\s*=\s*r?['"](?:[KSZ]_\{?"?(?:yy|zz|xx|uu|vv|t|x|y)(?![A-Za-z])|Z_\{?"?P|[Ii]_\{?"?(?:eff,?"?)?(?:xx|x)(?![A-Za-z])|W_\{?"?(?:el|pl|eff),?"?(?:xx|x)(?![A-Za-z]))/u;
-const DISALLOWED_BS5950_RE = /\bBS\s*5950\b/iu;
+const DISALLOWED_BS5950_RE = /(?<![A-Za-z0-9])BS[\s_-]*5950(?![A-Za-z0-9])/iu;
 const DISALLOWED_CEN_NATIONAL_PREFIX_RE =
-  /\b(?:BS|DIN|NF|NEN)\s+EN\b|\bBS\s*4-1\b|\bBS\s*5950\b|\b(?:UK|DIN|NF)\s+NA\b|\bNA\.2\.|\bNationalAnnex\b|\bnational_annex\b|\bAD\s*351\b|\bDASt\b|\bCNC2M\b/iu;
+  /\b(?:BS|DIN|NF|NEN)[\s-]+EN\b|\bBS[\s-]*4-1\b|(?<![A-Za-z0-9])BS[\s_-]*5950(?![A-Za-z0-9])|\b(?:UK|DIN|NF|NEN)[\s-]+NA\b|\b(?:UK|DIN|NF|NEN)[\s-]+National[\s-]+Annex\b|\bNationalAnnex\b|\bnational[_-]annex\b|\bEN[\s-]*199\d(?:-\d-\d)?\/NA\b|\bNA\.2\.|\bAD[\s-]*351\b|\bDASt\b|\bCNC2M\b/iu;
+const EN1993_CEN_NDP_TYPES_RE =
+  /^standards\/en1993\/[^/]+\/cen\/clauses\/ndp_types\.py$/u;
 const UNBRACED_NON_ASCII_SUBSCRIPT_RE =
   /([A-Za-z\u0370-\u03FF]\u0304?)_(?!\{)([^\sA-Za-z0-9\u0370-\u03FF_\\–—'"`“”‘’.,;:()[\]{}])/gu;
 
@@ -990,6 +992,17 @@ export function checkArchitectureContract(libraryDir, reports) {
       }
     }
 
+    if (EN1993_CEN_NDP_TYPES_RE.test(relFromCalcs)) {
+      const hasFinal = extractLogicalStatements(source).some((stmt) =>
+        /\bFinal\b/u.test(stmt),
+      );
+      if (hasFinal) {
+        findings.push(
+          `${relPath}: Option 2A ndp_types.py must define bounded TypeAlias inputs only; Final constants are disallowed in CEN ndp_types.py`,
+        );
+      }
+    }
+
     if (relPath.endsWith('.cso.py')) {
       const unbracedSubscripts = findUnbracedNonAsciiSubscripts(source);
       if (unbracedSubscripts.length > 0) {
@@ -1019,9 +1032,8 @@ export function checkArchitectureContract(libraryDir, reports) {
     }
   }
 
-  // 2b. CEN & core citation hygiene in reports.json
+  // 2b. Global BS 5950 ban and CEN/core citation hygiene in reports.json
   for (const report of reports) {
-    if (!isCenOrCoreRelPath(report.source)) continue;
     const fieldsToCheck = [
       ['id', report.id],
       ['title', report.title],
@@ -1030,8 +1042,17 @@ export function checkArchitectureContract(libraryDir, reports) {
       ...(report.standards ?? []).map((std, idx) => [`standards[${idx}]`, std]),
       ...(report.tags ?? []).map((tag, idx) => [`tags[${idx}]`, tag]),
     ];
+    const isCenOrCore = isCenOrCoreRelPath(report.source);
     for (const [fieldName, value] of fieldsToCheck) {
       if (typeof value !== 'string') continue;
+      const bs5950Match = DISALLOWED_BS5950_RE.exec(value);
+      if (bs5950Match) {
+        findings.push(
+          `reports.json (${report.id}.${fieldName}): legacy BS 5950 reference "${bs5950Match[0]}" is disallowed`,
+        );
+        continue;
+      }
+      if (!isCenOrCore) continue;
       const prefixMatch = DISALLOWED_CEN_NATIONAL_PREFIX_RE.exec(value);
       if (prefixMatch) {
         findings.push(
@@ -1171,7 +1192,7 @@ export function checkArchitectureContract(libraryDir, reports) {
           const importTargets = importTargetsByPath.get(filePath) ?? [];
           if (importTargets.some(isConstantProviderRelFromCalcs)) {
             findings.push(
-              `${relPath}: pure geometry properties.cso.py must not import material/national_annex constant providers`,
+              `${relPath}: pure geometry properties.cso.py must not import material constant providers`,
             );
           }
           const returnBlock = extractReturnBlock(source);
@@ -1246,6 +1267,14 @@ export function checkArchitectureContract(libraryDir, reports) {
               if (layerName === 'clauses' && manifestEntry.kind !== 'shared') {
                 findings.push(
                   `${relPath} (${manifestEntry.id}): national overlay clause module must set "kind": "shared" in reports.json (found ${JSON.stringify(manifestEntry.kind)})`,
+                );
+              }
+              if (
+                layerName === 'assemblies' &&
+                manifestEntry.kind === 'shared'
+              ) {
+                findings.push(
+                  `${relPath} (${manifestEntry.id}): national overlay assembly module must not set "kind": "shared" in reports.json`,
                 );
               }
             }

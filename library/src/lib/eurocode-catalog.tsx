@@ -195,6 +195,34 @@ function formatJurisdictionBadge(jurisdiction: string): string {
   return jurisdiction.replace(/_na$/i, '').toUpperCase();
 }
 
+const NATIONAL_ANNEX_ID_RE =
+  /^(uk|de|fr|nl|es|it|pl|se|no|dk|fi|at|ch|be|ie|pt|cz|sk|hu|ro|bg|hr|si|gr|is|in|is_na|in_na)-en199\d-/i;
+const NATIONAL_ANNEX_GROUP_RE = /^National\s+Annexes\s*·\s*([A-Za-z_]+)/i;
+
+function detectNationalAnnexJurisdiction(
+  report: CatalogReportSummary,
+  parsedSource: ParsedCalculationSource | null,
+): string | null {
+  if (parsedSource?.kind === 'standard') {
+    if (
+      parsedSource.standard.startsWith('en199') &&
+      parsedSource.jurisdiction !== 'cen'
+    ) {
+      return parsedSource.jurisdiction;
+    }
+    return null;
+  }
+  const idMatch = NATIONAL_ANNEX_ID_RE.exec(report.id);
+  if (idMatch?.[1]) {
+    return idMatch[1].toLowerCase();
+  }
+  const groupMatch = NATIONAL_ANNEX_GROUP_RE.exec((report.group ?? '').trim());
+  if (groupMatch?.[1]) {
+    return groupMatch[1].toLowerCase();
+  }
+  return null;
+}
+
 function detectDisciplineId(
   report: CatalogReportSummary,
   parsedSource: ParsedCalculationSource | null,
@@ -667,16 +695,61 @@ function classifyNationalAnnexReport(
   const jurKey = badge.toLowerCase();
   const sectionOrder = jurKey === 'uk' ? 70 : jurKey === 'de' ? 75 : 80;
   const isClause = report.kind === 'shared';
-  const cleanedTitle = report.title
-    .replace(/^UK\s+NA\s+to\s+BS\s+EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
-    .replace(/^UK\s+NA\.2\.\d+\s*[:·-]?\s*/i, '')
-    .replace(
-      /^DIN\s+EN\s*199\d(?:-\d-\d)?\/NA(?:\s*\([^)]*\))?\s*[:·-]?\s*/i,
-      '',
+  const id = report.id.toLowerCase();
+
+  let shortLabel: string | undefined;
+  let order = isClause ? 10 : 20;
+
+  if (id === 'uk-en1993-national-annex') {
+    shortLabel = 'UK NDPs (NA.2.15 / NA.2.17)';
+    order = 10;
+  } else if (id === 'uk-en1993-ltb-curves') {
+    shortLabel = 'UK LTB curves (NA.2.17)';
+    order = 12;
+  } else if (id === 'de-en1993-national-annex') {
+    shortLabel = 'German NDPs (DIN /NA)';
+    order = 10;
+  } else if (!isClause) {
+    const profileMeta: readonly [string, number] | null =
+      id.includes('hot-rolled-i') || id.includes('hot-formed-i')
+        ? ['I-section', 20]
+        : id.includes('welded-i')
+          ? ['Welded I', 30]
+          : id.includes('-pfc-')
+            ? ['PFC', 40]
+            : id.includes('-rhs-')
+              ? ['RHS', 50]
+              : null;
+    const stepMeta: readonly [string, number] | null = id.endsWith(
+      '-bending-ltb',
     )
-    .replace(/^EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
-    .trim();
-  const shortLabel = capitalizeFirst(cleanedTitle) || report.title;
+      ? ['Bending & LTB', 0]
+      : id.endsWith('-beam-column-check')
+        ? ['ULS beam-column', 3]
+        : id.endsWith('-beam-check')
+          ? ['ULS beam', 1]
+          : id.endsWith('-interaction')
+            ? ['Interaction', 2]
+            : null;
+    if (profileMeta && stepMeta) {
+      shortLabel = `${profileMeta[0]}: ${stepMeta[0]}`;
+      order = profileMeta[1] + stepMeta[1];
+    }
+  }
+
+  if (!shortLabel) {
+    const cleanedTitle = report.title
+      .replace(/^UK\s+NA\s+to\s+BS\s+EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
+      .replace(/^UK\s+NA\.2\.\d+\s*[:·-]?\s*/i, '')
+      .replace(
+        /^DIN\s+EN\s*199\d(?:-\d-\d)?\/NA(?:\s*\([^)]*\))?\s*[:·-]?\s*/i,
+        '',
+      )
+      .replace(/^EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
+      .trim();
+    shortLabel = capitalizeFirst(cleanedTitle) || report.title;
+  }
+
   return {
     report,
     disciplineId,
@@ -689,7 +762,7 @@ function classifyNationalAnnexReport(
     sectionOrder,
     shortLabel,
     badge,
-    order: isClause ? 10 : 20,
+    order,
   };
 }
 
@@ -761,14 +834,15 @@ export function classifyEurocodeReport(
     return classifyGeometryReport(report);
   }
 
-  if (
-    parsedSource?.kind === 'standard' &&
-    parsedSource.jurisdiction !== 'cen'
-  ) {
+  const nationalAnnexJurisdiction = detectNationalAnnexJurisdiction(
+    report,
+    parsedSource,
+  );
+  if (nationalAnnexJurisdiction) {
     return classifyNationalAnnexReport(
       report,
       disciplineId,
-      parsedSource.jurisdiction,
+      nationalAnnexJurisdiction,
     );
   }
 

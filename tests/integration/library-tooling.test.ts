@@ -945,6 +945,134 @@ describe('parallel library verification and multi-branch test runner', () => {
         },
       ]),
     ).toThrow(/clauses\/ must not import from assemblies\//u);
+
+    // 15. PR #323 hardened guardrails: hyphenated/spaced CEN purity, global BS 5950 manifest ban,
+    //     Option 2A ndp_types.py no-Final rule, and overlay assemblies kind !== "shared".
+    for (const [label, fieldPatch, expectedToken] of [
+      ['hyphen-bs-en-tag', { tags: ['bs-en-1993'] }, 'bs-en'],
+      ['hyphen-uk-na-tag', { tags: ['uk-na'] }, 'uk-na'],
+      ['hyphen-din-na-tag', { tags: ['din-na'] }, 'din-na'],
+      ['hyphen-nf-na-tag', { tags: ['nf-na'] }, 'nf-na'],
+      ['hyphen-nen-na-tag', { tags: ['nen-na'] }, 'nen-na'],
+      [
+        'hyphen-national-annex-id',
+        { id: 'en1993-national-annex' },
+        'national-annex',
+      ],
+      [
+        'spaced-uk-na-title',
+        { title: 'UK National Annex factors' },
+        'UK National Annex',
+      ],
+      [
+        'spaced-din-na-desc',
+        { description: 'Uses DIN National Annex' },
+        'DIN National Annex',
+      ],
+      ['slash-na-std', { standards: ['EN 1993-1-1/NA'] }, 'EN 1993-1-1/NA'],
+      ['hyphen-ad-351-tag', { tags: ['ad-351'] }, 'ad-351'],
+      ['hyphen-bs-4-1-tag', { tags: ['bs-4-1'] }, 'bs-4-1'],
+    ] as const) {
+      const cenBlindSpot = makeTempDir(`cso-arch-cen-bs-${label}-`);
+      const rel =
+        'calculations/standards/en1993/gen1/cen/clauses/sample.cso.py';
+      writePy(cenBlindSpot, rel, minimalCalc());
+      expect(
+        () =>
+          checkArchitectureContract(cenBlindSpot, [
+            {
+              id: 'en1993-sample',
+              title: 'Sample',
+              source: rel,
+              function: 'calculate',
+              kind: 'shared',
+              group: 'Shared · EN 1993',
+              ...fieldPatch,
+            },
+          ]),
+        label,
+      ).toThrow(
+        new RegExp(
+          `national standard prefix/reference "${expectedToken.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}" is disallowed`,
+          'u',
+        ),
+      );
+    }
+
+    // Global BS 5950 / bs-5950 ban on ALL reports.json entries (including UK and DE overlays)
+    for (const [label, fieldPatch] of [
+      ['overlay-bs5950-tag', { tags: ['bs-5950'] }],
+      ['overlay-bs5950-desc', { description: 'Migrated from BS 5950 design' }],
+    ] as const) {
+      const overlayManifestBs = makeTempDir(`cso-arch-overlay-bs-${label}-`);
+      const rel = 'calculations/standards/en1993/gen1/uk/clauses/na.cso.py';
+      writePy(overlayManifestBs, rel, minimalCalc());
+      expect(
+        () =>
+          checkArchitectureContract(overlayManifestBs, [
+            {
+              id: 'uk-en1993-na',
+              title: 'UK NA parameters',
+              source: rel,
+              function: 'calculate',
+              projectRoot: 'calculations',
+              kind: 'shared',
+              ...fieldPatch,
+            },
+          ]),
+        label,
+      ).toThrow(/legacy BS 5950 reference/u);
+    }
+
+    // Option 2A ndp_types.py rule: reject Final annotations/assignments, ignore comments & strings
+    const badNdpTypes = makeTempDir('cso-arch-ndp-final-bad-');
+    writePy(
+      badNdpTypes,
+      'calculations/standards/en1993/gen1/cen/clauses/ndp_types.py',
+      [
+        'from typing import Annotated, Final',
+        'from cso_python import symbol',
+        'GAMMA_M0: Final[Annotated[float, symbol(glyph="γ_{M0}", description="Partial factor", unit="")]] = 1.0',
+        '',
+      ].join('\n'),
+    );
+    expect(() => checkArchitectureContract(badNdpTypes, [])).toThrow(
+      /Final constants are disallowed in CEN ndp_types\.py/u,
+    );
+
+    const goodNdpTypes = makeTempDir('cso-arch-ndp-final-good-');
+    writePy(
+      goodNdpTypes,
+      'calculations/standards/en1993/gen1/cen/clauses/ndp_types.py',
+      [
+        '# Comments mentioning Final are allowed by Option 2A',
+        'from typing import Annotated, TypeAlias',
+        'from cso_python import bounds, symbol',
+        'GammaM0: TypeAlias = Annotated[float, symbol(glyph="γ_{M0}", description="Final partial factor input", unit=""), bounds(gt=0.0)]',
+        '',
+      ].join('\n'),
+    );
+    expect(checkArchitectureContract(goodNdpTypes, []).ok).toBe(true);
+
+    // Overlay assemblies/ entries must NOT have kind: "shared"
+    const badOverlayAsmKind = makeTempDir('cso-arch-overlay-asm-shared-');
+    const ukAsmRel =
+      'calculations/standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_check.cso.py';
+    writePy(badOverlayAsmKind, ukAsmRel, minimalCalc());
+    expect(() =>
+      checkArchitectureContract(badOverlayAsmKind, [
+        {
+          id: 'uk-en1993-hot-rolled-i-beam-check',
+          title: 'UK NA beam check',
+          source: ukAsmRel,
+          function: 'calculate',
+          projectRoot: 'calculations',
+          kind: 'shared',
+        },
+      ]),
+    ).toThrow(
+      /national overlay assembly module must not set "kind": "shared"/u,
+    );
   });
 
   test('extract-formula-history tracks branchDiff across move + heavy edit, deleted helpers, and deleted commits', () => {

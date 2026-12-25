@@ -100,7 +100,7 @@ export function renderAgentSkillMarkdown(
     '',
     '## When to use',
     '',
-    '- You need deterministic Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) steel section, plate, buckling, connection, fire, or member design checks under UK National Annex (default) or CEN recommended parameters.',
+    '- You need deterministic Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) steel section, plate, buckling, connection, fire, or member design checks defaulting to CEN recommended parameters with explicit numeric Nationally Determined Parameter (NDP) inputs on base CEN modules, or explicit UK (`uk-en1993-*`) and German DIN (`de-en1993-national-annex`) National Annex overlays.',
     '- You need pure 2D geometric section properties (area, second moments of area, section moduli, torsional/warping constants).',
     '- You need traceable formulas, substituted steps, engineering check outcomes, applicability qualifications, or verified HTML/JSON FormulaSheet artifacts (convertible locally to PDF via `@cs-object/react` or `@cs-object/cli`).',
     '- Do **not** treat automated verification as human structural engineer sign-off. Legacy BS 5950 methods are out of scope.',

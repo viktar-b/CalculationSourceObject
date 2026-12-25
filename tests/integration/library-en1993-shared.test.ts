@@ -168,6 +168,12 @@ describe('EN 1993 CEN clause foundation compile-first and invariant checks', () 
         composed: true,
       },
       {
+        label: 'uk ltb_curves rolled I/H Cl. 6.3.2.2 general case',
+        source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+        composed: true,
+        inputs: { uk_ltb_profile: 1, depth_to_width_ratio: 2.0, ltb_method: 2 },
+      },
+      {
         label: 'uk ltb_curves rolled I/H h/b > 3.1 (curve d)',
         source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
         composed: true,
@@ -572,6 +578,7 @@ sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.elastic_constants import calculate as elastic_constants
 from _cso_bindings.standards.en1993.gen1.uk.clauses.national_annex import calculate as uk_national_annex
+from _cso_bindings.standards.en1993.gen1.uk.clauses.ltb_curves import calculate as uk_ltb_curves
 from _cso_bindings.standards.en1993.gen1.de.clauses.national_annex import calculate as de_national_annex
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import calculate as yield_strength
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.hollow_section_strength import calculate as hollow_strength
@@ -601,6 +608,20 @@ assert math.isclose(uk_na["lambda_lt_0_welded"], 0.2, rel_tol=1e-12)
 assert math.isclose(uk_na["beta_lt_welded"], 1.0, rel_tol=1e-12)
 assert uk_na["gamma_m1_shell"] >= 1.0
 
+# UK NA.2.17 LTB curves: rolled Cl. 6.3.2.3 vs Cl. 6.3.2.2 general case vs welded NA.2.17(b)
+uk_ltb_rolled = uk_ltb_curves(uk_ltb_profile=1, depth_to_width_ratio=2.0, ltb_method=1)
+assert uk_ltb_rolled["active_ltb_method"] == 1
+assert math.isclose(uk_ltb_rolled["lambda_lt_0"], 0.4, rel_tol=1e-12)
+assert math.isclose(uk_ltb_rolled["beta_lt"], 0.75, rel_tol=1e-12)
+uk_ltb_rolled_gen = uk_ltb_curves(uk_ltb_profile=1, depth_to_width_ratio=2.0, ltb_method=2)
+assert uk_ltb_rolled_gen["active_ltb_method"] == 2
+assert math.isclose(uk_ltb_rolled_gen["lambda_lt_0"], 0.2, rel_tol=1e-12)
+assert math.isclose(uk_ltb_rolled_gen["beta_lt"], 1.0, rel_tol=1e-12)
+uk_ltb_welded = uk_ltb_curves(uk_ltb_profile=2, depth_to_width_ratio=2.0, ltb_method=1)
+assert uk_ltb_welded["active_ltb_method"] == 1
+assert math.isclose(uk_ltb_welded["lambda_lt_0"], 0.2, rel_tol=1e-12)
+assert math.isclose(uk_ltb_welded["beta_lt"], 1.0, rel_tol=1e-12)
+
 de_na = de_national_annex()
 assert math.isclose(de_na["gamma_m0"], 1.0, rel_tol=1e-12)
 assert math.isclose(de_na["gamma_m1"], 1.1, rel_tol=1e-12)
@@ -629,19 +650,19 @@ assert math.isclose(
     rel_tol=1e-12,
 )
 
-# 3. EN 10025 product standard AND EN 1993-1-1 Table 3.1 exact values and monotonicity
+# 3. EN 10025 product standard AND EN 1993-1-1:2005+AC:2009 Table 3.1 exact values and monotonicity
 table_3_1_expected = {
     (2, 235): ((235.0, 360.0), (215.0, 360.0)),
     (2, 275): ((275.0, 430.0), (255.0, 410.0)),
-    (2, 355): ((355.0, 510.0), (335.0, 470.0)),
+    (2, 355): ((355.0, 490.0), (335.0, 470.0)),
     (3, 275): ((275.0, 390.0), (255.0, 370.0)),
     (3, 355): ((355.0, 490.0), (335.0, 470.0)),
-    (3, 420): ((420.0, 520.0), (390.0, 500.0)),
-    (3, 460): ((460.0, 540.0), (430.0, 510.0)),
+    (3, 420): ((420.0, 520.0), (390.0, 520.0)),
+    (3, 460): ((460.0, 540.0), (430.0, 540.0)),
     (4, 275): ((275.0, 370.0), (255.0, 360.0)),
     (4, 355): ((355.0, 470.0), (335.0, 450.0)),
     (4, 420): ((420.0, 520.0), (390.0, 500.0)),
-    (4, 460): ((460.0, 540.0), (430.0, 510.0)),
+    (4, 460): ((460.0, 540.0), (430.0, 530.0)),
 }
 for (part, grade), ((fy_40, fu_40), (fy_80, fu_80)) in table_3_1_expected.items():
     r_thin = yield_strength(thickness=40.0, steel_grade=grade, en10025_part=part, strength_source=2)

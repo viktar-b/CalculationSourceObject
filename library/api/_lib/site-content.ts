@@ -263,7 +263,7 @@ export function renderHomeFallbackMarkup(
     '    </section>',
     '    <section>',
     `      <h2>Calculation categories (${reportCount} calculations)</h2>`,
-    '      <p>The library covers reusable 2D section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.</p>',
+    '      <p>The library covers reusable 2D section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) defaulting to CEN recommended parameters with explicit numeric Nationally Determined Parameter (NDP) inputs on base CEN modules, alongside explicit UK (<code>uk-en1993-*</code>) and German DIN (<code>de-en1993-national-annex</code>) National Annex overlays.</p>',
     '      <ul>',
     groupItems,
     '      </ul>',
@@ -783,7 +783,7 @@ export function renderAboutMarkdown(
   return [
     `# About ${SITE_NAME}`,
     '',
-    `${SITE_NAME} is the hosted open-source structural engineering calculation library built on **CalculationSourceObject** (${MAIN_SITE_URL}). It currently provides **${catalog.length}** inspectable \`.cso.py\` calculations covering pure 2D section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.`,
+    `${SITE_NAME} is the hosted open-source structural engineering calculation library built on **CalculationSourceObject** (${MAIN_SITE_URL}). It currently provides **${catalog.length}** inspectable \`.cso.py\` calculations covering pure 2D section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2), defaulting to CEN recommended parameters with explicit numeric Nationally Determined Parameter (NDP) inputs on base CEN modules alongside explicit UK (\`uk-en1993-*\`) and German DIN (\`de-en1993-national-annex\`) National Annex overlays.`,
     '',
     '## Three separate engineering verification judgments',
     '',
@@ -823,7 +823,7 @@ export function renderAboutHtml(
           <a href="/privacy">Privacy</a>
         </nav>
         <h1>About ${escapeHtml(SITE_NAME)}</h1>
-        <p>${escapeHtml(SITE_NAME)} is the hosted open-source structural engineering calculation library built on <a href="${escapeHtml(MAIN_SITE_URL)}">CalculationSourceObject</a>. It serves <strong>${catalog.length}</strong> inspectable constrained-Python (<code>.cso.py</code>) calculations spanning 2D cross-section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.</p>
+        <p>${escapeHtml(SITE_NAME)} is the hosted open-source structural engineering calculation library built on <a href="${escapeHtml(MAIN_SITE_URL)}">CalculationSourceObject</a>. It serves <strong>${catalog.length}</strong> inspectable constrained-Python (<code>.cso.py</code>) calculations spanning 2D cross-section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2), defaulting to CEN recommended parameters with explicit numeric Nationally Determined Parameter (NDP) inputs on base CEN modules alongside explicit UK (<code>uk-en1993-*</code>) and German DIN (<code>de-en1993-national-annex</code>) National Annex overlays.</p>
       </header>
 
       <section>
@@ -997,7 +997,7 @@ export function renderLlmsTxt(
     '',
     '## When to use CSO Calculation Library',
     '',
-    'Use this service when you need deterministic, auditable Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) structural steel calculations or exact 2D cross-section properties, including traceable symbolic formulas, substituted numerical steps, engineering check outcomes, applicability qualifications, and verified HTML/JSON FormulaSheet artifacts (convertible locally to PDF via `@cs-object/react` or `@cs-object/cli`). Supports UK National Annex (default) and CEN recommended parameters.',
+    'Use this service when you need deterministic, auditable Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, EN 1993-1-2) structural steel calculations or exact 2D cross-section properties, including traceable symbolic formulas, substituted numerical steps, engineering check outcomes, applicability qualifications, and verified HTML/JSON FormulaSheet artifacts (convertible locally to PDF via `@cs-object/react` or `@cs-object/cli`). Defaults to CEN recommended parameters with explicit numeric Nationally Determined Parameter (NDP) inputs on base CEN modules, alongside explicit UK (`uk-en1993-*`) and German DIN (`de-en1993-national-annex`) National Annex overlays.',
     '',
     'Do not use automated outputs as final design sign-off without qualified structural engineer review. Legacy BS 5950 methods are out of scope.',
     '',

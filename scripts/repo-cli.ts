@@ -148,7 +148,7 @@ function loadReports(): ReportEntry[] {
   return JSON.parse(readFileSync(libraryReportsPath, 'utf8')) as ReportEntry[];
 }
 
-function listAllLibraryRelPaths(): string[] {
+function listAllPythonRelPaths(calcsDir: string = libraryCalcsDir): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -162,13 +162,457 @@ function listAllLibraryRelPaths(): string[] {
       }
       const full = join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.cso.py')) {
-        out.push(toPosix(relative(libraryCalcsDir, full)));
+      else if (entry.name.endsWith('.py')) {
+        out.push(toPosix(relative(calcsDir, full)));
       }
     }
   };
-  walk(libraryCalcsDir);
+  walk(calcsDir);
   return out.sort();
+}
+
+function skipPythonQuotedString(source: string, startIndex: number): number {
+  const quote = source[startIndex];
+  const isTriple =
+    source[startIndex + 1] === quote && source[startIndex + 2] === quote;
+  let index = startIndex + (isTriple ? 3 : 1);
+  while (index < source.length) {
+    const ch = source[index];
+    if (ch === '\\') {
+      if (source[index + 1] === '\r' && source[index + 2] === '\n') {
+        index += 3;
+      } else {
+        index += 2;
+      }
+      continue;
+    }
+    if (isTriple) {
+      if (
+        ch === quote &&
+        source[index + 1] === quote &&
+        source[index + 2] === quote
+      ) {
+        return index + 3;
+      }
+    } else {
+      if (ch === quote) return index + 1;
+      if (ch === '\n') return index;
+    }
+    index += 1;
+  }
+  return source.length;
+}
+
+function decodePythonStringLiteral(
+  source: string,
+  quoteIndex: number,
+  isRaw: boolean,
+): { readonly value: string; readonly nextIndex: number } {
+  const quote = source[quoteIndex] ?? '"';
+  const isTriple =
+    source[quoteIndex + 1] === quote && source[quoteIndex + 2] === quote;
+  const endIndex = skipPythonQuotedString(source, quoteIndex);
+  const bodyStart = quoteIndex + (isTriple ? 3 : 1);
+  const closingLen = isTriple ? 3 : 1;
+  const hasClosing =
+    endIndex >= bodyStart + closingLen &&
+    source.slice(endIndex - closingLen, endIndex) === quote.repeat(closingLen);
+  const rawBody = source.slice(
+    bodyStart,
+    hasClosing ? endIndex - closingLen : endIndex,
+  );
+  if (isRaw) return { value: rawBody, nextIndex: endIndex };
+  const value = rawBody.replace(
+    /\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{2}|\r?\n|[\\'"nrt])/gu,
+    (match, seq: string) => {
+      if (seq === '\\') return '\\';
+      if (seq === "'") return "'";
+      if (seq === '"') return '"';
+      if (seq === 'n') return '\n';
+      if (seq === 'r') return '\r';
+      if (seq === 't') return '\t';
+      if (seq === '\n' || seq === '\r\n') return '';
+      if (seq.startsWith('u') || seq.startsWith('U') || seq.startsWith('x')) {
+        return String.fromCodePoint(Number.parseInt(seq.slice(1), 16));
+      }
+      return match;
+    },
+  );
+  return { value, nextIndex: endIndex };
+}
+
+function splitTopLevelCallArgs(argsSlice: string): string[] {
+  const args: string[] = [];
+  let depth = 0;
+  let segStart = 0;
+  let index = 0;
+  while (index < argsSlice.length) {
+    const ch = argsSlice[index];
+    if (ch === '#') {
+      const nl = argsSlice.indexOf('\n', index);
+      index = nl === -1 ? argsSlice.length : nl + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      index = skipPythonQuotedString(argsSlice, index);
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+    else if (ch === ',' && depth === 0) {
+      args.push(argsSlice.slice(segStart, index));
+      segStart = index + 1;
+    }
+    index += 1;
+  }
+  if (segStart < argsSlice.length) {
+    args.push(argsSlice.slice(segStart));
+  }
+  return args;
+}
+
+function extractStringLiteralsConcat(expr: string): string {
+  let out = '';
+  let index = 0;
+  while (index < expr.length) {
+    const ch = expr[index];
+    if (ch === '#') {
+      const nl = expr.indexOf('\n', index);
+      index = nl === -1 ? expr.length : nl + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let prefixStart = index;
+      while (
+        prefixStart > 0 &&
+        /[rRuUfFbB]/u.test(expr[prefixStart - 1] ?? '')
+      ) {
+        prefixStart -= 1;
+      }
+      const prefix =
+        prefixStart === 0 || !/[A-Za-z0-9_]/u.test(expr[prefixStart - 1] ?? '')
+          ? expr.slice(prefixStart, index)
+          : '';
+      const { value, nextIndex } = decodePythonStringLiteral(
+        expr,
+        index,
+        /[rR]/u.test(prefix),
+      );
+      out += value;
+      index = nextIndex;
+      continue;
+    }
+    index += 1;
+  }
+  return out;
+}
+
+function extractPythonLogicalStatements(source: string): string[] {
+  const statements: string[] = [];
+  let current = '';
+  let depth = 0;
+  let index = 0;
+  while (index < source.length) {
+    const ch = source[index];
+    if (ch === '#') {
+      const nl = source.indexOf('\n', index);
+      index = nl === -1 ? source.length : nl;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      index = skipPythonQuotedString(source, index);
+      current += ' ';
+      continue;
+    }
+    if (
+      ch === '\\' &&
+      (source[index + 1] === '\n' ||
+        (source[index + 1] === '\r' && source[index + 2] === '\n'))
+    ) {
+      index += source[index + 1] === '\r' ? 3 : 2;
+      current += ' ';
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth += 1;
+      current += ch;
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      depth = Math.max(0, depth - 1);
+      current += ch;
+    } else if ((ch === '\n' || ch === ';') && depth === 0) {
+      const trimmed = current.trim();
+      if (trimmed) statements.push(trimmed);
+      current = '';
+    } else {
+      current += ch;
+    }
+    index += 1;
+  }
+  const trailing = current.trim();
+  if (trailing) statements.push(trailing);
+  return statements;
+}
+
+function parsePythonImportedNames(rawNames: string): string[] {
+  const cleaned = rawNames.replace(/[()]/gu, '');
+  const names: string[] = [];
+  for (const item of cleaned.split(',')) {
+    const trimmed = item.trim();
+    if (!trimmed || trimmed === '*') continue;
+    const baseName = trimmed.split(/\s+as\s+/u)[0]?.trim();
+    if (baseName) names.push(baseName);
+  }
+  return names;
+}
+
+function extractInternalImportTargets(
+  source: string,
+  importerRelFromCalcs: string,
+): string[] {
+  const targets = new Set<string>();
+  const dirParts = importerRelFromCalcs.split('/').slice(0, -1);
+
+  const pushAbsolute = (
+    modulePath: string,
+    importedNames: readonly string[] = [],
+  ) => {
+    let normalized = modulePath;
+    if (normalized === '_cso_bindings') {
+      for (const name of importedNames) targets.add(name);
+      return;
+    }
+    if (normalized.startsWith('_cso_bindings.')) {
+      normalized = normalized.slice('_cso_bindings.'.length);
+    } else if (!/^(?:core|standards)(?:\.|$)/u.test(normalized)) {
+      if (dirParts.length > 0 && !normalized.includes('.')) {
+        const siblingTarget = [...dirParts, normalized].join('/');
+        targets.add(siblingTarget);
+      }
+      return;
+    }
+    const baseRel = normalized.replaceAll('.', '/');
+    targets.add(baseRel);
+    for (const name of importedNames) {
+      targets.add(`${baseRel}/${name}`);
+    }
+  };
+
+  for (const stmt of extractPythonLogicalStatements(source)) {
+    const fromMatch =
+      /^from\s+(\.+[A-Za-z0-9_.]*|[A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+)$/su.exec(
+        stmt,
+      );
+    if (fromMatch) {
+      const modSpec = fromMatch[1] ?? '';
+      const names = parsePythonImportedNames(fromMatch[2] ?? '');
+      if (modSpec.startsWith('.')) {
+        let level = 0;
+        while (modSpec[level] === '.') level += 1;
+        const suffix = modSpec.slice(level);
+        const up = level - 1;
+        if (up <= dirParts.length) {
+          const baseParts = dirParts.slice(0, dirParts.length - up);
+          const resolvedParts = suffix
+            ? [...baseParts, ...suffix.split('.')]
+            : baseParts;
+          if (resolvedParts.length > 0) {
+            const baseRel = resolvedParts.join('/');
+            targets.add(baseRel);
+            for (const name of names) {
+              targets.add(`${baseRel}/${name}`);
+            }
+          } else {
+            for (const name of names) {
+              targets.add(name);
+            }
+          }
+        }
+      } else {
+        pushAbsolute(modSpec, names);
+      }
+      continue;
+    }
+
+    const importMatch = /^import\s+(.+)$/su.exec(stmt);
+    if (importMatch) {
+      for (const modName of parsePythonImportedNames(importMatch[1] ?? '')) {
+        pushAbsolute(modName);
+      }
+    }
+  }
+
+  return [...targets];
+}
+
+function extractFigureAssetRelPaths(
+  source: string,
+  calcRelFromCalcs: string,
+  calcsDir: string,
+): string[] {
+  const resolvedPaths = new Set<string>();
+  const calcDirAbs = dirname(join(calcsDir, calcRelFromCalcs));
+  let index = 0;
+
+  while (index < source.length) {
+    const ch = source[index];
+    if (ch === '#') {
+      const nl = source.indexOf('\n', index);
+      index = nl === -1 ? source.length : nl + 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      index = skipPythonQuotedString(source, index);
+      continue;
+    }
+    if (
+      ch === 'f' &&
+      source.startsWith('figure', index) &&
+      (index === 0 || !/[A-Za-z0-9_.]/u.test(source[index - 1] ?? '')) &&
+      !/[A-Za-z0-9_]/u.test(source[index + 6] ?? '')
+    ) {
+      const prevLine = source.slice(
+        Math.max(0, source.lastIndexOf('\n', index - 1) + 1),
+        index,
+      );
+      if (/\b(?:def|import|from)\s+$/u.test(prevLine)) {
+        index += 6;
+        continue;
+      }
+      let cursor = index + 6;
+      while (cursor < source.length && /[ \t]/u.test(source[cursor] ?? '')) {
+        cursor += 1;
+      }
+      if (source[cursor] === '(') {
+        const argsStart = cursor + 1;
+        cursor = argsStart;
+        let depth = 1;
+        while (cursor < source.length && depth > 0) {
+          const cur = source[cursor];
+          if (cur === '#') {
+            const nl = source.indexOf('\n', cursor);
+            cursor = nl === -1 ? source.length : nl + 1;
+            continue;
+          }
+          if (cur === '"' || cur === "'") {
+            cursor = skipPythonQuotedString(source, cursor);
+            continue;
+          }
+          if (cur === '(') depth += 1;
+          else if (cur === ')') {
+            depth -= 1;
+            if (depth === 0) break;
+          }
+          cursor += 1;
+        }
+        if (depth === 0) {
+          const args = splitTopLevelCallArgs(
+            source.slice(argsStart, cursor),
+          ).map((arg) => arg.replace(/^(?:\s|#[^\n]*\n?)*/gu, ''));
+          const pathKwArg = args.find((arg) => /^path\s*=/u.test(arg));
+          let targetExpr = '';
+          if (pathKwArg) {
+            targetExpr = pathKwArg.replace(/^path\s*=/u, '');
+          } else {
+            const positional = args.filter(
+              (arg) =>
+                arg.length > 0 && !/^[A-Za-z_][A-Za-z0-9_]*\s*=/u.test(arg),
+            );
+            targetExpr = positional[1] ?? '';
+          }
+          const rawPath = extractStringLiteralsConcat(targetExpr).trim();
+          if (rawPath) {
+            const resolvedAbs = resolve(calcDirAbs, rawPath);
+            const relFromCalcs = toPosix(relative(calcsDir, resolvedAbs));
+            if (!relFromCalcs.startsWith('..')) {
+              resolvedPaths.add(relFromCalcs);
+            }
+          }
+          index = cursor + 1;
+          continue;
+        }
+      }
+    }
+    index += 1;
+  }
+
+  return [...resolvedPaths];
+}
+
+function moduleKeysForHelperRelPath(relFromCalcs: string): string[] {
+  const stripped = relFromCalcs.replace(/\.py$/u, '');
+  if (stripped.endsWith('/__init__')) {
+    return [stripped, stripped.slice(0, -'/__init__'.length)];
+  }
+  return [stripped];
+}
+
+export function resolveAffectedLibrarySeeds(
+  changedRelFromCalcs: readonly string[],
+  calcsDir: string = libraryCalcsDir,
+): string[] {
+  const allPythonRelPaths = listAllPythonRelPaths(calcsDir);
+  const allCalcRelPaths = allPythonRelPaths.filter((rel) =>
+    rel.endsWith('.cso.py'),
+  );
+  const seeds = new Set<string>();
+  const changedHelpers: string[] = [];
+  const changedSvgs = new Set<string>();
+
+  for (const rawRel of changedRelFromCalcs) {
+    const rel = toPosix(rawRel).replace(/^\/+/u, '');
+    if (!rel || rel.startsWith('..')) continue;
+    if (rel.endsWith('.cso.py')) {
+      if (existsSync(join(calcsDir, rel))) seeds.add(rel);
+    } else if (rel.endsWith('.py')) {
+      changedHelpers.push(rel);
+    } else if (rel.endsWith('.svg')) {
+      changedSvgs.add(rel);
+    }
+  }
+
+  if (changedHelpers.length > 0) {
+    const importersByTarget = new Map<string, Set<string>>();
+    for (const pyRel of allPythonRelPaths) {
+      const source = readFileSync(join(calcsDir, pyRel), 'utf8');
+      for (const target of extractInternalImportTargets(source, pyRel)) {
+        let importers = importersByTarget.get(target);
+        if (!importers) {
+          importers = new Set<string>();
+          importersByTarget.set(target, importers);
+        }
+        importers.add(pyRel);
+      }
+    }
+
+    const visitedHelpers = new Set<string>(changedHelpers);
+    const helperQueue = [...changedHelpers];
+    while (helperQueue.length > 0) {
+      const helperRel = helperQueue.pop();
+      if (!helperRel) continue;
+      for (const key of moduleKeysForHelperRelPath(helperRel)) {
+        for (const importerRel of importersByTarget.get(key) ?? []) {
+          if (importerRel.endsWith('.cso.py')) {
+            seeds.add(importerRel);
+          } else if (!visitedHelpers.has(importerRel)) {
+            visitedHelpers.add(importerRel);
+            helperQueue.push(importerRel);
+          }
+        }
+      }
+    }
+  }
+
+  if (changedSvgs.size > 0) {
+    for (const calcRel of allCalcRelPaths) {
+      const source = readFileSync(join(calcsDir, calcRel), 'utf8');
+      const figurePaths = extractFigureAssetRelPaths(source, calcRel, calcsDir);
+      if (figurePaths.some((svgRel) => changedSvgs.has(svgRel))) {
+        seeds.add(calcRel);
+      }
+    }
+  }
+
+  return [...seeds].sort();
 }
 
 function resolveLibraryTarget(spec: string): {
@@ -250,20 +694,14 @@ function collectChangedRepoFiles(
 
 function resolveAffectedLibraryPaths(ref: string): string[] {
   const changed = collectChangedRepoFiles(ref, { throwOnGitFailure: true });
-  const allPaths = listAllLibraryRelPaths();
-  const seeds = new Set<string>();
+  const changedRelFromCalcs: string[] = [];
   for (const abs of changed) {
     const rel = toPosix(relative(libraryCalcsDir, abs));
-    if (rel.startsWith('..')) continue;
-    if (rel.endsWith('.cso.py')) {
-      if (existsSync(abs)) seeds.add(rel);
-    } else if (rel.endsWith('.py') || rel.endsWith('.svg')) {
-      const folder = toPosix(dirname(rel));
-      for (const candidate of allPaths) {
-        if (toPosix(dirname(candidate)) === folder) seeds.add(candidate);
-      }
-    }
+    if (!rel.startsWith('..')) changedRelFromCalcs.push(rel);
   }
+  const seeds = new Set(
+    resolveAffectedLibrarySeeds(changedRelFromCalcs, libraryCalcsDir),
+  );
   const affected = new Set(seeds);
   const queue = [...seeds];
   while (queue.length > 0) {
@@ -1332,29 +1770,36 @@ function main(): number {
   throw new UsageError(`Unknown mode '${mode}'`);
 }
 
-try {
-  process.exitCode = main();
-} catch (error) {
-  const cliArgs = process.argv.slice(2);
-  const wantsJson = cliArgs[0] === 'lib' && cliArgs.includes('--json');
-  if (error instanceof UsageError) {
-    if (wantsJson) {
-      process.stdout.write(
-        `${JSON.stringify({ ok: false, error: error.message })}\n`,
-      );
+const isDirectExecution =
+  Boolean(process.argv[1]) &&
+  realpathSync(resolve(process.argv[1] as string)) ===
+    realpathSync(fileURLToPath(import.meta.url));
+
+if (isDirectExecution) {
+  try {
+    process.exitCode = main();
+  } catch (error) {
+    const cliArgs = process.argv.slice(2);
+    const wantsJson = cliArgs[0] === 'lib' && cliArgs.includes('--json');
+    if (error instanceof UsageError) {
+      if (wantsJson) {
+        process.stdout.write(
+          `${JSON.stringify({ ok: false, error: error.message })}\n`,
+        );
+      } else {
+        process.stderr.write(`usage error: ${error.message}\n`);
+      }
+      process.exitCode = 2;
     } else {
-      process.stderr.write(`usage error: ${error.message}\n`);
+      const message = error instanceof Error ? error.message : String(error);
+      if (wantsJson) {
+        process.stdout.write(
+          `${JSON.stringify({ ok: false, error: message })}\n`,
+        );
+      } else {
+        process.stderr.write(`error: ${message}\n`);
+      }
+      process.exitCode = 1;
     }
-    process.exitCode = 2;
-  } else {
-    const message = error instanceof Error ? error.message : String(error);
-    if (wantsJson) {
-      process.stdout.write(
-        `${JSON.stringify({ ok: false, error: message })}\n`,
-      );
-    } else {
-      process.stderr.write(`error: ${message}\n`);
-    }
-    process.exitCode = 1;
   }
 }

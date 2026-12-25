@@ -196,7 +196,7 @@ def calculate(
             symbol(
                 id="A_v_z_d",
                 glyph="A_{v,z,d}",
-                description="Welded shear area parallel to web η_{v,UK} h_w t_w (BS EN 1993-1-1 Cl. 6.2.6(3)(c))",
+                description="Welded shear area parallel to web η_{v,UK} h_w t_w (BS EN 1993-1-1 Cl. 6.2.6(3)(d))",
                 unit="mm^2",
             ),
         ] = UK_ETA_SHEAR * profile["shear_area_z"]
