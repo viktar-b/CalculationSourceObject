@@ -117,6 +117,7 @@ export function renderAgentSkillMarkdown(
     '## Option B: Direct REST API',
     '',
     `- OpenAPI 3.1 spec: ${base}/openapi.json`,
+    `- EN 1993 Explanatory Notes: ${base}/notes (${base}/notes.md, MCP resource \`cso://notes\`)`,
     `- API docs: ${base}/docs (supports \`Accept: text/markdown\`)`,
     `- API catalog (RFC 9727): ${base}/.well-known/api-catalog`,
     '',
@@ -198,6 +199,7 @@ export function renderMcpGuideMarkdown(
     '- `mcp://server-card.json` — canonical MCP server card',
     '- `cso://catalog` — full JSON calculation catalog',
     '- `cso://docs` — Markdown API and agent documentation',
+    '- `cso://notes`: Markdown EN 1993 Explanatory Notes and Design Basis',
     '',
     '## Quick test with curl',
     '',
@@ -252,6 +254,7 @@ export function renderMcpGuideHtml(
       <header>
         <nav aria-label="Primary navigation">
           <a href="/">Library</a>
+          <a href="/notes">Explanatory Notes</a>
           <a href="/developers">Developers</a>
           <a href="/docs">API Docs</a>
           <a href="/mcp">MCP Server</a>
@@ -283,6 +286,15 @@ export function renderMcpGuideHtml(
             <tr><td><code>cso_calculate_batch</code></td><td>Evaluate up to 100 verified input rows in a single hosted columnar request (install <code>@cs-object/cli</code> locally for up to 10,000 rows).</td></tr>
           </tbody>
         </table>
+      </section>
+      <section>
+        <h2>Exposed MCP resources</h2>
+        <ul>
+          <li><code>mcp://server-card.json</code>: canonical MCP server card.</li>
+          <li><code>cso://catalog</code>: full JSON calculation catalog.</li>
+          <li><code>cso://docs</code>: Markdown API and agent documentation.</li>
+          <li><code>cso://notes</code>: Markdown EN 1993 Explanatory Notes and Design Basis (also at <a href="/notes"><code>/notes</code></a> and <a href="/notes.md"><code>/notes.md</code></a>).</li>
+        </ul>
       </section>
       <section>
         <h2>Quick verification with curl</h2>

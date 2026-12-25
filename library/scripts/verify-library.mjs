@@ -18,6 +18,7 @@ import { ReportManifestSchema } from '@cs-object/core';
 import { checkArchitectureContract } from './architecture-contract.mjs';
 import {
   collectCalculationFiles,
+  collectFiles,
   collectTestCaseFiles,
   failUsage,
   parseConcurrencyValue,
@@ -83,10 +84,18 @@ const DISALLOWED_BRANDING_PATTERNS = [
 ];
 
 function checkBrandingGuardrail() {
+  const referencesDir = join(libraryDir, 'references');
   const targets = [
     join(libraryDir, 'reports.json'),
     join(libraryDir, 'README.md'),
     join(libraryDir, 'ARCHITECTURE.md'),
+    join(libraryDir, 'api', '_lib', 'explanatory-notes.ts'),
+    ...(existsSync(referencesDir)
+      ? collectFiles(
+          referencesDir,
+          (name) => name.endsWith('.json') || name.endsWith('.md'),
+        )
+      : []),
     ...collectCalculationFiles(join(libraryDir, 'calculations')),
     ...collectTestCaseFiles(join(libraryDir, 'tests')),
   ].filter((filePath) => existsSync(filePath));

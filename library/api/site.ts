@@ -7,6 +7,10 @@ import {
   renderAgentSkillMarkdown,
 } from './_lib/agent-discovery.ts';
 import {
+  renderNotesHtml,
+  renderNotesMarkdown,
+} from './_lib/explanatory-notes.ts';
+import {
   buildProblemDetails,
   corsHeaders,
   methodNotAllowedResponse,
@@ -56,6 +60,8 @@ import {
 const KNOWN_SITE_PATHS = new Set([
   '/',
   '/changes',
+  '/notes',
+  '/notes.md',
   '/docs',
   '/docs.md',
   '/developers',
@@ -340,6 +346,28 @@ function handleSiteGet(request: Request): Response {
           'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400',
         Vary: 'Accept',
         Link: catalogLink,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (pathname === '/notes') {
+    return negotiatedPageResponse(
+      accept,
+      renderNotesMarkdown(catalog, origin),
+      renderNotesHtml(catalog, origin),
+      catalogLink,
+    );
+  }
+
+  if (pathname === '/notes.md') {
+    return new Response(renderNotesMarkdown(catalog, origin), {
+      status: 200,
+      headers: {
+        'Content-Type': MARKDOWN_CONTENT_TYPE,
+        'Cache-Control': 'public, max-age=300, s-maxage=3600',
+        Vary: 'Accept',
+        ...corsHeaders('GET, HEAD, OPTIONS'),
         'X-Content-Type-Options': 'nosniff',
       },
     });

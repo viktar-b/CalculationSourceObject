@@ -1,0 +1,30 @@
+{
+  "referenceVersion": "3",
+  "cases": [
+    {
+      "id": "elastic-constants-default",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact rational linear-elasticity identity",
+        "derivation": "From isotropic linear elasticity with E = 210000 N/mm^2 and nu = 0.3 (BS EN 1993-1-1 Cl. 3.2.6), G = E / (2 (1 + nu)) = 210000 / 2.6 = 1050000 / 13 = 80769.23076923077 N/mm^2.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "elastic_constants.cso.py",
+        "entrySourceHash": "096dcc7360aa23de9b861ebb9d28eba15428effc5951b3ce21a1926e5e7835c1",
+        "sourceClosureHash": "f994d430b7b13322d8983a7f4f96a0c6bc162d9c2c5a8891e428f5a0641a1eb0",
+        "function": "calculate",
+        "resolvedInputs": {},
+        "resolvedInputKinds": {}
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"G_st\"]",
+          "value": 80769.23076923077,
+          "numericKind": "float",
+          "unit": "N/mm^2"
+        }
+      ]
+    }
+  ]
+}

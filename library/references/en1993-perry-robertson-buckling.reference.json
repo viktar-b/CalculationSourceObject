@@ -1,0 +1,91 @@
+{
+  "referenceVersion": "3",
+  "cases": [
+    {
+      "id": "perry-robertson-curve-b-lambda-1",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact algebraic reduction of BS EN 1993-1-1 Cl. 6.3.1.2 Eq. (6.49)",
+        "derivation": "At lambda_bar = 1.0 and alpha = 0.34 (curve b), Phi = 0.5 (1 + 0.34 * 0.8 + 1) = 142/125 = 1.136. Rationalizing 1 / (Phi + sqrt(Phi^2 - 1)) yields chi = Phi - sqrt(Phi^2 - 1) = (142 - sqrt(4539)) / 125 = 0.5970231915935529.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "perry_robertson.cso.py",
+        "entrySourceHash": "5bade26d5b87d2e3f1a5da012e84bcad347c2cc0c70f1a99fdfdb49ad7bde412",
+        "sourceClosureHash": "8c122cd930c7b382568a5c28eb1537467c03f66f6e1709e3cab37e728ee2c87d",
+        "function": "calculate",
+        "resolvedInputs": {
+          "slenderness": 1,
+          "imperfection_factor": 0.34
+        },
+        "resolvedInputKinds": {
+          "slenderness": "float",
+          "imperfection_factor": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"Phi\"]",
+          "value": 1.136,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"chi_0\"]",
+          "value": 0.5970231915935529,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"chi\"]",
+          "value": 0.5970231915935529,
+          "numericKind": "float",
+          "unit": ""
+        }
+      ]
+    },
+    {
+      "id": "perry-robertson-plateau-boundary",
+      "revision": "analytical-v1",
+      "basis": {
+        "method": "Exact plateau limit per BS EN 1993-1-1 Cl. 6.3.1.2(4)",
+        "derivation": "At lambda_bar = 0.2 and alpha = 0.34, Phi = 0.5 (1 + 0 + 0.04) = 13/25 = 0.52. On the plateau lambda_bar <= 0.2, buckling is neglected so chi_0 = chi = 1.0.",
+        "sourceDescription": "Clean-room closed-form analytical derivation documented in library/references/README.md. Automated reference agreement does not constitute human engineering approval."
+      },
+      "binding": {
+        "entryModuleId": "perry_robertson.cso.py",
+        "entrySourceHash": "5bade26d5b87d2e3f1a5da012e84bcad347c2cc0c70f1a99fdfdb49ad7bde412",
+        "sourceClosureHash": "8c122cd930c7b382568a5c28eb1537467c03f66f6e1709e3cab37e728ee2c87d",
+        "function": "calculate",
+        "resolvedInputs": {
+          "slenderness": 0.2,
+          "imperfection_factor": 0.34
+        },
+        "resolvedInputKinds": {
+          "slenderness": "float",
+          "imperfection_factor": "float"
+        }
+      },
+      "expected": [
+        {
+          "symbolId": "[\"symbol\",\"root\",\"Phi\"]",
+          "value": 0.52,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"chi_0\"]",
+          "value": 1,
+          "numericKind": "float",
+          "unit": ""
+        },
+        {
+          "symbolId": "[\"symbol\",\"root\",\"chi\"]",
+          "value": 1,
+          "numericKind": "float",
+          "unit": ""
+        }
+      ]
+    }
+  ]
+}

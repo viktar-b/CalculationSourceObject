@@ -1,169 +1,140 @@
-# Calculation Library
+# Calculation library
 
-Maintained, inspectable `.cso.py` calculations and an in-repo
-`create-cs-object` workspace (`@cs-object/library`) living
-alongside (and outside) `packages/`. Nothing in `packages/` or `apps/demo` may
-import directly from `library/` (see
-[ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md)).
+`@cs-object/library` is the maintained CalculationSourceObject workspace (`library/`) containing 132 runnable `.cso.py` calculations, a browser workbench, a public REST API, a Streamable HTTP MCP server, and clean-room EN 1993 Explanatory Notes. Nothing in `packages/` or `apps/demo` may import directly from `library/` (see [ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md)).
 
-> **Architecture & module contract:** Read [ARCHITECTURE.md](ARCHITECTURE.md)
-> for the three-layer layout (`shared/geometry/`, `shared/en1993/`,
-> `steel/en1993/<profile>/`), canonical EN 1993 units/glyphs/return keys,
-> constant-provider discipline, and compile-first verification policy.
->
-> **Legal, non-affiliation, and provenance:** Read [LEGAL.md](LEGAL.md) before
-> using or contributing to `@cs-object/library`. All calculations are provided
-> under [Apache-2.0](../LICENSE) ("AS IS", no warranty), require qualified
-> structural engineer sign-off, and must be authored clean-room without copying
-> third-party publications or scraping third-party databases.
+- **Architecture and module contract:** Read [ARCHITECTURE.md](ARCHITECTURE.md) for the three-layer layout (`shared/geometry/`, `shared/en1993/`, `steel/en1993/<profile>/`), canonical EN 1993 units, glyphs, return keys, constant discipline, and compile-first verification policy.
+- **Legal, non-affiliation, and provenance:** Read [LEGAL.md](LEGAL.md) before using or contributing to `@cs-object/library`. Calculations are provided under [Apache-2.0](../LICENSE) ("AS IS", no warranty), require qualified structural engineer sign-off, and must be authored clean-room.
+- **Analytical reference benchmarks:** Read [references/README.md](references/README.md) for the closed-form first-principles derivations behind the bound `reference.json` fixtures.
 
-## Organization: shared vs. themed components
+## Three-layer workspace structure
 
-The library is structured to scale from the initial 52 section-property and
-Eurocode 3 (EN 1993) templates into a modular open-source Eurocode 3 steelwork
-calculation suite without duplicating formulas across profiles.
+Dependencies flow strictly downward (`Layer C -> Layer B -> Layer A`). Every folder and `.cso.py` stem under `library/calculations/` is a valid Python identifier.
 
 ```text
 library/
-├── README.md                  # This guide
-├── ARCHITECTURE.md            # Three-layer architecture, canonical EN 1993 contract, and testing policy
-├── LEGAL.md                   # License, engineering responsibility, non-affiliation, and clean-room provenance
-├── reports.json               # Single-source ReportManifestSchema manifest (runtime + catalog metadata)
+├── README.md                      # This overview
+├── ARCHITECTURE.md                # Three-layer architecture, canonical EN 1993 contract, and testing policy
+├── LEGAL.md                       # License, engineering responsibility, non-affiliation, and clean-room provenance
+├── reports.json                   # Single-source ReportManifestSchema manifest (132 runnable reports)
+├── references/                    # Clean-room analytical reference.json fixtures and closed-form derivations
+├── api/                           # Hosted REST API (/api/v1/*), MCP server (/mcp), and Explanatory Notes (/notes)
+│   ├── gateway.ts                 # Versioned REST API gateway
+│   ├── mcp.ts                     # Streamable HTTP MCP server (tools + cso://catalog, cso://docs, cso://notes)
+│   ├── site.ts                    # HTML and Accept: text/markdown pages (/, /notes, /notes.md, /docs, /llms.txt)
+│   └── _lib/                      # Explanatory Notes, OpenAPI 3.1, agent discovery, manifest, and runtime helpers
 ├── scripts/
-│   ├── architecture-contract.mjs  # Three-layer and profile-first EN 1993 contract checks
-│   ├── lib-runner-utils.mjs       # Shared CLI/concurrency/file-walking helpers for library scripts
+│   ├── architecture-contract.mjs  # Three-layer and profile-first EN 1993 contract guardrails
+│   ├── build-vercel.mjs           # Hosted bundle builder (bindings, definitions, prerendered HTML)
+│   ├── lib-runner-utils.mjs       # Shared CLI, concurrency, and file-walking helpers
 │   ├── test-library.mjs           # Multi-branch compile/verify, guard-rejection, and physics-invariant runner
-│   └── verify-library.mjs         # Parallel local verifier (reports.json, branding & contract guardrails, bindings, shared Chromium layout)
-├── tests/                         # Declarative *.cases.json branch/rejection/invariant suites (zero duplicated math)
-└── calculations/              # Binding generation root: `cso bindings library/calculations`
-    ├── shared/                # Reusable, cross-theme leaf building blocks (zero upward imports)
-    │   ├── geometry/
-    │   │   └── sections/      # Pure 2D profiles independent of any design code (20 shapes + primitives)
-    │   └── en1993/            # Shared Eurocode 3 primitives reused across steel themes
+│   └── verify-library.mjs         # Parallel verifier (manifest, branding, contract, bindings, references, layout)
+├── tests/                         # Declarative *.cases.json branch, rejection, and invariant suites
+└── calculations/                  # Binding generation root: `cso bindings library/calculations`
+    ├── shared/                    # Layer A and Layer B reusable building blocks (44 shared reports)
+    │   ├── geometry/              # Layer A: pure 2D shapes (zero material or design-code assumptions)
+    │   │   ├── primitives/        # fillet_pna, angle_toe_strip (2 modules)
+    │   │   └── sections/          # Pure 2D profiles independent of any design code (19 shapes)
+    │   └── en1993/                # Layer B: profile-agnostic Eurocode 3 clauses and constants (23 modules)
     │       ├── national_annex.cso.py  # UK NA (default) and CEN recommended factors
-    │       ├── material/      # EN 1993-1-1 elastic constants + EN 10025/10210/10219 f_y & f_u
-    │       ├── plates/        # epsilon, k_sigma, lambda_p, rho, b_e1/b_e2 (EN 1993-1-5)
-    │       └── buckling/      # Perry-Robertson, flexural, and torsional-flexural buckling (EN 1993-1-1)
+    │       ├── material/          # elastic_constants, yield_strength, hollow_section_strength, weld_correlation
+    │       ├── plates/            # EN 1993-1-5 internal and outstand compression element reductions
+    │       ├── buckling/          # Perry-Robertson, flexural, torsional-flexural, M_cr, and LTB curves
+    │       ├── resistance/        # Bending, shear, transverse web force, tension, cross-section & member interaction
+    │       ├── connections/       # EN 1993-1-8 non-preloaded bolts, preloaded HSFG bolts, and fillet welds
+    │       └── fire/              # EN 1993-1-2 section factors (A_m/V) and elevated-temperature reductions
     └── steel/
-        └── en1993/            # Eurocode 3 (EN 1993) structural steelwork calculation modules
-            ├── sections/      # 8 gross profiles (I, CHS, SHS, RHS, PFC, L, 2L, T) + torsional stability helpers
-            ├── summaries/     # Composed cross-cutting summaries (run with --project-root calculations)
-            ├── effective_compression/  # Class 4 axial effective properties (8 profiles)
-            ├── effective_bending/      # Class 4 bending effective properties (8 profiles)
-            ├── capacity_compression/   # N_c,Rd + N_b,y/z/T/TF,Rd (8 profiles)
-            ├── capacity_bending/       # Planned: M_c,Rd, M_b,Rd, V_pl,Rd, combined checks
-            └── capacity_tension/       # Planned: N_pl,Rd, N_u,Rd
+        └── en1993/                # Layer C: 12 profile-first Eurocode 3 folders (88 profile reports)
+            ├── hot_rolled_i/      # Properties, Class 4 eff., compression, bending/LTB, shear, tension, interaction, checks
+            ├── welded_i/          # Doubly symmetric welded I-sections (full suite)
+            ├── pfc/               # Parallel flange channels (including web-connected compression)
+            ├── chs/               # Circular hollow sections (including EN 1993-1-6 Annex D shells)
+            ├── shs/               # Square hollow sections (EN 10210-2 and EN 10219-2 corners)
+            ├── rhs/               # Rectangular hollow sections (EN 10210-2 and EN 10219-2 corners)
+            ├── ehs/               # Elliptical hollow sections (Chan & Gardner equivalent diameter)
+            ├── equal_leg_angle/   # Equal leg angles (including Annex BB.1.2 struts & Cl. 3.10.3 tension)
+            ├── unequal_angle/     # Unequal leg angles (including Annex BB.1.2 struts & Cl. 3.10.3 tension)
+            ├── back_to_back_equal_angles/    # Closely spaced back-to-back equal angles
+            ├── back_to_back_unequal_angles/  # Closely spaced back-to-back unequal angles
+            └── tee_split_from_i/  # Structural tees split from rolled I-sections
 ```
 
-### Placement rules (CSO 1.2.0)
+### Catalog inventory
 
-1. **Shared vs. themed:** Put a module under `shared/` if two or more design
-   themes or profiles reuse it without knowing the caller's code family (e.g.
-   2D section geometry under `shared/geometry/sections/`, `yield_strength` under
-   `shared/en1993/material/`). Put code-and-profile-specific sheets under a theme
-   folder (`steel/en1993/`).
-2. **Python-identifier paths:** Keep every folder and `.cso.py` filename under
-   `library/calculations/` a valid Python identifier (`effective_compression`,
-   not `effective-compression`) per the
-   [binding path rule](../packages/cso-python/src/cso_python/authoring.md#bindings-composition-and-repeated-symbols).
-3. **Composed entrypoints use `--project-root calculations`:** Pass
-   `--project-root library/calculations` (or set `"projectRoot": "calculations"`
-   in `reports.json`) whenever a nested calculation imports `_cso_bindings.*`
-   siblings across `shared/` and `steel/` or shares assets within
-   `library/calculations/`. Leaf modules (no `_cso_bindings` imports) continue to
-   run standalone without `--project-root`.
-4. **Co-located passive SVGs:** Store each diagram as `diagram.svg` next to its
-   `calculate.cso.py` so both standalone and composed runs satisfy asset
-   containment, following the passive SVG and palette rules in
-   [metadata-and-layout.md](../packages/cso-python/src/cso_python/authoring/references/metadata-and-layout.md#diagrams-passive-svg).
-5. **Eurocode 3 classification:** New and migrated EN 1993 modules expose a
-   single `section_class` (`int` in `1..4`) without redundant
-   `is_class_one..four` flags, per [ARCHITECTURE.md](ARCHITECTURE.md). Legacy
-   pre-migration templates are being transitioned incrementally.
+`library/reports.json` registers **132** runnable calculations (`44` shared primitives and `88` profile-first EN 1993 reports):
 
-## Eurocode 3 (EN 1993) steelwork roadmap
+| Catalog group | Reports | Kind |
+| --- | --- | --- |
+| `Shared · EN 1993` | 23 | `shared` |
+| `Shared · Geometry` | 21 | `shared` |
+| `EN 1993 · Sections` | 12 | `report` |
+| `EN 1993 · Effective Compression` | 12 | `report` |
+| `EN 1993 · Compression Capacity` | 15 | `report` |
+| `EN 1993 · Effective Bending` | 9 | `report` |
+| `EN 1993 · Bending & LTB` | 7 | `report` |
+| `EN 1993 · Summaries` | 1 | `report` |
+| `EN 1993 · Shear & Web Force` | 6 | `report` |
+| `EN 1993 · Tension Capacity` | 8 | `report` |
+| `EN 1993 · Combined Interaction` | 6 | `report` |
+| `EN 1993 · Member Design Checks` | 12 | `report` |
 
-- **Wave 0 (scaffold — done):** `reports.json`, `square`, `circle`, shared
-  `en1993/material/yield_strength`, `hot_formed_i_section`, and composed
-  `steel/en1993/summaries/hot_formed_i_summary.cso.py`.
-- **Wave 1 (25 `basic-section-properties` — done):** 18 standalone shapes
-  under `shared/geometry/sections/` + 7 remaining gross profiles under
-  `steel/en1993/sections/`, each with a fresh passive SVG and independent
-  geometric check (all 28/28 section-property templates implemented).
-- **Wave 2 (shared EC3 primitives — done):** `en1993/national_annex`,
-  `en1993/material` (`elastic_constants`, `yield_strength`,
-  `hollow_section_strength`, `grades.py`), `en1993/plates` (`internal_element`,
-  `outstand_element`, `modes.py`), and `en1993/buckling` (`perry_robertson`,
-  `flexural_member`, `torsional_flexural`).
-- **Wave 3 (24 EC3 templates — done):** 8 compression-effective (`#29–#36`),
-  8 compression-capacity (`#37–#44`), and 8 bending-effective (`#45–#52`)
-  reports composed against Wave 1 + Wave 2 (all 52/52 initial templates
-  implemented; 57 runnable reports total in `reports.json`).
-- **Wave 4 (beyond the initial 52):** Shear, bending (`M_c,Rd`), LTB (`M_b,Rd`),
-  tension, combined `N + M_y + M_z`, web bearing/buckling, and provenance-tracked
-  steel section dimension catalogs (UB, UC, UBP, PFC, RHS, SHS, CHS, EHS, L, 2L, T)
-  in a dedicated data layer compliant with [LEGAL.md](LEGAL.md).
-
-## Local verification (no GitHub Actions required)
+Regenerate the live report count and group breakdown from `library/reports.json`:
 
 ```sh
-PYTHON="$PWD/.venv/bin/python" node library/scripts/verify-library.mjs
-npm run lib -- test
+node -e '
+const reports = JSON.parse(require("node:fs").readFileSync("library/reports.json", "utf8"));
+const groups = Object.entries(reports.reduce((acc, r) => ((acc[r.group] = (acc[r.group] || 0) + 1), acc), {}));
+console.log("Total:", reports.length, Object.fromEntries(groups));
+'
 ```
 
-Add `--skip-layout` to skip Chromium layout checks during fast inner-loop edits,
-`--concurrency <n>` (or `CSO_VERIFY_CONCURRENCY`) to tune worker parallelism,
-or `--json` for structured machine-readable output. The verifier checks:
+### Placement rules
 
-1. `reports.json` against `ReportManifestSchema`, unique report IDs, and report
-   source/projectRoot/reference path existence.
-2. Branding and IP-provenance guardrail across `reports.json`, `README.md`,
-   `ARCHITECTURE.md`, `calculations/**/*.cso.py`, and `tests/**/*.cases.json`.
-3. Architecture contract guardrail (see [ARCHITECTURE.md](ARCHITECTURE.md))
-   enforcing layer boundaries, `shared/en1993/` registration and constant
-   discipline, and profile-first `steel/en1993/<profile>/` contracts.
-4. `cso bindings` generation into a temporary copy, parallel `cso calc check`
-   verification, and (unless `--skip-layout`) shared-Chromium layout checks
-   (fresh browser context per report) across every report in `reports.json`.
+1. Place a module under `shared/` when two or more profiles or themes reuse it without profile-specific assumptions (`shared/geometry/` for pure 2D shapes, `shared/en1993/` for Eurocode 3 clauses).
+2. Keep every folder and `.cso.py` filename under `library/calculations/` a valid Python identifier per [authoring.md](../packages/cso-python/src/cso_python/authoring.md#bindings-composition-and-repeated-symbols).
+3. Set `"projectRoot": "calculations"` in `reports.json` whenever a module imports `_cso_bindings.*` or `shared.*`.
+4. Store one co-located passive `diagram.svg` and one `inputs.py` in each `steel/en1993/<profile>/` folder following [metadata-and-layout.md](../packages/cso-python/src/cso_python/authoring/references/metadata-and-layout.md#diagrams-passive-svg).
+5. Expose a single integer `section_class` (`1` to `4`) on every EN 1993 classification module.
 
-`npm run lib -- test` runs declarative suites under `library/tests/*.cases.json`
-to exercise `if`/`else` code branches through `cso_python execute` and
-`@cs-object/core`'s `verifyExecution`, confirm `bounds`/`choice`/`assert` guard
-rejections, and check non-duplicative physics invariants (monotonicity,
-bounding inequalities, and symmetry identities) without duplicating authored
-formulas or hardcoding expected numerical results.
+## Completed Eurocode 3 coverage
 
-## Interactive workspace (`create-cs-object`)
+- **Foundation and geometry:** Pure 2D section shapes (`19` profiles + `2` fillet/toe primitives) and all `12` profile-first EN 1993 gross section calculators.
+- **Shared EN 1993 clauses:** Fixed elastic constants, UK National Annex (default) and CEN recommended parameters, thickness-stepped EN 10025 / EN 10210 / EN 10219 material strengths, EN 1993-1-5 plate reductions, Perry-Robertson / flexural / torsional-flexural buckling, elastic critical moment `M_cr`, LTB curves, shear and transverse web force resistance, axial tension, cross-section and Annex B member interaction, EN 1993-1-8 bolts and fillet welds, and EN 1993-1-2 fire parameters.
+- **Profile-first resistance and member design checks:** Effective compression and bending, concentric and eccentric compression buckling (Annex BB.1.2 angles, web-connected PFCs, closely spaced back-to-back angles), bending and LTB, shear and web bearing, axial tension (including single-leg bolted angles), combined `N + M_y + M_z` interaction, and integrated beam and beam-column design checks across `hot_rolled_i`, `welded_i`, `pfc`, `chs`, `shs`, `rhs`, `ehs`, angles, and split tees.
+- **Explanatory Notes and analytical benchmarks:** Clean-room EN 1993 Explanatory Notes and Design Basis hub (`/notes`, `/notes.md`, MCP `cso://notes`) and five independently derived analytical `reference.json` fixtures under [`references/`](references/README.md).
 
-`library/` dogfoods the `create-cs-object` thin editable browser shell directly
-in-repo as the `@cs-object/library` npm workspace while staying isolated from
-`packages/` and `apps/demo` per
-[ADR-0001](../docs/adr/0001-package-ownership-and-cso-handoff.md) (nothing in
-`packages/` or `apps/demo` may import from `library/`).
+## Hosted API, MCP server, and Explanatory Notes
 
-Start the local multi-report workbench from the repository root:
+The `@cs-object/library` Vercel deployment exposes the interactive workspace alongside machine-readable engineering endpoints with no authentication required:
+
+- **Interactive workspace:** `/` (supports `Accept: text/markdown` content negotiation).
+- **EN 1993 Explanatory Notes and Design Basis:** `/notes` (HTML by default, Markdown with `Accept: text/markdown`), `/notes.md`, and MCP resource `cso://notes`.
+- **REST API and specs:** `/api/v1` (with unversioned `/api` alias), `/docs`, `/docs.md`, `/developers`, `/openapi.json`, `/.well-known/api-catalog`, and `/llms.txt`.
+- **Streamable HTTP MCP server:** `POST /mcp` exposing `cso_search_calculations`, `cso_get_definition`, `cso_calculate`, and `cso_calculate_batch`, plus resources `mcp://server-card.json`, `cso://catalog`, `cso://docs`, and `cso://notes`.
+
+## Local verification and development
+
+Run the full local verification suite from the repository root:
+
+```sh
+node library/scripts/verify-library.mjs
+npm run lib -- test
+npm run typecheck --workspace @cs-object/library
+npm run build:vercel --workspace @cs-object/library
+```
+
+Pass `--skip-layout` to `verify-library.mjs` during fast inner-loop edits, `--concurrency <n>` (or `CSO_VERIFY_CONCURRENCY`) to tune parallelism, or `--json` for structured output. `verify-library.mjs` checks:
+
+1. `reports.json` against `ReportManifestSchema`, unique report IDs, and source, `projectRoot`, and `reference` path existence.
+2. Clean-room branding and IP-provenance guardrails across `reports.json`, `README.md`, `ARCHITECTURE.md`, `api/_lib/explanatory-notes.ts`, `references/`, `calculations/`, and `tests/`.
+3. Architecture contract rules in [ARCHITECTURE.md](ARCHITECTURE.md) enforcing layer boundaries, `shared/en1993/` registration and constant discipline, and profile-first `steel/en1993/<profile>/` contracts.
+4. Temporary binding generation, parallel `cso calc check` verification (including bound `reference.json` benchmark checks), and shared-Chromium layout checks across every report in `reports.json`.
+
+`npm run lib -- test` executes declarative suites under `library/tests/*.cases.json` to exercise code branches through `cso_python execute` and `@cs-object/core`'s `verifyExecution`, confirm `bounds`, `choice`, and `assert` guard rejections, and check structural physics invariants.
+
+Start the local multi-report browser workbench from the repository root:
 
 ```sh
 npm run dev:library
-# or directly via the workspace:
-npm run dev --workspace @cs-object/library
 ```
 
-- **Enriched `reports.json`**: Validated against `ReportManifestSchema`, each
-  entry combines its runnable entrypoint (`id`, `title`, `source`, `function`,
-  optional `projectRoot` and `reference`) with catalog metadata (`group`,
-  `description`, `standards`, `tags`, `kind`) used directly by the browser
-  sidebar filter (with in-page keyword and glyph search on the verification bar).
-- **Single multiplexed server & live reload**: Vite proxies `/api` to one
-  `cso dev --manifest reports.json` loopback process
-  ([ADR-0006](../docs/adr/0006-local-calculation-projects.md)) that initializes
-  per-report runtimes lazily, refreshes generated bindings on source edits, and
-  pushes SSE reload events to `@cs-object/react/workspace`
-  ([ADR-0007](../docs/adr/0007-editable-generated-browser-ui.md)).
-- **`cso calc` workflows**: Discovery, scaffolding, linting, and verification
-  use the same `cso calc list|callers|new|check` workflows as downstream
-  `create-cs-object` projects, alongside the root `npm run lib -- ...` wrappers.
-- **Separate `--artifact` path**: Interactive `library/` runs execute full
-  Python-backed CSO verification through `cso dev --manifest`. Static browser
-  `--artifact` builds remain a separate path limited to the six-operator
-  arithmetic `artifact-plan` subset.
+Vite proxies `/api` to one `cso dev --manifest reports.json` loopback process ([ADR-0006](../docs/adr/0006-local-calculation-projects.md)) that initializes runtimes lazily, refreshes bindings on source edits, and pushes live reload events to `@cs-object/react/workspace` ([ADR-0007](../docs/adr/0007-editable-generated-browser-ui.md)).
