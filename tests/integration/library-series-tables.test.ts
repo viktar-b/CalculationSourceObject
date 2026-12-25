@@ -19,6 +19,7 @@ import {
 import { readReportIdFromHash } from '@cs-object/react/workspace';
 import { chromium } from 'playwright';
 import { describe, expect, test } from 'vitest';
+import { injectTablesPrerenderIntoHtml } from '../../library/api/_lib/site-content.ts';
 import * as site from '../../library/api/site.ts';
 import {
   getSectionEntry,
@@ -999,11 +1000,48 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev Opti
       ).status,
     ).toBe(400);
 
-    // SPA dot-path fallback middleware predicate
+    // Depth > 4 returns 404 BEFORE OPTIONS (204) / non-GET (405), matching gateway.ts
+    expect(
+      invokeDevSections('/api/v1/sections/en/chs-hf/168.3x6.3/extra', 'OPTIONS')
+        .status,
+    ).toBe(404);
+    expect(
+      invokeDevSections('/api/v1/sections/en/chs-hf/168.3x6.3/extra', 'POST')
+        .status,
+    ).toBe(404);
+    expect(
+      invokeDevSections('/api/v1/sections/en/chs-hf', 'OPTIONS').status,
+    ).toBe(204);
+    expect(invokeDevSections('/api/v1/sections/en/chs-hf', 'POST').status).toBe(
+      405,
+    );
+
+    // SPA fallback middleware predicate matches hosted site.ts (exact /tables, /changes, /calc/*)
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/tables',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(true);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/tables?series=chs-hf&mode=properties',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(true);
     expect(
       shouldRewriteSpaRouteToIndex({
         method: 'GET',
         url: '/tables/chs-hf/168.3x6.3',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(false);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/calc/en1993-chs',
         headers: { accept: 'text/html' },
       } as IncomingMessage),
     ).toBe(true);
@@ -1021,6 +1059,117 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev Opti
         headers: { accept: '*/*' },
       } as IncomingMessage),
     ).toBe(false);
+  });
+
+  test('resolveTableColumns produces 100% unique column labels across all 20 series × supported modes × 3 design bases', {
+    timeout: 60_000,
+  }, () => {
+    const python = resolvePython(libraryDir);
+    const calcsRoot = join(libraryDir, 'calculations');
+    const bindingsDir = join(calcsRoot, '_cso_bindings');
+    const hadBindings = existsSync(bindingsDir);
+
+    try {
+      if (!hadBindings) {
+        const bindRes = spawnSync(
+          python,
+          ['-m', 'cso_python', 'bindings', calcsRoot],
+          { encoding: 'utf8' },
+        );
+        expect(bindRes.status, bindRes.stderr || bindRes.stdout).toBe(0);
+      }
+
+      const reports = JSON.parse(
+        readFileSync(join(libraryDir, 'reports.json'), 'utf8'),
+      ) as readonly { readonly id: string; readonly source: string }[];
+      const sourceById = new Map(reports.map((r) => [r.id, r.source]));
+      const uniqueReportSources = new Map<string, string>();
+      const allSeries = listSectionSeries();
+      expect(allSeries).toHaveLength(20);
+
+      for (const summary of allSeries) {
+        for (const mode of getSupportedModesForShape(summary.shape)) {
+          for (const basis of DESIGN_BASIS_IDS) {
+            const reportId = getReportIdForShapeMode(
+              summary.shape,
+              mode.id,
+              basis,
+            );
+            expect(reportId).toBeDefined();
+            const src = sourceById.get(reportId as string);
+            expect(src).toBeDefined();
+            uniqueReportSources.set(reportId as string, src as string);
+          }
+        }
+      }
+
+      const describeAll = spawnSync(
+        python,
+        [
+          '-c',
+          [
+            'import json, sys',
+            'from pathlib import Path',
+            'from cso_python.describe import describe',
+            'library_dir = Path(sys.argv[1])',
+            'root = library_dir / "calculations"',
+            'items = json.loads(sys.argv[2])',
+            'out = {}',
+            'for rid, src in items:',
+            '    r = describe(library_dir / src, "calculate", root=root)',
+            '    if not r.get("ok"):',
+            '        sys.stderr.write(f"{rid}: {json.dumps(r)}\\n")',
+            '        sys.exit(1)',
+            '    out[rid] = r["definition"]',
+            'print(json.dumps(out))',
+          ].join('\n'),
+          libraryDir,
+          JSON.stringify([...uniqueReportSources.entries()]),
+        ],
+        { encoding: 'utf8', maxBuffer: 50 * 1024 * 1024 },
+      );
+      expect(describeAll.status, describeAll.stderr).toBe(0);
+      const rawDefs = JSON.parse(describeAll.stdout) as Record<string, unknown>;
+      const defs = new Map<string, CalculationDefinition>();
+      for (const [rid, rawDef] of Object.entries(rawDefs)) {
+        defs.set(rid, CalculationDefinitionSchema.parse(rawDef));
+      }
+
+      let combinationsChecked = 0;
+      for (const summary of allSeries) {
+        for (const mode of getSupportedModesForShape(summary.shape)) {
+          for (const basis of DESIGN_BASIS_IDS) {
+            combinationsChecked += 1;
+            const reportId = getReportIdForShapeMode(
+              summary.shape,
+              mode.id,
+              basis,
+            ) as string;
+            const def = defs.get(reportId) as CalculationDefinition;
+            const cols = resolveTableColumns(mode.id, def);
+            const labels = cols.map((col) => col.label);
+            const uniqueLabels = new Set(labels);
+            expect(
+              uniqueLabels.size,
+              `Duplicate column labels for ${summary.id}/${mode.id}/${basis} (${reportId}): ${labels.join(', ')}`,
+            ).toBe(labels.length);
+            if (
+              (summary.id === 'equal-angle' ||
+                summary.id === 'unequal-angle') &&
+              mode.id === 'tension'
+            ) {
+              expect(labels).toContain('N_u,Rd');
+              expect(labels).toContain('N_u,1leg,Rd');
+            }
+          }
+        }
+      }
+      expect(combinationsChecked).toBeGreaterThanOrEqual(360);
+    } finally {
+      if (!hadBindings) {
+        rmSync(bindingsDir, { recursive: true, force: true });
+      }
+    }
   });
 
   test('verifies CEN/UK/DE design bases, chi_LT,mod, angle defaults, high-shear beam-column, slender-web & Class 4 CHS guards, and BatchRowError parsing against live Python', {
@@ -1508,6 +1657,13 @@ describe('5. Hosted site routing for /tables and /calc/:id', () => {
     expect(md).toContain('/api/v1/sections/en/ub');
     expect(md).not.toContain('iso_bolts');
 
+    const invalidTablesSubpath = site.GET(
+      new Request('https://library.cs-object.com/tables/chs-hf/168.3x6.3', {
+        headers: { Accept: 'text/html' },
+      }),
+    );
+    expect(invalidTablesSubpath.status).toBe(404);
+
     const validCalc = site.GET(
       new Request(
         'https://library.cs-object.com/calc/en1993-hot-formed-i-beam-check',
@@ -1529,6 +1685,38 @@ describe('5. Hosted site routing for /tables and /calc/:id', () => {
     expect(sitemap).toContain(
       '<loc>https://library.cs-object.com/tables</loc>',
     );
+
+    // HTML5 void tags (no trailing slash) and `$` replacement-pattern safety
+    const html5Template = [
+      '<!doctype html><html><head>',
+      '<title>Old</title>',
+      '<meta name="description" content="old">',
+      '<link rel="canonical" href="https://old.example/">',
+      '<meta property="og:title" content="old">',
+      '<meta property="og:description" content="old">',
+      '<meta property="og:url" content="https://old.example/">',
+      '<meta name="twitter:title" content="old">',
+      '<meta name="twitter:description" content="old">',
+      '</head><body><div id="root"></div></body></html>',
+    ].join('\n');
+    const injected = injectTablesPrerenderIntoHtml(
+      html5Template,
+      [],
+      'https://example.com/$&/$$',
+    );
+    expect(injected).toContain(
+      '<title>Series Resistance &amp; Sizing Tables — CSO Calculation Library</title>',
+    );
+    expect(injected).toContain(
+      '<link rel="canonical" href="https://example.com/$&amp;/$$/tables" />',
+    );
+    expect(injected).toContain(
+      '<meta property="og:url" content="https://example.com/$&amp;/$$/tables" />',
+    );
+    expect(injected).toContain(
+      '<meta name="twitter:title" content="Series Resistance &amp; Sizing Tables — CSO Calculation Library" />',
+    );
+    expect(injected).not.toContain('content="old"');
   });
 });
 
@@ -1635,12 +1823,18 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(dotPayload.section.id).toBe('168.3x6.3');
       expect(dotPayload.section.designation).toBe('168.3x6.3 CHS');
 
-      const dotSpaResp = await fetch(
-        `${server.origin}/tables/chs-hf/168.3x6.3`,
+      const tablesSpaResp = await fetch(
+        `${server.origin}/tables?series=chs-hf&mode=properties`,
         { headers: { Accept: 'text/html' } },
       );
-      expect(dotSpaResp.status).toBe(200);
-      expect(await dotSpaResp.text()).toContain('<div id="root">');
+      expect(tablesSpaResp.status).toBe(200);
+      expect(await tablesSpaResp.text()).toContain('<div id="root">');
+
+      const calcSpaResp = await fetch(`${server.origin}/calc/en1993-chs`, {
+        headers: { Accept: 'text/html' },
+      });
+      expect(calcSpaResp.status).toBe(200);
+      expect(await calcSpaResp.text()).toContain('<div id="root">');
 
       const context = await browser.newContext({
         viewport: { width: 1366, height: 900 },
@@ -2014,7 +2208,304 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .getAttribute('aria-current'),
       ).toBe('true');
 
+      // 9. Verify ← Back to <Series> Table restores the exact series/mode/basis even after browsing another series via the rail
+      await page.goto(
+        `${server.origin}/tables?series=ub&mode=beam-check&basis=uk`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await page
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      await page.getByLabel('Filter sections by designation').fill('457x191');
+      await page.getByRole('link', { name: /457x191x82 UB/ }).click();
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await backToTableLink.waitFor({ state: 'visible' });
+      // Visit Tables via rail, switch to IPE, return to Steel via rail, then click "← Back to UB Table"
+      await tablesRailBtn.click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await page.getByLabel('Filter sections by designation').fill('');
+      await seriesSidebar.locator('[data-series-id="ipe"]').click();
+      await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
+      await steelRailBtn.click();
+      await backToTableLink.waitFor({ state: 'visible' });
+      await backToTableLink.click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname === '/tables' &&
+          new URLSearchParams(window.location.search).get('series') === 'ub' &&
+          new URLSearchParams(window.location.search).get('mode') ===
+            'beam-check' &&
+          new URLSearchParams(window.location.search).get('basis') === 'uk',
+      );
+      await page
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await seriesSidebar
+          .locator('[data-series-id="ub"]')
+          .getAttribute('aria-current'),
+      ).toBe('true');
+
+      // 10. Verify k_c draft resets cleanly when switching ltb_method to 2 or changing Design Basis away from UK NA
+      await page.getByRole('tab', { name: /Bending & LTB/i }).click();
+      await page.getByText('Verified', { exact: true }).waitFor({
+        timeout: 30_000,
+      });
+      await page.locator('#param-moment_factor_c1').fill('1.5');
+      expect(
+        await page.locator('#param-moment_modification_kc').inputValue(),
+      ).toBe('0.816497');
+      await page.locator('#param-ltb_method').selectOption('2');
+      await page.waitForFunction(
+        () =>
+          (
+            document.getElementById(
+              'param-moment_modification_kc',
+            ) as HTMLInputElement | null
+          )?.value === '1',
+      );
+      await page.locator('#param-moment_factor_c1').fill('1');
+      expect(
+        await page.locator('#compute-table').getAttribute('class'),
+      ).not.toContain('bg-primary');
+      await page.locator('#param-ltb_method').selectOption('1');
+      await page.locator('#param-moment_factor_c1').fill('1.5');
+      await page.locator('#compute-table').click();
+      await page.getByText('Verified', { exact: true }).waitFor({
+        timeout: 30_000,
+      });
+      expect(
+        await page.locator('#param-moment_modification_kc').inputValue(),
+      ).toBe('0.816497');
+      await page.locator('#design-basis').selectOption('cen');
+      await page.waitForFunction(
+        () =>
+          new URLSearchParams(window.location.search).get('basis') === 'cen',
+      );
+      await page
+        .locator('[data-slot="series-tables-workspace"]')
+        .filter({ hasText: 'en1993-hot-formed-i-bending-ltb' })
+        .waitFor({ timeout: 30_000 });
+      await page.getByText('Verified', { exact: true }).waitFor({
+        timeout: 30_000,
+      });
+      expect(
+        await page.locator('#compute-table').getAttribute('class'),
+      ).not.toContain('bg-primary');
+
+      // 11. Browser Back navigation to clean /#<same-report> resets drilldown overrides & clears ← Back to Table,
+      //     and Back navigation to /calc/<id> switches reports cleanly and updates workspace return URL
+      await page.goto(`${server.origin}/#en1993-hot-formed-i-beam-check`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page.getByRole('button', { name: 'Inputs' }).click();
+      const defaultBeamDepth = await page
+        .locator('#input-section_depth')
+        .inputValue();
+      await tablesRailBtn.click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
+      await seriesSidebar.locator('[data-series-id="ub"]').click();
+      await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
+      if ((await page.locator('#design-basis').inputValue()) !== 'cen') {
+        await page.locator('#design-basis').selectOption('cen');
+      }
+      await page.getByRole('tab', { name: /Beam Sizer/i }).click();
+      await page
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      await page.getByLabel('Filter sections by designation').fill('305x165');
+      await page.getByRole('link', { name: /305x165x54 UB/ }).click();
+      await page.waitForFunction(() =>
+        window.location.hash.startsWith('#en1993-hot-formed-i-beam-check?'),
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await backToTableLink.waitFor({ state: 'visible' });
+      await page.getByRole('button', { name: 'Inputs' }).click();
+      expect(await page.locator('#input-section_depth').inputValue()).toBe(
+        '310.4',
+      );
+
+      // Go Back to /tables, then Back again to clean /#en1993-hot-formed-i-beam-check
+      await page.goBack();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await page.goBack();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname === '/' &&
+          window.location.hash === '#en1993-hot-formed-i-beam-check',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await page.locator('[data-slot="back-to-table-link"]').count(),
+      ).toBe(0);
+      await page.getByRole('button', { name: 'Inputs' }).click();
+      expect(await page.locator('#input-section_depth').inputValue()).toBe(
+        defaultBeamDepth,
+      );
+
+      // Pop back to /calc/<id> switches report cleanly and updates lastWorkspaceUrlRef
+      await page.goto(`${server.origin}/calc/en1993-chs`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page
+        .locator('a[href="/calc/en1993-chs/changes"]', {
+          hasText: 'See Changes',
+        })
+        .waitFor({ state: 'visible' });
+      await tablesRailBtn.click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await seriesSidebar.locator('[data-series-id="ipe"]').click();
+      await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
+      await page.getByRole('link', { name: /IPE 300/ }).click();
+      await page.waitForFunction(() =>
+        window.location.hash.startsWith('#en1993-hot-formed-i-section?'),
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page
+        .locator('a[href="/calc/en1993-hot-formed-i-section/changes"]', {
+          hasText: 'See Changes',
+        })
+        .waitFor({ state: 'visible' });
+
+      await page.goBack();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await page.goBack();
+      await page.waitForFunction(
+        () => window.location.pathname === '/calc/en1993-chs',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page
+        .locator('a[href="/calc/en1993-chs/changes"]', {
+          hasText: 'See Changes',
+        })
+        .waitFor({ state: 'visible' });
+      expect(
+        await page.locator('[data-slot="back-to-table-link"]').count(),
+      ).toBe(0);
+      await tablesRailBtn.click();
+      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await steelRailBtn.click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/calc/en1993-chs',
+      );
+
       expect(pageErrors).toEqual([]);
+
+      // 12. Blocker 1 regression: same-reportId recompute failure (basis cen -> de returning HTTP 429
+      //     and load update returning HTTP 500) must clear stale rows, hide Verified & lightest-section banner,
+      //     and disable CSV/XLSX export buttons.
+      const errorPage = await context.newPage();
+      const errorPageUncaught: string[] = [];
+      errorPage.on('pageerror', (err) => errorPageUncaught.push(err.message));
+
+      await errorPage.goto(
+        `${server.origin}/tables?series=ub&mode=beam-check&basis=cen`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await errorPage
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      await errorPage.getByText('Verified', { exact: true }).waitFor();
+      expect(await errorPage.locator('#export-csv').isDisabled()).toBe(false);
+      expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
+      expect(await errorPage.locator('tbody a').count()).toBeGreaterThan(0);
+
+      // Intercept same-reportId batch call on basis switch cen -> de with HTTP 429
+      await errorPage.route(
+        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
+        async (route) => {
+          await route.fulfill({
+            status: 429,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'Rate limit exceeded' }),
+          });
+        },
+      );
+      await errorPage.locator('#design-basis').selectOption('de');
+      await errorPage
+        .getByRole('alert')
+        .filter({ hasText: 'Rate limit exceeded' })
+        .waitFor({ timeout: 15_000 });
+      expect(await errorPage.locator('tbody a').count()).toBe(0);
+      expect(
+        await errorPage.getByText('Verified', { exact: true }).count(),
+      ).toBe(0);
+      expect(
+        await errorPage
+          .locator('[data-slot="lightest-passing-banner"]')
+          .count(),
+      ).toBe(0);
+      expect(await errorPage.locator('#export-csv').isDisabled()).toBe(true);
+      expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(true);
+
+      // Switching back to cached cen recovers cleanly and clears the error banner
+      await errorPage.locator('#design-basis').selectOption('cen');
+      await errorPage
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 15_000 });
+      await errorPage.getByText('Verified', { exact: true }).waitFor();
+      expect(await errorPage.getByRole('alert').count()).toBe(0);
+      expect(await errorPage.locator('#export-csv').isDisabled()).toBe(false);
+      expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
+
+      // Intercept load update on same basis & reportId with HTTP 500
+      await errorPage.unroute(
+        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
+      );
+      await errorPage.route(
+        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
+        async (route) => {
+          await route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'Simulated batch server failure' }),
+          });
+        },
+      );
+      await errorPage.locator('#param-applied_moment_y').fill('321');
+      await errorPage.locator('#compute-table').click();
+      await errorPage
+        .getByRole('alert')
+        .filter({ hasText: 'Simulated batch server failure' })
+        .waitFor({ timeout: 15_000 });
+      expect(await errorPage.locator('tbody a').count()).toBe(0);
+      expect(
+        await errorPage.getByText('Verified', { exact: true }).count(),
+      ).toBe(0);
+      expect(
+        await errorPage
+          .locator('[data-slot="lightest-passing-banner"]')
+          .count(),
+      ).toBe(0);
+      expect(await errorPage.locator('#export-csv').isDisabled()).toBe(true);
+      expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(true);
+
+      expect(errorPageUncaught).toEqual([]);
+      await errorPage.close();
     } finally {
       await browser.close();
       await server.stop();

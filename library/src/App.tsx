@@ -195,18 +195,23 @@ export default function App() {
           parseTableQueryFromSearch(window.location.search),
         );
       } else if (nextRoute.kind === 'workspace') {
+        lastWorkspaceUrlRef.current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
         const overrides = readInputOverridesFromLocation(
           window.location.search,
           window.location.hash,
         );
+        const hasOverrides = Object.keys(overrides).length > 0;
+        if (!hasOverrides) {
+          setLastTableReturn(undefined);
+        }
         const targetId =
           nextRoute.initialReportId ??
           readReportIdFromHash(window.location.hash);
-        if (targetId && Object.keys(overrides).length > 0) {
+        if (targetId) {
           requestNonceRef.current += 1;
           setReportRequest({
             reportId: targetId,
-            inputs: overrides,
+            inputs: hasOverrides ? overrides : undefined,
             nonce: requestNonceRef.current,
           });
         } else {
@@ -310,7 +315,7 @@ export default function App() {
                         return;
                       }
                       event.preventDefault();
-                      handleSelectSurface('tables');
+                      navigate(lastTableReturn.href);
                     }}
                     className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
                   >

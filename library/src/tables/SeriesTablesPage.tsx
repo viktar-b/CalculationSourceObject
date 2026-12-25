@@ -473,7 +473,10 @@ export function useSeriesTablesState({
   }, [active, activeSeries, designBasis, selectedMode, selectedSeriesId]);
 
   useEffect(() => {
-    if (!activated || !activeSeries || !activeReportId) return;
+    if (!activated || !activeSeries || !activeReportId) {
+      setLoadingContext(false);
+      return;
+    }
     let live = true;
     const seriesModeKey = `${selectedSeriesId}::${selectedMode}`;
     const isSameSeriesAndMode = lastSeriesModeKeyRef.current === seriesModeKey;
@@ -592,15 +595,41 @@ export function useSeriesTablesState({
     }
     const derivedKc = effectiveFixedInputs.moment_modification_kc;
     if (derivedKc === undefined || !Number.isFinite(derivedKc)) return;
+    const defaultLtbMethod =
+      definition.inputs.find((item) => item.name === 'ltb_method')?.default ??
+      1;
+    const defaultKc =
+      definition.inputs.find((item) => item.name === 'moment_modification_kc')
+        ?.default ?? 1;
+    const activeLtbMethod = committedParams.ltb_method ?? defaultLtbMethod;
     const derivedText = String(derivedKc);
-    setDraftParams((prev) =>
-      prev.moment_modification_kc === derivedText
+    setDraftParams((prev) => {
+      let nextKcText = derivedText;
+      if (designBasis === 'uk' && activeLtbMethod === 1) {
+        const draftC1 = Number(prev.moment_factor_c1);
+        const committedC1 = committedParams.moment_factor_c1;
+        if (
+          prev.moment_factor_c1 !== undefined &&
+          Number.isFinite(draftC1) &&
+          draftC1 !== committedC1
+        ) {
+          if (draftC1 > 1) {
+            nextKcText = String(deriveUkMomentModificationKc(draftC1));
+          } else if (draftC1 > 0 && Number.isFinite(defaultKc)) {
+            nextKcText = String(defaultKc);
+          }
+        }
+      }
+      return prev.moment_modification_kc === nextKcText
         ? prev
-        : { ...prev, moment_modification_kc: derivedText },
-    );
+        : { ...prev, moment_modification_kc: nextKcText };
+    });
   }, [
+    committedParams.ltb_method,
+    committedParams.moment_factor_c1,
     declaredInputNames,
     definition,
+    designBasis,
     effectiveFixedInputs.moment_modification_kc,
     userOverriddenParams,
   ]);
@@ -636,6 +665,8 @@ export function useSeriesTablesState({
       !definition ||
       sections.length === 0
     ) {
+      setComputing(false);
+      setProgress(undefined);
       return;
     }
 
@@ -669,10 +700,13 @@ export function useSeriesTablesState({
       setMassBySectionId(cachedMassMap ?? new Map());
       setComputing(false);
       setProgress(undefined);
+      setError(undefined);
       return;
     }
 
     let live = true;
+    setBatchResult(undefined);
+    setProgress(undefined);
     setComputing(true);
     setError(undefined);
 
@@ -741,6 +775,7 @@ export function useSeriesTablesState({
       .catch((err: unknown) => {
         if (!live) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        setBatchResult(undefined);
         setError(
           err instanceof Error
             ? err.message
@@ -757,6 +792,8 @@ export function useSeriesTablesState({
     return () => {
       live = false;
       controller.abort();
+      setComputing(false);
+      setProgress(undefined);
     };
   }, [
     activated,
@@ -774,9 +811,9 @@ export function useSeriesTablesState({
   ]);
 
   const allRows = useMemo<readonly SeriesTableRow[]>(() => {
-    if (!batchResult || sections.length === 0) return [];
+    if (!batchResult || error || sections.length === 0) return [];
     return buildSeriesTableRows(sections, batchResult, massBySectionId);
-  }, [sections, batchResult, massBySectionId]);
+  }, [sections, batchResult, error, massBySectionId]);
 
   const sizingContext = useMemo<SizingEvaluationContext | undefined>(
     () =>
@@ -885,12 +922,48 @@ export function useSeriesTablesState({
   const handleSelectParamChange = useCallback(
     (name: string, rawValue: string) => {
       const parsed = Number(rawValue);
-      setDraftParams((prev) => ({ ...prev, [name]: rawValue }));
+      const shouldSyncKc =
+        name === 'ltb_method' &&
+        declaredInputNames.has('moment_modification_kc') &&
+        !userOverriddenParams.has('moment_modification_kc');
+      const defaultKc =
+        definition?.inputs.find(
+          (item) => item.name === 'moment_modification_kc',
+        )?.default ?? 1;
+      setDraftParams((prev) => {
+        const next = { ...prev, [name]: rawValue };
+        if (shouldSyncKc) {
+          const parsedC1 = Number(
+            prev.moment_factor_c1 ??
+              committedParamsRef.current.moment_factor_c1 ??
+              1,
+          );
+          if (
+            designBasis === 'uk' &&
+            parsed === 1 &&
+            Number.isFinite(parsedC1) &&
+            parsedC1 > 1
+          ) {
+            next.moment_modification_kc = String(
+              deriveUkMomentModificationKc(parsedC1),
+            );
+          } else if (Number.isFinite(defaultKc)) {
+            next.moment_modification_kc = String(defaultKc);
+          }
+        }
+        return next;
+      });
       if (Number.isFinite(parsed)) {
-        setCommittedParams((prev) => ({ ...prev, [name]: parsed }));
+        setCommittedParams((prev) => {
+          const next = { ...prev, [name]: parsed };
+          if (shouldSyncKc && parsed !== 1 && Number.isFinite(defaultKc)) {
+            next.moment_modification_kc = defaultKc;
+          }
+          return next;
+        });
       }
     },
-    [],
+    [declaredInputNames, definition, designBasis, userOverriddenParams],
   );
 
   const buildRowDrilldownHref = useCallback(
@@ -951,7 +1024,15 @@ export function useSeriesTablesState({
   );
 
   const buildExportData = useCallback(() => {
-    if (!activeSeries || !activeReportId) return undefined;
+    if (
+      !activeSeries ||
+      !activeReportId ||
+      !batchResult ||
+      error ||
+      displayedRows.length === 0
+    ) {
+      return undefined;
+    }
     const controlParamNames = new Set(
       parameterControls.map((control) => control.name),
     );
@@ -994,11 +1075,13 @@ export function useSeriesTablesState({
     activeNdpSummary,
     activeReportId,
     activeSeries,
+    batchResult,
     columns,
     committedParams,
     designBasis,
     displayedRows,
     effectiveFixedInputs,
+    error,
     parameterControls,
     selectedMode,
   ]);
@@ -1134,7 +1217,8 @@ export function SeriesTablesHeaderActions({
 }: {
   readonly state: SeriesTablesState;
 }) {
-  const disabled = state.displayedRows.length === 0 || state.isLoading;
+  const disabled =
+    state.displayedRows.length === 0 || state.isLoading || Boolean(state.error);
   return (
     <div className="flex items-center gap-2">
       <button
@@ -1643,7 +1727,7 @@ export function SeriesTablesWorkspaceView({
         </div>
       )}
 
-      {activeModeMeta.isSizing && sizingSummary && !isLoading && (
+      {activeModeMeta.isSizing && sizingSummary && !isLoading && !error && (
         <section
           aria-label="Member sizing recommendation"
           data-slot="lightest-passing-banner"
@@ -1809,7 +1893,7 @@ export function SeriesTablesWorkspaceView({
               <span>
                 {displayedRows.length} of {allRows.length} rows
               </span>
-              {batchResult && (
+              {batchResult && !error && (
                 <span className="border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                   {batchResult.verificationStatus === 'passed'
                     ? 'Verified'

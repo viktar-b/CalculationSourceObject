@@ -549,7 +549,7 @@ const MODE_CANDIDATE_COLUMNS: Readonly<
     },
     {
       key: 'single_leg_ultimate_resistance',
-      label: 'N_u,Rd',
+      label: 'N_u,1leg,Rd',
       unit: 'kN',
       decimals: 1,
     },

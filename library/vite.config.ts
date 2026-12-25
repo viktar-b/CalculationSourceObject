@@ -152,7 +152,6 @@ export function shouldRewriteSpaRouteToIndex(
   }
   return (
     pathname === '/tables' ||
-    pathname.startsWith('/tables/') ||
     pathname === '/changes' ||
     pathname.startsWith('/calc/')
   );
@@ -184,24 +183,24 @@ export function handleDevSectionsRequest(
   }
 
   const method = (request.method ?? 'GET').toUpperCase();
+  const isHead = method === 'HEAD';
+  const segments = route.split('/').filter((segment) => segment.length > 0);
+  if (segments.length > 4) {
+    sendJson(response, 404, { error: 'Not found' }, isHead);
+    return true;
+  }
+
   if (method === 'OPTIONS') {
     response.writeHead(204, { Allow: 'GET, HEAD, OPTIONS' });
     response.end();
     return true;
   }
-  const isHead = method === 'HEAD';
   if (method !== 'GET' && !isHead) {
     response.writeHead(405, {
       Allow: 'GET, HEAD, OPTIONS',
       'Content-Type': 'application/json; charset=utf-8',
     });
     response.end(JSON.stringify({ error: 'Method not allowed' }));
-    return true;
-  }
-
-  const segments = route.split('/').filter((segment) => segment.length > 0);
-  if (segments.length > 4) {
-    sendJson(response, 404, { error: 'Not found' }, isHead);
     return true;
   }
 

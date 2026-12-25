@@ -97,9 +97,15 @@ export function SectionPresetPicker({
   }, [compatibleSeries, selectedSeries]);
 
   useEffect(() => {
-    if (seriesToLoad.length === 0) return;
+    if (seriesToLoad.length === 0) {
+      setLoading(false);
+      return;
+    }
     const missing = seriesToLoad.filter((id) => !sectionsBySeries[id]);
-    if (missing.length === 0) return;
+    if (missing.length === 0) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(undefined);

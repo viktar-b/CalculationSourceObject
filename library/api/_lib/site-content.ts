@@ -353,35 +353,37 @@ export function injectTablesPrerenderIntoHtml(
 
   let html = templateHtml.replace(
     /<title>[^<]*<\/title>/,
-    `<title>${escapeHtml(title)}</title>`,
+    () => `<title>${escapeHtml(title)}</title>`,
   );
   html = html.replace(
-    /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
-    `<meta name="description" content="${escapeHtml(description)}" />`,
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
+    () => `<meta name="description" content="${escapeHtml(description)}" />`,
   );
   html = html.replace(
-    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/,
-    `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
+    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
+    () => `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
   );
   html = html.replace(
-    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
+    () => `<meta property="og:title" content="${escapeHtml(title)}" />`,
   );
   html = html.replace(
-    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
+    () =>
+      `<meta property="og:description" content="${escapeHtml(description)}" />`,
   );
   html = html.replace(
-    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
-    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
+    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
+    () => `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
   );
   html = html.replace(
-    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/,
-    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/,
+    () => `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
   );
   html = html.replace(
-    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/>/,
-    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
+    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/,
+    () =>
+      `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
   );
   const startIdx = html.indexOf(PRERENDER_START_MARKER);
   const endIdx = html.indexOf(PRERENDER_END_MARKER);
@@ -396,7 +398,8 @@ export function injectTablesPrerenderIntoHtml(
   }
   return html.replace(
     '<div id="root"></div>',
-    `<div id="root">${PRERENDER_START_MARKER}\n${markup}\n${PRERENDER_END_MARKER}</div>`,
+    () =>
+      `<div id="root">${PRERENDER_START_MARKER}\n${markup}\n${PRERENDER_END_MARKER}</div>`,
   );
 }
 
