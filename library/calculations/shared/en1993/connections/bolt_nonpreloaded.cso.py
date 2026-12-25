@@ -1,4 +1,4 @@
-"""Non-preloaded bolt shear, tension, bearing, punching shear, and interaction resistance per BS EN 1993-1-8 Cl. 3.6."""
+"""Non-preloaded bolt shear, tension, bearing, punching shear, long-joint/packing reductions, and interaction per BS EN 1993-1-8 Cl. 3.6 & 3.8."""
 
 import math
 from typing import Annotated
@@ -7,6 +7,7 @@ from cso_python import (
     CalculationResults,
     bounds,
     calculation,
+    check,
     document_section,
     section,
     symbol,
@@ -18,6 +19,7 @@ from .types import (
     BoltEdgePosition,
     BoltHeadType,
     BoltLoadPosition,
+    HoleBearingType,
     ShearPlaneLocation,
 )
 
@@ -26,9 +28,9 @@ from .types import (
     id="en1993-bolt-nonpreloaded",
     title="EN 1993-1-8 non-preloaded bolt resistance",
     metadata={
-        "standard": "BS EN 1993-1-8 Cl. 3.6 Tables 3.1, 3.3 & 3.4",
+        "standard": "BS EN 1993-1-8 Cl. 3.6 & 3.8 Tables 3.1, 3.3 & 3.4",
         "keyOutputs": [
-            "shear_resistance",
+            "reduced_shear_resistance",
             "tension_resistance",
             "bearing_resistance",
             "combined_shear_tension_ratio",
@@ -156,6 +158,34 @@ def calculate(
         ),
         bounds(gt=0.0),
     ] = 1.25,
+    hole_bearing_type: HoleBearingType = 1,
+    countersunk_depth: Annotated[
+        float,
+        symbol(
+            glyph="c_{cs}",
+            description="Depth of countersinking in connected plate (Table 3.4 note 2; 0 when not countersunk)",
+            unit="mm",
+        ),
+        bounds(ge=0.0),
+    ] = 0.0,
+    joint_length: Annotated[
+        float,
+        symbol(
+            glyph="L_{j}",
+            description="Distance between centres of end fasteners in load direction (0 disables Cl. 3.8 reduction)",
+            unit="mm",
+        ),
+        bounds(ge=0.0),
+    ] = 0.0,
+    packing_thickness: Annotated[
+        float,
+        symbol(
+            glyph="t_{pack}",
+            description="Thickness of packing plates (thicker packing for double-shear splices with packings on both sides; 0 disables Cl. 3.6.1(12))",
+            unit="mm",
+        ),
+        bounds(ge=0.0),
+    ] = 0.0,
 ) -> CalculationResults:
     assert (
         hole_diameter > bolt_diameter
@@ -178,13 +208,16 @@ def calculate(
     assert (
         spacing_perpendicular >= 2.4 * hole_diameter
     ), "Spacing p_2 must satisfy EN 1993-1-8 Table 3.3 minimum p_2 >= 2.4 d_0"
+    assert (
+        bolt_head_type != 2 or countersunk_depth <= plate_thickness
+    ), "Countersunk depth c_cs must not exceed plate thickness t_p for countersunk bolts"
 
     text(
         id="scope",
         content=(
-            "- Applies to individual fasteners in standard round holes; excludes long-joint (β_Lf), "
-            "packing-plate (β_p), oversized/slotted-hole bearing reductions, and countersunk bearing depth adjustments.\n"
-            "- For a single line of bolts (no transverse pitch p_2), supply p_2 >= 3.0 d_0 so e_2 governs k_1."
+            "- For a single line of bolts (no transverse pitch p_{2}), supply p_{2} >= 3.0 d_{0} so e_{2} governs k_{1}.\n"
+            "- Long-joint reduction β_{Lf} (Cl. 3.8) and packing-plate reduction β_{p} (Cl. 3.6.1(12)) reduce bolt shear resistance; "
+            "countersunk bearing depth reduction applies when a countersunk head is selected."
         ),
     )
 
@@ -277,6 +310,53 @@ def calculate(
                 unit="kN",
             ),
         ] = number_of_shear_planes * shear_resistance_per_plane
+
+        long_joint_factor: Annotated[
+            float,
+            symbol(
+                id="beta_Lf",
+                glyph="β_{Lf}",
+                description="Long-joint shear reduction factor (Cl. 3.8 Eq. 3.5)",
+                unit="",
+            ),
+        ] = (
+            1.0
+            if joint_length <= 15.0 * bolt_diameter
+            else max(
+                0.75,
+                1.0
+                - (joint_length - 15.0 * bolt_diameter) / (200.0 * bolt_diameter),
+            )
+        )
+
+        packing_factor: Annotated[
+            float,
+            symbol(
+                id="beta_p",
+                glyph="β_{p}",
+                description="Packing-plate shear reduction factor (Cl. 3.6.1(12) Eq. 3.3)",
+                unit="",
+            ),
+        ] = (
+            1.0
+            if packing_thickness <= bolt_diameter / 3.0
+            else min(
+                1.0,
+                9.0
+                * bolt_diameter
+                / (8.0 * bolt_diameter + 3.0 * packing_thickness),
+            )
+        )
+
+        reduced_shear_resistance: Annotated[
+            float,
+            symbol(
+                id="F_v_Rd_red",
+                glyph="F_{v,Rd,red}",
+                description="Reduced design shear resistance including long-joint and packing factors",
+                unit="kN",
+            ),
+        ] = long_joint_factor * packing_factor * shear_resistance
 
     with document_section(
         id="tension-and-punching-shear",
@@ -374,20 +454,51 @@ def calculate(
             else min(1.4 * spacing_perpendicular / hole_diameter - 1.7, 2.5)
         )
 
+        bearing_hole_factor: Annotated[
+            float,
+            symbol(
+                id="k_hb",
+                glyph="k_{hb}",
+                description="Hole type reduction factor for bearing resistance (Cl. 3.6.1(4))",
+                unit="",
+            ),
+        ] = (
+            1.0
+            if hole_bearing_type == 1
+            else 0.8
+            if hole_bearing_type == 2
+            else 0.6
+        )
+
+        effective_bearing_thickness: Annotated[
+            float,
+            symbol(
+                id="t_eff",
+                glyph="t_{eff}",
+                description="Effective bearing plate thickness accounting for countersinking (Table 3.4 note 2)",
+                unit="mm",
+            ),
+        ] = (
+            plate_thickness - 0.5 * countersunk_depth
+            if bolt_head_type == 2
+            else plate_thickness
+        )
+
         bearing_resistance: Annotated[
             float,
             symbol(
                 id="F_b_Rd",
                 glyph="F_{b,Rd}",
-                description="Design bearing resistance of connected plate (Table 3.4)",
+                description="Design bearing resistance of connected plate (Table 3.4 & Cl. 3.6.1(4))",
                 unit="kN",
             ),
         ] = (
-            bearing_k1
+            bearing_hole_factor
+            * bearing_k1
             * bearing_alpha_b
             * plate_ultimate_strength
             * bolt_diameter
-            * plate_thickness
+            * effective_bearing_thickness
             / (gamma_m2 * 1000.0)
         )
 
@@ -402,9 +513,14 @@ def calculate(
                 glyph="η_{v,b}",
                 description="Bolt shear utilization ratio",
                 unit="",
-                comment="Must not exceed 1.0 (Table 3.4)",
             ),
-        ] = applied_shear / shear_resistance
+        ] = applied_shear / reduced_shear_resistance
+        check(
+            id="bolt-shear-utilization",
+            targets=("shear_utilization",),
+            explanation="Bolt shear utilization does not exceed 1.0 (EN 1993-1-8 Table 3.4 & Cl. 3.8)",
+            predicate=shear_utilization <= 1.0,
+        )
 
         bearing_utilization: Annotated[
             float,
@@ -413,9 +529,14 @@ def calculate(
                 glyph="η_{b,b}",
                 description="Plate bearing utilization ratio",
                 unit="",
-                comment="Must not exceed 1.0 (Table 3.4)",
             ),
         ] = applied_shear / bearing_resistance
+        check(
+            id="bolt-bearing-utilization",
+            targets=("bearing_utilization",),
+            explanation="Plate bearing utilization does not exceed 1.0 (EN 1993-1-8 Table 3.4)",
+            predicate=bearing_utilization <= 1.0,
+        )
 
         tension_utilization: Annotated[
             float,
@@ -424,9 +545,14 @@ def calculate(
                 glyph="η_{t,b}",
                 description="Bolt tension utilization ratio",
                 unit="",
-                comment="Must not exceed 1.0 (Table 3.4)",
             ),
         ] = applied_tension / tension_resistance
+        check(
+            id="bolt-tension-utilization",
+            targets=("tension_utilization",),
+            explanation="Bolt tension utilization does not exceed 1.0 (EN 1993-1-8 Table 3.4)",
+            predicate=tension_utilization <= 1.0,
+        )
 
         punching_shear_utilization: Annotated[
             float,
@@ -435,9 +561,14 @@ def calculate(
                 glyph="η_{p,b}",
                 description="Plate punching shear utilization ratio",
                 unit="",
-                comment="Must not exceed 1.0 (Table 3.4)",
             ),
         ] = applied_tension / punching_shear_resistance
+        check(
+            id="bolt-punching-utilization",
+            targets=("punching_shear_utilization",),
+            explanation="Plate punching shear utilization does not exceed 1.0 (EN 1993-1-8 Table 3.4)",
+            predicate=punching_shear_utilization <= 1.0,
+        )
 
         combined_shear_tension_ratio: Annotated[
             float,
@@ -446,10 +577,15 @@ def calculate(
                 glyph="η_{vt,b}",
                 description="Combined shear and tension interaction ratio (Table 3.4)",
                 unit="",
-                comment="Must not exceed 1.0 (Table 3.4)",
             ),
-        ] = applied_shear / shear_resistance + applied_tension / (
+        ] = applied_shear / reduced_shear_resistance + applied_tension / (
             1.4 * tension_resistance
+        )
+        check(
+            id="bolt-combined-shear-tension",
+            targets=("combined_shear_tension_ratio",),
+            explanation="Combined shear and tension interaction does not exceed 1.0 (EN 1993-1-8 Table 3.4)",
+            predicate=combined_shear_tension_ratio <= 1.0,
         )
 
     return {
@@ -459,8 +595,13 @@ def calculate(
         "tension_head_factor": tension_head_factor,
         "bearing_alpha_b": bearing_alpha_b,
         "bearing_k1": bearing_k1,
+        "bearing_hole_factor": bearing_hole_factor,
+        "effective_bearing_thickness": effective_bearing_thickness,
+        "long_joint_factor": long_joint_factor,
+        "packing_factor": packing_factor,
         "shear_resistance_per_plane": shear_resistance_per_plane,
         "shear_resistance": shear_resistance,
+        "reduced_shear_resistance": reduced_shear_resistance,
         "tension_resistance": tension_resistance,
         "bearing_resistance": bearing_resistance,
         "punching_shear_resistance": punching_shear_resistance,

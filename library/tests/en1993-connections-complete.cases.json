@@ -1,0 +1,1211 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-connections-complete",
+  "description": "Multi-branch compile/verify, guard rejections, and non-duplicative physics invariants for EN 1993-1-8 ISO bolt geometry, non-preloaded bolts (bearing/long-joint/packing/countersunk), preloaded HSFG bolts (Cat B/C/E), block tearing, fillet welds (Cl. 4.11), and butt/T-butt welds (Cl. 4.7).",
+  "cases": [
+    {
+      "id": "iso-m12",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M12 (+1 mm clearance)",
+      "inputs": { "bolt_size": 12 }
+    },
+    {
+      "id": "iso-m16",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M16 (+2 mm clearance)",
+      "inputs": { "bolt_size": 16 }
+    },
+    {
+      "id": "iso-m20",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M20 (+2 mm clearance)",
+      "inputs": { "bolt_size": 20 }
+    },
+    {
+      "id": "iso-m22",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M22 (+2 mm clearance)",
+      "inputs": { "bolt_size": 22 }
+    },
+    {
+      "id": "iso-m24",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M24 (+2 mm normal, +6 mm oversized)",
+      "inputs": { "bolt_size": 24 }
+    },
+    {
+      "id": "iso-m27",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M27 (+3 mm normal, +8 mm oversized)",
+      "inputs": { "bolt_size": 27 }
+    },
+    {
+      "id": "iso-m30",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M30 (+3 mm clearance)",
+      "inputs": { "bolt_size": 30 }
+    },
+    {
+      "id": "iso-m36",
+      "target": "en1993-iso-bolt-geometry",
+      "branch": "ISO bolt geometry M36 (+3 mm clearance)",
+      "inputs": { "bolt_size": 36 }
+    },
+    {
+      "id": "bolt-np-std-hole",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Non-preloaded bolt standard round hole bearing (k_hb = 1.0)",
+      "inputs": {
+        "bolt_head_type": 1,
+        "hole_bearing_type": 1,
+        "countersunk_depth": 0.0,
+        "joint_length": 0.0,
+        "packing_thickness": 0.0
+      }
+    },
+    {
+      "id": "bolt-np-hex-ignores-csk-depth",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Hex head bolt ignores non-zero countersunk depth",
+      "inputs": {
+        "bolt_head_type": 1,
+        "hole_bearing_type": 1,
+        "countersunk_depth": 10.0,
+        "joint_length": 0.0,
+        "packing_thickness": 0.0
+      }
+    },
+    {
+      "id": "bolt-np-hex-deep-csk-allowed",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Hex head bolt ignores countersunk_depth exceeding plate_thickness",
+      "inputs": {
+        "bolt_head_type": 1,
+        "plate_thickness": 10.0,
+        "countersunk_depth": 13.0
+      }
+    },
+    {
+      "id": "bolt-np-oversized-hole",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Non-preloaded bolt oversized hole bearing (k_hb = 0.8)",
+      "inputs": { "hole_bearing_type": 2 }
+    },
+    {
+      "id": "bolt-np-slotted-perp-hole",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Non-preloaded bolt slotted perpendicular hole bearing (k_hb = 0.6)",
+      "inputs": { "hole_bearing_type": 3 }
+    },
+    {
+      "id": "bolt-np-csk-zero",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Countersunk bolt with default zero countersunk depth",
+      "inputs": {
+        "bolt_head_type": 2,
+        "plate_thickness": 15.0,
+        "countersunk_depth": 0.0
+      }
+    },
+    {
+      "id": "bolt-np-csk-mid",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Countersunk bolt with 6 mm countersunk depth",
+      "inputs": {
+        "bolt_head_type": 2,
+        "plate_thickness": 15.0,
+        "countersunk_depth": 6.0
+      }
+    },
+    {
+      "id": "bolt-np-csk-deep",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Countersunk bolt with 13 mm countersunk depth (M20)",
+      "inputs": {
+        "bolt_head_type": 2,
+        "plate_thickness": 15.0,
+        "countersunk_depth": 13.0
+      }
+    },
+    {
+      "id": "bolt-np-lj-threshold",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Long-joint threshold L_j = 15 d_b (beta_Lf = 1.0)",
+      "inputs": { "bolt_diameter": 20.0, "joint_length": 300.0 }
+    },
+    {
+      "id": "bolt-np-lj-mid",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Long-joint intermediate reduction (15 d_b < L_j < 65 d_b)",
+      "inputs": { "bolt_diameter": 20.0, "joint_length": 700.0 }
+    },
+    {
+      "id": "bolt-np-lj-floor",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Long-joint lower bound at L_j = 65 d_b (beta_Lf = 0.75)",
+      "inputs": { "bolt_diameter": 20.0, "joint_length": 1300.0 }
+    },
+    {
+      "id": "bolt-np-lj-clamped",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Long-joint clamped beyond 65 d_b (beta_Lf = 0.75)",
+      "inputs": { "bolt_diameter": 20.0, "joint_length": 2000.0 }
+    },
+    {
+      "id": "bolt-np-pack-threshold",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Packing thickness within d_b / 3 threshold (beta_p = 1.0)",
+      "inputs": { "bolt_diameter": 20.0, "packing_thickness": 6.0 }
+    },
+    {
+      "id": "bolt-np-pack-mid",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Packing thickness above d_b / 3 (t_pack = 15 mm)",
+      "inputs": { "bolt_diameter": 20.0, "packing_thickness": 15.0 }
+    },
+    {
+      "id": "bolt-np-pack-thick",
+      "target": "en1993-bolt-nonpreloaded",
+      "branch": "Thick packing plates (t_pack = 30 mm)",
+      "inputs": { "bolt_diameter": 20.0, "packing_thickness": 30.0 }
+    },
+    {
+      "id": "bolt-pre-cat-b-normal",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Cat B (SLS) normal hole with Cat E companion checks",
+      "inputs": {
+        "bolt_class": 88,
+        "slip_category": 1,
+        "hole_type": 1,
+        "applied_shear_sls": 30.0,
+        "applied_shear_uls": 30.0,
+        "applied_tension": 20.0
+      }
+    },
+    {
+      "id": "bolt-pre-cat-c-oversized",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Cat C (ULS) oversized hole",
+      "inputs": {
+        "bolt_class": 88,
+        "slip_category": 2,
+        "hole_type": 2,
+        "applied_shear_sls": 30.0,
+        "applied_shear_uls": 30.0,
+        "applied_tension": 40.0
+      }
+    },
+    {
+      "id": "bolt-pre-cat-c-slotted-perp",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Cat C long slotted perpendicular hole",
+      "inputs": {
+        "bolt_class": 88,
+        "slip_category": 2,
+        "hole_type": 3,
+        "applied_shear_sls": 30.0,
+        "applied_shear_uls": 30.0,
+        "applied_tension": 60.0
+      }
+    },
+    {
+      "id": "bolt-pre-cat-e-high-tension",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Class 10.9 Cat E clamping-lost tension regime",
+      "inputs": {
+        "bolt_class": 109,
+        "slip_category": 2,
+        "hole_type": 1,
+        "bolt_head_type": 1,
+        "shear_plane_location": 2,
+        "applied_shear_uls": 25.0,
+        "applied_tension": 260.0
+      }
+    },
+    {
+      "id": "bolt-pre-cat-b-valid-uls-slip",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Cat B valid joint with ULS shear above F_s,Rd but within F_v,Rd and F_b,Rd",
+      "inputs": {
+        "bolt_class": 88,
+        "slip_category": 1,
+        "hole_type": 1,
+        "applied_tension": 0.0,
+        "applied_tension_uls": 0.0,
+        "applied_shear_sls": 50.0,
+        "applied_shear_uls": 75.0
+      },
+      "checks": [
+        { "kind": "range", "output": "governing_slip_utilization", "lt": 1.0 },
+        { "kind": "range", "output": "slip_utilization_uls", "gt": 1.0 },
+        { "kind": "range", "output": "shear_utilization", "lt": 1.0 },
+        { "kind": "range", "output": "bearing_utilization", "lt": 1.0 },
+        { "kind": "range", "output": "combined_shear_tension_ratio", "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "bolt-pre-cat-b-separate-sls-uls-tension",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Cat B with distinct SLS and ULS applied tension",
+      "inputs": {
+        "bolt_class": 88,
+        "slip_category": 1,
+        "hole_type": 1,
+        "applied_tension": 20.0,
+        "applied_tension_uls": 40.0,
+        "applied_shear_sls": 30.0,
+        "applied_shear_uls": 45.0
+      },
+      "checks": [
+        {
+          "kind": "bound",
+          "left": "governing_tension_uls",
+          "op": ">",
+          "right": "active_slip_tension"
+        }
+      ]
+    },
+    {
+      "id": "bolt-pre-cat-c-short-slotted-perp",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Cat C short slotted perpendicular hole (k_s = 0.85, k_hb = 0.6)",
+      "inputs": {
+        "bolt_class": 88,
+        "slip_category": 2,
+        "hole_type": 2,
+        "hole_bearing_type": 3,
+        "applied_shear_sls": 30.0,
+        "applied_shear_uls": 30.0,
+        "applied_tension": 40.0
+      }
+    },
+    {
+      "id": "bolt-pre-hex-t16",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Class 10.9 hex bolt on 16 mm plate baseline",
+      "inputs": {
+        "bolt_class": 109,
+        "slip_category": 2,
+        "hole_type": 1,
+        "bolt_head_type": 1,
+        "plate_thickness": 16.0,
+        "countersunk_depth": 0.0
+      }
+    },
+    {
+      "id": "bolt-pre-csk-bearing",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Class 10.9 countersunk bolt bearing depth reduction (Table 3.4 note 2)",
+      "inputs": {
+        "bolt_class": 109,
+        "slip_category": 2,
+        "hole_type": 1,
+        "bolt_head_type": 2,
+        "plate_thickness": 16.0,
+        "countersunk_depth": 13.0
+      }
+    },
+    {
+      "id": "bolt-pre-cat-b-combined-fail",
+      "target": "en1993-bolt-preloaded",
+      "branch": "Preloaded HSFG Cat B ULS combined shear-tension interaction exceeds 1.0",
+      "inputs": {
+        "bolt_class": 88,
+        "slip_category": 1,
+        "hole_type": 1,
+        "applied_shear_sls": 10.0,
+        "applied_shear_uls": 80.0,
+        "applied_tension": 65.0,
+        "applied_tension_uls": 100.0
+      },
+      "checks": [
+        { "kind": "range", "output": "shear_utilization", "lt": 1.0 },
+        {
+          "kind": "range",
+          "output": "category_e_tension_utilization",
+          "lt": 1.0
+        },
+        { "kind": "range", "output": "combined_shear_tension_ratio", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "bt-concentric-base",
+      "target": "en1993-block-tearing",
+      "branch": "Block tearing concentric loading (Eq. 3.9)",
+      "inputs": {
+        "loading_eccentricity": 1,
+        "net_tension_area": 400.0,
+        "net_shear_area": 1200.0,
+        "yield_strength": 355.0,
+        "ultimate_strength": 470.0,
+        "applied_force": 200.0
+      }
+    },
+    {
+      "id": "bt-eccentric-base",
+      "target": "en1993-block-tearing",
+      "branch": "Block tearing eccentric loading (Eq. 3.10)",
+      "inputs": {
+        "loading_eccentricity": 2,
+        "net_tension_area": 400.0,
+        "net_shear_area": 1200.0,
+        "yield_strength": 355.0,
+        "ultimate_strength": 470.0,
+        "applied_force": 200.0
+      }
+    },
+    {
+      "id": "bt-concentric-larger-area",
+      "target": "en1993-block-tearing",
+      "branch": "Block tearing concentric with larger net areas",
+      "inputs": {
+        "loading_eccentricity": 1,
+        "net_tension_area": 700.0,
+        "net_shear_area": 1800.0,
+        "yield_strength": 355.0,
+        "ultimate_strength": 470.0,
+        "applied_force": 200.0
+      }
+    },
+    {
+      "id": "bt-eccentric-overloaded",
+      "target": "en1993-block-tearing",
+      "branch": "Block tearing eccentric exceeding resistance (check Fail path)",
+      "inputs": {
+        "loading_eccentricity": 2,
+        "net_tension_area": 300.0,
+        "net_shear_area": 900.0,
+        "yield_strength": 275.0,
+        "ultimate_strength": 410.0,
+        "applied_force": 350.0
+      },
+      "checks": [
+        { "kind": "range", "output": "block_tearing_utilization", "gt": 1.0 }
+      ]
+    },
+    {
+      "id": "fw-short",
+      "target": "en1993-fillet-weld",
+      "branch": "Fillet weld with default L_w = 0 (unreduced)",
+      "inputs": {
+        "throat_thickness": 6.0,
+        "effective_length": 100.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m2": 1.25,
+        "applied_weld_force": 80.0,
+        "weld_length_for_long_joint": 0.0
+      }
+    },
+    {
+      "id": "fw-threshold",
+      "target": "en1993-fillet-weld",
+      "branch": "Fillet weld at Cl. 4.11 threshold L_w = 150 a_w (beta_Lw,1 = 1.0)",
+      "inputs": {
+        "throat_thickness": 6.0,
+        "effective_length": 100.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m2": 1.25,
+        "applied_weld_force": 80.0,
+        "weld_length_for_long_joint": 900.0
+      }
+    },
+    {
+      "id": "fw-long-mid",
+      "target": "en1993-fillet-weld",
+      "branch": "Fillet weld in Cl. 4.11 linear reduction range (L_w = 1800 mm)",
+      "inputs": {
+        "throat_thickness": 6.0,
+        "effective_length": 100.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m2": 1.25,
+        "applied_weld_force": 80.0,
+        "weld_length_for_long_joint": 1800.0
+      }
+    },
+    {
+      "id": "fw-long-floor",
+      "target": "en1993-fillet-weld",
+      "branch": "Fillet weld at Cl. 4.11 floor L_w = 450 a_w (beta_Lw,1 = 0.6)",
+      "inputs": {
+        "throat_thickness": 6.0,
+        "effective_length": 100.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m2": 1.25,
+        "applied_weld_force": 80.0,
+        "weld_length_for_long_joint": 2700.0
+      }
+    },
+    {
+      "id": "fw-long-clamped",
+      "target": "en1993-fillet-weld",
+      "branch": "Fillet weld beyond Cl. 4.11 floor (clamped at 0.6)",
+      "inputs": {
+        "throat_thickness": 6.0,
+        "effective_length": 100.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m2": 1.25,
+        "applied_weld_force": 80.0,
+        "weld_length_for_long_joint": 4000.0
+      }
+    },
+    {
+      "id": "fw-long-lap-pure-shear",
+      "target": "en1993-fillet-weld",
+      "branch": "Long lap fillet weld pure longitudinal shear (Cl. 4.11 directional == simplified)",
+      "inputs": {
+        "throat_thickness": 6.0,
+        "effective_length": 2700.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m2": 1.25,
+        "applied_weld_force": 3000.0,
+        "normal_stress_perp": 0.0,
+        "shear_stress_perp": 0.0,
+        "shear_stress_parallel": 185.1851851851852,
+        "weld_length_for_long_joint": 2700.0
+      },
+      "checks": [
+        { "kind": "range", "output": "simplified_utilization", "gt": 1.0 },
+        { "kind": "range", "output": "directional_utilization", "gt": 1.0 },
+        {
+          "kind": "bound",
+          "left": "simplified_utilization",
+          "op": "==",
+          "right": "directional_utilization"
+        }
+      ]
+    },
+    {
+      "id": "bw-full-pen",
+      "target": "en1993-butt-weld",
+      "branch": "Full penetration butt weld (Cl. 4.7.1 parent-metal basis)",
+      "inputs": {
+        "butt_weld_type": 1,
+        "connected_thickness": 12.0,
+        "effective_throat": 12.0,
+        "unwelded_root_gap": 2.0,
+        "effective_length": 150.0,
+        "yield_strength": 355.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m0": 1.0,
+        "gamma_m2": 1.25,
+        "applied_normal_force": 250.0,
+        "applied_shear_force": 120.0,
+        "normal_stress_perp": 120.0,
+        "shear_stress_perp": 50.0,
+        "shear_stress_parallel": 40.0
+      },
+      "checks": [
+        {
+          "kind": "branchFlag",
+          "output": "qualifies_as_full_penetration",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "bw-partial-pen",
+      "target": "en1993-butt-weld",
+      "branch": "Partial penetration butt weld (Cl. 4.7.2 fillet-weld basis)",
+      "inputs": {
+        "butt_weld_type": 2,
+        "connected_thickness": 12.0,
+        "effective_throat": 6.0,
+        "unwelded_root_gap": 2.0,
+        "effective_length": 100.0,
+        "yield_strength": 355.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m0": 1.0,
+        "gamma_m2": 1.25,
+        "applied_normal_force": 60.0,
+        "applied_shear_force": 50.0,
+        "normal_stress_perp": -90.0,
+        "shear_stress_perp": 45.0,
+        "shear_stress_parallel": 35.0
+      },
+      "checks": [
+        {
+          "kind": "branchFlag",
+          "output": "qualifies_as_full_penetration",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "bw-t-butt-qualifies",
+      "target": "en1993-butt-weld",
+      "branch": "T-butt joint qualifying as full penetration (a_eff >= t_min, c_nom <= t_min/5)",
+      "inputs": {
+        "butt_weld_type": 3,
+        "connected_thickness": 12.0,
+        "effective_throat": 12.0,
+        "unwelded_root_gap": 2.0,
+        "effective_length": 150.0,
+        "yield_strength": 355.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m0": 1.0,
+        "gamma_m2": 1.25,
+        "applied_normal_force": 250.0,
+        "applied_shear_force": 120.0,
+        "normal_stress_perp": 120.0,
+        "shear_stress_perp": 50.0,
+        "shear_stress_parallel": 40.0
+      },
+      "checks": [
+        {
+          "kind": "branchFlag",
+          "output": "qualifies_as_full_penetration",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "bw-t-butt-fails-throat",
+      "target": "en1993-butt-weld",
+      "branch": "T-butt joint failing throat criterion (a_eff < t_min) reverts to Cl. 4.7.2",
+      "inputs": {
+        "butt_weld_type": 3,
+        "connected_thickness": 12.0,
+        "effective_throat": 6.0,
+        "unwelded_root_gap": 2.0,
+        "effective_length": 100.0,
+        "yield_strength": 355.0,
+        "ultimate_strength": 470.0,
+        "correlation_factor": 0.9,
+        "gamma_m0": 1.0,
+        "gamma_m2": 1.25,
+        "applied_normal_force": 60.0,
+        "applied_shear_force": 50.0,
+        "normal_stress_perp": -90.0,
+        "shear_stress_perp": 45.0,
+        "shear_stress_parallel": 35.0
+      },
+      "checks": [
+        {
+          "kind": "branchFlag",
+          "output": "qualifies_as_full_penetration",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "bw-t-butt-fails-gap-cap",
+      "target": "en1993-butt-weld",
+      "branch": "Thick T-butt joint exceeding 3 mm root gap cap reverts to Cl. 4.7.2",
+      "inputs": {
+        "butt_weld_type": 3,
+        "connected_thickness": 25.0,
+        "effective_throat": 26.0,
+        "unwelded_root_gap": 3.5,
+        "effective_length": 150.0
+      },
+      "checks": [
+        {
+          "kind": "branchFlag",
+          "output": "qualifies_as_full_penetration",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "bw-t-butt-thick-qualifies",
+      "target": "en1993-butt-weld",
+      "branch": "Thick T-butt joint at 3 mm root gap cap qualifies as full penetration",
+      "inputs": {
+        "butt_weld_type": 3,
+        "connected_thickness": 25.0,
+        "effective_throat": 26.0,
+        "unwelded_root_gap": 3.0,
+        "effective_length": 150.0
+      },
+      "checks": [
+        {
+          "kind": "branchFlag",
+          "output": "qualifies_as_full_penetration",
+          "value": 1
+        }
+      ]
+    }
+  ],
+  "rejections": [
+    {
+      "id": "iso-reject-invalid-size",
+      "target": "en1993-iso-bolt-geometry",
+      "guard": "choice",
+      "reason": "Non-standard M14 bolt size rejected by Literal",
+      "inputs": { "bolt_size": 14 }
+    },
+    {
+      "id": "bolt-np-reject-bearing-type",
+      "target": "en1993-bolt-nonpreloaded",
+      "guard": "choice",
+      "reason": "Invalid hole_bearing_type rejected by Literal",
+      "inputs": { "hole_bearing_type": 4 }
+    },
+    {
+      "id": "bolt-np-reject-neg-csk",
+      "target": "en1993-bolt-nonpreloaded",
+      "guard": "bounds",
+      "reason": "Negative countersunk_depth rejected by bounds",
+      "inputs": { "countersunk_depth": -1.0 }
+    },
+    {
+      "id": "bolt-np-reject-excessive-csk",
+      "target": "en1993-bolt-nonpreloaded",
+      "guard": "assert",
+      "reason": "Countersunk depth c_cs > t_p rejected by assert precondition for countersunk bolt",
+      "inputs": {
+        "bolt_head_type": 2,
+        "plate_thickness": 10.0,
+        "countersunk_depth": 13.0
+      },
+      "messageIncludes": "Countersunk depth"
+    },
+    {
+      "id": "bolt-np-reject-neg-joint-length",
+      "target": "en1993-bolt-nonpreloaded",
+      "guard": "bounds",
+      "reason": "Negative joint_length rejected by bounds",
+      "inputs": { "joint_length": -5.0 }
+    },
+    {
+      "id": "bolt-np-reject-neg-packing",
+      "target": "en1993-bolt-nonpreloaded",
+      "guard": "bounds",
+      "reason": "Negative packing_thickness rejected by bounds",
+      "inputs": { "packing_thickness": -2.0 }
+    },
+    {
+      "id": "bolt-pre-reject-hole-le-bolt",
+      "target": "en1993-bolt-preloaded",
+      "guard": "assert",
+      "reason": "Hole diameter <= bolt diameter rejected by assert",
+      "inputs": { "bolt_diameter": 20.0, "hole_diameter": 20.0 },
+      "messageIncludes": "Hole diameter"
+    },
+    {
+      "id": "bolt-pre-reject-neg-shear-sls",
+      "target": "en1993-bolt-preloaded",
+      "guard": "bounds",
+      "reason": "Negative applied_shear_sls rejected by bounds",
+      "inputs": { "applied_shear_sls": -1.0 }
+    },
+    {
+      "id": "bolt-pre-reject-zero-gamma-m2",
+      "target": "en1993-bolt-preloaded",
+      "guard": "bounds",
+      "reason": "Zero gamma_m2 rejected by bounds",
+      "inputs": { "gamma_m2": 0.0 }
+    },
+    {
+      "id": "bolt-pre-reject-csk-gt-tp",
+      "target": "en1993-bolt-preloaded",
+      "guard": "assert",
+      "reason": "Countersunk depth c_cs > t_p rejected by assert precondition for preloaded countersunk bolt",
+      "inputs": {
+        "bolt_head_type": 2,
+        "plate_thickness": 12.0,
+        "countersunk_depth": 13.0
+      },
+      "messageIncludes": "Countersunk depth"
+    },
+    {
+      "id": "bolt-pre-reject-neg-csk",
+      "target": "en1993-bolt-preloaded",
+      "guard": "bounds",
+      "reason": "Negative countersunk_depth rejected by bounds",
+      "inputs": { "countersunk_depth": -1.0 }
+    },
+    {
+      "id": "bolt-pre-reject-neg-tension-uls",
+      "target": "en1993-bolt-preloaded",
+      "guard": "bounds",
+      "reason": "Negative applied_tension_uls rejected by bounds",
+      "inputs": { "applied_tension_uls": -5.0 }
+    },
+    {
+      "id": "bolt-pre-reject-invalid-bearing-type",
+      "target": "en1993-bolt-preloaded",
+      "guard": "choice",
+      "reason": "Invalid hole_bearing_type rejected by Literal",
+      "inputs": { "hole_bearing_type": 4 }
+    },
+    {
+      "id": "bt-reject-invalid-eccentricity",
+      "target": "en1993-block-tearing",
+      "guard": "choice",
+      "reason": "Invalid loading_eccentricity rejected by Literal",
+      "inputs": { "loading_eccentricity": 3 }
+    },
+    {
+      "id": "bt-reject-zero-tension-area",
+      "target": "en1993-block-tearing",
+      "guard": "bounds",
+      "reason": "Zero net_tension_area rejected by bounds",
+      "inputs": { "net_tension_area": 0.0 }
+    },
+    {
+      "id": "bt-reject-zero-shear-area",
+      "target": "en1993-block-tearing",
+      "guard": "bounds",
+      "reason": "Zero net_shear_area rejected by bounds",
+      "inputs": { "net_shear_area": 0.0 }
+    },
+    {
+      "id": "bt-reject-fu-lt-fy",
+      "target": "en1993-block-tearing",
+      "guard": "assert",
+      "reason": "Ultimate strength below yield strength rejected by assert",
+      "inputs": { "yield_strength": 400.0, "ultimate_strength": 350.0 },
+      "messageIncludes": "Ultimate tensile strength"
+    },
+    {
+      "id": "fw-reject-neg-long-joint-length",
+      "target": "en1993-fillet-weld",
+      "guard": "bounds",
+      "reason": "Negative weld_length_for_long_joint rejected by bounds",
+      "inputs": { "weld_length_for_long_joint": -10.0 }
+    },
+    {
+      "id": "bw-reject-invalid-type",
+      "target": "en1993-butt-weld",
+      "guard": "choice",
+      "reason": "Invalid butt_weld_type rejected by Literal",
+      "inputs": { "butt_weld_type": 4 }
+    },
+    {
+      "id": "bw-reject-fu-lt-fy",
+      "target": "en1993-butt-weld",
+      "guard": "assert",
+      "reason": "Ultimate strength below yield strength rejected by assert",
+      "inputs": { "yield_strength": 420.0, "ultimate_strength": 400.0 },
+      "messageIncludes": "Ultimate tensile strength"
+    },
+    {
+      "id": "bw-reject-neg-root-gap",
+      "target": "en1993-butt-weld",
+      "guard": "bounds",
+      "reason": "Negative unwelded_root_gap rejected by bounds",
+      "inputs": { "unwelded_root_gap": -0.5 }
+    }
+  ],
+  "invariants": [
+    {
+      "id": "iso-bolt-as-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "ISO 898-1 tensile stress area A_s increases strictly from M12 to M36",
+      "output": "tensile_stress_area",
+      "direction": "strictly-increasing",
+      "cases": [
+        "iso-m12",
+        "iso-m16",
+        "iso-m20",
+        "iso-m22",
+        "iso-m24",
+        "iso-m27",
+        "iso-m30",
+        "iso-m36"
+      ]
+    },
+    {
+      "id": "iso-bolt-dm-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "Mean head diameter d_m increases strictly from M12 to M36",
+      "output": "mean_head_diameter",
+      "direction": "strictly-increasing",
+      "cases": [
+        "iso-m12",
+        "iso-m16",
+        "iso-m20",
+        "iso-m22",
+        "iso-m24",
+        "iso-m27",
+        "iso-m30",
+        "iso-m36"
+      ]
+    },
+    {
+      "id": "iso-bolt-csk-depth-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "Countersunk head depth c_cs increases strictly from M12 to M36",
+      "output": "countersunk_head_depth",
+      "direction": "strictly-increasing",
+      "cases": [
+        "iso-m12",
+        "iso-m16",
+        "iso-m20",
+        "iso-m22",
+        "iso-m24",
+        "iso-m27",
+        "iso-m30",
+        "iso-m36"
+      ]
+    },
+    {
+      "id": "iso-bolt-as-lt-ab",
+      "kind": "bound",
+      "description": "Tensile stress area A_s is strictly less than gross shank area A_b",
+      "cases": [
+        "iso-m12",
+        "iso-m16",
+        "iso-m20",
+        "iso-m22",
+        "iso-m24",
+        "iso-m27",
+        "iso-m30",
+        "iso-m36"
+      ],
+      "left": "tensile_stress_area",
+      "op": "<",
+      "right": "gross_shank_area"
+    },
+    {
+      "id": "iso-bolt-d0-lt-d0ov",
+      "kind": "bound",
+      "description": "Standard hole diameter d_0 is strictly less than oversized hole diameter d_0,ov",
+      "cases": [
+        "iso-m12",
+        "iso-m16",
+        "iso-m20",
+        "iso-m22",
+        "iso-m24",
+        "iso-m27",
+        "iso-m30",
+        "iso-m36"
+      ],
+      "left": "hole_diameter",
+      "op": "<",
+      "right": "oversized_hole_diameter"
+    },
+    {
+      "id": "iso-bolt-detailing-order",
+      "kind": "bound",
+      "description": "Minimum spacing p_1,min is strictly less than p_2,min",
+      "cases": [
+        "iso-m12",
+        "iso-m16",
+        "iso-m20",
+        "iso-m22",
+        "iso-m24",
+        "iso-m27",
+        "iso-m30",
+        "iso-m36"
+      ],
+      "left": "min_spacing_parallel",
+      "op": "<",
+      "right": "min_spacing_perpendicular"
+    },
+    {
+      "id": "bolt-np-bearing-hole-type-decreasing",
+      "kind": "monotonicity",
+      "description": "Bearing resistance decreases strictly from standard to oversized to slotted perpendicular holes",
+      "output": "bearing_resistance",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "bolt-np-std-hole",
+        "bolt-np-oversized-hole",
+        "bolt-np-slotted-perp-hole"
+      ]
+    },
+    {
+      "id": "bolt-np-hex-ignores-csk-identity",
+      "kind": "identity",
+      "description": "Hexagonal bolt bearing resistance is unaffected by countersunk_depth",
+      "leftCase": "bolt-np-std-hole",
+      "rightCase": "bolt-np-hex-ignores-csk-depth",
+      "pairs": [
+        ["effective_bearing_thickness", "effective_bearing_thickness"],
+        ["bearing_resistance", "bearing_resistance"]
+      ]
+    },
+    {
+      "id": "bolt-np-csk-bearing-decreasing",
+      "kind": "monotonicity",
+      "description": "Countersunk bolt bearing resistance decreases strictly with countersunk depth",
+      "output": "bearing_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["bolt-np-csk-zero", "bolt-np-csk-mid", "bolt-np-csk-deep"]
+    },
+    {
+      "id": "bolt-np-lj-threshold-identity",
+      "kind": "identity",
+      "description": "Long-joint reduction at L_j = 15 d_b matches unreduced shear resistance",
+      "leftCase": "bolt-np-std-hole",
+      "rightCase": "bolt-np-lj-threshold",
+      "pairs": [
+        ["long_joint_factor", "long_joint_factor"],
+        ["reduced_shear_resistance", "reduced_shear_resistance"]
+      ]
+    },
+    {
+      "id": "bolt-np-lj-floor-identity",
+      "kind": "identity",
+      "description": "Long-joint reduction clamps identically at beta_Lf = 0.75 for L_j >= 65 d_b",
+      "leftCase": "bolt-np-lj-floor",
+      "rightCase": "bolt-np-lj-clamped",
+      "pairs": [
+        ["long_joint_factor", "long_joint_factor"],
+        ["reduced_shear_resistance", "reduced_shear_resistance"]
+      ]
+    },
+    {
+      "id": "bolt-np-lj-non-increasing",
+      "kind": "monotonicity",
+      "description": "Long-joint reduced shear resistance is non-increasing with joint length",
+      "output": "reduced_shear_resistance",
+      "direction": "non-increasing",
+      "cases": [
+        "bolt-np-lj-threshold",
+        "bolt-np-lj-mid",
+        "bolt-np-lj-floor",
+        "bolt-np-lj-clamped"
+      ]
+    },
+    {
+      "id": "bolt-np-pack-threshold-identity",
+      "kind": "identity",
+      "description": "Packing thickness within d_b/3 produces no shear reduction",
+      "leftCase": "bolt-np-std-hole",
+      "rightCase": "bolt-np-pack-threshold",
+      "pairs": [
+        ["packing_factor", "packing_factor"],
+        ["reduced_shear_resistance", "reduced_shear_resistance"]
+      ]
+    },
+    {
+      "id": "bolt-np-pack-decreasing",
+      "kind": "monotonicity",
+      "description": "Packing-reduced shear resistance decreases strictly above t_pack = d_b/3",
+      "output": "reduced_shear_resistance",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "bolt-np-pack-threshold",
+        "bolt-np-pack-mid",
+        "bolt-np-pack-thick"
+      ]
+    },
+    {
+      "id": "bolt-pre-bearing-hole-decreasing",
+      "kind": "monotonicity",
+      "description": "Preloaded bolt bearing resistance decreases strictly from normal to oversized to long-slotted-perp holes",
+      "output": "bearing_resistance",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "bolt-pre-cat-b-normal",
+        "bolt-pre-cat-c-oversized",
+        "bolt-pre-cat-c-slotted-perp"
+      ]
+    },
+    {
+      "id": "bolt-pre-sls-lt-uls-util",
+      "kind": "bound",
+      "description": "For equal SLS and ULS shear, SLS slip utilization is strictly lower than ULS slip utilization",
+      "cases": [
+        "bolt-pre-cat-b-normal",
+        "bolt-pre-cat-c-oversized",
+        "bolt-pre-cat-c-slotted-perp"
+      ],
+      "left": "slip_utilization_sls",
+      "op": "<",
+      "right": "slip_utilization_uls"
+    },
+    {
+      "id": "bolt-pre-short-slotted-same-ks-as-oversized",
+      "kind": "identity",
+      "description": "Short slotted perpendicular holes share Table 3.6 k_s = 0.85 with oversized holes",
+      "leftCase": "bolt-pre-cat-c-oversized",
+      "rightCase": "bolt-pre-cat-c-short-slotted-perp",
+      "pairs": [
+        ["hole_factor", "hole_factor"],
+        ["slip_resistance_uls", "slip_resistance_uls"]
+      ]
+    },
+    {
+      "id": "bolt-pre-short-slotted-same-bearing-as-long-slotted",
+      "kind": "identity",
+      "description": "Short slotted perpendicular holes share Cl. 3.6.1(4) bearing factor 0.6 with long slotted perpendicular holes",
+      "leftCase": "bolt-pre-cat-c-short-slotted-perp",
+      "rightCase": "bolt-pre-cat-c-slotted-perp",
+      "pairs": [
+        ["bearing_hole_factor", "bearing_hole_factor"],
+        ["bearing_resistance", "bearing_resistance"]
+      ]
+    },
+    {
+      "id": "bolt-pre-oversized-gt-short-slotted-bearing",
+      "kind": "monotonicity",
+      "description": "Preloaded bolt bearing decreases from normal (1.0) to oversized (0.8) to short slotted perpendicular (0.6)",
+      "output": "bearing_resistance",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "bolt-pre-cat-b-normal",
+        "bolt-pre-cat-c-oversized",
+        "bolt-pre-cat-c-short-slotted-perp"
+      ]
+    },
+    {
+      "id": "bolt-pre-csk-reduces-bearing",
+      "kind": "monotonicity",
+      "description": "Preloaded countersunk bolt bearing resistance decreases strictly below hex head on same plate",
+      "output": "bearing_resistance",
+      "direction": "strictly-decreasing",
+      "cases": ["bolt-pre-hex-t16", "bolt-pre-csk-bearing"]
+    },
+    {
+      "id": "bolt-pre-csk-reduces-teff",
+      "kind": "monotonicity",
+      "description": "Preloaded countersunk bolt effective bearing thickness decreases strictly below full plate thickness",
+      "output": "effective_bearing_thickness",
+      "direction": "strictly-decreasing",
+      "cases": ["bolt-pre-hex-t16", "bolt-pre-csk-bearing"]
+    },
+    {
+      "id": "bt-concentric-gt-eccentric",
+      "kind": "bound",
+      "description": "Concentric block tearing resistance strictly exceeds eccentric resistance",
+      "cases": [
+        "bt-concentric-base",
+        "bt-eccentric-base",
+        "bt-concentric-larger-area",
+        "bt-eccentric-overloaded"
+      ],
+      "left": "concentric_resistance",
+      "op": ">",
+      "right": "eccentric_resistance"
+    },
+    {
+      "id": "bt-area-monotonicity",
+      "kind": "monotonicity",
+      "description": "Block tearing resistance increases strictly with net tension and shear areas",
+      "output": "governing_resistance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "bt-eccentric-base",
+        "bt-concentric-base",
+        "bt-concentric-larger-area"
+      ]
+    },
+    {
+      "id": "fw-reduced-le-total",
+      "kind": "bound",
+      "description": "Long-joint reduced fillet weld resistance never exceeds unreduced total resistance",
+      "cases": [
+        "fw-short",
+        "fw-threshold",
+        "fw-long-mid",
+        "fw-long-floor",
+        "fw-long-clamped"
+      ],
+      "left": "reduced_total_resistance",
+      "op": "<=",
+      "right": "total_resistance"
+    },
+    {
+      "id": "fw-leg-length-positive",
+      "kind": "range",
+      "description": "Equivalent 45-degree leg length for a_w = 6 mm is strictly greater than 6 mm",
+      "cases": ["fw-short", "fw-threshold", "fw-long-mid", "fw-long-floor"],
+      "output": "leg_length",
+      "gt": 6.0
+    },
+    {
+      "id": "fw-long-threshold-identity",
+      "kind": "identity",
+      "description": "Cl. 4.11 long-weld factor at L_w = 150 a_w equals unreduced weld in both simplified and directional methods",
+      "leftCase": "fw-short",
+      "rightCase": "fw-threshold",
+      "pairs": [
+        ["long_weld_factor", "long_weld_factor"],
+        ["reduced_total_resistance", "reduced_total_resistance"],
+        ["simplified_utilization", "simplified_utilization"],
+        ["directional_stress_limit", "directional_stress_limit"],
+        ["normal_stress_limit", "normal_stress_limit"]
+      ]
+    },
+    {
+      "id": "fw-long-floor-identity",
+      "kind": "identity",
+      "description": "Cl. 4.11 long-weld factor clamps identically at 0.6 beyond 450 a_w in both simplified and directional methods",
+      "leftCase": "fw-long-floor",
+      "rightCase": "fw-long-clamped",
+      "pairs": [
+        ["long_weld_factor", "long_weld_factor"],
+        ["reduced_total_resistance", "reduced_total_resistance"],
+        ["directional_stress_limit", "directional_stress_limit"],
+        ["normal_stress_limit", "normal_stress_limit"]
+      ]
+    },
+    {
+      "id": "fw-long-non-increasing",
+      "kind": "monotonicity",
+      "description": "Long-joint reduced fillet weld resistance is non-increasing with weld length",
+      "output": "reduced_total_resistance",
+      "direction": "non-increasing",
+      "cases": [
+        "fw-threshold",
+        "fw-long-mid",
+        "fw-long-floor",
+        "fw-long-clamped"
+      ]
+    },
+    {
+      "id": "fw-long-directional-limits-non-increasing",
+      "kind": "monotonicity",
+      "description": "Long-joint reduced directional stress limit is non-increasing with weld length",
+      "output": "directional_stress_limit",
+      "direction": "non-increasing",
+      "cases": [
+        "fw-threshold",
+        "fw-long-mid",
+        "fw-long-floor",
+        "fw-long-clamped"
+      ]
+    },
+    {
+      "id": "bw-t-butt-qualifying-equals-full-pen",
+      "kind": "identity",
+      "description": "Qualifying Cl. 4.7.3 T-butt joint matches Cl. 4.7.1 full penetration butt weld identically",
+      "leftCase": "bw-full-pen",
+      "rightCase": "bw-t-butt-qualifies",
+      "pairs": [
+        ["design_axial_resistance", "design_axial_resistance"],
+        ["design_shear_resistance", "design_shear_resistance"],
+        ["simplified_utilization", "simplified_utilization"],
+        ["directional_utilization", "directional_utilization"]
+      ]
+    },
+    {
+      "id": "bw-t-butt-nonqualifying-equals-partial-pen",
+      "kind": "identity",
+      "description": "Non-qualifying Cl. 4.7.3 T-butt joint matches Cl. 4.7.2 partial penetration butt weld identically",
+      "leftCase": "bw-partial-pen",
+      "rightCase": "bw-t-butt-fails-throat",
+      "pairs": [
+        ["design_axial_resistance", "design_axial_resistance"],
+        ["design_shear_resistance", "design_shear_resistance"],
+        ["simplified_utilization", "simplified_utilization"],
+        ["directional_utilization", "directional_utilization"]
+      ]
+    },
+    {
+      "id": "bw-partial-pen-matches-fillet-weld",
+      "kind": "identity",
+      "description": "Cl. 4.7.2 partial penetration butt weld simplified resistance matches EN 1993-1-8 fillet weld resistance",
+      "leftCase": "bw-partial-pen",
+      "rightCase": "fw-short",
+      "pairs": [
+        ["weld_design_shear_strength", "design_shear_strength"],
+        ["partial_pen_resistance_per_length", "resistance_per_unit_length"],
+        ["partial_pen_total_resistance", "total_resistance"]
+      ]
+    }
+  ]
+}

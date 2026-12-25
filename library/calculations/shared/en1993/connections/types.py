@@ -112,3 +112,63 @@ HoleType: TypeAlias = Annotated[
         },
     ),
 ]
+
+IsoBoltSize: TypeAlias = Annotated[
+    Literal[12, 16, 20, 22, 24, 27, 30, 36],
+    symbol(
+        glyph="b_{sz}",
+        description="Standard ISO metric structural bolt size designation (M12–M36)",
+        unit="",
+        labels={
+            12: "M12",
+            16: "M16",
+            20: "M20",
+            22: "M22",
+            24: "M24",
+            27: "M27",
+            30: "M30",
+            36: "M36",
+        },
+    ),
+]
+
+HoleBearingType: TypeAlias = Annotated[
+    Literal[1, 2, 3],
+    symbol(
+        glyph="t_{hb}",
+        description="Bolt hole type for bearing resistance (EN 1993-1-8 Cl. 3.6.1(4))",
+        unit="",
+        labels={
+            1: "Standard round hole (factor 1.0)",
+            2: "Oversized hole (factor 0.8)",
+            3: "Slotted hole perpendicular to load (factor 0.6)",
+        },
+    ),
+]
+
+BlockTearingLoading: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="e_{bt}",
+        description="Bolt group loading eccentricity for block tearing (EN 1993-1-8 Cl. 3.10.2)",
+        unit="",
+        labels={
+            1: "Concentric loading (Eq. 3.9)",
+            2: "Eccentric loading (Eq. 3.10)",
+        },
+    ),
+]
+
+ButtWeldType: TypeAlias = Annotated[
+    Literal[1, 2, 3],
+    symbol(
+        glyph="t_{bw}",
+        description="Butt weld joint type (EN 1993-1-8 Cl. 4.7)",
+        unit="",
+        labels={
+            1: "Full penetration butt weld (Cl. 4.7.1)",
+            2: "Partial penetration butt weld (Cl. 4.7.2)",
+            3: "T-butt joint with double-sided reinforced welds (Cl. 4.7.3)",
+        },
+    ),
+]
