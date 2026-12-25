@@ -30,7 +30,7 @@ export function SectionPresetPicker({
   context,
   onOpenTables,
 }: SectionPresetPickerProps) {
-  const { reportId, definition, values, busy, applyInputs } = context;
+  const { reportId, definition, busy, applyInputs } = context;
   const [seriesList, setSeriesList] = useState<
     readonly SectionSeriesSummaryDto[]
   >([]);
@@ -149,17 +149,15 @@ export function SectionPresetPicker({
     return null;
   }
 
-  const isBoltReport = compatibleSeries[0]?.profile === 'bolts';
   const defaultTablesSeries =
     selectedSeries === 'all' ? compatibleSeries[0].id : selectedSeries;
-  const tablesHref = `/tables?series=${encodeURIComponent(defaultTablesSeries)}&report=${encodeURIComponent(reportId)}`;
+  const basisSuffix = reportId.startsWith('uk-') ? '&basis=uk' : '';
+  const tablesHref = `/tables?series=${encodeURIComponent(defaultTablesSeries)}&report=${encodeURIComponent(reportId)}${basisSuffix}`;
 
   function handleSelectPreset(entry: SectionCatalogEntryDto) {
     const projected = projectPresetInputsForCalculation(
       entry,
-      reportId,
       declaredInputNames,
-      values,
     );
     applyInputs(projected, { calculate: autoCalculate });
     setAppliedPreset({
@@ -182,7 +180,7 @@ export function SectionPresetPicker({
           id="section-preset-title"
           className="font-heading text-xs font-semibold tracking-tight text-foreground"
         >
-          {isBoltReport ? 'Standard bolt preset' : 'Standard section preset'}
+          Standard section preset
         </h2>
         <a
           href={tablesHref}
@@ -245,11 +243,7 @@ export function SectionPresetPicker({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
-          placeholder={
-            isBoltReport
-              ? 'Search bolt size (e.g. M20, M24)…'
-              : 'Search designation (e.g. 457x191, IPE 300)…'
-          }
+          placeholder="Search designation (e.g. IPE 300, 457x191)…"
           aria-label="Search standard section presets"
           className="h-8 w-full border border-input bg-background px-2.5 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
         />

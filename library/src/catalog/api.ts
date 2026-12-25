@@ -1,25 +1,32 @@
+export type SectionCatalogId = 'en';
+
+export type SectionRegion = 'eu' | 'uk';
+
+export type UnitSystem = 'mm';
+
 export type SectionSeriesId =
-  | 'ub'
-  | 'uc'
-  | 'ubp'
   | 'ipe'
   | 'hea'
   | 'heb'
+  | 'hem'
+  | 'upe'
+  | 'ub'
+  | 'uc'
+  | 'ubp'
   | 'pfc'
-  | 'equal_angle'
-  | 'unequal_angle'
-  | 'tee_ub'
-  | 'tee_uc'
-  | 'chs_hf'
-  | 'chs_cf'
-  | 'shs_hf'
-  | 'shs_cf'
-  | 'rhs_hf'
-  | 'rhs_cf'
-  | 'ehs_hf'
-  | 'iso_bolts';
+  | 'tee-ub'
+  | 'tee-uc'
+  | 'chs-hf'
+  | 'chs-cf'
+  | 'shs-hf'
+  | 'shs-cf'
+  | 'rhs-hf'
+  | 'rhs-cf'
+  | 'ehs-hf'
+  | 'equal-angle'
+  | 'unequal-angle';
 
-export type SectionProfile =
+export type SectionShape =
   | 'hot_rolled_i'
   | 'pfc'
   | 'equal_leg_angle'
@@ -28,34 +35,47 @@ export type SectionProfile =
   | 'chs'
   | 'shs'
   | 'rhs'
-  | 'ehs'
-  | 'bolts';
+  | 'ehs';
+
+export interface SectionCatalogMetadataDto {
+  readonly id: SectionCatalogId;
+  readonly name: string;
+  readonly description: string;
+  readonly unitSystem: UnitSystem;
+  readonly seriesCount: number;
+  readonly sectionCount: number;
+}
 
 export interface SectionSeriesSummaryDto {
+  readonly catalog: SectionCatalogId;
   readonly id: SectionSeriesId;
   readonly name: string;
   readonly description: string;
-  readonly profile: SectionProfile;
+  readonly shape: SectionShape;
   readonly standard: string;
+  readonly regions: readonly SectionRegion[];
+  readonly unitSystem: UnitSystem;
   readonly inputKeys: readonly string[];
-  readonly notes?: string;
   readonly count: number;
   readonly compatibleReportIds: readonly string[];
 }
 
 export interface SectionCatalogEntryDto {
+  readonly catalog: SectionCatalogId;
+  readonly series: SectionSeriesId;
   readonly id: string;
   readonly designation: string;
-  readonly series: SectionSeriesId;
-  readonly profile: SectionProfile;
+  readonly shape: SectionShape;
   readonly standard: string;
+  readonly unitSystem: UnitSystem;
   readonly inputs: Readonly<Record<string, number>>;
-  readonly compatibleReportIds: readonly string[];
 }
 
 export interface SectionSeriesListResponse {
+  readonly totalCatalogs?: number;
   readonly totalSeries: number;
   readonly totalSections: number;
+  readonly catalogs?: readonly SectionCatalogMetadataDto[];
   readonly series: readonly SectionSeriesSummaryDto[];
 }
 
@@ -68,25 +88,26 @@ export interface SectionSeriesDetailResponse {
 }
 
 export const SERIES_SHORT_LABELS: Readonly<Record<SectionSeriesId, string>> = {
-  ub: 'UB',
-  uc: 'UC',
-  ubp: 'UBP',
   ipe: 'IPE',
   hea: 'HEA',
   heb: 'HEB',
+  hem: 'HEM',
+  upe: 'UPE',
+  ub: 'UB',
+  uc: 'UC',
+  ubp: 'UBP',
   pfc: 'PFC',
-  equal_angle: 'Equal L',
-  unequal_angle: 'Unequal L',
-  tee_ub: 'UB Tee',
-  tee_uc: 'UC Tee',
-  chs_hf: 'CHS (HF)',
-  chs_cf: 'CHS (CF)',
-  shs_hf: 'SHS (HF)',
-  shs_cf: 'SHS (CF)',
-  rhs_hf: 'RHS (HF)',
-  rhs_cf: 'RHS (CF)',
-  ehs_hf: 'EHS (HF)',
-  iso_bolts: 'ISO Bolts',
+  'tee-ub': 'UB Tee',
+  'tee-uc': 'UC Tee',
+  'chs-hf': 'CHS (HF)',
+  'chs-cf': 'CHS (CF)',
+  'shs-hf': 'SHS (HF)',
+  'shs-cf': 'SHS (CF)',
+  'rhs-hf': 'RHS (HF)',
+  'rhs-cf': 'RHS (CF)',
+  'ehs-hf': 'EHS (HF)',
+  'equal-angle': 'Equal L',
+  'unequal-angle': 'Unequal L',
 };
 
 let seriesListPromise: Promise<readonly SectionSeriesSummaryDto[]> | undefined;
@@ -131,7 +152,7 @@ export async function fetchSeriesSections(
   if (existing) return existing;
   const base = apiBaseUrl.replace(/\/+$/, '');
   const promise = fetch(
-    `${base}/api/v1/sections/${encodeURIComponent(seriesId)}`,
+    `${base}/api/v1/sections/en/${encodeURIComponent(seriesId)}`,
   )
     .then(async (response) => {
       if (!response.ok) {
@@ -160,68 +181,23 @@ export function findCompatibleSeries(
 }
 
 export function projectPresetInputsForCalculation(
-  entry: Pick<SectionCatalogEntryDto, 'inputs' | 'profile'>,
-  reportId: string,
-  declaredInputNames?: ReadonlySet<string>,
-  currentValues?: Readonly<Record<string, string>>,
+  entry: Pick<SectionCatalogEntryDto, 'inputs'>,
+  declaredInputNames?: Iterable<string>,
 ): Record<string, number> {
+  if (!declaredInputNames) {
+    return { ...entry.inputs };
+  }
+  const allowed =
+    declaredInputNames instanceof Set
+      ? declaredInputNames
+      : new Set(declaredInputNames);
   const projected: Record<string, number> = {};
-
-  if (reportId === 'en1993-chs') {
-    if (entry.inputs.outside_diameter !== undefined) {
-      projected.outside_diameter = entry.inputs.outside_diameter;
-    }
-    if (entry.inputs.wall_thickness !== undefined) {
-      projected.wall_thickness = entry.inputs.wall_thickness;
-    }
-  } else if (reportId === 'en1993-bolt-preloaded') {
-    if (entry.inputs.tensile_stress_area !== undefined) {
-      projected.tensile_stress_area = entry.inputs.tensile_stress_area;
-    }
-  } else {
-    Object.assign(projected, entry.inputs);
-  }
-
-  if (reportId === 'en1993-bolt-nonpreloaded') {
-    const d0 = entry.inputs.hole_diameter;
-    if (typeof d0 === 'number' && Number.isFinite(d0) && d0 > 0) {
-      const parseCurrent = (key: string): number | undefined => {
-        const raw = currentValues?.[key];
-        if (raw === undefined || raw.trim() === '') return undefined;
-        const parsed = Number(raw);
-        return Number.isFinite(parsed) ? parsed : undefined;
-      };
-      const minE1 = 1.2 * d0;
-      const minE2 = 1.2 * d0;
-      const minP1 = 2.2 * d0;
-      const minP2 = 2.4 * d0;
-      const curE1 = parseCurrent('end_distance');
-      const curE2 = parseCurrent('edge_distance');
-      const curP1 = parseCurrent('spacing_parallel');
-      const curP2 = parseCurrent('spacing_perpendicular');
-      if (curE1 === undefined || curE1 < minE1) {
-        projected.end_distance = Math.ceil(1.5 * d0);
-      }
-      if (curE2 === undefined || curE2 < minE2) {
-        projected.edge_distance = Math.ceil(1.5 * d0);
-      }
-      if (curP1 === undefined || curP1 < minP1) {
-        projected.spacing_parallel = Math.ceil(2.5 * d0);
-      }
-      if (curP2 === undefined || curP2 < minP2) {
-        projected.spacing_perpendicular = Math.ceil(2.5 * d0);
-      }
+  for (const [key, value] of Object.entries(entry.inputs)) {
+    if (allowed.has(key) && Number.isFinite(value)) {
+      projected[key] = value;
     }
   }
-
-  if (!declaredInputNames) return projected;
-  const filtered: Record<string, number> = {};
-  for (const [key, value] of Object.entries(projected)) {
-    if (declaredInputNames.has(key)) {
-      filtered[key] = value;
-    }
-  }
-  return filtered;
+  return projected;
 }
 
 export function filterCatalogEntries(
@@ -257,13 +233,14 @@ export function primarySectionDepthMm(
     i.outside_diameter ??
     i.major_outer_diameter ??
     i.side_length ??
-    i.long_leg ??
-    i.bolt_diameter
+    i.long_leg
   );
 }
 
 export function primarySectionWidthMm(
-  entry: Pick<SectionCatalogEntryDto, 'inputs'>,
+  entry: Pick<SectionCatalogEntryDto, 'inputs'> & {
+    readonly shape?: SectionShape;
+  },
 ): number | undefined {
   const i = entry.inputs;
   return (
@@ -272,15 +249,16 @@ export function primarySectionWidthMm(
     i.minor_outer_diameter ??
     i.side_length ??
     i.short_leg ??
-    i.outside_diameter
+    i.outside_diameter ??
+    (entry.shape === 'shs' ? i.section_depth : undefined)
   );
 }
 
 export function formatSectionDimensionsSummary(
-  entry: Pick<SectionCatalogEntryDto, 'inputs' | 'profile'>,
+  entry: Pick<SectionCatalogEntryDto, 'inputs' | 'shape'>,
 ): string {
   const i = entry.inputs;
-  switch (entry.profile) {
+  switch (entry.shape) {
     case 'hot_rolled_i':
     case 'pfc':
       return `${i.section_depth}×${i.section_width} · tw ${i.web_thickness} · tf ${i.flange_thickness} mm`;
@@ -298,14 +276,5 @@ export function formatSectionDimensionsSummary(
       return `${i.side_length}×${i.side_length} × t ${i.thickness} mm`;
     case 'unequal_angle':
       return `${i.long_leg}×${i.short_leg} × t ${i.thickness} mm`;
-    case 'bolts': {
-      const parts: string[] = [];
-      if (i.bolt_diameter !== undefined) parts.push(`d ${i.bolt_diameter} mm`);
-      if (i.tensile_stress_area !== undefined) {
-        parts.push(`As ${i.tensile_stress_area} mm²`);
-      }
-      if (i.hole_diameter !== undefined) parts.push(`d0 ${i.hole_diameter} mm`);
-      return parts.join(' · ');
-    }
   }
 }

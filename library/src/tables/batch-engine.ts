@@ -9,9 +9,21 @@ import {
   type SectionCatalogEntryDto,
   type SectionSeriesId,
 } from '../catalog/api.ts';
-import { TABLE_MODES, type TableModeId } from './table-config.ts';
+import {
+  type DesignBasisId,
+  TABLE_MODES,
+  type TableModeId,
+} from './table-config.ts';
 
 export const MAX_HOSTED_BATCH_ROWS = 100;
+
+const RESERVED_DRILLDOWN_URL_KEYS = new Set([
+  'report',
+  'inputs',
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 export interface BatchRowErrorDto {
   readonly row: number;
@@ -123,12 +135,19 @@ export function buildBatchCacheKey(
   reportId: string,
   fixedParams: Readonly<Record<string, number>>,
   outputs?: readonly string[],
+  basis: DesignBasisId = 'cen',
 ): string {
   const sortedFixed = Object.keys(fixedParams)
     .sort()
     .map((key) => [key, fixedParams[key]]);
   const sortedOutputs = outputs ? [...outputs].sort() : [];
-  return JSON.stringify([seriesId, reportId, sortedFixed, sortedOutputs]);
+  return JSON.stringify([
+    seriesId,
+    basis,
+    reportId,
+    sortedFixed,
+    sortedOutputs,
+  ]);
 }
 
 const definitionCache = new Map<string, Promise<CalculationDefinition>>();
@@ -197,11 +216,10 @@ export async function fetchReportDefinition(
 
 export function prepareBatchInputRows(
   entries: readonly SectionCatalogEntryDto[],
-  reportId: string,
   declaredInputNames: ReadonlySet<string>,
 ): readonly Record<string, number>[] {
   return entries.map((entry) =>
-    projectPresetInputsForCalculation(entry, reportId, declaredInputNames),
+    projectPresetInputsForCalculation(entry, declaredInputNames),
   );
 }
 
@@ -377,14 +395,11 @@ function inferSizingMode(
 ): TableModeId | undefined {
   if (context.mode) return context.mode;
   if (!context.reportId) return undefined;
-  if (context.reportId === 'en1993-bolt-nonpreloaded') {
-    return 'bolt_nonpreloaded';
-  }
   if (context.reportId.endsWith('-beam-column-check')) {
-    return 'beam_column_check';
+    return 'beam-column-check';
   }
   if (context.reportId.endsWith('-beam-check')) {
-    return 'beam_check';
+    return 'beam-check';
   }
   return undefined;
 }
@@ -434,7 +449,7 @@ export function evaluateSizingRow(
   const hasShearBucklingLimit =
     shearBucklingLimit !== undefined && Number.isFinite(shearBucklingLimit);
 
-  if (mode === 'beam_column_check') {
+  if (mode === 'beam-column-check') {
     const shearUtil = row.outputs.shear_utilization;
     if (shearUtil === undefined || !Number.isFinite(shearUtil)) {
       return {
@@ -474,9 +489,9 @@ export function evaluateSizingRow(
         reason: `Web slenderness exceeds shear-buckling exemption (h_w/t_w = ${webSlenderness.toFixed(1)} > ${shearBucklingLimit.toFixed(1)}): EN 1993-1-5 Cl. 5 verification required`,
       };
     }
-  } else if (mode === 'beam_check') {
+  } else if (mode === 'beam-check') {
     const isChs =
-      ctx.reportId === 'en1993-chs-beam-check' || row.entry.profile === 'chs';
+      ctx.reportId === 'en1993-chs-beam-check' || row.entry.shape === 'chs';
     if (isChs) {
       const sectionClass = row.outputs.section_class;
       if (sectionClass === undefined || !Number.isFinite(sectionClass)) {
@@ -666,15 +681,93 @@ export function filterAndSortTableRows(
   });
 }
 
+function assignNumericUrlParams(
+  target: Record<string, number>,
+  params: URLSearchParams,
+): void {
+  const rawJsonInputs = params.get('inputs');
+  if (rawJsonInputs) {
+    try {
+      const parsed: unknown = JSON.parse(rawJsonInputs);
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        !Array.isArray(parsed)
+      ) {
+        for (const [key, value] of Object.entries(parsed)) {
+          if (
+            !RESERVED_DRILLDOWN_URL_KEYS.has(key) &&
+            typeof value === 'number' &&
+            Number.isFinite(value)
+          ) {
+            target[key] = value;
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed JSON inputs parameter.
+    }
+  }
+  for (const [key, rawValue] of params.entries()) {
+    if (RESERVED_DRILLDOWN_URL_KEYS.has(key)) continue;
+    const trimmed = rawValue.trim();
+    if (!trimmed) continue;
+    const numeric = Number(trimmed);
+    if (Number.isFinite(numeric)) {
+      target[key] = numeric;
+    }
+  }
+}
+
+export function readInputOverridesFromLocation(
+  search: string,
+  hash = '',
+): Record<string, number> {
+  const overrides: Record<string, number> = {};
+  const trimmedSearch = search.replace(/^\?/, '').trim();
+  if (trimmedSearch) {
+    assignNumericUrlParams(overrides, new URLSearchParams(trimmedSearch));
+  }
+  const withoutHash = hash.replace(/^#/, '');
+  const hashQueryIndex = withoutHash.indexOf('?');
+  if (hashQueryIndex !== -1) {
+    const hashQuery = withoutHash.slice(hashQueryIndex + 1).trim();
+    if (hashQuery) {
+      assignNumericUrlParams(overrides, new URLSearchParams(hashQuery));
+    }
+  }
+  return overrides;
+}
+
+export function buildReportDrilldownHref(
+  reportId: string,
+  inputs?: Readonly<Record<string, number>>,
+): string {
+  const base = `/${reportHashHref(reportId)}`;
+  if (!inputs) return base;
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(inputs)) {
+    if (
+      RESERVED_DRILLDOWN_URL_KEYS.has(key) ||
+      typeof value !== 'number' ||
+      !Number.isFinite(value)
+    ) {
+      continue;
+    }
+    params.set(key, Object.is(value, -0) ? '0' : String(value));
+  }
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
+}
+
 export function buildDrilldownHref(
   reportId: string,
-  entry: SectionCatalogEntryDto,
+  entry: Pick<SectionCatalogEntryDto, 'inputs'>,
   activeParams: Readonly<Record<string, number>>,
   declaredInputNames?: ReadonlySet<string>,
 ): string {
   const projected = projectPresetInputsForCalculation(
     entry,
-    reportId,
     declaredInputNames,
   );
   const combined: Record<string, number> = { ...projected };
@@ -687,5 +780,5 @@ export function buildDrilldownHref(
       combined[key] = value;
     }
   }
-  return `/${reportHashHref(reportId, combined)}`;
+  return buildReportDrilldownHref(reportId, combined);
 }

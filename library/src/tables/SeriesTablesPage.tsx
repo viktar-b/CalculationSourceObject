@@ -49,11 +49,19 @@ import {
   triggerFileDownload,
 } from './export.ts';
 import {
+  DESIGN_BASES,
+  DESIGN_BASIS_ORDER,
+  DESIGN_BASIS_STORAGE_KEY,
+  type DesignBasisId,
+  deriveUkMomentModificationKc,
+  formatActiveNdpSummary,
   formatScaledValue,
-  getPropertiesReportIdForProfile,
-  getReportIdForProfileMode,
-  getSupportedModesForProfile,
+  getPropertiesReportIdForShape,
+  getReportIdForShapeMode,
+  getSupportedModesForShape,
+  isDesignBasisId,
   resolveBatchOutputKeys,
+  resolveEffectiveFixedInputs,
   resolveModeForReportId,
   resolveParameterControls,
   resolveTableColumns,
@@ -74,6 +82,7 @@ export interface SeriesTableQuery {
   readonly series?: string;
   readonly mode?: string;
   readonly report?: string;
+  readonly basis?: DesignBasisId;
 }
 
 export interface SeriesTableDrilldownPayload {
@@ -83,6 +92,7 @@ export interface SeriesTableDrilldownPayload {
   readonly seriesId: SectionSeriesId;
   readonly seriesShortLabel: string;
   readonly mode: TableModeId;
+  readonly basis: DesignBasisId;
   readonly tableHref: string;
 }
 
@@ -99,15 +109,23 @@ export interface SeriesTablesState {
   readonly setSelectedSeriesId: (seriesId: SectionSeriesId) => void;
   readonly selectedMode: TableModeId;
   readonly setSelectedMode: (mode: TableModeId) => void;
+  readonly designBasis: DesignBasisId;
+  readonly setDesignBasis: (basis: DesignBasisId) => void;
   readonly activeSeries: SectionSeriesSummaryDto | undefined;
   readonly supportedModes: readonly TableModeMeta[];
   readonly activeModeMeta: TableModeMeta;
   readonly activeReportId: string | undefined;
+  readonly activeNdpSummary: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly value: string;
+  }[];
   readonly parameterControls: readonly TableParameterControl[];
   readonly columns: readonly TableColumnSpec[];
   readonly committedParams: Readonly<Record<string, number>>;
+  readonly effectiveFixedInputs: Readonly<Record<string, number>>;
   readonly draftParams: Readonly<Record<string, string>>;
-  readonly setDraftParams: Dispatch<SetStateAction<Record<string, string>>>;
+  readonly handleDraftParamChange: (name: string, value: string) => void;
   readonly hasPendingParamEdits: boolean;
   readonly batchResult: MergedBatchResult | undefined;
   readonly allRows: readonly SeriesTableRow[];
@@ -145,19 +163,55 @@ export interface SeriesTablesPageProps {
   readonly onNavigate: (href: string) => void;
 }
 
+export function readStoredDesignBasis(): DesignBasisId {
+  if (typeof window === 'undefined') return 'cen';
+  try {
+    const raw = window.localStorage.getItem(DESIGN_BASIS_STORAGE_KEY);
+    if (raw && isDesignBasisId(raw)) return raw;
+  } catch {
+    // Ignore storage access errors in restricted environments.
+  }
+  return 'cen';
+}
+
+export function writeStoredDesignBasis(basis: DesignBasisId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DESIGN_BASIS_STORAGE_KEY, basis);
+  } catch {
+    // Ignore storage write errors in restricted environments.
+  }
+}
+
+export function resolveInitialDesignBasis(
+  query?: SeriesTableQuery,
+): DesignBasisId {
+  if (query?.basis) return query.basis;
+  if (query?.report?.startsWith('uk-')) return 'uk';
+  return readStoredDesignBasis();
+}
+
 export function parseTableQueryFromSearch(search: string): SeriesTableQuery {
   const params = new URLSearchParams(search.replace(/^\?/, ''));
+  const rawBasis = params.get('basis')?.trim().toLowerCase();
+  const basis = rawBasis && isDesignBasisId(rawBasis) ? rawBasis : undefined;
   return {
     series: params.get('series')?.trim().toLowerCase() || undefined,
     mode: params.get('mode')?.trim().toLowerCase() || undefined,
     report: params.get('report')?.trim() || undefined,
+    basis,
   };
 }
 
-function buildTableHref(seriesId: SectionSeriesId, mode: TableModeId): string {
+function buildTableHref(
+  seriesId: SectionSeriesId,
+  mode: TableModeId,
+  basis: DesignBasisId,
+): string {
   const params = new URLSearchParams();
   params.set('series', seriesId);
   params.set('mode', mode);
+  params.set('basis', basis);
   return `/tables?${params.toString()}`;
 }
 
@@ -170,8 +224,8 @@ function resolveRequestedSeries(
   if (!normalized) return undefined;
   return (
     list.find((item) => item.id === normalized) ??
-    list.find((item) => item.id === `${normalized}_hf`) ??
-    list.find((item) => item.profile === normalized)
+    list.find((item) => item.id === `${normalized}-hf`) ??
+    list.find((item) => item.shape === normalized)
   );
 }
 
@@ -184,15 +238,32 @@ function formatParameterValueForDisplay(
   return control.unit ? `${value} ${control.unit}` : String(value);
 }
 
-function buildDefaultParamState(controls: readonly TableParameterControl[]): {
+function buildDefaultParamState(
+  controls: readonly TableParameterControl[],
+  preserved?: Readonly<Record<string, number>>,
+): {
   readonly committed: Record<string, number>;
   readonly draft: Record<string, string>;
 } {
   const committed: Record<string, number> = {};
   const draft: Record<string, string> = {};
   for (const control of controls) {
-    committed[control.name] = control.defaultValue;
-    draft[control.name] = String(control.defaultValue);
+    const prev = preserved?.[control.name];
+    let value = control.defaultValue;
+    if (prev !== undefined && Number.isFinite(prev)) {
+      const choiceOk =
+        !control.choices ||
+        control.choices.length === 0 ||
+        control.choices.some((choice) => choice.value === prev);
+      const minOk = control.min === undefined || prev >= control.min;
+      const maxOk = control.max === undefined || prev <= control.max;
+      const intOk = control.numericType !== 'int' || Number.isInteger(prev);
+      if (choiceOk && minOk && maxOk && intOk) {
+        value = prev;
+      }
+    }
+    committed[control.name] = value;
+    draft[control.name] = String(value);
   }
   return { committed, draft };
 }
@@ -207,8 +278,11 @@ export function useSeriesTablesState({
     readonly SectionSeriesSummaryDto[]
   >([]);
   const [selectedSeriesId, setSelectedSeriesId] =
-    useState<SectionSeriesId>('ub');
+    useState<SectionSeriesId>('ipe');
   const [selectedMode, setSelectedMode] = useState<TableModeId>('properties');
+  const [designBasis, setDesignBasisState] = useState<DesignBasisId>(() =>
+    resolveInitialDesignBasis(initialQuery),
+  );
   const [loadedContext, setLoadedContext] = useState<{
     readonly seriesId: SectionSeriesId;
     readonly reportId: string;
@@ -219,6 +293,9 @@ export function useSeriesTablesState({
     Record<string, number>
   >({});
   const [draftParams, setDraftParams] = useState<Record<string, string>>({});
+  const [userOverriddenParams, setUserOverriddenParams] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   const [batchResult, setBatchResult] = useState<MergedBatchResult>();
   const [massBySectionId, setMassBySectionId] = useState<
     ReadonlyMap<string, number>
@@ -251,8 +328,16 @@ export function useSeriesTablesState({
   selectedSeriesIdRef.current = selectedSeriesId;
   const selectedModeRef = useRef(selectedMode);
   selectedModeRef.current = selectedMode;
+  const committedParamsRef = useRef(committedParams);
+  committedParamsRef.current = committedParams;
+  const lastSeriesModeKeyRef = useRef<string>('');
   const onDrilldownRef = useRef(onDrilldown);
   onDrilldownRef.current = onDrilldown;
+
+  const setDesignBasis = useCallback((nextBasis: DesignBasisId) => {
+    writeStoredDesignBasis(nextBasis);
+    setDesignBasisState(nextBasis);
+  }, []);
 
   useEffect(() => {
     if (active) setActivated(true);
@@ -261,6 +346,12 @@ export function useSeriesTablesState({
   const applyQueryAgainstList = useCallback(
     (list: readonly SectionSeriesSummaryDto[], query?: SeriesTableQuery) => {
       if (list.length === 0) return;
+      if (query?.basis) {
+        setDesignBasisState(query.basis);
+      } else if (query?.report?.startsWith('uk-')) {
+        setDesignBasisState('uk');
+      }
+
       const requestedSeries = resolveRequestedSeries(list, query?.series);
       const currentSeries = list.find(
         (item) => item.id === selectedSeriesIdRef.current,
@@ -268,7 +359,7 @@ export function useSeriesTablesState({
       const chosenSeries = requestedSeries ?? currentSeries ?? list[0];
       setSelectedSeriesId(chosenSeries.id);
 
-      const supported = getSupportedModesForProfile(chosenSeries.profile);
+      const supported = getSupportedModesForShape(chosenSeries.shape);
       const requestedMode = supported.find(
         (item) => item.id === query?.mode,
       )?.id;
@@ -276,7 +367,7 @@ export function useSeriesTablesState({
         setSelectedMode(requestedMode);
       } else if (query?.report) {
         setSelectedMode(
-          resolveModeForReportId(chosenSeries.profile, query.report),
+          resolveModeForReportId(chosenSeries.shape, query.report),
         );
       } else if (
         initializedFromCatalogRef.current &&
@@ -293,13 +384,20 @@ export function useSeriesTablesState({
 
   const applyTableQuery = useCallback(
     (query: SeriesTableQuery) => {
-      const hasQuery = Boolean(query.series || query.mode || query.report);
+      const hasQuery = Boolean(
+        query.series || query.mode || query.report || query.basis,
+      );
       if (!hasQuery) return;
       setActivated(true);
       if (seriesListRef.current.length > 0) {
         pendingQueryRef.current = undefined;
         applyQueryAgainstList(seriesListRef.current, query);
       } else {
+        if (query.basis) {
+          setDesignBasisState(query.basis);
+        } else if (query.report?.startsWith('uk-')) {
+          setDesignBasisState('uk');
+        }
         pendingQueryRef.current = query;
       }
     },
@@ -342,13 +440,12 @@ export function useSeriesTablesState({
 
   const activeSeries = seriesById.get(selectedSeriesId);
   const supportedModes = useMemo(
-    () =>
-      activeSeries ? getSupportedModesForProfile(activeSeries.profile) : [],
+    () => (activeSeries ? getSupportedModesForShape(activeSeries.shape) : []),
     [activeSeries],
   );
   const activeModeMeta = TABLE_MODES[selectedMode];
   const activeReportId = activeSeries
-    ? getReportIdForProfileMode(activeSeries.profile, selectedMode)
+    ? getReportIdForShapeMode(activeSeries.shape, selectedMode, designBasis)
     : undefined;
 
   useEffect(() => {
@@ -360,28 +457,37 @@ export function useSeriesTablesState({
 
   const currentTableHref = useMemo(
     () =>
-      activated ? buildTableHref(selectedSeriesId, selectedMode) : '/tables',
-    [activated, selectedSeriesId, selectedMode],
+      activated
+        ? buildTableHref(selectedSeriesId, selectedMode, designBasis)
+        : '/tables',
+    [activated, designBasis, selectedMode, selectedSeriesId],
   );
 
   useEffect(() => {
     if (!active || typeof window === 'undefined' || !activeSeries) return;
     if (window.location.pathname !== '/tables') return;
-    const nextUrl = buildTableHref(selectedSeriesId, selectedMode);
+    const nextUrl = buildTableHref(selectedSeriesId, selectedMode, designBasis);
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(null, '', nextUrl);
     }
-  }, [active, activeSeries, selectedSeriesId, selectedMode]);
+  }, [active, activeSeries, designBasis, selectedMode, selectedSeriesId]);
 
   useEffect(() => {
     if (!activated || !activeSeries || !activeReportId) return;
     let live = true;
+    const seriesModeKey = `${selectedSeriesId}::${selectedMode}`;
+    const isSameSeriesAndMode = lastSeriesModeKeyRef.current === seriesModeKey;
+    lastSeriesModeKeyRef.current = seriesModeKey;
+
     setLoadingContext(true);
     setError(undefined);
     setBatchResult(undefined);
     setProgress(undefined);
     setLoadedContext(undefined);
-    setFilter((prev) => ({ ...prev, passingOnly: false }));
+    if (!isSameSeriesAndMode) {
+      setFilter((prev) => ({ ...prev, passingOnly: false }));
+      setUserOverriddenParams(new Set());
+    }
 
     void Promise.all([
       fetchSeriesSections(selectedSeriesId),
@@ -389,18 +495,24 @@ export function useSeriesTablesState({
     ])
       .then(([loadedSections, loadedDef]) => {
         if (!live) return;
-        const controls = resolveParameterControls(selectedMode, loadedDef);
-        const { committed, draft } = buildDefaultParamState(controls);
+        const controls = resolveParameterControls(
+          selectedMode,
+          loadedDef,
+          activeSeries.shape,
+        );
+        const { committed, draft } = buildDefaultParamState(
+          controls,
+          isSameSeriesAndMode ? committedParamsRef.current : undefined,
+        );
         setCommittedParams(committed);
         setDraftParams(draft);
-        setSort(
-          TABLE_MODES[selectedMode].isSizing
-            ? {
-                column: activeSeries.profile === 'bolts' ? 'depth' : 'mass',
-                direction: 'asc',
-              }
-            : { column: 'designation', direction: 'asc' },
-        );
+        if (!isSameSeriesAndMode) {
+          setSort(
+            TABLE_MODES[selectedMode].isSizing
+              ? { column: 'mass', direction: 'asc' }
+              : { column: 'designation', direction: 'asc' },
+          );
+        }
         setLoadedContext({
           seriesId: selectedSeriesId,
           reportId: activeReportId,
@@ -435,8 +547,14 @@ export function useSeriesTablesState({
 
   const parameterControls = useMemo(
     () =>
-      definition ? resolveParameterControls(selectedMode, definition) : [],
-    [definition, selectedMode],
+      definition
+        ? resolveParameterControls(
+            selectedMode,
+            definition,
+            activeSeries?.shape,
+          )
+        : [],
+    [activeSeries?.shape, definition, selectedMode],
   );
 
   const columns = useMemo<readonly TableColumnSpec[]>(
@@ -449,17 +567,65 @@ export function useSeriesTablesState({
     [definition],
   );
 
+  const effectiveFixedInputs = useMemo<Readonly<Record<string, number>>>(() => {
+    if (!definition) return {};
+    return resolveEffectiveFixedInputs({
+      basis: designBasis,
+      definition,
+      params: committedParams,
+      userOverriddenKeys: userOverriddenParams,
+    });
+  }, [committedParams, definition, designBasis, userOverriddenParams]);
+
+  const activeNdpSummary = useMemo(
+    () => formatActiveNdpSummary(designBasis, effectiveFixedInputs),
+    [designBasis, effectiveFixedInputs],
+  );
+
+  useEffect(() => {
+    if (
+      !definition ||
+      !declaredInputNames.has('moment_modification_kc') ||
+      userOverriddenParams.has('moment_modification_kc')
+    ) {
+      return;
+    }
+    const derivedKc = effectiveFixedInputs.moment_modification_kc;
+    if (derivedKc === undefined || !Number.isFinite(derivedKc)) return;
+    const derivedText = String(derivedKc);
+    setDraftParams((prev) =>
+      prev.moment_modification_kc === derivedText
+        ? prev
+        : { ...prev, moment_modification_kc: derivedText },
+    );
+  }, [
+    declaredInputNames,
+    definition,
+    effectiveFixedInputs.moment_modification_kc,
+    userOverriddenParams,
+  ]);
+
   const hasPendingParamEdits = useMemo(
     () =>
       parameterControls.some((control) => {
         const raw = draftParams[control.name];
         if (raw === undefined) return false;
         const parsed = Number(raw);
-        return (
-          !Number.isFinite(parsed) || parsed !== committedParams[control.name]
-        );
+        const committedVal =
+          control.name === 'moment_modification_kc' &&
+          !userOverriddenParams.has('moment_modification_kc')
+            ? (effectiveFixedInputs.moment_modification_kc ??
+              committedParams[control.name])
+            : committedParams[control.name];
+        return !Number.isFinite(parsed) || parsed !== committedVal;
       }),
-    [parameterControls, draftParams, committedParams],
+    [
+      committedParams,
+      draftParams,
+      effectiveFixedInputs.moment_modification_kc,
+      parameterControls,
+      userOverriddenParams,
+    ],
   );
 
   useEffect(() => {
@@ -480,20 +646,14 @@ export function useSeriesTablesState({
       columns,
     );
 
-    const fixedForBatch: Record<string, number> = {};
-    for (const [key, value] of Object.entries(committedParams)) {
-      if (declaredInputNames.has(key) && Number.isFinite(value)) {
-        fixedForBatch[key] = value;
-      }
-    }
-
     const modeCacheKey = buildBatchCacheKey(
       selectedSeriesId,
       activeReportId,
-      fixedForBatch,
+      effectiveFixedInputs,
       outputKeys,
+      designBasis,
     );
-    const propsReportId = getPropertiesReportIdForProfile(activeSeries.profile);
+    const propsReportId = getPropertiesReportIdForShape(activeSeries.shape);
     const needSeparateMass =
       propsReportId !== undefined &&
       propsReportId !== activeReportId &&
@@ -517,18 +677,14 @@ export function useSeriesTablesState({
     setError(undefined);
 
     const run = async () => {
-      const modeInputRows = prepareBatchInputRows(
-        sections,
-        activeReportId,
-        declaredInputNames,
-      );
+      const modeInputRows = prepareBatchInputRows(sections, declaredInputNames);
 
       const modeRes = cachedMode
         ? cachedMode
         : await executeChunkedBatch({
             reportId: activeReportId,
             rows: modeInputRows,
-            fixed: fixedForBatch,
+            fixed: effectiveFixedInputs,
             outputs: outputKeys,
             signal: controller.signal,
             onProgress: (nextProgress) => {
@@ -560,11 +716,7 @@ export function useSeriesTablesState({
       if (needSeparateMass && propsReportId && !resolvedMassMap) {
         const propsDef = await fetchReportDefinition(propsReportId);
         const propsDeclared = new Set(propsDef.inputs.map((item) => item.name));
-        const propsRows = prepareBatchInputRows(
-          sections,
-          propsReportId,
-          propsDeclared,
-        );
+        const propsRows = prepareBatchInputRows(sections, propsDeclared);
         const massRes = await executeChunkedBatch({
           reportId: propsReportId,
           rows: propsRows,
@@ -608,12 +760,13 @@ export function useSeriesTablesState({
     };
   }, [
     activated,
-    activeSeries,
     activeReportId,
+    activeSeries,
     columns,
-    committedParams,
     declaredInputNames,
     definition,
+    designBasis,
+    effectiveFixedInputs,
     runRevision,
     sections,
     selectedMode,
@@ -673,6 +826,42 @@ export function useSeriesTablesState({
     });
   }, []);
 
+  const handleDraftParamChange = useCallback(
+    (name: string, value: string) => {
+      if (name === 'moment_modification_kc') {
+        setUserOverriddenParams((prev) => {
+          if (prev.has('moment_modification_kc')) return prev;
+          const next = new Set(prev);
+          next.add('moment_modification_kc');
+          return next;
+        });
+      }
+      setDraftParams((prev) => {
+        const next = { ...prev, [name]: value };
+        if (
+          name === 'moment_factor_c1' &&
+          designBasis === 'uk' &&
+          declaredInputNames.has('moment_modification_kc') &&
+          !userOverriddenParams.has('moment_modification_kc')
+        ) {
+          const parsedC1 = Number(value);
+          const ltbMethod = Number(
+            prev.ltb_method ?? committedParamsRef.current.ltb_method ?? 1,
+          );
+          if (ltbMethod === 1 && Number.isFinite(parsedC1) && parsedC1 > 1) {
+            next.moment_modification_kc = String(
+              deriveUkMomentModificationKc(parsedC1),
+            );
+          } else if (Number.isFinite(parsedC1) && parsedC1 > 0) {
+            next.moment_modification_kc = '1';
+          }
+        }
+        return next;
+      });
+    },
+    [declaredInputNames, designBasis, userOverriddenParams],
+  );
+
   const commitDraftParameters = useCallback(
     (event?: FormEvent) => {
       event?.preventDefault();
@@ -710,11 +899,11 @@ export function useSeriesTablesState({
       return buildDrilldownHref(
         activeReportId,
         entry,
-        committedParams,
+        effectiveFixedInputs,
         declaredInputNames,
       );
     },
-    [activeReportId, committedParams, declaredInputNames],
+    [activeReportId, declaredInputNames, effectiveFixedInputs],
   );
 
   const handleRowDrilldown = useCallback(
@@ -722,11 +911,10 @@ export function useSeriesTablesState({
       if (!activeReportId) return;
       const projected = projectPresetInputsForCalculation(
         entry,
-        activeReportId,
         declaredInputNames,
       );
       const inputs: Record<string, number> = { ...projected };
-      for (const [key, value] of Object.entries(committedParams)) {
+      for (const [key, value] of Object.entries(effectiveFixedInputs)) {
         if (
           typeof value === 'number' &&
           Number.isFinite(value) &&
@@ -738,7 +926,7 @@ export function useSeriesTablesState({
       const href = buildDrilldownHref(
         activeReportId,
         entry,
-        committedParams,
+        effectiveFixedInputs,
         declaredInputNames,
       );
       onDrilldownRef.current({
@@ -748,13 +936,15 @@ export function useSeriesTablesState({
         seriesId: selectedSeriesId,
         seriesShortLabel: SERIES_SHORT_LABELS[selectedSeriesId],
         mode: selectedMode,
-        tableHref: buildTableHref(selectedSeriesId, selectedMode),
+        basis: designBasis,
+        tableHref: buildTableHref(selectedSeriesId, selectedMode, designBasis),
       });
     },
     [
       activeReportId,
-      committedParams,
       declaredInputNames,
+      designBasis,
+      effectiveFixedInputs,
       selectedMode,
       selectedSeriesId,
     ],
@@ -762,6 +952,24 @@ export function useSeriesTablesState({
 
   const buildExportData = useCallback(() => {
     if (!activeSeries || !activeReportId) return undefined;
+    const controlParamNames = new Set(
+      parameterControls.map((control) => control.name),
+    );
+    const controlParams = parameterControls.map((control) => ({
+      label: control.label,
+      value: formatParameterValueForDisplay(
+        control,
+        effectiveFixedInputs[control.name] ??
+          committedParams[control.name] ??
+          control.defaultValue,
+      ),
+    }));
+    const ndpParams = activeNdpSummary
+      .filter((item) => !controlParamNames.has(item.key))
+      .map((item) => ({
+        label: item.label,
+        value: item.value,
+      }));
     return {
       metadata: {
         seriesName: activeSeries.name,
@@ -769,14 +977,10 @@ export function useSeriesTablesState({
         standard: activeSeries.standard,
         modeLabel: activeModeMeta.label,
         modeId: selectedMode,
+        designBasis,
+        designBasisLabel: DESIGN_BASES[designBasis].label,
         reportId: activeReportId,
-        parameters: parameterControls.map((control) => ({
-          label: control.label,
-          value: formatParameterValueForDisplay(
-            control,
-            committedParams[control.name] ?? control.defaultValue,
-          ),
-        })),
+        parameters: [...controlParams, ...ndpParams],
         includeStatus: Boolean(activeModeMeta.isSizing),
         utilizationKey: activeModeMeta.utilizationKey,
       },
@@ -787,11 +991,14 @@ export function useSeriesTablesState({
     activeModeMeta.isSizing,
     activeModeMeta.label,
     activeModeMeta.utilizationKey,
+    activeNdpSummary,
     activeReportId,
     activeSeries,
     columns,
     committedParams,
+    designBasis,
     displayedRows,
+    effectiveFixedInputs,
     parameterControls,
     selectedMode,
   ]);
@@ -828,15 +1035,19 @@ export function useSeriesTablesState({
       setSelectedSeriesId,
       selectedMode,
       setSelectedMode,
+      designBasis,
+      setDesignBasis,
       activeSeries,
       supportedModes,
       activeModeMeta,
       activeReportId,
+      activeNdpSummary,
       parameterControls,
       columns,
       committedParams,
+      effectiveFixedInputs,
       draftParams,
-      setDraftParams,
+      handleDraftParamChange,
       hasPendingParamEdits,
       batchResult,
       allRows,
@@ -871,6 +1082,7 @@ export function useSeriesTablesState({
     }),
     [
       activeModeMeta,
+      activeNdpSummary,
       activeReportId,
       activeSeries,
       allRows,
@@ -882,10 +1094,13 @@ export function useSeriesTablesState({
       committedParams,
       computing,
       currentTableHref,
+      designBasis,
       displayedRows,
       draftParams,
+      effectiveFixedInputs,
       error,
       filter,
+      handleDraftParamChange,
       handleExportCsv,
       handleExportXlsx,
       handleRowDrilldown,
@@ -904,6 +1119,7 @@ export function useSeriesTablesState({
       selectedSeriesId,
       seriesById,
       seriesList,
+      setDesignBasis,
       sidebarQuery,
       sizingContext,
       sizingSummary,
@@ -1120,7 +1336,7 @@ export function SeriesTablesSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
         {loadingCatalog && seriesList.length === 0 ? (
           <p className="px-3 py-8 text-center text-xs text-muted-foreground">
-            Loading 19 standard series…
+            Loading {TOTAL_SECTION_SERIES_COUNT} standard series…
           </p>
         ) : filteredGroups.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
@@ -1214,13 +1430,17 @@ export function SeriesTablesWorkspaceView({
     selectedSeriesId,
     selectedMode,
     setSelectedMode,
+    designBasis,
+    setDesignBasis,
     activeSeries,
     supportedModes,
     activeModeMeta,
+    activeReportId,
+    activeNdpSummary,
     parameterControls,
     columns,
     draftParams,
-    setDraftParams,
+    handleDraftParamChange,
     hasPendingParamEdits,
     batchResult,
     allRows,
@@ -1246,23 +1466,54 @@ export function SeriesTablesWorkspaceView({
     buildRowDrilldownHref,
   } = state;
 
+  const basisMeta = DESIGN_BASES[designBasis];
+
   return (
     <div
       data-slot="series-tables-workspace"
       className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 font-mono text-foreground"
     >
       <section className="space-y-3 border border-border bg-card p-4">
-        <div className="space-y-1">
-          <h1 className="font-heading text-base font-semibold tracking-tight text-foreground sm:text-lg">
-            {activeSeries
-              ? activeSeries.name
-              : 'Eurocode 3 Series Resistance & Member Sizing Tables'}
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            {activeSeries
-              ? `${activeSeries.standard} · ${activeSeries.count} nominal designations · Live verified batch execution`
-              : 'Loading standard steel section catalog…'}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h1 className="font-heading text-base font-semibold tracking-tight text-foreground sm:text-lg">
+              {activeSeries
+                ? activeSeries.name
+                : 'Eurocode 3 Series Resistance & Member Sizing Tables'}
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              {activeSeries
+                ? `${activeSeries.standard} · ${activeSeries.count} nominal designations · ${basisMeta.label}${activeReportId ? ` · ${activeReportId}` : ''}`
+                : 'Loading standard steel section catalog…'}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="design-basis"
+              className="text-[11px] text-muted-foreground"
+            >
+              Design Basis
+            </label>
+            <select
+              id="design-basis"
+              data-slot="design-basis-select"
+              value={designBasis}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (isDesignBasisId(value)) {
+                  setDesignBasis(value);
+                }
+              }}
+              className="h-8 min-w-52 border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+            >
+              {DESIGN_BASIS_ORDER.map((basisId) => (
+                <option key={basisId} value={basisId}>
+                  {DESIGN_BASES[basisId].selectLabel}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="border-t border-border pt-3">
@@ -1296,9 +1547,19 @@ export function SeriesTablesWorkspaceView({
               );
             })}
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            {activeModeMeta.description}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <p>{activeModeMeta.description}</p>
+            {activeNdpSummary.length > 0 && (
+              <p
+                data-slot="active-ndp-summary"
+                className="shrink-0 tabular-nums"
+              >
+                {activeNdpSummary
+                  .map((item) => `${item.label} = ${item.value}`)
+                  .join(' · ')}
+              </p>
+            )}
+          </div>
         </div>
 
         {parameterControls.length > 0 && (
@@ -1346,11 +1607,10 @@ export function SeriesTablesWorkspaceView({
                       draftParams[control.name] ?? String(control.defaultValue)
                     }
                     onChange={(event) => {
-                      const value = event.currentTarget.value;
-                      setDraftParams((prev) => ({
-                        ...prev,
-                        [control.name]: value,
-                      }));
+                      handleDraftParamChange(
+                        control.name,
+                        event.currentTarget.value,
+                      );
                     }}
                     className="h-8 w-28 border border-input bg-background px-2 text-xs tabular-nums outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
                   />
@@ -1450,7 +1710,7 @@ export function SeriesTablesWorkspaceView({
                 {sizingSummary.errorCount > 0
                   ? `${sizingSummary.errorCount} outside scope of ${sizingSummary.totalCount} designations. `
                   : ''}
-                Try a heavier series, different bolt class, or revised design
+                Try a heavier series, higher steel grade, or revised design
                 parameters.
               </p>
             </div>
@@ -1470,9 +1730,9 @@ export function SeriesTablesWorkspaceView({
                 query: nextQuery,
               }));
             }}
-            placeholder="Filter designation (e.g. 457x191)…"
+            placeholder="Filter designation (e.g. IPE 300, 457x191)…"
             aria-label="Filter sections by designation"
-            className="h-7 w-52 border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+            className="h-7 w-56 border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
           />
           <input
             type="number"
@@ -1495,29 +1755,27 @@ export function SeriesTablesWorkspaceView({
             aria-label="Maximum depth in millimetres"
             className="h-7 w-32 border border-input bg-background px-2 text-xs tabular-nums outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
           />
-          {activeSeries?.profile !== 'bolts' && (
-            <input
-              type="number"
-              min={0}
-              step="any"
-              value={maxMassInput}
-              onChange={(event) => {
-                const raw = event.currentTarget.value;
-                setMaxMassInput(raw);
-                const parsed = raw.trim() === '' ? undefined : Number(raw);
-                setFilter((prev) => ({
-                  ...prev,
-                  maxMassKgM:
-                    parsed !== undefined && Number.isFinite(parsed)
-                      ? parsed
-                      : undefined,
-                }));
-              }}
-              placeholder="Max mass (kg/m)"
-              aria-label="Maximum mass per metre"
-              className="h-7 w-36 border border-input bg-background px-2 text-xs tabular-nums outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
-            />
-          )}
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={maxMassInput}
+            onChange={(event) => {
+              const raw = event.currentTarget.value;
+              setMaxMassInput(raw);
+              const parsed = raw.trim() === '' ? undefined : Number(raw);
+              setFilter((prev) => ({
+                ...prev,
+                maxMassKgM:
+                  parsed !== undefined && Number.isFinite(parsed)
+                    ? parsed
+                    : undefined,
+              }));
+            }}
+            placeholder="Max mass (kg/m)"
+            aria-label="Maximum mass per metre"
+            className="h-7 w-36 border border-input bg-background px-2 text-xs tabular-nums outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
+          />
           {activeModeMeta.isSizing && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 pl-1 text-xs select-none">
               <input
@@ -1575,18 +1833,16 @@ export function SeriesTablesWorkspaceView({
                 columnKey="designation"
                 onSort={handleSort}
               />
-              {activeSeries?.profile !== 'bolts' && (
-                <SortableHeader
-                  label="Mass"
-                  unit="kg/m"
-                  align="right"
-                  sort={sort}
-                  columnKey="mass"
-                  onSort={handleSort}
-                />
-              )}
               <SortableHeader
-                label={activeSeries?.profile === 'bolts' ? 'd_b' : 'h / D'}
+                label="Mass"
+                unit="kg/m"
+                align="right"
+                sort={sort}
+                columnKey="mass"
+                onSort={handleSort}
+              />
+              <SortableHeader
+                label="h / D"
                 unit="mm"
                 align="right"
                 sort={sort}
@@ -1695,13 +1951,11 @@ export function SeriesTablesWorkspaceView({
                         )}
                       </a>
                     </td>
-                    {activeSeries?.profile !== 'bolts' && (
-                      <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">
-                        {row.massPerMetre !== undefined
-                          ? row.massPerMetre.toFixed(1)
-                          : '—'}
-                      </td>
-                    )}
+                    <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">
+                      {row.massPerMetre !== undefined
+                        ? row.massPerMetre.toFixed(1)
+                        : '—'}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap text-muted-foreground">
                       {row.depthMm !== undefined ? row.depthMm.toFixed(1) : '—'}
                     </td>
@@ -1766,7 +2020,8 @@ export function SeriesTablesWorkspaceView({
       <footer className="flex flex-wrap items-center justify-between gap-2 pb-4 text-[11px] text-muted-foreground">
         <p>
           Click any section row to open the full verified EN 1993 FormulaSheet
-          pre-populated with its exact dimensions and active design parameters.
+          pre-populated with its exact dimensions, Design Basis, and active
+          parameters.
         </p>
         <p>
           Apache-2.0 ("AS IS"). Qualified structural engineer review and

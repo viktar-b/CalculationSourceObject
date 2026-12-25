@@ -1,5 +1,7 @@
 import { evaluateSizingRow, type SeriesTableRow } from './batch-engine.ts';
 import {
+  DESIGN_BASES,
+  type DesignBasisId,
   scaleColumnNumber,
   type TableColumnSpec,
   type TableModeId,
@@ -11,6 +13,8 @@ export interface TableExportMetadata {
   readonly standard: string;
   readonly modeLabel: string;
   readonly modeId?: TableModeId;
+  readonly designBasis?: DesignBasisId;
+  readonly designBasisLabel?: string;
   readonly reportId: string;
   readonly parameters: readonly {
     readonly label: string;
@@ -69,12 +73,16 @@ function resolveRowStatus(
   return 'N/A';
 }
 
-function isBoltExport(payload: TableExportPayload): boolean {
-  return (
-    payload.metadata.seriesId === 'iso_bolts' ||
-    (payload.rows.length > 0 &&
-      payload.rows.every((row) => row.entry.profile === 'bolts'))
-  );
+function formatDesignBasisMetadata(
+  metadata: TableExportMetadata,
+): string | undefined {
+  if (!metadata.designBasis && !metadata.designBasisLabel) return undefined;
+  const label =
+    metadata.designBasisLabel ??
+    (metadata.designBasis ? DESIGN_BASES[metadata.designBasis].label : '');
+  return metadata.designBasis
+    ? `Design Basis: ${label} (${metadata.designBasis})`
+    : `Design Basis: ${label}`;
 }
 
 export function buildExportFilename(
@@ -93,12 +101,14 @@ export function buildCsvExport(
 ): string {
   const { metadata, columns, rows } = payload;
   const lines: string[] = [];
+  const basisMeta = formatDesignBasisMetadata(metadata);
 
   lines.push(
     [
       'CSO Calculation Library',
       `${metadata.seriesName} (${metadata.standard})`,
       metadata.modeLabel,
+      ...(basisMeta ? [basisMeta] : []),
       `Report: ${metadata.reportId}`,
     ]
       .map(escapeCsvCell)
@@ -112,20 +122,16 @@ export function buildCsvExport(
   }
   lines.push('');
 
-  const isBolts = isBoltExport(payload);
-  const includeMass = !isBolts;
-  const depthLabel = isBolts ? 'd_b' : 'Depth';
-
   const headers = [
     'Designation',
-    ...(includeMass ? ['Mass'] : []),
-    depthLabel,
+    'Mass',
+    'Depth',
     ...columns.map((col) => col.label),
     ...(metadata.includeStatus ? ['Status'] : []),
   ];
   const units = [
     '-',
-    ...(includeMass ? ['kg/m'] : []),
+    'kg/m',
     'mm',
     ...columns.map((col) => col.unit || '-'),
     ...(metadata.includeStatus ? ['-'] : []),
@@ -136,7 +142,7 @@ export function buildCsvExport(
   for (const row of rows) {
     const cells: string[] = [
       escapeCsvCell(row.designation),
-      ...(includeMass ? [formatNumericForExport(row.massPerMetre, 2)] : []),
+      formatNumericForExport(row.massPerMetre, 2),
       formatNumericForExport(row.depthMm, 1),
     ];
     for (const col of columns) {
@@ -324,11 +330,13 @@ function buildStoreZip(entries: readonly ZipEntry[]): Uint8Array {
 export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
   const { metadata, columns, rows } = payload;
   const sheetRows: CellSpec[][] = [];
+  const basisMeta = formatDesignBasisMetadata(metadata);
 
   sheetRows.push([
     { kind: 'text', value: 'CSO Calculation Library', style: 1 },
     { kind: 'text', value: `${metadata.seriesName} (${metadata.standard})` },
     { kind: 'text', value: metadata.modeLabel },
+    ...(basisMeta ? [{ kind: 'text', value: basisMeta } as const] : []),
     { kind: 'text', value: `Report: ${metadata.reportId}` },
   ]);
 
@@ -345,16 +353,10 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
   }
   sheetRows.push([]);
 
-  const isBolts = isBoltExport(payload);
-  const includeMass = !isBolts;
-  const depthLabel = isBolts ? 'd_b' : 'Depth';
-
   const headerCells: CellSpec[] = [
     { kind: 'text', value: 'Designation', style: 1 },
-    ...(includeMass
-      ? ([{ kind: 'text', value: 'Mass', style: 1 }] as const)
-      : []),
-    { kind: 'text', value: depthLabel, style: 1 },
+    { kind: 'text', value: 'Mass', style: 1 },
+    { kind: 'text', value: 'Depth', style: 1 },
     ...columns.map(
       (col): CellSpec => ({ kind: 'text', value: col.label, style: 1 }),
     ),
@@ -364,9 +366,7 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
   ];
   const unitCells: CellSpec[] = [
     { kind: 'text', value: '-', style: 2 },
-    ...(includeMass
-      ? ([{ kind: 'text', value: 'kg/m', style: 2 }] as const)
-      : []),
+    { kind: 'text', value: 'kg/m', style: 2 },
     { kind: 'text', value: 'mm', style: 2 },
     ...columns.map(
       (col): CellSpec => ({
@@ -384,16 +384,9 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
   for (const row of rows) {
     const cells: CellSpec[] = [
       { kind: 'text', value: row.designation },
-      ...(includeMass
-        ? [
-            row.massPerMetre !== undefined && Number.isFinite(row.massPerMetre)
-              ? ({
-                  kind: 'number',
-                  value: Number(row.massPerMetre.toFixed(3)),
-                } as const)
-              : ({ kind: 'text', value: '' } as const),
-          ]
-        : []),
+      row.massPerMetre !== undefined && Number.isFinite(row.massPerMetre)
+        ? { kind: 'number', value: Number(row.massPerMetre.toFixed(3)) }
+        : { kind: 'text', value: '' },
       row.depthMm !== undefined && Number.isFinite(row.depthMm)
         ? { kind: 'number', value: Number(row.depthMm.toFixed(2)) }
         : { kind: 'text', value: '' },

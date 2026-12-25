@@ -27,15 +27,15 @@ export interface ReportGroup<
 }
 
 export interface WorkspaceCatalogDiscipline {
-  /** Stable identifier (e.g. "steel", "concrete", "geometry"). */
+  /** Stable identifier (e.g. "structural", "thermal", "geometry"). */
   readonly id: string;
-  /** Full human-readable discipline heading (e.g. "Steel"). */
+  /** Full human-readable discipline heading (e.g. "Structural"). */
   readonly label: string;
-  /** Compact micro-label rendered under the rail code (e.g. "Steel", "Conc"). */
+  /** Compact micro-label rendered under the rail code (e.g. "Struct", "Therm"). */
   readonly shortLabel: string;
-  /** Short 2-3 character badge displayed in the discipline rail (e.g. "EC3", "2D"). */
+  /** Short 2-3 character badge displayed in the discipline rail (e.g. "D1", "2D"). */
   readonly railCode: string;
-  /** Optional standard or domain subtitle displayed beside the heading (e.g. "EN 1993"). */
+  /** Optional standard or domain subtitle displayed beside the heading (e.g. "Part 1"). */
   readonly code?: string;
   /** Pin this discipline to the floor of the rail beneath a hairline divider. */
   readonly pinnedBottom?: boolean;
@@ -466,89 +466,6 @@ export function readReportIdFromHash(hash: string): string | undefined {
   }
 }
 
-const RESERVED_INPUT_URL_KEYS = new Set([
-  'report',
-  'inputs',
-  '__proto__',
-  'constructor',
-  'prototype',
-]);
-
-function assignNumericUrlParams(
-  target: Record<string, number>,
-  params: URLSearchParams,
-): void {
-  const rawJsonInputs = params.get('inputs');
-  if (rawJsonInputs) {
-    try {
-      const parsed: unknown = JSON.parse(rawJsonInputs);
-      if (
-        typeof parsed === 'object' &&
-        parsed !== null &&
-        !Array.isArray(parsed)
-      ) {
-        for (const [key, value] of Object.entries(parsed)) {
-          if (
-            !RESERVED_INPUT_URL_KEYS.has(key) &&
-            typeof value === 'number' &&
-            Number.isFinite(value)
-          ) {
-            target[key] = value;
-          }
-        }
-      }
-    } catch {
-      // Ignore malformed JSON inputs parameter.
-    }
-  }
-  for (const [key, rawValue] of params.entries()) {
-    if (RESERVED_INPUT_URL_KEYS.has(key)) continue;
-    const trimmed = rawValue.trim();
-    if (!trimmed) continue;
-    const numeric = Number(trimmed);
-    if (Number.isFinite(numeric)) {
-      target[key] = numeric;
-    }
-  }
-}
-
-export function readInputOverridesFromUrl(
-  search: string,
-  hash = '',
-): Record<string, number> {
-  const overrides: Record<string, number> = {};
-  const trimmedSearch = search.replace(/^\?/, '').trim();
-  if (trimmedSearch) {
-    assignNumericUrlParams(overrides, new URLSearchParams(trimmedSearch));
-  }
-  const withoutHash = hash.replace(/^#/, '');
-  const hashQueryIndex = withoutHash.indexOf('?');
-  if (hashQueryIndex !== -1) {
-    const hashQuery = withoutHash.slice(hashQueryIndex + 1).trim();
-    if (hashQuery) {
-      assignNumericUrlParams(overrides, new URLSearchParams(hashQuery));
-    }
-  }
-  return overrides;
-}
-
-export function reportHashHref(
-  reportId: string,
-  inputs?: Readonly<Record<string, number>>,
-): string {
-  const base = `#${encodeURIComponent(reportId)}`;
-  if (!inputs) return base;
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(inputs)) {
-    if (
-      RESERVED_INPUT_URL_KEYS.has(key) ||
-      typeof value !== 'number' ||
-      !Number.isFinite(value)
-    ) {
-      continue;
-    }
-    params.set(key, Object.is(value, -0) ? '0' : String(value));
-  }
-  const query = params.toString();
-  return query ? `${base}?${query}` : base;
+export function reportHashHref(reportId: string): string {
+  return `#${encodeURIComponent(reportId)}`;
 }

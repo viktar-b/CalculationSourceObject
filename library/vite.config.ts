@@ -4,15 +4,26 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { getReportDeclaredInputNames } from './api/_lib/manifest.ts';
 import {
+  getSectionCatalogMetadata,
   getSectionEntry,
   getSectionSeriesSummary,
-  getTotalSectionCount,
+  isSectionCatalogId,
+  isSectionRegion,
   isSectionSeriesId,
+  isSectionShape,
+  listSectionCatalogs,
   listSectionSeries,
   projectInputsForReport,
+  SECTION_CATALOG_IDS,
+  SECTION_REGIONS,
+  SECTION_SHAPES,
+  type SectionCatalogId,
+  type SectionRegion,
   type SectionSeriesId,
-  searchSections,
+  type SectionShape,
+  searchSeriesSectionList,
 } from './catalog/index.ts';
 import { buildLibraryHistory } from './scripts/build-history.mjs';
 
@@ -33,6 +44,7 @@ function getKnownReportIds(): ReadonlySet<string> {
 }
 
 function resolveDevSectionReportId(
+  catalogId: SectionCatalogId,
   seriesId: SectionSeriesId,
   rawReportId: string | null,
 ):
@@ -56,15 +68,31 @@ function resolveDevSectionReportId(
       error: `Unknown report ${reportId}`,
     };
   }
-  const seriesSummary = getSectionSeriesSummary(seriesId);
+  const seriesSummary = getSectionSeriesSummary(catalogId, seriesId);
+  if (!seriesSummary) {
+    return {
+      ok: false,
+      status: 404,
+      error: `Unknown section series ${seriesId} in catalog ${catalogId}`,
+    };
+  }
   if (!seriesSummary.compatibleReportIds.includes(reportId)) {
     return {
       ok: false,
       status: 400,
-      error: `Report ${reportId} is not compatible with section series ${seriesId}; compatible reports: ${seriesSummary.compatibleReportIds.join(', ')}`,
+      error: `Query parameter "report_id" (${reportId}) is not compatible with section series ${catalogId}/${seriesId}; compatible reports: ${seriesSummary.compatibleReportIds.join(', ')}`,
     };
   }
   return { ok: true, reportId };
+}
+
+function projectDevInputsForReport(
+  entry: { readonly inputs: Readonly<Record<string, number>> },
+  reportId: string,
+): Record<string, number> {
+  const declared = getReportDeclaredInputNames(reportId);
+  if (!declared) return { ...entry.inputs };
+  return projectInputsForReport(entry, declared);
 }
 
 function resolveApiOrigin(raw: string | undefined): string | undefined {
@@ -89,6 +117,45 @@ function sendJson(
     'X-Content-Type-Options': 'nosniff',
   });
   response.end(isHead ? undefined : payload);
+}
+
+const STATIC_ASSET_EXT_RE =
+  /\.(?:js|mjs|cjs|ts|tsx|jsx|css|scss|less|svg|png|jpg|jpeg|gif|webp|avif|ico|json|map|woff|woff2|ttf|otf|wasm|txt|xml)$/i;
+
+export function shouldRewriteSpaRouteToIndex(
+  request: IncomingMessage,
+): boolean {
+  const method = (request.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  const rawUrl = request.url;
+  if (!rawUrl) return false;
+  const parsed = new URL(rawUrl, 'http://127.0.0.1');
+  const pathname = parsed.pathname;
+  if (
+    pathname.startsWith('/api/') ||
+    pathname === '/api' ||
+    pathname.startsWith('/history/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/src/') ||
+    pathname.startsWith('/node_modules/')
+  ) {
+    return false;
+  }
+  if (STATIC_ASSET_EXT_RE.test(pathname)) return false;
+  const accept = request.headers.accept ?? '';
+  if (
+    accept !== '' &&
+    !accept.includes('text/html') &&
+    !accept.includes('*/*')
+  ) {
+    return false;
+  }
+  return (
+    pathname === '/tables' ||
+    pathname.startsWith('/tables/') ||
+    pathname === '/changes' ||
+    pathname.startsWith('/calc/')
+  );
 }
 
 export function handleDevSectionsRequest(
@@ -133,17 +200,106 @@ export function handleDevSectionsRequest(
   }
 
   const segments = route.split('/').filter((segment) => segment.length > 0);
+  if (segments.length > 4) {
+    sendJson(response, 404, { error: 'Not found' }, isHead);
+    return true;
+  }
+
+  const parseOptionalRegion = ():
+    | { readonly ok: true; readonly value?: SectionRegion }
+    | { readonly ok: false; readonly error: string } => {
+    const raw = parsed.searchParams.get('region');
+    if (raw === null) return { ok: true, value: undefined };
+    const normalized = raw.trim().toLowerCase();
+    if (!normalized || !isSectionRegion(normalized)) {
+      return {
+        ok: false,
+        error: `Query parameter "region" must be one of: ${SECTION_REGIONS.join(', ')}`,
+      };
+    }
+    return { ok: true, value: normalized };
+  };
+
+  const parseOptionalShape = ():
+    | { readonly ok: true; readonly value?: SectionShape }
+    | { readonly ok: false; readonly error: string } => {
+    const raw = parsed.searchParams.get('shape');
+    if (raw === null) return { ok: true, value: undefined };
+    const normalized = raw.trim().toLowerCase();
+    if (!normalized || !isSectionShape(normalized)) {
+      return {
+        ok: false,
+        error: `Query parameter "shape" must be one of: ${SECTION_SHAPES.join(', ')}`,
+      };
+    }
+    return { ok: true, value: normalized };
+  };
+
   if (segments.length === 1) {
-    const series = listSectionSeries().map((item) => ({
+    const rawCatalogParam = parsed.searchParams.get('catalog');
+    let catalogFilter: SectionCatalogId | undefined;
+    if (rawCatalogParam !== null) {
+      const normalized = rawCatalogParam.trim().toLowerCase();
+      if (!normalized || !isSectionCatalogId(normalized)) {
+        sendJson(
+          response,
+          400,
+          {
+            error: `Query parameter "catalog" must be one of: ${SECTION_CATALOG_IDS.join(', ')}`,
+          },
+          isHead,
+        );
+        return true;
+      }
+      catalogFilter = normalized;
+    }
+    const regionRes = parseOptionalRegion();
+    if (!regionRes.ok) {
+      sendJson(response, 400, { error: regionRes.error }, isHead);
+      return true;
+    }
+    const shapeRes = parseOptionalShape();
+    if (!shapeRes.ok) {
+      sendJson(response, 400, { error: shapeRes.error }, isHead);
+      return true;
+    }
+    const region = regionRes.value;
+    const shape = shapeRes.value;
+
+    const series = listSectionSeries(undefined, {
+      catalog: catalogFilter,
+      region,
+      shape,
+    }).map((item) => ({
       ...item,
-      links: { self: `${apiPrefix}/sections/${item.id}` },
+      links: {
+        self: `${apiPrefix}/sections/${item.catalog}/${item.id}`,
+        catalog: `${apiPrefix}/sections/${item.catalog}`,
+      },
     }));
+    const matchedCatalogIds =
+      region || shape ? new Set(series.map((item) => item.catalog)) : undefined;
+    const catalogs = listSectionCatalogs()
+      .filter(
+        (item) =>
+          (!catalogFilter || item.id === catalogFilter) &&
+          (!matchedCatalogIds || matchedCatalogIds.has(item.id)),
+      )
+      .map((item) => ({
+        ...item,
+        links: {
+          self: `${apiPrefix}/sections/${item.id}`,
+        },
+      }));
+    const totalSections = series.reduce((sum, item) => sum + item.count, 0);
     sendJson(
       response,
       200,
       {
+        totalCatalogs: catalogs.length,
         totalSeries: series.length,
-        totalSections: getTotalSectionCount(),
+        totalSections,
+        catalogs,
         series,
       },
       isHead,
@@ -151,14 +307,70 @@ export function handleDevSectionsRequest(
     return true;
   }
 
-  if (segments.length > 3) {
-    sendJson(response, 404, { error: 'Not found' }, isHead);
+  let rawCatalog: string;
+  try {
+    rawCatalog = decodeURIComponent(segments[1]).trim().toLowerCase();
+  } catch {
+    sendJson(response, 400, { error: 'Invalid path encoding' }, isHead);
+    return true;
+  }
+  if (!isSectionCatalogId(rawCatalog)) {
+    sendJson(
+      response,
+      404,
+      { error: `Unknown section catalog ${segments[1]}` },
+      isHead,
+    );
+    return true;
+  }
+
+  if (segments.length === 2) {
+    const regionRes = parseOptionalRegion();
+    if (!regionRes.ok) {
+      sendJson(response, 400, { error: regionRes.error }, isHead);
+      return true;
+    }
+    const shapeRes = parseOptionalShape();
+    if (!shapeRes.ok) {
+      sendJson(response, 400, { error: shapeRes.error }, isHead);
+      return true;
+    }
+    const catalogMeta = getSectionCatalogMetadata(rawCatalog);
+    const series = listSectionSeries(undefined, {
+      catalog: rawCatalog,
+      region: regionRes.value,
+      shape: shapeRes.value,
+    }).map((item) => ({
+      ...item,
+      links: {
+        self: `${apiPrefix}/sections/${item.catalog}/${item.id}`,
+        catalog: `${apiPrefix}/sections/${item.catalog}`,
+      },
+    }));
+    const totalSections = series.reduce((sum, item) => sum + item.count, 0);
+    sendJson(
+      response,
+      200,
+      {
+        catalog: {
+          ...catalogMeta,
+          links: {
+            self: `${apiPrefix}/sections/${rawCatalog}`,
+            catalogs: `${apiPrefix}/sections`,
+          },
+        },
+        totalSeries: series.length,
+        totalSections,
+        series,
+      },
+      isHead,
+    );
     return true;
   }
 
   let rawSeries: string;
   try {
-    rawSeries = decodeURIComponent(segments[1]).trim().toLowerCase();
+    rawSeries = decodeURIComponent(segments[2]).trim().toLowerCase();
   } catch {
     sendJson(response, 400, { error: 'Invalid path encoding' }, isHead);
     return true;
@@ -168,24 +380,46 @@ export function handleDevSectionsRequest(
     sendJson(
       response,
       404,
-      { error: `Unknown section series ${segments[1]}` },
+      {
+        error: `Unknown section series ${segments[2]} in catalog ${rawCatalog}`,
+      },
+      isHead,
+    );
+    return true;
+  }
+  const seriesSummary = getSectionSeriesSummary(rawCatalog, rawSeries);
+  if (!seriesSummary) {
+    sendJson(
+      response,
+      404,
+      {
+        error: `Unknown section series ${segments[2]} in catalog ${rawCatalog}`,
+      },
       isHead,
     );
     return true;
   }
 
-  if (segments.length === 2) {
+  if (segments.length === 3) {
     const rawQuery = parsed.searchParams.get('q')?.trim() || undefined;
     const rawLimit = parsed.searchParams.get('limit');
     let limit: number | undefined;
-    if (rawLimit !== null && rawLimit.trim() !== '') {
+    if (rawLimit !== null) {
       const trimmed = rawLimit.trim();
-      const parsedLimit = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
-      if (
-        !Number.isInteger(parsedLimit) ||
-        parsedLimit < 1 ||
-        parsedLimit > 500
-      ) {
+      if (!/^\d+$/.test(trimmed)) {
+        sendJson(
+          response,
+          400,
+          {
+            error:
+              'Query parameter "limit" must be an integer between 1 and 500',
+          },
+          isHead,
+        );
+        return true;
+      }
+      const parsedLimit = Number(trimmed);
+      if (parsedLimit < 1 || parsedLimit > 500) {
         sendJson(
           response,
           400,
@@ -199,8 +433,9 @@ export function handleDevSectionsRequest(
       }
       limit = parsedLimit;
     }
-    const seriesSummary = getSectionSeriesSummary(rawSeries);
+
     const resolvedReport = resolveDevSectionReportId(
+      rawCatalog,
       rawSeries,
       parsed.searchParams.get('report_id'),
     );
@@ -214,19 +449,28 @@ export function handleDevSectionsRequest(
       return true;
     }
     const reportId = resolvedReport.reportId;
-    const { total, matched, sections } = searchSections({
-      series: rawSeries,
-      query: rawQuery,
-      reportId,
-      limit,
-    });
+    const declaredInputNames = reportId
+      ? getReportDeclaredInputNames(reportId)
+      : undefined;
+    const { total, matched, sections } = searchSeriesSectionList(
+      rawCatalog,
+      rawSeries,
+      {
+        query: rawQuery,
+        limit,
+        declaredInputNames,
+      },
+    );
     sendJson(
       response,
       200,
       {
         series: {
           ...seriesSummary,
-          links: { self: `${apiPrefix}/sections/${rawSeries}` },
+          links: {
+            self: `${apiPrefix}/sections/${rawCatalog}/${rawSeries}`,
+            catalog: `${apiPrefix}/sections/${rawCatalog}`,
+          },
         },
         ...(reportId ? { reportId } : {}),
         total,
@@ -235,7 +479,7 @@ export function handleDevSectionsRequest(
         sections: sections.map((item) => ({
           ...item,
           links: {
-            self: `${apiPrefix}/sections/${item.series}/${encodeURIComponent(item.id)}`,
+            self: `${apiPrefix}/sections/${item.catalog}/${item.series}/${encodeURIComponent(item.id)}`,
           },
         })),
       },
@@ -246,24 +490,27 @@ export function handleDevSectionsRequest(
 
   let sectionId: string;
   try {
-    sectionId = decodeURIComponent(segments[2]);
+    sectionId = decodeURIComponent(segments[3]);
   } catch {
     sendJson(response, 400, { error: 'Invalid path encoding' }, isHead);
     return true;
   }
 
-  const entry = getSectionEntry(rawSeries, sectionId);
+  const entry = getSectionEntry(rawCatalog, rawSeries, sectionId);
   if (!entry) {
     sendJson(
       response,
       404,
-      { error: `Unknown section ${sectionId} in series ${rawSeries}` },
+      {
+        error: `Unknown section ${sectionId} in series ${rawCatalog}/${rawSeries}`,
+      },
       isHead,
     );
     return true;
   }
 
   const resolvedReport = resolveDevSectionReportId(
+    rawCatalog,
     rawSeries,
     parsed.searchParams.get('report_id'),
   );
@@ -277,27 +524,30 @@ export function handleDevSectionsRequest(
     return true;
   }
   const reportId = resolvedReport.reportId;
-  const seriesSummary = getSectionSeriesSummary(rawSeries);
 
   sendJson(
     response,
     200,
     {
-      ...entry,
-      inputs: reportId ? projectInputsForReport(entry, reportId) : entry.inputs,
+      section: {
+        ...entry,
+        inputs: reportId
+          ? projectDevInputsForReport(entry, reportId)
+          : entry.inputs,
+      },
       ...(reportId ? { reportId } : {}),
-      ...(seriesSummary.notes ? { notes: seriesSummary.notes } : {}),
       links: {
-        self: `${apiPrefix}/sections/${entry.series}/${encodeURIComponent(entry.id)}`,
-        series: `${apiPrefix}/sections/${entry.series}`,
+        self: `${apiPrefix}/sections/${entry.catalog}/${entry.series}/${encodeURIComponent(entry.id)}`,
+        series: `${apiPrefix}/sections/${entry.catalog}/${entry.series}`,
+        catalog: `${apiPrefix}/sections/${entry.catalog}`,
         reports: entry.compatibleReportIds.map((compatibleId) => ({
-          id: compatibleId,
+          reportId: compatibleId,
           report: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}`,
           definition: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}/definition`,
           calculate: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}/calculate`,
           calculateBatch: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}/calculate/batch`,
           runs: `${apiPrefix}/reports/${encodeURIComponent(compatibleId)}/runs`,
-          inputs: projectInputsForReport(entry, compatibleId),
+          inputs: projectDevInputsForReport(entry, compatibleId),
         })),
       },
     },
@@ -316,7 +566,10 @@ export default defineConfig({
       name: 'cso-library-history-dev',
       configureServer(server) {
         let cached:
-          | { readonly builtAt: number; readonly data: ReturnType<typeof buildLibraryHistory> }
+          | {
+              readonly builtAt: number;
+              readonly data: ReturnType<typeof buildLibraryHistory>;
+            }
           | undefined;
         const getHistory = () => {
           const now = Date.now();
@@ -332,13 +585,16 @@ export default defineConfig({
           if (!name.endsWith('.json')) return next();
           const { index, byId } = getHistory();
           const key = name.slice(0, -'.json'.length);
-          const payload = key === 'index' ? index : byId.get(decodeURIComponent(key));
+          const payload =
+            key === 'index' ? index : byId.get(decodeURIComponent(key));
           if (!payload) {
             response.writeHead(404, {
               'Content-Type': 'application/json; charset=utf-8',
               'Cache-Control': 'no-store',
             });
-            response.end(JSON.stringify({ error: `Unknown history target: ${key}` }));
+            response.end(
+              JSON.stringify({ error: `Unknown history target: ${key}` }),
+            );
             return;
           }
           response.writeHead(200, {
@@ -353,6 +609,10 @@ export default defineConfig({
       name: 'cso-api-origin-guard',
       configureServer(server) {
         server.middlewares.use((request, response, next) => {
+          if (shouldRewriteSpaRouteToIndex(request)) {
+            request.url = '/index.html';
+            return next();
+          }
           if (!request.url?.startsWith('/api')) return next();
           const address = server.httpServer?.address();
           const expected =

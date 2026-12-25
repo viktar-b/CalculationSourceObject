@@ -28,7 +28,6 @@ import {
 } from './inputs.ts';
 import {
   formatGroupLabel,
-  readInputOverridesFromUrl,
   readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
@@ -309,9 +308,6 @@ export function CalculationApp({
     readonly overrides: Readonly<Record<string, number>>;
   }>(undefined);
   const lastHandledRequestNonceRef = useRef<number>(undefined);
-  const lastAppliedHashRef = useRef<string>(
-    typeof window !== 'undefined' ? window.location.hash : '',
-  );
   const initialReportIdRef = useRef(initialReportId);
   initialReportIdRef.current = initialReportId;
   const initialInputsRef = useRef(initialInputs);
@@ -430,9 +426,6 @@ export function CalculationApp({
         : reportHashHref(report.id);
       window.history.replaceState(null, '', targetHref);
     }
-    if (typeof window !== 'undefined') {
-      lastAppliedHashRef.current = window.location.hash;
-    }
   }
 
   function jumpToOutlineSection(id: string) {
@@ -525,21 +518,11 @@ export function CalculationApp({
             ? catalog.find((report) => report.id === requestedId)
             : undefined) ?? catalog[0];
         if (initial && !activeSurfaceRef.current) {
-          const urlOverrides =
-            typeof window !== 'undefined'
-              ? readInputOverridesFromUrl(
-                  window.location.search,
-                  window.location.hash,
-                )
-              : {};
-          const mergedOverrides: Record<string, number> = {
-            ...urlOverrides,
-            ...(initialInputsRef.current ?? {}),
-          };
-          if (Object.keys(mergedOverrides).length > 0) {
+          const overrides = initialInputsRef.current;
+          if (overrides && Object.keys(overrides).length > 0) {
             pendingSeededInputsRef.current = {
               reportId: initial.id,
-              overrides: mergedOverrides,
+              overrides,
             };
           }
         }
@@ -579,9 +562,6 @@ export function CalculationApp({
     } else {
       pendingSeededInputsRef.current = undefined;
     }
-    if (typeof window !== 'undefined') {
-      lastAppliedHashRef.current = window.location.hash;
-    }
     setActiveSheet(null);
     setPageSearchActiveIndex(0);
     setOutlineScrollTarget(undefined);
@@ -594,34 +574,15 @@ export function CalculationApp({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const syncFromLocation = (event: Event) => {
-      const currentHash = window.location.hash;
-      const targetId = readReportIdFromHash(currentHash);
+    const syncFromLocation = () => {
+      const targetId = readReportIdFromHash(window.location.hash);
       if (!targetId) return;
       const match = reportsRef.current.find((report) => report.id === targetId);
       if (!match) return;
-      const hashOverrides = readInputOverridesFromUrl('', currentHash);
-      const hasOverrides = Object.keys(hashOverrides).length > 0;
-      const hashChanged = currentHash !== lastAppliedHashRef.current;
       if (match.id !== selectedIdRef.current) {
-        if (hasOverrides) {
-          pendingSeededInputsRef.current = {
-            reportId: match.id,
-            overrides: hashOverrides,
-          };
-        } else {
-          pendingSeededInputsRef.current = undefined;
-        }
-        lastAppliedHashRef.current = currentHash;
+        pendingSeededInputsRef.current = undefined;
         setSelectedId(match.id);
         setActiveSheet(null);
-      } else if (hasOverrides && (event.type === 'hashchange' || hashChanged)) {
-        pendingSeededInputsRef.current = {
-          reportId: match.id,
-          overrides: hashOverrides,
-        };
-        lastAppliedHashRef.current = currentHash;
-        setSeedNonce((nonce) => nonce + 1);
       }
     };
     window.addEventListener('hashchange', syncFromLocation);

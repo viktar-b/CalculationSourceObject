@@ -40,7 +40,6 @@ export {
   type ReportGroup,
   type ReportKindFilter,
   type ResolvedNavigationMode,
-  readInputOverridesFromUrl,
   readReportIdFromHash,
   reportHashHref,
   reportSearchableText,

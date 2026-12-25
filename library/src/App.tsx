@@ -1,6 +1,7 @@
 import {
   CalculationApp,
   type CalculationAppReportRequest,
+  readReportIdFromHash,
   type WorkspaceCustomSurface,
 } from '@cs-object/react/workspace';
 import { Analytics } from '@vercel/analytics/react';
@@ -10,6 +11,7 @@ import { SectionPresetPicker } from './catalog/SectionPresetPicker.tsx';
 import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
 import { eurocodeCatalog } from './lib/eurocode-catalog.tsx';
+import { readInputOverridesFromLocation } from './tables/batch-engine.ts';
 import {
   parseTableQueryFromSearch,
   type SeriesTableDrilldownPayload,
@@ -76,8 +78,25 @@ function readInitialWorkspaceUrl(): string {
   return '/';
 }
 
+function readInitialWorkspaceInputs():
+  | Readonly<Record<string, number>>
+  | undefined {
+  if (typeof window === 'undefined') return undefined;
+  if (parseRoute(window.location.pathname).kind !== 'workspace') {
+    return undefined;
+  }
+  const overrides = readInputOverridesFromLocation(
+    window.location.search,
+    window.location.hash,
+  );
+  return Object.keys(overrides).length > 0 ? overrides : undefined;
+}
+
 export default function App() {
   const [route, setRoute] = useState<Route>(readCurrentRoute);
+  const [initialInputs, setInitialInputs] = useState<
+    Readonly<Record<string, number>> | undefined
+  >(readInitialWorkspaceInputs);
   const [reportRequest, setReportRequest] =
     useState<CalculationAppReportRequest>();
   const [lastTableReturn, setLastTableReturn] = useState<TableReturnContext>();
@@ -100,6 +119,7 @@ export default function App() {
         mode: payload.mode,
         href: payload.tableHref,
       });
+      setInitialInputs(undefined);
       lastWorkspaceUrlRef.current = payload.href;
       if (typeof window !== 'undefined') {
         window.history.pushState(null, '', payload.href);
@@ -129,7 +149,13 @@ export default function App() {
       if (nextRoute.kind === 'tables') {
         tablesState.applyTableQuery(parseTableQueryFromSearch(resolved.search));
       } else if (nextRoute.kind === 'workspace') {
+        setReportRequest(undefined);
+        setInitialInputs(undefined);
+        setLastTableReturn(undefined);
         lastWorkspaceUrlRef.current = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+      } else {
+        setReportRequest(undefined);
+        setInitialInputs(undefined);
       }
       window.history.pushState(
         null,
@@ -168,6 +194,28 @@ export default function App() {
         tablesState.applyTableQuery(
           parseTableQueryFromSearch(window.location.search),
         );
+      } else if (nextRoute.kind === 'workspace') {
+        const overrides = readInputOverridesFromLocation(
+          window.location.search,
+          window.location.hash,
+        );
+        const targetId =
+          nextRoute.initialReportId ??
+          readReportIdFromHash(window.location.hash);
+        if (targetId && Object.keys(overrides).length > 0) {
+          requestNonceRef.current += 1;
+          setReportRequest({
+            reportId: targetId,
+            inputs: overrides,
+            nonce: requestNonceRef.current,
+          });
+        } else {
+          setReportRequest(undefined);
+        }
+        setInitialInputs(undefined);
+      } else {
+        setReportRequest(undefined);
+        setInitialInputs(undefined);
       }
       setRoute(nextRoute);
     };
@@ -225,7 +273,15 @@ export default function App() {
               ? route.initialReportId
               : undefined
           }
+          initialInputs={
+            !isHistoryRoute && route.kind === 'workspace'
+              ? initialInputs
+              : undefined
+          }
           onSelectReport={(report) => {
+            setReportRequest(undefined);
+            setInitialInputs(undefined);
+            setLastTableReturn(undefined);
             const href = `/#${encodeURIComponent(report.id)}`;
             lastWorkspaceUrlRef.current = href;
             if (typeof window === 'undefined') return;

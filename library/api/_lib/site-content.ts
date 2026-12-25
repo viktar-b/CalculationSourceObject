@@ -311,10 +311,11 @@ export function renderTablesFallbackMarkup(
 ): string {
   const base = origin.replace(/\/+$/, '');
   const series = listSectionSeries(catalog);
+  const totalSections = series.reduce((sum, item) => sum + item.count, 0);
   const seriesItems = series
     .map(
       (item) =>
-        `          <li><strong>${escapeHtml(item.name)}</strong> (<code>${escapeHtml(item.id)}</code>, ${item.count} entries, ${escapeHtml(item.standard)}) — ${item.compatibleReportIds.length} compatible calculations.</li>`,
+        `          <li><strong>${escapeHtml(item.name)}</strong> (<code>${escapeHtml(item.catalog)}/${escapeHtml(item.id)}</code>, ${item.count} sections, ${escapeHtml(item.standard)}) — ${item.compatibleReportIds.length} compatible calculations.</li>`,
     )
     .join('\n');
 
@@ -323,11 +324,11 @@ export function renderTablesFallbackMarkup(
     '  <header>',
     '    <nav aria-label="Workspace navigation"><a href="/">Calculations Workspace</a> · <a href="/tables">Series Tables</a> · <a href="/docs">API Docs</a></nav>',
     '    <h1>Eurocode 3 Series Resistance &amp; Member Sizing Tables</h1>',
-    `    <p>Compute verified EN 1993 section properties, compression buckling, bending and LTB, shear and web bearing, axial tension, and ULS member sizing tables live across ${series.length} standard series via <code>POST ${escapeHtml(base)}/api/v1/reports/{id}/calculate/batch</code>. Click any row to open the full verified FormulaSheet or export CSV and Excel workbooks.</p>`,
+    `    <p>Compute verified EN 1993 section properties, compression buckling, bending and LTB, shear and web bearing, axial tension, and ULS member sizing tables live across ${series.length} standard European (EN) steel series (${totalSections} nominal sections) with CEN recommended, UK National Annex, and German DIN National Annex design bases via <code>POST ${escapeHtml(base)}/api/v1/reports/{id}/calculate/batch</code>. Click any row to open the full verified FormulaSheet or export CSV and Excel workbooks.</p>`,
     '  </header>',
     '  <main>',
     '    <section>',
-    `      <h2>Available section series (${series.length} series)</h2>`,
+    `      <h2>Available steel section series (${series.length} series, ${totalSections} sections)</h2>`,
     '      <ul>',
     seriesItems,
     '      </ul>',
@@ -343,15 +344,44 @@ export function injectTablesPrerenderIntoHtml(
   origin = SITE_ORIGIN,
 ): string {
   const base = origin.replace(/\/+$/, '');
+  const series = listSectionSeries(catalog);
+  const totalSections = series.reduce((sum, item) => sum + item.count, 0);
   const markup = renderTablesFallbackMarkup(catalog, origin);
   const title = `Series Resistance & Sizing Tables — ${SITE_NAME}`;
+  const description = `Interactive Eurocode 3 (EN 1993) series property tables, member resistance tables, and ULS member sizer across ${series.length} standard EN steel series (${totalSections} sections) supporting CEN, UK National Annex, and German DIN National Annex design bases.`;
+  const canonicalUrl = `${base}/tables`;
+
   let html = templateHtml.replace(
     /<title>[^<]*<\/title>/,
     `<title>${escapeHtml(title)}</title>`,
   );
   html = html.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/>/,
+    `<meta name="description" content="${escapeHtml(description)}" />`,
+  );
+  html = html.replace(
     /<link\s+rel="canonical"\s+href="[^"]*"\s*\/>/,
-    `<link rel="canonical" href="${escapeHtml(`${base}/tables`)}" />`,
+    `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/>/,
+    `<meta property="og:title" content="${escapeHtml(title)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/>/,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/>/,
+    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/>/,
+    `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
+  );
+  html = html.replace(
+    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/>/,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
   );
   const startIdx = html.indexOf(PRERENDER_START_MARKER);
   const endIdx = html.indexOf(PRERENDER_END_MARKER);
@@ -376,24 +406,26 @@ export function renderTablesMarkdown(
 ): string {
   const base = origin.replace(/\/+$/, '');
   const series = listSectionSeries(catalog);
+  const totalSections = series.reduce((sum, item) => sum + item.count, 0);
   const seriesLines = series.map(
     (item) =>
-      `- **${item.name}** (\`${item.id}\`, ${item.count} entries, ${item.standard}) — \`GET ${base}/api/v1/sections/${item.id}\``,
+      `- **${item.name}** (\`${item.catalog}/${item.id}\`, ${item.count} sections, ${item.standard}) — \`GET ${base}/api/v1/sections/${item.catalog}/${item.id}\``,
   );
 
   return [
     `# Series Resistance & Member Sizing Tables — ${SITE_NAME}`,
     '',
-    `Interactive Eurocode 3 (EN 1993) series property tables, member resistance tables, and ULS member sizer across **${series.length} standard series** evaluated live via \`POST ${base}/api/v1/reports/{id}/calculate/batch\`.`,
+    `Interactive Eurocode 3 (EN 1993) series property tables, member resistance tables, and ULS member sizer across **${series.length} standard EN steel series (${totalSections} nominal sections)** supporting CEN recommended, UK National Annex, and German DIN National Annex design bases, evaluated live via \`POST ${base}/api/v1/reports/{id}/calculate/batch\`.`,
     '',
     '## Capabilities',
     '',
     '- Gross section properties, axial compression buckling, bending and lateral-torsional buckling, shear and web transverse force, axial tension, ULS beam sizing, and ULS beam-column sizing.',
+    '- Switchable Design Basis: CEN recommended parameters (`cen`, default), UK National Annex overlays & scalar NDPs (`uk`), and German DIN National Annex scalar NDPs (`de`).',
     '- Automatic lightest-passing-section selection based on verified mass per metre (`kg/m`) and governing utilization (`<= 1.0`).',
     '- One-click drilldown from any table row into the verified symbolic FormulaSheet with pre-populated section geometry and active design parameters.',
-    '- CSV and Excel (`.xlsx`) export with parameter metadata and engineering units.',
+    '- CSV and Excel (`.xlsx`) export with Design Basis, report ID, parameter metadata, and engineering units.',
     '',
-    '## Standard series',
+    `## Standard steel series (${series.length} series, ${totalSections} sections)`,
     '',
     ...seriesLines,
     '',

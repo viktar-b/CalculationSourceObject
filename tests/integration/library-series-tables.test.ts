@@ -16,16 +16,13 @@ import {
   type CalculationDefinition,
   CalculationDefinitionSchema,
 } from '@cs-object/core';
-import {
-  readInputOverridesFromUrl,
-  readReportIdFromHash,
-} from '@cs-object/react/workspace';
+import { readReportIdFromHash } from '@cs-object/react/workspace';
 import { chromium } from 'playwright';
 import { describe, expect, test } from 'vitest';
 import * as site from '../../library/api/site.ts';
 import {
   getSectionEntry,
-  getSeriesSections,
+  getSeriesSectionList,
   listSectionSeries,
   SECTION_SERIES_IDS,
 } from '../../library/catalog/index.ts';
@@ -52,6 +49,7 @@ import {
   filterAndSortTableRows,
   MAX_HOSTED_BATCH_ROWS,
   prepareBatchInputRows,
+  readInputOverridesFromLocation,
   type SeriesTableRow,
   selectLightestPassingSection,
 } from '../../library/src/tables/batch-engine.ts';
@@ -61,13 +59,23 @@ import {
   buildXlsxExport,
 } from '../../library/src/tables/export.ts';
 import {
-  getReportIdForProfileMode,
-  getSupportedModesForProfile,
+  DESIGN_BASIS_IDS,
+  DESIGN_BASIS_STORAGE_KEY,
+  deriveUkMomentModificationKc,
+  getReportIdForShapeMode,
+  getSupportedModesForShape,
   resolveBatchOutputKeys,
+  resolveEffectiveFixedInputs,
+  resolveModeForReportId,
+  resolveParameterControls,
   resolveTableColumns,
+  SERIES_GROUPS,
   type TableColumnSpec,
 } from '../../library/src/tables/table-config.ts';
-import { handleDevSectionsRequest } from '../../library/vite.config.ts';
+import {
+  handleDevSectionsRequest,
+  shouldRewriteSpaRouteToIndex,
+} from '../../library/vite.config.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const libraryDir = join(repoRoot, 'library');
@@ -101,7 +109,7 @@ const DISALLOWED_PATTERNS: readonly RegExp[] = [
 ];
 
 describe('1. Clean-room hygiene and package ownership boundaries', () => {
-  test('library/src and packages/cso-react/src contain zero disallowed branding terms and zero domain leakage', () => {
+  test('library/src and packages/cso-react/src contain zero disallowed branding terms, zero bolts, and zero ADR-0001 domain leakage', () => {
     const librarySrcFiles = collectSourceFiles(join(libraryDir, 'src'));
     expect(librarySrcFiles.length).toBeGreaterThanOrEqual(7);
     for (const filePath of librarySrcFiles) {
@@ -109,6 +117,9 @@ describe('1. Clean-room hygiene and package ownership boundaries', () => {
       for (const regex of DISALLOWED_PATTERNS) {
         expect(regex.test(content), `${filePath} matched ${regex}`).toBe(false);
       }
+      expect(content).not.toMatch(/\biso_bolts\b/);
+      expect(content).not.toMatch(/\bbolt_nonpreloaded\b/);
+      expect(content).not.toMatch(/\bbolt_preloaded\b/);
     }
 
     const reactSrcFiles = collectSourceFiles(
@@ -121,101 +132,125 @@ describe('1. Clean-room hygiene and package ownership boundaries', () => {
       }
       expect(content).not.toMatch(/library\/catalog/);
       expect(content).not.toMatch(/en1993-/);
+      expect(content).not.toMatch(/\beurocode\b/i);
+      expect(content).not.toMatch(/\bsteel\b/i);
     }
   });
 });
 
-describe('2. Section preset projection, compatibility, and filtering', () => {
+describe('2. Section preset projection, compatibility, and filtering (Option A + kebab-case + shape)', () => {
   const seriesSummaries =
     listSectionSeries() as unknown as readonly SectionSeriesSummaryDto[];
 
-  test('finds compatible series for steel reports, bolt reports, and none for pure material reports', () => {
+  test('finds compatible series for CEN, UK overlay, and detailing-fire reports, and none for pure material reports', () => {
     const iSeries = findCompatibleSeries(
       seriesSummaries,
       'en1993-hot-formed-i-beam-check',
     );
     expect(iSeries.map((s) => s.id)).toEqual([
-      'ub',
-      'uc',
-      'ubp',
       'ipe',
       'hea',
       'heb',
+      'hem',
+      'ub',
+      'uc',
+      'ubp',
     ]);
 
-    const chsSeries = findCompatibleSeries(seriesSummaries, 'en1993-chs');
-    expect(chsSeries.map((s) => s.id)).toEqual(['chs_hf', 'chs_cf']);
-
-    const boltSeries = findCompatibleSeries(
+    const ukISeries = findCompatibleSeries(
       seriesSummaries,
-      'en1993-bolt-nonpreloaded',
+      'uk-en1993-hot-rolled-i-beam-check',
     );
-    expect(boltSeries.map((s) => s.id)).toEqual(['iso_bolts']);
+    expect(ukISeries.map((s) => s.id)).toEqual([
+      'ipe',
+      'hea',
+      'heb',
+      'hem',
+      'ub',
+      'uc',
+      'ubp',
+    ]);
+
+    const iDetailingFire = findCompatibleSeries(
+      seriesSummaries,
+      'en1993-hot-formed-i-detailing-fire',
+    );
+    expect(iDetailingFire.map((s) => s.id)).toEqual([
+      'ipe',
+      'hea',
+      'heb',
+      'hem',
+      'ub',
+      'uc',
+      'ubp',
+    ]);
+
+    const channelSeries = findCompatibleSeries(
+      seriesSummaries,
+      'uk-en1993-pfc-beam-check',
+    );
+    expect(channelSeries.map((s) => s.id)).toEqual(['upe', 'pfc']);
+
+    const chsSeries = findCompatibleSeries(seriesSummaries, 'en1993-chs');
+    expect(chsSeries.map((s) => s.id)).toEqual(['chs-hf', 'chs-cf']);
 
     expect(
       findCompatibleSeries(seriesSummaries, 'en1993-elastic-constants'),
     ).toEqual([]);
   });
 
-  test('projects preset inputs accurately for CHS, bolts, and declared input schemas', () => {
-    const chsEntry = getSeriesSections(
-      'chs_hf',
+  test('projects preset inputs dynamically against declaredInputNames without hardcoded report branches', () => {
+    const chsEntry = getSeriesSectionList(
+      'en',
+      'chs-hf',
     )[0] as unknown as SectionCatalogEntryDto;
-    expect(projectPresetInputsForCalculation(chsEntry, 'en1993-chs')).toEqual({
+    expect(chsEntry.inputs.manufacturing_process).toBe(1);
+    // Properties & detailing-fire drop undeclared manufacturing_process dynamically
+    expect(
+      projectPresetInputsForCalculation(
+        chsEntry,
+        new Set(['outside_diameter', 'wall_thickness', 'exposure_sides']),
+      ),
+    ).toEqual({
       outside_diameter: chsEntry.inputs.outside_diameter,
       wall_thickness: chsEntry.inputs.wall_thickness,
     });
+    // Beam-check retains manufacturing_process when declared
     expect(
-      projectPresetInputsForCalculation(chsEntry, 'en1993-chs-beam-check'),
+      projectPresetInputsForCalculation(
+        chsEntry,
+        new Set([
+          'outside_diameter',
+          'wall_thickness',
+          'manufacturing_process',
+          'steel_grade',
+        ]),
+      ),
     ).toEqual(chsEntry.inputs);
 
-    const m36 = getSeriesSections('iso_bolts').find(
-      (b) => b.id === 'm36',
-    ) as unknown as SectionCatalogEntryDto;
-    expect(
-      projectPresetInputsForCalculation(m36, 'en1993-bolt-preloaded'),
-    ).toEqual({
-      tensile_stress_area: 817,
-    });
-
-    const m36NonPreloaded = projectPresetInputsForCalculation(
-      m36,
-      'en1993-bolt-nonpreloaded',
-      undefined,
-      {
-        end_distance: '35.0',
-        edge_distance: '100.0',
-        spacing_parallel: '70.0',
-        spacing_perpendicular: '120.0',
-      },
-    );
-    expect(m36NonPreloaded.bolt_diameter).toBe(36);
-    expect(m36NonPreloaded.hole_diameter).toBe(39);
-    expect(m36NonPreloaded.end_distance).toBe(Math.ceil(1.5 * 39));
-    expect(m36NonPreloaded.edge_distance).toBeUndefined();
-    expect(m36NonPreloaded.spacing_parallel).toBe(Math.ceil(2.5 * 39));
-    expect(m36NonPreloaded.spacing_perpendicular).toBeUndefined();
-
-    const ub = getSeriesSections('ub').find(
+    const ub = getSeriesSectionList('en', 'ub').find(
       (s) => s.id === '457x191x82',
     ) as unknown as SectionCatalogEntryDto;
     expect(
       projectPresetInputsForCalculation(
         ub,
-        'en1993-hot-formed-i-beam-check',
         new Set(['section_depth', 'section_width']),
       ),
     ).toEqual({ section_depth: 460, section_width: 191.3 });
     expect(formatSectionDimensionsSummary(ub)).toContain('460×191.3');
-    expect(
-      formatSectionDimensionsSummary({
-        profile: 'bolts',
-        inputs: { tensile_stress_area: 245 },
-      }),
-    ).toBe('As 245 mm²');
 
-    const chsHf = getSectionEntry('chs_hf', '48.3x5');
-    const chsCf = getSectionEntry('chs_cf', '48.3x5');
+    const hem200 = getSeriesSectionList('en', 'hem').find(
+      (s) => s.id === 'hem-200',
+    ) as unknown as SectionCatalogEntryDto;
+    expect(formatSectionDimensionsSummary(hem200)).toContain('220×206');
+
+    const upe200 = getSeriesSectionList('en', 'upe').find(
+      (s) => s.id === 'upe-200',
+    ) as unknown as SectionCatalogEntryDto;
+    expect(formatSectionDimensionsSummary(upe200)).toContain('200×80');
+
+    const chsHf = getSectionEntry('en', 'chs-hf', '48.3x5');
+    const chsCf = getSectionEntry('en', 'chs-cf', '48.3x5');
     expect(chsHf?.designation).toBe('48.3x5 CHS');
     expect(chsHf?.designation).toBe(chsCf?.designation);
     expect(presetEntryKey(chsHf as unknown as SectionCatalogEntryDto)).not.toBe(
@@ -224,37 +259,199 @@ describe('2. Section preset projection, compatibility, and filtering', () => {
     expect(MAX_VISIBLE_PRESETS).toBe(120);
   });
 
-  test('filters designations across multi-token queries', () => {
+  test('filters designations across multi-token queries including HEM and UPE', () => {
     const combined = [
-      ...getSeriesSections('ub'),
-      ...getSeriesSections('ipe'),
+      ...getSeriesSectionList('en', 'ipe'),
+      ...getSeriesSectionList('en', 'hem'),
+      ...getSeriesSectionList('en', 'upe'),
+      ...getSeriesSectionList('en', 'ub'),
     ] as unknown as readonly SectionCatalogEntryDto[];
     const matchUb = filterCatalogEntries(combined, '457x191 82');
     expect(matchUb.map((s) => s.id)).toEqual(['457x191x82']);
 
     const matchIpe = filterCatalogEntries(combined, 'ipe 300');
     expect(matchIpe.map((s) => s.id)).toEqual(['ipe-300']);
+
+    const matchHem = filterCatalogEntries(combined, 'hem 200');
+    expect(matchHem.map((s) => s.id)).toEqual(['hem-200']);
+
+    const matchUpe = filterCatalogEntries(combined, 'upe 200');
+    expect(matchUpe.map((s) => s.id)).toEqual(['upe-200']);
   });
 });
 
-describe('3. Series table config, batch chunking, sizer, sorting, and drilldown', () => {
-  test('every catalog series mode maps to a valid compatible report in reports.json', () => {
+describe('3. Series table config, 20 series, Design Basis routing, UK NA.2.18 k_c, angle defaults, batch chunking, and drilldown', () => {
+  test('all 20 catalog series appear in SERIES_GROUPS and every (series, mode, basis) maps to a compatible report in reports.json', () => {
     const reports = JSON.parse(
       readFileSync(join(libraryDir, 'reports.json'), 'utf8'),
     ) as readonly { readonly id: string }[];
     const knownIds = new Set(reports.map((r) => r.id));
 
+    expect(SERIES_GROUPS.map((g) => g.label)).toEqual([
+      'European EN 10365',
+      'UK EN 10365',
+      'Hollow Sections',
+      'Angles',
+    ]);
+    const groupedIds = SERIES_GROUPS.flatMap((g) => g.ids);
+    expect(groupedIds).toHaveLength(20);
+    expect([...groupedIds].sort()).toEqual([...SECTION_SERIES_IDS].sort());
+
     for (const summary of listSectionSeries()) {
       expect(SECTION_SERIES_IDS).toContain(summary.id);
-      const modes = getSupportedModesForProfile(summary.profile);
-      expect(modes.length).toBeGreaterThanOrEqual(2);
+      const modes = getSupportedModesForShape(summary.shape);
+      expect(modes.length).toBeGreaterThanOrEqual(3);
       for (const mode of modes) {
-        const reportId = getReportIdForProfileMode(summary.profile, mode.id);
-        expect(reportId).toBeDefined();
-        expect(knownIds.has(reportId as string)).toBe(true);
-        expect(summary.compatibleReportIds).toContain(reportId);
+        for (const basis of DESIGN_BASIS_IDS) {
+          const reportId = getReportIdForShapeMode(
+            summary.shape,
+            mode.id,
+            basis,
+          );
+          expect(reportId).toBeDefined();
+          expect(knownIds.has(reportId as string)).toBe(true);
+          expect(summary.compatibleReportIds).toContain(reportId);
+          expect(resolveModeForReportId(summary.shape, reportId)).toBe(mode.id);
+        }
       }
     }
+
+    // Tension mode is present for EHS and split tees
+    expect(getReportIdForShapeMode('ehs', 'tension', 'cen')).toBe(
+      'en1993-ehs-tension',
+    );
+    expect(getReportIdForShapeMode('tee_split_from_i', 'tension', 'cen')).toBe(
+      'en1993-tee-split-from-i-tension',
+    );
+
+    // UK overlays route LTB-affected modes for hot_rolled_i, pfc, rhs; DIN NA & CEN route pure CEN
+    expect(getReportIdForShapeMode('hot_rolled_i', 'bending-ltb', 'uk')).toBe(
+      'uk-en1993-hot-rolled-i-bending-ltb',
+    );
+    expect(getReportIdForShapeMode('pfc', 'beam-check', 'uk')).toBe(
+      'uk-en1993-pfc-beam-check',
+    );
+    expect(getReportIdForShapeMode('rhs', 'beam-column-check', 'uk')).toBe(
+      'uk-en1993-rhs-beam-column-check',
+    );
+    expect(getReportIdForShapeMode('hot_rolled_i', 'beam-check', 'cen')).toBe(
+      'en1993-hot-formed-i-beam-check',
+    );
+    expect(getReportIdForShapeMode('hot_rolled_i', 'beam-check', 'de')).toBe(
+      'en1993-hot-formed-i-beam-check',
+    );
+    expect(getReportIdForShapeMode('chs', 'beam-check', 'uk')).toBe(
+      'en1993-chs-beam-check',
+    );
+  });
+
+  test('filters NDPs by declared inputs and derives UK NA.2.18 moment_modification_kc unless explicitly overridden', () => {
+    const ukOverlayDef = {
+      inputs: [
+        { name: 'steel_grade', default: 355 },
+        { name: 'buckling_length_lt', default: 4000 },
+        { name: 'moment_factor_c1', default: 1.0 },
+        { name: 'ltb_method', default: 1 },
+        { name: 'moment_modification_kc', default: 1.0 },
+      ],
+    } as unknown as Pick<CalculationDefinition, 'inputs'>;
+
+    // UK overlay does NOT declare gamma_m0/gamma_m1/eta -> cleanly omitted; C1=1.5 with ltb_method=1 -> auto k_c
+    const ukDerived = resolveEffectiveFixedInputs({
+      basis: 'uk',
+      definition: ukOverlayDef,
+      params: {
+        steel_grade: 355,
+        moment_factor_c1: 1.5,
+        ltb_method: 1,
+        moment_modification_kc: 1.0,
+      },
+    });
+    expect(ukDerived.gamma_m0).toBeUndefined();
+    expect(ukDerived.gamma_m1).toBeUndefined();
+    expect(ukDerived.eta).toBeUndefined();
+    expect(ukDerived.moment_modification_kc).toBe(
+      deriveUkMomentModificationKc(1.5),
+    );
+    expect(ukDerived.moment_modification_kc).toBe(0.816497);
+
+    // Explicit user override of moment_modification_kc is respected
+    const ukOverridden = resolveEffectiveFixedInputs({
+      basis: 'uk',
+      definition: ukOverlayDef,
+      params: {
+        steel_grade: 355,
+        moment_factor_c1: 1.5,
+        ltb_method: 1,
+        moment_modification_kc: 0.9,
+      },
+      userOverriddenKeys: new Set(['moment_modification_kc']),
+    });
+    expect(ukOverridden.moment_modification_kc).toBe(0.9);
+
+    // ltb_method === 2 (General case) does NOT apply NA.2.18 k_c derivation
+    const ukGeneral = resolveEffectiveFixedInputs({
+      basis: 'uk',
+      definition: ukOverlayDef,
+      params: {
+        steel_grade: 355,
+        moment_factor_c1: 1.5,
+        ltb_method: 2,
+        moment_modification_kc: 0.816497,
+      },
+    });
+    expect(ukGeneral.moment_modification_kc).toBe(1.0);
+
+    // CEN pure module with NDPs vs DE DIN NA (gamma_m1 = 1.1) vs UK scalar NDPs (gamma_m2 = 1.1, eta = 1.0)
+    const cenNdpDef = {
+      inputs: [
+        { name: 'steel_grade', default: 355 },
+        { name: 'gamma_m0', default: 1.0 },
+        { name: 'gamma_m1', default: 1.0 },
+        { name: 'gamma_m2', default: 1.25 },
+        { name: 'eta', default: 1.2 },
+      ],
+    } as unknown as Pick<CalculationDefinition, 'inputs'>;
+
+    expect(
+      resolveEffectiveFixedInputs({
+        basis: 'cen',
+        definition: cenNdpDef,
+        params: { steel_grade: 355 },
+      }),
+    ).toEqual({
+      steel_grade: 355,
+      gamma_m0: 1.0,
+      gamma_m1: 1.0,
+      gamma_m2: 1.25,
+      eta: 1.2,
+    });
+    expect(
+      resolveEffectiveFixedInputs({
+        basis: 'de',
+        definition: cenNdpDef,
+        params: { steel_grade: 355 },
+      }),
+    ).toEqual({
+      steel_grade: 355,
+      gamma_m0: 1.0,
+      gamma_m1: 1.1,
+      gamma_m2: 1.25,
+      eta: 1.2,
+    });
+    expect(
+      resolveEffectiveFixedInputs({
+        basis: 'uk',
+        definition: cenNdpDef,
+        params: { steel_grade: 355 },
+      }),
+    ).toEqual({
+      steel_grade: 355,
+      gamma_m0: 1.0,
+      gamma_m1: 1.0,
+      gamma_m2: 1.1,
+      eta: 1.0,
+    });
   });
 
   test('chunks >100-row batches cleanly, remaps error row indices, and reports progress', async () => {
@@ -324,22 +521,27 @@ describe('3. Series table config, batch chunking, sizer, sorting, and drilldown'
     expect(merged.outputsByRow[234]?.area).toBe(668);
     expect(progressEvents.at(-1)).toBe(235);
 
-    expect(buildBatchCacheKey('ub', 'r1', { b: 2, a: 1 }, ['y', 'x'])).toBe(
-      buildBatchCacheKey('ub', 'r1', { a: 1, b: 2 }, ['x', 'y']),
+    expect(
+      buildBatchCacheKey('ub', 'r1', { b: 2, a: 1 }, ['y', 'x'], 'cen'),
+    ).toBe(buildBatchCacheKey('ub', 'r1', { a: 1, b: 2 }, ['x', 'y'], 'cen'));
+    expect(buildBatchCacheKey('ub', 'r1', { a: 1 }, ['x'], 'cen')).not.toBe(
+      buildBatchCacheKey('ub', 'r1', { a: 1 }, ['x'], 'de'),
     );
   });
 
-  test('selects the lightest passing section, filters, sorts, and builds drilldown URLs', () => {
+  test('selects the lightest passing section, filters, sorts, and builds/parses local drilldown URLs', () => {
     const sampleEntry = (
       id: string,
       designation: string,
       depth: number,
     ): SectionCatalogEntryDto => ({
+      catalog: 'en',
       id,
       designation,
       series: 'ub',
-      profile: 'hot_rolled_i',
-      standard: 'BS EN 10365 / BS 4-1',
+      shape: 'hot_rolled_i',
+      standard: 'EN 10365',
+      unitSystem: 'mm',
       inputs: {
         section_depth: depth,
         section_width: 150,
@@ -347,7 +549,6 @@ describe('3. Series table config, batch chunking, sizer, sorting, and drilldown'
         flange_thickness: 12,
         root_radius: 10,
       },
-      compatibleReportIds: ['en1993-hot-formed-i-beam-check'],
     });
 
     const rows: readonly SeriesTableRow[] = [
@@ -428,7 +629,12 @@ describe('3. Series table config, batch chunking, sizer, sorting, and drilldown'
     const href = buildDrilldownHref(
       'en1993-hot-formed-i-beam-check',
       rows[2].entry,
-      { steel_grade: 355, applied_moment_y: 250, ignored_param: 99 },
+      {
+        steel_grade: 355,
+        applied_moment_y: 250,
+        gamma_m1: 1.1,
+        ignored_param: 99,
+      },
       new Set([
         'section_depth',
         'section_width',
@@ -437,12 +643,13 @@ describe('3. Series table config, batch chunking, sizer, sorting, and drilldown'
         'root_radius',
         'steel_grade',
         'applied_moment_y',
+        'gamma_m1',
       ]),
     );
     expect(href.startsWith('/#en1993-hot-formed-i-beam-check?')).toBe(true);
     const hash = href.slice(1);
     expect(readReportIdFromHash(hash)).toBe('en1993-hot-formed-i-beam-check');
-    expect(readInputOverridesFromUrl('', hash)).toEqual({
+    expect(readInputOverridesFromLocation('', hash)).toEqual({
       section_depth: 306.6,
       section_width: 150,
       web_thickness: 8,
@@ -450,6 +657,7 @@ describe('3. Series table config, batch chunking, sizer, sorting, and drilldown'
       root_radius: 10,
       steel_grade: 355,
       applied_moment_y: 250,
+      gamma_m1: 1.1,
     });
   });
 });
@@ -477,13 +685,14 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     {
       index: 0,
       entry: {
+        catalog: 'en',
         id: '457x191x82',
         designation: '457x191x82 UB',
         series: 'ub',
-        profile: 'hot_rolled_i',
-        standard: 'BS EN 10365 / BS 4-1',
+        shape: 'hot_rolled_i',
+        standard: 'EN 10365',
+        unitSystem: 'mm',
         inputs: { section_depth: 460 },
-        compatibleReportIds: ['en1993-hot-formed-i-beam-check'],
       },
       designation: '457x191x82 UB',
       depthMm: 460,
@@ -499,13 +708,14 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     {
       index: 1,
       entry: {
+        catalog: 'en',
         id: 'formula-injection-test',
         designation: '=HYPERLINK("bad"), test',
         series: 'ub',
-        profile: 'hot_rolled_i',
-        standard: 'BS EN 10365 / BS 4-1',
+        shape: 'hot_rolled_i',
+        standard: 'EN 10365',
+        unitSystem: 'mm',
         inputs: { section_depth: 200 },
-        compatibleReportIds: ['en1993-hot-formed-i-beam-check'],
       },
       designation: '=HYPERLINK("bad"), test',
       depthMm: 200,
@@ -521,13 +731,14 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     {
       index: 2,
       entry: {
+        catalog: 'en',
         id: 'slender-web-not-applicable',
         designation: '  =SUM(1,2)\nnext',
         series: 'ub',
-        profile: 'hot_rolled_i',
-        standard: 'BS EN 10365 / BS 4-1',
+        shape: 'hot_rolled_i',
+        standard: 'EN 10365',
+        unitSystem: 'mm',
         inputs: { section_depth: 914 },
-        compatibleReportIds: ['en1993-hot-formed-i-beam-check'],
       },
       designation: '  =SUM(1,2)\nnext',
       depthMm: 914,
@@ -546,10 +757,12 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     metadata: {
       seriesName: 'Universal Beams (UB)',
       seriesId: 'ub',
-      standard: 'BS EN 10365 / BS 4-1',
+      standard: 'EN 10365',
       modeLabel: 'Beam Sizing (ULS)',
-      modeId: 'beam_check' as const,
-      reportId: 'en1993-hot-formed-i-beam-check',
+      modeId: 'beam-check' as const,
+      designBasis: 'uk' as const,
+      designBasisLabel: 'EN 1993 · UK NA',
+      reportId: 'uk-en1993-hot-rolled-i-beam-check',
       parameters: [
         { label: 'Steel Grade', value: 'S355' },
         { label: 'M_y,Ed', value: '300 kNm' },
@@ -561,14 +774,16 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     rows,
   };
 
-  test('exports RFC-4180 CSV with UTF-8 BOM, parameter metadata, units row, N/A applicability status, and hardened injection safety', () => {
-    expect(buildExportFilename('ub', 'beam_check', 'csv')).toBe(
-      'cso-ub-beam_check.csv',
+  test('exports RFC-4180 CSV with UTF-8 BOM, Design Basis, report ID, parameter metadata, units row, N/A status, and injection safety', () => {
+    expect(buildExportFilename('ub', 'beam-check', 'csv')).toBe(
+      'cso-ub-beam-check.csv',
     );
     const csv = buildCsvExport(payload);
     expect(csv.startsWith('\uFEFF')).toBe(true);
     const lines = csv.slice(1).trim().split('\r\n');
     expect(lines[0]).toContain('Universal Beams (UB)');
+    expect(lines[0]).toContain('Design Basis: EN 1993 · UK NA (uk)');
+    expect(lines[0]).toContain('Report: uk-en1993-hot-rolled-i-beam-check');
     expect(lines[1]).toContain('Steel Grade=S355; M_y,Ed=300 kNm');
     expect(lines[3]).toBe('Designation,Mass,Depth,A,I_y,η_max,Status');
     expect(lines[4]).toBe('-,kg/m,mm,cm²,cm⁴,-,-');
@@ -590,85 +805,17 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
     expect(newlineFormulaCsv).toContain('"\'\n=HYPERLINK(""evil"")"');
   });
 
-  test('exports valid OOXML .xlsx archive with unprefixed inlineStr, xml:space="preserve", and omitted Mass column for bolts', () => {
+  test('exports valid OOXML .xlsx archive with Design Basis, report ID, unprefixed inlineStr, and xml:space="preserve"', () => {
     const bytes = buildXlsxExport(payload);
     expect(bytes[0]).toBe(0x50);
     expect(bytes[1]).toBe(0x4b);
     expect(bytes[2]).toBe(0x03);
     expect(bytes[3]).toBe(0x04);
 
-    const boltRows: readonly SeriesTableRow[] = [
-      {
-        index: 0,
-        entry: {
-          id: 'm20',
-          designation: 'M20',
-          series: 'iso_bolts',
-          profile: 'bolts',
-          standard: 'ISO 4014',
-          inputs: {
-            bolt_diameter: 20,
-            tensile_stress_area: 245,
-            hole_diameter: 22,
-            mean_head_diameter: 31.5,
-          },
-          compatibleReportIds: ['en1993-bolt-nonpreloaded'],
-        },
-        designation: 'M20',
-        depthMm: 20,
-        outputs: {
-          shear_utilization: 0,
-          tension_utilization: 1.13,
-          bearing_utilization: 0,
-          punching_shear_utilization: 0.72,
-          combined_shear_tension_ratio: 0.81,
-        },
-      },
-    ];
-    const boltColumns: readonly TableColumnSpec[] = [
-      {
-        key: 'tension_utilization',
-        label: 'η_t',
-        unit: '-',
-        decimals: 2,
-        kind: 'utilization',
-      },
-      {
-        key: 'combined_shear_tension_ratio',
-        label: 'η_V+T',
-        unit: '-',
-        decimals: 2,
-        kind: 'utilization',
-      },
-    ];
-    const boltPayload = {
-      metadata: {
-        seriesName: 'ISO Metric Structural Bolts (M12–M36)',
-        seriesId: 'iso_bolts',
-        standard: 'ISO 4014 / ISO 4017 / ISO 898-1 / EN 1090-2',
-        modeLabel: 'Non-Preloaded Bolt Resistance',
-        modeId: 'bolt_nonpreloaded' as const,
-        reportId: 'en1993-bolt-nonpreloaded',
-        parameters: [{ label: 'F_t,Ed', value: '160 kN' }],
-        includeStatus: true,
-      },
-      columns: boltColumns,
-      rows: boltRows,
-    };
-    const boltCsv = buildCsvExport(boltPayload);
-    const boltLines = boltCsv.slice(1).trim().split('\r\n');
-    expect(boltLines[3]).toBe('Designation,d_b,η_t,η_V+T,Status');
-    expect(boltLines[4]).toBe('-,mm,-,-,-');
-    expect(boltLines[5]).toBe('M20,20,1.13,0.81,FAIL');
-
-    const boltXlsxBytes = buildXlsxExport(boltPayload);
-
     const tmp = mkdtempSync(join(tmpdir(), 'cso-xlsx-test-'));
     try {
       const xlsxPath = join(tmp, 'test.xlsx');
-      const boltXlsxPath = join(tmp, 'bolts.xlsx');
       writeFileSync(xlsxPath, bytes);
-      writeFileSync(boltXlsxPath, boltXlsxBytes);
       const python = resolvePython(libraryDir);
       const res = spawnSync(
         python,
@@ -684,6 +831,8 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
             '    for name in names:',
             '        ET.fromstring(zf.read(name))',
             '    sheet = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")',
+            '    assert "Design Basis: EN 1993 · UK NA (uk)" in sheet',
+            '    assert "Report: uk-en1993-hot-rolled-i-beam-check" in sheet',
             '    assert "457x191x82 UB" in sheet',
             '    assert "37050" in sheet',
             '    assert "PASS" in sheet and "FAIL" in sheet and "N/A" in sheet',
@@ -695,15 +844,9 @@ describe('4. CSV and Excel (.xlsx) export formatting', () => {
             '    assert not any(t.startswith("\'=HYPERLINK") for t in texts)',
             '    ws_el = [el for el in t_els if el.text == "  =SUM(1,2)\\nnext"]',
             '    assert len(ws_el) == 1 and ws_el[0].attrib.get(XML_SPACE) == "preserve"',
-            'with zipfile.ZipFile(sys.argv[2], "r") as zf:',
-            '    assert zf.testzip() is None',
-            '    bolt_sheet = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")',
-            '    assert "Mass" not in bolt_sheet and "kg/m" not in bolt_sheet',
-            '    assert "d_b" in bolt_sheet and "FAIL" in bolt_sheet',
             '    print("OK", len(names))',
           ].join('\n'),
           xlsxPath,
-          boltXlsxPath,
         ],
         { encoding: 'utf8' },
       );
@@ -767,70 +910,120 @@ function describePythonCalc(
   return CalculationDefinitionSchema.parse(JSON.parse(res.stdout));
 }
 
-describe('4b. Engineering safety regressions (live Python batch) & Vite dev sections parity', () => {
-  test('Vite dev handleDevSectionsRequest matches gateway.ts for ?report_id= projection, validation, notes, and links.reports[].inputs', () => {
+describe('4b. Engineering safety regressions (live Python batch) & Vite dev Option A sections parity', () => {
+  test('Vite dev handleDevSectionsRequest matches Option A gateway.ts routes, dynamic projection, dot IDs, and SPA fallback helper', () => {
+    const rootRes = invokeDevSections('/api/v1/sections?region=eu&shape=pfc');
+    expect(rootRes.status).toBe(200);
+    const rootBody = rootRes.body as {
+      totalCatalogs: number;
+      totalSeries: number;
+      totalSections: number;
+      series: { id: string; catalog: string }[];
+    };
+    expect(rootBody.totalCatalogs).toBe(1);
+    expect(rootBody.series.map((s) => s.id)).toEqual(['upe', 'pfc']);
+
+    const catalogRes = invokeDevSections('/api/v1/sections/en');
+    expect(catalogRes.status).toBe(200);
+    const catalogBody = catalogRes.body as {
+      totalSeries: number;
+      totalSections: number;
+      catalog: { id: string };
+    };
+    expect(catalogBody.catalog.id).toBe('en');
+    expect(catalogBody.totalSeries).toBe(20);
+    expect(catalogBody.totalSections).toBe(975);
+
     const chsProj = invokeDevSections(
-      '/api/v1/sections/chs_hf?report_id=en1993-chs&limit=2',
+      '/api/v1/sections/en/chs-hf?report_id=en1993-chs&limit=2',
     );
     expect(chsProj.status).toBe(200);
     const chsBody = chsProj.body as {
       reportId?: string;
-      sections: { inputs: Record<string, number> }[];
+      sections: Record<string, unknown>[];
     };
     expect(chsBody.reportId).toBe('en1993-chs');
-    expect(Object.keys(chsBody.sections[0].inputs).sort()).toEqual([
-      'outside_diameter',
-      'wall_thickness',
-    ]);
+    expect('compatibleReportIds' in chsBody.sections[0]).toBe(false);
+    expect(
+      Object.keys(chsBody.sections[0].inputs as Record<string, number>).sort(),
+    ).toEqual(['outside_diameter', 'wall_thickness']);
 
-    const boltDetail = invokeDevSections(
-      '/api/v1/sections/iso_bolts/m20?report_id=en1993-bolt-preloaded',
+    // Dot-containing section ID on 4-segment route
+    const dotDetail = invokeDevSections(
+      '/api/v1/sections/en/chs-hf/168.3x6.3?report_id=en1993-chs-detailing-fire',
     );
-    expect(boltDetail.status).toBe(200);
-    const boltBody = boltDetail.body as {
+    expect(dotDetail.status).toBe(200);
+    const dotBody = dotDetail.body as {
       reportId?: string;
-      notes?: string;
-      inputs: Record<string, number>;
+      section: { id: string; inputs: Record<string, number> };
       links: {
-        reports: { id: string; inputs: Record<string, number> }[];
+        reports: { reportId: string; inputs: Record<string, number> }[];
       };
     };
-    expect(boltBody.reportId).toBe('en1993-bolt-preloaded');
-    expect(boltBody.inputs).toEqual({ tensile_stress_area: 245 });
-    expect(boltBody.notes).toContain('en1993-bolt-preloaded');
-    const preLink = boltBody.links.reports.find(
-      (r) => r.id === 'en1993-bolt-preloaded',
+    expect(dotBody.reportId).toBe('en1993-chs-detailing-fire');
+    expect(dotBody.section.id).toBe('168.3x6.3');
+    expect(dotBody.section.inputs).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+    });
+    const beamLink = dotBody.links.reports.find(
+      (r) => r.reportId === 'en1993-chs-beam-check',
     );
-    const nonPreLink = boltBody.links.reports.find(
-      (r) => r.id === 'en1993-bolt-nonpreloaded',
-    );
-    expect(preLink?.inputs).toEqual({ tensile_stress_area: 245 });
-    expect(Object.keys(nonPreLink?.inputs ?? {}).sort()).toEqual([
-      'bolt_diameter',
-      'hole_diameter',
-      'mean_head_diameter',
-      'tensile_stress_area',
-    ]);
+    expect(beamLink?.inputs).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+      manufacturing_process: 1,
+    });
 
-    expect(invokeDevSections('/api/v1/sections/chs_hf?report_id=').status).toBe(
+    // Validation errors matching gateway.ts
+    expect(invokeDevSections('/api/v1/sections?catalog=invalid').status).toBe(
+      400,
+    );
+    expect(invokeDevSections('/api/v1/sections?region=us').status).toBe(400);
+    expect(invokeDevSections('/api/v1/sections?shape=bolts').status).toBe(400);
+    expect(invokeDevSections('/api/v1/sections/unknown').status).toBe(404);
+    expect(
+      invokeDevSections('/api/v1/sections/en/chs-hf?report_id=').status,
+    ).toBe(400);
+    expect(invokeDevSections('/api/v1/sections/en/chs-hf?limit=').status).toBe(
       400,
     );
     expect(
-      invokeDevSections('/api/v1/sections/chs_hf?report_id=nonexistent-report')
-        .status,
+      invokeDevSections(
+        '/api/v1/sections/en/chs-hf?report_id=nonexistent-report',
+      ).status,
     ).toBe(404);
     expect(
       invokeDevSections(
-        '/api/v1/sections/chs_hf?report_id=en1993-bolt-nonpreloaded',
+        '/api/v1/sections/en/chs-hf?report_id=en1993-hot-formed-i-beam-check',
       ).status,
     ).toBe(400);
+
+    // SPA dot-path fallback middleware predicate
     expect(
-      invokeDevSections('/api/v1/sections/iso_bolts/m20?report_id=en1993-chs')
-        .status,
-    ).toBe(400);
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/tables/chs-hf/168.3x6.3',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(true);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/api/v1/sections/en/chs-hf/168.3x6.3',
+        headers: { accept: 'application/json' },
+      } as IncomingMessage),
+    ).toBe(false);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/src/App.tsx',
+        headers: { accept: '*/*' },
+      } as IncomingMessage),
+    ).toBe(false);
   });
 
-  test('verifies bolt sizer, high-shear beam-column, slender-web & Class 4 CHS beam checks, and real BatchRowError.message parsing against live Python', {
+  test('verifies CEN/UK/DE design bases, chi_LT,mod, angle defaults, high-shear beam-column, slender-web & Class 4 CHS guards, and BatchRowError parsing against live Python', {
     timeout: 90_000,
   }, async () => {
     const python = resolvePython(libraryDir);
@@ -844,9 +1037,10 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       readonly sourceRel: string;
       readonly reportId: string;
       readonly mode:
-        | 'bolt_nonpreloaded'
-        | 'beam_column_check'
-        | 'beam_check'
+        | 'compression'
+        | 'bending-ltb'
+        | 'beam-column-check'
+        | 'beam-check'
         | 'tension';
       readonly entries: readonly SectionCatalogEntryDto[];
       readonly fixed: Readonly<Record<string, number>>;
@@ -861,11 +1055,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       const declared = new Set(def.inputs.map((i) => i.name));
       const columns = resolveTableColumns(opts.mode, def);
       const outputKeys = resolveBatchOutputKeys(opts.mode, def, columns);
-      const inputRows = prepareBatchInputRows(
-        opts.entries,
-        opts.reportId,
-        declared,
-      );
+      const inputRows = prepareBatchInputRows(opts.entries, declared);
 
       const mockLocalFetch: typeof fetch = async (_url, init) => {
         const parsed = parseDevBatchRequest(String(init?.body), def);
@@ -903,124 +1093,133 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
         expect(bindRes.status, bindRes.stderr || bindRes.stdout).toBe(0);
       }
 
-      const boltEntries = getSeriesSections(
-        'iso_bolts',
+      // 1a. UK NA overlay bending-ltb with auto-derived k_c and chi_LT,mod column
+      const ipeSample = getSeriesSectionList('en', 'ipe').filter((e) =>
+        ['ipe-300', 'ipe-400'].includes(e.id),
       ) as unknown as readonly SectionCatalogEntryDto[];
-
-      // 1a. Non-preloaded bolts — pure tension (F_t,Ed = 160 kN, Class 8.8): M20 must FAIL (tension_utilization ~1.13)
-      const boltTension = await runLiveSeriesBatch({
-        sourceRel: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
-        reportId: 'en1993-bolt-nonpreloaded',
-        mode: 'bolt_nonpreloaded',
-        entries: boltEntries,
-        fixed: {
-          bolt_class: 88,
-          plate_thickness: 12,
-          plate_ultimate_strength: 490,
-          number_of_shear_planes: 1,
-          applied_shear: 0,
-          applied_tension: 160,
+      const ukLtbDef = describePythonCalc(
+        python,
+        join(
+          calcsRoot,
+          'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
+        ),
+        calcsRoot,
+      );
+      const ukFixed = resolveEffectiveFixedInputs({
+        basis: 'uk',
+        definition: ukLtbDef,
+        params: {
+          steel_grade: 355,
+          buckling_length_lt: 6000,
+          moment_factor_c1: 1.5,
+          ltb_method: 1,
         },
       });
-      expect(boltTension.outputKeys).toEqual(
-        expect.arrayContaining([
-          'shear_utilization',
-          'tension_utilization',
-          'bearing_utilization',
-          'punching_shear_utilization',
-          'combined_shear_tension_ratio',
-        ]),
+      expect(ukFixed.moment_modification_kc).toBe(
+        deriveUkMomentModificationKc(1.5),
       );
-      const m20Tension = boltTension.rows.find((r) => r.entry.id === 'm20');
-      expect(m20Tension).toBeDefined();
-      expect(m20Tension?.outputs.combined_shear_tension_ratio).toBeLessThan(
-        1.0,
-      );
-      expect(m20Tension?.outputs.tension_utilization).toBeGreaterThan(1.1);
-      const m20Eval = evaluateSizingRow(m20Tension as SeriesTableRow, {
-        mode: 'bolt_nonpreloaded',
-        reportId: 'en1993-bolt-nonpreloaded',
+      const ukLtb = await runLiveSeriesBatch({
+        sourceRel:
+          'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
+        reportId: 'uk-en1993-hot-rolled-i-bending-ltb',
+        mode: 'bending-ltb',
+        entries: ipeSample,
+        fixed: ukFixed,
+        useProjectRoot: true,
       });
-      expect(m20Eval.status).toBe('fail');
-      expect(m20Eval.governingUtilization).toBeCloseTo(
-        m20Tension?.outputs.tension_utilization ?? 0,
-        6,
+      expect(ukLtb.columns.map((c) => c.key)).toContain(
+        'modified_ltb_reduction_factor',
       );
-      const boltTensionSummary = selectLightestPassingSection(
-        boltTension.rows,
-        { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
-      );
-      expect(boltTensionSummary.lightest?.entry.id).toBe('m22');
-      expect(boltTensionSummary.lightestUtilization).toBeLessThanOrEqual(1.0);
-      expect(boltTensionSummary.lightestUtilization).toBeGreaterThan(0.9);
+      expect(
+        ukLtb.rows[0]?.outputs.modified_ltb_reduction_factor,
+      ).toBeGreaterThan(ukLtb.rows[0]?.outputs.ltb_reduction_factor ?? 0);
 
-      // 1b. Non-preloaded bolts — thin plate bearing (t_p = 4, f_u = 360, 2 shear planes, V_Ed = 80 kN, Class 8.8): M14–M36 must ALL FAIL
-      const boltBearing = await runLiveSeriesBatch({
-        sourceRel: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
-        reportId: 'en1993-bolt-nonpreloaded',
-        mode: 'bolt_nonpreloaded',
-        entries: boltEntries,
+      // 1b. CEN vs DE (DIN NA gamma_m1 = 1.1) compression buckling resistance ratio
+      const cenComp = await runLiveSeriesBatch({
+        sourceRel:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/compression.cso.py',
+        reportId: 'en1993-hot-formed-i-capacity-compression',
+        mode: 'compression',
+        entries: ipeSample,
         fixed: {
-          bolt_class: 88,
-          plate_thickness: 4,
-          plate_ultimate_strength: 360,
-          number_of_shear_planes: 2,
-          applied_shear: 80,
-          applied_tension: 0,
+          steel_grade: 355,
+          buckling_length_y: 4000,
+          buckling_length_z: 4000,
+          gamma_m0: 1.0,
+          gamma_m1: 1.0,
         },
+        useProjectRoot: true,
       });
-      for (const row of boltBearing.rows) {
-        expect(
-          evaluateSizingRow(row, {
-            mode: 'bolt_nonpreloaded',
-            reportId: 'en1993-bolt-nonpreloaded',
-          }).status,
-          `${row.entry.id} must fail bearing`,
-        ).toBe('fail');
+      const deComp = await runLiveSeriesBatch({
+        sourceRel:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/compression.cso.py',
+        reportId: 'en1993-hot-formed-i-capacity-compression',
+        mode: 'compression',
+        entries: ipeSample,
+        fixed: {
+          steel_grade: 355,
+          buckling_length_y: 4000,
+          buckling_length_z: 4000,
+          gamma_m0: 1.0,
+          gamma_m1: 1.1,
+        },
+        useProjectRoot: true,
+      });
+      const cenNb = cenComp.rows[0]?.outputs.governing_buckling_resistance ?? 0;
+      const deNb = deComp.rows[0]?.outputs.governing_buckling_resistance ?? 0;
+      expect(cenNb / deNb).toBeCloseTo(1.1, 4);
+
+      // 1c. Profile-aware angle defaults: compression 2000 mm & equal-angle tension (d0=14, e2=15, p1=50)
+      const eqAngleCompDef = describePythonCalc(
+        python,
+        join(
+          calcsRoot,
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression.cso.py',
+        ),
+        calcsRoot,
+      );
+      const eqCompControls = resolveParameterControls(
+        'compression',
+        eqAngleCompDef,
+        'equal_leg_angle',
+      );
+      for (const name of [
+        'buckling_length_y',
+        'buckling_length_u',
+        'buckling_length_v',
+        'buckling_length_t',
+      ]) {
+        expect(eqCompControls.find((c) => c.name === name)?.defaultValue).toBe(
+          2000,
+        );
       }
-      const boltBearingSummary = selectLightestPassingSection(
-        boltBearing.rows,
-        { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
-      );
-      expect(boltBearingSummary.lightest).toBeUndefined();
-      expect(boltBearingSummary.passingCount).toBe(0);
-      expect(boltBearingSummary.lowestUtilization?.entry.id).toBe('m36');
-      expect(boltBearingSummary.lowestUtilizationValue).toBeGreaterThan(2.0);
 
-      // 1c. Non-preloaded bolts — thin plate tension punching (t_p = 4, f_u = 360, F_t,Ed = 100 kN, Class 10.9): M14–M27 must FAIL
-      const boltPunching = await runLiveSeriesBatch({
-        sourceRel: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
-        reportId: 'en1993-bolt-nonpreloaded',
-        mode: 'bolt_nonpreloaded',
-        entries: boltEntries,
-        fixed: {
-          bolt_class: 109,
-          plate_thickness: 4,
-          plate_ultimate_strength: 360,
-          number_of_shear_planes: 1,
-          applied_shear: 0,
-          applied_tension: 100,
-        },
-      });
-      for (const id of ['m12', 'm14', 'm16', 'm20', 'm22', 'm24', 'm27']) {
-        const row = boltPunching.rows.find((r) => r.entry.id === id);
-        expect(row).toBeDefined();
-        expect(
-          evaluateSizingRow(row as SeriesTableRow, {
-            mode: 'bolt_nonpreloaded',
-            reportId: 'en1993-bolt-nonpreloaded',
-          }).status,
-          `${id} must fail tension/punching shear`,
-        ).toBe('fail');
-      }
-      const boltPunchingSummary = selectLightestPassingSection(
-        boltPunching.rows,
-        { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
+      const eqAngleTensionDef = describePythonCalc(
+        python,
+        join(
+          calcsRoot,
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
+        ),
+        calcsRoot,
       );
-      expect(boltPunchingSummary.lightest?.entry.id).toBe('m30');
+      const eqTensionControls = resolveParameterControls(
+        'tension',
+        eqAngleTensionDef,
+        'equal_leg_angle',
+      );
+      expect(
+        eqTensionControls.find((c) => c.name === 'hole_diameter')?.defaultValue,
+      ).toBe(14);
+      expect(
+        eqTensionControls.find((c) => c.name === 'edge_distance_e2')
+          ?.defaultValue,
+      ).toBe(15);
+      expect(
+        eqTensionControls.find((c) => c.name === 'bolt_pitch_p1')?.defaultValue,
+      ).toBe(50);
 
       // 2. Beam-column check — high shear (V_Ed = 200 kN on 152x152x30 UC): must be NOT APPLICABLE, NEVER PASS
-      const ucSample = getSeriesSections('uc').filter((e) =>
+      const ucSample = getSeriesSectionList('en', 'uc').filter((e) =>
         [
           '152x152x23',
           '152x152x30',
@@ -1030,13 +1229,13 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
         ].includes(e.id),
       ) as unknown as readonly SectionCatalogEntryDto[];
       const ucHighShear = await runLiveSeriesBatch({
-        sourceRel: 'steel/en1993/hot_rolled_i/beam_column_check.cso.py',
+        sourceRel:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_column_check.cso.py',
         reportId: 'en1993-hot-formed-i-beam-column-check',
-        mode: 'beam_column_check',
+        mode: 'beam-column-check',
         entries: ucSample,
         fixed: {
           steel_grade: 355,
-          national_annex: 1,
           buckling_length_y: 4000,
           buckling_length_z: 4000,
           buckling_length_lt: 4000,
@@ -1053,7 +1252,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       expect(uc30?.outputs.governing_utilization).toBeLessThan(1.0);
       expect(uc30?.outputs.shear_utilization).toBeGreaterThan(0.5);
       const uc30Eval = evaluateSizingRow(uc30 as SeriesTableRow, {
-        mode: 'beam_column_check',
+        mode: 'beam-column-check',
         reportId: 'en1993-hot-formed-i-beam-column-check',
       });
       expect(uc30Eval.status).toBe('not-applicable');
@@ -1061,14 +1260,14 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       const ucHighShearSummary = selectLightestPassingSection(
         ucHighShear.rows,
         {
-          mode: 'beam_column_check',
+          mode: 'beam-column-check',
           reportId: 'en1993-hot-formed-i-beam-column-check',
         },
       );
       expect(ucHighShearSummary.lightest?.entry.id).not.toBe('152x152x30');
       expect(ucHighShearSummary.lightest?.entry.id).toBe('254x254x73');
 
-      // 3a. Beam check — slender web shear-buckling exemption at S460: 914x305x201..1016x305x272 UB must be NOT APPLICABLE
+      // 3a. Beam check — slender web shear-buckling exemption at S460 (UK NA overlay): must be NOT APPLICABLE
       const slenderUbIds = [
         '914x305x201',
         '914x305x224',
@@ -1076,17 +1275,17 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
         '1016x305x249',
         '1016x305x272',
       ];
-      const ubBeamSample = getSeriesSections('ub').filter((e) =>
+      const ubBeamSample = getSeriesSectionList('en', 'ub').filter((e) =>
         [...slenderUbIds, '305x165x40'].includes(e.id),
       ) as unknown as readonly SectionCatalogEntryDto[];
       const ubBeamS460 = await runLiveSeriesBatch({
-        sourceRel: 'steel/en1993/hot_rolled_i/beam_check.cso.py',
-        reportId: 'en1993-hot-formed-i-beam-check',
-        mode: 'beam_check',
+        sourceRel:
+          'standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_check.cso.py',
+        reportId: 'uk-en1993-hot-rolled-i-beam-check',
+        mode: 'beam-check',
         entries: ubBeamSample,
         fixed: {
           steel_grade: 460,
-          national_annex: 1,
           buckling_length_lt: 4000,
           moment_factor_c1: 1.0,
           applied_moment_y: 100,
@@ -1109,8 +1308,8 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
           row?.outputs.shear_buckling_slenderness_limit ?? 0,
         );
         const ev = evaluateSizingRow(row as SeriesTableRow, {
-          mode: 'beam_check',
-          reportId: 'en1993-hot-formed-i-beam-check',
+          mode: 'beam-check',
+          reportId: 'uk-en1993-hot-rolled-i-beam-check',
         });
         expect(ev.status, `${id} must be not-applicable`).toBe(
           'not-applicable',
@@ -1118,26 +1317,25 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
         expect(ev.reason).toContain('shear-buckling exemption');
       }
       const ubBeamS460Summary = selectLightestPassingSection(ubBeamS460.rows, {
-        mode: 'beam_check',
-        reportId: 'en1993-hot-formed-i-beam-check',
+        mode: 'beam-check',
+        reportId: 'uk-en1993-hot-rolled-i-beam-check',
       });
       expect(ubBeamS460Summary.passingCount).toBe(1);
       expect(ubBeamS460Summary.errorCount).toBe(slenderUbIds.length);
       expect(ubBeamS460Summary.lightest?.entry.id).toBe('305x165x40');
 
       // 3b. CHS beam check — Class 4 CHS shell shear exemption guard (live Python at S460 MH)
-      const chsCfSample = getSeriesSections('chs_cf').filter((e) =>
+      const chsCfSample = getSeriesSectionList('en', 'chs-cf').filter((e) =>
         ['323.9x6', '323.9x10'].includes(e.id),
       ) as unknown as readonly SectionCatalogEntryDto[];
       const chsBeamClass4 = await runLiveSeriesBatch({
-        sourceRel: 'steel/en1993/chs/beam_check.cso.py',
+        sourceRel: 'standards/en1993/gen1/cen/assemblies/chs/beam_check.cso.py',
         reportId: 'en1993-chs-beam-check',
-        mode: 'beam_check',
+        mode: 'beam-check',
         entries: chsCfSample,
         fixed: {
           steel_grade: 460,
           delivery_condition: 3,
-          national_annex: 1,
           applied_moment_y: 100,
           applied_shear: 50,
         },
@@ -1150,7 +1348,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       expect(chsSlender?.outputs.governing_utilization).toBeLessThan(1.0);
       expect(
         evaluateSizingRow(chsSlender as SeriesTableRow, {
-          mode: 'beam_check',
+          mode: 'beam-check',
           reportId: 'en1993-chs-beam-check',
         }).status,
       ).toBe('not-applicable');
@@ -1159,23 +1357,24 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       );
       expect(
         evaluateSizingRow(chsCompact as SeriesTableRow, {
-          mode: 'beam_check',
+          mode: 'beam-check',
           reportId: 'en1993-chs-beam-check',
         }).status,
       ).toBe('pass');
 
       // 4. Real BatchRowError.message parsing against live executeDevBatch
-      // 4a. Small equal-leg angles failing bolt hole precondition in tension
-      const angleSample = getSeriesSections('equal_angle').slice(
+      // 4a. Small equal-leg angles failing bolt hole precondition when hole_diameter = 22
+      const angleSample = getSeriesSectionList('en', 'equal-angle').slice(
         0,
         8,
       ) as unknown as readonly SectionCatalogEntryDto[];
       const angleTension = await runLiveSeriesBatch({
-        sourceRel: 'steel/en1993/equal_leg_angle/tension.cso.py',
+        sourceRel:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
         reportId: 'en1993-equal-leg-angle-tension',
         mode: 'tension',
         entries: angleSample,
-        fixed: { steel_grade: 355, national_annex: 1 },
+        fixed: { steel_grade: 355, hole_diameter: 22 },
         useProjectRoot: true,
       });
       expect(angleTension.merged.failed).toBeGreaterThan(0);
@@ -1183,17 +1382,17 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       expect(angleTension.rows[0]?.error).toContain('Bolt hole diameter');
 
       // 4b. Class 4 UB failing beam-column precondition in live executeDevBatch
-      const class4UbSample = getSeriesSections('ub').filter((e) =>
+      const class4UbSample = getSeriesSectionList('en', 'ub').filter((e) =>
         ['406x140x39', '305x165x54'].includes(e.id),
       ) as unknown as readonly SectionCatalogEntryDto[];
       const ubClass4Bc = await runLiveSeriesBatch({
-        sourceRel: 'steel/en1993/hot_rolled_i/beam_column_check.cso.py',
+        sourceRel:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_column_check.cso.py',
         reportId: 'en1993-hot-formed-i-beam-column-check',
-        mode: 'beam_column_check',
+        mode: 'beam-column-check',
         entries: class4UbSample,
         fixed: {
           steel_grade: 355,
-          national_annex: 1,
           applied_axial_force: 100,
           applied_moment_y: 20,
           applied_moment_z: 5,
@@ -1208,7 +1407,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
       expect(class4Row?.error).toMatch(/Class 1|Class 4|section_class/i);
       expect(
         evaluateSizingRow(class4Row as SeriesTableRow, {
-          mode: 'beam_column_check',
+          mode: 'beam-column-check',
           reportId: 'en1993-hot-formed-i-beam-column-check',
         }),
       ).toMatchObject({ status: 'not-applicable', reason: class4Row?.error });
@@ -1221,7 +1420,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
             outputs: { governing_utilization: 0.4 },
           },
           {
-            mode: 'beam_column_check',
+            mode: 'beam-column-check',
             reportId: 'en1993-hot-formed-i-beam-column-check',
           },
         ).status,
@@ -1232,7 +1431,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
             ...(ubBeamS460.rows[0] as SeriesTableRow),
             outputs: { governing_utilization: 0.4 },
           },
-          { mode: 'beam_check', reportId: 'en1993-hot-formed-i-beam-check' },
+          { mode: 'beam-check', reportId: 'uk-en1993-hot-rolled-i-beam-check' },
         ).status,
       ).toBe('not-applicable');
       expect(
@@ -1241,16 +1440,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
             ...(chsCompact as SeriesTableRow),
             outputs: { governing_utilization: 0.4 },
           },
-          { mode: 'beam_check', reportId: 'en1993-chs-beam-check' },
-        ).status,
-      ).toBe('not-applicable');
-      expect(
-        evaluateSizingRow(
-          {
-            ...(m20Tension as SeriesTableRow),
-            outputs: { combined_shear_tension_ratio: 0.4 },
-          },
-          { mode: 'bolt_nonpreloaded', reportId: 'en1993-bolt-nonpreloaded' },
+          { mode: 'beam-check', reportId: 'en1993-chs-beam-check' },
         ).status,
       ).toBe('not-applicable');
     } finally {
@@ -1267,7 +1457,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev sect
 });
 
 describe('5. Hosted site routing for /tables and /calc/:id', () => {
-  test('/tables serves prerendered HTML and negotiates Markdown; /calc/:id validates report IDs', async () => {
+  test('/tables serves prerendered HTML with updated meta/og tags for 20 series (975 sections) and CEN/UK/DE bases, and negotiates Markdown', async () => {
     const htmlRes = site.GET(
       new Request('https://library.cs-object.com/tables', {
         headers: { Accept: 'text/html' },
@@ -1281,7 +1471,24 @@ describe('5. Hosted site routing for /tables and /calc/:id', () => {
     const html = await htmlRes.text();
     expect(html).toContain('Series Resistance');
     expect(html).toContain('<script type="module"');
-    expect(html).toContain('https://library.cs-object.com/tables');
+    expect(html).toContain('20 standard');
+    expect(html).toContain('975');
+    expect(html).toContain('German DIN National Annex');
+    expect(html).toContain(
+      '<link rel="canonical" href="https://library.cs-object.com/tables" />',
+    );
+    expect(html).toContain(
+      '<meta property="og:url" content="https://library.cs-object.com/tables" />',
+    );
+    expect(html).toContain(
+      '<meta property="og:title" content="Series Resistance &amp; Sizing Tables — CSO Calculation Library" />',
+    );
+    expect(html).toMatch(
+      /<meta name="description" content="[^"]*20 standard EN steel series \(975 sections\)[^"]*" \/>/,
+    );
+    expect(html).toMatch(
+      /<meta property="og:description" content="[^"]*20 standard EN steel series \(975 sections\)[^"]*" \/>/,
+    );
 
     const mdRes = site.GET(
       new Request('https://library.cs-object.com/tables', {
@@ -1293,8 +1500,13 @@ describe('5. Hosted site routing for /tables and /calc/:id', () => {
       'text/markdown; charset=utf-8',
     );
     const md = await mdRes.text();
+    expect(md).toContain('20 standard EN steel series (975 nominal sections)');
     expect(md).toContain('Universal Beams (UB)');
-    expect(md).toContain('/api/v1/sections/ub');
+    expect(md).toContain('European Heavy Wide-Flange Beams (HEM)');
+    expect(md).toContain('European Parallel Flange Channels (UPE)');
+    expect(md).toContain('/api/v1/sections/en/ipe');
+    expect(md).toContain('/api/v1/sections/en/ub');
+    expect(md).not.toContain('iso_bolts');
 
     const validCalc = site.GET(
       new Request(
@@ -1392,9 +1604,9 @@ function startDevServer(): Promise<{
   });
 }
 
-describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer, export, round-trip persistence, and preset picker', () => {
-  test('navigates between calculations and EC3 rail Tables inside persistent workspace shell, preserves state across round-trips, supports direct /tables URLs, and applies presets', {
-    timeout: 150_000,
+describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Design Basis, sizer, export, navigation state, and preset picker', () => {
+  test('navigates between calculations and EC3 rail Tables, switches CEN/UK/DE bases, persists state, clears stale drilldowns, and applies presets', {
+    timeout: 180_000,
   }, async () => {
     const bindingsDir = join(libraryDir, 'calculations', '_cso_bindings');
     const hadBindings = existsSync(bindingsDir);
@@ -1411,6 +1623,25 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
     const server = await startDevServer();
     const browser = await chromium.launch();
     try {
+      // 0. Verify dot-containing section ID on Vite dev server returns 200 JSON (no 404),
+      //    and dot-containing SPA path returns 200 HTML (no 404).
+      const dotResp = await fetch(
+        `${server.origin}/api/v1/sections/en/chs-hf/168.3x6.3`,
+      );
+      expect(dotResp.status).toBe(200);
+      const dotPayload = (await dotResp.json()) as {
+        section: { id: string; designation: string };
+      };
+      expect(dotPayload.section.id).toBe('168.3x6.3');
+      expect(dotPayload.section.designation).toBe('168.3x6.3 CHS');
+
+      const dotSpaResp = await fetch(
+        `${server.origin}/tables/chs-hf/168.3x6.3`,
+        { headers: { Accept: 'text/html' } },
+      );
+      expect(dotSpaResp.status).toBe(200);
+      expect(await dotSpaResp.text()).toContain('<div id="root">');
+
       const context = await browser.newContext({
         viewport: { width: 1366, height: 900 },
         acceptDownloads: true,
@@ -1423,7 +1654,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
       });
 
       // 1. Start on / -> verify persistent top bar with NO disconnected "Series Tables" header button,
-      //    and verify EC3 + Tables are grouped together in the left discipline rail.
+      //    and verify EC3 + Tables are grouped together in the left discipline rail with NO green indicator dots.
       await page.goto(`${server.origin}/`, {
         waitUntil: 'domcontentloaded',
       });
@@ -1450,6 +1681,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
       });
       expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
       expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('false');
+      expect(await steelGroup.locator('.rounded-full').count()).toBe(0);
 
       // 2. Click Tables in the left rail -> persistent top bar stays mounted with contextual breadcrumb & export buttons
       await tablesRailBtn.click();
@@ -1465,7 +1697,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
       expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('true');
       expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('false');
 
-      // Sidebar body switches to the 19-series catalog browser with all 5 groups
+      // Sidebar body switches to the 20-series CEN-first catalog browser with 4 groups (no Fasteners!)
       const seriesSidebar = sidebar.locator(
         '[data-slot="series-tables-sidebar"]',
       );
@@ -1474,35 +1706,39 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
         await seriesSidebar
           .locator('[data-slot="series-sidebar-item"]')
           .count(),
-      ).toBe(19);
+      ).toBe(20);
       const sidebarText = (await seriesSidebar.textContent()) ?? '';
       for (const groupName of [
-        'Rolled I & H',
-        'Channels & Tees',
+        'European EN 10365',
+        'UK EN 10365',
         'Hollow Sections',
         'Angles',
-        'Fasteners',
       ]) {
         expect(sidebarText).toContain(groupName);
       }
+      expect(sidebarText).not.toContain('Fasteners');
+      expect(sidebarText).toContain('HEM');
+      expect(sidebarText).toContain('UPE');
 
-      // Live UB gross properties batch completes
-      await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
+      // Cold visit defaults to IPE + EN 1993 · CEN
+      const basisSelect = page.locator('#design-basis');
+      expect(await basisSelect.inputValue()).toBe('cen');
+      await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
       await page.getByText('Verified', { exact: true }).waitFor();
 
-      // 3. Pick CHS (HF) and SHS (HF) from the sidebar catalog browser (including search filter)
-      await seriesSidebar.locator('[data-series-id="chs_hf"]').click();
+      // 3. Pick CHS (HF) and SHS (HF) using kebab-case IDs
+      await seriesSidebar.locator('[data-series-id="chs-hf"]').click();
       await page.getByText('168.3x6.3 CHS').waitFor({ timeout: 30_000 });
 
       const seriesFilter = seriesSidebar.getByRole('searchbox', {
         name: 'Filter series',
       });
       await seriesFilter.fill('SHS');
-      await seriesSidebar.locator('[data-series-id="shs_hf"]').click();
+      await seriesSidebar.locator('[data-series-id="shs-hf"]').click();
       await page.getByText('200x200x10 SHS').waitFor({ timeout: 30_000 });
       await seriesFilter.fill('');
 
-      // 4. Switch back to UB in sidebar and enter Beam Sizer mode
+      // 4. Switch to UB in sidebar, enter Beam Sizer mode, switch Design Basis to UK NA (routes to uk-en1993-hot-rolled-i-beam-check)
       await seriesSidebar.locator('[data-series-id="ub"]').click();
       await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
@@ -1512,6 +1748,23 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
       const bannerText = await banner.textContent();
       expect(bannerText).toContain('Lightest passing section');
       expect(bannerText).toContain('passing');
+
+      await basisSelect.selectOption('uk');
+      await page.waitForFunction(
+        () => new URLSearchParams(window.location.search).get('basis') === 'uk',
+      );
+      expect(
+        await page.evaluate(
+          (key) => window.localStorage.getItem(key),
+          DESIGN_BASIS_STORAGE_KEY,
+        ),
+      ).toBe('uk');
+      await banner.waitFor({ timeout: 30_000 });
+      expect(
+        await page
+          .locator('[data-slot="series-tables-workspace"]')
+          .textContent(),
+      ).toContain('uk-en1993-hot-rolled-i-beam-check');
 
       // 4b. Switch to Beam-Column Sizer on UB and verify Class 4 UB row errors render N/A with tooltip
       await page.getByRole('tab', { name: /Beam-Column Sizer/i }).click();
@@ -1528,7 +1781,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
       const class4Tooltip = await class4Badge.first().getAttribute('title');
       expect(class4Tooltip?.length).toBeGreaterThan(10);
 
-      // 4c. Switch back to Beam Sizer, set custom applied moment (250 kNm), filter by 457x191, and export CSV & Excel
+      // 4c. Switch back to Beam Sizer (UK NA), set custom applied moment (250 kNm), filter by 457x191, and export CSV & Excel
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
       await banner.waitFor({ timeout: 30_000 });
       await page.locator('#param-applied_moment_y').fill('250');
@@ -1544,28 +1797,30 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
         page.waitForEvent('download'),
         page.locator('#export-csv').click(),
       ]);
-      expect(csvDownload.suggestedFilename()).toBe('cso-ub-beam_check.csv');
+      expect(csvDownload.suggestedFilename()).toBe('cso-ub-beam-check.csv');
       const csvPath = await csvDownload.path();
       expect(csvPath).toBeTruthy();
       const csvContent = readFileSync(csvPath as string, 'utf8');
       expect(csvContent).toContain('457x191x82 UB');
+      expect(csvContent).toContain('Design Basis: EN 1993 · UK NA (uk)');
+      expect(csvContent).toContain('Report: uk-en1993-hot-rolled-i-beam-check');
       expect(csvContent).toContain('Designation,Mass,Depth');
 
       const [xlsxDownload] = await Promise.all([
         page.waitForEvent('download'),
         page.locator('#export-xlsx').click(),
       ]);
-      expect(xlsxDownload.suggestedFilename()).toBe('cso-ub-beam_check.xlsx');
+      expect(xlsxDownload.suggestedFilename()).toBe('cso-ub-beam-check.xlsx');
       const xlsxPath = await xlsxDownload.path();
       expect(xlsxPath).toBeTruthy();
       const xlsxBytes = readFileSync(xlsxPath as string);
       expect(xlsxBytes[0]).toBe(0x50);
       expect(xlsxBytes[1]).toBe(0x4b);
 
-      // 5. Click 457x191x82 UB row -> opens FormulaSheet inside the SAME persistent CalculationApp shell
+      // 5. Click 457x191x82 UB row -> opens uk-en1993-hot-rolled-i-beam-check FormulaSheet inside the SAME persistent CalculationApp shell
       await page.getByRole('link', { name: /457x191x82 UB/ }).click();
       await page.waitForFunction(() =>
-        window.location.hash.startsWith('#en1993-hot-formed-i-beam-check?'),
+        window.location.hash.startsWith('#uk-en1993-hot-rolled-i-beam-check?'),
       );
       expect(page.url()).toContain('section_depth=460');
       expect(page.url()).toContain('section_width=191.3');
@@ -1576,29 +1831,19 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       await toolbar.waitFor({ state: 'visible' });
-      expect(
-        await toolbar
-          .locator('a[href="/tables"], button', { hasText: 'Series Tables' })
-          .count(),
-      ).toBe(0);
       expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
       expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('false');
-      await sidebar
-        .locator(
-          'a[aria-current="page"][href="#en1993-hot-formed-i-beam-check"]',
-        )
-        .waitFor({ state: 'visible' });
       const backToTableLink = page.locator('[data-slot="back-to-table-link"]', {
         hasText: '← Back to UB Table',
       });
       await backToTableLink.waitFor({ state: 'visible' });
       await page
-        .locator('a[href="/calc/en1993-hot-formed-i-beam-check/changes"]', {
+        .locator('a[href="/calc/uk-en1993-hot-rolled-i-beam-check/changes"]', {
           hasText: 'See Changes',
         })
         .waitFor({ state: 'visible' });
 
-      // Verify seeded inputs + SectionPresetPicker inside Inputs drawer
+      // Verify seeded inputs + SectionPresetPicker inside Inputs drawer on UK overlay report
       await page.getByRole('button', { name: 'Inputs' }).click();
       expect(await page.locator('#input-section_depth').inputValue()).toBe(
         '460.0',
@@ -1630,7 +1875,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
 
-      // 6. Click "← Back to UB Table" -> instantaneous return with preserved series, mode, load, and filter
+      // 6. Click "← Back to UB Table" -> instantaneous return with preserved series, mode, basis, load, and filter
       await backToTableLink.click();
       await page.waitForFunction(() => window.location.pathname === '/tables');
       expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('true');
@@ -1639,6 +1884,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
           .locator('[data-series-id="ub"]')
           .getAttribute('aria-current'),
       ).toBe('true');
+      expect(await basisSelect.inputValue()).toBe('uk');
       expect(
         await page
           .getByRole('tab', { name: /Beam Sizer/i })
@@ -1655,30 +1901,68 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
         .getByRole('link', { name: /457x191x82 UB/ })
         .waitFor({ state: 'visible' });
 
-      // Clicking EC3 in the rail returns to calculation sheet in 1 click, and Tables returns again
-      await steelRailBtn.click();
-      await page.waitForFunction(() => window.location.pathname === '/');
-      expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
-      await tablesRailBtn.click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
-      expect(await page.locator('#param-applied_moment_y').inputValue()).toBe(
-        '250',
-      );
+      // 6b. Drill down again, switch to another report in sidebar -> verify ← Back to Table clears AND visiting See Changes -> Open calculator does NOT re-trigger old drilldown
+      await page.getByRole('link', { name: /457x191x82 UB/ }).click();
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await backToTableLink.waitFor({ state: 'visible' });
 
-      // 7. Direct URL load /tables?series=shs&mode=beam_check opens persistent CalculationApp directly on SHS Beam Sizer
-      await page.goto(`${server.origin}/tables?series=shs&mode=beam_check`, {
-        waitUntil: 'domcontentloaded',
-      });
+      await sidebar.getByRole('tab', { name: 'Sections' }).click();
+      const chsSummaryLink = sidebar.locator(
+        'a[href="#en1993-hot-formed-i-section"]',
+      );
+      await chsSummaryLink.click();
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await page.locator('[data-slot="back-to-table-link"]').count(),
+      ).toBe(0);
+
+      await page
+        .locator('a[href="/calc/en1993-hot-formed-i-section/changes"]')
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/calc/en1993-hot-formed-i-section/changes',
+      );
+      await page.getByRole('button', { name: 'Open calculator' }).click();
+      await page.waitForFunction(
+        () => window.location.hash === '#en1993-hot-formed-i-section',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await page.evaluate(() => window.location.hash)).toBe(
+        '#en1993-hot-formed-i-section',
+      );
+      expect(
+        await page.locator('[data-slot="back-to-table-link"]').count(),
+      ).toBe(0);
+
+      // 7. Direct URL load /tables?series=shs&mode=beam-check&basis=de overrides persisted localStorage ('uk')
+      await page.goto(
+        `${server.origin}/tables?series=shs&mode=beam-check&basis=de`,
+        {
+          waitUntil: 'domcontentloaded',
+        },
+      );
       await toolbar.waitFor({ state: 'visible' });
       expect(await toolbar.textContent()).toContain('CSO Library');
       await toolbar.locator('#export-csv').waitFor({ state: 'visible' });
       await page
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 30_000 });
+      expect(await page.locator('#design-basis').inputValue()).toBe('de');
       expect(
         await page
           .locator(
-            '[data-slot="series-tables-sidebar"] [data-series-id="shs_hf"]',
+            '[data-slot="series-tables-sidebar"] [data-series-id="shs-hf"]',
           )
           .getAttribute('aria-current'),
       ).toBe('true');
@@ -1688,7 +1972,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
           .getAttribute('aria-selected'),
       ).toBe('true');
 
-      // 8. Verify HF vs CF CHS preset applied state + "Open tables ↗" inside SectionPresetPicker
+      // 8. Verify direct drilldown URL open-in-new-tab + HF vs CF CHS preset applied state + "Open tables ↗" inside SectionPresetPicker
       await page.goto(
         `${server.origin}/#en1993-chs-beam-check?outside_diameter=48.3&wall_thickness=5&manufacturing_process=1`,
         {
@@ -1700,6 +1984,9 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       await page.getByRole('button', { name: 'Inputs' }).click();
+      expect(await page.locator('#input-outside_diameter').inputValue()).toBe(
+        '48.3',
+      );
       const chsPicker = page.locator('[data-slot="section-preset-picker"]');
       await chsPicker.waitFor();
       await chsPicker
@@ -1722,7 +2009,7 @@ describe('6. Live Playwright smoke test: Option 4 EC3 rail tables surface, sizer
       expect(
         await page
           .locator(
-            '[data-slot="series-tables-sidebar"] [data-series-id="chs_hf"]',
+            '[data-slot="series-tables-sidebar"] [data-series-id="chs-hf"]',
           )
           .getAttribute('aria-current'),
       ).toBe('true');
