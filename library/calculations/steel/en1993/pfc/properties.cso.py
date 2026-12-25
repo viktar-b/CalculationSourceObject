@@ -195,6 +195,32 @@ def calculate(
             + (web_thickness + root_radius) * flange_thickness
         )
 
+        surface_area_per_metre: Annotated[
+            float,
+            symbol(
+                id="A_m",
+                glyph="A_{m}",
+                description="Surface area per unit length",
+                unit="m^2/m",
+            ),
+        ] = (
+            2.0 * section_depth
+            + 4.0 * section_width
+            - 2.0 * web_thickness
+            - (4.0 - math.pi) * root_radius
+        ) / 1000.0
+
+        surface_area_per_tonne: Annotated[
+            float,
+            symbol(
+                id="A_m_t",
+                glyph="A_{m,t}",
+                description="Surface area per tonne of steel",
+                unit="m^2/t",
+                comment="Factor 1000 converts kg/m to t/m",
+            ),
+        ] = 1000.0 * surface_area_per_metre / mass_per_metre
+
     with document_section(id="bending", title="Second moments of area and moduli"):
         major_axis_rectangular_second_moment: Annotated[
             float,
@@ -646,6 +672,8 @@ def calculate(
     return {
         "area": area,
         "mass_per_metre": mass_per_metre,
+        "surface_area_per_metre": surface_area_per_metre,
+        "surface_area_per_tonne": surface_area_per_tonne,
         "depth_between_fillets": depth_between_fillets,
         "flange_centroid_half_spacing": flange_centroid_half_spacing,
         "centroid_y": centroid_y,

@@ -347,6 +347,26 @@
     ]
   },
   {
+    "id": "en1993-fire-critical-temperature",
+    "title": "EN 1993-1-2 critical steel temperature and shadow factor",
+    "source": "calculations/shared/en1993/fire/critical_temperature.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Critical carbon steel temperature theta_a,cr from degree of utilization mu_0 (Cl. 4.2.4 Eq. 4.22), Cl. 4.2.5.1 shadow correction factor k_sh, effective section factor k_sh [A_m/V], and Table 3.1 verification k_{y,theta} at critical temperature per BS EN 1993-1-2.",
+    "standards": [
+      "BS EN 1993-1-2"
+    ],
+    "tags": [
+      "ec3",
+      "fire",
+      "critical-temperature",
+      "shadow-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
     "id": "en1993-shear-resistance",
     "title": "EN 1993-1-1 plastic shear resistance and high-shear reduction",
     "source": "calculations/shared/en1993/resistance/shear.cso.py",
@@ -444,6 +464,121 @@
       "interaction",
       "buckling",
       "annex-b",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10034-ih",
+    "title": "EN 10034:1993 I- and H-section rolling tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10034_i_h.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Dimensional, shape (flange out-of-squareness and web off-centre), straightness, mass (±4%), and detailing envelope clearance tolerances for hot-rolled structural steel I- and H-sections (UB, UC, UBP, IPE, HE) per BS EN 10034:1993.",
+    "standards": [
+      "BS EN 10034:1993",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10034",
+      "i-section",
+      "h-section",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10279-channels",
+    "title": "EN 10279:2000 hot-rolled channel rolling tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10279_channels.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Dimensional, flange out-of-squareness, major/minor straightness, and depth-stepped mass (±4% / ±6%) tolerances for hot-rolled steel channels (PFC, UPN, UPE) per BS EN 10279:2000.",
+    "standards": [
+      "BS EN 10279:2000",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10279",
+      "channel",
+      "pfc",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10056-angles",
+    "title": "EN 10056-2:1993 equal and unequal angle rolling tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10056_angles.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Leg length, thickness, out-of-squareness, full and local straightness, and thickness-stepped mass (±4% / ±6%) tolerances for hot-rolled structural steel equal and unequal leg angles per BS EN 10056-2:1993.",
+    "standards": [
+      "BS EN 10056-2:1993",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10056",
+      "angle",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10210-hollow",
+    "title": "EN 10210-2 hot-finished hollow section tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Outside dimension, wall thickness (-10%), external corner radius (<= 3t), concavity/convexity (1%), squareness (90 deg ± 1 deg), twist, straightness (0.20% L), and individual-length mass (-6% / +8%) tolerances for hot-finished CHS, SHS, RHS, and EHS per BS EN 10210-2.",
+    "standards": [
+      "BS EN 10210-2",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10210",
+      "hollow-sections",
+      "chs",
+      "shs",
+      "rhs",
+      "ehs",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10219-hollow",
+    "title": "EN 10219-2 cold-formed hollow section tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Side-stepped outside dimension, wall thickness, external corner profile c_1/c_2, concavity/convexity (0.8% min 0.5 mm), squareness (90 deg ± 1 deg), twist, straightness (0.15% / 0.20% L), and mass (±6%) tolerances for cold-formed welded CHS, SHS, and RHS per BS EN 10219-2.",
+    "standards": [
+      "BS EN 10219-2",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10219",
+      "hollow-sections",
+      "chs",
+      "shs",
+      "rhs",
+      "cold-formed",
+      "rolling-tolerances",
       "steel"
     ]
   },
@@ -3025,6 +3160,309 @@
       "plate-girder",
       "beam-column-check",
       "uls"
+    ]
+  },
+  {
+    "id": "en1993-hot-formed-i-detailing-fire",
+    "title": "EN 1993: Hot-rolled I-section detailing and fire properties",
+    "source": "calculations/steel/en1993/hot_rolled_i/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Fabrication notch clearances (C, N, n incorporating BS EN 10034 rolling width tolerance), clear depth between fillets, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, Cl. 4.2.5.1 shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled I- and H-sections.",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10034:1993",
+      "BS EN 10365"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "i-section",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-welded-i-detailing-fire",
+    "title": "EN 1993: Welded I-section detailing and fire properties",
+    "source": "calculations/steel/en1993/welded_i/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Fabrication notch clearances (C, N, n clearing 45° fillet welds), flat web and flange widths, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, Cl. 4.2.5.1 shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for doubly symmetric welded I-sections.",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "welded-i",
+      "plate-girder",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-pfc-detailing-fire",
+    "title": "EN 1993: Parallel flange channel detailing and fire properties",
+    "source": "calculations/steel/en1993/pfc/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Web-back clearances and notch dimensions (C, N, n incorporating BS EN 10279 channel width tolerance), surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and critical temperature theta_a,cr for hot-rolled parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10279:2000",
+      "BS EN 10365"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "pfc",
+      "channel",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-tee-split-from-i-detailing-fire",
+    "title": "EN 1993: Tee split from I- or H-section detailing and fire properties",
+    "source": "calculations/steel/en1993/tee_split_from_i/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Fabrication notch clearances (C, N, n and half-depth tolerance from parent BS EN 10034 I/H section), clear stem depth, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and critical temperature theta_a,cr for structural tees split from rolled I- or H-sections.",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10034:1993"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "tee",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-chs-detailing-fire",
+    "title": "EN 1993: Circular hollow section detailing and fire properties",
+    "source": "calculations/steel/en1993/chs/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Internal bore geometry, surface area per metre and per tonne, 3-/4-sided profile and square box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for circular hollow sections (CHS).",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10210-2",
+      "BS EN 10219-2"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "chs",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-shs-detailing-fire",
+    "title": "EN 1993: Square hollow section detailing and fire properties",
+    "source": "calculations/steel/en1993/shs/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Flat external face width clear of corner radii, internal clear width, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for hot-finished and cold-formed square hollow sections (SHS).",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10210-2",
+      "BS EN 10219-2"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "shs",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-rhs-detailing-fire",
+    "title": "EN 1993: Rectangular hollow section detailing and fire properties",
+    "source": "calculations/steel/en1993/rhs/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Flat external web and flange widths clear of corner radii, internal clear dimensions, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for hot-finished and cold-formed rectangular hollow sections (RHS).",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10210-2",
+      "BS EN 10219-2"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "rhs",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-ehs-detailing-fire",
+    "title": "EN 1993: Elliptical hollow section detailing and fire properties",
+    "source": "calculations/steel/en1993/ehs/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Internal major and minor bore diameters, surface area per metre and per tonne, 3-/4-sided profile and rectangular box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for hot-finished elliptical hollow sections (EHS).",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10210-2"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "ehs",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-equal-leg-angle-detailing-fire",
+    "title": "EN 1993: Equal leg angle detailing and fire properties",
+    "source": "calculations/steel/en1993/equal_leg_angle/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Clear bolting flat leg width (nominal and reduced for BS EN 10056-2 tolerances), minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10056-1",
+      "BS EN 10056-2:1993"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-unequal-leg-angle-detailing-fire",
+    "title": "EN 1993: Unequal leg angle detailing and fire properties",
+    "source": "calculations/steel/en1993/unequal_angle/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Clear bolting flat leg widths for long and short legs (with BS EN 10056-2 tolerances), minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled unequal leg angles.",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10056-1",
+      "BS EN 10056-2:1993"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-equal-angles-detailing-fire",
+    "title": "EN 1993: Back-to-back equal angles detailing and fire properties",
+    "source": "calculations/steel/en1993/back_to_back_equal_angles/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Clear bolting flat leg width, combined back-to-back stem envelope with BS EN 10056-2 thickness tolerances, minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for back-to-back equal leg angles.",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10056-1",
+      "BS EN 10056-2:1993"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "back-to-back",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
+    ]
+  },
+  {
+    "id": "en1993-back-to-back-unequal-angles-detailing-fire",
+    "title": "EN 1993: Back-to-back unequal angles detailing and fire properties",
+    "source": "calculations/steel/en1993/back_to_back_unequal_angles/detailing_fire.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "EN 1993 · Detailing & Fire",
+    "kind": "report",
+    "description": "Clear bolting flat leg widths, combined back-to-back stem envelope with BS EN 10056-2 thickness tolerances, minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for back-to-back unequal leg angles.",
+    "standards": [
+      "BS EN 1993-1-2",
+      "BS EN 10056-1",
+      "BS EN 10056-2:1993"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "angle",
+      "unequal-angle",
+      "back-to-back",
+      "detailing",
+      "fire",
+      "section-factor",
+      "en1993-1-2"
     ]
   }
 ]

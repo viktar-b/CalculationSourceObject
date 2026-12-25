@@ -120,6 +120,7 @@ const STEEL_TOPIC_ORDER = new Map<string, number>([
   ['Tension Capacity', 70],
   ['Combined Interaction', 80],
   ['Member Design Checks', 90],
+  ['Detailing & Fire', 95],
 ]);
 
 function capitalizeFirst(value: string): string {
@@ -401,6 +402,9 @@ function detectSteelStep(report: CatalogReportSummary): {
       return { order: 90, label: 'ULS beam check' };
     }
   }
+  if (group.includes('Detailing & Fire') || id.includes('detailing-fire')) {
+    return { order: 95, label: 'Detailing & fire' };
+  }
   return {
     order: 99,
     label: title.replace(/^EN\s*1993:\s*/i, '').trim() || report.id,
@@ -441,6 +445,22 @@ function classifySteelClause(
       sectionOrder: 10,
       shortLabel,
       badge,
+    };
+  }
+
+  if (id.includes('tolerance')) {
+    const cleaned = stripEc3(title)
+      .replace(/\s+(?:rolling\s+)?tolerances$/i, '')
+      .trim();
+    return {
+      report,
+      disciplineId: 'steel',
+      layer: 'reference',
+      sectionKey: 'ec3-tolerances',
+      sectionLabel: 'Rolling Tolerances',
+      sectionOrder: 60,
+      shortLabel: cleaned || stripEc3(title),
+      badge: 'Tol',
     };
   }
 
