@@ -13,44 +13,75 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const REMAINING_PROFILE_MODULES = [
-  { source: 'steel/en1993/unequal_angle/properties.cso.py', composed: true },
   {
-    source: 'steel/en1993/unequal_angle/effective_compression.cso.py',
-    composed: true,
-  },
-  { source: 'steel/en1993/unequal_angle/compression.cso.py', composed: true },
-  {
-    source: 'steel/en1993/unequal_angle/compression_one_leg.cso.py',
-    composed: true,
-  },
-  { source: 'steel/en1993/unequal_angle/tension.cso.py', composed: true },
-  {
-    source: 'steel/en1993/equal_leg_angle/compression_one_leg.cso.py',
-    composed: true,
-  },
-  { source: 'steel/en1993/equal_leg_angle/tension.cso.py', composed: true },
-  {
-    source: 'steel/en1993/back_to_back_unequal_angles/properties.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/properties.cso.py',
     composed: true,
   },
   {
     source:
-      'steel/en1993/back_to_back_unequal_angles/effective_compression.cso.py',
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_compression.cso.py',
     composed: true,
   },
   {
-    source: 'steel/en1993/back_to_back_unequal_angles/compression.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/compression.cso.py',
     composed: true,
   },
   {
-    source: 'steel/en1993/ehs/effective_compression.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/compression_one_leg.cso.py',
     composed: true,
   },
-  { source: 'steel/en1993/ehs/compression.cso.py', composed: true },
-  { source: 'steel/en1993/ehs/bending.cso.py', composed: true },
-  { source: 'steel/en1993/rhs/effective_bending.cso.py', composed: true },
   {
-    source: 'steel/en1993/pfc/compression_web_connected.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression_one_leg.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/properties.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/ehs/effective_compression.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/ehs/compression.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/ehs/bending.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py',
     composed: true,
   },
 ] as const;
@@ -111,7 +142,7 @@ afterAll(() => {
   }
 });
 
-describe('steel/en1993 remaining profiles compile-first and physics-invariant checks', () => {
+describe('EN 1993 remaining profiles compile-first and physics-invariant checks', () => {
   test('bindings check and strict lint pass across all 15 new and updated modules', () => {
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
@@ -148,11 +179,13 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       // unequal_angle
       {
         label: 'unequal_angle properties default',
-        source: 'steel/en1993/unequal_angle/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/properties.cso.py',
       },
       {
         label: 'unequal_angle properties equal-leg limit (zero fillets)',
-        source: 'steel/en1993/unequal_angle/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/properties.cso.py',
         inputs: {
           long_leg: 100,
           short_leg: 100,
@@ -163,7 +196,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle eff_comp Class 3 S275',
-        source: 'steel/en1993/unequal_angle/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_compression.cso.py',
         composed: true,
         inputs: {
           long_leg: 100,
@@ -176,7 +210,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle eff_comp Class 4 S460 EN 10025-4',
-        source: 'steel/en1993/unequal_angle/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_compression.cso.py',
         composed: true,
         inputs: {
           long_leg: 200,
@@ -190,7 +225,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle compression Class 3 UK NA',
-        source: 'steel/en1993/unequal_angle/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/compression.cso.py',
         composed: true,
         inputs: {
           long_leg: 100,
@@ -203,7 +239,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle compression Class 4 CEN NA',
-        source: 'steel/en1993/unequal_angle/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/compression.cso.py',
         composed: true,
         inputs: {
           long_leg: 200,
@@ -219,7 +256,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle compression_one_leg Class 3 UK NA',
-        source: 'steel/en1993/unequal_angle/compression_one_leg.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/compression_one_leg.cso.py',
         composed: true,
         inputs: {
           long_leg: 100,
@@ -232,7 +270,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle compression_one_leg Class 4 CEN NA',
-        source: 'steel/en1993/unequal_angle/compression_one_leg.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/compression_one_leg.cso.py',
         composed: true,
         inputs: {
           long_leg: 200,
@@ -245,13 +284,15 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle tension 1 bolt long leg',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: { connected_leg: 1, bolt_count: 1, edge_distance_e2: 40 },
       },
       {
         label: 'unequal_angle tension 2 bolts low pitch short leg',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: {
           connected_leg: 2,
@@ -262,7 +303,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle tension 2 bolts mid pitch',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: {
           connected_leg: 1,
@@ -273,7 +315,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle tension 1 bolt long leg with narrow short leg',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: {
           long_leg: 150,
@@ -289,7 +332,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle tension 3 bolts high pitch CEN NA',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: {
           connected_leg: 1,
@@ -302,7 +346,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       // equal_leg_angle completions
       {
         label: 'equal_leg_angle compression_one_leg Class 3 UK NA',
-        source: 'steel/en1993/equal_leg_angle/compression_one_leg.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression_one_leg.cso.py',
         composed: true,
         inputs: {
           side_length: 100,
@@ -313,7 +358,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'equal_leg_angle compression_one_leg Class 4 CEN NA',
-        source: 'steel/en1993/equal_leg_angle/compression_one_leg.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression_one_leg.cso.py',
         composed: true,
         inputs: {
           side_length: 150,
@@ -325,37 +371,42 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'equal_leg_angle tension 1 bolt',
-        source: 'steel/en1993/equal_leg_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
         composed: true,
         inputs: { bolt_count: 1, hole_diameter: 22, edge_distance_e2: 40 },
       },
       {
         label: 'equal_leg_angle tension 2 bolts interpolated',
-        source: 'steel/en1993/equal_leg_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
         composed: true,
         inputs: { bolt_count: 2, hole_diameter: 22, bolt_pitch_p1: 80 },
       },
       {
         label: 'equal_leg_angle tension 3 bolts low pitch',
-        source: 'steel/en1993/equal_leg_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
         composed: true,
         inputs: { bolt_count: 3, hole_diameter: 22, bolt_pitch_p1: 50 },
       },
       // back_to_back_unequal_angles
       {
         label: '2L unequal properties long legs back-to-back',
-        source: 'steel/en1993/back_to_back_unequal_angles/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/properties.cso.py',
         inputs: { angle_orientation: 1, angle_spacing: 10 },
       },
       {
         label: '2L unequal properties short legs back-to-back',
-        source: 'steel/en1993/back_to_back_unequal_angles/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/properties.cso.py',
         inputs: { angle_orientation: 2, angle_spacing: 0 },
       },
       {
         label: '2L unequal eff_comp Class 3 long back-to-back',
         source:
-          'steel/en1993/back_to_back_unequal_angles/effective_compression.cso.py',
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_compression.cso.py',
         composed: true,
         inputs: {
           long_leg: 100,
@@ -369,7 +420,7 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       {
         label: '2L unequal eff_comp Class 4 short back-to-back',
         source:
-          'steel/en1993/back_to_back_unequal_angles/effective_compression.cso.py',
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_compression.cso.py',
         composed: true,
         inputs: {
           long_leg: 200,
@@ -383,13 +434,15 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: '2L unequal compression long back-to-back UK NA',
-        source: 'steel/en1993/back_to_back_unequal_angles/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/compression.cso.py',
         composed: true,
         inputs: { angle_orientation: 1, national_annex: 1 },
       },
       {
         label: '2L unequal compression short back-to-back Class 4 CEN NA',
-        source: 'steel/en1993/back_to_back_unequal_angles/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/compression.cso.py',
         composed: true,
         inputs: {
           long_leg: 200,
@@ -404,7 +457,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       // ehs completions
       {
         label: 'ehs eff_comp Class 1 hot-finished',
-        source: 'steel/en1993/ehs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/ehs/effective_compression.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 200,
@@ -415,7 +469,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs eff_comp Class 2',
-        source: 'steel/en1993/ehs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/ehs/effective_compression.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 300,
@@ -426,7 +481,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs eff_comp Class 3',
-        source: 'steel/en1993/ehs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/ehs/effective_compression.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 300,
@@ -437,7 +493,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs eff_comp Class 4 short shell',
-        source: 'steel/en1993/ehs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/ehs/effective_compression.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 400,
@@ -450,7 +507,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs eff_comp Class 4 long shell BC1',
-        source: 'steel/en1993/ehs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/ehs/effective_compression.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 400,
@@ -464,7 +522,7 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs compression hot-finished S460 curve a0',
-        source: 'steel/en1993/ehs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/compression.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 250,
@@ -477,7 +535,7 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs compression cold-formed Class 4 curve c',
-        source: 'steel/en1993/ehs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/compression.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 400,
@@ -490,7 +548,7 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs bending major y-y high aspect ratio (h/b > 1.357)',
-        source: 'steel/en1993/ehs/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/bending.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 300,
@@ -502,7 +560,7 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs bending major y-y low aspect ratio (h/b <= 1.357)',
-        source: 'steel/en1993/ehs/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/bending.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 220,
@@ -513,7 +571,7 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'ehs bending minor z-z Class 4',
-        source: 'steel/en1993/ehs/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/bending.cso.py',
         composed: true,
         inputs: {
           major_outer_diameter: 400,
@@ -526,12 +584,14 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       // rhs minor-axis z-z effective bending
       {
         label: 'rhs eff_bending default major y-y Class 1',
-        source: 'steel/en1993/rhs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
         composed: true,
       },
       {
         label: 'rhs eff_bending major y-y Class 4',
-        source: 'steel/en1993/rhs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
         composed: true,
         inputs: {
           section_depth: 300,
@@ -543,7 +603,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'rhs eff_bending minor z-z Class 4 cold-formed',
-        source: 'steel/en1993/rhs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
         composed: true,
         inputs: {
           section_depth: 300,
@@ -557,7 +618,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       // pfc web-connected compression
       {
         label: 'pfc web-connected compression Class 1-2 UK NA',
-        source: 'steel/en1993/pfc/compression_web_connected.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py',
         composed: true,
         inputs: {
           section_depth: 300,
@@ -570,7 +632,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'pfc web-connected compression Class 4 slender web CEN NA',
-        source: 'steel/en1993/pfc/compression_web_connected.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py',
         composed: true,
         inputs: {
           section_depth: 430,
@@ -585,7 +648,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'pfc web-connected compression Class 4 thin flange S460',
-        source: 'steel/en1993/pfc/compression_web_connected.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py',
         composed: true,
         inputs: {
           section_depth: 300,
@@ -622,18 +686,21 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
     }[] = [
       {
         label: 'unequal_angle long_leg < short_leg',
-        source: 'steel/en1993/unequal_angle/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/properties.cso.py',
         inputs: { long_leg: 80, short_leg: 100, thickness: 10 },
       },
       {
         label: 'unequal_angle tension e_2 <= 0.5 d_0',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: { hole_diameter: 22, edge_distance_e2: 11 },
       },
       {
         label: 'unequal_angle tension short leg e_2 >= short_leg',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: {
           long_leg: 150,
@@ -647,7 +714,8 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'unequal_angle tension short leg hole_diameter >= short_leg - t',
-        source: 'steel/en1993/unequal_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
         inputs: {
           long_leg: 150,
@@ -663,31 +731,35 @@ describe('steel/en1993 remaining profiles compile-first and physics-invariant ch
       },
       {
         label: 'equal_leg_angle tension invalid bolt_count',
-        source: 'steel/en1993/equal_leg_angle/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
         composed: true,
         inputs: { bolt_count: 4 },
       },
       {
         label: '2L unequal compression spacing > 3 t_t',
-        source: 'steel/en1993/back_to_back_unequal_angles/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/compression.cso.py',
         composed: true,
         inputs: { thickness: 10, angle_spacing: 35 },
       },
       {
         label: 'ehs bending major < minor diameter',
-        source: 'steel/en1993/ehs/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/bending.cso.py',
         composed: true,
         inputs: { major_outer_diameter: 150, minor_outer_diameter: 200 },
       },
       {
         label: 'rhs effective_bending invalid bending_axis',
-        source: 'steel/en1993/rhs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
         composed: true,
         inputs: { bending_axis: 3 },
       },
       {
         label: 'pfc web-connected S420 with EN 10025-2',
-        source: 'steel/en1993/pfc/compression_web_connected.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py',
         composed: true,
         inputs: { steel_grade: 420, en10025_part: 2 },
       },
@@ -711,29 +783,29 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.steel.en1993.equal_leg_angle.properties import calculate as eq_props
-from _cso_bindings.steel.en1993.equal_leg_angle.effective_compression import calculate as eq_ec
-from _cso_bindings.steel.en1993.equal_leg_angle.compression import calculate as eq_comp
-from _cso_bindings.steel.en1993.equal_leg_angle.compression_one_leg import calculate as eq_bb
-from _cso_bindings.steel.en1993.equal_leg_angle.tension import calculate as eq_tens
-from _cso_bindings.steel.en1993.unequal_angle.properties import calculate as uneq_props
-from _cso_bindings.steel.en1993.unequal_angle.effective_compression import calculate as uneq_ec
-from _cso_bindings.steel.en1993.unequal_angle.compression import calculate as uneq_comp
-from _cso_bindings.steel.en1993.unequal_angle.compression_one_leg import calculate as uneq_bb
-from _cso_bindings.steel.en1993.unequal_angle.tension import calculate as uneq_tens
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.compression import calculate as eq_2l_comp
-from _cso_bindings.steel.en1993.back_to_back_unequal_angles.properties import calculate as uneq_2l_props
-from _cso_bindings.steel.en1993.back_to_back_unequal_angles.effective_compression import calculate as uneq_2l_ec
-from _cso_bindings.steel.en1993.back_to_back_unequal_angles.compression import calculate as uneq_2l_comp
-from _cso_bindings.steel.en1993.chs.effective_compression import calculate as chs_ec
-from _cso_bindings.steel.en1993.chs.compression import calculate as chs_comp
-from _cso_bindings.steel.en1993.chs.bending_ltb import calculate as chs_bend
-from _cso_bindings.steel.en1993.ehs.effective_compression import calculate as ehs_ec
-from _cso_bindings.steel.en1993.ehs.compression import calculate as ehs_comp
-from _cso_bindings.steel.en1993.ehs.bending import calculate as ehs_bend
-from _cso_bindings.steel.en1993.rhs.effective_bending import calculate as rhs_eb
-from _cso_bindings.steel.en1993.pfc.compression import calculate as pfc_comp
-from _cso_bindings.steel.en1993.pfc.compression_web_connected import calculate as pfc_web
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.properties import calculate as eq_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.effective_compression import calculate as eq_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.compression import calculate as eq_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.compression_one_leg import calculate as eq_bb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.tension import calculate as eq_tens
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.properties import calculate as uneq_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.effective_compression import calculate as uneq_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.compression import calculate as uneq_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.compression_one_leg import calculate as uneq_bb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.tension import calculate as uneq_tens
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.compression import calculate as eq_2l_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_unequal_angles.properties import calculate as uneq_2l_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_unequal_angles.effective_compression import calculate as uneq_2l_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_unequal_angles.compression import calculate as uneq_2l_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.effective_compression import calculate as chs_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.compression import calculate as chs_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.bending_ltb import calculate as chs_bend
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.effective_compression import calculate as ehs_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.compression import calculate as ehs_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.bending import calculate as ehs_bend
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.effective_bending import calculate as rhs_eb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.compression import calculate as pfc_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.compression_web_connected import calculate as pfc_web
 
 # 1. Degenerate limit: unequal_angle(h=b) == equal_leg_angle(h)
 leg, t, r1, r2 = 150.0, 10.0, 16.0, 8.0

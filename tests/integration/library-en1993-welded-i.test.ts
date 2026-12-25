@@ -18,16 +18,16 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const WELDED_I_MODULES = [
-  'steel/en1993/welded_i/properties.cso.py',
-  'steel/en1993/welded_i/effective_compression.cso.py',
-  'steel/en1993/welded_i/effective_bending.cso.py',
-  'steel/en1993/welded_i/compression.cso.py',
-  'steel/en1993/welded_i/bending_ltb.cso.py',
-  'steel/en1993/welded_i/shear_web.cso.py',
-  'steel/en1993/welded_i/tension.cso.py',
-  'steel/en1993/welded_i/interaction.cso.py',
-  'steel/en1993/welded_i/beam_check.cso.py',
-  'steel/en1993/welded_i/beam_column_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/properties.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/effective_compression.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/effective_bending.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/compression.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/bending_ltb.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/shear_web.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/tension.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/interaction.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/beam_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/welded_i/beam_column_check.cso.py',
 ] as const;
 
 let tempDir = '';
@@ -201,12 +201,16 @@ describe('EN 1993 welded I-section profile suite', () => {
       const result = executeAndDeriveOutcomes(relSource);
       const elasticCount =
         result.moduleCounts[
-          'shared/en1993/material/elastic_constants.cso.py'
+          'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py'
         ] ?? 0;
       const annexCount =
-        result.moduleCounts['shared/en1993/national_annex.cso.py'] ?? 0;
+        result.moduleCounts[
+          'standards/en1993/gen1/cen/clauses/national_annex.cso.py'
+        ] ?? 0;
       const propertiesCount =
-        result.moduleCounts['steel/en1993/welded_i/properties.cso.py'] ?? 0;
+        result.moduleCounts[
+          'standards/en1993/gen1/cen/assemblies/welded_i/properties.cso.py'
+        ] ?? 0;
 
       expect(
         elasticCount,
@@ -223,7 +227,7 @@ describe('EN 1993 welded I-section profile suite', () => {
       if (relSource.endsWith('/beam_column_check.cso.py')) {
         expect(
           result.moduleCounts[
-            'shared/en1993/resistance/web_transverse_force.cso.py'
+            'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py'
           ] ?? 0,
           `${relSource} unused web_transverse_force`,
         ).toBe(0);
@@ -235,7 +239,8 @@ describe('EN 1993 welded I-section profile suite', () => {
   }, 120_000);
 
   test('welded_i beam_check produces Pass, Fail, Applicable, and propagated Not-applicable outcomes', () => {
-    const source = 'steel/en1993/welded_i/beam_check.cso.py';
+    const source =
+      'standards/en1993/gen1/cen/assemblies/welded_i/beam_check.cso.py';
 
     const safeInputs = {
       applied_moment_y: 250,
@@ -293,7 +298,8 @@ describe('EN 1993 welded I-section profile suite', () => {
   }, 120_000);
 
   test('welded_i beam_column_check produces Pass, Fail, Applicable, and Cl. 6.2.8 low-shear Not-applicable propagation', () => {
-    const source = 'steel/en1993/welded_i/beam_column_check.cso.py';
+    const source =
+      'standards/en1993/gen1/cen/assemblies/welded_i/beam_column_check.cso.py';
 
     const safeInputs = {
       applied_axial_force: 500,

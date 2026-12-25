@@ -16,7 +16,7 @@ Read the single-source [authoring contract](../../../packages/cso-python/src/cso
 ## Workflow
 
 1. Discover existing reusable modules before writing formulas:
-   - Library: `npm run lib -- list --scope shared` (or `npm run lib -- list`).
+   - Library: `npm run lib -- list --scope core` or `npm run lib -- list --scope standards/en1993/gen1/cen/clauses` (or `npm run lib -- list`).
    - Standalone project: `npm run cso -- calc list <dir>`.
 2. Check downstream callers before changing an existing interface or unit:
    - Library: `npm run lib -- callers <id-or-path>`.

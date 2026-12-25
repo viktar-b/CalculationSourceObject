@@ -14,39 +14,42 @@ const python = resolvePython(repoRoot);
 
 const SHARED_EN1993_MODULES = [
   {
-    source: 'shared/en1993/material/elastic_constants.cso.py',
+    source:
+      'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py',
     composed: false,
   },
   {
-    source: 'shared/en1993/national_annex.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
     composed: false,
   },
   {
-    source: 'shared/en1993/material/yield_strength.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
     composed: false,
   },
   {
-    source: 'shared/en1993/material/hollow_section_strength.cso.py',
+    source:
+      'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
     composed: false,
   },
   {
-    source: 'shared/en1993/plates/internal_element.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/plates/internal_element.cso.py',
     composed: false,
   },
   {
-    source: 'shared/en1993/plates/outstand_element.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/plates/outstand_element.cso.py',
     composed: false,
   },
   {
-    source: 'shared/en1993/buckling/perry_robertson.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/buckling/perry_robertson.cso.py',
     composed: false,
   },
   {
-    source: 'shared/en1993/buckling/flexural_member.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/buckling/flexural_member.cso.py',
     composed: true,
   },
   {
-    source: 'shared/en1993/buckling/torsional_flexural.cso.py',
+    source:
+      'standards/en1993/gen1/cen/clauses/buckling/torsional_flexural.cso.py',
     composed: true,
   },
 ] as const;
@@ -107,8 +110,8 @@ afterAll(() => {
   }
 });
 
-describe('shared/en1993 foundation compile-first and invariant checks', () => {
-  test('bindings check and strict lint pass across all shared/en1993 modules', () => {
+describe('EN 1993 CEN clause foundation compile-first and invariant checks', () => {
+  test('bindings check and strict lint pass across all EN 1993 CEN clause modules', () => {
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
 
@@ -134,7 +137,7 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
     }
   }, 60_000);
 
-  test('multi-branch cso verify passes across valid branches of every shared/en1993 module', () => {
+  test('multi-branch cso verify passes across valid branches of every EN 1993 CEN clause module', () => {
     const validCases: {
       label: string;
       source: string;
@@ -143,56 +146,65 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
     }[] = [
       {
         label: 'elastic_constants (0-arg)',
-        source: 'shared/en1993/material/elastic_constants.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py',
       },
       {
         label: 'national_annex UK NA',
-        source: 'shared/en1993/national_annex.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
         inputs: { national_annex: 1 },
       },
       {
         label: 'national_annex CEN',
-        source: 'shared/en1993/national_annex.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
         inputs: { national_annex: 2 },
       },
       {
         label: 'yield_strength EN 10025-2 S235 thin',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 10, steel_grade: 235, en10025_part: 2 },
       },
       {
         label: 'yield_strength EN 10025-2 S275 <3mm',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 2, steel_grade: 275, en10025_part: 2 },
       },
       {
         label: 'yield_strength EN 10025-2 S355 >100mm',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 120, steel_grade: 355, en10025_part: 2 },
       },
       {
         label: 'yield_strength EN 10025-2 S460 >80mm',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 90, steel_grade: 460, en10025_part: 2 },
       },
       {
         label: 'yield_strength EN 10025-3 S420 >100mm',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 120, steel_grade: 420, en10025_part: 3 },
       },
       {
         label: 'yield_strength EN 10025-4 S275 40<t<=63mm',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 50, steel_grade: 275, en10025_part: 4 },
       },
       {
         label: 'yield_strength EN 10025-4 S460 >100mm',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 120, steel_grade: 460, en10025_part: 4 },
       },
       {
         label: 'hollow_section EN 10210-1 non-alloy S355 <3mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           thickness: 2,
           steel_grade: 355,
@@ -202,7 +214,8 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'hollow_section EN 10210-1 non-alloy S235 >40mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           thickness: 50,
           steel_grade: 235,
@@ -212,7 +225,8 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'hollow_section EN 10210-1 normalized S460 >40mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           thickness: 50,
           steel_grade: 460,
@@ -222,7 +236,8 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'hollow_section EN 10219-1 non-alloy S275 >16mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           thickness: 25,
           steel_grade: 275,
@@ -232,7 +247,8 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'hollow_section EN 10219-1 normalized S460 <=16mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           thickness: 12,
           steel_grade: 460,
@@ -242,7 +258,8 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'hollow_section EN 10219-1 TMCP S355 >16mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           thickness: 25,
           steel_grade: 355,
@@ -252,7 +269,8 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'hollow_section EN 10219-1 TMCP S420 >16mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           thickness: 25,
           steel_grade: 420,
@@ -262,66 +280,78 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'internal_element uniform compression slender',
-        source: 'shared/en1993/plates/internal_element.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/plates/internal_element.cso.py',
         inputs: { slenderness_ratio: 60, stress_ratio: 1 },
       },
       {
         label: 'internal_element pure bending psi=-1',
-        source: 'shared/en1993/plates/internal_element.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/plates/internal_element.cso.py',
         inputs: { slenderness_ratio: 120, stress_ratio: -1 },
       },
       {
         label: 'internal_element tension-dominated psi=-2',
-        source: 'shared/en1993/plates/internal_element.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/plates/internal_element.cso.py',
         inputs: { slenderness_ratio: 120, stress_ratio: -2 },
       },
       {
         label: 'outstand_element tip compression psi=0',
-        source: 'shared/en1993/plates/outstand_element.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/plates/outstand_element.cso.py',
         inputs: { slenderness_ratio: 20, stress_ratio: 0, stress_mode: 1 },
       },
       {
         label: 'outstand_element root compression psi=-0.5',
-        source: 'shared/en1993/plates/outstand_element.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/plates/outstand_element.cso.py',
         inputs: { slenderness_ratio: 25, stress_ratio: -0.5, stress_mode: 2 },
       },
       {
         label: 'perry_robertson plateau lambda<=0.2',
-        source: 'shared/en1993/buckling/perry_robertson.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/perry_robertson.cso.py',
         inputs: { slenderness: 0.15, imperfection_factor: 0.21 },
       },
       {
         label: 'perry_robertson active buckling',
-        source: 'shared/en1993/buckling/perry_robertson.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/perry_robertson.cso.py',
         inputs: { slenderness: 1.4, imperfection_factor: 0.49 },
       },
       {
         label: 'flexural_member stocky plateau',
-        source: 'shared/en1993/buckling/flexural_member.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/flexural_member.cso.py',
         composed: true,
         inputs: { buckling_length: 800, gamma_m1: 1.0 },
       },
       {
         label: 'flexural_member slender custom gamma_M1',
-        source: 'shared/en1993/buckling/flexural_member.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/flexural_member.cso.py',
         composed: true,
         inputs: { buckling_length: 7000, gamma_m1: 1.1 },
       },
       {
         label: 'torsional_flexural doubly symmetric closed (I_w=0, e_sc=0)',
-        source: 'shared/en1993/buckling/torsional_flexural.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/torsional_flexural.cso.py',
         composed: true,
         inputs: { shear_centre_offset: 0, warping_constant: 0 },
       },
       {
         label: 'torsional_flexural monosymmetric channel',
-        source: 'shared/en1993/buckling/torsional_flexural.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/torsional_flexural.cso.py',
         composed: true,
         inputs: { shear_centre_offset: 56, warping_constant: 2.19e11 },
       },
       {
         label: 'torsional_flexural monosymmetric angle (I_w=0)',
-        source: 'shared/en1993/buckling/torsional_flexural.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/torsional_flexural.cso.py',
         composed: true,
         inputs: { shear_centre_offset: 35, warping_constant: 0 },
       },
@@ -349,47 +379,55 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
     }[] = [
       {
         label: 'national_annex invalid choice',
-        source: 'shared/en1993/national_annex.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
         inputs: { national_annex: 3 },
       },
       {
         label: 'yield_strength thickness <= 0',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 0 },
       },
       {
         label: 'yield_strength S420 under EN 10025-2',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { steel_grade: 420, en10025_part: 2 },
       },
       {
         label: 'yield_strength S235 under EN 10025-3',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { steel_grade: 235, en10025_part: 3 },
       },
       {
         label: 'yield_strength S460 under EN 10025-2 with t < 3 mm',
-        source: 'shared/en1993/material/yield_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
         inputs: { thickness: 2.0, steel_grade: 460, en10025_part: 2 },
       },
       {
         label: 'hollow_section EN 10219 t > 40mm',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: { thickness: 45, manufacturing_process: 2 },
       },
       {
         label: 'hollow_section EN 10210 TMCP rejected',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: { manufacturing_process: 1, delivery_condition: 3 },
       },
       {
         label: 'hollow_section non-alloy S460 rejected',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: { delivery_condition: 1, steel_grade: 460 },
       },
       {
         label: 'hollow_section EN 10219 S420NH rejected',
-        source: 'shared/en1993/material/hollow_section_strength.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py',
         inputs: {
           manufacturing_process: 2,
           delivery_condition: 2,
@@ -398,28 +436,33 @@ describe('shared/en1993 foundation compile-first and invariant checks', () => {
       },
       {
         label: 'internal_element stress_ratio out of bounds',
-        source: 'shared/en1993/plates/internal_element.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/plates/internal_element.cso.py',
         inputs: { stress_ratio: 1.5 },
       },
       {
         label: 'outstand_element root compression psi < -1',
-        source: 'shared/en1993/plates/outstand_element.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/plates/outstand_element.cso.py',
         inputs: { stress_mode: 2, stress_ratio: -1.5 },
       },
       {
         label: 'perry_robertson negative slenderness',
-        source: 'shared/en1993/buckling/perry_robertson.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/perry_robertson.cso.py',
         inputs: { slenderness: -0.1 },
       },
       {
         label: 'flexural_member zero gamma_m1',
-        source: 'shared/en1993/buckling/flexural_member.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/flexural_member.cso.py',
         composed: true,
         inputs: { gamma_m1: 0 },
       },
       {
         label: 'torsional_flexural negative shear_centre_offset',
-        source: 'shared/en1993/buckling/torsional_flexural.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/torsional_flexural.cso.py',
         composed: true,
         inputs: { shear_centre_offset: -1 },
       },
@@ -441,15 +484,15 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.material.elastic_constants import calculate as elastic_constants
-from _cso_bindings.shared.en1993.national_annex import calculate as national_annex
-from _cso_bindings.shared.en1993.material.yield_strength import calculate as yield_strength
-from _cso_bindings.shared.en1993.material.hollow_section_strength import calculate as hollow_strength
-from _cso_bindings.shared.en1993.plates.internal_element import calculate as internal_element
-from _cso_bindings.shared.en1993.plates.outstand_element import calculate as outstand_element
-from _cso_bindings.shared.en1993.buckling.perry_robertson import calculate as perry_robertson
-from _cso_bindings.shared.en1993.buckling.flexural_member import calculate as flexural_member
-from _cso_bindings.shared.en1993.buckling.torsional_flexural import calculate as torsional_flexural
+from _cso_bindings.standards.en1993.gen1.cen.clauses.material.elastic_constants import calculate as elastic_constants
+from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import calculate as national_annex
+from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import calculate as yield_strength
+from _cso_bindings.standards.en1993.gen1.cen.clauses.material.hollow_section_strength import calculate as hollow_strength
+from _cso_bindings.standards.en1993.gen1.cen.clauses.plates.internal_element import calculate as internal_element
+from _cso_bindings.standards.en1993.gen1.cen.clauses.plates.outstand_element import calculate as outstand_element
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.perry_robertson import calculate as perry_robertson
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member import calculate as flexural_member
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.torsional_flexural import calculate as torsional_flexural
 
 # 1. Elastic constants physical ordering
 ec = elastic_constants()

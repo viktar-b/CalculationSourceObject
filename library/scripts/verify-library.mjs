@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { ReportManifestSchema } from '@cs-object/core';
 import { checkArchitectureContract } from './architecture-contract.mjs';
 import {
-  collectCalculationFiles,
+  collectFiles,
   collectTestCaseFiles,
   failUsage,
   parseConcurrencyValue,
@@ -87,7 +87,10 @@ function checkBrandingGuardrail() {
     join(libraryDir, 'reports.json'),
     join(libraryDir, 'README.md'),
     join(libraryDir, 'ARCHITECTURE.md'),
-    ...collectCalculationFiles(join(libraryDir, 'calculations')),
+    ...collectFiles(
+      join(libraryDir, 'calculations'),
+      (name) => name.endsWith('.py') || name.endsWith('.svg'),
+    ),
     ...collectTestCaseFiles(join(libraryDir, 'tests')),
   ].filter((filePath) => existsSync(filePath));
   const findings = [];
@@ -122,7 +125,7 @@ let manifestSummary = { ok: false, reports: 0 };
 let brandingSummary = { ok: false, scannedFiles: 0 };
 let contractSummary = {
   ok: false,
-  sharedEn1993Modules: 0,
+  en1993ClauseModules: 0,
   profileDirs: 0,
   profileModules: 0,
 };
@@ -179,7 +182,7 @@ try {
   contractSummary = checkArchitectureContract(libraryDir, reports);
   if (!asJson) {
     process.stdout.write(
-      `[ok] Architecture contract passed (${contractSummary.sharedEn1993Modules} shared/en1993 modules, ${contractSummary.profileDirs} profile-first dirs).\n`,
+      `[ok] Architecture contract passed (${contractSummary.en1993ClauseModules} EN 1993 clause modules, ${contractSummary.profileDirs} profile-first assembly dirs).\n`,
     );
   }
 

@@ -506,7 +506,10 @@ function libNew(args: readonly string[]): number {
     ) as Record<string, unknown>[];
     const entry = reports.find((item) => item.id === created.id);
     if (entry && entry.kind === undefined) {
-      entry.kind = relFromCalcs.startsWith('shared/') ? 'shared' : 'report';
+      entry.kind =
+        relFromCalcs.startsWith('core/') || relFromCalcs.includes('/clauses/')
+          ? 'shared'
+          : 'report';
       writeFileSync(
         libraryReportsPath,
         `${JSON.stringify(reports, null, 2)}\n`,

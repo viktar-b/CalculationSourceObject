@@ -717,7 +717,7 @@ def calculate(x: Val = 1.0):
 
     const sourcePath = join(
       projectRoot,
-      'steel/en1993/hot_rolled_i/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_bending.cso.py',
     );
     const server = await startDevServer({
       sourcePath,

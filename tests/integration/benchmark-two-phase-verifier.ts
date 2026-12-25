@@ -39,7 +39,10 @@ function executeEn1993Calc(
       '-m',
       'cso_python',
       'execute',
-      join(projectRoot, 'steel/en1993/hot_rolled_i/effective_bending.cso.py'),
+      join(
+        projectRoot,
+        'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_bending.cso.py',
+      ),
       '--function',
       'calculate',
       '--project-root',
@@ -150,7 +153,9 @@ function projectPackedDelta(
     iv.push(vals);
     ik.push(kinds);
   }
-  const obsById = new Map(execution.observations.map((obs) => [obs.symbolId, obs]));
+  const obsById = new Map(
+    execution.observations.map((obs) => [obs.symbolId, obs]),
+  );
   const ov: number[] = [];
   let ok = '';
   for (const baseObs of base.observations) {

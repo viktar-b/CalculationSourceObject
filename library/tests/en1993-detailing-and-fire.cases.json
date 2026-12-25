@@ -777,14 +777,14 @@
       "id": "hot-i-df-reject-depth-below-80",
       "target": "en1993-hot-formed-i-detailing-fire",
       "guard": "bounds",
-      "reason": "BS EN 10034 requires I/H nominal depth >= 80 mm",
+      "reason": "EN 10034 requires I/H nominal depth >= 80 mm",
       "inputs": { "section_depth": 75.0 }
     },
     {
       "id": "tee-df-reject-depth-below-40",
       "target": "en1993-tee-split-from-i-detailing-fire",
       "guard": "bounds",
-      "reason": "Split tee parent BS EN 10034 I/H section requires 2 h_t >= 80 mm",
+      "reason": "Split tee parent EN 10034 I/H section requires 2 h_t >= 80 mm",
       "inputs": { "section_depth": 35.0 }
     },
     {

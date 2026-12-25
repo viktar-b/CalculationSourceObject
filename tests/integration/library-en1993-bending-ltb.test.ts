@@ -14,39 +14,42 @@ const python = resolvePython(repoRoot);
 
 const BENDING_LTB_MODULES = [
   {
-    source: 'shared/en1993/buckling/elastic_critical_moment.cso.py',
+    source:
+      'standards/en1993/gen1/cen/clauses/buckling/elastic_critical_moment.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+    source:
+      'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
     needsProjectRoot: false,
   },
   {
-    source: 'shared/en1993/resistance/bending.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/pfc/bending_ltb.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/chs/bending_ltb.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/shs/bending_ltb.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/rhs/bending_ltb.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/chs/effective_bending.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/chs/effective_bending.cso.py',
     needsProjectRoot: true,
   },
 ] as const;
@@ -146,12 +149,14 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer B: elastic_critical_moment
       {
         label: 'M_cr open section default',
-        source: 'shared/en1993/buckling/elastic_critical_moment.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/elastic_critical_moment.cso.py',
         needsProjectRoot: false,
       },
       {
         label: 'M_cr hollow section (I_w = 0, C_1 > 1, end restraint)',
-        source: 'shared/en1993/buckling/elastic_critical_moment.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/elastic_critical_moment.cso.py',
         needsProjectRoot: false,
         inputs: {
           second_moment_z: 8.9e6,
@@ -166,7 +171,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer B: lateral_torsional
       {
         label: 'LTB rolled plateau (lambda_LT <= 0.4)',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: {
           elastic_critical_moment: 5000,
@@ -175,7 +181,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'LTB rolled buckled with f-modification (k_c = 0.75)',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: {
           elastic_critical_moment: 350,
@@ -185,7 +192,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'LTB rolled very slender (1/lambda_LT^2 cap)',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: {
           elastic_critical_moment: 80,
@@ -195,7 +203,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'LTB general case plateau (lambda_LT <= 0.2)',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: {
           elastic_critical_moment: 20000,
@@ -204,7 +213,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'LTB general case buckled (f-modification disabled)',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: {
           elastic_critical_moment: 350,
@@ -215,12 +225,12 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer B: resistance/bending
       {
         label: 'Bending Class 1 unreduced',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: { section_class: 1, rho_v: 0 },
       },
       {
         label: 'Bending Class 2 high-shear web-only reduction',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: {
           section_class: 2,
           rho_v: 0.4,
@@ -229,12 +239,12 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'Bending Class 3 high-shear full-section reduction',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: { section_class: 3, rho_v: 0.5, web_section_modulus: 0 },
       },
       {
         label: 'Bending Class 4 effective modulus',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: {
           section_class: 4,
           effective_modulus: 1100000,
@@ -244,7 +254,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer C: hot_rolled_i/bending_ltb
       {
         label: 'hot_rolled_i UK NA rolled h/b <= 2 (curve b)',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 250,
           section_width: 250,
@@ -259,7 +270,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       {
         label:
           'hot_rolled_i UK NA rolled 2 < h/b <= 3.1 (curve c, k_c < 1, high shear)',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 450,
           section_width: 190,
@@ -275,7 +287,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'hot_rolled_i UK NA rolled h/b > 3.1 (curve d)',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 1056,
           section_width: 314,
@@ -289,7 +302,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'hot_rolled_i CEN NA rolled h/b > 3.1 (curve c)',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 1056,
           section_width: 314,
@@ -304,7 +318,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       {
         label:
           'hot_rolled_i general case h/b <= 2 (curve a) and Class 3 high shear',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 320,
           section_width: 240,
@@ -318,7 +333,8 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'hot_rolled_i Class 4 S460 general case h/b > 2 (curve b)',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 900,
           section_width: 300,
@@ -334,11 +350,11 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer C: pfc/bending_ltb
       {
         label: 'pfc general case default (curve d)',
-        source: 'steel/en1993/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
       },
       {
         label: 'pfc UK NA Cl. 6.3.2.3 shallow channel h/b <= 2 (curve d, k_c)',
-        source: 'steel/en1993/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 180,
           section_width: 100,
@@ -352,7 +368,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'pfc UK NA Cl. 6.3.2.3 medium channel 2 < h/b <= 3.1 (curve d)',
-        source: 'steel/en1993/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 260,
           section_width: 90,
@@ -365,7 +381,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'pfc UK NA Cl. 6.3.2.3 deep channel h/b > 3.1 (curve d)',
-        source: 'steel/en1993/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 430,
           section_width: 100,
@@ -379,7 +395,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       {
         label:
           'pfc CEN NA with ltb_method=1 falls back to general case curve d',
-        source: 'steel/en1993/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 260,
           section_width: 90,
@@ -392,7 +408,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'pfc Class 4 S460 with high shear',
-        source: 'steel/en1993/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 500,
           section_width: 150,
@@ -407,11 +423,11 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer C: chs/bending_ltb
       {
         label: 'chs Class 1 hot-finished UK NA',
-        source: 'steel/en1993/chs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py',
       },
       {
         label: 'chs Class 2 cold-formed high shear',
-        source: 'steel/en1993/chs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py',
         inputs: {
           outside_diameter: 219.1,
           wall_thickness: 5,
@@ -422,7 +438,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'chs Class 3 hot-finished S420NH',
-        source: 'steel/en1993/chs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py',
         inputs: {
           outside_diameter: 273,
           wall_thickness: 6,
@@ -433,7 +449,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'chs Class 4 cold-formed long shell (gamma_M1,sh)',
-        source: 'steel/en1993/chs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py',
         inputs: {
           outside_diameter: 508,
           wall_thickness: 5,
@@ -447,11 +463,11 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer C: shs/bending_ltb
       {
         label: 'shs Class 1 hot-finished',
-        source: 'steel/en1993/shs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py',
       },
       {
         label: 'shs Class 2 cold-formed high shear',
-        source: 'steel/en1993/shs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py',
         inputs: {
           section_depth: 160,
           wall_thickness: 5,
@@ -462,7 +478,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'shs Class 3 hot-finished CEN NA',
-        source: 'steel/en1993/shs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py',
         inputs: {
           section_depth: 180,
           wall_thickness: 5,
@@ -473,7 +489,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'shs Class 4 cold-formed S460NH',
-        source: 'steel/en1993/shs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py',
         inputs: {
           section_depth: 320,
           wall_thickness: 5,
@@ -485,7 +501,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       // Layer C: rhs/bending_ltb
       {
         label: 'rhs slender beam active LTB (general case)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
@@ -496,7 +512,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs short beam plateau (L_cr <= L_c)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
@@ -507,7 +523,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 hot-finished h/b <= 2 (curve b)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
@@ -521,7 +537,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       {
         label:
           'rhs UK NA Cl. 6.3.2.3 hot-finished 2 < h/b <= 3.1 (curve c, k_c)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
@@ -535,7 +551,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 hot-finished h/b > 3.1 (curve d)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 350,
           section_width: 100,
@@ -548,7 +564,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 cold-formed h/b <= 2 (curve c)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
@@ -561,7 +577,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 cold-formed h/b > 2 (curve d)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
@@ -574,7 +590,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs CEN NA with ltb_method=1 falls back to general case',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
@@ -586,7 +602,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs degenerate square limit h = b (LTB insusceptible)',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 200,
@@ -596,7 +612,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs Class 4 cold-formed high shear',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 400,
           section_width: 260,
@@ -635,69 +651,76 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
     }[] = [
       {
         label: 'M_cr zero buckling length rejected',
-        source: 'shared/en1993/buckling/elastic_critical_moment.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/elastic_critical_moment.cso.py',
         needsProjectRoot: false,
         inputs: { buckling_length_lt: 0 },
       },
       {
         label: 'M_cr negative warping constant rejected',
-        source: 'shared/en1993/buckling/elastic_critical_moment.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/elastic_critical_moment.cso.py',
         needsProjectRoot: false,
         inputs: { warping_constant: -10 },
       },
       {
         label: 'M_cr zero C_1 rejected',
-        source: 'shared/en1993/buckling/elastic_critical_moment.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/elastic_critical_moment.cso.py',
         needsProjectRoot: false,
         inputs: { moment_factor_c1: 0 },
       },
       {
         label: 'LTB invalid method choice rejected',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: { ltb_method: 3 },
       },
       {
         label: 'LTB k_c > 1.0 rejected',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: { moment_modification_kc: 1.2 },
       },
       {
         label: 'LTB lambda_lt_0 > 0.4 rejected',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: { lambda_lt_0: 0.5 },
       },
       {
         label: 'LTB beta_lt > 1.0 rejected',
-        source: 'shared/en1993/buckling/lateral_torsional.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py',
         needsProjectRoot: false,
         inputs: { beta_lt: 1.2 },
       },
       {
         label: 'Bending invalid section class rejected',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: { section_class: 5 },
       },
       {
         label: 'Bending W_pl < W_el rejected',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: { plastic_modulus: 1000000, elastic_modulus: 1400000 },
       },
       {
         label: 'Bending W_eff > W_el rejected',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: { effective_modulus: 1500000, elastic_modulus: 1400000 },
       },
       {
         label: 'Bending rho_v > 1.0 rejected',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: { rho_v: 1.1 },
       },
       {
         label: 'Bending web_section_modulus > governing modulus rejected',
-        source: 'shared/en1993/resistance/bending.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/bending.cso.py',
         inputs: {
           section_class: 3,
           elastic_modulus: 1400000,
@@ -706,22 +729,24 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'hot_rolled_i S420 with EN 10025-2 rejected',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: { steel_grade: 420, en10025_part: 2 },
       },
       {
         label: 'hot_rolled_i negative rho_v rejected',
-        source: 'steel/en1993/hot_rolled_i/bending_ltb.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: { rho_v: -0.1 },
       },
       {
         label: 'pfc S235 with EN 10025-3 rejected',
-        source: 'steel/en1993/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
         inputs: { steel_grade: 235, en10025_part: 3 },
       },
       {
         label: 'chs cold-formed t > 40mm rejected',
-        source: 'steel/en1993/chs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py',
         inputs: {
           outside_diameter: 300,
           wall_thickness: 45,
@@ -730,7 +755,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'shs hot-finished h <= 4t rejected',
-        source: 'steel/en1993/shs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py',
         inputs: {
           section_depth: 40,
           wall_thickness: 10,
@@ -739,7 +764,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs zero buckling length rejected',
-        source: 'steel/en1993/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: { buckling_length_lt: 0 },
       },
     ];
@@ -764,14 +789,14 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.buckling.elastic_critical_moment import calculate as calc_mcr
-from _cso_bindings.shared.en1993.buckling.lateral_torsional import calculate as calc_ltb
-from _cso_bindings.shared.en1993.resistance.bending import calculate as calc_bend
-from _cso_bindings.steel.en1993.hot_rolled_i.bending_ltb import calculate as i_bltb
-from _cso_bindings.steel.en1993.pfc.bending_ltb import calculate as pfc_bltb
-from _cso_bindings.steel.en1993.chs.bending_ltb import calculate as chs_bltb
-from _cso_bindings.steel.en1993.shs.bending_ltb import calculate as shs_bltb
-from _cso_bindings.steel.en1993.rhs.bending_ltb import calculate as rhs_bltb
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_moment import calculate as calc_mcr
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import calculate as calc_ltb
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import calculate as calc_bend
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.bending_ltb import calculate as i_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.bending_ltb import calculate as pfc_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.bending_ltb import calculate as chs_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.bending_ltb import calculate as shs_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.bending_ltb import calculate as rhs_bltb
 
 # 1. Layer B M_cr monotonicity in L_cr (decreasing) and C_1 (increasing)
 mcr_short = calc_mcr(buckling_length_lt=3000.0, moment_factor_c1=1.0)

@@ -18,22 +18,60 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const SHEAR_WEB_TENSION_MODULES = [
-  { source: 'shared/en1993/resistance/shear.cso.py', composed: false },
   {
-    source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+    source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
+    composed: false,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
     composed: true,
   },
-  { source: 'shared/en1993/resistance/tension.cso.py', composed: false },
-  { source: 'steel/en1993/hot_rolled_i/shear_web.cso.py', composed: true },
-  { source: 'steel/en1993/hot_rolled_i/tension.cso.py', composed: true },
-  { source: 'steel/en1993/pfc/shear_web.cso.py', composed: true },
-  { source: 'steel/en1993/pfc/tension.cso.py', composed: true },
-  { source: 'steel/en1993/chs/shear_web.cso.py', composed: true },
-  { source: 'steel/en1993/chs/tension.cso.py', composed: true },
-  { source: 'steel/en1993/shs/shear_web.cso.py', composed: true },
-  { source: 'steel/en1993/shs/tension.cso.py', composed: true },
-  { source: 'steel/en1993/rhs/shear_web.cso.py', composed: true },
-  { source: 'steel/en1993/rhs/tension.cso.py', composed: true },
+  {
+    source: 'standards/en1993/gen1/cen/clauses/resistance/tension.cso.py',
+    composed: false,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/shear_web.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/pfc/shear_web.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/pfc/tension.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/chs/shear_web.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/shs/shear_web.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/shs/tension.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/shear_web.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/tension.cso.py',
+    composed: true,
+  },
 ] as const;
 
 let tempDir = '';
@@ -214,45 +252,47 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       // Layer B: shear.cso.py
       {
         label: 'shear low-shear regime (rho_V = 0)',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { applied_shear: 150 },
       },
       {
         label: 'shear high-shear regime (0 < rho_V < 1)',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { applied_shear: 400 },
       },
       {
         label: 'shear over-capacity regime (check fail + rho_V capped)',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { applied_shear: 700 },
       },
       {
         label: 'shear slender web with CEN eta = 1.2',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { web_depth: 800, web_thickness: 10, eta: 1.2 },
       },
       {
         label:
           'shear CHS branch (web_depth = 0, flat-web check not applicable)',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { web_depth: 0, applied_shear: 200 },
       },
       // Layer B: web_transverse_force.cso.py
       {
         label: 'web_transverse_force Type (a) slender web (m_2 active)',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { load_type: 1, web_depth: 600, web_thickness: 6 },
       },
       {
         label: 'web_transverse_force Type (a) stocky web (m_2 = 0, chi_F = 1)',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: {
           load_type: 1,
@@ -264,57 +304,64 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       },
       {
         label: 'web_transverse_force Type (b) opposing flanges',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { load_type: 2, stiff_bearing_length: 120 },
       },
       {
         label: 'web_transverse_force Type (c) end patch load uncapped k_F',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { load_type: 3, stiff_bearing_length: 80, end_distance: 40 },
       },
       {
         label: 'web_transverse_force Type (c) end patch load capped k_F = 6',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { load_type: 3, stiff_bearing_length: 250, end_distance: 200 },
       },
       {
         label: 'web_transverse_force Type (c) knife-edge zero bearing boundary',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { load_type: 3, stiff_bearing_length: 0, end_distance: 0 },
       },
       {
         label: 'web_transverse_force Cl. 6.3(1) bearing cap s_s > h_w',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { load_type: 1, web_depth: 300, stiff_bearing_length: 500 },
       },
       // Layer B: tension.cso.py
       {
         label: 'tension gross section (UK NA gamma_M2 = 1.1)',
-        source: 'shared/en1993/resistance/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/tension.cso.py',
         composed: false,
         inputs: { gross_area: 5380, net_area: 5380, gamma_m2: 1.1 },
       },
       {
         label: 'tension net-section fracture governing (CEN gamma_M2 = 1.25)',
-        source: 'shared/en1993/resistance/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/tension.cso.py',
         composed: false,
         inputs: { gross_area: 5380, net_area: 3800, gamma_m2: 1.25 },
       },
       // Layer C: hot_rolled_i
       {
         label: 'hot_rolled_i shear_web Type (a) low shear',
-        source: 'steel/en1993/hot_rolled_i/shear_web.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/shear_web.cso.py',
         composed: true,
         inputs: { load_type: 1, applied_shear: 250 },
       },
       {
         label: 'hot_rolled_i shear_web Type (b) high shear CEN NA',
-        source: 'steel/en1993/hot_rolled_i/shear_web.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/shear_web.cso.py',
         composed: true,
         inputs: {
           load_type: 2,
@@ -325,57 +372,60 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       },
       {
         label: 'hot_rolled_i shear_web Type (c) end load',
-        source: 'steel/en1993/hot_rolled_i/shear_web.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/shear_web.cso.py',
         composed: true,
         inputs: { load_type: 3, stiff_bearing_length: 80, end_distance: 40 },
       },
       {
         label: 'hot_rolled_i tension gross UK NA',
-        source: 'steel/en1993/hot_rolled_i/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         composed: true,
         inputs: { national_annex: 1, net_area_ratio: 1.0 },
       },
       {
         label: 'hot_rolled_i tension net-section CEN NA',
-        source: 'steel/en1993/hot_rolled_i/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         composed: true,
         inputs: { national_annex: 2, net_area_ratio: 0.75 },
       },
       // Layer C: pfc
       {
         label: 'pfc shear_web Type (a) default',
-        source: 'steel/en1993/pfc/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/shear_web.cso.py',
         composed: true,
         inputs: { load_type: 1, applied_shear: 150 },
       },
       {
         label: 'pfc shear_web Type (c) high shear',
-        source: 'steel/en1993/pfc/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/shear_web.cso.py',
         composed: true,
         inputs: { load_type: 3, applied_shear: 450, end_distance: 30 },
       },
       {
         label: 'pfc tension gross UK NA',
-        source: 'steel/en1993/pfc/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/tension.cso.py',
         composed: true,
         inputs: { national_annex: 1, net_area_ratio: 1.0 },
       },
       {
         label: 'pfc tension net-section CEN NA',
-        source: 'steel/en1993/pfc/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/tension.cso.py',
         composed: true,
         inputs: { national_annex: 2, net_area_ratio: 0.8 },
       },
       // Layer C: chs
       {
         label: 'chs shear hot-finished EN 10210 low shear',
-        source: 'steel/en1993/chs/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/shear_web.cso.py',
         composed: true,
         inputs: { manufacturing_process: 1, applied_shear: 150 },
       },
       {
         label: 'chs shear cold-formed EN 10219 high shear',
-        source: 'steel/en1993/chs/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/shear_web.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 2,
@@ -386,7 +436,7 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       },
       {
         label: 'chs tension hot-finished gross UK NA',
-        source: 'steel/en1993/chs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 1,
@@ -396,7 +446,7 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       },
       {
         label: 'chs tension cold-formed net-section CEN NA',
-        source: 'steel/en1993/chs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 2,
@@ -407,19 +457,19 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       // Layer C: shs
       {
         label: 'shs shear hot-finished EN 10210',
-        source: 'steel/en1993/shs/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/shear_web.cso.py',
         composed: true,
         inputs: { manufacturing_process: 1, applied_shear: 250 },
       },
       {
         label: 'shs shear cold-formed EN 10219 high shear',
-        source: 'steel/en1993/shs/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/shear_web.cso.py',
         composed: true,
         inputs: { manufacturing_process: 2, applied_shear: 550, eta: 1.2 },
       },
       {
         label: 'shs tension hot-finished gross UK NA',
-        source: 'steel/en1993/shs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 1,
@@ -429,7 +479,7 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       },
       {
         label: 'shs tension cold-formed net-section CEN NA',
-        source: 'steel/en1993/shs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 2,
@@ -440,19 +490,19 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       // Layer C: rhs
       {
         label: 'rhs shear hot-finished EN 10210',
-        source: 'steel/en1993/rhs/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/shear_web.cso.py',
         composed: true,
         inputs: { manufacturing_process: 1, applied_shear: 250 },
       },
       {
         label: 'rhs shear cold-formed EN 10219 high shear',
-        source: 'steel/en1993/rhs/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/shear_web.cso.py',
         composed: true,
         inputs: { manufacturing_process: 2, applied_shear: 500, eta: 1.2 },
       },
       {
         label: 'rhs tension hot-finished gross UK NA',
-        source: 'steel/en1993/rhs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 1,
@@ -462,7 +512,7 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       },
       {
         label: 'rhs tension cold-formed net-section CEN NA',
-        source: 'steel/en1993/rhs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 2,
@@ -494,73 +544,77 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
     }[] = [
       {
         label: 'shear non-positive shear_area',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { shear_area: 0 },
       },
       {
         label: 'shear negative applied_shear',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { applied_shear: -10 },
       },
       {
         label: 'shear eta out of bounds (> 1.2)',
-        source: 'shared/en1993/resistance/shear.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/shear.cso.py',
         composed: false,
         inputs: { eta: 1.3 },
       },
       {
         label: 'web_transverse_force invalid load_type choice',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { load_type: 4 },
       },
       {
         label: 'web_transverse_force s_s > a_st precondition',
-        source: 'shared/en1993/resistance/web_transverse_force.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py',
         composed: false,
         inputs: { stiff_bearing_length: 2500, stiffener_spacing: 2000 },
       },
       {
         label: 'tension net_area > gross_area precondition',
-        source: 'shared/en1993/resistance/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/tension.cso.py',
         composed: false,
         inputs: { gross_area: 4000, net_area: 4500 },
       },
       {
         label: 'tension net_area <= 0 bound',
-        source: 'shared/en1993/resistance/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/resistance/tension.cso.py',
         composed: false,
         inputs: { net_area: 0 },
       },
       {
         label: 'hot_rolled_i shear_web s_s > a_st precondition',
-        source: 'steel/en1993/hot_rolled_i/shear_web.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/shear_web.cso.py',
         composed: true,
         inputs: { stiff_bearing_length: 2500, stiffener_spacing: 2000 },
       },
       {
         label: 'hot_rolled_i tension net_area_ratio > 1 bound',
-        source: 'steel/en1993/hot_rolled_i/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         composed: true,
         inputs: { net_area_ratio: 1.05 },
       },
       {
         label: 'pfc tension S420 with EN 10025-2 precondition',
-        source: 'steel/en1993/pfc/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/tension.cso.py',
         composed: true,
         inputs: { steel_grade: 420, en10025_part: 2 },
       },
       {
         label: 'chs tension wall_thickness >= d_out / 2 precondition',
-        source: 'steel/en1993/chs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         composed: true,
         inputs: { outside_diameter: 100, wall_thickness: 50 },
       },
       {
         label: 'shs shear cold-formed thickness > 40 mm precondition',
-        source: 'steel/en1993/shs/shear_web.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/shear_web.cso.py',
         composed: true,
         inputs: {
           section_depth: 300,
@@ -570,7 +624,7 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
       },
       {
         label: 'rhs tension net_area_ratio <= 0 bound',
-        source: 'steel/en1993/rhs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/tension.cso.py',
         composed: true,
         inputs: { net_area_ratio: 0 },
       },
@@ -592,20 +646,20 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.resistance.shear import calculate as shear_primitive
-from _cso_bindings.shared.en1993.resistance.web_transverse_force import calculate as web_force_primitive
-from _cso_bindings.shared.en1993.resistance.tension import calculate as tension_primitive
-from _cso_bindings.steel.en1993.hot_rolled_i.shear_web import calculate as i_shear_web
-from _cso_bindings.steel.en1993.hot_rolled_i.tension import calculate as i_tension
-from _cso_bindings.steel.en1993.pfc.shear_web import calculate as pfc_shear_web
-from _cso_bindings.steel.en1993.pfc.tension import calculate as pfc_tension
-from _cso_bindings.steel.en1993.chs.shear_web import calculate as chs_shear
-from _cso_bindings.steel.en1993.chs.tension import calculate as chs_tension
-from _cso_bindings.steel.en1993.shs.shear_web import calculate as shs_shear
-from _cso_bindings.steel.en1993.shs.tension import calculate as shs_tension
-from _cso_bindings.steel.en1993.rhs.shear_web import calculate as rhs_shear
-from _cso_bindings.steel.en1993.rhs.tension import calculate as rhs_tension
-from _cso_bindings.steel.en1993.welded_i.tension import calculate as welded_i_tension
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import calculate as shear_primitive
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.web_transverse_force import calculate as web_force_primitive
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.tension import calculate as tension_primitive
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.shear_web import calculate as i_shear_web
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.tension import calculate as i_tension
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.shear_web import calculate as pfc_shear_web
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.tension import calculate as pfc_tension
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.shear_web import calculate as chs_shear
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.tension import calculate as chs_tension
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.shear_web import calculate as shs_shear
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.tension import calculate as shs_tension
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.shear_web import calculate as rhs_shear
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.tension import calculate as rhs_tension
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.welded_i.tension import calculate as welded_i_tension
 
 # 1. Shear reduction factor bounds (0 <= rho_V <= 1) and monotonicity in applied shear V_Ed
 base_shear = shear_primitive(applied_shear=0.0)
@@ -711,7 +765,7 @@ for profile_fn in (i_shear_web, pfc_shear_web):
             assert out["transverse_force_resistance"] >= prev_f_rd - 1e-9
             prev_f_rd = out["transverse_force_resistance"]
 
-# 3. Tension invariants (BS EN 1993-1-1 Cl. 6.2.3(2)):
+# 3. Tension invariants (EN 1993-1-1 Cl. 6.2.3(2)):
 #    - Unperforated (A_net == A_sec, r_net == 1.0): Eq. (6.7) net-section fracture does not
 #      apply, so N_t,Rd == N_pl,Rd exactly and is independent of UK vs CEN gamma_M2.
 #    - Perforated (A_net < A_sec, r_net < 1.0): N_t,Rd == min(N_pl,Rd, N_u,Rd) <= N_u,Rd,
@@ -894,7 +948,8 @@ for process in (1, 2):
   }, 30_000);
 
   test('EN 1993-1-1 Cl. 6.2.3(2)(b) applicability marks N_u,Rd Not applicable when A_net == A_sec without tainting N_t,Rd', () => {
-    const primSource = 'shared/en1993/resistance/tension.cso.py';
+    const primSource =
+      'standards/en1993/gen1/cen/clauses/resistance/tension.cso.py';
 
     // Direct primitive: unperforated CEN S355 (f_y = 355, f_u = 470, gamma_M2 = 1.25)
     const primCenS355 = executeAndDeriveApplicability(primSource, {
@@ -977,7 +1032,8 @@ for process in (1, 2):
     }> = [
       {
         label: 'hot_rolled_i CEN S355 gross',
-        source: 'steel/en1993/hot_rolled_i/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         inputs: {
           steel_grade: 355,
           en10025_part: 2,
@@ -988,7 +1044,8 @@ for process in (1, 2):
       },
       {
         label: 'hot_rolled_i UK S460 gross',
-        source: 'steel/en1993/hot_rolled_i/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         inputs: {
           steel_grade: 460,
           en10025_part: 3,
@@ -999,7 +1056,8 @@ for process in (1, 2):
       },
       {
         label: 'hot_rolled_i CEN S355 net',
-        source: 'steel/en1993/hot_rolled_i/tension.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         inputs: {
           steel_grade: 355,
           en10025_part: 2,
@@ -1010,7 +1068,7 @@ for process in (1, 2):
       },
       {
         label: 'chs CEN S355 gross',
-        source: 'steel/en1993/chs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         inputs: {
           steel_grade: 355,
           delivery_condition: 1,
@@ -1021,7 +1079,7 @@ for process in (1, 2):
       },
       {
         label: 'chs UK S460 gross',
-        source: 'steel/en1993/chs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         inputs: {
           steel_grade: 460,
           delivery_condition: 2,
@@ -1032,7 +1090,7 @@ for process in (1, 2):
       },
       {
         label: 'chs CEN S355 net',
-        source: 'steel/en1993/chs/tension.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         inputs: {
           steel_grade: 355,
           delivery_condition: 1,

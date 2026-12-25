@@ -1322,10 +1322,9 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(calcDirectHtml.status).toBe(200);
 
     const unknownCalc = await site.GET(
-      new Request(
-        'https://library.cs-object.com/calc/does-not-exist/changes',
-        { headers: { Accept: 'text/html' } },
-      ),
+      new Request('https://library.cs-object.com/calc/does-not-exist/changes', {
+        headers: { Accept: 'text/html' },
+      }),
     );
     expect(unknownCalc.status).toBe(404);
 
@@ -1398,14 +1397,19 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
 
       const chsComp = built.byId.get('en1993-chs-capacity-compression');
       expect(chsComp?.commits.length).toBeGreaterThan(0);
-      const chsAspects = chsComp?.commits[0]?.changes.flatMap(
+      const chsMathRevision = chsComp?.commits.find(
+        (rev) =>
+          rev.categoryCounts.math > 0 && rev.categoryCounts.editorial > 0,
+      );
+      expect(chsMathRevision).toBeDefined();
+      const chsAspects = chsMathRevision?.changes.flatMap(
         (c) => c.changedAspects,
       );
       expect(chsAspects).toContain('description');
       expect(chsAspects).toContain('comment');
       expect(chsAspects).toContain('formula');
-      expect(chsComp?.commits[0]?.categoryCounts.math).toBeGreaterThan(0);
-      expect(chsComp?.commits[0]?.categoryCounts.editorial).toBeGreaterThan(0);
+      expect(chsMathRevision?.categoryCounts.math).toBeGreaterThan(0);
+      expect(chsMathRevision?.categoryCounts.editorial).toBeGreaterThan(0);
     }
 
     // Deterministic 2-commit synthetic repo check (runs identically in shallow CI clones)
@@ -1476,7 +1480,11 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
         ].join('\n'),
       );
       runGitInTmp(['add', '.']);
-      runGitInTmp(['commit', '-m', 'fix(library): apply load factor to moment']);
+      runGitInTmp([
+        'commit',
+        '-m',
+        'fix(library): apply load factor to moment',
+      ]);
 
       const synthetic = buildLibraryHistory(scratchLib, { maxCommits: 10 }) as {
         readonly byId: ReadonlyMap<
@@ -1507,22 +1515,68 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       expect(rev?.changes[0]?.changedAspects).toEqual(
         expect.arrayContaining(['formula', 'description', 'comment']),
       );
+
+      // Verify git mv preserves prior formula revisions across directory moves
+      const movedDir = join(
+        scratchLib,
+        'calculations',
+        'standards',
+        'en1993',
+        'gen1',
+        'cen',
+        'assemblies',
+        'demo',
+      );
+      mkdirSync(movedDir, { recursive: true });
+      runGitInTmp([
+        'mv',
+        'library/calculations/demo/beam.cso.py',
+        'library/calculations/standards/en1993/gen1/cen/assemblies/demo/beam.cso.py',
+      ]);
+      writeFileSync(
+        join(scratchLib, 'reports.json'),
+        JSON.stringify([
+          {
+            id: 'demo-beam',
+            title: 'Demo beam check',
+            group: 'Demo',
+            source:
+              'calculations/standards/en1993/gen1/cen/assemblies/demo/beam.cso.py',
+            function: 'calculate',
+          },
+        ]),
+      );
+      runGitInTmp(['add', '.']);
+      runGitInTmp(['commit', '-m', 'refactor(library): move demo beam']);
+      const afterMove = buildLibraryHistory(scratchLib, { maxCommits: 10 }) as {
+        readonly byId: ReadonlyMap<
+          string,
+          {
+            readonly commits: readonly {
+              readonly categoryCounts: Record<string, number>;
+              readonly changes: readonly {
+                readonly changedAspects: readonly string[];
+              }[];
+            }[];
+          }
+        >;
+      };
+      const movedDemo = afterMove.byId.get('demo-beam');
+      expect(movedDemo?.commits).toHaveLength(1);
+      expect(movedDemo?.commits[0]?.categoryCounts.math).toBe(1);
+      expect(movedDemo?.commits[0]?.changes[0]?.changedAspects).toEqual(
+        expect.arrayContaining(['formula', 'description', 'comment']),
+      );
     } finally {
       rmSync(scratchRepo, { recursive: true, force: true });
     }
 
     const { exprEquals } = await import('../../library/src/history/types.ts');
     expect(
-      exprEquals(
-        { kind: 'num', value: 1.0 },
-        { kind: 'num', value: 1 },
-      ),
+      exprEquals({ kind: 'num', value: 1.0 }, { kind: 'num', value: 1 }),
     ).toBe(true);
     expect(
-      exprEquals(
-        { kind: 'num', value: 1.0 },
-        { kind: 'num', value: 1.25 },
-      ),
+      exprEquals({ kind: 'num', value: 1.0 }, { kind: 'num', value: 1.25 }),
     ).toBe(false);
   }, 30_000);
 });

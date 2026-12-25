@@ -34,7 +34,10 @@ function executeEn1993Calc(
       '-m',
       'cso_python',
       'execute',
-      join(projectRoot, 'steel/en1993/hot_rolled_i/effective_bending.cso.py'),
+      join(
+        projectRoot,
+        'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_bending.cso.py',
+      ),
       '--function',
       'calculate',
       '--project-root',

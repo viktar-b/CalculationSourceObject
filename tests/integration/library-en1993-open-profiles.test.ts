@@ -13,62 +13,105 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const OPEN_PROFILE_MODULES = [
-  { source: 'steel/en1993/hot_rolled_i/properties.cso.py', composed: true },
   {
-    source: 'steel/en1993/hot_rolled_i/effective_compression.cso.py',
-    composed: true,
-  },
-  {
-    source: 'steel/en1993/hot_rolled_i/effective_bending.cso.py',
-    composed: true,
-  },
-  { source: 'steel/en1993/hot_rolled_i/compression.cso.py', composed: true },
-  { source: 'steel/en1993/hot_rolled_i/summary.cso.py', composed: true },
-  { source: 'steel/en1993/pfc/properties.cso.py', composed: true },
-  { source: 'steel/en1993/pfc/effective_compression.cso.py', composed: true },
-  { source: 'steel/en1993/pfc/effective_bending.cso.py', composed: true },
-  { source: 'steel/en1993/pfc/compression.cso.py', composed: true },
-  {
-    source: 'steel/en1993/tee_split_from_i/properties.cso.py',
-    composed: true,
-  },
-  {
-    source: 'steel/en1993/tee_split_from_i/effective_compression.cso.py',
-    composed: true,
-  },
-  {
-    source: 'steel/en1993/tee_split_from_i/effective_bending.cso.py',
-    composed: true,
-  },
-  {
-    source: 'steel/en1993/tee_split_from_i/compression.cso.py',
-    composed: true,
-  },
-  { source: 'steel/en1993/equal_leg_angle/properties.cso.py', composed: true },
-  {
-    source: 'steel/en1993/equal_leg_angle/effective_compression.cso.py',
-    composed: true,
-  },
-  {
-    source: 'steel/en1993/equal_leg_angle/effective_bending.cso.py',
-    composed: true,
-  },
-  { source: 'steel/en1993/equal_leg_angle/compression.cso.py', composed: true },
-  {
-    source: 'steel/en1993/back_to_back_equal_angles/properties.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/properties.cso.py',
     composed: true,
   },
   {
     source:
-      'steel/en1993/back_to_back_equal_angles/effective_compression.cso.py',
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_compression.cso.py',
     composed: true,
   },
   {
-    source: 'steel/en1993/back_to_back_equal_angles/effective_bending.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_bending.cso.py',
     composed: true,
   },
   {
-    source: 'steel/en1993/back_to_back_equal_angles/compression.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/compression.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/hot_rolled_i/summary.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/pfc/properties.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/pfc/effective_compression.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/pfc/effective_bending.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/pfc/compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/tee_split_from_i/properties.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_bending.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/tee_split_from_i/compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/properties.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_bending.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/properties.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_compression.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_bending.cso.py',
+    composed: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/compression.cso.py',
     composed: true,
   },
 ] as const;
@@ -129,7 +172,7 @@ afterAll(() => {
   }
 });
 
-describe('steel/en1993 open rolled profiles compile-first and invariant checks', () => {
+describe('EN 1993 open rolled profiles compile-first and invariant checks', () => {
   test('bindings check and strict lint pass across all 21 migrated open-profile modules', () => {
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
@@ -166,23 +209,27 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       // hot_rolled_i
       {
         label: 'hot_rolled_i properties default',
-        source: 'steel/en1993/hot_rolled_i/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/properties.cso.py',
       },
       {
         label: 'hot_rolled_i summary UK NA S355',
-        source: 'steel/en1993/hot_rolled_i/summary.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/summary.cso.py',
         composed: true,
         inputs: { steel_grade: 355, en10025_part: 2, national_annex: 1 },
       },
       {
         label: 'hot_rolled_i summary CEN S460 EN 10025-4',
-        source: 'steel/en1993/hot_rolled_i/summary.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/summary.cso.py',
         composed: true,
         inputs: { steel_grade: 460, en10025_part: 4, national_annex: 2 },
       },
       {
         label: 'hot_rolled_i eff_comp Class 1 S275',
-        source: 'steel/en1993/hot_rolled_i/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_compression.cso.py',
         composed: true,
         inputs: {
           section_depth: 254,
@@ -195,7 +242,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'hot_rolled_i eff_comp Class 2/3 web S355',
-        source: 'steel/en1993/hot_rolled_i/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_compression.cso.py',
         composed: true,
         inputs: {
           section_depth: 457,
@@ -208,7 +256,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'hot_rolled_i eff_comp Class 4 slender web & flange S460',
-        source: 'steel/en1993/hot_rolled_i/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_compression.cso.py',
         composed: true,
         inputs: {
           section_depth: 900,
@@ -222,7 +271,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'hot_rolled_i eff_bend Class 1 S275',
-        source: 'steel/en1993/hot_rolled_i/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_bending.cso.py',
         composed: true,
         inputs: {
           section_depth: 305,
@@ -235,7 +285,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'hot_rolled_i eff_bend Class 4 slender flange & web S460',
-        source: 'steel/en1993/hot_rolled_i/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_bending.cso.py',
         composed: true,
         inputs: {
           section_depth: 1200,
@@ -249,7 +300,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'hot_rolled_i compression deep h/b>1.2 t_f<=40 S355',
-        source: 'steel/en1993/hot_rolled_i/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/compression.cso.py',
         composed: true,
         inputs: {
           section_depth: 457,
@@ -262,7 +314,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'hot_rolled_i compression wide h/b<=1.2 t_f>100 S460 CEN',
-        source: 'steel/en1993/hot_rolled_i/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/compression.cso.py',
         composed: true,
         inputs: {
           section_depth: 420,
@@ -278,7 +331,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       // pfc
       {
         label: 'pfc properties PNA inside web',
-        source: 'steel/en1993/pfc/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/properties.cso.py',
         composed: true,
         inputs: {
           section_depth: 430,
@@ -290,7 +343,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'pfc properties PNA in flanges',
-        source: 'steel/en1993/pfc/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/properties.cso.py',
         composed: true,
         inputs: {
           section_depth: 150,
@@ -302,7 +355,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'pfc eff_comp Class 4 slender web S460',
-        source: 'steel/en1993/pfc/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/pfc/effective_compression.cso.py',
         composed: true,
         inputs: {
           section_depth: 430,
@@ -316,7 +370,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'pfc eff_bend Class 4 slender flange S460',
-        source: 'steel/en1993/pfc/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/pfc/effective_bending.cso.py',
         composed: true,
         inputs: {
           section_depth: 430,
@@ -330,14 +385,15 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'pfc compression S355 CEN',
-        source: 'steel/en1993/pfc/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/compression.cso.py',
         composed: true,
         inputs: { steel_grade: 355, national_annex: 2 },
       },
       // tee_split_from_i
       {
         label: 'tee properties PNA in web',
-        source: 'steel/en1993/tee_split_from_i/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/properties.cso.py',
         composed: true,
         inputs: {
           section_breadth: 150,
@@ -349,7 +405,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'tee properties PNA in flange',
-        source: 'steel/en1993/tee_split_from_i/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/properties.cso.py',
         composed: true,
         inputs: {
           section_breadth: 253,
@@ -361,7 +418,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'tee eff_comp Class 1 S275',
-        source: 'steel/en1993/tee_split_from_i/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_compression.cso.py',
         composed: true,
         inputs: {
           section_breadth: 160,
@@ -374,13 +432,15 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'tee eff_comp Class 4 S460',
-        source: 'steel/en1993/tee_split_from_i/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_compression.cso.py',
         composed: true,
         inputs: { steel_grade: 460, en10025_part: 3 },
       },
       {
         label: 'tee eff_bend Class 4 stem and flange S460',
-        source: 'steel/en1993/tee_split_from_i/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_bending.cso.py',
         composed: true,
         inputs: {
           section_breadth: 360,
@@ -394,18 +454,21 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'tee compression S355 UK NA',
-        source: 'steel/en1993/tee_split_from_i/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/compression.cso.py',
         composed: true,
         inputs: { steel_grade: 355, national_annex: 1 },
       },
       // equal_leg_angle
       {
         label: 'equal_leg_angle properties',
-        source: 'steel/en1993/equal_leg_angle/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/properties.cso.py',
       },
       {
         label: 'equal_leg_angle eff_comp Class 3 S275',
-        source: 'steel/en1993/equal_leg_angle/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_compression.cso.py',
         composed: true,
         inputs: {
           side_length: 100,
@@ -417,7 +480,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'equal_leg_angle eff_comp Class 4 S460',
-        source: 'steel/en1993/equal_leg_angle/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_compression.cso.py',
         composed: true,
         inputs: {
           side_length: 200,
@@ -430,7 +494,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'equal_leg_angle eff_bend Class 4 S460',
-        source: 'steel/en1993/equal_leg_angle/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_bending.cso.py',
         composed: true,
         inputs: {
           side_length: 200,
@@ -443,20 +508,22 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'equal_leg_angle compression S355 CEN',
-        source: 'steel/en1993/equal_leg_angle/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression.cso.py',
         composed: true,
         inputs: { steel_grade: 355, national_annex: 2 },
       },
       // back_to_back_equal_angles
       {
         label: 'back_to_back properties with gap',
-        source: 'steel/en1993/back_to_back_equal_angles/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/properties.cso.py',
         inputs: { angle_spacing: 12.0 },
       },
       {
         label: 'back_to_back eff_comp Class 3 S275',
         source:
-          'steel/en1993/back_to_back_equal_angles/effective_compression.cso.py',
+          'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_compression.cso.py',
         composed: true,
         inputs: {
           side_length: 80,
@@ -469,7 +536,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'back_to_back eff_comp Class 4 S460',
         source:
-          'steel/en1993/back_to_back_equal_angles/effective_compression.cso.py',
+          'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_compression.cso.py',
         composed: true,
         inputs: {
           side_length: 150,
@@ -484,7 +551,7 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       {
         label: 'back_to_back eff_bend Class 4 S460',
         source:
-          'steel/en1993/back_to_back_equal_angles/effective_bending.cso.py',
+          'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_bending.cso.py',
         composed: true,
         inputs: {
           side_length: 180,
@@ -498,7 +565,8 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'back_to_back compression with gap S355',
-        source: 'steel/en1993/back_to_back_equal_angles/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/compression.cso.py',
         composed: true,
         inputs: { angle_spacing: 12.0, steel_grade: 355, national_annex: 1 },
       },
@@ -527,12 +595,14 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
     }[] = [
       {
         label: 'hot_rolled_i properties h <= 2*(t_f + r)',
-        source: 'steel/en1993/hot_rolled_i/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/properties.cso.py',
         inputs: { section_depth: 100, flange_thickness: 40, root_radius: 15 },
       },
       {
         label: 'hot_rolled_i compression Table 6.2 h/b>1.2 and t_f>100',
-        source: 'steel/en1993/hot_rolled_i/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/compression.cso.py',
         composed: true,
         inputs: {
           section_depth: 600,
@@ -545,48 +615,54 @@ describe('steel/en1993 open rolled profiles compile-first and invariant checks',
       },
       {
         label: 'hot_rolled_i summary invalid grade/part S420 EN 10025-2',
-        source: 'steel/en1993/hot_rolled_i/summary.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/summary.cso.py',
         composed: true,
         inputs: { steel_grade: 420, en10025_part: 2 },
       },
       {
         label: 'pfc properties b <= t_w + r',
-        source: 'steel/en1993/pfc/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/properties.cso.py',
         composed: true,
         inputs: { section_width: 20, web_thickness: 10, root_radius: 12 },
       },
       {
         label: 'pfc compression invalid national_annex choice',
-        source: 'steel/en1993/pfc/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/compression.cso.py',
         composed: true,
         inputs: { national_annex: 3 },
       },
       {
         label: 'tee properties h <= t_f + r',
-        source: 'steel/en1993/tee_split_from_i/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/properties.cso.py',
         composed: true,
         inputs: { section_depth: 25, flange_thickness: 15, root_radius: 12 },
       },
       {
         label: 'tee eff_bending S235 under EN 10025-3',
-        source: 'steel/en1993/tee_split_from_i/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_bending.cso.py',
         composed: true,
         inputs: { steel_grade: 235, en10025_part: 3 },
       },
       {
         label: 'equal_leg_angle properties r_toe > t',
-        source: 'steel/en1993/equal_leg_angle/properties.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/properties.cso.py',
         inputs: { side_length: 100, thickness: 8, toe_radius: 10 },
       },
       {
         label: 'equal_leg_angle eff_comp thickness > 150',
-        source: 'steel/en1993/equal_leg_angle/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_compression.cso.py',
         composed: true,
         inputs: { side_length: 400, thickness: 160 },
       },
       {
         label: 'back_to_back compression spacing > 3*t',
-        source: 'steel/en1993/back_to_back_equal_angles/compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/compression.cso.py',
         composed: true,
         inputs: { thickness: 7, angle_spacing: 25 },
       },
@@ -612,26 +688,26 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.steel.en1993.hot_rolled_i.properties import calculate as i_props
-from _cso_bindings.steel.en1993.hot_rolled_i.effective_compression import calculate as i_ec
-from _cso_bindings.steel.en1993.hot_rolled_i.effective_bending import calculate as i_eb
-from _cso_bindings.steel.en1993.hot_rolled_i.compression import calculate as i_comp
-from _cso_bindings.steel.en1993.pfc.properties import calculate as pfc_props
-from _cso_bindings.steel.en1993.pfc.effective_compression import calculate as pfc_ec
-from _cso_bindings.steel.en1993.pfc.effective_bending import calculate as pfc_eb
-from _cso_bindings.steel.en1993.pfc.compression import calculate as pfc_comp
-from _cso_bindings.steel.en1993.tee_split_from_i.properties import calculate as tee_props
-from _cso_bindings.steel.en1993.tee_split_from_i.effective_compression import calculate as tee_ec
-from _cso_bindings.steel.en1993.tee_split_from_i.effective_bending import calculate as tee_eb
-from _cso_bindings.steel.en1993.tee_split_from_i.compression import calculate as tee_comp
-from _cso_bindings.steel.en1993.equal_leg_angle.properties import calculate as ang_props
-from _cso_bindings.steel.en1993.equal_leg_angle.effective_compression import calculate as ang_ec
-from _cso_bindings.steel.en1993.equal_leg_angle.effective_bending import calculate as ang_eb
-from _cso_bindings.steel.en1993.equal_leg_angle.compression import calculate as ang_comp
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.properties import calculate as b2b_props
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.effective_compression import calculate as b2b_ec
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.effective_bending import calculate as b2b_eb
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.compression import calculate as b2b_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.properties import calculate as i_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.effective_compression import calculate as i_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.effective_bending import calculate as i_eb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.compression import calculate as i_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.properties import calculate as pfc_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.effective_compression import calculate as pfc_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.effective_bending import calculate as pfc_eb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.compression import calculate as pfc_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.tee_split_from_i.properties import calculate as tee_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.tee_split_from_i.effective_compression import calculate as tee_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.tee_split_from_i.effective_bending import calculate as tee_eb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.tee_split_from_i.compression import calculate as tee_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.properties import calculate as ang_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.effective_compression import calculate as ang_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.effective_bending import calculate as ang_eb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.compression import calculate as ang_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.properties import calculate as b2b_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.effective_compression import calculate as b2b_ec
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.effective_bending import calculate as b2b_eb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.compression import calculate as b2b_comp
 
 # 1. Section-property physical bounds: W_pl >= W_el > 0, 0 < A_v,z < A, I_T > 0, I_w > 0
 for fn, kw in [

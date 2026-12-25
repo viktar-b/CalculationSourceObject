@@ -137,13 +137,84 @@ function slugToTitle(slug: string): string {
     .join(' ');
 }
 
-function detectDisciplineId(report: CatalogReportSummary): string {
+const STANDARD_TO_DISCIPLINE: Record<string, string> = {
+  en1990: 'actions',
+  en1991: 'actions',
+  en1992: 'concrete',
+  en1993: 'steel',
+  en1994: 'composite',
+  en1995: 'timber',
+  en1996: 'masonry',
+  en1997: 'geotech',
+  en1998: 'seismic',
+  en1999: 'aluminium',
+};
+
+type ParsedCalculationSource =
+  | {
+      readonly kind: 'core';
+      readonly domain: string;
+      readonly rest: readonly string[];
+    }
+  | {
+      readonly kind: 'standard';
+      readonly standard: string;
+      readonly edition: string;
+      readonly jurisdiction: string;
+      readonly layer: string;
+      readonly rest: readonly string[];
+    };
+
+function parseCalculationSource(
+  source: string | undefined,
+): ParsedCalculationSource | null {
+  if (!source) return null;
+  const normalized = source.replace(/^calculations\//i, '').toLowerCase();
+  const parts = normalized.split('/').filter(Boolean);
+  if (parts[0] === 'core' && parts.length >= 2) {
+    return {
+      kind: 'core',
+      domain: parts[1] ?? '',
+      rest: parts.slice(2),
+    };
+  }
+  if (parts[0] === 'standards' && parts.length >= 5) {
+    return {
+      kind: 'standard',
+      standard: parts[1] ?? '',
+      edition: parts[2] ?? '',
+      jurisdiction: parts[3] ?? '',
+      layer: parts[4] ?? '',
+      rest: parts.slice(5),
+    };
+  }
+  return null;
+}
+
+function formatJurisdictionBadge(jurisdiction: string): string {
+  return jurisdiction.replace(/_na$/i, '').toUpperCase();
+}
+
+function detectDisciplineId(
+  report: CatalogReportSummary,
+  parsedSource: ParsedCalculationSource | null,
+): string {
+  if (parsedSource?.kind === 'core') {
+    return 'geometry';
+  }
+  if (parsedSource?.kind === 'standard') {
+    const mapped = STANDARD_TO_DISCIPLINE[parsedSource.standard];
+    if (mapped) return mapped;
+  }
+
   const source = (report.source ?? '').toLowerCase();
   const group = (report.group ?? '').toLowerCase();
   const standards = (report.standards ?? []).map((s) => s.toLowerCase());
   const tags = new Set((report.tags ?? []).map((t) => t.toLowerCase()));
 
   if (
+    source.includes('/core/geometry/') ||
+    source.startsWith('calculations/core/geometry/') ||
     source.includes('/shared/geometry/') ||
     source.startsWith('calculations/shared/geometry/') ||
     group.includes('geometry')
@@ -592,21 +663,64 @@ function classifyGeometryReport(
   };
 }
 
+function classifyNationalAnnexReport(
+  report: CatalogReportSummary,
+  disciplineId: string,
+  jurisdiction: string,
+): WorkspaceCatalogItem<CatalogReportSummary> {
+  const shortLabel =
+    capitalizeFirst(
+      report.title.replace(/^EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '').trim(),
+    ) || report.title;
+  return {
+    report,
+    disciplineId,
+    layer: 'reference',
+    sectionKey:
+      disciplineId === 'steel'
+        ? 'ec3-national-annexes'
+        : `${disciplineId}-national-annexes`,
+    sectionLabel: 'National Annexes',
+    sectionOrder: 70,
+    shortLabel,
+    badge: formatJurisdictionBadge(jurisdiction),
+  };
+}
+
 function classifyFutureEurocodeReport(
   report: CatalogReportSummary,
   disciplineId: string,
+  parsedSource: ParsedCalculationSource | null,
 ): WorkspaceCatalogItem<CatalogReportSummary> {
-  const isShared = report.kind === 'shared';
+  const isShared =
+    report.kind === 'shared' ||
+    (parsedSource?.kind === 'standard' && parsedSource.layer === 'clauses');
   const rawGroup = (report.group ?? '').trim();
   const cleanedGroup =
     rawGroup
       .replace(/^(?:Shared|EN\s*199\d(?:\/\d+)?)\s*[·:/]\s*/i, '')
       .trim() || 'General';
 
-  // Prefer profile/element folder when source follows calculations/<material>/en199X/<element>/<file>.cso.py
-  const sourceParts = (report.source ?? '').split('/').filter(Boolean);
-  const elementSlug =
-    sourceParts.length >= 5 && !isShared ? sourceParts[3] : undefined;
+  // Prefer profile/element folder when source follows Layout A
+  // calculations/standards/<std>/<ed>/<jur>/assemblies/<element>/<file>.cso.py
+  // (with legacy calculations/<material>/en199X/<element>/<file>.cso.py fallback).
+  let elementSlug: string | undefined;
+  if (
+    parsedSource?.kind === 'standard' &&
+    parsedSource.layer === 'assemblies' &&
+    parsedSource.rest.length >= 2
+  ) {
+    elementSlug = parsedSource.rest[0];
+  } else {
+    const sourceParts = (report.source ?? '').split('/').filter(Boolean);
+    if (
+      sourceParts.length >= 5 &&
+      !isShared &&
+      sourceParts[1] !== 'standards'
+    ) {
+      elementSlug = sourceParts[3];
+    }
+  }
   const sectionLabel = elementSlug ? slugToTitle(elementSlug) : cleanedGroup;
   const sectionKey = sectionLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const shortLabel =
@@ -634,14 +748,29 @@ function classifyFutureEurocodeReport(
 export function classifyEurocodeReport(
   report: CatalogReportSummary,
 ): WorkspaceCatalogItem<CatalogReportSummary> {
-  const disciplineId = detectDisciplineId(report);
+  const parsedSource = parseCalculationSource(report.source);
+  const disciplineId = detectDisciplineId(report, parsedSource);
 
   if (disciplineId === 'geometry') {
     return classifyGeometryReport(report);
   }
 
+  if (
+    parsedSource?.kind === 'standard' &&
+    parsedSource.jurisdiction !== 'cen'
+  ) {
+    return classifyNationalAnnexReport(
+      report,
+      disciplineId,
+      parsedSource.jurisdiction,
+    );
+  }
+
   if (disciplineId === 'steel') {
-    if (report.kind === 'shared') {
+    if (
+      report.kind === 'shared' ||
+      (parsedSource?.kind === 'standard' && parsedSource.layer === 'clauses')
+    ) {
       return classifySteelClause(report);
     }
     const profileKey = detectSteelProfileKey(report);
@@ -688,7 +817,7 @@ export function classifyEurocodeReport(
     };
   }
 
-  return classifyFutureEurocodeReport(report, disciplineId);
+  return classifyFutureEurocodeReport(report, disciplineId, parsedSource);
 }
 
 export function renderEurocodeSectionIcon(iconKey: string): ReactNode {

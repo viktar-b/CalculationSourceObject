@@ -13,11 +13,11 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const CONNECTION_MODULES = [
-  'shared/en1993/national_annex.cso.py',
-  'shared/en1993/material/weld_correlation.cso.py',
-  'shared/en1993/connections/bolt_nonpreloaded.cso.py',
-  'shared/en1993/connections/bolt_preloaded.cso.py',
-  'shared/en1993/connections/fillet_weld.cso.py',
+  'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
+  'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
+  'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
+  'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
+  'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
 ] as const;
 
 let tempDir = '';
@@ -70,7 +70,7 @@ afterAll(() => {
   }
 });
 
-describe('shared/en1993 connections compile-first and invariant checks', () => {
+describe('EN 1993-1-8 connections compile-first and invariant checks', () => {
   test('bindings check and strict lint pass across all EN 1993-1-8 connection modules', () => {
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
@@ -102,44 +102,50 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       // National Annex (UK NA & CEN)
       {
         label: 'national_annex UK NA',
-        source: 'shared/en1993/national_annex.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
         inputs: { national_annex: 1 },
       },
       {
         label: 'national_annex CEN',
-        source: 'shared/en1993/national_annex.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
         inputs: { national_annex: 2 },
       },
       // Weld correlation factor beta_w across all 5 steel grades
       {
         label: 'weld_correlation S235',
-        source: 'shared/en1993/material/weld_correlation.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
         inputs: { steel_grade: 235 },
       },
       {
         label: 'weld_correlation S275',
-        source: 'shared/en1993/material/weld_correlation.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
         inputs: { steel_grade: 275 },
       },
       {
         label: 'weld_correlation S355',
-        source: 'shared/en1993/material/weld_correlation.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
         inputs: { steel_grade: 355 },
       },
       {
         label: 'weld_correlation S420',
-        source: 'shared/en1993/material/weld_correlation.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
         inputs: { steel_grade: 420 },
       },
       {
         label: 'weld_correlation S460',
-        source: 'shared/en1993/material/weld_correlation.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
         inputs: { steel_grade: 460 },
       },
       // Non-preloaded bolts: all bolt classes, head types, shear planes, bearing positions
       {
         label: 'bolt_nonpreloaded Class 4.6 hex threads end/edge',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: {
           bolt_class: 46,
           bolt_head_type: 1,
@@ -150,7 +156,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'bolt_nonpreloaded Class 5.6 countersunk shank inner/edge',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: {
           bolt_class: 56,
           bolt_head_type: 2,
@@ -162,7 +169,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'bolt_nonpreloaded Class 8.8 hex threads inner/inner',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: {
           bolt_class: 88,
           bolt_head_type: 1,
@@ -173,7 +181,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'bolt_nonpreloaded Class 10.9 countersunk threads (alpha_v=0.5)',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: {
           bolt_class: 109,
           bolt_head_type: 2,
@@ -184,7 +193,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'bolt_nonpreloaded Class 10.9 hex shank (alpha_v=0.6)',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: {
           bolt_class: 109,
           bolt_head_type: 1,
@@ -197,7 +207,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       // Preloaded HSFG bolts: both bolt classes, both slip categories, all 5 hole types, tension regimes
       {
         label: 'bolt_preloaded Class 8.8 Cat B (SLS) normal hole',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: {
           bolt_class: 88,
           slip_category: 1,
@@ -208,7 +219,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       {
         label:
           'bolt_preloaded Class 8.8 Cat C (ULS) oversized hole double face',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: {
           bolt_class: 88,
           slip_category: 2,
@@ -219,7 +231,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'bolt_preloaded Class 10.9 Cat B long slotted perp',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: {
           bolt_class: 109,
           slip_category: 1,
@@ -229,7 +242,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'bolt_preloaded Class 10.9 Cat C short slotted parallel',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: {
           bolt_class: 109,
           slip_category: 2,
@@ -240,7 +254,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       {
         label:
           'bolt_preloaded Class 8.8 Cat C long slotted parallel clamping-lost',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: {
           bolt_class: 88,
           slip_category: 2,
@@ -251,7 +266,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       // Fillet welds: simplified + directional (tensile, zero, and compressive sigma_perp)
       {
         label: 'fillet_weld tensile normal stress',
-        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
         inputs: {
           throat_thickness: 6,
           effective_length: 120,
@@ -266,7 +282,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'fillet_weld compressive normal stress',
-        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
         inputs: {
           throat_thickness: 8,
           effective_length: 200,
@@ -281,7 +298,8 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
       },
       {
         label: 'fillet_weld pure parallel shear',
-        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
         inputs: {
           throat_thickness: 4,
           effective_length: 80,
@@ -317,98 +335,117 @@ describe('shared/en1993 connections compile-first and invariant checks', () => {
     }[] = [
       {
         label: 'weld_correlation invalid steel grade',
-        source: 'shared/en1993/material/weld_correlation.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
         inputs: { steel_grade: 500 },
       },
       {
         label: 'bolt_nonpreloaded invalid bolt class',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { bolt_class: 68 },
       },
       {
         label: 'bolt_nonpreloaded invalid head type',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { bolt_head_type: 3 },
       },
       {
         label: 'bolt_nonpreloaded hole_diameter <= bolt_diameter',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { bolt_diameter: 20, hole_diameter: 20 },
       },
       {
         label: 'bolt_nonpreloaded tensile_stress_area exceeds shank area',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { bolt_diameter: 20, tensile_stress_area: 320 },
       },
       {
         label: 'bolt_nonpreloaded end_distance below Table 3.3 minimum',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { hole_diameter: 22, end_distance: 20 },
       },
       {
         label: 'bolt_nonpreloaded edge_distance below Table 3.3 minimum',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { hole_diameter: 22, edge_distance: 20 },
       },
       {
         label: 'bolt_nonpreloaded spacing_parallel below Table 3.3 minimum',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { hole_diameter: 22, spacing_parallel: 40 },
       },
       {
         label:
           'bolt_nonpreloaded spacing_perpendicular below Table 3.3 minimum',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { hole_diameter: 22, spacing_perpendicular: 45 },
       },
       {
         label: 'bolt_nonpreloaded zero gamma_m2',
-        source: 'shared/en1993/connections/bolt_nonpreloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
         inputs: { gamma_m2: 0 },
       },
       {
         label: 'bolt_preloaded non-HSFG class 4.6 rejected',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: { bolt_class: 46 },
       },
       {
         label: 'bolt_preloaded invalid hole type',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: { hole_type: 6 },
       },
       {
         label: 'bolt_preloaded zero slip_factor',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: { slip_factor: 0 },
       },
       {
         label: 'bolt_preloaded zero friction_surfaces',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: { friction_surfaces: 0 },
       },
       {
         label: 'bolt_preloaded negative applied_tension',
-        source: 'shared/en1993/connections/bolt_preloaded.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
         inputs: { applied_tension: -5 },
       },
       {
         label: 'fillet_weld zero throat_thickness',
-        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
         inputs: { throat_thickness: 0 },
       },
       {
         label: 'fillet_weld correlation_factor > 1.0',
-        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
         inputs: { correlation_factor: 1.1 },
       },
       {
         label: 'fillet_weld zero gamma_m2',
-        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
         inputs: { gamma_m2: 0 },
       },
       {
         label: 'fillet_weld negative applied_weld_force',
-        source: 'shared/en1993/connections/fillet_weld.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py',
         inputs: { applied_weld_force: -1 },
       },
     ];
@@ -429,11 +466,11 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.national_annex import calculate as national_annex
-from _cso_bindings.shared.en1993.material.weld_correlation import calculate as weld_correlation
-from _cso_bindings.shared.en1993.connections.bolt_nonpreloaded import calculate as bolt_nonpreloaded
-from _cso_bindings.shared.en1993.connections.bolt_preloaded import calculate as bolt_preloaded
-from _cso_bindings.shared.en1993.connections.fillet_weld import calculate as fillet_weld
+from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import calculate as national_annex
+from _cso_bindings.standards.en1993.gen1.cen.clauses.material.weld_correlation import calculate as weld_correlation
+from _cso_bindings.standards.en1993.gen1.cen.clauses.connections.bolt_nonpreloaded import calculate as bolt_nonpreloaded
+from _cso_bindings.standards.en1993.gen1.cen.clauses.connections.bolt_preloaded import calculate as bolt_preloaded
+from _cso_bindings.standards.en1993.gen1.cen.clauses.connections.fillet_weld import calculate as fillet_weld
 
 # 1. National Annex connection partial factor ordering and bounds
 for na in (1, 2):

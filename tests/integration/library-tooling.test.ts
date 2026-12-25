@@ -23,6 +23,10 @@ const architectureContractScript = join(
   root,
   'library/scripts/architecture-contract.mjs',
 );
+const extractFormulaHistoryScript = join(
+  root,
+  'library/scripts/extract-formula-history.py',
+);
 const testLibraryScript = join(root, 'library/scripts/test-library.mjs');
 const verifyLibraryScript = join(root, 'library/scripts/verify-library.mjs');
 const repoCli = join(root, 'scripts/repo-cli.ts');
@@ -375,7 +379,8 @@ describe('parallel library verification and multi-branch test runner', () => {
       options?: { relDir?: string; registerReport?: boolean },
     ) => {
       const dir = makeTempDir('cso-arch-subscript-');
-      const relDir = options?.relDir ?? 'calculations/shared/en1993';
+      const relDir =
+        options?.relDir ?? 'calculations/standards/en1993/gen1/cen/clauses';
       const targetDir = join(dir, relDir);
       mkdirSync(targetDir, { recursive: true });
       writeFileSync(
@@ -442,7 +447,7 @@ describe('parallel library verification and multi-branch test runner', () => {
     const layerAGeometry = buildSyntheticLibrary(
       'text(id="scope", content="Layer A geometry stress σ_⊥")',
       {
-        relDir: 'calculations/shared/geometry/sections',
+        relDir: 'calculations/core/geometry/sections',
         registerReport: false,
       },
     );
@@ -454,6 +459,651 @@ describe('parallel library verification and multi-branch test runner', () => {
       `text(\n    id="scope",\n    content=${JSON.stringify('Normal stress σ_{⊥} > 0, τ_{∥}, a_w, γ_M2, α_θ, weld_throat_area, a_\\, a_–, a_—, and https://example.com/a_⊥.')},\n)`,
     );
     expect(checkArchitectureContract(good.dir, good.reports).ok).toBe(true);
+  });
+
+  test('architecture-contract enforces Layout A 4-rank DAG, Python keyword rejection, and CEN citation hygiene', async () => {
+    const { checkArchitectureContract } = (await import(
+      pathToFileURL(architectureContractScript).href
+    )) as {
+      checkArchitectureContract: (
+        libraryDir: string,
+        reports: readonly Record<string, unknown>[],
+      ) => { ok: boolean };
+    };
+
+    const minimalCalc = (extraLines: readonly string[] = []) =>
+      [
+        'from typing import Annotated',
+        'from cso_python import CalculationResults, calculation, section, symbol',
+        ...extraLines,
+        '',
+        '@calculation(id="sample", title="Sample")',
+        '@section(id="sample", title="Sample", root=True)',
+        'def calculate(',
+        '    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm")] = 1.0,',
+        ') -> CalculationResults:',
+        '    return {"x": x}',
+        '',
+      ].join('\n');
+
+    const writePy = (dir: string, relPath: string, content: string) => {
+      const full = join(dir, relPath);
+      mkdirSync(join(full, '..'), { recursive: true });
+      writeFileSync(full, content, 'utf8');
+    };
+
+    // 1. Rejects Python keyword directory segments (e.g. Iceland "is") and accepts safe "is_na"
+    const kwBad = makeTempDir('cso-arch-kw-bad-');
+    writePy(
+      kwBad,
+      'calculations/standards/en1993/gen1/is/clauses/national_annex.cso.py',
+      minimalCalc(),
+    );
+    expect(() => checkArchitectureContract(kwBad, [])).toThrow(
+      /Python keyword/u,
+    );
+
+    const kwGood = makeTempDir('cso-arch-kw-good-');
+    writePy(
+      kwGood,
+      'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
+      minimalCalc(),
+    );
+    expect(checkArchitectureContract(kwGood, []).ok).toBe(true);
+
+    // 2. Rejects core -> standards and core/geometry/primitives -> core/geometry/sections
+    const coreUp = makeTempDir('cso-arch-core-up-');
+    writePy(
+      coreUp,
+      'calculations/core/geometry/sections/box/calculate.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import calculate as fy',
+      ]),
+    );
+    expect(() => checkArchitectureContract(coreUp, [])).toThrow(
+      /core\/ module must not import from standards\//u,
+    );
+
+    const primToSec = makeTempDir('cso-arch-prim-sec-');
+    writePy(
+      primToSec,
+      'calculations/core/geometry/primitives/helper.cso.py',
+      minimalCalc([
+        'from _cso_bindings.core.geometry.sections.square.calculate import calculate as sq',
+      ]),
+    );
+    expect(() => checkArchitectureContract(primToSec, [])).toThrow(
+      /core\/geometry\/primitives\/ must not import from core\/geometry\/sections\//u,
+    );
+
+    // 3. Ecosystem isolation (eurocode cannot import us)
+    const crossEco = makeTempDir('cso-arch-eco-');
+    writePy(
+      crossEco,
+      'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.aisc360.ed2022.us.clauses.tension import calculate as t',
+      ]),
+    );
+    expect(() => checkArchitectureContract(crossEco, [])).toThrow(
+      /cross-ecosystem import disallowed/u,
+    );
+
+    // 4. Edition isolation (gen1 cannot import gen2)
+    const crossEd = makeTempDir('cso-arch-ed-');
+    writePy(
+      crossEd,
+      'calculations/standards/en1994/gen1/cen/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen2.cen.clauses.resistance.tension import calculate as t',
+      ]),
+    );
+    expect(() => checkArchitectureContract(crossEd, [])).toThrow(
+      /cross-edition import disallowed/u,
+    );
+
+    // 5. Jurisdiction monotonicity (cen cannot import uk; uk cannot import de; uk CAN import cen)
+    const cenToUk = makeTempDir('cso-arch-cen-uk-');
+    writePy(
+      cenToUk,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1992.gen1.uk.clauses.national_annex import calculate as na',
+      ]),
+    );
+    expect(() => checkArchitectureContract(cenToUk, [])).toThrow(
+      /base jurisdiction "cen" must not import national overlay "uk"/u,
+    );
+
+    const ukToDe = makeTempDir('cso-arch-uk-de-');
+    writePy(
+      ukToDe,
+      'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen1.de.clauses.national_annex import calculate as na',
+      ]),
+    );
+    expect(() => checkArchitectureContract(ukToDe, [])).toThrow(
+      /jurisdiction "uk" must not import sibling jurisdiction "de"/u,
+    );
+
+    // 6. Standard tier & layer rank (clauses cannot import assemblies; en1993 cannot import en1994; en1994 CAN import en1993)
+    const clauseToAsm = makeTempDir('cso-arch-layer-');
+    writePy(
+      clauseToAsm,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1992.gen1.cen.assemblies.beam.flexure import calculate as flx',
+      ]),
+    );
+    expect(() => checkArchitectureContract(clauseToAsm, [])).toThrow(
+      /clauses\/ must not import from assemblies\//u,
+    );
+
+    const badTier = makeTempDir('cso-arch-tier-');
+    writePy(
+      badTier,
+      'calculations/standards/en1993/gen1/uk/assemblies/beam/check.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1994.gen1.cen.clauses.shear import calculate as sh',
+      ]),
+    );
+    expect(() => checkArchitectureContract(badTier, [])).toThrow(
+      /standard "en1993" \(tier 2\) must not import "en1994" \(tier 3\)/u,
+    );
+
+    const validDag = makeTempDir('cso-arch-valid-dag-');
+    writePy(
+      validDag,
+      'calculations/standards/en1994/gen1/uk/assemblies/composite_beam/check.cso.py',
+      minimalCalc([
+        'from _cso_bindings.core.geometry.sections.rectangle.calculate import calculate as rect',
+        'from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import calculate as bnd',
+        'from _cso_bindings.standards.en1993.gen1.uk.clauses.national_annex import calculate as na',
+      ]),
+    );
+    expect(checkArchitectureContract(validDag, []).ok).toBe(true);
+
+    // 7. CEN citation hygiene rejects BS EN / DIN EN / NF EN / NEN EN / BS 4-1 / BS 5950 in cen/ & reports.json
+    const cenCitationSrc = makeTempDir('cso-arch-cen-src-');
+    writePy(
+      cenCitationSrc,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc(['# Per BS EN 1992-1-1 Cl. 3.1']),
+    );
+    expect(() => checkArchitectureContract(cenCitationSrc, [])).toThrow(
+      /national standard prefix\/reference "BS EN" is disallowed/u,
+    );
+
+    const cenCitationManifest = makeTempDir('cso-arch-cen-manifest-');
+    writePy(
+      cenCitationManifest,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc(),
+    );
+    expect(() =>
+      checkArchitectureContract(cenCitationManifest, [
+        {
+          id: 'en1992-sample',
+          title: 'Sample',
+          source:
+            'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+          function: 'calculate',
+          standards: ['DIN EN 1992-1-1'],
+        },
+      ]),
+    ).toThrow(/national standard prefix\/reference "DIN EN" is disallowed/u);
+
+    // 8. Stray files at calculations/, core/, standards/<std>/<ed>/<jur>/, and assemblies/ root
+    const strayTop = makeTempDir('cso-arch-stray-top-');
+    writePy(strayTop, 'calculations/stray.cso.py', minimalCalc());
+    expect(() => checkArchitectureContract(strayTop, [])).toThrow(
+      /invalid location under calculations\//u,
+    );
+
+    const strayCore = makeTempDir('cso-arch-stray-core-');
+    writePy(strayCore, 'calculations/core/stray.py', 'X = 1\n');
+    expect(() => checkArchitectureContract(strayCore, [])).toThrow(
+      /must live inside core\/geometry\/\{primitives,sections\}\//u,
+    );
+
+    const strayJur = makeTempDir('cso-arch-stray-jur-');
+    writePy(
+      strayJur,
+      'calculations/standards/en1993/gen1/cen/stray.py',
+      'X = 1\n',
+    );
+    expect(() => checkArchitectureContract(strayJur, [])).toThrow(
+      /must live inside standards\/<standard>\/<edition>\/<jurisdiction>\/\{clauses,assemblies\}\//u,
+    );
+
+    const strayAsm = makeTempDir('cso-arch-stray-asm-');
+    writePy(
+      strayAsm,
+      'calculations/standards/en1993/gen1/cen/assemblies/stray.cso.py',
+      minimalCalc(),
+    );
+    expect(() => checkArchitectureContract(strayAsm, [])).toThrow(
+      /must live inside standards\/<standard>\/<edition>\/<jurisdiction>\/assemblies\/<profile>\//u,
+    );
+
+    // 9. Prototype-chain names (toString / constructor) are rejected cleanly
+    const protoStd = makeTempDir('cso-arch-proto-std-');
+    writePy(
+      protoStd,
+      'calculations/standards/toString/gen1/cen/clauses/x.cso.py',
+      minimalCalc(),
+    );
+    expect(() => checkArchitectureContract(protoStd, [])).toThrow(
+      /unknown standard directory "toString"/u,
+    );
+
+    const protoLayer = makeTempDir('cso-arch-proto-layer-');
+    writePy(
+      protoLayer,
+      'calculations/standards/en1993/gen1/cen/constructor/x.cso.py',
+      minimalCalc(),
+    );
+    expect(() => checkArchitectureContract(protoLayer, [])).toThrow(
+      /invalid layer directory "constructor"/u,
+    );
+
+    // 10. Broad package-level imports inside calculation files are rejected
+    for (const [label, importStmt] of [
+      ['bindings-standards', 'from _cso_bindings import standards'],
+      ['import-core', 'import core'],
+      ['import-standards', 'import standards'],
+      ['from-standards-en1993', 'from standards import en1993'],
+      ['import-bindings', 'import _cso_bindings'],
+    ]) {
+      const broadDir = makeTempDir(`cso-arch-broad-${label}-`);
+      const rel = 'calculations/standards/en1993/gen1/cen/clauses/x.cso.py';
+      writePy(broadDir, rel, minimalCalc([importStmt]));
+      expect(
+        () =>
+          checkArchitectureContract(broadDir, [
+            {
+              id: 'en1993-x',
+              title: 'X',
+              source: rel,
+              function: 'calculate',
+              kind: 'shared',
+              group: 'Shared · EN 1993',
+              projectRoot: 'calculations',
+            },
+          ]),
+        label,
+      ).toThrow(/broad package-level import/u);
+    }
+
+    // 11. Helper .py files under en1993/ are scanned for legacy glyphs and is_class_* flags
+    const helperGlyphDir = makeTempDir('cso-arch-helper-glyph-');
+    const profileRel = 'calculations/standards/en1993/gen1/cen/assemblies/beam';
+    writePy(helperGlyphDir, `${profileRel}/diagram.svg`, '<svg></svg>\n');
+    writePy(
+      helperGlyphDir,
+      `${profileRel}/inputs.py`,
+      [
+        'from typing import Annotated, TypeAlias',
+        'from cso_python import symbol',
+        'ElasticModulus: TypeAlias = Annotated[float, symbol(glyph="Z_xx", description="Modulus", unit="mm^3")]',
+        '',
+      ].join('\n'),
+    );
+    writePy(helperGlyphDir, `${profileRel}/check.cso.py`, minimalCalc());
+    expect(() =>
+      checkArchitectureContract(helperGlyphDir, [
+        {
+          id: 'en1993-beam-check',
+          title: 'Beam check',
+          source: `${profileRel}/check.cso.py`,
+          function: 'calculate',
+        },
+      ]),
+    ).toThrow(
+      /inputs\.py: legacy BS 5950 \/ K\/S\/Z\/x-x section-property glyphs/u,
+    );
+
+    // 12. BS 5950 references are rejected globally across the entire library, including non-CEN overlays
+    const overlayBs5950 = makeTempDir('cso-arch-overlay-bs5950-');
+    writePy(
+      overlayBs5950,
+      'calculations/standards/en1993/gen1/uk/clauses/na.cso.py',
+      minimalCalc(['# Legacy BS 5950 note']),
+    );
+    expect(() => checkArchitectureContract(overlayBs5950, [])).toThrow(
+      /legacy BS 5950 references are disallowed/u,
+    );
+
+    // 13. Universal projectRoot enforcement on overlays and non-EN1993 calculations importing _cso_bindings.*
+    const overlayMissingRoot = makeTempDir('cso-arch-overlay-root-');
+    const overlayRel =
+      'calculations/standards/en1993/gen1/uk/clauses/na.cso.py';
+    writePy(
+      overlayMissingRoot,
+      overlayRel,
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import calculate as cen_na',
+      ]),
+    );
+    expect(() =>
+      checkArchitectureContract(overlayMissingRoot, [
+        {
+          id: 'en1993-uk-na',
+          title: 'UK NA',
+          source: overlayRel,
+          function: 'calculate',
+        },
+      ]),
+    ).toThrow(/must set "projectRoot": "calculations" in reports\.json/u);
+
+    const nonEn1993MissingRoot = makeTempDir('cso-arch-en1992-root-');
+    const en1992Rel =
+      'calculations/standards/en1992/gen1/cen/clauses/beam.cso.py';
+    writePy(
+      nonEn1993MissingRoot,
+      en1992Rel,
+      minimalCalc([
+        'from _cso_bindings.core.geometry.sections.rectangle.calculate import calculate as rect',
+      ]),
+    );
+    expect(() =>
+      checkArchitectureContract(nonEn1993MissingRoot, [
+        {
+          id: 'en1992-beam',
+          title: 'Beam',
+          source: en1992Rel,
+          function: 'calculate',
+        },
+      ]),
+    ).toThrow(/must set "projectRoot": "calculations" in reports\.json/u);
+
+    // Commented _cso_bindings mentions must not trigger false-positive projectRoot errors
+    const commentOnlyRoot = makeTempDir('cso-arch-comment-root-');
+    writePy(
+      commentOnlyRoot,
+      en1992Rel,
+      minimalCalc([
+        '# from _cso_bindings.core.geometry.sections.rectangle.calculate import calculate',
+      ]),
+    );
+    expect(
+      checkArchitectureContract(commentOnlyRoot, [
+        {
+          id: 'en1992-beam',
+          title: 'Beam',
+          source: en1992Rel,
+          function: 'calculate',
+        },
+      ]).ok,
+    ).toBe(true);
+  });
+
+  test('extract-formula-history tracks branchDiff across move + heavy edit, deleted helpers, and deleted commits', () => {
+    const repoDir = realpathSync(makeTempDir('cso-formula-history-'));
+    const libDir = join(repoDir, 'library');
+
+    const runGit = (args: string[]) => {
+      const res = spawnSync('git', args, {
+        cwd: repoDir,
+        encoding: 'utf8',
+      });
+      expect(
+        res.status,
+        `git ${args.join(' ')}\n${res.stdout}\n${res.stderr}`,
+      ).toBe(0);
+      return res.stdout.trim();
+    };
+    const commitAll = (message: string) => {
+      runGit(['add', '-A']);
+      runGit([
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '-m',
+        message,
+      ]);
+      return runGit(['rev-parse', 'HEAD']);
+    };
+    const writeFile = (relPath: string, content: string) => {
+      const full = join(repoDir, relPath);
+      mkdirSync(join(full, '..'), { recursive: true });
+      writeFileSync(full, content, 'utf8');
+    };
+
+    runGit(['init', '-b', 'main']);
+
+    const oldHelperRel = 'library/calculations/shared/steel/annexes.py';
+    const oldCalcRel = 'library/calculations/shared/steel/sample.cso.py';
+    const newHelperRel =
+      'library/calculations/standards/en1993/gen1/cen/clauses/annexes.py';
+    const newCalcRel =
+      'library/calculations/standards/en1993/gen1/cen/clauses/sample.cso.py';
+
+    const helperSource = (gammaVal: string) =>
+      [
+        'from typing import Annotated, Final',
+        'from cso_python import symbol',
+        '',
+        `GAMMA_M0: Final[Annotated[float, symbol(glyph="\\\\gamma_{{M0}}", description="Partial factor", unit="")]] = ${gammaVal}`,
+        '',
+      ].join('\n');
+
+    const initialCalcSource = [
+      'from typing import Annotated',
+      'from cso_python import CalculationResults, bounds, calculation, section, symbol',
+      'from .annexes import GAMMA_M0',
+      '',
+      '@calculation(id="sample-calc", title="Sample calculation")',
+      '@section(id="sample", title="Sample calculation", root=True)',
+      'def calculate(',
+      '    x: Annotated[float, symbol(glyph="x", description="Input length", unit="mm"), bounds(gt=0)] = 100.0,',
+      ') -> CalculationResults:',
+      '    y: Annotated[float, symbol(glyph="y", description="Scaled value", unit="mm")] = x * 2.0 / GAMMA_M0',
+      '    return {"y": y}',
+      '',
+    ].join('\n');
+
+    writeFile(oldHelperRel, helperSource('1.0'));
+    writeFile(oldCalcRel, initialCalcSource);
+    writeFile(
+      'library/reports.json',
+      `${JSON.stringify(
+        [
+          {
+            id: 'sample-calc',
+            title: 'Sample calculation',
+            source: 'calculations/shared/steel/sample.cso.py',
+            function: 'calculate',
+          },
+        ],
+        null,
+        2,
+      )}\n`,
+    );
+    commitAll('feat(library): initial calculation');
+
+    // Historical commit touching ONLY annexes.py (which will later be deleted)
+    writeFile(oldHelperRel, helperSource('1.05'));
+    const helperOnlySha = commitAll(
+      'fix(library): update GAMMA_M0 helper constant',
+    );
+
+    // Feature branch: commit 1 moves files cleanly; commit 2 heavily edits (>60% changed lines) and deletes annexes.py
+    runGit(['checkout', '-b', 'refactor/move-and-edit']);
+    mkdirSync(
+      join(repoDir, 'library/calculations/standards/en1993/gen1/cen/clauses'),
+      {
+        recursive: true,
+      },
+    );
+    runGit(['mv', oldHelperRel, newHelperRel]);
+    runGit(['mv', oldCalcRel, newCalcRel]);
+    writeFile(
+      'library/reports.json',
+      `${JSON.stringify(
+        [
+          {
+            id: 'sample-calc',
+            title: 'Sample calculation',
+            source:
+              'calculations/standards/en1993/gen1/cen/clauses/sample.cso.py',
+            function: 'calculate',
+          },
+        ],
+        null,
+        2,
+      )}\n`,
+    );
+    commitAll('refactor(library): move sample calculation to CEN-first layout');
+
+    const heavilyEditedCalcSource = [
+      '"""Rewritten CEN-first calculation with completely restructured annotations and formulas."""',
+      '',
+      'from typing import Annotated',
+      'from cso_python import CalculationResults, bounds, calculation, document_section, section, symbol, text',
+      '',
+      '',
+      '@calculation(',
+      '    id="sample-calc",',
+      '    title="Rewritten EN 1993 sample calculation",',
+      ')',
+      '@section(',
+      '    id="sample",',
+      '    title="Rewritten EN 1993 sample calculation",',
+      '    root=True,',
+      ')',
+      'def calculate(',
+      '    x: Annotated[',
+      '        float,',
+      '        symbol(',
+      '            glyph="x",',
+      '            description="Nominal input dimension",',
+      '            unit="mm",',
+      '        ),',
+      '        bounds(gt=0, le=5000),',
+      '    ] = 120.0,',
+      '    k_factor: Annotated[',
+      '        float,',
+      '        symbol(',
+      '            glyph="k_f",',
+      '            description="Amplification multiplier",',
+      '            unit="",',
+      '        ),',
+      '        bounds(gt=0),',
+      '    ] = 3.0,',
+      ') -> CalculationResults:',
+      '    with document_section(id="body", title="Design resistance"):',
+      '        text(id="note", content="Evaluated directly without legacy annexes helper.")',
+      '        y: Annotated[',
+      '            float,',
+      '            symbol(',
+      '                glyph="y",',
+      '                description="Amplified design length",',
+      '                unit="mm",',
+      '            ),',
+      '        ] = x * k_factor + 15.0',
+      '    return {"y": y}',
+      '',
+    ].join('\n');
+    writeFile(newCalcRel, heavilyEditedCalcSource);
+    runGit(['rm', newHelperRel]);
+    commitAll(
+      'feat(library): heavily rewrite sample calculation and remove annexes.py',
+    );
+
+    // Confirm single-step git diff -M against main drops rename detection (D + A instead of R)
+    const rawDiff = runGit([
+      'diff',
+      '--name-status',
+      '-M',
+      'main',
+      '--',
+      'library/calculations',
+    ]);
+    expect(rawDiff).toContain(`D\t${oldCalcRel}`);
+    expect(rawDiff).toContain(`A\t${newCalcRel}`);
+    expect(rawDiff).not.toMatch(/^R\d+\t.*sample\.cso\.py/mu);
+
+    const runExtractor = () => {
+      const res = spawnSync(python, [extractFormulaHistoryScript, libDir], {
+        cwd: repoDir,
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      expect(res.status, res.stdout + res.stderr).toBe(0);
+      return JSON.parse(res.stdout) as {
+        byId: Record<
+          string,
+          {
+            branchDiff?: {
+              baseRef: string;
+              changes: {
+                key: string;
+                status: string;
+                changedAspects: string[];
+              }[];
+            };
+            commits: {
+              sha: string;
+              removedCount: number;
+              changes: {
+                key: string;
+                status: string;
+                changedAspects: string[];
+              }[];
+            }[];
+          }
+        >;
+      };
+    };
+
+    const payload = runExtractor();
+    const reportHistory = payload.byId['sample-calc'];
+    expect(reportHistory).toBeDefined();
+
+    // 1. branchDiff resolves across move + >60% edit and reports actual formula changes
+    expect(reportHistory?.branchDiff).toBeDefined();
+    expect(reportHistory?.branchDiff?.baseRef).toBe('main');
+    const formulaChange = reportHistory?.branchDiff?.changes.find(
+      (c) => c.key === 'y',
+    );
+    expect(formulaChange?.status).toBe('modified');
+    expect(formulaChange?.changedAspects).toContain('formula');
+
+    // 2. Historical commit touching only the later-deleted annexes.py helper is preserved
+    const helperCommit = reportHistory?.commits.find(
+      (c) => c.sha === helperOnlySha,
+    );
+    expect(helperCommit).toBeDefined();
+    expect(
+      helperCommit?.changes.some(
+        (c) =>
+          c.key === 'const:GAMMA_M0' &&
+          c.status === 'modified' &&
+          c.changedAspects.includes('value'),
+      ),
+    ).toBe(true);
+
+    // 3. Deleted historical commit does not emit a bogus "every step removed" diff
+    runGit(['rm', newCalcRel]);
+    const deletedSha = commitAll(
+      'chore(library): temporarily delete sample calculation',
+    );
+    writeFile(newCalcRel, heavilyEditedCalcSource);
+
+    const payloadAfterDelete = runExtractor();
+    const historyAfterDelete = payloadAfterDelete.byId['sample-calc'];
+    expect(
+      historyAfterDelete?.commits.find((c) => c.sha === deletedSha),
+    ).toBeUndefined();
+    expect(
+      historyAfterDelete?.commits.some((c) => c.sha === helperOnlySha),
+    ).toBe(true);
   });
 
   test('temp-artifacts cleans passing local dirs while preserving CI, CSO_KEEP_ARTIFACTS, and failures', () => {

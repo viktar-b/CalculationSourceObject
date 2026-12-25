@@ -263,7 +263,7 @@ export function renderHomeFallbackMarkup(
     '    </section>',
     '    <section>',
     `      <h2>Calculation categories (${reportCount} calculations)</h2>`,
-    '      <p>The library covers reusable 2D section geometry and Eurocode 3 (BS EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.</p>',
+    '      <p>The library covers reusable 2D section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.</p>',
     '      <ul>',
     groupItems,
     '      </ul>',
@@ -783,7 +783,7 @@ export function renderAboutMarkdown(
   return [
     `# About ${SITE_NAME}`,
     '',
-    `${SITE_NAME} is the hosted open-source structural engineering calculation library built on **CalculationSourceObject** (${MAIN_SITE_URL}). It currently provides **${catalog.length}** inspectable \`.cso.py\` calculations covering pure 2D section geometry and Eurocode 3 (BS EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.`,
+    `${SITE_NAME} is the hosted open-source structural engineering calculation library built on **CalculationSourceObject** (${MAIN_SITE_URL}). It currently provides **${catalog.length}** inspectable \`.cso.py\` calculations covering pure 2D section geometry and Eurocode 3 (EN 1993-1-1, EN 1993-1-5, EN 1993-1-6, EN 1993-1-8, and EN 1993-1-2) with UK National Annex (default) and CEN recommended parameters.`,
     '',
     '## Three separate engineering verification judgments',
     '',

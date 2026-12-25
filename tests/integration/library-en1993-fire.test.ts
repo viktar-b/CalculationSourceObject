@@ -13,8 +13,8 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const FIRE_MODULES = [
-  'shared/en1993/fire/section_factor.cso.py',
-  'shared/en1993/fire/temperature_reduction.cso.py',
+  'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
+  'standards/en1993/gen1/cen/clauses/fire/temperature_reduction.cso.py',
 ] as const;
 
 let tempDir = '';
@@ -67,7 +67,7 @@ afterAll(() => {
   }
 });
 
-describe('shared/en1993/fire compile-first, guard, and invariant checks', () => {
+describe('standards/en1993/gen1/cen/clauses/fire compile-first, guard, and invariant checks', () => {
   test('bindings check, strict lint, and html layout check pass for both fire modules', () => {
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
@@ -119,27 +119,27 @@ describe('shared/en1993/fire compile-first, guard, and invariant checks', () => 
     }[] = [
       {
         label: 'section_factor 4-sided unprotected',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { exposure_sides: 4, protection_type: 1 },
       },
       {
         label: 'section_factor 3-sided unprotected',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { exposure_sides: 3, protection_type: 1 },
       },
       {
         label: 'section_factor 4-sided box-encased',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { exposure_sides: 4, protection_type: 2 },
       },
       {
         label: 'section_factor 3-sided box-encased',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { exposure_sides: 3, protection_type: 2 },
       },
       {
         label: 'section_factor solid rectangle boundary (A = b * h)',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: {
           area: 10000,
           full_perimeter: 400,
@@ -154,7 +154,8 @@ describe('shared/en1993/fire compile-first, guard, and invariant checks', () => 
         1200,
       ].map((temperature) => ({
         label: `temperature_reduction ${temperature} °C`,
-        source: 'shared/en1993/fire/temperature_reduction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/fire/temperature_reduction.cso.py',
         inputs: { steel_temperature: temperature },
       })),
     ];
@@ -180,57 +181,60 @@ describe('shared/en1993/fire compile-first, guard, and invariant checks', () => 
     }[] = [
       {
         label: 'section_factor area <= 0',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { area: 0 },
       },
       {
         label: 'section_factor full_perimeter <= 0',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { full_perimeter: -10 },
       },
       {
         label: 'section_factor width <= 0',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { width: 0 },
       },
       {
         label: 'section_factor depth <= 0',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { depth: 0 },
       },
       {
         label: 'section_factor invalid exposure_sides',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { exposure_sides: 2 },
       },
       {
         label: 'section_factor invalid protection_type',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { protection_type: 3 },
       },
       {
         label: 'section_factor precondition P_sec <= b_sec',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { full_perimeter: 150, width: 150 },
       },
       {
         label: 'section_factor precondition A_sec > b_sec * h_sec',
-        source: 'shared/en1993/fire/section_factor.cso.py',
+        source: 'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
         inputs: { area: 50000, width: 150, depth: 300 },
       },
       {
         label: 'temperature_reduction below 20 °C',
-        source: 'shared/en1993/fire/temperature_reduction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/fire/temperature_reduction.cso.py',
         inputs: { steel_temperature: 19.9 },
       },
       {
         label: 'temperature_reduction negative temperature',
-        source: 'shared/en1993/fire/temperature_reduction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/fire/temperature_reduction.cso.py',
         inputs: { steel_temperature: -10 },
       },
       {
         label: 'temperature_reduction above 1200 °C',
-        source: 'shared/en1993/fire/temperature_reduction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/fire/temperature_reduction.cso.py',
         inputs: { steel_temperature: 1200.1 },
       },
     ];
@@ -251,8 +255,8 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.fire.section_factor import calculate as section_factor
-from _cso_bindings.shared.en1993.fire.temperature_reduction import calculate as temperature_reduction
+from _cso_bindings.standards.en1993.gen1.cen.clauses.fire.section_factor import calculate as section_factor
+from _cso_bindings.standards.en1993.gen1.cen.clauses.fire.temperature_reduction import calculate as temperature_reduction
 
 # 1. Section factor invariants: 3-sided <= 4-sided, positivity, area monotonicity, box equivalence
 for prot in (1, 2):
