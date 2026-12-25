@@ -250,9 +250,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: PFC_SECTIONS,
     },
-    tee_ub: {
+    'tee-ub': {
       catalog: 'en',
-      id: 'tee_ub',
+      id: 'tee-ub',
       name: 'Structural Tees Split from UB',
       description:
         'Structural tees cut symmetrically from Universal Beams (section_depth = h / 2).',
@@ -269,9 +269,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: TEE_UB_SECTIONS,
     },
-    tee_uc: {
+    'tee-uc': {
       catalog: 'en',
-      id: 'tee_uc',
+      id: 'tee-uc',
       name: 'Structural Tees Split from UC',
       description:
         'Structural tees cut symmetrically from Universal Columns (section_depth = h / 2).',
@@ -288,9 +288,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: TEE_UC_SECTIONS,
     },
-    chs_hf: {
+    'chs-hf': {
       catalog: 'en',
-      id: 'chs_hf',
+      id: 'chs-hf',
       name: 'Hot-Finished Circular Hollow Sections (CHS)',
       description:
         'Hot-finished circular hollow sections (EN 10210-2, manufacturing_process = 1).',
@@ -305,9 +305,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: CHS_HF_SECTIONS,
     },
-    chs_cf: {
+    'chs-cf': {
       catalog: 'en',
-      id: 'chs_cf',
+      id: 'chs-cf',
       name: 'Cold-Formed Circular Hollow Sections (CHS)',
       description:
         'Cold-formed welded circular hollow sections (EN 10219-2, manufacturing_process = 2).',
@@ -322,9 +322,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: CHS_CF_SECTIONS,
     },
-    shs_hf: {
+    'shs-hf': {
       catalog: 'en',
-      id: 'shs_hf',
+      id: 'shs-hf',
       name: 'Hot-Finished Square Hollow Sections (SHS)',
       description:
         'Hot-finished square hollow sections (EN 10210-2, manufacturing_process = 1).',
@@ -335,9 +335,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       inputKeys: ['section_depth', 'wall_thickness', 'manufacturing_process'],
       records: SHS_HF_SECTIONS,
     },
-    shs_cf: {
+    'shs-cf': {
       catalog: 'en',
-      id: 'shs_cf',
+      id: 'shs-cf',
       name: 'Cold-Formed Square Hollow Sections (SHS)',
       description:
         'Cold-formed welded square hollow sections (EN 10219-2, manufacturing_process = 2).',
@@ -348,9 +348,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       inputKeys: ['section_depth', 'wall_thickness', 'manufacturing_process'],
       records: SHS_CF_SECTIONS,
     },
-    rhs_hf: {
+    'rhs-hf': {
       catalog: 'en',
-      id: 'rhs_hf',
+      id: 'rhs-hf',
       name: 'Hot-Finished Rectangular Hollow Sections (RHS)',
       description:
         'Hot-finished rectangular hollow sections (EN 10210-2, manufacturing_process = 1).',
@@ -366,9 +366,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: RHS_HF_SECTIONS,
     },
-    rhs_cf: {
+    'rhs-cf': {
       catalog: 'en',
-      id: 'rhs_cf',
+      id: 'rhs-cf',
       name: 'Cold-Formed Rectangular Hollow Sections (RHS)',
       description:
         'Cold-formed welded rectangular hollow sections (EN 10219-2, manufacturing_process = 2).',
@@ -384,9 +384,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: RHS_CF_SECTIONS,
     },
-    ehs_hf: {
+    'ehs-hf': {
       catalog: 'en',
-      id: 'ehs_hf',
+      id: 'ehs-hf',
       name: 'Hot-Finished Elliptical Hollow Sections (EHS)',
       description:
         'Hot-finished elliptical hollow sections (EN 10210-2, 150x75 through 500x250).',
@@ -401,9 +401,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       ],
       records: EHS_HF_SECTIONS,
     },
-    equal_angle: {
+    'equal-angle': {
       catalog: 'en',
-      id: 'equal_angle',
+      id: 'equal-angle',
       name: 'Equal Leg Angles',
       description:
         'Hot-rolled equal leg steel angles with root fillet and toe rounding (20x20 through 200x200).',
@@ -414,9 +414,9 @@ const SERIES_DEFINITIONS: Readonly<Record<SectionSeriesId, SeriesDefinition>> =
       inputKeys: ['side_length', 'thickness', 'root_radius', 'toe_radius'],
       records: EQUAL_ANGLE_SECTIONS,
     },
-    unequal_angle: {
+    'unequal-angle': {
       catalog: 'en',
-      id: 'unequal_angle',
+      id: 'unequal-angle',
       name: 'Unequal Leg Angles',
       description:
         'Hot-rolled unequal leg steel angles with root fillet and toe rounding (60x30 through 200x150).',

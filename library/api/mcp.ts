@@ -278,7 +278,7 @@ const MCP_TOOLS = [
           type: 'string',
           enum: [...SECTION_SERIES_IDS],
           description:
-            'Optional section series ID from cso_list_section_series (for example "ipe", "hem", "upe", "ub", or "rhs_hf").',
+            'Optional section series ID from cso_list_section_series (for example "ipe", "hem", "upe", "ub", or "rhs-hf").',
         },
         region: {
           type: 'string',

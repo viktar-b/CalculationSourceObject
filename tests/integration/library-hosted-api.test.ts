@@ -1066,7 +1066,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
   test('/api/v1/sections supports Option A catalog routes, dynamic ?report_id= projection, compact list items, and problem+json errors', async () => {
     const chsListRes = await gateway.GET(
       new Request(
-        'https://library.cs-object.com/api/v1/sections/en/chs_hf?q=168.3x6.3&report_id=en1993-chs',
+        'https://library.cs-object.com/api/v1/sections/en/chs-hf?q=168.3x6.3&report_id=en1993-chs',
       ),
     );
     expect(chsListRes.status).toBe(200);
@@ -1083,7 +1083,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
 
     const chsFireDetailRes = await gateway.GET(
       new Request(
-        'https://library.cs-object.com/api/v1/sections/en/chs_hf/168.3x6.3?report_id=en1993-chs-detailing-fire',
+        'https://library.cs-object.com/api/v1/sections/en/chs-hf/168.3x6.3?report_id=en1993-chs-detailing-fire',
       ),
     );
     expect(chsFireDetailRes.status).toBe(200);

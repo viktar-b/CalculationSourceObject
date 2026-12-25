@@ -41,17 +41,17 @@ standards text or imply affiliation with any standards body (see
 | `en`    | `uc`            | Universal Columns (UC, 152x152–356x406)                            | EN 10365                   | `uk`, `eu` | `hot_rolled_i`     |
 | `en`    | `ubp`           | Universal Bearing Piles (UBP, 203x203–356x368)                     | EN 10365                   | `uk`, `eu` | `hot_rolled_i`     |
 | `en`    | `pfc`           | Parallel Flange Channels (PFC, 100x50–430x100)                     | EN 10365                   | `uk`, `eu` | `pfc`              |
-| `en`    | `tee_ub`        | Structural Tees split from UB (derived from `ub`, `h_tee = h / 2`) | EN 10365 (split from UB)   | `uk`, `eu` | `tee_split_from_i` |
-| `en`    | `tee_uc`        | Structural Tees split from UC (derived from `uc`, `h_tee = h / 2`) | EN 10365 (split from UC)   | `uk`, `eu` | `tee_split_from_i` |
-| `en`    | `chs_hf`        | Hot-finished Circular Hollow Sections (CHS)                        | EN 10210-2                 | `eu`, `uk` | `chs`              |
-| `en`    | `chs_cf`        | Cold-formed Circular Hollow Sections (CHS)                         | EN 10219-2                 | `eu`, `uk` | `chs`              |
-| `en`    | `shs_hf`        | Hot-finished Square Hollow Sections (SHS)                          | EN 10210-2                 | `eu`, `uk` | `shs`              |
-| `en`    | `shs_cf`        | Cold-formed Square Hollow Sections (SHS)                           | EN 10219-2                 | `eu`, `uk` | `shs`              |
-| `en`    | `rhs_hf`        | Hot-finished Rectangular Hollow Sections (RHS)                     | EN 10210-2                 | `eu`, `uk` | `rhs`              |
-| `en`    | `rhs_cf`        | Cold-formed Rectangular Hollow Sections (RHS)                      | EN 10219-2                 | `eu`, `uk` | `rhs`              |
-| `en`    | `ehs_hf`        | Hot-finished Elliptical Hollow Sections (EHS)                      | EN 10210-2                 | `eu`, `uk` | `ehs`              |
-| `en`    | `equal_angle`   | Equal Leg Angles (20x20–200x200)                                   | EN 10056-1                 | `eu`, `uk` | `equal_leg_angle`  |
-| `en`    | `unequal_angle` | Unequal Leg Angles (60x30–200x150)                                 | EN 10056-1                 | `eu`, `uk` | `unequal_angle`    |
+| `en`    | `tee-ub`        | Structural Tees split from UB (derived from `ub`, `h_tee = h / 2`) | EN 10365 (split from UB)   | `uk`, `eu` | `tee_split_from_i` |
+| `en`    | `tee-uc`        | Structural Tees split from UC (derived from `uc`, `h_tee = h / 2`) | EN 10365 (split from UC)   | `uk`, `eu` | `tee_split_from_i` |
+| `en`    | `chs-hf`        | Hot-finished Circular Hollow Sections (CHS)                        | EN 10210-2                 | `eu`, `uk` | `chs`              |
+| `en`    | `chs-cf`        | Cold-formed Circular Hollow Sections (CHS)                         | EN 10219-2                 | `eu`, `uk` | `chs`              |
+| `en`    | `shs-hf`        | Hot-finished Square Hollow Sections (SHS)                          | EN 10210-2                 | `eu`, `uk` | `shs`              |
+| `en`    | `shs-cf`        | Cold-formed Square Hollow Sections (SHS)                           | EN 10219-2                 | `eu`, `uk` | `shs`              |
+| `en`    | `rhs-hf`        | Hot-finished Rectangular Hollow Sections (RHS)                     | EN 10210-2                 | `eu`, `uk` | `rhs`              |
+| `en`    | `rhs-cf`        | Cold-formed Rectangular Hollow Sections (RHS)                      | EN 10219-2                 | `eu`, `uk` | `rhs`              |
+| `en`    | `ehs-hf`        | Hot-finished Elliptical Hollow Sections (EHS)                      | EN 10210-2                 | `eu`, `uk` | `ehs`              |
+| `en`    | `equal-angle`   | Equal Leg Angles (20x20–200x200)                                   | EN 10056-1                 | `eu`, `uk` | `equal_leg_angle`  |
+| `en`    | `unequal-angle` | Unequal Leg Angles (60x30–200x150)                                 | EN 10056-1                 | `eu`, `uk` | `unequal_angle`    |
 
 ## Engineering responsibility
 

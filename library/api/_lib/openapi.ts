@@ -839,7 +839,7 @@ export function buildOpenApiSpec(
           in: 'path',
           required: true,
           description:
-            'Standard section series identifier within the catalog (for example "ipe", "hea", "hem", "upe", "ub", or "rhs_hf").',
+            'Standard section series identifier within the catalog (for example "ipe", "hea", "hem", "upe", "ub", or "rhs-hf").',
           schema: {
             type: 'string',
             enum: [...SECTION_SERIES_IDS],

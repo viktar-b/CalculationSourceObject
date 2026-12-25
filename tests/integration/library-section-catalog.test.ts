@@ -292,12 +292,12 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
     entry.series === 'ub' ||
     entry.series === 'uc' ||
     entry.series === 'ubp' ||
-    entry.series === 'tee_ub' ||
-    entry.series === 'tee_uc'
+    entry.series === 'tee-ub' ||
+    entry.series === 'tee-uc'
   ) {
     return { mass: Number(entry.id.split('x')[2]), tolerance: 0.012 };
   }
-  if (entry.series === 'chs_hf' || entry.series === 'chs_cf') {
+  if (entry.series === 'chs-hf' || entry.series === 'chs-cf') {
     const d = inp.outside_diameter;
     const t = inp.wall_thickness;
     return {
@@ -305,7 +305,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
       tolerance: 0.001,
     };
   }
-  if (entry.series === 'shs_hf' || entry.series === 'shs_cf') {
+  if (entry.series === 'shs-hf' || entry.series === 'shs-cf') {
     const h = inp.section_depth;
     const t = inp.wall_thickness;
     const mp = inp.manufacturing_process;
@@ -319,7 +319,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
       tolerance: 0.001,
     };
   }
-  if (entry.series === 'rhs_hf' || entry.series === 'rhs_cf') {
+  if (entry.series === 'rhs-hf' || entry.series === 'rhs-cf') {
     const h = inp.section_depth;
     const b = inp.section_width;
     const t = inp.wall_thickness;
@@ -335,7 +335,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
       tolerance: 0.001,
     };
   }
-  if (entry.series === 'ehs_hf') {
+  if (entry.series === 'ehs-hf') {
     const h = inp.major_outer_diameter;
     const b = inp.minor_outer_diameter;
     const t = inp.wall_thickness;
@@ -344,7 +344,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
       tolerance: 0.001,
     };
   }
-  if (entry.series === 'equal_angle') {
+  if (entry.series === 'equal-angle') {
     const h = inp.side_length;
     const t = inp.thickness;
     const r1 = inp.root_radius;
@@ -391,19 +391,22 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       'uc',
       'ubp',
       'pfc',
-      'tee_ub',
-      'tee_uc',
-      'chs_hf',
-      'chs_cf',
-      'shs_hf',
-      'shs_cf',
-      'rhs_hf',
-      'rhs_cf',
-      'ehs_hf',
-      'equal_angle',
-      'unequal_angle',
+      'tee-ub',
+      'tee-uc',
+      'chs-hf',
+      'chs-cf',
+      'shs-hf',
+      'shs-cf',
+      'rhs-hf',
+      'rhs-cf',
+      'ehs-hf',
+      'equal-angle',
+      'unequal-angle',
     ]);
     expect(seriesList.map((s) => s.id)).toEqual([...SECTION_SERIES_IDS]);
+    for (const seriesId of SECTION_SERIES_IDS) {
+      expect(seriesId).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
+    }
     expect(seriesList.some((s) => (s.id as string) === 'iso_bolts')).toBe(
       false,
     );
@@ -478,14 +481,14 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     expect(upeSummary?.compatibleReportIds).toContain(
       'uk-en1993-pfc-beam-check',
     );
-    const chsSummary = seriesList.find((s) => s.id === 'chs_hf');
+    const chsSummary = seriesList.find((s) => s.id === 'chs-hf');
     expect(chsSummary?.compatibleReportIds).toContain('en1993-chs');
     expect(chsSummary?.compatibleReportIds).toContain(
       'en1993-chs-detailing-fire',
     );
 
     const ub = getSeriesSections('en', 'ub');
-    const teeUb = getSeriesSections('en', 'tee_ub');
+    const teeUb = getSeriesSections('en', 'tee-ub');
     expect(teeUb.length).toBe(ub.length);
     for (let i = 0; i < ub.length; i += 1) {
       expect(teeUb[i]?.inputs.section_breadth).toBe(
@@ -503,7 +506,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     }
 
     const uc = getSeriesSections('en', 'uc');
-    const teeUc = getSeriesSections('en', 'tee_uc');
+    const teeUc = getSeriesSections('en', 'tee-uc');
     expect(teeUc.length).toBe(uc.length);
   });
 
@@ -528,7 +531,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       root_radius: 13,
     });
 
-    const ua10 = getSectionEntry('en', 'unequal_angle', '150x75x10');
+    const ua10 = getSectionEntry('en', 'unequal-angle', '150x75x10');
     expect(ua10?.inputs).toEqual({
       long_leg: 150,
       short_leg: 75,
@@ -537,7 +540,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       toe_radius: 6.0,
     });
 
-    const ua15 = getSectionEntry('en', 'unequal_angle', '150x75x15');
+    const ua15 = getSectionEntry('en', 'unequal-angle', '150x75x15');
     expect(ua15?.inputs).toEqual({
       long_leg: 150,
       short_leg: 75,
@@ -555,7 +558,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       root_radius: 30.0,
     });
 
-    const teeUb415 = getSectionEntry('en', 'tee_ub', '305x508x207.5');
+    const teeUb415 = getSectionEntry('en', 'tee-ub', '305x508x207.5');
     expect(teeUb415?.inputs.section_depth).toBe(510.0);
   });
 
@@ -595,7 +598,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     expect(catalogStandards.scannedFiles).toBeGreaterThanOrEqual(7);
   });
 
-  test('primaryWidthMm and searchSections width filters cover all 150 SHS entries (shs_hf and shs_cf)', () => {
+  test('primaryWidthMm and searchSections width filters cover all 150 SHS entries (shs-hf and shs-cf)', () => {
     for (const entry of getAllSectionListEntries()) {
       const width = primaryWidthMm(entry);
       expect(
@@ -608,7 +611,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     }
 
     const shsHfAll = searchSections({
-      series: 'shs_hf',
+      series: 'shs-hf',
       minWidth: 40,
       maxWidth: 400,
     });
@@ -617,7 +620,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     expect(shsHfAll.sections).toHaveLength(74);
 
     const shsCfAll = searchSections({
-      series: 'shs_cf',
+      series: 'shs-cf',
       minWidth: 40,
       maxWidth: 400,
     });
@@ -626,7 +629,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     expect(shsCfAll.sections).toHaveLength(76);
 
     const shsHfBand = searchSections({
-      series: 'shs_hf',
+      series: 'shs-hf',
       minWidth: 100,
       maxWidth: 150,
     });
@@ -638,7 +641,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     }
 
     const shsCfBand = searchSections({
-      series: 'shs_cf',
+      series: 'shs-cf',
       minWidth: 100,
       maxWidth: 150,
     });
@@ -929,8 +932,8 @@ describe('2. Deterministic Python verification of all 975 catalog sections', () 
       const chsEffSrc = join(cenAssemblies, 'chs/effective_compression.cso.py');
       const chsEffDef = describeCalc(python, chsEffSrc, calcsDst);
       const chsAll = [
-        ...getSeriesSections('en', 'chs_hf'),
-        ...getSeriesSections('en', 'chs_cf'),
+        ...getSeriesSections('en', 'chs-hf'),
+        ...getSeriesSections('en', 'chs-cf'),
       ];
       const chsEffRes = await executeDevBatch({
         sourcePath: chsEffSrc,
@@ -1269,6 +1272,10 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
     for (const unknownSeriesUrl of [
       'https://library.cs-object.com/api/v1/sections/en/nonexistent',
       'https://library.cs-object.com/api/v1/sections/en/iso_bolts',
+      'https://library.cs-object.com/api/v1/sections/en/chs_hf',
+      'https://library.cs-object.com/api/v1/sections/en/shs_hf',
+      'https://library.cs-object.com/api/v1/sections/en/equal_angle',
+      'https://library.cs-object.com/api/v1/sections/en/tee_ub',
     ]) {
       const res = await gateway.GET(new Request(unknownSeriesUrl));
       expect(res.status, unknownSeriesUrl).toBe(404);
@@ -1349,8 +1356,8 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
       const definitionsById = describeReportsBatch(python, tempDir, reportRefs);
 
       const representativeIdBySeries: Readonly<Record<string, string>> = {
-        chs_hf: '168.3x6.3',
-        chs_cf: '168.3x6',
+        'chs-hf': '168.3x6.3',
+        'chs-cf': '168.3x6',
         hem: 'hem-200',
         upe: 'upe-200',
       };
@@ -1486,7 +1493,7 @@ describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', (
         const chsProj = (await (
           await gateway.GET(
             new Request(
-              `https://library.cs-object.com/api/v1/sections/en/chs_hf/168.3x6.3?report_id=${reportId}`,
+              `https://library.cs-object.com/api/v1/sections/en/chs-hf/168.3x6.3?report_id=${reportId}`,
             ),
           )
         ).json()) as {
@@ -1708,7 +1715,7 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
         name: 'cso_search_sections',
         arguments: {
           catalog: 'en',
-          series: 'chs_cf',
+          series: 'chs-cf',
           query: '168.3x6',
           report_id: 'en1993-chs',
         },
@@ -1733,7 +1740,7 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
       params: {
         name: 'cso_search_sections',
         arguments: {
-          series: 'chs_hf',
+          series: 'chs-hf',
           query: '168.3x6.3',
           report_id: 'en1993-chs-detailing-fire',
         },
@@ -1760,7 +1767,7 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
       params: {
         name: 'cso_search_sections',
         arguments: {
-          series: 'shs_hf',
+          series: 'shs-hf',
           min_width: 100,
           max_width: 150,
           limit: 100,
