@@ -113,6 +113,8 @@ export function renderAgentSkillMarkdown(
     '2. `cso_get_definition` — read exact input names, `numericType` (`int` vs `float`), units, defaults, `choices`, `bounds`, and declared outputs.',
     '3. `cso_calculate` — run one verified calculation and receive outputs with units, `engineering_checks`, `applicability_notes`, `scope_notes`, and verification status.',
     '4. `cso_calculate_batch` — run up to 100 verified rows in one hosted columnar batch (use `@cs-object/cli` locally for up to 10,000 rows).',
+    '5. `cso_list_section_series` — list standard European (EN) structural steel section catalogs and series with assembly shapes and compatible report IDs.',
+    '6. `cso_search_sections` — look up nominal section geometry `inputs` by catalog, series, region, shape, designation, or dimension bounds ready for `cso_calculate` or `cso_calculate_batch`.',
     '',
     '## Option B: Direct REST API',
     '',
@@ -121,7 +123,7 @@ export function renderAgentSkillMarkdown(
     `- API catalog (RFC 9727): ${base}/.well-known/api-catalog`,
     '',
     'Workflow:',
-    `1. \`GET ${base}/api/v1/reports\` to discover report IDs (unversioned \`/api/*\` aliases remain supported).`,
+    `1. \`GET ${base}/api/v1/reports\` to discover report IDs and \`GET ${base}/api/v1/sections/{catalog}/{series}\` (for example \`/api/v1/sections/en/ipe\`) to look up standard European (EN) steel section dimensions (unversioned \`/api/*\` aliases remain supported).`,
     `2. \`GET ${base}/api/v1/reports/{id}/definition\` to inspect inputs, units, defaults, choices, and bounds.`,
     `3. \`POST ${base}/api/v1/reports/{id}/calculate\` with \`Content-Type: application/json\` and body \`{"inputs":{...}}\` (send bare integer tokens for \`int\` inputs; all ${catalog.length} reports declare defaults).`,
     `4. For member checks that declare \`check()\` or \`applicable()\` gates, call \`POST ${base}/api/v1/reports/{id}/runs\` and follow the returned \`steps\` URL (\`steps.json?t=...\`) so you never miss a \`not-applicable\` qualification or failed check.`,
@@ -192,11 +194,14 @@ export function renderMcpGuideMarkdown(
     '| `cso_get_definition` | Return static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and provenance for one `report_id`. |',
     '| `cso_calculate` | Run one independently verified calculation and return outputs with units, `engineering_checks`, `applicability_notes`, `scope_notes`, and verification status. |',
     '| `cso_calculate_batch` | Evaluate up to 100 verified input rows in one hosted columnar batch request (install `@cs-object/cli` locally for up to 10,000 rows). |',
+    '| `cso_list_section_series` | List clean-room European (EN) structural steel section catalogs and series with counts, EN product standards, regional tags, assembly shapes, and compatible report IDs. |',
+    '| `cso_search_sections` | Search standard structural steel sections by catalog, series, region, shape, query, report_id, or nominal dimension bounds and return ready-to-use `.cso.py` `inputs`. |',
     '',
     '## Available MCP resources',
     '',
     '- `mcp://server-card.json` — canonical MCP server card',
     '- `cso://catalog` — full JSON calculation catalog',
+    '- `cso://sections` — JSON index of European (EN) structural steel section catalogs and series (`/api/v1/sections/{catalog}/{series}`)',
     '- `cso://docs` — Markdown API and agent documentation',
     '',
     '## Quick test with curl',
@@ -281,6 +286,8 @@ export function renderMcpGuideHtml(
             <tr><td><code>cso_get_definition</code></td><td>Retrieve full static input schema (types, units, defaults, choices, bounds) and outputs for one calculation ID.</td></tr>
             <tr><td><code>cso_calculate</code></td><td>Execute one verified calculation and return outputs with units, engineering checks, applicability qualifications, and scope notes.</td></tr>
             <tr><td><code>cso_calculate_batch</code></td><td>Evaluate up to 100 verified input rows in a single hosted columnar request (install <code>@cs-object/cli</code> locally for up to 10,000 rows).</td></tr>
+            <tr><td><code>cso_list_section_series</code></td><td>List clean-room European (EN) structural steel section catalogs and series with counts, EN standards, regional tags, assembly shapes, and compatible report IDs.</td></tr>
+            <tr><td><code>cso_search_sections</code></td><td>Search standard structural steel sections by catalog, series, region, shape, designation, or nominal dimension bounds and return ready-to-use <code>inputs</code>.</td></tr>
           </tbody>
         </table>
       </section>

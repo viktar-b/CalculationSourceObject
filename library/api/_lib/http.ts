@@ -103,6 +103,15 @@ function classifyFailure(
             'Adjust the conflicting input values to satisfy the precondition described in diagnostics[].message, or inspect defaults at GET /api/reports/{id}/definition.',
         };
       }
+      if (message.startsWith('Query parameter ')) {
+        return {
+          code: 'invalid_request',
+          title: 'Invalid request',
+          resolution: message.includes('is not compatible with section series')
+            ? `Pass a compatible report_id query parameter listed in the error message or inspect series.compatibleReportIds at GET ${base}/api/v1/sections.`
+            : `Inspect valid query parameters in ${base}/openapi.json and ${base}/docs.`,
+        };
+      }
       if (
         message.startsWith('Request must contain only') ||
         message.startsWith('Unknown input') ||
@@ -126,6 +135,27 @@ function classifyFailure(
       };
     }
     case 404: {
+      if (message.startsWith('Unknown section catalog')) {
+        return {
+          code: 'section_catalog_not_found',
+          title: 'Section catalog not found',
+          resolution: `List valid section catalogs at GET ${base}/api/v1/sections (or ${base}/api/sections).`,
+        };
+      }
+      if (message.startsWith('Unknown section series')) {
+        return {
+          code: 'section_series_not_found',
+          title: 'Section series not found',
+          resolution: `List valid section series at GET ${base}/api/v1/sections/{catalog} (or ${base}/api/v1/sections).`,
+        };
+      }
+      if (message.startsWith('Unknown section')) {
+        return {
+          code: 'section_not_found',
+          title: 'Section not found',
+          resolution: `List valid section designations in the series at GET ${base}/api/v1/sections/{catalog}/{series}.`,
+        };
+      }
       if (message.startsWith('Unknown report')) {
         return {
           code: 'report_not_found',

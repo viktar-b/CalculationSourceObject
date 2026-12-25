@@ -11,10 +11,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HttpError } from '@cs-object/cli/server';
+import { HttpError, parseDevInputRequest } from '@cs-object/cli/server';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { buildProblemDetails } from '../../library/api/_lib/http.ts';
-import { getCatalog } from '../../library/api/_lib/manifest.ts';
+import { getCatalog, getDefinition } from '../../library/api/_lib/manifest.ts';
 import {
   negotiateContentType,
   prefersMarkdown,
@@ -353,7 +353,11 @@ describe('3. OpenAPI 3.1 spec, RFC 9727 API catalog, llms.txt, sitemap, robots',
     expect(spec.components.headers.RateLimitPolicy).toBeDefined();
     expect(spec.components.headers.RateLimit).toBeDefined();
     expect(spec.components.headers.RetryAfter).toBeDefined();
+    expect(spec.components.parameters.SectionReportId?.name).toBe('report_id');
     expect(opIds.has('listReports')).toBe(true);
+    expect(opIds.has('listSectionSeries')).toBe(true);
+    expect(opIds.has('listSectionsInSeries')).toBe(true);
+    expect(opIds.has('getSection')).toBe(true);
     expect(opIds.has('getReportDefinition')).toBe(true);
     expect(opIds.has('getDefaultReportRun')).toBe(true);
     expect(opIds.has('calculateReport')).toBe(true);
@@ -870,6 +874,8 @@ describe('7. Streamable HTTP MCP server, discovery cards, and agent skills index
       'cso_get_definition',
       'cso_calculate',
       'cso_calculate_batch',
+      'cso_list_section_series',
+      'cso_search_sections',
     ]);
 
     const searchRes = await rpcPost({
@@ -1055,6 +1061,144 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(compatDetail.links.definition).toBe(
       `/api/reports/${firstReportId}/definition`,
     );
+  });
+
+  test('/api/v1/sections supports Option A catalog routes, dynamic ?report_id= projection, compact list items, and problem+json errors', async () => {
+    const chsListRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/en/chs-hf?q=168.3x6.3&report_id=en1993-chs',
+      ),
+    );
+    expect(chsListRes.status).toBe(200);
+    const chsList = (await chsListRes.json()) as {
+      reportId: string;
+      sections: Record<string, unknown>[];
+    };
+    expect(chsList.reportId).toBe('en1993-chs');
+    expect(chsList.sections[0]?.inputs).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+    });
+    expect('compatibleReportIds' in (chsList.sections[0] ?? {})).toBe(false);
+
+    const chsFireDetailRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/en/chs-hf/168.3x6.3?report_id=en1993-chs-detailing-fire',
+      ),
+    );
+    expect(chsFireDetailRes.status).toBe(200);
+    const chsFireDetail = (await chsFireDetailRes.json()) as {
+      reportId: string;
+      section: {
+        catalog: string;
+        series: string;
+        id: string;
+        inputs: Record<string, number>;
+        compatibleReportIds: string[];
+      };
+      links: {
+        self: string;
+        series: string;
+        catalog: string;
+        reports: { reportId: string; inputs: Record<string, number> }[];
+      };
+    };
+    expect(chsFireDetail.reportId).toBe('en1993-chs-detailing-fire');
+    expect(chsFireDetail.section.catalog).toBe('en');
+    expect(chsFireDetail.section.inputs).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+    });
+    expect(chsFireDetail.links.catalog).toBe('/api/v1/sections/en');
+    expect(
+      chsFireDetail.links.reports.find(
+        (r) => r.reportId === 'en1993-chs-detailing-fire',
+      )?.inputs,
+    ).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+    });
+    expect(
+      chsFireDetail.links.reports.find(
+        (r) => r.reportId === 'en1993-chs-effective-compression',
+      )?.inputs,
+    ).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+      manufacturing_process: 1,
+    });
+
+    if (existsSync(join(libraryDir, 'api', '_generated', 'definitions.json'))) {
+      const chsDef = getDefinition('en1993-chs');
+      const chsFireDef = getDefinition('en1993-chs-detailing-fire');
+      const chsEffDef = getDefinition('en1993-chs-effective-compression');
+      expect(chsDef).toBeDefined();
+      expect(chsFireDef).toBeDefined();
+      expect(chsEffDef).toBeDefined();
+      if (!chsDef || !chsFireDef || !chsEffDef) {
+        throw new Error('Expected generated definitions for CHS checks');
+      }
+      expect(() =>
+        parseDevInputRequest(
+          JSON.stringify({ inputs: chsList.sections[0]?.inputs }),
+          chsDef,
+        ),
+      ).not.toThrow();
+      expect(() =>
+        parseDevInputRequest(
+          JSON.stringify({ inputs: chsFireDetail.section.inputs }),
+          chsFireDef,
+        ),
+      ).not.toThrow();
+      expect(() =>
+        parseDevInputRequest(
+          JSON.stringify({
+            inputs: chsFireDetail.links.reports.find(
+              (r) => r.reportId === 'en1993-chs-effective-compression',
+            )?.inputs,
+          }),
+          chsEffDef,
+        ),
+      ).not.toThrow();
+    }
+
+    const unknownCatalogRes = await gateway.GET(
+      new Request('https://library.cs-object.com/api/v1/sections/unknown'),
+    );
+    expect(unknownCatalogRes.status).toBe(404);
+    expect(unknownCatalogRes.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const unknownCatalogBody = (await unknownCatalogRes.json()) as {
+      code: string;
+    };
+    expect(unknownCatalogBody.code).toBe('section_catalog_not_found');
+
+    const incompatibleRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/en/ub/457x191x82?report_id=en1993-chs',
+      ),
+    );
+    expect(incompatibleRes.status).toBe(400);
+    expect(incompatibleRes.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const incompatibleBody = (await incompatibleRes.json()) as { code: string };
+    expect(incompatibleBody.code).toBe('invalid_request');
+
+    const unknownReportRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/en/ub?report_id=does-not-exist',
+      ),
+    );
+    expect(unknownReportRes.status).toBe(404);
+    expect(unknownReportRes.headers.get('content-type')).toBe(
+      'application/problem+json; charset=utf-8',
+    );
+    const unknownReportBody = (await unknownReportRes.json()) as {
+      code: string;
+    };
+    expect(unknownReportBody.code).toBe('report_not_found');
   });
 
   test('vercel.json drops api/pdf, enforces 15s maxDuration, rewrites /api/v1 before /api, and returns 410 Gone for report.pdf', async () => {

@@ -24,8 +24,149 @@ interface LoadedData {
 let cachedData: LoadedData | undefined;
 let cachedCatalogOnly: readonly CatalogReportSummary[] | undefined;
 let cachedCatalogById: ReadonlyMap<string, CatalogReportSummary> | undefined;
+let cachedSourceManifestById:
+  | ReadonlyMap<string, ReportManifestEntry>
+  | undefined;
+const cachedSourceInputNamesById = new Map<string, readonly string[]>();
 let cachedHomeHtml: string | undefined;
 let cachedStyleCss: string | undefined;
+
+function skipPythonQuotedString(source: string, startIndex: number): number {
+  const quoteChar = source[startIndex] ?? '';
+  const isTriple =
+    source[startIndex + 1] === quoteChar &&
+    source[startIndex + 2] === quoteChar;
+  let i = startIndex + (isTriple ? 3 : 1);
+  while (i < source.length) {
+    const ch = source[i] ?? '';
+    if (ch === '\\') {
+      if (source[i + 1] === '\r' && source[i + 2] === '\n') {
+        i += 3;
+      } else {
+        i += 2;
+      }
+      continue;
+    }
+    if (isTriple) {
+      if (
+        ch === quoteChar &&
+        source[i + 1] === quoteChar &&
+        source[i + 2] === quoteChar
+      ) {
+        return i + 3;
+      }
+    } else {
+      if (ch === quoteChar) return i + 1;
+      if (ch === '\n') return i;
+    }
+    i += 1;
+  }
+  return source.length;
+}
+
+export function extractFunctionParamNames(
+  source: string,
+  functionName: string,
+): readonly string[] | undefined {
+  const escaped = functionName.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const defRegex = new RegExp(`^def[ \\t]+${escaped}[ \\t]*\\(`, 'u');
+
+  let paramStart = -1;
+  let scanIndex = 0;
+  let atLineStart = true;
+
+  while (scanIndex < source.length) {
+    const ch = source[scanIndex] ?? '';
+    if (ch === '#') {
+      const nl = source.indexOf('\n', scanIndex);
+      if (nl === -1) return undefined;
+      scanIndex = nl + 1;
+      atLineStart = true;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      scanIndex = skipPythonQuotedString(source, scanIndex);
+      atLineStart = false;
+      continue;
+    }
+    if (atLineStart && ch === 'd') {
+      const match = defRegex.exec(source.slice(scanIndex));
+      if (match) {
+        paramStart = scanIndex + match[0].length;
+        break;
+      }
+    }
+    atLineStart = ch === '\n';
+    scanIndex += 1;
+  }
+
+  if (paramStart === -1) return undefined;
+
+  let i = paramStart;
+  let depth = 1;
+  let buf = '';
+  const names: string[] = [];
+
+  const flush = () => {
+    const cleaned = buf.replace(/^\s*\*+/u, '').trim();
+    const idMatch = /^([A-Za-z_][A-Za-z0-9_]*)/u.exec(cleaned);
+    if (idMatch?.[1] && idMatch[1] !== 'self') {
+      names.push(idMatch[1]);
+    }
+    buf = '';
+  };
+
+  while (i < source.length && depth > 0) {
+    const ch = source[i] ?? '';
+    if (ch === '#') {
+      const nl = source.indexOf('\n', i);
+      if (nl === -1) break;
+      i = nl + 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      i = skipPythonQuotedString(source, i);
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth += 1;
+      buf += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        flush();
+        break;
+      }
+      buf += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === ',' && depth === 1) {
+      flush();
+      i += 1;
+      continue;
+    }
+    if (depth === 1) buf += ch;
+    i += 1;
+  }
+
+  return names;
+}
+
+function getSourceManifestEntry(id: string): ReportManifestEntry | undefined {
+  if (!cachedSourceManifestById) {
+    const manifest = ReportManifestSchema.parse(
+      JSON.parse(readFileSync(join(LIBRARY_ROOT, 'reports.json'), 'utf8')),
+    );
+    cachedSourceManifestById = new Map(
+      manifest.map((entry) => [entry.id, entry]),
+    );
+  }
+  return cachedSourceManifestById.get(id);
+}
 
 function loadGeneratedData(): LoadedData {
   if (cachedData) return cachedData;
@@ -102,6 +243,29 @@ export function getManifestEntry(id: string): ReportManifestEntry | undefined {
 
 export function getDefinition(id: string): CalculationDefinition | undefined {
   return loadGeneratedData().definitionsById.get(id);
+}
+
+export function getReportDeclaredInputNames(
+  id: string,
+): readonly string[] | undefined {
+  if (existsSync(join(GENERATED_DIR, 'definitions.json'))) {
+    const def = getDefinition(id);
+    return def ? def.inputs.map((inp) => inp.name) : undefined;
+  }
+  const cached = cachedSourceInputNamesById.get(id);
+  if (cached) return cached;
+  const entry = getSourceManifestEntry(id);
+  if (!entry) return undefined;
+  const sourcePath = join(LIBRARY_ROOT, entry.source);
+  if (!existsSync(sourcePath)) return undefined;
+  const names = extractFunctionParamNames(
+    readFileSync(sourcePath, 'utf8'),
+    entry.function,
+  );
+  if (names) {
+    cachedSourceInputNamesById.set(id, names);
+  }
+  return names;
 }
 
 export function getCompiledStyleCss(): string {

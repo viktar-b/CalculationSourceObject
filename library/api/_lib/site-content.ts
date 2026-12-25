@@ -238,6 +238,7 @@ export function renderHomeFallbackMarkup(
     '        <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>',
     '        <li><a href="/api/v1">JSON API Directory (<code>GET /api/v1</code>)</a></li>',
     '        <li><a href="/api/v1/reports">Full Calculation Catalog (<code>GET /api/v1/reports</code>)</a></li>',
+    '        <li><a href="/api/v1/sections">Standard Steel Section Catalog (<code>GET /api/v1/sections</code>)</a></li>',
     '        <li><a href="/openapi.json">OpenAPI 3.1 Specification (<code>/openapi.json</code>)</a></li>',
     '        <li><a href="/.well-known/api-catalog">RFC 9727 API Catalog (<code>/.well-known/api-catalog</code>)</a></li>',
     '        <li><a href="/.well-known/agent-skills/index.json">Agent Skill Discovery (<code>/.well-known/agent-skills/index.json</code>)</a></li>',
@@ -334,6 +335,7 @@ export function renderHomeMarkdown(
     `- RFC 9727 API Catalog: ${base}/.well-known/api-catalog`,
     `- API Directory (v1): ${base}/api/v1 (unversioned compatibility alias: ${base}/api)`,
     `- Full Calculation Catalog: ${base}/api/v1/reports`,
+    `- Standard Steel Section Catalog: ${base}/api/v1/sections`,
     `- Versioning & Rate Limit Policy: ${base}/docs#versioning-and-deprecation · ${base}/docs#rate-limits`,
     `- About / Contact / Privacy: ${base}/about · ${base}/contact · ${base}/privacy`,
     `- XML Sitemap: ${base}/sitemap.xml`,
@@ -403,6 +405,10 @@ export function renderDocsMarkdown(
     '| --- | --- | --- |',
     '| `GET` | `/api/v1` | Manifest mode, API version, and route templates |',
     '| `GET` | `/api/v1/reports` | Full catalog of calculations (`id`, `title`, `group`, `description`, `standards`, `tags`, `kind`) |',
+    '| `GET` | `/api/v1/sections` | List standard European (EN) structural steel section catalogs and series with counts, EN product standards, assembly shapes, regions, and compatible report IDs (optional `?catalog=`, `?region=`, `?shape=`; edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{catalog}` | List structural steel section series within one product catalog such as `en` (optional `?region=`, `?shape=`; edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{catalog}/{series}` | List compact nominal geometric entries in one section series (optional `?q=` filter, `?limit=`, and `?report_id=` dynamic input projection; edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{catalog}/{series}/{id}` | Single section designation with `.cso.py` `inputs` (optional `?report_id=` dynamic projection) and per-report projected `inputs` on `links.reports[]` (edge-cached 24h) |',
     '| `GET` | `/api/v1/reports/{id}` | Single report metadata plus concrete action `links` |',
     '| `GET` | `/api/v1/reports/{id}/definition` | Static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and source hashes (edge-cached 24h) |',
     '| `GET` | `/api/v1/reports/{id}/default-run` | Edge-cached (24h) verified run using declared default inputs, with deterministic signed links |',
@@ -413,7 +419,7 @@ export function renderDocsMarkdown(
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}/steps.json?t=...` | Lightweight JSON trace with symbolic formulas, substitutions, scope notes, engineering checks, applicability qualifications, and units |',
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}/evidence.json?t=...` | Full verification evidence bundle (including `document` for local `@cs-object/react` rendering) and SHA-256 hashes |',
     '| `GET` | `/api/v1/reports/{id}/runs/{runId}/report.html?t=...` | Standalone HTML FormulaSheet report with embedded CSS and SVG diagrams (ready to print locally to PDF) |',
-    '| `POST` | `/mcp` | Streamable HTTP MCP JSON-RPC 2.0 endpoint (`cso_search_calculations`, `cso_get_definition`, `cso_calculate`, `cso_calculate_batch`) |',
+    '| `POST` | `/mcp` | Streamable HTTP MCP JSON-RPC 2.0 endpoint (`cso_search_calculations`, `cso_get_definition`, `cso_calculate`, `cso_calculate_batch`, `cso_list_section_series`, `cso_search_sections`) |',
     '',
     '## Request rules and strict JSON',
     '',
@@ -485,7 +491,7 @@ export function renderDocsMarkdown(
     '## Rate limits {#rate-limits}',
     '',
     '- **Public quota**: **60 requests per 60-second fixed window per client IP**, enforced per warm serverless instance across `/api/v1/*`, `/api/*`, and `POST /mcp` (`OPTIONS` preflights are exempt).',
-    '- **Edge-cached read-only discovery**: `GET /api/v1/reports`, `/reports/{id}`, `/definition`, and `/default-run` are cached at the edge for 24 hours and include `RateLimit-Policy`.',
+    '- **Edge-cached read-only discovery**: `GET /api/v1/reports`, `/reports/{id}`, `/definition`, `/default-run`, and `/sections*` are cached at the edge for 24 hours and include `RateLimit-Policy`.',
     '- **Standard headers**: Uncached API responses include IETF `RateLimit-Policy` (`"public-api";q=60;w=60`), `RateLimit` (`"public-api";r=<remaining>;t=<resetSeconds>`), `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`.',
     '- **Batch payload limits**: Hosted batches accept up to **100 rows** and **256 KiB** per request. For larger sweeps (up to 10,000 rows / 4 MiB) with no hosted rate limits, run `cso dev` locally via `@cs-object/cli` + `cs-object`.',
     '- **Exceeded limit (`429`)**: Requests beyond the quota receive HTTP `429 Too Many Requests` (`code: "rate_limit_exceeded"` on REST; JSON-RPC error `-32029` on `POST /mcp`) with a `Retry-After` header in seconds.',
@@ -497,7 +503,7 @@ export function renderDocsMarkdown(
     '| HTTP Status | `code` | Meaning and resolution |',
     '| --- | --- | --- |',
     '| `400` | `invalid_inputs`, `input_precondition_failed`, `invalid_request` | Malformed JSON, unknown/invalid input, violated bounds/choices, batch > 100 rows, or failed precondition (`diagnostics[].message` gives the exact rule). |',
-    '| `404` | `report_not_found`, `run_not_found`, `not_found` | Unknown route, unknown report ID (check `GET /api/v1/reports`), or missing/expired run token (re-run `POST /runs`). |',
+    '| `404` | `report_not_found`, `section_catalog_not_found`, `section_series_not_found`, `section_not_found`, `run_not_found`, `not_found` | Unknown route, unknown report ID (check `GET /api/v1/reports`), unknown section catalog/series/designation (check `GET /api/v1/sections`), or missing/expired run token (re-run `POST /runs`). |',
     '| `405` | `method_not_allowed` | Unsupported HTTP method for the route; check the `Allow` response header. |',
     '| `409` | `source_conflict` | Calculation source hash changed since the run token was issued; re-fetch `/definition` and re-run. |',
     '| `410` | `pdf_not_hosted` | Server-side PDF rendering is disabled on the free tier; render locally from `evidence.json` or `report.html` (see `#local-pdf`). |',
@@ -573,6 +579,10 @@ export function renderDocsHtml(
           <tbody>
             <tr><td><code>GET</code></td><td><code>/api/v1</code></td><td>Server mode (<code>manifest</code>), API version, and route templates.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports</code></td><td>Catalog of all ${catalog.length} calculations with IDs, titles, groups, descriptions, standards, and tags.</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections</code></td><td>Clean-room standard European (EN) structural steel section catalogs and series directory with optional <code>?catalog=</code>, <code>?region=</code>, and <code>?shape=</code> filters (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{catalog}</code></td><td>Series directory for one structural steel section catalog (for example <code>en</code>) with optional <code>?region=</code> and <code>?shape=</code> filters (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{catalog}/{series}</code></td><td>Compact nominal geometric section entries in one series with optional <code>?q=</code>, <code>?limit=</code>, and <code>?report_id=</code> dynamic input projection (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{catalog}/{series}/{id}</code></td><td>Single section designation with <code>inputs</code> (optional <code>?report_id=</code> projection) and per-report dynamically projected <code>inputs</code> on <code>links.reports[]</code> (edge-cached 24h).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}</code></td><td>Single report metadata with concrete <code>links</code>.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/definition</code></td><td>Static input schema (<code>numericType</code>, <code>unit</code>, <code>default</code>, <code>choices</code>, <code>bounds</code>) and declared outputs (edge-cached 24h).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/default-run</code></td><td>Edge-cached (24h) verified run for declared default inputs with deterministic signed artifact links.</td></tr>
@@ -636,7 +646,7 @@ cso pdf path/to/calculation.cso.py --function calculate --out calculation.pdf</c
         <h2>Rate limits</h2>
         <ul>
           <li><strong>Public quota:</strong> <strong>60 requests per 60-second fixed window per client IP</strong>, enforced per warm serverless instance across <code>/api/v1/*</code>, <code>/api/*</code>, and <code>POST /mcp</code> (<code>OPTIONS</code> preflights are exempt).</li>
-          <li><strong>IETF RateLimit headers:</strong> Uncached API responses include <code>RateLimit-Policy</code> (<code>"public-api";q=60;w=60</code>), <code>RateLimit</code> (<code>"public-api";r=&lt;remaining&gt;;t=&lt;resetSeconds&gt;</code>), <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Edge-cached read-only discovery endpoints (<code>/reports</code>, <code>/definition</code>, <code>/default-run</code>) emit <code>RateLimit-Policy</code>.</li>
+          <li><strong>IETF RateLimit headers:</strong> Uncached API responses include <code>RateLimit-Policy</code> (<code>"public-api";q=60;w=60</code>), <code>RateLimit</code> (<code>"public-api";r=&lt;remaining&gt;;t=&lt;resetSeconds&gt;</code>), <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Edge-cached read-only discovery endpoints (<code>/reports</code>, <code>/definition</code>, <code>/default-run</code>, <code>/sections*</code>) emit <code>RateLimit-Policy</code>.</li>
           <li><strong>Batch caps &amp; handling 429:</strong> Hosted batches accept up to <strong>100 rows</strong> and <strong>256 KiB</strong>. Exceeded requests return HTTP <code>429 Too Many Requests</code> with <code>Retry-After</code> (seconds) and <code>code: "rate_limit_exceeded"</code>. For larger sweeps (up to 10,000 rows), run <code>cso dev</code> locally with <code>@cs-object/cli</code>.</li>
         </ul>
       </section>
@@ -650,7 +660,7 @@ cso pdf path/to/calculation.cso.py --function calculate --out calculation.pdf</c
           </thead>
           <tbody>
             <tr><td><code>400</code></td><td><code>invalid_inputs</code>, <code>input_precondition_failed</code>, <code>invalid_request</code></td><td>Fix JSON syntax, numeric tokens, bounds/choices, batch row count (&le; 100), or cross-parameter preconditions listed in <code>diagnostics</code>.</td></tr>
-            <tr><td><code>404</code></td><td><code>report_not_found</code>, <code>run_not_found</code>, <code>not_found</code></td><td>Verify the report ID against <code>GET /api/v1/reports</code> or create a fresh run via <code>POST /runs</code>.</td></tr>
+            <tr><td><code>404</code></td><td><code>report_not_found</code>, <code>section_catalog_not_found</code>, <code>section_series_not_found</code>, <code>section_not_found</code>, <code>run_not_found</code>, <code>not_found</code></td><td>Verify the report ID against <code>GET /api/v1/reports</code>, verify the section catalog/series/designation against <code>GET /api/v1/sections</code>, or create a fresh run via <code>POST /runs</code>.</td></tr>
             <tr><td><code>405</code></td><td><code>method_not_allowed</code></td><td>Use one of the HTTP methods listed in the <code>Allow</code> response header.</td></tr>
             <tr><td><code>409</code></td><td><code>source_conflict</code></td><td>Re-fetch <code>/definition</code> and re-run after deployment updates.</td></tr>
             <tr><td><code>410</code></td><td><code>pdf_not_hosted</code></td><td>Hosted PDF rendering is disabled; render locally from <code>evidence.json</code> or <code>report.html</code> (see <a href="#local-pdf">Local PDF generation</a>).</td></tr>
@@ -1007,7 +1017,7 @@ export function renderLlmsTxt(
     `- [Developer Portal](${base}/developers) — REST API, MCP server, Agent Skill, and official CLI`,
     `- [API Documentation (HTML)](${base}/docs) — endpoints, strict JSON rules, batch format, and error codes`,
     `- [API Documentation (Markdown)](${base}/docs.md) — plain Markdown reference`,
-    `- [Streamable HTTP MCP Server](${base}/mcp) — direct MCP JSON-RPC 2.0 endpoint (\`cso_search_calculations\`, \`cso_get_definition\`, \`cso_calculate\`, \`cso_calculate_batch\`)`,
+    `- [Streamable HTTP MCP Server](${base}/mcp) — direct MCP JSON-RPC 2.0 endpoint (\`cso_search_calculations\`, \`cso_get_definition\`, \`cso_calculate\`, \`cso_calculate_batch\`, \`cso_list_section_series\`, \`cso_search_sections\`)`,
     `- [MCP Server Card](${base}/mcp/server-card) and [Well-known Server Card](${base}/.well-known/mcp/server-card.json)`,
     `- [MCP Registry Manifest](${base}/server.json) and [AI Catalog](${base}/.well-known/ai-catalog.json)`,
     `- [Agent Skills Discovery Index](${base}/.well-known/agent-skills/index.json) — SHA-256 indexed \`SKILL.md\``,
@@ -1015,6 +1025,7 @@ export function renderLlmsTxt(
     `- [RFC 9727 API Catalog](${base}/.well-known/api-catalog) — machine-readable service-desc and service-doc linkset`,
     `- [JSON API Directory (v1)](${base}/api/v1) — live manifest routes (unversioned \`${base}/api\` remains supported)`,
     `- [Calculation Catalog](${base}/api/v1/reports) — JSON list of all ${catalog.length} report IDs`,
+    `- [Standard Steel Section Catalog](${base}/api/v1/sections) — clean-room European (EN) nominal geometric designations (IPE, HEA, HEB, HEM, UPE, UB, UC, UBP, PFC, split tees, CHS, SHS, RHS, EHS, equal/unequal angles) under \`/api/v1/sections/{catalog}/{series}\`; pass \`?report_id=<id>\` on \`/sections/{catalog}/{series}\` or \`/sections/{catalog}/{series}/{id}\` (or read \`links.reports[].inputs\`) for exact report-projected inputs`,
     `- [Versioning & Deprecation Policy](${base}/docs#versioning-and-deprecation) — path versioning (\`/api/v1\`), RFC 9745 \`Deprecation\` / RFC 8594 \`Sunset\` policy, and 90-day notice window`,
     `- [Rate Limits](${base}/docs#rate-limits) — 60 req/60s per IP (100 rows / 256 KiB max per hosted batch) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
     `- [Local PDF Generation](${base}/docs#local-pdf) — render hosted \`evidence.json\` locally with \`@cs-object/react\` (\`<PreparedFormulaSheet />\`) or run \`@cs-object/cli\` (\`cso pdf\`)`,
