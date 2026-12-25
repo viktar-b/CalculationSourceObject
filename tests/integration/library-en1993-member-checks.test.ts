@@ -18,16 +18,16 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const MEMBER_CHECK_MODULES = [
-  'steel/en1993/hot_rolled_i/beam_check.cso.py',
-  'steel/en1993/hot_rolled_i/beam_column_check.cso.py',
-  'steel/en1993/pfc/beam_check.cso.py',
-  'steel/en1993/pfc/beam_column_check.cso.py',
-  'steel/en1993/chs/beam_check.cso.py',
-  'steel/en1993/chs/beam_column_check.cso.py',
-  'steel/en1993/shs/beam_check.cso.py',
-  'steel/en1993/shs/beam_column_check.cso.py',
-  'steel/en1993/rhs/beam_check.cso.py',
-  'steel/en1993/rhs/beam_column_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_column_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/pfc/beam_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/pfc/beam_column_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/chs/beam_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/chs/beam_column_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/shs/beam_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/shs/beam_column_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/rhs/beam_check.cso.py',
+  'standards/en1993/gen1/cen/assemblies/rhs/beam_column_check.cso.py',
 ] as const;
 
 let tempDir = '';
@@ -202,10 +202,12 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       const result = executeAndDeriveOutcomes(relSource);
       const elasticCount =
         result.moduleCounts[
-          'shared/en1993/material/elastic_constants.cso.py'
+          'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py'
         ] ?? 0;
       const annexCount =
-        result.moduleCounts['shared/en1993/national_annex.cso.py'] ?? 0;
+        result.moduleCounts[
+          'standards/en1993/gen1/cen/clauses/national_annex.cso.py'
+        ] ?? 0;
       const propertiesCount = Object.entries(result.moduleCounts)
         .filter(([moduleId]) => moduleId.endsWith('/properties.cso.py'))
         .reduce((acc, [, count]) => acc + count, 0);
@@ -220,7 +222,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       if (relSource.endsWith('/beam_column_check.cso.py')) {
         expect(
           result.moduleCounts[
-            'shared/en1993/resistance/web_transverse_force.cso.py'
+            'standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py'
           ] ?? 0,
           `${relSource} unused web_transverse_force`,
         ).toBe(0);
@@ -245,7 +247,8 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
     }[] = [
       {
         profile: 'hot_rolled_i',
-        source: 'steel/en1993/hot_rolled_i/beam_check.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_check.cso.py',
         applicabilityId: 'shear-buckling-exemption',
         safeInputs: {
           applied_moment_y: 250,
@@ -270,7 +273,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'pfc',
-        source: 'steel/en1993/pfc/beam_check.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/beam_check.cso.py',
         applicabilityId: 'shear-buckling-exemption',
         safeInputs: {
           applied_moment_y: 55,
@@ -295,7 +298,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'chs',
-        source: 'steel/en1993/chs/beam_check.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/beam_check.cso.py',
         applicabilityId: 'chs-shell-shear-exemption',
         safeInputs: { applied_moment_y: 30, applied_shear: 100 },
         failInputs: { applied_moment_y: 120, applied_shear: 100 },
@@ -308,7 +311,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'shs',
-        source: 'steel/en1993/shs/beam_check.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/beam_check.cso.py',
         applicabilityId: 'shear-buckling-exemption',
         safeInputs: { applied_moment_y: 110, applied_shear: 180 },
         failInputs: { applied_moment_y: 350, applied_shear: 180 },
@@ -321,7 +324,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'rhs',
-        source: 'steel/en1993/rhs/beam_check.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/beam_check.cso.py',
         applicabilityId: 'shear-buckling-exemption',
         safeInputs: { applied_moment_y: 75, applied_shear: 160 },
         failInputs: { applied_moment_y: 250, applied_shear: 160 },
@@ -398,7 +401,8 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
     }[] = [
       {
         profile: 'hot_rolled_i',
-        source: 'steel/en1993/hot_rolled_i/beam_column_check.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_column_check.cso.py',
         safeInputs: {
           applied_axial_force: 500,
           applied_moment_y: 85,
@@ -420,7 +424,8 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'pfc',
-        source: 'steel/en1993/pfc/beam_column_check.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/pfc/beam_column_check.cso.py',
         safeInputs: {
           applied_axial_force: 140,
           applied_moment_y: 35,
@@ -442,7 +447,8 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'chs',
-        source: 'steel/en1993/chs/beam_column_check.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/beam_column_check.cso.py',
         safeInputs: {
           applied_axial_force: 220,
           applied_moment_y: 16,
@@ -464,7 +470,8 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'shs',
-        source: 'steel/en1993/shs/beam_column_check.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/shs/beam_column_check.cso.py',
         safeInputs: {
           applied_axial_force: 450,
           applied_moment_y: 45,
@@ -486,7 +493,8 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       },
       {
         profile: 'rhs',
-        source: 'steel/en1993/rhs/beam_column_check.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/beam_column_check.cso.py',
         safeInputs: {
           applied_axial_force: 300,
           applied_moment_y: 40,

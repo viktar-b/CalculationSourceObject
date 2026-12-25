@@ -16,28 +16,32 @@ const python = resolvePython(repoRoot);
 const TOLERANCE_MODULES = [
   {
     id: 'en1993-tolerances-en10034-ih',
-    source: 'shared/en1993/tolerances/en10034_i_h.cso.py',
-    standard: 'BS EN 10034:1993',
+    source: 'standards/en1993/gen1/cen/clauses/tolerances/en10034_i_h.cso.py',
+    standard: 'EN 10034:1993',
   },
   {
     id: 'en1993-tolerances-en10279-channels',
-    source: 'shared/en1993/tolerances/en10279_channels.cso.py',
-    standard: 'BS EN 10279:2000',
+    source:
+      'standards/en1993/gen1/cen/clauses/tolerances/en10279_channels.cso.py',
+    standard: 'EN 10279:2000',
   },
   {
     id: 'en1993-tolerances-en10056-angles',
-    source: 'shared/en1993/tolerances/en10056_angles.cso.py',
-    standard: 'BS EN 10056-2:1993',
+    source:
+      'standards/en1993/gen1/cen/clauses/tolerances/en10056_angles.cso.py',
+    standard: 'EN 10056-2:1993',
   },
   {
     id: 'en1993-tolerances-en10210-hollow',
-    source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
-    standard: 'BS EN 10210-2',
+    source:
+      'standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py',
+    standard: 'EN 10210-2',
   },
   {
     id: 'en1993-tolerances-en10219-hollow',
-    source: 'shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py',
-    standard: 'BS EN 10219-2',
+    source:
+      'standards/en1993/gen1/cen/clauses/tolerances/en10219_cold_formed_hollow.cso.py',
+    standard: 'EN 10219-2',
   },
 ] as const;
 
@@ -91,7 +95,7 @@ afterAll(() => {
   }
 });
 
-describe('shared/en1993/tolerances catalog, compile-first, and boundary transition checks', () => {
+describe('standards/en1993/gen1/cen/clauses/tolerances catalog, compile-first, and boundary transition checks', () => {
   test('all five EN 1993 rolling tolerance modules are registered in library/reports.json as Shared · EN 1993', () => {
     const manifest = ReportManifestSchema.parse(
       JSON.parse(readFileSync(reportsManifestPath, 'utf8')),
@@ -161,11 +165,13 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
     }[] = [
       {
         label: 'EN 10034 default UB',
-        source: 'shared/en1993/tolerances/en10034_i_h.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10034_i_h.cso.py',
       },
       {
         label: 'EN 10034 heavy wide flange (t_f >= 40, b > 325)',
-        source: 'shared/en1993/tolerances/en10034_i_h.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10034_i_h.cso.py',
         inputs: {
           section_depth: 914,
           section_width: 420,
@@ -175,7 +181,8 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10279 small channel (h <= 65, 6% mass)',
-        source: 'shared/en1993/tolerances/en10279_channels.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10279_channels.cso.py',
         inputs: {
           section_depth: 60,
           section_width: 40,
@@ -185,7 +192,8 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10279 large channel (h > 400, b > 125)',
-        source: 'shared/en1993/tolerances/en10279_channels.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10279_channels.cso.py',
         inputs: {
           section_depth: 430,
           section_width: 140,
@@ -195,17 +203,20 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10056-2 thin small angle (t <= 4 -> 6% mass)',
-        source: 'shared/en1993/tolerances/en10056_angles.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10056_angles.cso.py',
         inputs: { leg_depth: 40, leg_width: 40, leg_thickness: 3.5 },
       },
       {
         label: 'EN 10056-2 large unequal angle (a > 200)',
-        source: 'shared/en1993/tolerances/en10056_angles.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10056_angles.cso.py',
         inputs: { leg_depth: 250, leg_width: 150, leg_thickness: 18 },
       },
       {
         label: 'EN 10210-2 CHS',
-        source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py',
         inputs: {
           profile_shape: 1,
           outside_depth: 219.1,
@@ -215,11 +226,13 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10210-2 SHS/RHS default',
-        source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py',
       },
       {
         label: 'EN 10210-2 large SHS 1200x1200 (uncapped ±1% outside dims)',
-        source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py',
         inputs: {
           profile_shape: 2,
           outside_depth: 1200,
@@ -229,7 +242,8 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10210-2 slender CHS D/t > 100',
-        source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py',
         inputs: {
           profile_shape: 1,
           outside_depth: 1200,
@@ -239,7 +253,8 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10210-2 EHS H < 250',
-        source: 'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py',
         inputs: {
           profile_shape: 3,
           outside_depth: 200,
@@ -249,7 +264,8 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10219-2 CHS D > 406.4',
-        source: 'shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10219_cold_formed_hollow.cso.py',
         inputs: {
           profile_shape: 1,
           outside_depth: 508,
@@ -259,7 +275,8 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10219-2 slender CHS D/t > 100',
-        source: 'shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10219_cold_formed_hollow.cso.py',
         inputs: {
           profile_shape: 1,
           outside_depth: 1200,
@@ -269,7 +286,8 @@ describe('shared/en1993/tolerances catalog, compile-first, and boundary transiti
       },
       {
         label: 'EN 10219-2 RHS H > 200',
-        source: 'shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/tolerances/en10219_cold_formed_hollow.cso.py',
         inputs: {
           profile_shape: 2,
           outside_depth: 300,
@@ -299,11 +317,11 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.tolerances.en10034_i_h import calculate as en10034
-from _cso_bindings.shared.en1993.tolerances.en10279_channels import calculate as en10279
-from _cso_bindings.shared.en1993.tolerances.en10056_angles import calculate as en10056
-from _cso_bindings.shared.en1993.tolerances.en10210_hot_finished_hollow import calculate as en10210
-from _cso_bindings.shared.en1993.tolerances.en10219_cold_formed_hollow import calculate as en10219
+from _cso_bindings.standards.en1993.gen1.cen.clauses.tolerances.en10034_i_h import calculate as en10034
+from _cso_bindings.standards.en1993.gen1.cen.clauses.tolerances.en10279_channels import calculate as en10279
+from _cso_bindings.standards.en1993.gen1.cen.clauses.tolerances.en10056_angles import calculate as en10056
+from _cso_bindings.standards.en1993.gen1.cen.clauses.tolerances.en10210_hot_finished_hollow import calculate as en10210
+from _cso_bindings.standards.en1993.gen1.cen.clauses.tolerances.en10219_cold_formed_hollow import calculate as en10219
 
 # 1. EN 10034 boundary transitions
 # Depth h transitions at 180, 400, 700 and straightness transitions at 180, 360
@@ -349,10 +367,10 @@ for cutoff in (65.0, 200.0, 400.0):
     assert en10279(section_depth=cutoff)["depth_tolerance"] < en10279(section_depth=cutoff + 0.1)["depth_tolerance"]
 for cutoff in (50.0, 100.0, 125.0):
     assert en10279(section_width=cutoff)["width_tolerance"] < en10279(section_width=cutoff + 0.1)["width_tolerance"]
-# Wide channel flange width tolerance per BS EN 10279:2000 Tables 1 & 2: ±2.5 (100 < b <= 125), ±3.0 (b > 125)
+# Wide channel flange width tolerance per EN 10279:2000 Tables 1 & 2: ±2.5 (100 < b <= 125), ±3.0 (b > 125)
 assert math.isclose(en10279(section_depth=300.0, section_width=110.0, web_thickness=10.0, flange_thickness=16.0)["width_tolerance"], 2.5, rel_tol=1e-12)
 assert math.isclose(en10279(section_depth=430.0, section_width=140.0, web_thickness=15.0, flange_thickness=19.0)["width_tolerance"], 3.0, rel_tol=1e-12)
-# Web thickness half-open cutoffs per BS EN 10279:2000 Table 1: s < 10 -> ±0.5, 10 <= s < 15 -> ±0.7, s >= 15 -> ±1.0
+# Web thickness half-open cutoffs per EN 10279:2000 Table 1: s < 10 -> ±0.5, 10 <= s < 15 -> ±0.7, s >= 15 -> ±1.0
 for cutoff in (10.0, 15.0):
     assert en10279(section_width=80.0, web_thickness=cutoff - 0.1)["web_thickness_tolerance"] < en10279(section_width=80.0, web_thickness=cutoff)["web_thickness_tolerance"]
     assert en10279(section_depth=120.0, flange_thickness=cutoff)["flange_thickness_tolerance_minus"] < en10279(section_depth=120.0, flange_thickness=cutoff + 0.1)["flange_thickness_tolerance_minus"]
@@ -400,7 +418,7 @@ assert math.isclose(shs_1200["minor_dimension_tolerance"], 12.0, rel_tol=1e-12)
 ehs_1200 = en10210(profile_shape=3, outside_depth=1200.0, outside_width=600.0, wall_thickness=20.0)
 assert math.isclose(ehs_1200["major_dimension_tolerance"], 12.0, rel_tol=1e-12)
 assert math.isclose(ehs_1200["minor_dimension_tolerance"], 6.0, rel_tol=1e-12)
-# EHS H < 250 mm doubles BOTH outside dimensions and twist per BS EN 10210-2 Table 2 footnote a
+# EHS H < 250 mm doubles BOTH outside dimensions and twist per EN 10210-2 Table 2 footnote a
 ehs_200 = en10210(profile_shape=3, outside_depth=200.0, outside_width=100.0, wall_thickness=8.0, member_length=6000.0)
 assert math.isclose(ehs_200["major_dimension_tolerance"], 4.0, rel_tol=1e-12)
 assert math.isclose(ehs_200["minor_dimension_tolerance"], 2.0, rel_tol=1e-12)
@@ -498,8 +516,8 @@ assert en10219(profile_shape=2, outside_depth=200.0, outside_width=200.0, wall_t
     }
 
     for (const relSource of [
-      'shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py',
-      'shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py',
+      'standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py',
+      'standards/en1993/gen1/cen/clauses/tolerances/en10219_cold_formed_hollow.cso.py',
     ]) {
       expect(
         runExecuteApplicability(relSource, {

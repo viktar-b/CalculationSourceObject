@@ -535,7 +535,7 @@ def resolve_import_module_path(
     if module.startswith("_cso_bindings."):
         suffix = module[len("_cso_bindings.") :].replace(".", "/")
         return f"library/calculations/{suffix}"
-    if module.startswith(("shared.", "steel.")):
+    if module.startswith(("core.", "standards.", "shared.", "steel.")):
         return f"library/calculations/{module.replace('.', '/')}"
     return None
 
@@ -1286,6 +1286,8 @@ def load_commits_for_library(repo_dir: Path, max_commits: int) -> list[dict[str,
     stdout = run_git(
         repo_dir,
         [
+            "-c",
+            "diff.renameLimit=2000",
             "log",
             "--no-merges",
             "-n",
@@ -1387,23 +1389,47 @@ def _build_formula_history_with_reader(
             break
 
     diff_target = merge_base if (merge_base and merge_base != head_sha) else "HEAD"
-    changed_worktree_raw = (
-        run_git(
-            repo_dir,
-            ["diff", "--name-only", diff_target, "--", "library/calculations"],
+
+    def parse_diff_status(ref: str) -> tuple[set[str], dict[str, str]]:
+        raw = (
+            run_git(
+                repo_dir,
+                [
+                    "-c",
+                    "diff.renameLimit=2000",
+                    "diff",
+                    "--name-status",
+                    "-M",
+                    ref,
+                    "--",
+                    "library/calculations",
+                ],
+            )
+            or ""
         )
-        or ""
+        changed: set[str] = set()
+        renames: dict[str, str] = {}
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            cols = line.split("\t")
+            status = cols[0]
+            if status.startswith("R") and len(cols) >= 3:
+                changed.add(cols[2])
+                renames[cols[2]] = cols[1]
+            elif len(cols) >= 2:
+                changed.add(cols[1])
+        return changed, renames
+
+    changed_worktree_paths, worktree_renames_vs_target = parse_diff_status(diff_target)
+    _, worktree_renames_vs_head = (
+        (changed_worktree_paths, worktree_renames_vs_target)
+        if diff_target == "HEAD"
+        else parse_diff_status("HEAD")
     )
-    changed_worktree_paths = {
-        p.strip() for p in changed_worktree_raw.splitlines() if p.strip()
-    }
 
     commits = load_commits_for_library(repo_dir, max_commits)
-    commit_order = {c["sha"]: idx for idx, c in enumerate(commits)}
-    commits_by_path: dict[str, list[dict[str, Any]]] = {}
-    for commit in commits:
-        for path in commit["touched"]:
-            commits_by_path.setdefault(path, []).append(commit)
 
     by_id: dict[str, Any] = {}
     summaries: list[dict[str, Any]] = []
@@ -1420,63 +1446,108 @@ def _build_formula_history_with_reader(
             )
 
         watched_paths = [repo_source, *helper_paths]
-        seen_shas: set[str] = set()
-        candidate_commits: list[dict[str, Any]] = []
-        for path in watched_paths:
-            for c in commits_by_path.get(path, []):
-                if c["sha"] not in seen_shas:
-                    seen_shas.add(c["sha"])
-                    candidate_commits.append(c)
-        candidate_commits.sort(key=lambda c: commit_order[c["sha"]])
-        rel_commits = candidate_commits[:MAX_COMMITS_PER_REPORT]
 
+        # Walk commits newest -> oldest while following git renames for both the
+        # report source and its helper modules so moved files retain full history.
+        cur_main_path: str | None = worktree_renames_vs_head.get(
+            repo_source, repo_source
+        )
+        cur_helpers: set[str] = {
+            worktree_renames_vs_head.get(hp, hp) for hp in helper_paths
+        }
         commit_entries: list[dict[str, Any]] = []
 
-        for commit in rel_commits:
-            if not commit["parentSha"]:
-                continue
-            touched_main = commit["touched"].get(repo_source)
+        for commit in commits:
+            if cur_main_path is None:
+                break
+            touched = commit["touched"]
+            touched_main = touched.get(cur_main_path)
+            helper_touched = any(hp in touched for hp in cur_helpers)
+
+            main_after = cur_main_path
+            main_before: str | None = cur_main_path
+            next_main_path: str | None = cur_main_path
+
             if touched_main is not None:
                 status_kind, prev_path = touched_main
                 if status_kind == "added" or not prev_path:
-                    continue
-            else:
-                prev_path = repo_source
-                if (
-                    reader.read_text(commit["sha"], repo_source) is None
-                    or reader.read_text(commit["parentSha"], prev_path) is None
-                ):
-                    continue
+                    main_before = None
+                    next_main_path = None
+                else:
+                    main_before = prev_path
+                    next_main_path = prev_path
 
-            before_items = extract_calc_flow(reader, commit["parentSha"], prev_path)
-            if not before_items:
-                continue
-            after_items = extract_calc_flow(reader, commit["sha"], repo_source)
-            changes = diff_calc_flow(before_items, after_items)
-            if not changes:
-                continue
+            next_helpers: set[str] = set()
+            for hp in cur_helpers:
+                touched_hp = touched.get(hp)
+                if touched_hp is None:
+                    next_helpers.add(hp)
+                else:
+                    hp_status, hp_prev = touched_hp
+                    if hp_status != "added" and hp_prev:
+                        next_helpers.add(hp_prev)
 
-            cat_counts, step_previews = summarize_changes_metadata(changes, max_previews=8)
-            commit_entries.append(
-                {
-                    "sha": commit["sha"],
-                    "shortSha": commit["shortSha"],
-                    "date": commit["date"],
-                    "author": commit["author"],
-                    "subject": commit["subject"],
-                    **({"prNumber": commit["prNumber"]} if "prNumber" in commit else {}),
-                    "addedCount": sum(1 for c in changes if c["status"] == "added"),
-                    "modifiedCount": sum(1 for c in changes if c["status"] == "modified"),
-                    "removedCount": sum(1 for c in changes if c["status"] == "removed"),
-                    "categoryCounts": cat_counts,
-                    "stepPreviews": step_previews,
-                    "changes": changes,
-                }
+            should_diff = (
+                len(commit_entries) < MAX_COMMITS_PER_REPORT
+                and commit["parentSha"] is not None
+                and main_before is not None
+                and (touched_main is not None or helper_touched)
             )
+            if should_diff and main_before is not None:
+                if (
+                    touched_main is not None
+                    or (
+                        reader.read_text(commit["sha"], main_after) is not None
+                        and reader.read_text(commit["parentSha"], main_before)
+                        is not None
+                    )
+                ):
+                    before_items = extract_calc_flow(
+                        reader, commit["parentSha"], main_before
+                    )
+                    if before_items:
+                        after_items = extract_calc_flow(
+                            reader, commit["sha"], main_after
+                        )
+                        changes = diff_calc_flow(before_items, after_items)
+                        if changes:
+                            cat_counts, step_previews = summarize_changes_metadata(
+                                changes, max_previews=8
+                            )
+                            commit_entries.append(
+                                {
+                                    "sha": commit["sha"],
+                                    "shortSha": commit["shortSha"],
+                                    "date": commit["date"],
+                                    "author": commit["author"],
+                                    "subject": commit["subject"],
+                                    **(
+                                        {"prNumber": commit["prNumber"]}
+                                        if "prNumber" in commit
+                                        else {}
+                                    ),
+                                    "addedCount": sum(
+                                        1 for c in changes if c["status"] == "added"
+                                    ),
+                                    "modifiedCount": sum(
+                                        1 for c in changes if c["status"] == "modified"
+                                    ),
+                                    "removedCount": sum(
+                                        1 for c in changes if c["status"] == "removed"
+                                    ),
+                                    "categoryCounts": cat_counts,
+                                    "stepPreviews": step_previews,
+                                    "changes": changes,
+                                }
+                            )
+
+            cur_main_path = next_main_path
+            cur_helpers = next_helpers
 
         branch_diff = None
         if any(p in changed_worktree_paths for p in watched_paths):
-            before_wt = extract_calc_flow(reader, diff_target, repo_source)
+            before_wt_path = worktree_renames_vs_target.get(repo_source, repo_source)
+            before_wt = extract_calc_flow(reader, diff_target, before_wt_path)
             if before_wt:
                 after_wt = extract_calc_flow(reader, "WORKTREE", repo_source)
                 wt_changes = diff_calc_flow(before_wt, after_wt)

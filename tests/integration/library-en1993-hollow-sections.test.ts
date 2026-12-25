@@ -13,37 +13,61 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const HOLLOW_SECTION_MODULES = [
-  { source: 'steel/en1993/ehs/properties.cso.py', needsProjectRoot: true },
-  { source: 'steel/en1993/chs/properties.cso.py', needsProjectRoot: true },
   {
-    source: 'steel/en1993/chs/effective_compression.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/ehs/properties.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/chs/effective_bending.cso.py',
-    needsProjectRoot: true,
-  },
-  { source: 'steel/en1993/chs/compression.cso.py', needsProjectRoot: true },
-  { source: 'steel/en1993/shs/properties.cso.py', needsProjectRoot: true },
-  {
-    source: 'steel/en1993/shs/effective_compression.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/chs/properties.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/shs/effective_bending.cso.py',
-    needsProjectRoot: true,
-  },
-  { source: 'steel/en1993/shs/compression.cso.py', needsProjectRoot: true },
-  { source: 'steel/en1993/rhs/properties.cso.py', needsProjectRoot: true },
-  {
-    source: 'steel/en1993/rhs/effective_compression.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
     needsProjectRoot: true,
   },
   {
-    source: 'steel/en1993/rhs/effective_bending.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/chs/effective_bending.cso.py',
     needsProjectRoot: true,
   },
-  { source: 'steel/en1993/rhs/compression.cso.py', needsProjectRoot: true },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/chs/compression.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/shs/effective_compression.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/shs/effective_bending.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/shs/compression.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/cen/assemblies/rhs/effective_compression.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/compression.cso.py',
+    needsProjectRoot: true,
+  },
 ] as const;
 
 let tempDir = '';
@@ -102,7 +126,7 @@ afterAll(() => {
   }
 });
 
-describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invariant checks', () => {
+describe('EN 1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invariant checks', () => {
   test('bindings check and strict lint pass across all hollow-section modules', () => {
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
@@ -141,12 +165,12 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // EHS
       {
         label: 'EHS properties elliptical default',
-        source: 'steel/en1993/ehs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/properties.cso.py',
         needsProjectRoot: false,
       },
       {
         label: 'EHS properties circular limit h=b',
-        source: 'steel/en1993/ehs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/properties.cso.py',
         needsProjectRoot: false,
         inputs: {
           major_outer_diameter: 200,
@@ -157,14 +181,15 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // CHS properties
       {
         label: 'CHS properties thick wall',
-        source: 'steel/en1993/chs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/properties.cso.py',
         needsProjectRoot: false,
         inputs: { outside_diameter: 323.9, wall_thickness: 25 },
       },
       // CHS effective compression (Class 1/2/3/4, EN 10210 & EN 10219, short/medium/long shell)
       {
         label: 'CHS eff compression hot-finished Class 1 S275',
-        source: 'steel/en1993/chs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
         inputs: {
           outside_diameter: 168.3,
           wall_thickness: 8,
@@ -175,7 +200,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS eff compression cold-formed Class 2 S355',
-        source: 'steel/en1993/chs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
         inputs: {
           outside_diameter: 219.1,
           wall_thickness: 5,
@@ -186,7 +212,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS eff compression hot-finished Class 3 S420NH',
-        source: 'steel/en1993/chs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
         inputs: {
           outside_diameter: 273.0,
           wall_thickness: 6,
@@ -197,7 +224,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS eff compression Class 4 short shell (Q=40, BC1-BC1)',
-        source: 'steel/en1993/chs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
         inputs: {
           outside_diameter: 508.0,
           wall_thickness: 5,
@@ -211,7 +239,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS eff compression Class 4 medium shell cold-formed S420MH',
-        source: 'steel/en1993/chs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
         inputs: {
           outside_diameter: 508.0,
           wall_thickness: 5,
@@ -225,7 +254,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS eff compression Class 4 long shell',
-        source: 'steel/en1993/chs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
         inputs: {
           outside_diameter: 508.0,
           wall_thickness: 5,
@@ -240,7 +270,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // CHS effective bending
       {
         label: 'CHS eff bending hot-finished Class 1',
-        source: 'steel/en1993/chs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_bending.cso.py',
         inputs: {
           outside_diameter: 168.3,
           wall_thickness: 8,
@@ -250,7 +281,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS eff bending cold-formed Class 4 long shell S460MH',
-        source: 'steel/en1993/chs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_bending.cso.py',
         inputs: {
           outside_diameter: 508.0,
           wall_thickness: 5,
@@ -263,7 +295,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // CHS compression capacity
       {
         label: 'CHS compression hot-finished S460NH (curve a0, UK NA)',
-        source: 'steel/en1993/chs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/compression.cso.py',
         inputs: {
           outside_diameter: 219.1,
           wall_thickness: 10,
@@ -276,7 +308,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS compression cold-formed Class 4 S355 (curve c, CEN NA)',
-        source: 'steel/en1993/chs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/compression.cso.py',
         inputs: {
           outside_diameter: 508.0,
           wall_thickness: 5,
@@ -290,7 +322,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // SHS properties (EN 10210 & EN 10219 all 3 thickness steps)
       {
         label: 'SHS properties hot-finished t > 40mm (EN 10210-2)',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 300,
           wall_thickness: 50,
@@ -299,7 +331,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS properties cold-formed t <= 6mm (EN 10219-2)',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 100,
           wall_thickness: 5,
@@ -308,7 +340,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS properties cold-formed 6 < t <= 10mm (EN 10219-2)',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 150,
           wall_thickness: 8,
@@ -317,7 +349,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS properties cold-formed t > 10mm (EN 10219-2)',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 250,
           wall_thickness: 16,
@@ -327,7 +359,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // SHS effective compression (Class 1/2/3/4, EN 10210 & EN 10219)
       {
         label: 'SHS eff compression hot-finished Class 1 S275',
-        source: 'steel/en1993/shs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/shs/effective_compression.cso.py',
         inputs: {
           section_depth: 150,
           wall_thickness: 8,
@@ -337,7 +370,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS eff compression cold-formed Class 2 S355',
-        source: 'steel/en1993/shs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/shs/effective_compression.cso.py',
         inputs: {
           section_depth: 160,
           wall_thickness: 5,
@@ -347,7 +381,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS eff compression hot-finished Class 3 S355',
-        source: 'steel/en1993/shs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/shs/effective_compression.cso.py',
         inputs: {
           section_depth: 180,
           wall_thickness: 5,
@@ -357,7 +392,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS eff compression cold-formed Class 4 S460NH',
-        source: 'steel/en1993/shs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/shs/effective_compression.cso.py',
         inputs: {
           section_depth: 300,
           wall_thickness: 6,
@@ -369,7 +405,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // SHS effective bending
       {
         label: 'SHS eff bending hot-finished Class 1',
-        source: 'steel/en1993/shs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/shs/effective_bending.cso.py',
         inputs: {
           section_depth: 200,
           wall_thickness: 10,
@@ -379,7 +416,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS eff bending cold-formed Class 4',
-        source: 'steel/en1993/shs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/shs/effective_bending.cso.py',
         inputs: {
           section_depth: 300,
           wall_thickness: 6,
@@ -390,7 +428,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // SHS compression capacity
       {
         label: 'SHS compression hot-finished S460NH (curve a0)',
-        source: 'steel/en1993/shs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/compression.cso.py',
         inputs: {
           section_depth: 200,
           wall_thickness: 10,
@@ -402,7 +440,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS compression cold-formed Class 4 S355 (curve c, CEN NA)',
-        source: 'steel/en1993/shs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/compression.cso.py',
         inputs: {
           section_depth: 300,
           wall_thickness: 6,
@@ -415,7 +453,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // RHS properties (EN 10210 & EN 10219 all 3 thickness steps)
       {
         label: 'RHS properties hot-finished t > 40mm (EN 10210-2)',
-        source: 'steel/en1993/rhs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py',
         inputs: {
           section_depth: 350,
           section_width: 250,
@@ -425,7 +463,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS properties cold-formed t <= 6mm (EN 10219-2)',
-        source: 'steel/en1993/rhs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py',
         inputs: {
           section_depth: 120,
           section_width: 80,
@@ -435,7 +473,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS properties cold-formed 6 < t <= 10mm (EN 10219-2)',
-        source: 'steel/en1993/rhs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
@@ -445,7 +483,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS properties cold-formed t > 10mm (EN 10219-2)',
-        source: 'steel/en1993/rhs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 200,
@@ -456,7 +494,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // RHS effective compression (Class 1/2/3/4)
       {
         label: 'RHS eff compression hot-finished Class 1 S275',
-        source: 'steel/en1993/rhs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_compression.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
@@ -467,7 +506,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS eff compression cold-formed Class 4 S420MH',
-        source: 'steel/en1993/rhs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_compression.cso.py',
         inputs: {
           section_depth: 350,
           section_width: 250,
@@ -480,7 +520,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // RHS effective bending (Class 1/2/3/4 including web-governed and flange-governed)
       {
         label: 'RHS eff bending hot-finished Class 1',
-        source: 'steel/en1993/rhs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
@@ -491,7 +532,8 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS eff bending cold-formed Class 4 slender flange & web',
-        source: 'steel/en1993/rhs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py',
         inputs: {
           section_depth: 400,
           section_width: 260,
@@ -503,7 +545,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       // RHS compression capacity
       {
         label: 'RHS compression hot-finished S460NH (curve a0)',
-        source: 'steel/en1993/rhs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/compression.cso.py',
         inputs: {
           section_depth: 250,
           section_width: 150,
@@ -517,7 +559,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS compression cold-formed Class 4 S355 (curve c, CEN NA)',
-        source: 'steel/en1993/rhs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/compression.cso.py',
         inputs: {
           section_depth: 350,
           section_width: 250,
@@ -557,13 +599,13 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
     }[] = [
       {
         label: 'EHS major < minor rejected',
-        source: 'steel/en1993/ehs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/properties.cso.py',
         needsProjectRoot: false,
         inputs: { major_outer_diameter: 120, minor_outer_diameter: 150 },
       },
       {
         label: 'EHS b <= 2t rejected',
-        source: 'steel/en1993/ehs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/ehs/properties.cso.py',
         needsProjectRoot: false,
         inputs: {
           major_outer_diameter: 200,
@@ -573,13 +615,14 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS t >= d/2 rejected',
-        source: 'steel/en1993/chs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/properties.cso.py',
         needsProjectRoot: false,
         inputs: { outside_diameter: 40, wall_thickness: 20 },
       },
       {
         label: 'CHS cold-formed t > 40mm rejected',
-        source: 'steel/en1993/chs/effective_compression.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py',
         inputs: {
           outside_diameter: 300,
           wall_thickness: 45,
@@ -588,17 +631,18 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'CHS hot-finished TMCP delivery rejected',
-        source: 'steel/en1993/chs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/compression.cso.py',
         inputs: { manufacturing_process: 1, delivery_condition: 3 },
       },
       {
         label: 'CHS invalid fabrication quality rejected',
-        source: 'steel/en1993/chs/effective_bending.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/chs/effective_bending.cso.py',
         inputs: { fabrication_quality: 20 },
       },
       {
         label: 'SHS cold-formed t > 40mm rejected',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 300,
           wall_thickness: 45,
@@ -607,7 +651,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS hot-finished h <= 4t rejected',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 40,
           wall_thickness: 10,
@@ -616,7 +660,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS cold-formed t=8 h <= 5t rejected',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 40,
           wall_thickness: 8,
@@ -625,7 +669,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS cold-formed t=12 h <= 6t rejected',
-        source: 'steel/en1993/shs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/properties.cso.py',
         inputs: {
           section_depth: 72,
           wall_thickness: 12,
@@ -634,12 +678,12 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'SHS non-alloy S460 rejected',
-        source: 'steel/en1993/shs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/compression.cso.py',
         inputs: { steel_grade: 460, delivery_condition: 1 },
       },
       {
         label: 'RHS cold-formed t > 40mm rejected',
-        source: 'steel/en1993/rhs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py',
         inputs: {
           section_depth: 350,
           section_width: 300,
@@ -649,7 +693,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS cold-formed b <= 6t (t > 10) rejected',
-        source: 'steel/en1993/rhs/properties.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 72,
@@ -659,7 +703,7 @@ describe('steel/en1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and in
       },
       {
         label: 'RHS zero buckling length rejected',
-        source: 'steel/en1993/rhs/compression.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/compression.cso.py',
         inputs: { buckling_length_z: 0 },
       },
     ];
@@ -684,19 +728,19 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.steel.en1993.ehs.properties import calculate as ehs_props
-from _cso_bindings.steel.en1993.chs.properties import calculate as chs_props
-from _cso_bindings.steel.en1993.chs.effective_compression import calculate as chs_eff_c
-from _cso_bindings.steel.en1993.chs.effective_bending import calculate as chs_eff_b
-from _cso_bindings.steel.en1993.chs.compression import calculate as chs_comp
-from _cso_bindings.steel.en1993.shs.properties import calculate as shs_props
-from _cso_bindings.steel.en1993.shs.effective_compression import calculate as shs_eff_c
-from _cso_bindings.steel.en1993.shs.effective_bending import calculate as shs_eff_b
-from _cso_bindings.steel.en1993.shs.compression import calculate as shs_comp
-from _cso_bindings.steel.en1993.rhs.properties import calculate as rhs_props
-from _cso_bindings.steel.en1993.rhs.effective_compression import calculate as rhs_eff_c
-from _cso_bindings.steel.en1993.rhs.effective_bending import calculate as rhs_eff_b
-from _cso_bindings.steel.en1993.rhs.compression import calculate as rhs_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.properties import calculate as ehs_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.properties import calculate as chs_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.effective_compression import calculate as chs_eff_c
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.effective_bending import calculate as chs_eff_b
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.compression import calculate as chs_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.properties import calculate as shs_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.effective_compression import calculate as shs_eff_c
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.effective_bending import calculate as shs_eff_b
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.compression import calculate as shs_comp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.properties import calculate as rhs_props
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.effective_compression import calculate as rhs_eff_c
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.effective_bending import calculate as rhs_eff_b
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.compression import calculate as rhs_comp
 
 # 1. Degenerate symmetry: RHS(h = b) == SHS(h) across both EN 10210 & EN 10219 and Class 1 & Class 4
 for proc in (1, 2):

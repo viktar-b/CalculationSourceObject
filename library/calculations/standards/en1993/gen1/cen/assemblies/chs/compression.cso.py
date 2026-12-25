@@ -1,0 +1,240 @@
+"""Compression resistance and buckling capacity for circular hollow sections (CHS)."""
+
+from typing import Annotated
+
+from cso_python import (
+    CalculationResults,
+    calculation,
+    document_section,
+    figure,
+    section,
+    symbol,
+    text,
+)
+
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member import (
+    calculate as flexural_buckling,
+)
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.torsional_flexural import (
+    calculate as torsional_buckling,
+)
+from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
+    calculate as national_annex_factors,
+)
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.effective_compression import (
+    calculate as effective_compression,
+)
+from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.material.grades import (
+    HollowSteelDelivery,
+    ManufacturingProcess,
+    SteelGrade,
+)
+
+from .inputs import (
+    BoundaryConditionFactor,
+    BucklingLength,
+    BucklingLengthTorsion,
+    FabricationQuality,
+    OutsideDiameter,
+    WallThickness,
+)
+
+
+@calculation(
+    id="en1993-chs-capacity-compression",
+    title="EN 1993: Circular hollow section compression capacity",
+    metadata={
+        "standard": "EN 1993-1-1 Cl. 6.2.4 & 6.3.1 / EN 1993-1-6:2007 / EN 10210 / EN 10219",
+        "keyOutputs": [
+            "section_class",
+            "compression_resistance",
+            "governing_compression_resistance",
+        ],
+    },
+)
+@section(
+    id="compression-capacity",
+    title="Compression resistance and buckling capacity",
+    root=True,
+)
+def calculate(
+    outside_diameter: OutsideDiameter = 168.3,
+    wall_thickness: WallThickness = 6.3,
+    manufacturing_process: ManufacturingProcess = 1,
+    steel_grade: SteelGrade = 355,
+    delivery_condition: HollowSteelDelivery = 1,
+    national_annex: NationalAnnex = 1,
+    buckling_length: BucklingLength = 4000.0,
+    buckling_length_t: BucklingLengthTorsion = 4000.0,
+    fabrication_quality: FabricationQuality = 16,
+    boundary_condition_factor: BoundaryConditionFactor = 1,
+) -> CalculationResults:
+    figure(
+        id="diagram",
+        path="diagram.svg",
+        media_type="image/svg+xml",
+        caption=(
+            "Circular hollow section (CHS) with outside diameter d_out, "
+            "wall thickness t_t, and EN 1993-1-1 centroidal axes y-y and z-z."
+        ),
+        alt="Schematic circular hollow section of outside diameter d_out and wall thickness t_t with orthogonal centroidal axes y and z.",
+    )
+    text(
+        id="scope",
+        content=(
+            "- Circular symmetry gives identical y-y and z-z flexural buckling; enter "
+            "max(L_{cr,y}, L_{cr,z}) as L_{cr} (also used as shell length L_{sh} for Class 4).\n"
+            "- Hot-finished uses curve a0 (S460) or a (S235–S420); cold-formed uses curve c "
+            "with basic yield strength f_{yb} (excludes cold-forming f_{ya} enhancement).\n"
+            "- Class 4 separates local shell resistance N_{sh,Rd} (γ_{M1,sh}) from global "
+            "buckling N_{b,Rd} (γ_{M1}); N_{Rd} = min(N_{c,Rd}, N_{b,Rd}) governs."
+        ),
+    )
+    annex = national_annex_factors(national_annex=national_annex)
+    effective = effective_compression(
+        outside_diameter=outside_diameter,
+        wall_thickness=wall_thickness,
+        manufacturing_process=manufacturing_process,
+        steel_grade=steel_grade,
+        delivery_condition=delivery_condition,
+        shell_length=buckling_length,
+        fabrication_quality=fabrication_quality,
+        boundary_condition_factor=boundary_condition_factor,
+    )
+
+    with document_section(
+        id="cross-section-resistance",
+        title="Cross-section compression resistance and buckling curve",
+    ):
+        cross_section_partial_factor: Annotated[
+            float,
+            symbol(
+                id="gamma_c",
+                glyph="γ_{c}",
+                description="Governing cross-section partial factor (γ_M0 for Class 1–3; γ_M1,sh for Class 4)",
+                unit="",
+                comment="EN 1993-1-1 Cl. 6.2.4; EN 1993-1-6 Cl. 8.5.2 for Class 4",
+            ),
+        ] = annex["gamma_m1_shell"] if effective["section_class"] == 4 else annex["gamma_m0"]
+
+        shell_buckling_resistance: Annotated[
+            float,
+            symbol(
+                id="N_sh_Rd",
+                glyph='N_{"sh,Rd"}',
+                description="Local meridional shell buckling design resistance (governs Class 4)",
+                unit="kN",
+                comment="EN 1993-1-6:2007 Cl. 8.5.2 (uses γ_{M1,sh}, separate from member γ_{M1})",
+            ),
+        ] = (
+            effective["area"]
+            * effective["characteristic_buckling_stress"]
+            / (annex["gamma_m1_shell"] * 1000.0)
+        )
+
+        compression_resistance: Annotated[
+            float,
+            symbol(
+                id="N_c_Rd",
+                glyph='N_{"c,Rd"}',
+                description="Governing cross-section compression resistance (Cl. 6.2.4 for Class 1–3; N_{sh,Rd} for Class 4)",
+                unit="kN",
+                comment="Applies γ_{M0} for Class 1–3 and shell check N_{sh,Rd} (γ_{M1,sh}) for Class 4",
+            ),
+        ] = (
+            shell_buckling_resistance
+            if effective["section_class"] == 4
+            else effective["area"]
+            * effective["yield_strength"]
+            / (annex["gamma_m0"] * 1000.0)
+        )
+
+        imperfection_factor: Annotated[
+            float,
+            symbol(
+                id="alpha_fb",
+                glyph="α_{fb}",
+                description="Buckling curve imperfection factor",
+                unit="",
+                comment="EN 1993-1-1 Tables 6.1–6.2: hot-finished a0 (S460) / a; cold-formed c",
+            ),
+        ] = (
+            0.49
+            if manufacturing_process == 2
+            else 0.13
+            if steel_grade == 460
+            else 0.21
+        )
+
+    flexural = flexural_buckling(
+        effective_area=effective["effective_area"],
+        yield_strength=effective["yield_strength"],
+        second_moment_of_area=effective["second_moment_y"],
+        buckling_length=buckling_length,
+        imperfection_factor=imperfection_factor,
+        gamma_m1=annex["gamma_m1"],
+    )
+
+    torsional = torsional_buckling(
+        effective_area=effective["effective_area"],
+        yield_strength=effective["yield_strength"],
+        radius_of_gyration_1=effective["radius_of_gyration_y"],
+        radius_of_gyration_2=effective["radius_of_gyration_z"],
+        shear_centre_offset=0.0,
+        torsional_constant=effective["torsional_constant"],
+        warping_constant=0.0,
+        buckling_length_t=buckling_length_t,
+        elastic_critical_flexural_force=flexural["elastic_critical_force"],
+        imperfection_factor=imperfection_factor,
+        gamma_m1=annex["gamma_m1"],
+    )
+
+    with document_section(
+        id="governing-resistance",
+        title="Governing compression resistance",
+    ):
+        buckling_resistance: Annotated[
+            float,
+            symbol(
+                id="N_b_Rd",
+                glyph='N_{"b,Rd"}',
+                description="Governing design buckling resistance of the compression member",
+                unit="kN",
+                comment="Minimum of flexural and torsional buckling modes (Cl. 6.3.1.1 & 6.3.1.4)",
+            ),
+        ] = min(
+            flexural["buckling_resistance"],
+            torsional["torsional_buckling_resistance"],
+        )
+
+        governing_compression_resistance: Annotated[
+            float,
+            symbol(
+                id="N_Rd",
+                glyph='N_{"Rd"}',
+                description="Governing design compression resistance",
+                unit="kN",
+                comment="Minimum of cross-section / local shell check N_{c,Rd} and global member check N_{b,Rd} (γ_{M1})",
+            ),
+        ] = min(compression_resistance, buckling_resistance)
+
+    return {
+        "section_class": effective["section_class"],
+        "area": effective["area"],
+        "effective_area": effective["effective_area"],
+        "yield_strength": effective["yield_strength"],
+        "ultimate_strength": effective["ultimate_strength"],
+        "imperfection_factor": imperfection_factor,
+        "cross_section_partial_factor": cross_section_partial_factor,
+        "shell_buckling_resistance": shell_buckling_resistance,
+        "compression_resistance": compression_resistance,
+        "flexural_slenderness": flexural["slenderness"],
+        "flexural_reduction_factor": flexural["reduction_factor"],
+        "flexural_buckling_resistance": flexural["buckling_resistance"],
+        "torsional_slenderness": torsional["torsional_slenderness"],
+        "torsional_reduction_factor": torsional["torsional_reduction_factor"],
+        "torsional_buckling_resistance": torsional["torsional_buckling_resistance"],
+        "buckling_resistance": buckling_resistance,
+        "governing_compression_resistance": governing_compression_resistance,
+    }

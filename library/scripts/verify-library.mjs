@@ -122,6 +122,7 @@ let manifestSummary = { ok: false, reports: 0 };
 let brandingSummary = { ok: false, scannedFiles: 0 };
 let contractSummary = {
   ok: false,
+  en1993ClauseModules: 0,
   sharedEn1993Modules: 0,
   profileDirs: 0,
   profileModules: 0,
@@ -179,7 +180,7 @@ try {
   contractSummary = checkArchitectureContract(libraryDir, reports);
   if (!asJson) {
     process.stdout.write(
-      `[ok] Architecture contract passed (${contractSummary.sharedEn1993Modules} shared/en1993 modules, ${contractSummary.profileDirs} profile-first dirs).\n`,
+      `[ok] Architecture contract passed (${contractSummary.en1993ClauseModules} EN 1993 clause modules, ${contractSummary.profileDirs} profile-first assembly dirs).\n`,
     );
   }
 

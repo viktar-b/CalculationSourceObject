@@ -13,13 +13,13 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const INTERACTION_MODULES = [
-  'shared/en1993/resistance/interaction_cross_section.cso.py',
-  'shared/en1993/resistance/interaction_member_annex_b.cso.py',
-  'steel/en1993/hot_rolled_i/interaction.cso.py',
-  'steel/en1993/pfc/interaction.cso.py',
-  'steel/en1993/chs/interaction.cso.py',
-  'steel/en1993/shs/interaction.cso.py',
-  'steel/en1993/rhs/interaction.cso.py',
+  'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
+  'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
+  'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
+  'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
+  'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
+  'standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py',
+  'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
 ] as const;
 
 let tempDir = '';
@@ -110,7 +110,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer B: interaction_cross_section
       {
         label: 'CS Class 1 I/H low axial (unreduced M_N,y and M_N,z)',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 1,
@@ -122,7 +123,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 2 I/H moderate axial (n > a, reduced M_N,y and M_N,z)',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 2,
           profile_family: 1,
@@ -134,7 +136,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 I/H zero-axial uniaxial y-y bending',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 1,
@@ -145,7 +148,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 I/H zero-axial uniaxial z-z bending',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 1,
@@ -156,7 +160,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 I/H pure compression (zero moments)',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 1,
@@ -167,7 +172,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 I/H axial overload n >= 1.0',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 1,
@@ -178,7 +184,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 CHS normal axial',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 2,
@@ -189,7 +196,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 CHS axial overload n >= 1.0',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 2,
@@ -200,7 +208,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 RHS/SHS normal axial (un-capped alpha=beta)',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 3,
@@ -214,7 +223,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       {
         label:
           'CS Class 1 RHS/SHS high axial near 1/sqrt(1.13) singularity guard',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 3,
@@ -227,7 +237,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 1 RHS/SHS axial overload n >= 1.0',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 1,
           profile_family: 3,
@@ -238,7 +249,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 2 general/monosymmetric linear fallback',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 2,
           profile_family: 4,
@@ -249,7 +261,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'CS Class 3 linear elastic interaction',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: {
           section_class: 3,
           profile_family: 1,
@@ -261,7 +274,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer B: interaction_member_annex_b
       {
         label: 'Annex B Class 1 I-section Table B.1 (not susceptible)',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: {
           section_class: 1,
           annex_b_section_type: 1,
@@ -273,7 +287,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       {
         label:
           'Annex B Class 1 I-section Table B.2 low slenderness (lambda_z < 0.4)',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: {
           section_class: 1,
           annex_b_section_type: 1,
@@ -286,7 +301,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       {
         label:
           'Annex B Class 2 I-section Table B.2 high slenderness (> 1.0 caps)',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: {
           section_class: 2,
           annex_b_section_type: 1,
@@ -297,7 +313,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'Annex B Class 1 hollow section Table B.1',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: {
           section_class: 1,
           annex_b_section_type: 2,
@@ -308,7 +325,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'Annex B Class 3 Table B.1 (not susceptible)',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: {
           section_class: 3,
           annex_b_section_type: 1,
@@ -319,7 +337,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'Annex B Class 3 Table B.2 (susceptible)',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: {
           section_class: 3,
           annex_b_section_type: 1,
@@ -331,7 +350,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'Annex B extreme axial overload (non-negative k_ij clamp)',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: {
           section_class: 1,
           annex_b_section_type: 1,
@@ -345,11 +365,13 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer C: hot_rolled_i/interaction
       {
         label: 'hot_rolled_i Class 1 UK NA Table B.2 default',
-        source: 'steel/en1993/hot_rolled_i/interaction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
       },
       {
         label: 'hot_rolled_i Class 1 laterally restrained Table B.1',
-        source: 'steel/en1993/hot_rolled_i/interaction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
         inputs: {
           torsional_susceptibility: 1,
           applied_axial_force: 900,
@@ -359,7 +381,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'hot_rolled_i Class 3 CEN NA general case',
-        source: 'steel/en1993/hot_rolled_i/interaction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
         inputs: {
           section_depth: 340,
           section_width: 220,
@@ -376,7 +399,8 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'hot_rolled_i S460 EN 10025-3 zero-axial limit',
-        source: 'steel/en1993/hot_rolled_i/interaction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
         inputs: {
           section_depth: 250,
           section_width: 250,
@@ -396,11 +420,11 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer C: pfc/interaction
       {
         label: 'pfc Class 2 UK NA Table B.2 default',
-        source: 'steel/en1993/pfc/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
       },
       {
         label: 'pfc Class 1 S275 UK NA Cl. 6.3.2.3',
-        source: 'steel/en1993/pfc/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
         inputs: {
           steel_grade: 275,
           national_annex: 1,
@@ -413,7 +437,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'pfc Class 3 laterally restrained Table B.1 CEN NA',
-        source: 'steel/en1993/pfc/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
         inputs: {
           section_depth: 330,
           section_width: 90,
@@ -428,11 +452,11 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer C: chs/interaction
       {
         label: 'chs Class 1 hot-finished UK NA default',
-        source: 'steel/en1993/chs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
       },
       {
         label: 'chs Class 2 cold-formed',
-        source: 'steel/en1993/chs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
         inputs: {
           outside_diameter: 219.1,
           wall_thickness: 5,
@@ -445,7 +469,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'chs Class 3 hot-finished S460NH CEN NA',
-        source: 'steel/en1993/chs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
         inputs: {
           outside_diameter: 219.1,
           wall_thickness: 5.5,
@@ -458,11 +482,11 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer C: shs/interaction
       {
         label: 'shs Class 1 hot-finished UK NA default',
-        source: 'steel/en1993/shs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py',
       },
       {
         label: 'shs Class 2 cold-formed',
-        source: 'steel/en1993/shs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py',
         inputs: {
           section_depth: 160,
           wall_thickness: 5,
@@ -472,7 +496,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'shs Class 3 hot-finished CEN NA',
-        source: 'steel/en1993/shs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py',
         inputs: {
           section_depth: 180,
           wall_thickness: 5,
@@ -484,11 +508,11 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer C: rhs/interaction
       {
         label: 'rhs Class 1 hot-finished Table B.1 default',
-        source: 'steel/en1993/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
       },
       {
         label: 'rhs Class 1 deep slender hot-finished Table B.2 UK NA',
-        source: 'steel/en1993/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
@@ -503,7 +527,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'rhs Class 2 cold-formed Table B.2 UK NA',
-        source: 'steel/en1993/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 220,
           section_width: 100,
@@ -517,7 +541,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'rhs Class 3 hot-finished CEN NA',
-        source: 'steel/en1993/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 180,
           section_width: 100,
@@ -529,7 +553,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'rhs degenerate square h = b with torsional_susceptibility = 2',
-        source: 'steel/en1993/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 200,
@@ -562,63 +586,75 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Layer B Class 4 guards & bounds
       {
         label: 'CS Class 4 guard rejected',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: { section_class: 4 },
       },
       {
         label: 'CS invalid profile family rejected',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: { profile_family: 5 },
       },
       {
         label: 'CS negative axial force rejected',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: { applied_axial_force: -10 },
       },
       {
         label: 'CS zero axial resistance rejected',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: { axial_resistance: 0 },
       },
       {
         label: 'CS web_area_ratio > 1 rejected',
-        source: 'shared/en1993/resistance/interaction_cross_section.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py',
         inputs: { web_area_ratio: 1.2 },
       },
       {
         label: 'Annex B Class 4 guard rejected',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: { section_class: 4 },
       },
       {
         label: 'Annex B invalid torsional_susceptibility rejected',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: { torsional_susceptibility: 3 },
       },
       {
         label: 'Annex B c_my below 0.4 rejected',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: { c_my: 0.35 },
       },
       {
         label: 'Annex B c_mlt at 0.25 singularity boundary rejected',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: { c_mlt: 0.25 },
       },
       {
         label: 'Annex B c_mz above 1.0 rejected',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: { c_mz: 1.05 },
       },
       {
         label: 'Annex B zero slenderness_y rejected',
-        source: 'shared/en1993/resistance/interaction_member_annex_b.cso.py',
+        source:
+          'standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py',
         inputs: { slenderness_y: 0 },
       },
       // Layer C Class 4 guards across all 5 profiles
       {
         label: 'hot_rolled_i Class 4 slender web rejected by guard',
-        source: 'steel/en1993/hot_rolled_i/interaction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
         inputs: {
           section_depth: 450,
           section_width: 190,
@@ -630,7 +666,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'pfc Class 4 slender section rejected by guard',
-        source: 'steel/en1993/pfc/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
         inputs: {
           section_depth: 500,
           section_width: 150,
@@ -643,7 +679,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'chs Class 4 slender tube rejected by guard',
-        source: 'steel/en1993/chs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
         inputs: {
           outside_diameter: 508,
           wall_thickness: 5,
@@ -652,7 +688,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'shs Class 4 slender tube rejected by guard',
-        source: 'steel/en1993/shs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py',
         inputs: {
           section_depth: 320,
           wall_thickness: 5,
@@ -661,7 +697,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'rhs Class 4 slender tube rejected by guard',
-        source: 'steel/en1993/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 400,
           section_width: 260,
@@ -672,12 +708,13 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       // Profile domain preconditions
       {
         label: 'hot_rolled_i S420 with EN 10025-2 rejected',
-        source: 'steel/en1993/hot_rolled_i/interaction.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
         inputs: { steel_grade: 420, en10025_part: 2 },
       },
       {
         label: 'chs cold-formed t > 40mm rejected',
-        source: 'steel/en1993/chs/interaction.cso.py',
+        source: 'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
         inputs: {
           outside_diameter: 300,
           wall_thickness: 45,
@@ -729,18 +766,18 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.resistance.interaction_cross_section import calculate as calc_cs
-from _cso_bindings.shared.en1993.resistance.interaction_member_annex_b import calculate as calc_mb
-from _cso_bindings.steel.en1993.hot_rolled_i.interaction import calculate as i_int
-from _cso_bindings.steel.en1993.hot_rolled_i.bending_ltb import calculate as i_bltb
-from _cso_bindings.steel.en1993.pfc.interaction import calculate as pfc_int
-from _cso_bindings.steel.en1993.pfc.bending_ltb import calculate as pfc_bltb
-from _cso_bindings.steel.en1993.chs.interaction import calculate as chs_int
-from _cso_bindings.steel.en1993.chs.bending_ltb import calculate as chs_bltb
-from _cso_bindings.steel.en1993.shs.interaction import calculate as shs_int
-from _cso_bindings.steel.en1993.shs.bending_ltb import calculate as shs_bltb
-from _cso_bindings.steel.en1993.rhs.interaction import calculate as rhs_int
-from _cso_bindings.steel.en1993.rhs.bending_ltb import calculate as rhs_bltb
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.interaction_cross_section import calculate as calc_cs
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.interaction_member_annex_b import calculate as calc_mb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.interaction import calculate as i_int
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.bending_ltb import calculate as i_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.interaction import calculate as pfc_int
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.bending_ltb import calculate as pfc_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.interaction import calculate as chs_int
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.bending_ltb import calculate as chs_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.interaction import calculate as shs_int
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.bending_ltb import calculate as shs_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.interaction import calculate as rhs_int
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.bending_ltb import calculate as rhs_bltb
 
 # 1. Layer B Cl. 6.2.9 bounds, zero-axial uniaxial limit, Class 1/2 <= Class 3, and overload finiteness
 for fam in (1, 2, 3, 4):

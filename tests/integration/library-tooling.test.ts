@@ -375,7 +375,8 @@ describe('parallel library verification and multi-branch test runner', () => {
       options?: { relDir?: string; registerReport?: boolean },
     ) => {
       const dir = makeTempDir('cso-arch-subscript-');
-      const relDir = options?.relDir ?? 'calculations/shared/en1993';
+      const relDir =
+        options?.relDir ?? 'calculations/standards/en1993/gen1/cen/clauses';
       const targetDir = join(dir, relDir);
       mkdirSync(targetDir, { recursive: true });
       writeFileSync(
@@ -442,7 +443,7 @@ describe('parallel library verification and multi-branch test runner', () => {
     const layerAGeometry = buildSyntheticLibrary(
       'text(id="scope", content="Layer A geometry stress σ_⊥")',
       {
-        relDir: 'calculations/shared/geometry/sections',
+        relDir: 'calculations/core/geometry/sections',
         registerReport: false,
       },
     );
@@ -454,6 +455,200 @@ describe('parallel library verification and multi-branch test runner', () => {
       `text(\n    id="scope",\n    content=${JSON.stringify('Normal stress σ_{⊥} > 0, τ_{∥}, a_w, γ_M2, α_θ, weld_throat_area, a_\\, a_–, a_—, and https://example.com/a_⊥.')},\n)`,
     );
     expect(checkArchitectureContract(good.dir, good.reports).ok).toBe(true);
+  });
+
+  test('architecture-contract enforces Layout A 4-rank DAG, Python keyword rejection, and CEN citation hygiene', async () => {
+    const { checkArchitectureContract } = (await import(
+      pathToFileURL(architectureContractScript).href
+    )) as {
+      checkArchitectureContract: (
+        libraryDir: string,
+        reports: readonly Record<string, unknown>[],
+      ) => { ok: boolean };
+    };
+
+    const minimalCalc = (extraLines: readonly string[] = []) =>
+      [
+        'from typing import Annotated',
+        'from cso_python import CalculationResults, calculation, section, symbol',
+        ...extraLines,
+        '',
+        '@calculation(id="sample", title="Sample")',
+        '@section(id="sample", title="Sample", root=True)',
+        'def calculate(',
+        '    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm")] = 1.0,',
+        ') -> CalculationResults:',
+        '    return {"x": x}',
+        '',
+      ].join('\n');
+
+    const writePy = (dir: string, relPath: string, content: string) => {
+      const full = join(dir, relPath);
+      mkdirSync(join(full, '..'), { recursive: true });
+      writeFileSync(full, content, 'utf8');
+    };
+
+    // 1. Rejects Python keyword directory segments (e.g. Iceland "is") and accepts safe "is_na"
+    const kwBad = makeTempDir('cso-arch-kw-bad-');
+    writePy(
+      kwBad,
+      'calculations/standards/en1993/gen1/is/clauses/national_annex.cso.py',
+      minimalCalc(),
+    );
+    expect(() => checkArchitectureContract(kwBad, [])).toThrow(
+      /Python keyword/u,
+    );
+
+    const kwGood = makeTempDir('cso-arch-kw-good-');
+    writePy(
+      kwGood,
+      'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
+      minimalCalc(),
+    );
+    expect(checkArchitectureContract(kwGood, []).ok).toBe(true);
+
+    // 2. Rejects core -> standards and core/geometry/primitives -> core/geometry/sections
+    const coreUp = makeTempDir('cso-arch-core-up-');
+    writePy(
+      coreUp,
+      'calculations/core/geometry/sections/box/calculate.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import calculate as fy',
+      ]),
+    );
+    expect(() => checkArchitectureContract(coreUp, [])).toThrow(
+      /core\/ module must not import from standards\//u,
+    );
+
+    const primToSec = makeTempDir('cso-arch-prim-sec-');
+    writePy(
+      primToSec,
+      'calculations/core/geometry/primitives/helper.cso.py',
+      minimalCalc([
+        'from _cso_bindings.core.geometry.sections.square.calculate import calculate as sq',
+      ]),
+    );
+    expect(() => checkArchitectureContract(primToSec, [])).toThrow(
+      /core\/geometry\/primitives\/ must not import from core\/geometry\/sections\//u,
+    );
+
+    // 3. Ecosystem isolation (eurocode cannot import us)
+    const crossEco = makeTempDir('cso-arch-eco-');
+    writePy(
+      crossEco,
+      'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.aisc360.ed2022.us.clauses.tension import calculate as t',
+      ]),
+    );
+    expect(() => checkArchitectureContract(crossEco, [])).toThrow(
+      /cross-ecosystem import disallowed/u,
+    );
+
+    // 4. Edition isolation (gen1 cannot import gen2)
+    const crossEd = makeTempDir('cso-arch-ed-');
+    writePy(
+      crossEd,
+      'calculations/standards/en1994/gen1/cen/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen2.cen.clauses.resistance.tension import calculate as t',
+      ]),
+    );
+    expect(() => checkArchitectureContract(crossEd, [])).toThrow(
+      /cross-edition import disallowed/u,
+    );
+
+    // 5. Jurisdiction monotonicity (cen cannot import uk; uk cannot import de; uk CAN import cen)
+    const cenToUk = makeTempDir('cso-arch-cen-uk-');
+    writePy(
+      cenToUk,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1992.gen1.uk.clauses.national_annex import calculate as na',
+      ]),
+    );
+    expect(() => checkArchitectureContract(cenToUk, [])).toThrow(
+      /base jurisdiction "cen" must not import national overlay "uk"/u,
+    );
+
+    const ukToDe = makeTempDir('cso-arch-uk-de-');
+    writePy(
+      ukToDe,
+      'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen1.de.clauses.national_annex import calculate as na',
+      ]),
+    );
+    expect(() => checkArchitectureContract(ukToDe, [])).toThrow(
+      /jurisdiction "uk" must not import sibling jurisdiction "de"/u,
+    );
+
+    // 6. Standard tier & layer rank (clauses cannot import assemblies; en1993 cannot import en1994; en1994 CAN import en1993)
+    const clauseToAsm = makeTempDir('cso-arch-layer-');
+    writePy(
+      clauseToAsm,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1992.gen1.cen.assemblies.beam.flexure import calculate as flx',
+      ]),
+    );
+    expect(() => checkArchitectureContract(clauseToAsm, [])).toThrow(
+      /clauses\/ must not import from assemblies\//u,
+    );
+
+    const badTier = makeTempDir('cso-arch-tier-');
+    writePy(
+      badTier,
+      'calculations/standards/en1993/gen1/uk/assemblies/beam/check.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1994.gen1.cen.clauses.shear import calculate as sh',
+      ]),
+    );
+    expect(() => checkArchitectureContract(badTier, [])).toThrow(
+      /standard "en1993" \(tier 2\) must not import "en1994" \(tier 3\)/u,
+    );
+
+    const validDag = makeTempDir('cso-arch-valid-dag-');
+    writePy(
+      validDag,
+      'calculations/standards/en1994/gen1/uk/assemblies/composite_beam/check.cso.py',
+      minimalCalc([
+        'from _cso_bindings.core.geometry.sections.rectangle.calculate import calculate as rect',
+        'from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import calculate as bnd',
+        'from _cso_bindings.standards.en1993.gen1.uk.clauses.national_annex import calculate as na',
+      ]),
+    );
+    expect(checkArchitectureContract(validDag, []).ok).toBe(true);
+
+    // 7. CEN citation hygiene rejects BS EN / DIN EN / NF EN / NEN EN / BS 4-1 / BS 5950 in cen/ & reports.json
+    const cenCitationSrc = makeTempDir('cso-arch-cen-src-');
+    writePy(
+      cenCitationSrc,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc(['# Per BS EN 1992-1-1 Cl. 3.1']),
+    );
+    expect(() => checkArchitectureContract(cenCitationSrc, [])).toThrow(
+      /national standard prefix\/reference "BS EN" is disallowed/u,
+    );
+
+    const cenCitationManifest = makeTempDir('cso-arch-cen-manifest-');
+    writePy(
+      cenCitationManifest,
+      'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+      minimalCalc(),
+    );
+    expect(() =>
+      checkArchitectureContract(cenCitationManifest, [
+        {
+          id: 'en1992-sample',
+          title: 'Sample',
+          source:
+            'calculations/standards/en1992/gen1/cen/clauses/sample.cso.py',
+          function: 'calculate',
+          standards: ['DIN EN 1992-1-1'],
+        },
+      ]),
+    ).toThrow(/national standard prefix\/reference "DIN EN" is disallowed/u);
   });
 
   test('temp-artifacts cleans passing local dirs while preserving CI, CSO_KEEP_ARTIFACTS, and failures', () => {

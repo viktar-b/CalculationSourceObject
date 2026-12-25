@@ -2,14 +2,14 @@
   {
     "id": "en1993-elastic-constants",
     "title": "EN 1993-1-1 structural steel elastic constants",
-    "source": "calculations/shared/en1993/material/elastic_constants.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Structural steel modulus of elasticity E, Poisson's ratio nu, shear modulus G, density rho, and thermal expansion coefficient per BS EN 1993-1-1 Cl. 3.2.6.",
+    "description": "Structural steel modulus of elasticity E, Poisson's ratio nu, shear modulus G, density rho, and thermal expansion coefficient per EN 1993-1-1 Cl. 3.2.6.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1991-1-1"
+      "EN 1993-1-1",
+      "EN 1991-1-1"
     ],
     "tags": [
       "ec3",
@@ -21,15 +21,15 @@
   {
     "id": "en1993-national-annex",
     "title": "EN 1993 National Annex parameters",
-    "source": "calculations/shared/en1993/national_annex.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/national_annex.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Nationally Determined Parameters for UK National Annex (default) and CEN Recommended: partial factors gamma_M0, gamma_M1, gamma_M2, gamma_M1,sh, gamma_M2,conn, gamma_M3, gamma_M3,ser, and LTB parameters lambda_LT,0 and beta_LT.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6",
-      "BS EN 1993-1-8"
+      "EN 1993-1-1",
+      "EN 1993-1-6",
+      "EN 1993-1-8"
     ],
     "tags": [
       "ec3",
@@ -41,16 +41,16 @@
   {
     "id": "en1993-yield-strength",
     "title": "EN 10025-2/-3/-4 nominal yield and ultimate strength",
-    "source": "calculations/shared/en1993/material/yield_strength.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Thickness-stepped nominal minimum yield strength R_eH (f_y) and tensile strength R_m (f_u) for S235, S275, S355, S420, and S460 across EN 10025-2, -3 (N/NL), and -4 (M/ML).",
     "standards": [
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4",
-      "BS EN 1993-1-1"
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4",
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -63,15 +63,15 @@
   {
     "id": "en1993-hollow-section-strength",
     "title": "EN 10210-1 / EN 10219-1 hollow section material strength",
-    "source": "calculations/shared/en1993/material/hollow_section_strength.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/material/hollow_section_strength.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Thickness-stepped nominal minimum yield strength f_y and ultimate tensile strength f_u for hot-finished (BS EN 10210-1) and cold-formed (BS EN 10219-1) structural hollow sections.",
+    "description": "Thickness-stepped nominal minimum yield strength f_y and ultimate tensile strength f_u for hot-finished (EN 10210-1) and cold-formed (EN 10219-1) structural hollow sections.",
     "standards": [
-      "BS EN 10210-1",
-      "BS EN 10219-1",
-      "BS EN 1993-1-1"
+      "EN 10210-1",
+      "EN 10219-1",
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -85,13 +85,13 @@
   {
     "id": "en1993-weld-correlation",
     "title": "EN 1993-1-8 fillet weld correlation factor",
-    "source": "calculations/shared/en1993/material/weld_correlation.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Fillet weld correlation factor beta_w by steel grade (S235 to S460) per BS EN 1993-1-8 Table 4.1.",
+    "description": "Fillet weld correlation factor beta_w by steel grade (S235 to S460) per EN 1993-1-8 Table 4.1.",
     "standards": [
-      "BS EN 1993-1-8"
+      "EN 1993-1-8"
     ],
     "tags": [
       "ec3",
@@ -104,13 +104,13 @@
   {
     "id": "en1993-bolt-nonpreloaded",
     "title": "EN 1993-1-8 non-preloaded bolt resistance",
-    "source": "calculations/shared/en1993/connections/bolt_nonpreloaded.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Non-preloaded bolt shear F_v,Rd, tension F_t,Rd, plate bearing F_b,Rd, punching shear B_p,Rd, and combined shear-tension interaction per BS EN 1993-1-8 Cl. 3.6 Table 3.4.",
+    "description": "Non-preloaded bolt shear F_v,Rd, tension F_t,Rd, plate bearing F_b,Rd, punching shear B_p,Rd, and combined shear-tension interaction per EN 1993-1-8 Cl. 3.6 Table 3.4.",
     "standards": [
-      "BS EN 1993-1-8"
+      "EN 1993-1-8"
     ],
     "tags": [
       "ec3",
@@ -123,13 +123,13 @@
   {
     "id": "en1993-bolt-preloaded",
     "title": "EN 1993-1-8 preloaded HSFG bolt slip resistance",
-    "source": "calculations/shared/en1993/connections/bolt_preloaded.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Preloaded HSFG bolt (Classes 8.8 and 10.9) design preload F_p,C, Category B (SLS) and Category C (ULS) slip resistances, and Cl. 3.9.2 tension-reduced slip resistance per BS EN 1993-1-8 Cl. 3.9.",
+    "description": "Preloaded HSFG bolt (Classes 8.8 and 10.9) design preload F_p,C, Category B (SLS) and Category C (ULS) slip resistances, and Cl. 3.9.2 tension-reduced slip resistance per EN 1993-1-8 Cl. 3.9.",
     "standards": [
-      "BS EN 1993-1-8"
+      "EN 1993-1-8"
     ],
     "tags": [
       "ec3",
@@ -143,13 +143,13 @@
   {
     "id": "en1993-fillet-weld",
     "title": "EN 1993-1-8 fillet weld resistance",
-    "source": "calculations/shared/en1993/connections/fillet_weld.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/connections/fillet_weld.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Fillet weld design resistance via the simplified method (f_vw,d, F_w,Rd per unit length and total) and directional method (equivalent von Mises and normal throat stress checks) per BS EN 1993-1-8 Cl. 4.5.3.",
+    "description": "Fillet weld design resistance via the simplified method (f_vw,d, F_w,Rd per unit length and total) and directional method (equivalent von Mises and normal throat stress checks) per EN 1993-1-8 Cl. 4.5.3.",
     "standards": [
-      "BS EN 1993-1-8"
+      "EN 1993-1-8"
     ],
     "tags": [
       "ec3",
@@ -162,13 +162,13 @@
   {
     "id": "en1993-internal-plate-reduction",
     "title": "EN 1993-1-5 internal compression element reduction",
-    "source": "calculations/shared/en1993/plates/internal_element.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/plates/internal_element.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Steel factor epsilon, buckling factor k_sigma (Table 4.1), plate slenderness lambda_p, reduction factor rho, and edge fractions b_e1/b_e2 for internal compression elements.",
     "standards": [
-      "BS EN 1993-1-5"
+      "EN 1993-1-5"
     ],
     "tags": [
       "ec3",
@@ -180,13 +180,13 @@
   {
     "id": "en1993-outstand-plate-reduction",
     "title": "EN 1993-1-5 outstand compression element reduction",
-    "source": "calculations/shared/en1993/plates/outstand_element.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/plates/outstand_element.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Steel factor epsilon, buckling factor k_sigma (Table 4.2, tip- or root-compressed), plate slenderness lambda_p, and reduction factor rho for outstand compression elements.",
     "standards": [
-      "BS EN 1993-1-5"
+      "EN 1993-1-5"
     ],
     "tags": [
       "ec3",
@@ -198,13 +198,13 @@
   {
     "id": "en1993-perry-robertson-buckling",
     "title": "EN 1993-1-1 Perry-Robertson buckling reduction",
-    "source": "calculations/shared/en1993/buckling/perry_robertson.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/buckling/perry_robertson.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Auxiliary parameter Phi and buckling reduction factor chi per BS EN 1993-1-1 Cl. 6.3.1.2 eq. (6.49).",
+    "description": "Auxiliary parameter Phi and buckling reduction factor chi per EN 1993-1-1 Cl. 6.3.1.2 eq. (6.49).",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -216,14 +216,14 @@
   {
     "id": "en1993-flexural-buckling-member",
     "title": "EN 1993-1-1 flexural buckling resistance",
-    "source": "calculations/shared/en1993/buckling/flexural_member.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/buckling/flexural_member.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic flexural buckling resistance N_b,Rd (Euler load N_cr, slenderness lambda_bar, Perry-Robertson chi) per BS EN 1993-1-1 Cl. 6.3.1.1-6.3.1.3.",
+    "description": "Profile-agnostic flexural buckling resistance N_b,Rd (Euler load N_cr, slenderness lambda_bar, Perry-Robertson chi) per EN 1993-1-1 Cl. 6.3.1.1-6.3.1.3.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -235,14 +235,14 @@
   {
     "id": "en1993-torsional-flexural-buckling",
     "title": "EN 1993-1-1 torsional and torsional-flexural buckling resistance",
-    "source": "calculations/shared/en1993/buckling/torsional_flexural.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/buckling/torsional_flexural.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic pure torsional and coupled monosymmetric torsional-flexural buckling resistance (i_0^2, N_cr,T, N_cr,TF, chi, N_b,T,Rd, N_b,TF,Rd) per BS EN 1993-1-1 Cl. 6.3.1.4.",
+    "description": "Profile-agnostic pure torsional and coupled monosymmetric torsional-flexural buckling resistance (i_0^2, N_cr,T, N_cr,TF, chi, N_b,T,Rd, N_b,TF,Rd) per EN 1993-1-1 Cl. 6.3.1.4.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -255,14 +255,14 @@
   {
     "id": "en1993-elastic-critical-moment",
     "title": "EN 1993-1-1 elastic critical moment M_cr",
-    "source": "calculations/shared/en1993/buckling/elastic_critical_moment.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/buckling/elastic_critical_moment.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Closed-form elastic critical moment M_cr for lateral-torsional buckling of doubly symmetric beams (C_1, k, k_w, I_z, I_T, I_w) per BS EN 1993-1-1 Cl. 6.3.2.",
+    "description": "Closed-form elastic critical moment M_cr for lateral-torsional buckling of doubly symmetric beams (C_1, k, k_w, I_z, I_T, I_w) per EN 1993-1-1 Cl. 6.3.2.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -275,13 +275,13 @@
   {
     "id": "en1993-lateral-torsional-buckling",
     "title": "EN 1993-1-1 lateral-torsional buckling resistance",
-    "source": "calculations/shared/en1993/buckling/lateral_torsional.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/buckling/lateral_torsional.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic lateral-torsional buckling resistance M_b,Rd supporting Cl. 6.3.2.2 general case, Cl. 6.3.2.3 rolled/equivalent welded curves, and f-modified chi_LT,mod per BS EN 1993-1-1 Cl. 6.3.2.",
+    "description": "Profile-agnostic lateral-torsional buckling resistance M_b,Rd supporting Cl. 6.3.2.2 general case, Cl. 6.3.2.3 rolled/equivalent welded curves, and f-modified chi_LT,mod per EN 1993-1-1 Cl. 6.3.2.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -293,14 +293,14 @@
   {
     "id": "en1993-bending-resistance",
     "title": "EN 1993-1-1 cross-section bending resistance",
-    "source": "calculations/shared/en1993/resistance/bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/resistance/bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic cross-section bending resistance M_c,Rd across Classes 1–4 (W_pl, W_el, W_eff) with optional Cl. 6.2.8 high-shear reduction rho_V per BS EN 1993-1-1 Cl. 6.2.5 and 6.2.8.",
+    "description": "Profile-agnostic cross-section bending resistance M_c,Rd across Classes 1–4 (W_pl, W_el, W_eff) with optional Cl. 6.2.8 high-shear reduction rho_V per EN 1993-1-1 Cl. 6.2.5 and 6.2.8.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -312,13 +312,13 @@
   {
     "id": "en1993-fire-section-factor",
     "title": "EN 1993-1-2 fire section factor A_m/V",
-    "source": "calculations/shared/en1993/fire/section_factor.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Fire section factor A_m/V (m^-1) for unprotected profile exposure (Table 4.2) and box-encased protection (Table 4.3) under 3-sided and 4-sided fire exposure.",
     "standards": [
-      "BS EN 1993-1-2"
+      "EN 1993-1-2"
     ],
     "tags": [
       "ec3",
@@ -330,13 +330,13 @@
   {
     "id": "en1993-fire-temperature-reduction",
     "title": "EN 1993-1-2 elevated-temperature carbon steel reduction factors",
-    "source": "calculations/shared/en1993/fire/temperature_reduction.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/fire/temperature_reduction.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Elevated-temperature carbon steel reduction factors k_{y,theta}, k_{p0.2,theta} (Annex E Table E.1), k_{p,theta}, and k_{E,theta} (Table 3.1) via piecewise-linear interpolation from 20 to 1200 °C.",
     "standards": [
-      "BS EN 1993-1-2"
+      "EN 1993-1-2"
     ],
     "tags": [
       "ec3",
@@ -349,14 +349,14 @@
   {
     "id": "en1993-fire-critical-temperature",
     "title": "EN 1993-1-2 critical steel temperature and shadow factor",
-    "source": "calculations/shared/en1993/fire/critical_temperature.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/fire/critical_temperature.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Critical carbon steel temperature theta_a,cr from degree of utilization mu_0 (Cl. 4.2.4 Eq. 4.22), Cl. 4.2.5.1 shadow correction factor k_sh, effective section factor k_sh [A_m/V], and Table 3.1 verification k_{y,theta} at critical temperature per BS EN 1993-1-2.",
+    "description": "Critical carbon steel temperature theta_a,cr from degree of utilization mu_0 (Cl. 4.2.4 Eq. 4.22), Cl. 4.2.5.1 shadow correction factor k_sh, effective section factor k_sh [A_m/V], and Table 3.1 verification k_{y,theta} at critical temperature per EN 1993-1-2.",
     "standards": [
-      "BS EN 1993-1-2"
+      "EN 1993-1-2"
     ],
     "tags": [
       "ec3",
@@ -369,14 +369,14 @@
   {
     "id": "en1993-shear-resistance",
     "title": "EN 1993-1-1 plastic shear resistance and high-shear reduction",
-    "source": "calculations/shared/en1993/resistance/shear.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/resistance/shear.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Profile-agnostic plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness check (h_w/t_w <= 72 epsilon / eta), and Cl. 6.2.8 high-shear bending reduction factor rho_V.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "ec3",
@@ -389,14 +389,14 @@
   {
     "id": "en1993-web-transverse-force",
     "title": "EN 1993-1-5 unstiffened open-web resistance to transverse forces",
-    "source": "calculations/shared/en1993/resistance/web_transverse_force.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/resistance/web_transverse_force.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Unstiffened open-web resistance F_Rd to concentrated transverse forces across load application types (a), (b), and (c): k_F, F_cr, m_1, m_2, l_y, lambda_F, chi_F, and L_eff per BS EN 1993-1-5 Cl. 6.",
+    "description": "Unstiffened open-web resistance F_Rd to concentrated transverse forces across load application types (a), (b), and (c): k_F, F_cr, m_1, m_2, l_y, lambda_F, chi_F, and L_eff per EN 1993-1-5 Cl. 6.",
     "standards": [
-      "BS EN 1993-1-5"
+      "EN 1993-1-5"
     ],
     "tags": [
       "ec3",
@@ -410,13 +410,13 @@
   {
     "id": "en1993-tension-resistance",
     "title": "EN 1993-1-1 axial tension resistance",
-    "source": "calculations/shared/en1993/resistance/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/resistance/tension.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) from gross plastic yielding and net-section ultimate fracture per BS EN 1993-1-1 Cl. 6.2.3.",
+    "description": "Profile-agnostic cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) from gross plastic yielding and net-section ultimate fracture per EN 1993-1-1 Cl. 6.2.3.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -428,14 +428,14 @@
   {
     "id": "en1993-interaction-cross-section",
     "title": "EN 1993-1-1 cross-section axial and biaxial bending interaction",
-    "source": "calculations/shared/en1993/resistance/interaction_cross_section.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/resistance/interaction_cross_section.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
     "description": "Profile-agnostic cross-section interaction under axial force and biaxial bending for Class 1–3 sections (Cl. 6.2.9.1 reduced plastic moments M_N,y,Rd / M_N,z,Rd and exponents alpha/beta for I/H, CHS, and RHS/SHS; Cl. 6.2.9.2 / Cl. 6.2.1(7) linear interaction for Class 3 and general open sections).",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -449,14 +449,14 @@
   {
     "id": "en1993-interaction-member-annex-b",
     "title": "EN 1993-1-1 member buckling interaction (Cl. 6.3.3 Annex B)",
-    "source": "calculations/shared/en1993/resistance/interaction_member_annex_b.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/resistance/interaction_member_annex_b.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Profile-agnostic member buckling interaction per BS EN 1993-1-1 Cl. 6.3.3 Eqs. (6.61)–(6.62) using Annex B (Method 2) Tables B.1 and B.2 interaction factors k_yy, k_yz, k_zy, and k_zz for Class 1–3 members.",
+    "description": "Profile-agnostic member buckling interaction per EN 1993-1-1 Cl. 6.3.3 Eqs. (6.61)–(6.62) using Annex B (Method 2) Tables B.1 and B.2 interaction factors k_yy, k_yz, k_zy, and k_zz for Class 1–3 members.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -470,14 +470,14 @@
   {
     "id": "en1993-tolerances-en10034-ih",
     "title": "EN 10034:1993 I- and H-section rolling tolerances",
-    "source": "calculations/shared/en1993/tolerances/en10034_i_h.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/tolerances/en10034_i_h.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Dimensional, shape (flange out-of-squareness and web off-centre), straightness, mass (±4%), and detailing envelope clearance tolerances for hot-rolled structural steel I- and H-sections (UB, UC, UBP, IPE, HE) per BS EN 10034:1993.",
+    "description": "Dimensional, shape (flange out-of-squareness and web off-centre), straightness, mass (±4%), and detailing envelope clearance tolerances for hot-rolled structural steel I- and H-sections (UB, UC, UBP, IPE, HE) per EN 10034:1993.",
     "standards": [
-      "BS EN 10034:1993",
-      "BS EN 1993-1-1"
+      "EN 10034:1993",
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -492,14 +492,14 @@
   {
     "id": "en1993-tolerances-en10279-channels",
     "title": "EN 10279:2000 hot-rolled channel rolling tolerances",
-    "source": "calculations/shared/en1993/tolerances/en10279_channels.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/tolerances/en10279_channels.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Dimensional, flange out-of-squareness, major/minor straightness, and depth-stepped mass (±4% / ±6%) tolerances for hot-rolled steel channels (PFC, UPN, UPE) per BS EN 10279:2000.",
+    "description": "Dimensional, flange out-of-squareness, major/minor straightness, and depth-stepped mass (±4% / ±6%) tolerances for hot-rolled steel channels (PFC, UPN, UPE) per EN 10279:2000.",
     "standards": [
-      "BS EN 10279:2000",
-      "BS EN 1993-1-1"
+      "EN 10279:2000",
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -514,14 +514,14 @@
   {
     "id": "en1993-tolerances-en10056-angles",
     "title": "EN 10056-2:1993 equal and unequal angle rolling tolerances",
-    "source": "calculations/shared/en1993/tolerances/en10056_angles.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/tolerances/en10056_angles.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Leg length, thickness, out-of-squareness, full and local straightness, and thickness-stepped mass (±4% / ±6%) tolerances for hot-rolled structural steel equal and unequal leg angles per BS EN 10056-2:1993.",
+    "description": "Leg length, thickness, out-of-squareness, full and local straightness, and thickness-stepped mass (±4% / ±6%) tolerances for hot-rolled structural steel equal and unequal leg angles per EN 10056-2:1993.",
     "standards": [
-      "BS EN 10056-2:1993",
-      "BS EN 1993-1-1"
+      "EN 10056-2:1993",
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -535,14 +535,14 @@
   {
     "id": "en1993-tolerances-en10210-hollow",
     "title": "EN 10210-2 hot-finished hollow section tolerances",
-    "source": "calculations/shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/tolerances/en10210_hot_finished_hollow.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Outside dimension, wall thickness (-10%), external corner radius (<= 3t), concavity/convexity (1%), squareness (90 deg ± 1 deg), twist, straightness (0.20% L), and individual-length mass (-6% / +8%) tolerances for hot-finished CHS, SHS, RHS, and EHS per BS EN 10210-2.",
+    "description": "Outside dimension, wall thickness (-10%), external corner radius (<= 3t), concavity/convexity (1%), squareness (90 deg ± 1 deg), twist, straightness (0.20% L), and individual-length mass (-6% / +8%) tolerances for hot-finished CHS, SHS, RHS, and EHS per EN 10210-2.",
     "standards": [
-      "BS EN 10210-2",
-      "BS EN 1993-1-1"
+      "EN 10210-2",
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -560,14 +560,14 @@
   {
     "id": "en1993-tolerances-en10219-hollow",
     "title": "EN 10219-2 cold-formed hollow section tolerances",
-    "source": "calculations/shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/clauses/tolerances/en10219_cold_formed_hollow.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Side-stepped outside dimension, wall thickness, external corner profile c_1/c_2, concavity/convexity (0.8% min 0.5 mm), squareness (90 deg ± 1 deg), twist, straightness (0.15% / 0.20% L), and mass (±6%) tolerances for cold-formed welded CHS, SHS, and RHS per BS EN 10219-2.",
+    "description": "Side-stepped outside dimension, wall thickness, external corner profile c_1/c_2, concavity/convexity (0.8% min 0.5 mm), squareness (90 deg ± 1 deg), twist, straightness (0.15% / 0.20% L), and mass (±6%) tolerances for cold-formed welded CHS, SHS, and RHS per EN 10219-2.",
     "standards": [
-      "BS EN 10219-2",
-      "BS EN 1993-1-1"
+      "EN 10219-2",
+      "EN 1993-1-1"
     ],
     "tags": [
       "ec3",
@@ -585,7 +585,7 @@
   {
     "id": "square-section-properties",
     "title": "Square section properties",
-    "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/square/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -600,7 +600,7 @@
   {
     "id": "square-hollow-section-properties",
     "title": "Square hollow section properties",
-    "source": "calculations/shared/geometry/sections/square_hollow/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/square_hollow/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -615,7 +615,7 @@
   {
     "id": "rectangle-section-properties",
     "title": "Rectangle section properties",
-    "source": "calculations/shared/geometry/sections/rectangle/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/rectangle/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -630,7 +630,7 @@
   {
     "id": "rectangle-hollow-section-properties",
     "title": "Rectangular hollow section properties",
-    "source": "calculations/shared/geometry/sections/rectangle_hollow/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/rectangle_hollow/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -645,7 +645,7 @@
   {
     "id": "circle-section-properties",
     "title": "Circle section properties",
-    "source": "calculations/shared/geometry/sections/circle/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/circle/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -660,7 +660,7 @@
   {
     "id": "hollow-circle-section-properties",
     "title": "Hollow circle section properties",
-    "source": "calculations/shared/geometry/sections/hollow_circle/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/hollow_circle/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -675,7 +675,7 @@
   {
     "id": "ellipse-section-properties",
     "title": "Ellipse section properties",
-    "source": "calculations/shared/geometry/sections/ellipse/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/ellipse/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -690,7 +690,7 @@
   {
     "id": "hollow-ellipse-section-properties",
     "title": "Hollow ellipse section properties",
-    "source": "calculations/shared/geometry/sections/hollow_ellipse/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/hollow_ellipse/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -705,7 +705,7 @@
   {
     "id": "i-beam-section-properties",
     "title": "I-beam section properties",
-    "source": "calculations/shared/geometry/sections/i_beam/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/i_beam/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -719,7 +719,7 @@
   {
     "id": "tapered-i-beam-section-properties",
     "title": "Tapered-flange I-beam section properties",
-    "source": "calculations/shared/geometry/sections/tapered_i_beam/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/tapered_i_beam/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -734,7 +734,7 @@
   {
     "id": "unequal-i-beam-section-properties",
     "title": "Unequal I-beam section properties",
-    "source": "calculations/shared/geometry/sections/unequal_i_beam/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/unequal_i_beam/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -749,7 +749,7 @@
   {
     "id": "unequal-tapered-i-beam-section-properties",
     "title": "Unequal tapered I-beam section properties",
-    "source": "calculations/shared/geometry/sections/unequal_tapered_i_beam/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/unequal_tapered_i_beam/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -764,7 +764,7 @@
   {
     "id": "square-channel-section-properties",
     "title": "Square channel section properties",
-    "source": "calculations/shared/geometry/sections/square_channel/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/square_channel/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -778,7 +778,7 @@
   {
     "id": "tapered-channel-section-properties",
     "title": "Tapered channel section properties",
-    "source": "calculations/shared/geometry/sections/tapered_channel/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/tapered_channel/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -793,7 +793,7 @@
   {
     "id": "square-tee-beam-section-properties",
     "title": "Square tee-beam section properties",
-    "source": "calculations/shared/geometry/sections/square_tee_beam/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/square_tee_beam/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -807,7 +807,7 @@
   {
     "id": "tapered-tee-beam-section-properties",
     "title": "Tapered tee-beam section properties",
-    "source": "calculations/shared/geometry/sections/tapered_tee_beam/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/tapered_tee_beam/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -822,7 +822,7 @@
   {
     "id": "rectangle-angle-section-properties",
     "title": "Rectangular angle section properties",
-    "source": "calculations/shared/geometry/sections/rectangle_angle/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/rectangle_angle/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -836,7 +836,7 @@
   {
     "id": "zed-beam-section-properties",
     "title": "Zed beam section properties",
-    "source": "calculations/shared/geometry/sections/zed_beam/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/zed_beam/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -850,7 +850,7 @@
   {
     "id": "cross-section-properties",
     "title": "Cross (cruciform) section properties",
-    "source": "calculations/shared/geometry/sections/cross/calculate.cso.py",
+    "source": "calculations/core/geometry/sections/cross/calculate.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -864,7 +864,7 @@
   {
     "id": "geometry-fillet-zone-pna",
     "title": "Symmetric concave root-fillet zone plastic neutral axis",
-    "source": "calculations/shared/geometry/primitives/fillet_pna.cso.py",
+    "source": "calculations/core/geometry/primitives/fillet_pna.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -879,7 +879,7 @@
   {
     "id": "geometry-angle-toe-strip",
     "title": "Rounded-toe angle leg tip strip area and moments",
-    "source": "calculations/shared/geometry/primitives/angle_toe_strip.cso.py",
+    "source": "calculations/core/geometry/primitives/angle_toe_strip.cso.py",
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
@@ -894,16 +894,15 @@
   {
     "id": "en1993-hot-formed-i-section",
     "title": "EN 1993: Hot-rolled I-section properties",
-    "source": "calculations/steel/en1993/hot_rolled_i/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for hot-rolled parallel-flange I- and H-sections: area, mass per metre, second moments of area, elastic/plastic moduli, torsion, thin-walled Vlasov warping, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10365",
-      "BS 4-1"
+      "EN 1993-1-1",
+      "EN 10365"
     ],
     "tags": [
       "en1993",
@@ -916,16 +915,16 @@
   {
     "id": "en1993-chs",
     "title": "EN 1993: Circular hollow section properties",
-    "source": "calculations/steel/en1993/chs/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) circular hollow sections (CHS): area, mass per metre, second moment of area, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear area.",
+    "description": "Gross section properties for hot-finished (EN 10210-2) and cold-formed (EN 10219-2) circular hollow sections (CHS): area, mass per metre, second moment of area, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear area.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210-2",
-      "BS EN 10219-2"
+      "EN 1993-1-1",
+      "EN 10210-2",
+      "EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -940,16 +939,16 @@
   {
     "id": "en1993-shs",
     "title": "EN 1993: Square hollow section properties",
-    "source": "calculations/steel/en1993/shs/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) square hollow sections (SHS), including corner radii, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear area.",
+    "description": "Gross section properties for hot-finished (EN 10210-2) and cold-formed (EN 10219-2) square hollow sections (SHS), including corner radii, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear area.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210-2",
-      "BS EN 10219-2"
+      "EN 1993-1-1",
+      "EN 10210-2",
+      "EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -964,16 +963,16 @@
   {
     "id": "en1993-rhs",
     "title": "EN 1993: Rectangular hollow section properties",
-    "source": "calculations/steel/en1993/rhs/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for hot-finished (BS EN 10210-2) and cold-formed (BS EN 10219-2) rectangular hollow sections (RHS), including corner radii, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear areas.",
+    "description": "Gross section properties for hot-finished (EN 10210-2) and cold-formed (EN 10219-2) rectangular hollow sections (RHS), including corner radii, elastic/plastic moduli, torsional constants, and EN 1993-1-1 Cl. 6.2.6 shear areas.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210-2",
-      "BS EN 10219-2"
+      "EN 1993-1-1",
+      "EN 10210-2",
+      "EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -988,15 +987,15 @@
   {
     "id": "en1993-ehs",
     "title": "EN 1993: Elliptical hollow section properties",
-    "source": "calculations/steel/en1993/ehs/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/ehs/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for hot-finished elliptical hollow sections (EHS) per BS EN 10210-2 and BS EN 1993-1-1: area, mass per metre, second moments of area, elastic/plastic section moduli, and torsional properties.",
+    "description": "Gross section properties for hot-finished elliptical hollow sections (EHS) per EN 10210-2 and EN 1993-1-1: area, mass per metre, second moments of area, elastic/plastic section moduli, and torsional properties.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210-2"
+      "EN 1993-1-1",
+      "EN 10210-2"
     ],
     "tags": [
       "en1993",
@@ -1011,15 +1010,15 @@
   {
     "id": "en1993-pfc",
     "title": "EN 1993: Parallel flange channel properties",
-    "source": "calculations/steel/en1993/pfc/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for hot-rolled parallel flange channels (PFC): area, mass per metre, centroid, shear centre, second moments of area, elastic/plastic moduli, torsion, warping, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10365"
+      "EN 1993-1-1",
+      "EN 10365"
     ],
     "tags": [
       "en1993",
@@ -1033,15 +1032,15 @@
   {
     "id": "en1993-equal-leg-angle",
     "title": "EN 1993: Equal leg angle properties",
-    "source": "calculations/steel/en1993/equal_leg_angle/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/equal_leg_angle/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for hot-rolled equal leg angles (L): area, mass per metre, centroid, geometric and principal (u-u, v-v) second moments of area, moduli, torsional constant, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -1054,15 +1053,15 @@
   {
     "id": "en1993-unequal-leg-angle",
     "title": "EN 1993: Unequal leg angle properties",
-    "source": "calculations/steel/en1993/unequal_angle/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/unequal_angle/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for hot-rolled unequal leg angles (L): area, mass per metre, centroid, rotated principal axes (alpha, I_u, I_v, i_u, i_v, W_el,u, W_el,v), shear centre, torsional constant I_T, warping constant I_w, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -1076,15 +1075,15 @@
   {
     "id": "en1993-back-to-back-equal-angles",
     "title": "EN 1993: Back-to-back equal angle properties",
-    "source": "calculations/steel/en1993/back_to_back_equal_angles/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for back-to-back equal leg angles with optional spacing: area, mass per metre, centroid, EN 1993-1-1 y-y/z-z second moments of area, radii of gyration, elastic moduli, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -1098,15 +1097,15 @@
   {
     "id": "en1993-back-to-back-unequal-angles",
     "title": "EN 1993: Back-to-back unequal angle properties",
-    "source": "calculations/steel/en1993/back_to_back_unequal_angles/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for back-to-back unequal leg angles (long or short legs back-to-back with optional gusset spacing): area, mass per metre, centroid, EN 1993-1-1 y-y/z-z second moments, radii of gyration, elastic moduli, shear centre, and torsional constant.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -1121,14 +1120,14 @@
   {
     "id": "en1993-tee-split-from-i",
     "title": "EN 1993: Tee split from I- or H-section properties",
-    "source": "calculations/steel/en1993/tee_split_from_i/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/tee_split_from_i/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for structural tees split from rolled I- or H-sections: area, mass per metre, centroid, shear centre, elastic/plastic moduli, torsion, warping, and shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "en1993",
@@ -1141,15 +1140,15 @@
   {
     "id": "en1993-hot-formed-i-effective-compression",
     "title": "EN 1993: Hot-rolled I-section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/hot_rolled_i/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification and Class 4 effective area in pure compression for hot-rolled I- and H-sections per BS EN 1993-1-1 and BS EN 1993-1-5.",
+    "description": "Cross-section classification and Class 4 effective area in pure compression for hot-rolled I- and H-sections per EN 1993-1-1 and EN 1993-1-5.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1163,17 +1162,17 @@
   {
     "id": "en1993-shs-effective-compression",
     "title": "EN 1993: Square hollow section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/shs/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification and effective area in pure compression for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "description": "Cross-section classification and effective area in pure compression for hot-finished (EN 10210) and cold-formed (EN 10219) square hollow sections (SHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1189,17 +1188,17 @@
   {
     "id": "en1993-rhs-effective-compression",
     "title": "EN 1993: Rectangular hollow section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/rhs/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification and effective area in pure compression for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Cross-section classification and effective area in pure compression for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1215,17 +1214,17 @@
   {
     "id": "en1993-chs-effective-compression",
     "title": "EN 1993: Circular hollow section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/chs/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007), and effective area in pure compression for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "description": "Cross-section classification, meridional shell buckling (EN 1993-1-6:2007), and effective area in pure compression for hot-finished (EN 10210) and cold-formed (EN 10219) circular hollow sections (CHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007",
-      "BS EN 10210-1",
-      "BS EN 10219-1"
+      "EN 1993-1-1",
+      "EN 1993-1-6:2007",
+      "EN 10210-1",
+      "EN 10219-1"
     ],
     "tags": [
       "en1993",
@@ -1241,17 +1240,17 @@
   {
     "id": "en1993-ehs-effective-compression",
     "title": "EN 1993: Elliptical hollow section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/ehs/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/ehs/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
-    "description": "Equivalent-diameter (D_e = h^2/b) cross-section classification, BS EN 1993-1-6:2007 meridional shell buckling, and effective area in pure compression for elliptical hollow sections (EHS).",
+    "description": "Equivalent-diameter (D_e = h^2/b) cross-section classification, EN 1993-1-6:2007 meridional shell buckling, and effective area in pure compression for elliptical hollow sections (EHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007",
-      "BS EN 10210-1",
-      "BS EN 10219-1"
+      "EN 1993-1-1",
+      "EN 1993-1-6:2007",
+      "EN 10210-1",
+      "EN 10219-1"
     ],
     "tags": [
       "en1993",
@@ -1267,15 +1266,15 @@
   {
     "id": "en1993-pfc-effective-compression",
     "title": "EN 1993: Parallel flange channel effective properties (pure compression)",
-    "source": "calculations/steel/en1993/pfc/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
     "description": "Cross-section classification, Class 4 effective area, and neutral-axis centroid shift in pure compression for hot-rolled parallel flange channels (PFC).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1289,15 +1288,15 @@
   {
     "id": "en1993-equal-leg-angle-effective-compression",
     "title": "EN 1993: Equal leg angle effective properties (pure compression)",
-    "source": "calculations/steel/en1993/equal_leg_angle/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
     "description": "Outstand leg slenderness, cross-section classification, and Class 4 effective area in pure compression for hot-rolled equal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1311,15 +1310,15 @@
   {
     "id": "en1993-unequal-leg-angle-effective-compression",
     "title": "EN 1993: Unequal leg angle effective properties (pure compression)",
-    "source": "calculations/steel/en1993/unequal_angle/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/unequal_angle/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
     "description": "Table 5.2 leg slenderness classification and EN 1993-1-5 Cl. 4.4 Class 4 effective compression area (both legs reduced independently) for hot-rolled unequal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1334,16 +1333,16 @@
   {
     "id": "en1993-back-to-back-equal-angles-effective-compression",
     "title": "EN 1993: Back-to-back equal angles effective properties (pure compression)",
-    "source": "calculations/steel/en1993/back_to_back_equal_angles/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
     "description": "Leg slenderness, cross-section classification, Class 4 effective area, and centroid shift in pure compression for back-to-back equal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -1357,16 +1356,16 @@
   {
     "id": "en1993-back-to-back-unequal-angles-effective-compression",
     "title": "EN 1993: Back-to-back unequal angles effective properties (pure compression)",
-    "source": "calculations/steel/en1993/back_to_back_unequal_angles/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
     "description": "Table 5.2 classification, Class 4 effective area, and centroid shift in pure compression for back-to-back unequal leg angles (long or short legs back-to-back).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -1382,15 +1381,15 @@
   {
     "id": "en1993-tee-split-from-i-effective-compression",
     "title": "EN 1993: Tee split from I-section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/tee_split_from_i/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
     "description": "Cross-section classification, Class 4 effective area, and centroid shift in pure compression for structural tees split from rolled I- or H-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1404,15 +1403,15 @@
   {
     "id": "en1993-hot-formed-i-capacity-compression",
     "title": "EN 1993: Hot-rolled I-section compression capacity",
-    "source": "calculations/steel/en1993/hot_rolled_i/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance and major-axis, minor-axis, and torsional member buckling capacities for hot-rolled I- and H-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1426,17 +1425,17 @@
   {
     "id": "en1993-shs-capacity-compression",
     "title": "EN 1993: Square hollow section compression capacity",
-    "source": "calculations/steel/en1993/shs/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance and flexural/torsional buckling resistance (curves a/a0 hot-finished, c cold-formed) for square hollow sections (SHS) to BS EN 10210 and BS EN 10219.",
+    "description": "Cross-section compression resistance and flexural/torsional buckling resistance (curves a/a0 hot-finished, c cold-formed) for square hollow sections (SHS) to EN 10210 and EN 10219.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1452,17 +1451,17 @@
   {
     "id": "en1993-rhs-capacity-compression",
     "title": "EN 1993: Rectangular hollow section compression capacity",
-    "source": "calculations/steel/en1993/rhs/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance and major/minor-axis flexural and torsional buckling resistance (curves a/a0 hot-finished, c cold-formed) for rectangular hollow sections (RHS) to BS EN 10210 and BS EN 10219.",
+    "description": "Cross-section compression resistance and major/minor-axis flexural and torsional buckling resistance (curves a/a0 hot-finished, c cold-formed) for rectangular hollow sections (RHS) to EN 10210 and EN 10219.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1478,17 +1477,17 @@
   {
     "id": "en1993-chs-capacity-compression",
     "title": "EN 1993: Circular hollow section compression capacity",
-    "source": "calculations/steel/en1993/chs/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Cross-section compression resistance (including BS EN 1993-1-6 Class 4 shell buckling) and flexural/torsional member buckling capacity (curves a/a0 hot-finished, c cold-formed) for circular hollow sections (CHS) to BS EN 10210 and BS EN 10219.",
+    "description": "Cross-section compression resistance (including EN 1993-1-6 Class 4 shell buckling) and flexural/torsional member buckling capacity (curves a/a0 hot-finished, c cold-formed) for circular hollow sections (CHS) to EN 10210 and EN 10219.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-6:2007",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1504,17 +1503,17 @@
   {
     "id": "en1993-ehs-capacity-compression",
     "title": "EN 1993: Elliptical hollow section compression capacity",
-    "source": "calculations/steel/en1993/ehs/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/ehs/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance (equivalent-diameter Class 4 shell buckling) and major/minor-axis flexural and torsional member buckling capacity for elliptical hollow sections (EHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-6:2007",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1530,15 +1529,15 @@
   {
     "id": "en1993-pfc-capacity-compression",
     "title": "EN 1993: Parallel flange channel compression capacity",
-    "source": "calculations/steel/en1993/pfc/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance and flexural, torsional, and torsional-flexural member buckling capacities for hot-rolled parallel flange channels (PFC).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1552,15 +1551,15 @@
   {
     "id": "en1993-pfc-compression-web-connected",
     "title": "EN 1993: Parallel flange channel web-connected compression capacity",
-    "source": "calculations/steel/en1993/pfc/compression_web_connected.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Closed-form eccentric buckling resistance for web-connected parallel flange channel (PFC) struts loaded at web mid-thickness eccentricity per BS EN 1993-1-1 Cl. 6.3.3 Annex B.",
+    "description": "Closed-form eccentric buckling resistance for web-connected parallel flange channel (PFC) struts loaded at web mid-thickness eccentricity per EN 1993-1-1 Cl. 6.3.3 Annex B.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1576,15 +1575,15 @@
   {
     "id": "en1993-equal-leg-angle-capacity-compression",
     "title": "EN 1993: Equal leg angle compression capacity",
-    "source": "calculations/steel/en1993/equal_leg_angle/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance and principal-axis (u-u, v-v) flexural and torsional-flexural buckling capacities for hot-rolled equal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1598,15 +1597,15 @@
   {
     "id": "en1993-equal-leg-angle-compression-one-leg",
     "title": "EN 1993: Equal leg angle one-leg-connected compression (Annex BB.1.2)",
-    "source": "calculations/steel/en1993/equal_leg_angle/compression_one_leg.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression_one_leg.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Effective-slenderness compression buckling resistance for equal leg angle web members connected through one leg (welded or >= 2 bolts) per BS EN 1993-1-1 Annex BB.1.2.",
+    "description": "Effective-slenderness compression buckling resistance for equal leg angle web members connected through one leg (welded or >= 2 bolts) per EN 1993-1-1 Annex BB.1.2.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1621,15 +1620,15 @@
   {
     "id": "en1993-unequal-leg-angle-capacity-compression",
     "title": "EN 1993: Unequal leg angle compression capacity",
-    "source": "calculations/steel/en1993/unequal_angle/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/unequal_angle/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance, principal-axis (u-u, v-v) flexural buckling, and exact asymmetric Vlasov cubic torsional-flexural buckling capacities for hot-rolled unequal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1644,15 +1643,15 @@
   {
     "id": "en1993-unequal-leg-angle-compression-one-leg",
     "title": "EN 1993: Unequal leg angle one-leg-connected compression (Annex BB.1.2)",
-    "source": "calculations/steel/en1993/unequal_angle/compression_one_leg.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/unequal_angle/compression_one_leg.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
-    "description": "Effective-slenderness compression buckling resistance for unequal leg angle web members connected through one leg (welded or >= 2 bolts) per BS EN 1993-1-1 Annex BB.1.2.",
+    "description": "Effective-slenderness compression buckling resistance for unequal leg angle web members connected through one leg (welded or >= 2 bolts) per EN 1993-1-1 Annex BB.1.2.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1668,15 +1667,15 @@
   {
     "id": "en1993-tee-split-from-i-capacity-compression",
     "title": "EN 1993: Tee split from I-section compression capacity",
-    "source": "calculations/steel/en1993/tee_split_from_i/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/tee_split_from_i/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance and flexural, torsional, and torsional-flexural member buckling capacities for tees split from rolled I-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1690,15 +1689,15 @@
   {
     "id": "en1993-back-to-back-equal-angles-capacity-compression",
     "title": "EN 1993: Back-to-back equal angles compression capacity",
-    "source": "calculations/steel/en1993/back_to_back_equal_angles/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance, flexural (y-y, z-z) and torsional-flexural buckling capacities, and built-up detailing checks for back-to-back equal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1712,15 +1711,15 @@
   {
     "id": "en1993-back-to-back-unequal-angles-capacity-compression",
     "title": "EN 1993: Back-to-back unequal angles compression capacity",
-    "source": "calculations/steel/en1993/back_to_back_unequal_angles/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance, flexural (y-y, z-z) and torsional-flexural buckling capacities, and built-up detailing checks for back-to-back unequal leg angles (long or short legs back-to-back).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1736,15 +1735,15 @@
   {
     "id": "en1993-hot-formed-i-effective-bending",
     "title": "EN 1993: Hot-rolled I-section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/hot_rolled_i/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "Cross-section classification, neutral-axis shift, and Class 4 effective major-axis second moment of area and section modulus in pure bending for hot-rolled I-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1758,17 +1757,17 @@
   {
     "id": "en1993-shs-effective-bending",
     "title": "EN 1993: Square hollow section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/shs/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification and Class 4 effective section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "description": "Cross-section classification and Class 4 effective section properties in pure bending for hot-finished (EN 10210) and cold-formed (EN 10219) square hollow sections (SHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1784,17 +1783,17 @@
   {
     "id": "en1993-rhs-effective-bending",
     "title": "EN 1993: Rectangular hollow section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/rhs/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification and Class 4 effective major-axis (y-y) or minor-axis (z-z) section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Cross-section classification and Class 4 effective major-axis (y-y) or minor-axis (z-z) section properties in pure bending for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -1810,17 +1809,17 @@
   {
     "id": "en1993-chs-effective-bending",
     "title": "EN 1993: Circular hollow section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/chs/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
-    "description": "Cross-section classification, meridional shell buckling (BS EN 1993-1-6:2007 Annex D), and effective section properties in pure bending for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "description": "Cross-section classification, meridional shell buckling (EN 1993-1-6:2007 Annex D), and effective section properties in pure bending for hot-finished (EN 10210) and cold-formed (EN 10219) circular hollow sections (CHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007",
-      "BS EN 10210-1",
-      "BS EN 10219-1"
+      "EN 1993-1-1",
+      "EN 1993-1-6:2007",
+      "EN 10210-1",
+      "EN 10219-1"
     ],
     "tags": [
       "en1993",
@@ -1836,15 +1835,15 @@
   {
     "id": "en1993-pfc-effective-bending",
     "title": "EN 1993: Parallel flange channel effective properties (pure bending)",
-    "source": "calculations/steel/en1993/pfc/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "Cross-section classification, neutral-axis shift, and Class 4 effective major-axis section properties in pure bending for hot-rolled parallel flange channels (PFC).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1858,15 +1857,15 @@
   {
     "id": "en1993-equal-leg-angle-effective-bending",
     "title": "EN 1993: Equal leg angle effective properties (pure bending)",
-    "source": "calculations/steel/en1993/equal_leg_angle/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "Cross-section classification and governing Class 4 effective bending modulus (tip vs. heel in compression) for restrained hot-rolled equal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1880,15 +1879,15 @@
   {
     "id": "en1993-unequal-leg-angle-effective-bending",
     "title": "EN 1993: Unequal leg angle effective properties (pure bending)",
-    "source": "calculations/steel/en1993/unequal_angle/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/unequal_angle/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "Cross-section classification and governing Class 4 effective bending properties about geometric axes y-y and z-z (tip vs. heel in compression, with rounded-toe clipping and iterative NA shift) for restrained hot-rolled unequal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1903,15 +1902,15 @@
   {
     "id": "en1993-back-to-back-equal-angles-effective-bending",
     "title": "EN 1993: Back-to-back equal angles effective properties (pure bending)",
-    "source": "calculations/steel/en1993/back_to_back_equal_angles/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "Cross-section classification and governing Class 4 effective y-y bending properties (stem tips vs. flanges in compression) for back-to-back equal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1925,15 +1924,15 @@
   {
     "id": "en1993-back-to-back-unequal-angles-effective-bending",
     "title": "EN 1993: Back-to-back unequal angles effective properties (pure bending)",
-    "source": "calculations/steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "Cross-section classification and governing Class 4 effective y-y bending properties (stem tips vs. flanges in compression, long or short legs vertical) for back-to-back unequal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1949,15 +1948,15 @@
   {
     "id": "en1993-tee-split-from-i-effective-bending",
     "title": "EN 1993: Tee split from I-section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/tee_split_from_i/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/tee_split_from_i/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "Cross-section classification and governing Class 4 effective major-axis bending properties (stem tip vs. flange in compression) for tees split from rolled I-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1971,15 +1970,15 @@
   {
     "id": "en1993-hot-formed-i-bending-ltb",
     "title": "EN 1993: Hot-rolled I-section bending and LTB resistance",
-    "source": "calculations/steel/en1993/hot_rolled_i/bending_ltb.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
     "description": "Major-axis cross-section bending resistance M_c,Rd (with Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling capacity M_b,Rd (Cl. 6.3.2.2/6.3.2.3, UK NA.2.17 and CEN curves) for hot-rolled I- and H-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -1993,15 +1992,15 @@
   {
     "id": "en1993-pfc-bending-ltb",
     "title": "EN 1993: Parallel flange channel bending and LTB resistance",
-    "source": "calculations/steel/en1993/pfc/bending_ltb.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
     "description": "Major-axis bending resistance M_c,Rd and lateral-torsional buckling capacity M_b,Rd (shear-centre loading, curve d under Cl. 6.3.2.2 and UK NA.2.17 Cl. 6.3.2.3) for hot-rolled parallel flange channels (PFC).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -2015,17 +2014,17 @@
   {
     "id": "en1993-chs-bending-ltb",
     "title": "EN 1993: Circular hollow section bending and LTB resistance",
-    "source": "calculations/steel/en1993/chs/bending_ltb.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
-    "description": "Cross-section bending resistance M_c,Rd (including BS EN 1993-1-6 Class 4 shell buckling) and LTB insusceptibility check (Cl. 6.3.2.1(2)) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "description": "Cross-section bending resistance M_c,Rd (including EN 1993-1-6 Class 4 shell buckling) and LTB insusceptibility check (Cl. 6.3.2.1(2)) for hot-finished (EN 10210) and cold-formed (EN 10219) circular hollow sections (CHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-6:2007",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2041,17 +2040,17 @@
   {
     "id": "en1993-shs-bending-ltb",
     "title": "EN 1993: Square hollow section bending and LTB resistance",
-    "source": "calculations/steel/en1993/shs/bending_ltb.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
-    "description": "Cross-section bending resistance M_c,Rd and LTB insusceptibility check (Cl. 6.3.2.1(2)) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "description": "Cross-section bending resistance M_c,Rd and LTB insusceptibility check (Cl. 6.3.2.1(2)) for hot-finished (EN 10210) and cold-formed (EN 10219) square hollow sections (SHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2067,17 +2066,17 @@
   {
     "id": "en1993-rhs-bending-ltb",
     "title": "EN 1993: Rectangular hollow section bending and LTB resistance",
-    "source": "calculations/steel/en1993/rhs/bending_ltb.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
-    "description": "Major-axis cross-section bending resistance M_c,Rd, LTB limiting length L_c,LT, and lateral-torsional buckling capacity M_b,Rd (I_w = 0, Cl. 6.3.2.2 curve d and UK NA.2.17 Cl. 6.3.2.3 hollow-section curves) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Major-axis cross-section bending resistance M_c,Rd, LTB limiting length L_c,LT, and lateral-torsional buckling capacity M_b,Rd (I_w = 0, Cl. 6.3.2.2 curve d and UK NA.2.17 Cl. 6.3.2.3 hollow-section curves) for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2093,17 +2092,17 @@
   {
     "id": "en1993-ehs-bending",
     "title": "EN 1993: Elliptical hollow section bending resistance",
-    "source": "calculations/steel/en1993/ehs/bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/ehs/bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
     "description": "Equivalent-diameter (Chan & Gardner) classification, Class 4 effective bending modulus, and cross-section bending resistance M_c,Rd about major (y-y) or minor (z-z) axis for elliptical hollow sections (EHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6:2007",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-6:2007",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2118,15 +2117,15 @@
   {
     "id": "en1993-hot-formed-i-summary",
     "title": "EN 1993: Hot-rolled I-section and yield strength summary",
-    "source": "calculations/steel/en1993/hot_rolled_i/summary.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/summary.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Summaries",
     "kind": "report",
     "description": "Composed EN 1993 summary combining hot-rolled I-section gross properties with thickness-dependent web and flange yield strengths and plastic axial resistance.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2"
+      "EN 1993-1-1",
+      "EN 10025-2"
     ],
     "tags": [
       "en1993",
@@ -2140,15 +2139,15 @@
   {
     "id": "en1993-hot-formed-i-shear-web",
     "title": "EN 1993: Hot-rolled I-section shear and web transverse force resistance",
-    "source": "calculations/steel/en1993/hot_rolled_i/shear_web.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
     "description": "Plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled I- and H-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -2163,15 +2162,15 @@
   {
     "id": "en1993-pfc-shear-web",
     "title": "EN 1993: Parallel flange channel shear and web transverse force resistance",
-    "source": "calculations/steel/en1993/pfc/shear_web.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
     "description": "Plastic shear resistance V_pl,Rd, unstiffened web shear-buckling slenderness, Cl. 6.2.8 high-shear reduction factor rho_V, and EN 1993-1-5 Cl. 6 web transverse force resistance F_Rd for hot-rolled parallel flange channels (PFC).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5"
+      "EN 1993-1-1",
+      "EN 1993-1-5"
     ],
     "tags": [
       "en1993",
@@ -2187,16 +2186,16 @@
   {
     "id": "en1993-chs-shear",
     "title": "EN 1993: Circular hollow section shear resistance",
-    "source": "calculations/steel/en1993/chs/shear_web.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Plastic shear resistance V_pl,Rd (A_v = 2 A / pi) and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "description": "Plastic shear resistance V_pl,Rd (A_v = 2 A / pi) and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (EN 10210) and cold-formed (EN 10219) circular hollow sections (CHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2211,17 +2210,17 @@
   {
     "id": "en1993-shs-shear",
     "title": "EN 1993: Square hollow section shear resistance",
-    "source": "calculations/steel/en1993/shs/shear_web.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Plastic shear resistance V_pl,Rd (A_v = A / 2), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "description": "Plastic shear resistance V_pl,Rd (A_v = A / 2), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (EN 10210) and cold-formed (EN 10219) square hollow sections (SHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2236,17 +2235,17 @@
   {
     "id": "en1993-rhs-shear",
     "title": "EN 1993: Rectangular hollow section shear resistance",
-    "source": "calculations/steel/en1993/rhs/shear_web.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Plastic shear resistance V_pl,Rd (A_v,z = A h / (b + h)), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Plastic shear resistance V_pl,Rd (A_v,z = A h / (b + h)), unstiffened web shear-buckling slenderness, and Cl. 6.2.8 high-shear reduction factor rho_V for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2261,17 +2260,17 @@
   {
     "id": "en1993-hot-formed-i-tension",
     "title": "EN 1993: Hot-rolled I-section tension resistance",
-    "source": "calculations/steel/en1993/hot_rolled_i/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-rolled I- and H-sections with gross and net-section checks per BS EN 1993-1-1 Cl. 6.2.3.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-rolled I- and H-sections with gross and net-section checks per EN 1993-1-1 Cl. 6.2.3.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2284,17 +2283,17 @@
   {
     "id": "en1993-pfc-tension",
     "title": "EN 1993: Parallel flange channel tension resistance",
-    "source": "calculations/steel/en1993/pfc/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-rolled parallel flange channels (PFC) with gross and net-section checks per BS EN 1993-1-1 Cl. 6.2.3.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-rolled parallel flange channels (PFC) with gross and net-section checks per EN 1993-1-1 Cl. 6.2.3.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2308,16 +2307,16 @@
   {
     "id": "en1993-chs-tension",
     "title": "EN 1993: Circular hollow section tension resistance",
-    "source": "calculations/steel/en1993/chs/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (EN 10210) and cold-formed (EN 10219) circular hollow sections (CHS) per EN 1993-1-1 Cl. 6.2.3.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2332,16 +2331,16 @@
   {
     "id": "en1993-shs-tension",
     "title": "EN 1993: Square hollow section tension resistance",
-    "source": "calculations/steel/en1993/shs/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (EN 10210) and cold-formed (EN 10219) square hollow sections (SHS) per EN 1993-1-1 Cl. 6.2.3.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2356,16 +2355,16 @@
   {
     "id": "en1993-rhs-tension",
     "title": "EN 1993: Rectangular hollow section tension resistance",
-    "source": "calculations/steel/en1993/rhs/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS) per EN 1993-1-1 Cl. 6.2.3.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2380,16 +2379,16 @@
   {
     "id": "en1993-equal-leg-angle-tension",
     "title": "EN 1993: Equal leg angle single-leg tension resistance",
-    "source": "calculations/steel/en1993/equal_leg_angle/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
     "description": "Gross plastic tension resistance (EN 1993-1-1 Cl. 6.2.3) and bolted single-leg eccentric net-section ultimate resistance (1, 2, or >= 3 bolts with beta_2/beta_3 factors per EN 1993-1-8 Cl. 3.10.3) for equal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-8",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 1993-1-8",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -2403,16 +2402,16 @@
   {
     "id": "en1993-unequal-leg-angle-tension",
     "title": "EN 1993: Unequal leg angle single-leg tension resistance",
-    "source": "calculations/steel/en1993/unequal_angle/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
     "description": "Gross plastic tension resistance (EN 1993-1-1 Cl. 6.2.3) and bolted single-leg eccentric net-section ultimate resistance (long or short leg connected; 1, 2, or >= 3 bolts with beta_2/beta_3 per EN 1993-1-8 Cl. 3.10.3) for unequal leg angles.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-8",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 1993-1-8",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -2427,16 +2426,16 @@
   {
     "id": "en1993-back-to-back-equal-angles-tension",
     "title": "EN 1993: Back-to-back equal angles tension resistance",
-    "source": "calculations/steel/en1993/back_to_back_equal_angles/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
     "description": "Axial tension resistance for back-to-back equal leg angles covering concentric double-gusset bolted and welded Cl. 6.2.3 checks plus single-side eccentric bolted Cl. 3.10.3 (beta_2/beta_3) checks.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-8",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 1993-1-8",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -2451,16 +2450,16 @@
   {
     "id": "en1993-back-to-back-unequal-angles-tension",
     "title": "EN 1993: Back-to-back unequal angles tension resistance",
-    "source": "calculations/steel/en1993/back_to_back_unequal_angles/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
     "description": "Axial tension resistance for back-to-back unequal leg angles (long or short legs back-to-back) covering concentric bolted and welded Cl. 6.2.3 checks plus single-side eccentric bolted Cl. 3.10.3 (beta_2/beta_3) checks.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-8",
-      "BS EN 10056-1"
+      "EN 1993-1-1",
+      "EN 1993-1-8",
+      "EN 10056-1"
     ],
     "tags": [
       "en1993",
@@ -2476,17 +2475,17 @@
   {
     "id": "en1993-tee-split-from-i-tension",
     "title": "EN 1993: Tee split from I-section tension resistance",
-    "source": "calculations/steel/en1993/tee_split_from_i/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/tee_split_from_i/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for structural tees split from rolled I- or H-sections per BS EN 1993-1-1 Cl. 6.2.3 with separate stem and flange strength stepping.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for structural tees split from rolled I- or H-sections per EN 1993-1-1 Cl. 6.2.3 with separate stem and flange strength stepping.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2499,16 +2498,16 @@
   {
     "id": "en1993-ehs-tension",
     "title": "EN 1993: Elliptical hollow section tension resistance",
-    "source": "calculations/steel/en1993/ehs/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/ehs/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (BS EN 10210) and cold-formed (BS EN 10219) elliptical hollow sections (EHS) per BS EN 1993-1-1 Cl. 6.2.3.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for hot-finished (EN 10210) and cold-formed (EN 10219) elliptical hollow sections (EHS) per EN 1993-1-1 Cl. 6.2.3.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2523,17 +2522,17 @@
   {
     "id": "en1993-hot-formed-i-interaction",
     "title": "EN 1993: Hot-rolled I-section axial and biaxial bending interaction",
-    "source": "calculations/steel/en1993/hot_rolled_i/interaction.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
     "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–3 hot-rolled I- and H-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2548,17 +2547,17 @@
   {
     "id": "en1993-pfc-interaction",
     "title": "EN 1993: Parallel flange channel axial and biaxial bending interaction",
-    "source": "calculations/steel/en1993/pfc/interaction.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
     "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.1(7) linear cross-section check and Cl. 6.3.3 Annex B Method 2 member buckling check) for Class 1–3 hot-rolled parallel flange channels (PFC).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2574,16 +2573,16 @@
   {
     "id": "en1993-chs-interaction",
     "title": "EN 1993: Circular hollow section axial and biaxial bending interaction",
-    "source": "calculations/steel/en1993/chs/interaction.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) circular hollow sections (CHS).",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (EN 10210) and cold-formed (EN 10219) circular hollow sections (CHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2600,16 +2599,16 @@
   {
     "id": "en1993-shs-interaction",
     "title": "EN 1993: Square hollow section axial and biaxial bending interaction",
-    "source": "calculations/steel/en1993/shs/interaction.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) square hollow sections (SHS).",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1 member buckling check) for Class 1–3 hot-finished (EN 10210) and cold-formed (EN 10219) square hollow sections (SHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2626,16 +2625,16 @@
   {
     "id": "en1993-rhs-interaction",
     "title": "EN 1993: Rectangular hollow section axial and biaxial bending interaction",
-    "source": "calculations/steel/en1993/rhs/interaction.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1/B.2 member buckling check) for Class 1–3 hot-finished (BS EN 10210) and cold-formed (BS EN 10219) rectangular hollow sections (RHS).",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 cross-section check and Cl. 6.3.3 Annex B Table B.1/B.2 member buckling check) for Class 1–3 hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2652,18 +2651,18 @@
   {
     "id": "en1993-hot-formed-i-beam-check",
     "title": "EN 1993: Hot-rolled I-section ULS beam design check",
-    "source": "calculations/steel/en1993/hot_rolled_i/beam_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed ULS beam design check for hot-rolled I- and H-sections combining plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2677,18 +2676,18 @@
   {
     "id": "en1993-hot-formed-i-beam-column-check",
     "title": "EN 1993: Hot-rolled I-section ULS beam-column design check",
-    "source": "calculations/steel/en1993/hot_rolled_i/beam_column_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/beam_column_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed Class 1–3 ULS beam-column design check for hot-rolled I- and H-sections combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2702,18 +2701,18 @@
   {
     "id": "en1993-pfc-beam-check",
     "title": "EN 1993: Parallel flange channel ULS beam design check",
-    "source": "calculations/steel/en1993/pfc/beam_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/beam_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed ULS beam design check for hot-rolled parallel flange channels (PFC) combining plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2728,18 +2727,18 @@
   {
     "id": "en1993-pfc-beam-column-check",
     "title": "EN 1993: Parallel flange channel ULS beam-column design check",
-    "source": "calculations/steel/en1993/pfc/beam_column_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/beam_column_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed Class 1–3 ULS beam-column design check for hot-rolled parallel flange channels (PFC) combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.1(7) / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2754,17 +2753,17 @@
   {
     "id": "en1993-chs-beam-check",
     "title": "EN 1993: Circular hollow section ULS beam design check",
-    "source": "calculations/steel/en1993/chs/beam_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/beam_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed ULS beam design check for circular hollow sections (CHS) combining plastic shear (with Class 1–3 shell-shear applicability) and Cl. 6.2.5/6.2.8 high-shear bending with LTB not governing per Cl. 6.3.2.1(2).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-6",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-6",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2780,16 +2779,16 @@
   {
     "id": "en1993-chs-beam-column-check",
     "title": "EN 1993: Circular hollow section ULS beam-column design check",
-    "source": "calculations/steel/en1993/chs/beam_column_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/beam_column_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed Class 1–3 ULS beam-column design check for circular hollow sections (CHS) combining axial buckling, plastic shear, bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 interaction checks with Cl. 6.2.8 low-shear applicability.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2805,17 +2804,17 @@
   {
     "id": "en1993-shs-beam-check",
     "title": "EN 1993: Square hollow section ULS beam design check",
-    "source": "calculations/steel/en1993/shs/beam_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/beam_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed ULS beam design check for square hollow sections (SHS) combining plastic shear (with Cl. 6.2.6(6) slenderness applicability) and Cl. 6.2.5/6.2.8 high-shear bending with LTB not governing per Cl. 6.3.2.1(2).",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2831,17 +2830,17 @@
   {
     "id": "en1993-shs-beam-column-check",
     "title": "EN 1993: Square hollow section ULS beam-column design check",
-    "source": "calculations/steel/en1993/shs/beam_column_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/beam_column_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed Class 1–3 ULS beam-column design check for square hollow sections (SHS) combining axial buckling, plastic shear, bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B Table B.1 interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2857,17 +2856,17 @@
   {
     "id": "en1993-rhs-beam-check",
     "title": "EN 1993: Rectangular hollow section ULS beam design check",
-    "source": "calculations/steel/en1993/rhs/beam_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/beam_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed ULS beam design check for rectangular hollow sections (RHS) combining plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, and Cl. 6.3.2 LTB checks.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2883,17 +2882,17 @@
   {
     "id": "en1993-rhs-beam-column-check",
     "title": "EN 1993: Rectangular hollow section ULS beam-column design check",
-    "source": "calculations/steel/en1993/rhs/beam_column_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/beam_column_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed Class 1–3 ULS beam-column design check for rectangular hollow sections (RHS) combining axial buckling, plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10210",
-      "BS EN 10219"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
     ],
     "tags": [
       "en1993",
@@ -2909,14 +2908,14 @@
   {
     "id": "en1993-welded-i-properties",
     "title": "EN 1993: Welded I-section properties",
-    "source": "calculations/steel/en1993/welded_i/properties.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/properties.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
     "description": "Gross section properties for doubly symmetric three-plate welded I-sections and plate girders: area, mass per metre, Table 5.2 flat widths clear of 45° fillet welds, second moments of area, elastic/plastic moduli, thin-walled torsion I_T, Vlasov warping I_w, and Cl. 6.2.6(3)(c) gross web shear area A_v,z.",
     "standards": [
-      "BS EN 1993-1-1"
+      "EN 1993-1-1"
     ],
     "tags": [
       "en1993",
@@ -2930,18 +2929,18 @@
   {
     "id": "en1993-welded-i-effective-compression",
     "title": "EN 1993: Welded I-section effective properties (pure compression)",
-    "source": "calculations/steel/en1993/welded_i/effective_compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/effective_compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Compression",
     "kind": "report",
     "description": "EN 1993-1-1 Table 5.2 cross-section classification and EN 1993-1-5 Cl. 4.4 effective compression area A_eff for doubly symmetric welded I-sections using weld-clear flat widths c_w and c_f.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2957,18 +2956,18 @@
   {
     "id": "en1993-welded-i-effective-bending",
     "title": "EN 1993: Welded I-section effective properties (pure bending)",
-    "source": "calculations/steel/en1993/welded_i/effective_bending.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/effective_bending.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Effective Bending",
     "kind": "report",
     "description": "EN 1993-1-1 Table 5.2 classification and EN 1993-1-5 Cl. 4.3(4) single-pass effective bending properties (A_eff, e_N, I_eff,y, W_eff,y) for doubly symmetric welded I-sections in pure major-axis bending.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -2984,18 +2983,18 @@
   {
     "id": "en1993-welded-i-compression",
     "title": "EN 1993: Welded I-section compression capacity",
-    "source": "calculations/steel/en1993/welded_i/compression.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/compression.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Compression Capacity",
     "kind": "report",
     "description": "Cross-section compression resistance N_c,Rd and member buckling resistance N_b,Rd (major, minor, and torsional) for doubly symmetric welded I-sections using EN 1993-1-1 Table 6.2 welded buckling curves b/c/d.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -3010,18 +3009,18 @@
   {
     "id": "en1993-welded-i-bending-ltb",
     "title": "EN 1993: Welded I-section bending and LTB resistance",
-    "source": "calculations/steel/en1993/welded_i/bending_ltb.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/bending_ltb.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
     "description": "Major-axis cross-section bending resistance M_c,Rd (with optional Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling resistance M_b,Rd for doubly symmetric welded I-sections using Table 6.4/6.5 and UK NA.2.17 curves c/d.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -3036,18 +3035,18 @@
   {
     "id": "en1993-welded-i-shear-web",
     "title": "EN 1993: Welded I-section shear and web transverse force resistance",
-    "source": "calculations/steel/en1993/welded_i/shear_web.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/shear_web.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
     "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(c) A_v,z = eta h_w t_w), high-shear factor rho_V (Cl. 6.2.8), EN 1993-1-5 Cl. 5.1(2) web shear-buckling slenderness check, and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -3063,17 +3062,17 @@
   {
     "id": "en1993-welded-i-tension",
     "title": "EN 1993: Welded I-section tension resistance",
-    "source": "calculations/steel/en1993/welded_i/tension.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/tension.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Tension Capacity",
     "kind": "report",
-    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for doubly symmetric welded I-sections per BS EN 1993-1-1 Cl. 6.2.3 with separate web/flange yield and ultimate strengths.",
+    "description": "Cross-section axial tension resistance N_t,Rd = min(N_pl,Rd, N_u,Rd) for doubly symmetric welded I-sections per EN 1993-1-1 Cl. 6.2.3 with separate web/flange yield and ultimate strengths.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -3087,17 +3086,17 @@
   {
     "id": "en1993-welded-i-interaction",
     "title": "EN 1993: Welded I-section axial and biaxial bending interaction",
-    "source": "calculations/steel/en1993/welded_i/interaction.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/interaction.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Combined Interaction",
     "kind": "report",
-    "description": "Combined axial compression and biaxial bending interaction for Class 1–3 doubly symmetric welded I-sections per BS EN 1993-1-1 Cl. 6.2.9 and Cl. 6.3.3 Annex B (Method 2) using welded Table 6.2 and LTB curves.",
+    "description": "Combined axial compression and biaxial bending interaction for Class 1–3 doubly symmetric welded I-sections per EN 1993-1-1 Cl. 6.2.9 and Cl. 6.3.3 Annex B (Method 2) using welded Table 6.2 and LTB curves.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -3113,18 +3112,18 @@
   {
     "id": "en1993-welded-i-beam-check",
     "title": "EN 1993: Welded I-section ULS beam design check",
-    "source": "calculations/steel/en1993/welded_i/beam_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/beam_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed ULS beam design check for doubly symmetric welded I-sections combining Cl. 6.2.6(3)(c) plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 welded LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -3139,18 +3138,18 @@
   {
     "id": "en1993-welded-i-beam-column-check",
     "title": "EN 1993: Welded I-section ULS beam-column design check",
-    "source": "calculations/steel/en1993/welded_i/beam_column_check.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/beam_column_check.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
     "description": "Composed Class 1–3 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(c) plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
-      "BS EN 1993-1-1",
-      "BS EN 1993-1-5",
-      "BS EN 10025-2",
-      "BS EN 10025-3",
-      "BS EN 10025-4"
+      "EN 1993-1-1",
+      "EN 1993-1-5",
+      "EN 10025-2",
+      "EN 10025-3",
+      "EN 10025-4"
     ],
     "tags": [
       "en1993",
@@ -3165,16 +3164,16 @@
   {
     "id": "en1993-hot-formed-i-detailing-fire",
     "title": "EN 1993: Hot-rolled I-section detailing and fire properties",
-    "source": "calculations/steel/en1993/hot_rolled_i/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
-    "description": "Fabrication notch clearances (C, N, n incorporating BS EN 10034 rolling width tolerance), clear depth between fillets, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, Cl. 4.2.5.1 shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled I- and H-sections.",
+    "description": "Fabrication notch clearances (C, N, n incorporating EN 10034 rolling width tolerance), clear depth between fillets, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, Cl. 4.2.5.1 shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled I- and H-sections.",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10034:1993",
-      "BS EN 10365"
+      "EN 1993-1-2",
+      "EN 10034:1993",
+      "EN 10365"
     ],
     "tags": [
       "en1993",
@@ -3190,15 +3189,15 @@
   {
     "id": "en1993-welded-i-detailing-fire",
     "title": "EN 1993: Welded I-section detailing and fire properties",
-    "source": "calculations/steel/en1993/welded_i/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/welded_i/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
     "description": "Fabrication notch clearances (C, N, n clearing 45° fillet welds), flat web and flange widths, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, Cl. 4.2.5.1 shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for doubly symmetric welded I-sections.",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 1993-1-1"
+      "EN 1993-1-2",
+      "EN 1993-1-1"
     ],
     "tags": [
       "en1993",
@@ -3215,16 +3214,16 @@
   {
     "id": "en1993-pfc-detailing-fire",
     "title": "EN 1993: Parallel flange channel detailing and fire properties",
-    "source": "calculations/steel/en1993/pfc/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/pfc/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
-    "description": "Web-back clearances and notch dimensions (C, N, n incorporating BS EN 10279 channel width tolerance), surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and critical temperature theta_a,cr for hot-rolled parallel flange channels (PFC).",
+    "description": "Web-back clearances and notch dimensions (C, N, n incorporating EN 10279 channel width tolerance), surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and critical temperature theta_a,cr for hot-rolled parallel flange channels (PFC).",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10279:2000",
-      "BS EN 10365"
+      "EN 1993-1-2",
+      "EN 10279:2000",
+      "EN 10365"
     ],
     "tags": [
       "en1993",
@@ -3241,15 +3240,15 @@
   {
     "id": "en1993-tee-split-from-i-detailing-fire",
     "title": "EN 1993: Tee split from I- or H-section detailing and fire properties",
-    "source": "calculations/steel/en1993/tee_split_from_i/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/tee_split_from_i/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
-    "description": "Fabrication notch clearances (C, N, n and half-depth tolerance from parent BS EN 10034 I/H section), clear stem depth, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and critical temperature theta_a,cr for structural tees split from rolled I- or H-sections.",
+    "description": "Fabrication notch clearances (C, N, n and half-depth tolerance from parent EN 10034 I/H section), clear stem depth, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and critical temperature theta_a,cr for structural tees split from rolled I- or H-sections.",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10034:1993"
+      "EN 1993-1-2",
+      "EN 10034:1993"
     ],
     "tags": [
       "en1993",
@@ -3265,16 +3264,16 @@
   {
     "id": "en1993-chs-detailing-fire",
     "title": "EN 1993: Circular hollow section detailing and fire properties",
-    "source": "calculations/steel/en1993/chs/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/chs/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
     "description": "Internal bore geometry, surface area per metre and per tonne, 3-/4-sided profile and square box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for circular hollow sections (CHS).",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10210-2",
-      "BS EN 10219-2"
+      "EN 1993-1-2",
+      "EN 10210-2",
+      "EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -3290,16 +3289,16 @@
   {
     "id": "en1993-shs-detailing-fire",
     "title": "EN 1993: Square hollow section detailing and fire properties",
-    "source": "calculations/steel/en1993/shs/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/shs/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
     "description": "Flat external face width clear of corner radii, internal clear width, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for hot-finished and cold-formed square hollow sections (SHS).",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10210-2",
-      "BS EN 10219-2"
+      "EN 1993-1-2",
+      "EN 10210-2",
+      "EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -3315,16 +3314,16 @@
   {
     "id": "en1993-rhs-detailing-fire",
     "title": "EN 1993: Rectangular hollow section detailing and fire properties",
-    "source": "calculations/steel/en1993/rhs/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/rhs/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
     "description": "Flat external web and flange widths clear of corner radii, internal clear dimensions, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for hot-finished and cold-formed rectangular hollow sections (RHS).",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10210-2",
-      "BS EN 10219-2"
+      "EN 1993-1-2",
+      "EN 10210-2",
+      "EN 10219-2"
     ],
     "tags": [
       "en1993",
@@ -3340,15 +3339,15 @@
   {
     "id": "en1993-ehs-detailing-fire",
     "title": "EN 1993: Elliptical hollow section detailing and fire properties",
-    "source": "calculations/steel/en1993/ehs/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/ehs/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
     "description": "Internal major and minor bore diameters, surface area per metre and per tonne, 3-/4-sided profile and rectangular box fire section factors A_m/V, convex shadow factor k_sh = 1.0, and Cl. 4.2.4 critical temperature theta_a,cr for hot-finished elliptical hollow sections (EHS).",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10210-2"
+      "EN 1993-1-2",
+      "EN 10210-2"
     ],
     "tags": [
       "en1993",
@@ -3364,16 +3363,16 @@
   {
     "id": "en1993-equal-leg-angle-detailing-fire",
     "title": "EN 1993: Equal leg angle detailing and fire properties",
-    "source": "calculations/steel/en1993/equal_leg_angle/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/equal_leg_angle/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
-    "description": "Clear bolting flat leg width (nominal and reduced for BS EN 10056-2 tolerances), minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled equal leg angles.",
+    "description": "Clear bolting flat leg width (nominal and reduced for EN 10056-2 tolerances), minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled equal leg angles.",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10056-1",
-      "BS EN 10056-2:1993"
+      "EN 1993-1-2",
+      "EN 10056-1",
+      "EN 10056-2:1993"
     ],
     "tags": [
       "en1993",
@@ -3389,16 +3388,16 @@
   {
     "id": "en1993-unequal-leg-angle-detailing-fire",
     "title": "EN 1993: Unequal leg angle detailing and fire properties",
-    "source": "calculations/steel/en1993/unequal_angle/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/unequal_angle/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
-    "description": "Clear bolting flat leg widths for long and short legs (with BS EN 10056-2 tolerances), minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled unequal leg angles.",
+    "description": "Clear bolting flat leg widths for long and short legs (with EN 10056-2 tolerances), minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for hot-rolled unequal leg angles.",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10056-1",
-      "BS EN 10056-2:1993"
+      "EN 1993-1-2",
+      "EN 10056-1",
+      "EN 10056-2:1993"
     ],
     "tags": [
       "en1993",
@@ -3415,16 +3414,16 @@
   {
     "id": "en1993-back-to-back-equal-angles-detailing-fire",
     "title": "EN 1993: Back-to-back equal angles detailing and fire properties",
-    "source": "calculations/steel/en1993/back_to_back_equal_angles/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
-    "description": "Clear bolting flat leg width, combined back-to-back stem envelope with BS EN 10056-2 thickness tolerances, minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for back-to-back equal leg angles.",
+    "description": "Clear bolting flat leg width, combined back-to-back stem envelope with EN 10056-2 thickness tolerances, minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for back-to-back equal leg angles.",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10056-1",
-      "BS EN 10056-2:1993"
+      "EN 1993-1-2",
+      "EN 10056-1",
+      "EN 10056-2:1993"
     ],
     "tags": [
       "en1993",
@@ -3441,16 +3440,16 @@
   {
     "id": "en1993-back-to-back-unequal-angles-detailing-fire",
     "title": "EN 1993: Back-to-back unequal angles detailing and fire properties",
-    "source": "calculations/steel/en1993/back_to_back_unequal_angles/detailing_fire.cso.py",
+    "source": "calculations/standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/detailing_fire.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",
     "group": "EN 1993 · Detailing & Fire",
     "kind": "report",
-    "description": "Clear bolting flat leg widths, combined back-to-back stem envelope with BS EN 10056-2 thickness tolerances, minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for back-to-back unequal leg angles.",
+    "description": "Clear bolting flat leg widths, combined back-to-back stem envelope with EN 10056-2 thickness tolerances, minimum backmark clearance, surface area per metre and per tonne, 3-/4-sided profile and box fire section factors A_m/V, shadow factor k_sh, and Cl. 4.2.4 critical temperature theta_a,cr for back-to-back unequal leg angles.",
     "standards": [
-      "BS EN 1993-1-2",
-      "BS EN 10056-1",
-      "BS EN 10056-2:1993"
+      "EN 1993-1-2",
+      "EN 10056-1",
+      "EN 10056-2:1993"
     ],
     "tags": [
       "en1993",

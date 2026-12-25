@@ -1,0 +1,407 @@
+"""Composed ULS beam design check assembly for parallel flange channels (PFC)."""
+
+from typing import Annotated, Final
+
+from cso_python import (
+    CalculationResults,
+    applicable,
+    calculation,
+    check,
+    document_section,
+    figure,
+    section,
+    symbol,
+    text,
+)
+
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_moment import (
+    calculate as elastic_critical_moment,
+)
+from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import (
+    calculate as lateral_torsional_buckling,
+)
+from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
+    calculate as national_annex_factors,
+)
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
+    calculate as cross_section_bending,
+)
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import (
+    calculate as shear_resistance,
+)
+from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.web_transverse_force import (
+    calculate as web_transverse_force,
+)
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.effective_bending import (
+    calculate as effective_bending,
+)
+from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
+    LtbBucklingLength,
+    LtbMethod,
+    MomentFactorC1,
+    MomentModificationKc,
+)
+from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.resistance.interaction_types import DesignMomentY
+from standards.en1993.gen1.cen.clauses.resistance.types import (
+    DesignShearForce,
+    DesignTransverseForce,
+    EndClearDistance,
+    ShearBucklingEta,
+    StiffBearingLength,
+    StiffenerSpacing,
+    WebLoadType,
+)
+
+from .inputs import (
+    FlangeThickness,
+    RootRadius,
+    SectionDepth,
+    SectionWidth,
+    WebThickness,
+)
+
+
+@calculation(
+    id="en1993-pfc-beam-check",
+    title="EN 1993: Parallel flange channel ULS beam design check",
+    metadata={
+        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.6, 6.2.8 & 6.3.2 / EN 1993-1-5 Cl. 5.1 & 6",
+        "keyOutputs": [
+            "section_class",
+            "plastic_shear_resistance",
+            "governing_bending_resistance",
+            "governing_utilization",
+        ],
+    },
+)
+@section(
+    id="pfc-beam-check",
+    title="Parallel flange channel ULS beam design check",
+    root=True,
+)
+def calculate(
+    section_depth: SectionDepth = 300.0,
+    section_width: SectionWidth = 90.0,
+    web_thickness: WebThickness = 9.0,
+    flange_thickness: FlangeThickness = 15.5,
+    root_radius: RootRadius = 12.0,
+    steel_grade: SteelGrade = 355,
+    en10025_part: En10025Part = 2,
+    national_annex: NationalAnnex = 1,
+    buckling_length_lt: LtbBucklingLength = 3500.0,
+    moment_factor_c1: MomentFactorC1 = 1.0,
+    ltb_method: LtbMethod = 2,
+    moment_modification_kc: MomentModificationKc = 1.0,
+    eta: ShearBucklingEta = 1.0,
+    load_type: WebLoadType = 1,
+    stiff_bearing_length: StiffBearingLength = 100.0,
+    stiffener_spacing: StiffenerSpacing = 2000.0,
+    end_distance: EndClearDistance = 50.0,
+    applied_moment_y: DesignMomentY = 65.0,
+    applied_shear: DesignShearForce = 120.0,
+    applied_transverse_force: DesignTransverseForce = 100.0,
+) -> CalculationResults:
+    assert section_depth > 2.0 * flange_thickness + 2.0 * root_radius, (
+        "Section depth must exceed twice the sum of flange thickness and root radius"
+    )
+    assert section_width > web_thickness + root_radius, (
+        "Section width must exceed the sum of web thickness and root radius"
+    )
+    assert en10025_part != 2 or steel_grade != 420, (
+        "S420 is not in EN 10025-2; select EN 10025-3 (N/NL) or EN 10025-4 (M/ML)"
+    )
+    assert en10025_part == 2 or steel_grade != 235, (
+        "S235 is only covered under EN 10025-2"
+    )
+    assert stiff_bearing_length <= stiffener_spacing, (
+        "Stiff bearing length s_s must not exceed transverse stiffener spacing a_st"
+    )
+
+    figure(
+        id="diagram",
+        path="diagram.svg",
+        media_type="image/svg+xml",
+        caption=(
+            "Parallel flange channel (PFC) with EN 1993-1-1 axes y-y (major) "
+            "and z-z (minor). Point C marks the centroid and S marks the shear centre."
+        ),
+        alt=(
+            "Schematic parallel flange channel cross-section with depth h_t, width "
+            "b_t, web thickness t_w, flange thickness t_f, root radius r_t, depth "
+            "between fillets d_t, centroid C at C_y from the outer web face, shear "
+            "centre S outside the web on axis y-y, and principal axes y and z."
+        ),
+    )
+    text(
+        id="scope",
+        content=(
+            "- Evaluates ULS major-axis PFC beam checks under non-negative M_{y,Ed}, V_{Ed}, and F_{Ed} acting through shear centre S (no primary torsion or axial force).\n"
+            "- Forwards ρ_{V} from Cl. 6.2.6 shear resistance into Cl. 6.2.8 bending so high-shear moment reduction applies automatically whenever V_{Ed} > 0.5 V_{pl,Rd}.\n"
+            "- Plastic shear verification requires unstiffened web slenderness h_{w,c}/t_{w} <= 72 ε/η_{v}; slenderer webs require EN 1993-1-5 Cl. 5 shear-buckling design."
+        ),
+    )
+    annex = national_annex_factors(national_annex=national_annex)
+    effective = effective_bending(
+        section_depth=section_depth,
+        section_width=section_width,
+        web_thickness=web_thickness,
+        flange_thickness=flange_thickness,
+        root_radius=root_radius,
+        steel_grade=steel_grade,
+        en10025_part=en10025_part,
+    )
+
+    with document_section(
+        id="beam-section-parameters",
+        title="Shear area, governing yield strength, and LTB curve parameters",
+    ):
+        clear_web_depth: Annotated[
+            float,
+            symbol(
+                id="h_wc",
+                glyph="h_{w,c}",
+                description="Clear web depth between inner flange faces (h_t - 2 t_f)",
+                unit="mm",
+            ),
+        ] = section_depth - 2.0 * flange_thickness
+
+        shear_area_z: Annotated[
+            float,
+            symbol(
+                id="A_v_z_chk",
+                glyph="A_{v,z,chk}",
+                description="Shear area parallel to web (EN 1993-1-1 Cl. 6.2.6(3)(b))",
+                unit="mm^2",
+            ),
+        ] = (
+            effective["area"]
+            - 2.0 * section_width * flange_thickness
+            + (web_thickness + root_radius) * flange_thickness
+        )
+
+        governing_yield_strength: Annotated[
+            float,
+            symbol(
+                id="f_y_gov",
+                glyph="f_{y,gov}",
+                description="Governing nominal yield strength across web and flange",
+                unit="N/mm^2",
+            ),
+        ] = min(effective["web_yield_strength"], effective["flange_yield_strength"])
+
+        effective_ltb_method: Annotated[
+            int,
+            symbol(
+                id="m_LT_eff",
+                glyph="m_{LT,eff}",
+                description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
+                unit="",
+            ),
+        ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
+
+        imperfection_factor_lt: Final[Annotated[
+            float,
+            symbol(
+                id="alpha_LT",
+                glyph="α_{LT}",
+                description="LTB imperfection factor for rolled channels (curve d: Table 6.4 / UK NA.2.17)",
+                unit="",
+            ),
+        ]] = 0.76
+
+    shear_cap = shear_resistance(
+        shear_area=shear_area_z,
+        yield_strength=effective["web_yield_strength"],
+        web_depth=clear_web_depth,
+        web_thickness=web_thickness,
+        applied_shear=applied_shear,
+        eta=eta,
+        gamma_m0=annex["gamma_m0"],
+    )
+
+    web_cap = web_transverse_force(
+        web_depth=clear_web_depth,
+        web_thickness=web_thickness,
+        flange_width=section_width,
+        flange_thickness=flange_thickness,
+        web_yield_strength=effective["web_yield_strength"],
+        flange_yield_strength=effective["flange_yield_strength"],
+        stiff_bearing_length=stiff_bearing_length,
+        stiffener_spacing=stiffener_spacing,
+        end_distance=end_distance,
+        load_type=load_type,
+        gamma_m1=annex["gamma_m1"],
+    )
+
+    bending_cap = cross_section_bending(
+        section_class=effective["section_class"],
+        plastic_modulus=effective["plastic_modulus_y"],
+        elastic_modulus=effective["elastic_modulus_y"],
+        effective_modulus=effective["effective_modulus_y"],
+        yield_strength=governing_yield_strength,
+        gamma_m0=annex["gamma_m0"],
+        rho_v=shear_cap["high_shear_reduction_factor"],
+        web_section_modulus=0.0,
+    )
+
+    critical_cap = elastic_critical_moment(
+        second_moment_z=effective["second_moment_z"],
+        torsional_constant=effective["torsional_constant"],
+        warping_constant=effective["warping_constant"],
+        buckling_length_lt=buckling_length_lt,
+        moment_factor_c1=moment_factor_c1,
+    )
+
+    ltb_cap = lateral_torsional_buckling(
+        elastic_critical_moment=critical_cap["elastic_critical_moment"],
+        section_modulus_y=bending_cap["governing_section_modulus"],
+        yield_strength=governing_yield_strength,
+        imperfection_factor_lt=imperfection_factor_lt,
+        ltb_method=effective_ltb_method,
+        lambda_lt_0=annex["lambda_lt_0"],
+        beta_lt=annex["beta_lt"],
+        gamma_m1=annex["gamma_m1"],
+        moment_modification_kc=moment_modification_kc,
+    )
+
+    with document_section(
+        id="uls-design-checks",
+        title="Ultimate limit state utilization checks",
+    ):
+        governing_bending_resistance: Annotated[
+            float,
+            symbol(
+                id="M_Rd",
+                glyph='M_{"Rd"}',
+                description="Governing major-axis bending resistance min(M_c,Rd, M_b,Rd)",
+                unit="kNm",
+            ),
+        ] = min(
+            bending_cap["bending_resistance"],
+            ltb_cap["buckling_moment_resistance"],
+        )
+
+        shear_utilization: Annotated[
+            float,
+            symbol(
+                id="u_V_chk",
+                glyph="u_{V,chk}",
+                description="Design plastic shear utilization ratio V_Ed / V_pl,Rd (Cl. 6.2.6)",
+                unit="",
+            ),
+        ] = applied_shear / shear_cap["plastic_shear_resistance"]
+        applicable(
+            id="shear-buckling-exemption",
+            targets=("shear_utilization",),
+            explanation=(
+                "Unstiffened web slenderness h_w / t_w does not exceed 72 ε / η "
+                "(EN 1993-1-1 Cl. 6.2.6(6) / EN 1993-1-5 Cl. 5.1(2))"
+            ),
+            predicate=(
+                shear_cap["web_slenderness_ratio"]
+                <= shear_cap["shear_buckling_slenderness_limit"]
+            ),
+        )
+        check(
+            id="shear-utilization",
+            targets=("shear_utilization",),
+            explanation="Plastic shear utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.6)",
+            predicate=shear_utilization <= 1.0,
+        )
+
+        bending_utilization: Annotated[
+            float,
+            symbol(
+                id="u_My",
+                glyph="u_{My}",
+                description="Cross-section major-axis bending utilization M_y,Ed / M_c,Rd (Cl. 6.2.5 / 6.2.8)",
+                unit="",
+            ),
+        ] = (
+            applied_moment_y / bending_cap["bending_resistance"]
+            if bending_cap["bending_resistance"] > 0.0
+            else 0.0
+            if applied_moment_y == 0.0
+            else shear_utilization
+            + applied_moment_y / bending_cap["unreduced_bending_resistance"]
+        )
+        check(
+            id="bending-utilization",
+            targets=("bending_utilization",),
+            explanation="Cross-section major-axis bending utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.2.5 / 6.2.8)",
+            predicate=bending_utilization <= 1.0,
+        )
+
+        ltb_utilization: Annotated[
+            float,
+            symbol(
+                id="u_LT",
+                glyph="u_{LT}",
+                description="Lateral-torsional buckling utilization M_y,Ed / M_b,Rd (Cl. 6.3.2)",
+                unit="",
+            ),
+        ] = applied_moment_y / ltb_cap["buckling_moment_resistance"]
+        check(
+            id="ltb-utilization",
+            targets=("ltb_utilization",),
+            explanation="Lateral-torsional buckling utilization does not exceed 1.0 (EN 1993-1-1 Cl. 6.3.2)",
+            predicate=ltb_utilization <= 1.0,
+        )
+
+        web_transverse_force_utilization: Annotated[
+            float,
+            symbol(
+                id="u_F",
+                glyph="u_{F}",
+                description="Web transverse force utilization F_Ed / F_Rd (EN 1993-1-5 Cl. 6)",
+                unit="",
+            ),
+        ] = applied_transverse_force / web_cap["transverse_force_resistance"]
+        check(
+            id="web-transverse-force-utilization",
+            targets=("web_transverse_force_utilization",),
+            explanation="Web transverse force utilization does not exceed 1.0 (EN 1993-1-5 Cl. 6)",
+            predicate=web_transverse_force_utilization <= 1.0,
+        )
+
+        governing_utilization: Annotated[
+            float,
+            symbol(
+                id="u_gov",
+                glyph='u_{"gov"}',
+                description="Governing ULS beam utilization across shear, bending, LTB, and web transverse force",
+                unit="",
+            ),
+        ] = max(
+            shear_utilization,
+            bending_utilization,
+            ltb_utilization,
+            web_transverse_force_utilization,
+        )
+        check(
+            id="governing-utilization",
+            targets=("governing_utilization",),
+            explanation="Governing ULS beam utilization does not exceed 1.0",
+            predicate=governing_utilization <= 1.0,
+        )
+
+    return {
+        "section_class": effective["section_class"],
+        "high_shear_reduction_factor": shear_cap["high_shear_reduction_factor"],
+        "web_slenderness_ratio": shear_cap["web_slenderness_ratio"],
+        "shear_buckling_slenderness_limit": shear_cap[
+            "shear_buckling_slenderness_limit"
+        ],
+        "plastic_shear_resistance": shear_cap["plastic_shear_resistance"],
+        "bending_resistance": bending_cap["bending_resistance"],
+        "buckling_moment_resistance": ltb_cap["buckling_moment_resistance"],
+        "governing_bending_resistance": governing_bending_resistance,
+        "transverse_force_resistance": web_cap["transverse_force_resistance"],
+        "shear_utilization": shear_utilization,
+        "bending_utilization": bending_utilization,
+        "ltb_utilization": ltb_utilization,
+        "web_transverse_force_utilization": web_transverse_force_utilization,
+        "governing_utilization": governing_utilization,
+    }

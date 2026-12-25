@@ -189,10 +189,10 @@ describe('authoring CLI integration with installed cs-object', () => {
     expect(JSON.parse(lintBroken.stdout).ok).toBe(false);
   });
 
-  test('repo-cli lists shared library calculations and resolves callers', () => {
+  test('repo-cli lists core and clause library calculations and resolves callers', () => {
     const listed = spawnSync(
       tsxBin,
-      [repoCli, 'lib', 'list', '--scope', 'shared', '--json'],
+      [repoCli, 'lib', 'list', '--scope', 'core', '--json'],
       { encoding: 'utf8', env: { ...process.env, PYTHON: python } },
     );
     expect(listed.status, listed.stderr).toBe(0);
@@ -204,7 +204,7 @@ describe('authoring CLI integration with installed cs-object', () => {
     expect(payload.ok).toBe(true);
     expect(payload.count).toBeGreaterThanOrEqual(20);
     expect(
-      payload.calculations.every((item) => item.path.startsWith('shared/')),
+      payload.calculations.every((item) => item.path.startsWith('core/')),
     ).toBe(true);
 
     const callers = spawnSync(
@@ -227,7 +227,14 @@ describe('authoring CLI integration with installed cs-object', () => {
     const pathWithVenv = `${pythonDir}${delimiter}${process.env.PATH ?? ''}`;
     const listed = spawnSync(
       tsxBin,
-      [repoCli, 'lib', 'list', '--scope', 'shared/en1993', '--json'],
+      [
+        repoCli,
+        'lib',
+        'list',
+        '--scope',
+        'standards/en1993/gen1/cen/clauses',
+        '--json',
+      ],
       {
         encoding: 'utf8',
         env: { ...process.env, PYTHON: barePython, PATH: pathWithVenv },

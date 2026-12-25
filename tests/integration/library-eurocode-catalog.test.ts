@@ -163,37 +163,41 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
       {
         id: 'en1992-rect-beam-flexure',
         title: 'EN 1992-1-1: Rectangular RC beam bending resistance',
-        source: 'calculations/concrete/en1992/rect_beam/flexure.cso.py',
+        source:
+          'calculations/standards/en1992/gen1/cen/assemblies/rect_beam/flexure.cso.py',
         group: 'EN 1992 · Flexure',
         kind: 'report',
-        standards: ['BS EN 1992-1-1'],
+        standards: ['EN 1992-1-1'],
         tags: ['ec2', 'concrete', 'beam'],
       },
       {
         id: 'en1992-concrete-grades',
         title: 'EN 1992-1-1 concrete strength classes',
-        source: 'calculations/shared/en1992/material/grades.cso.py',
+        source:
+          'calculations/standards/en1992/gen1/cen/clauses/material/grades.cso.py',
         group: 'Shared · EN 1992',
         kind: 'shared',
-        standards: ['BS EN 1992-1-1'],
+        standards: ['EN 1992-1-1'],
         tags: ['ec2', 'concrete', 'material'],
       },
       {
         id: 'en1995-glulam-bending',
         title: 'EN 1995-1-1: Glulam beam bending resistance',
-        source: 'calculations/timber/en1995/glulam/bending.cso.py',
+        source:
+          'calculations/standards/en1995/gen1/cen/assemblies/glulam/bending.cso.py',
         group: 'EN 1995 · Bending',
         kind: 'report',
-        standards: ['BS EN 1995-1-1'],
+        standards: ['EN 1995-1-1'],
         tags: ['ec5', 'timber', 'glulam'],
       },
       {
         id: 'en1990-uls-combinations',
         title: 'EN 1990: ULS STR/GEO load combinations',
-        source: 'calculations/actions/en1990/combinations/uls.cso.py',
+        source:
+          'calculations/standards/en1990/gen1/cen/assemblies/combinations/uls.cso.py',
         group: 'EN 1990 · Load Combinations',
         kind: 'report',
-        standards: ['BS EN 1990'],
+        standards: ['EN 1990'],
         tags: ['ec0', 'actions'],
       },
     ];
@@ -218,5 +222,32 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
     expect(
       organized.byDisciplineId.get('geometry')?.discipline.pinnedBottom,
     ).toBe(true);
+
+    const ukAnnex = classifyEurocodeReport({
+      id: 'en1993-uk-national-annex',
+      title: 'EN 1993 UK National Annex parameters',
+      source:
+        'calculations/standards/en1993/gen1/uk/clauses/national_annex.cso.py',
+      group: 'EN 1993 · National Annexes',
+      kind: 'shared',
+      standards: ['NA to BS EN 1993-1-1'],
+    });
+    expect(ukAnnex.disciplineId).toBe('steel');
+    expect(ukAnnex.layer).toBe('reference');
+    expect(ukAnnex.sectionLabel).toBe('National Annexes');
+    expect(ukAnnex.badge).toBe('UK');
+
+    const icelandAnnex = classifyEurocodeReport({
+      id: 'en1993-is-national-annex',
+      title: 'EN 1993 Iceland National Annex parameters',
+      source:
+        'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
+      group: 'EN 1993 · National Annexes',
+      kind: 'shared',
+    });
+    expect(icelandAnnex.disciplineId).toBe('steel');
+    expect(icelandAnnex.layer).toBe('reference');
+    expect(icelandAnnex.sectionLabel).toBe('National Annexes');
+    expect(icelandAnnex.badge).toBe('IS');
   });
 });

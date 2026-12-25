@@ -18,31 +18,39 @@ const python = resolvePython(repoRoot);
 
 const ANGLE_BENDING_AND_TENSION_MODULES = [
   {
-    source: 'steel/en1993/unequal_angle/effective_bending.cso.py',
-    propertiesModule: 'steel/en1993/unequal_angle/properties.cso.py',
-  },
-  {
-    source: 'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_bending.cso.py',
     propertiesModule:
-      'steel/en1993/back_to_back_unequal_angles/properties.cso.py',
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/properties.cso.py',
   },
   {
-    source: 'steel/en1993/back_to_back_equal_angles/tension.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_bending.cso.py',
     propertiesModule:
-      'steel/en1993/back_to_back_equal_angles/properties.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/properties.cso.py',
   },
   {
-    source: 'steel/en1993/back_to_back_unequal_angles/tension.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/tension.cso.py',
     propertiesModule:
-      'steel/en1993/back_to_back_unequal_angles/properties.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/properties.cso.py',
   },
   {
-    source: 'steel/en1993/tee_split_from_i/tension.cso.py',
-    propertiesModule: 'steel/en1993/tee_split_from_i/properties.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/tension.cso.py',
+    propertiesModule:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/properties.cso.py',
   },
   {
-    source: 'steel/en1993/ehs/tension.cso.py',
-    propertiesModule: 'steel/en1993/ehs/properties.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/tee_split_from_i/tension.cso.py',
+    propertiesModule:
+      'standards/en1993/gen1/cen/assemblies/tee_split_from_i/properties.cso.py',
+  },
+  {
+    source: 'standards/en1993/gen1/cen/assemblies/ehs/tension.cso.py',
+    propertiesModule:
+      'standards/en1993/gen1/cen/assemblies/ehs/properties.cso.py',
   },
 ] as const;
 
@@ -168,11 +176,15 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     for (const mod of ANGLE_BENDING_AND_TENSION_MODULES) {
       const { moduleCounts } = executeAndVerify(mod.source);
       expect(
-        moduleCounts['shared/en1993/material/elastic_constants.cso.py'] ?? 0,
+        moduleCounts[
+          'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py'
+        ] ?? 0,
         `${mod.source} elastic_constants`,
       ).toBe(0);
       expect(
-        moduleCounts['shared/en1993/national_annex.cso.py'] ?? 0,
+        moduleCounts[
+          'standards/en1993/gen1/cen/clauses/national_annex.cso.py'
+        ] ?? 0,
         `${mod.source} national_annex`,
       ).toBeLessThanOrEqual(1);
       expect(
@@ -184,7 +196,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
 
   test('degeneracy and 2x single-angle tension symmetry invariants hold exactly', () => {
     const eaBend = executeAndVerify(
-      'steel/en1993/equal_leg_angle/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/effective_bending.cso.py',
       {
         side_length: 200,
         thickness: 10,
@@ -195,7 +207,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     ).rootOutputs;
     for (const bendingAxis of [1, 2]) {
       const uaBend = executeAndVerify(
-        'steel/en1993/unequal_angle/effective_bending.cso.py',
+        'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_bending.cso.py',
         {
           long_leg: 200,
           short_leg: 200,
@@ -226,7 +238,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     }
 
     const b2bEaBend = executeAndVerify(
-      'steel/en1993/back_to_back_equal_angles/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/effective_bending.cso.py',
       {
         side_length: 200,
         thickness: 10,
@@ -238,7 +250,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     ).rootOutputs;
     for (const orientation of [1, 2]) {
       const b2bUaBend = executeAndVerify(
-        'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+        'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_bending.cso.py',
         {
           long_leg: 200,
           short_leg: 200,
@@ -272,7 +284,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
 
     for (const boltCount of [1, 2, 3]) {
       const singleEa = executeAndVerify(
-        'steel/en1993/equal_leg_angle/tension.cso.py',
+        'standards/en1993/gen1/cen/assemblies/equal_leg_angle/tension.cso.py',
         {
           side_length: 100,
           thickness: 10,
@@ -286,7 +298,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         },
       ).rootOutputs;
       const pairEa = executeAndVerify(
-        'steel/en1993/back_to_back_equal_angles/tension.cso.py',
+        'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/tension.cso.py',
         {
           side_length: 100,
           thickness: 10,
@@ -315,7 +327,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
 
     for (const leg of [1, 2]) {
       const singleUa = executeAndVerify(
-        'steel/en1993/unequal_angle/tension.cso.py',
+        'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         {
           long_leg: 150,
           short_leg: 90,
@@ -331,7 +343,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         },
       ).rootOutputs;
       const pairUa = executeAndVerify(
-        'steel/en1993/back_to_back_unequal_angles/tension.cso.py',
+        'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/tension.cso.py',
         {
           long_leg: 150,
           short_leg: 90,
@@ -358,25 +370,31 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
       );
     }
 
-    const chsTens = executeAndVerify('steel/en1993/chs/tension.cso.py', {
-      outside_diameter: 200,
-      wall_thickness: 10,
-      manufacturing_process: 1,
-      steel_grade: 355,
-      delivery_condition: 1,
-      national_annex: 2,
-      net_area_ratio: 0.8,
-    }).rootOutputs;
-    const ehsTens = executeAndVerify('steel/en1993/ehs/tension.cso.py', {
-      major_outer_diameter: 200,
-      minor_outer_diameter: 200,
-      wall_thickness: 10,
-      manufacturing_process: 1,
-      steel_grade: 355,
-      delivery_condition: 1,
-      national_annex: 2,
-      net_area_ratio: 0.8,
-    }).rootOutputs;
+    const chsTens = executeAndVerify(
+      'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
+      {
+        outside_diameter: 200,
+        wall_thickness: 10,
+        manufacturing_process: 1,
+        steel_grade: 355,
+        delivery_condition: 1,
+        national_annex: 2,
+        net_area_ratio: 0.8,
+      },
+    ).rootOutputs;
+    const ehsTens = executeAndVerify(
+      'standards/en1993/gen1/cen/assemblies/ehs/tension.cso.py',
+      {
+        major_outer_diameter: 200,
+        minor_outer_diameter: 200,
+        wall_thickness: 10,
+        manufacturing_process: 1,
+        steel_grade: 355,
+        delivery_condition: 1,
+        national_annex: 2,
+        net_area_ratio: 0.8,
+      },
+    ).rootOutputs;
     expectRelClose(ehsTens.area, chsTens.area);
     expectRelClose(ehsTens.net_area, chsTens.net_area);
     expectRelClose(
@@ -392,7 +410,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
 
   test('Table 5.2 alpha classification, true psi_tip > 0 toe-clipping, and Cl. 6.2.3(2)(a) welded tension regressions hold', () => {
     const ua150x75 = executeAndVerify(
-      'steel/en1993/unequal_angle/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_bending.cso.py',
       {
         long_leg: 150,
         short_leg: 75,
@@ -408,7 +426,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     expectRelClose(ua150x75.tip_plastic_compressed_fraction, 0.862033, 1e-4);
 
     const b2b150x75 = executeAndVerify(
-      'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_bending.cso.py',
       {
         long_leg: 150,
         short_leg: 75,
@@ -428,7 +446,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     );
 
     const ua150x90 = executeAndVerify(
-      'steel/en1993/unequal_angle/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_bending.cso.py',
       {
         long_leg: 150,
         short_leg: 90,
@@ -444,7 +462,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     expectRelClose(ua150x90.tip_plastic_compressed_fraction, 0.923009, 1e-4);
 
     const b2b150x90 = executeAndVerify(
-      'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_bending.cso.py',
       {
         long_leg: 150,
         short_leg: 90,
@@ -464,7 +482,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     );
 
     const uaPsiPos = executeAndVerify(
-      'steel/en1993/unequal_angle/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/effective_bending.cso.py',
       {
         long_leg: 300,
         short_leg: 120,
@@ -483,7 +501,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     expectRelClose(uaPsiPos.tip_effective_modulus, 6485.8, 1e-4);
 
     const b2bPsiPos = executeAndVerify(
-      'steel/en1993/back_to_back_unequal_angles/effective_bending.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/effective_bending.cso.py',
       {
         long_leg: 300,
         short_leg: 120,
@@ -509,7 +527,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     );
 
     const b2bEaWeldedCen = executeAndVerify(
-      'steel/en1993/back_to_back_equal_angles/tension.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/tension.cso.py',
       {
         side_length: 100,
         thickness: 10,
@@ -530,7 +548,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     );
 
     const b2bUaWeldedCenEqual = executeAndVerify(
-      'steel/en1993/back_to_back_unequal_angles/tension.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/tension.cso.py',
       {
         long_leg: 100,
         short_leg: 100,
@@ -550,7 +568,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
     );
 
     const b2bUaWeldedCen = executeAndVerify(
-      'steel/en1993/back_to_back_unequal_angles/tension.cso.py',
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/tension.cso.py',
       {
         long_leg: 150,
         short_leg: 90,

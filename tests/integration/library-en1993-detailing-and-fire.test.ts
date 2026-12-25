@@ -15,74 +15,82 @@ const python = resolvePython(repoRoot);
 
 const SHARED_CRITICAL_TEMP = {
   id: 'en1993-fire-critical-temperature',
-  source: 'shared/en1993/fire/critical_temperature.cso.py',
+  source: 'standards/en1993/gen1/cen/clauses/fire/critical_temperature.cso.py',
 } as const;
 
 const DETAILING_FIRE_MODULES = [
   {
     id: 'en1993-hot-formed-i-detailing-fire',
     profile: 'hot_rolled_i',
-    source: 'steel/en1993/hot_rolled_i/detailing_fire.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/hot_rolled_i/detailing_fire.cso.py',
   },
   {
     id: 'en1993-welded-i-detailing-fire',
     profile: 'welded_i',
-    source: 'steel/en1993/welded_i/detailing_fire.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/welded_i/detailing_fire.cso.py',
   },
   {
     id: 'en1993-pfc-detailing-fire',
     profile: 'pfc',
-    source: 'steel/en1993/pfc/detailing_fire.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/pfc/detailing_fire.cso.py',
   },
   {
     id: 'en1993-tee-split-from-i-detailing-fire',
     profile: 'tee_split_from_i',
-    source: 'steel/en1993/tee_split_from_i/detailing_fire.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/tee_split_from_i/detailing_fire.cso.py',
   },
   {
     id: 'en1993-chs-detailing-fire',
     profile: 'chs',
-    source: 'steel/en1993/chs/detailing_fire.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/chs/detailing_fire.cso.py',
   },
   {
     id: 'en1993-shs-detailing-fire',
     profile: 'shs',
-    source: 'steel/en1993/shs/detailing_fire.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/shs/detailing_fire.cso.py',
   },
   {
     id: 'en1993-rhs-detailing-fire',
     profile: 'rhs',
-    source: 'steel/en1993/rhs/detailing_fire.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/rhs/detailing_fire.cso.py',
   },
   {
     id: 'en1993-ehs-detailing-fire',
     profile: 'ehs',
-    source: 'steel/en1993/ehs/detailing_fire.cso.py',
+    source: 'standards/en1993/gen1/cen/assemblies/ehs/detailing_fire.cso.py',
   },
   {
     id: 'en1993-equal-leg-angle-detailing-fire',
     profile: 'equal_leg_angle',
-    source: 'steel/en1993/equal_leg_angle/detailing_fire.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/equal_leg_angle/detailing_fire.cso.py',
   },
   {
     id: 'en1993-unequal-leg-angle-detailing-fire',
     profile: 'unequal_angle',
-    source: 'steel/en1993/unequal_angle/detailing_fire.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/unequal_angle/detailing_fire.cso.py',
   },
   {
     id: 'en1993-back-to-back-equal-angles-detailing-fire',
     profile: 'back_to_back_equal_angles',
-    source: 'steel/en1993/back_to_back_equal_angles/detailing_fire.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/detailing_fire.cso.py',
   },
   {
     id: 'en1993-back-to-back-unequal-angles-detailing-fire',
     profile: 'back_to_back_unequal_angles',
-    source: 'steel/en1993/back_to_back_unequal_angles/detailing_fire.cso.py',
+    source:
+      'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/detailing_fire.cso.py',
   },
 ] as const;
 
 const PROPERTIES_MODULES = DETAILING_FIRE_MODULES.map(
-  (item) => `steel/en1993/${item.profile}/properties.cso.py`,
+  (item) =>
+    `standards/en1993/gen1/cen/assemblies/${item.profile}/properties.cso.py`,
 );
 
 let tempDir = '';
@@ -161,7 +169,7 @@ describe('EN 1993 unified gross properties, critical temperature, and profile de
       expect(entry?.kind).toBe('report');
       expect(entry?.group).toBe('EN 1993 · Detailing & Fire');
       expect(entry?.projectRoot).toBe('calculations');
-      expect(entry?.standards).toContain('BS EN 1993-1-2');
+      expect(entry?.standards).toContain('EN 1993-1-2');
     }
   });
 
@@ -171,7 +179,7 @@ describe('EN 1993 unified gross properties, critical temperature, and profile de
 
     const lintTargets = [
       SHARED_CRITICAL_TEMP.source,
-      'shared/en1993/fire/section_factor.cso.py',
+      'standards/en1993/gen1/cen/clauses/fire/section_factor.cso.py',
       ...DETAILING_FIRE_MODULES.map((mod) => mod.source),
       ...PROPERTIES_MODULES,
     ];
@@ -274,13 +282,14 @@ describe('EN 1993 unified gross properties, critical temperature, and profile de
       ]),
       {
         label: 'back_to_back_equal_angles touching s=0 4-sided profile',
-        source: 'steel/en1993/back_to_back_equal_angles/detailing_fire.cso.py',
+        source:
+          'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/detailing_fire.cso.py',
         inputs: { angle_spacing: 0.0, exposure_sides: 4, protection_type: 1 },
       },
       {
         label: 'back_to_back_unequal_angles touching s=0 3-sided profile',
         source:
-          'steel/en1993/back_to_back_unequal_angles/detailing_fire.cso.py',
+          'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/detailing_fire.cso.py',
         inputs: { angle_spacing: 0.0, exposure_sides: 3, protection_type: 1 },
       },
     ];
@@ -305,33 +314,33 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.shared.en1993.fire.critical_temperature import calculate as crit_temp
-from _cso_bindings.steel.en1993.hot_rolled_i.properties import calculate as prop_hot_i
-from _cso_bindings.steel.en1993.welded_i.properties import calculate as prop_welded_i
-from _cso_bindings.steel.en1993.pfc.properties import calculate as prop_pfc
-from _cso_bindings.steel.en1993.tee_split_from_i.properties import calculate as prop_tee
-from _cso_bindings.steel.en1993.chs.properties import calculate as prop_chs
-from _cso_bindings.steel.en1993.shs.properties import calculate as prop_shs
-from _cso_bindings.steel.en1993.rhs.properties import calculate as prop_rhs
-from _cso_bindings.steel.en1993.ehs.properties import calculate as prop_ehs
-from _cso_bindings.steel.en1993.equal_leg_angle.properties import calculate as prop_eq_l
-from _cso_bindings.steel.en1993.unequal_angle.properties import calculate as prop_uneq_l
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.properties import calculate as prop_b2b_eq
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.compression import calculate as comp_b2b_eq
-from _cso_bindings.steel.en1993.back_to_back_unequal_angles.properties import calculate as prop_b2b_uneq
+from _cso_bindings.standards.en1993.gen1.cen.clauses.fire.critical_temperature import calculate as crit_temp
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.properties import calculate as prop_hot_i
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.welded_i.properties import calculate as prop_welded_i
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.properties import calculate as prop_pfc
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.tee_split_from_i.properties import calculate as prop_tee
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.properties import calculate as prop_chs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.properties import calculate as prop_shs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.properties import calculate as prop_rhs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.properties import calculate as prop_ehs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.properties import calculate as prop_eq_l
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.properties import calculate as prop_uneq_l
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.properties import calculate as prop_b2b_eq
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.compression import calculate as comp_b2b_eq
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_unequal_angles.properties import calculate as prop_b2b_uneq
 
-from _cso_bindings.steel.en1993.hot_rolled_i.detailing_fire import calculate as df_hot_i
-from _cso_bindings.steel.en1993.welded_i.detailing_fire import calculate as df_welded_i
-from _cso_bindings.steel.en1993.pfc.detailing_fire import calculate as df_pfc
-from _cso_bindings.steel.en1993.tee_split_from_i.detailing_fire import calculate as df_tee
-from _cso_bindings.steel.en1993.chs.detailing_fire import calculate as df_chs
-from _cso_bindings.steel.en1993.shs.detailing_fire import calculate as df_shs
-from _cso_bindings.steel.en1993.rhs.detailing_fire import calculate as df_rhs
-from _cso_bindings.steel.en1993.ehs.detailing_fire import calculate as df_ehs
-from _cso_bindings.steel.en1993.equal_leg_angle.detailing_fire import calculate as df_eq_l
-from _cso_bindings.steel.en1993.unequal_angle.detailing_fire import calculate as df_uneq_l
-from _cso_bindings.steel.en1993.back_to_back_equal_angles.detailing_fire import calculate as df_b2b_eq
-from _cso_bindings.steel.en1993.back_to_back_unequal_angles.detailing_fire import calculate as df_b2b_uneq
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.detailing_fire import calculate as df_hot_i
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.welded_i.detailing_fire import calculate as df_welded_i
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.detailing_fire import calculate as df_pfc
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.tee_split_from_i.detailing_fire import calculate as df_tee
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.detailing_fire import calculate as df_chs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.detailing_fire import calculate as df_shs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.detailing_fire import calculate as df_rhs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.detailing_fire import calculate as df_ehs
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.detailing_fire import calculate as df_eq_l
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.detailing_fire import calculate as df_uneq_l
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_equal_angles.detailing_fire import calculate as df_b2b_eq
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_unequal_angles.detailing_fire import calculate as df_b2b_uneq
 
 # 1. All 12 gross properties modules export surface_area_per_metre and surface_area_per_tonne = 1000 * A_m / m_L
 all_props = [
