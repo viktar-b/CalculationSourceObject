@@ -123,8 +123,28 @@ function buildSidebarHarnessBundle(): string {
           },
         };
 
+        const surfaces = [
+          {
+            id: 'tables',
+            label: 'Series Tables',
+            shortLabel: 'Tables',
+            railCode: '⊞',
+            code: 'EN 1993',
+            parentDisciplineId: 'steel',
+            count: 19,
+            renderSidebar: () =>
+              createElement(
+                'div',
+                { id: 'custom-surface-sidebar' },
+                'Custom Surface Sidebar',
+              ),
+            renderMain: () => createElement('div', null, 'Custom Surface Main'),
+          },
+        ];
+
         function Harness() {
           const [selected, setSelected] = useState(reports[0]);
+          const [activeSurfaceId, setActiveSurfaceId] = useState(undefined);
           return createElement(
             'div',
             { style: { display: 'flex', height: '720px', width: '100%' } },
@@ -133,8 +153,16 @@ function buildSidebarHarnessBundle(): string {
               selected,
               onSelect: setSelected,
               catalog,
+              surfaces,
+              activeSurfaceId,
+              onSelectSurface: setActiveSurfaceId,
             }),
             createElement('div', { id: 'selected-id' }, selected.id),
+            createElement(
+              'div',
+              { id: 'active-surface-id' },
+              activeSurfaceId ?? 'none',
+            ),
           );
         }
 
@@ -239,6 +267,53 @@ describe('WorkspaceSidebar discipline rail browser interaction', () => {
           .getByRole('button', { name: /Concrete \(EN 1992\)/ })
           .getAttribute('aria-pressed'),
       ).toBe('true');
+
+      // Custom rail surface is grouped under Steel (EC3) inside a rail capsule
+      const steelGroup = sidebar.locator(
+        '[data-slot="rail-discipline-group"][data-discipline-id="steel"]',
+      );
+      await steelGroup.waitFor({ state: 'visible' });
+      const tablesButton = steelGroup.getByRole('button', {
+        name: /Series Tables \(EN 1993\) \(19\)/,
+      });
+      await tablesButton.waitFor({ state: 'visible' });
+      expect(await tablesButton.getAttribute('aria-pressed')).toBe('false');
+
+      // Clicking the custom surface button activates its sidebar and updates aria-pressed
+      await tablesButton.click();
+      expect(await page.locator('#active-surface-id').textContent()).toBe(
+        'tables',
+      );
+      expect(await tablesButton.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        await steelGroup
+          .getByRole('button', { name: /Steel \(EN 1993\)/ })
+          .getAttribute('aria-pressed'),
+      ).toBe('false');
+      await sidebar
+        .locator('#custom-surface-sidebar')
+        .waitFor({ state: 'visible' });
+
+      // Clicking a discipline button returns from the custom surface to that discipline in 1 click
+      await steelGroup
+        .getByRole('button', { name: /Steel \(EN 1993\)/ })
+        .click();
+      expect(await page.locator('#active-surface-id').textContent()).toBe(
+        'none',
+      );
+      expect(
+        await steelGroup
+          .getByRole('button', { name: /Steel \(EN 1993\)/ })
+          .getAttribute('aria-pressed'),
+      ).toBe('true');
+      expect(await tablesButton.getAttribute('aria-pressed')).toBe('false');
+      await sidebar
+        .getByRole('link', { name: /Fillet weld resistance/ })
+        .waitFor({ state: 'visible' });
+      await sidebar.getByRole('tab', { name: 'Sections' }).click();
+      await sidebar
+        .getByRole('link', { name: 'ULS beam check' })
+        .waitFor({ state: 'visible' });
     } finally {
       await page.close();
     }

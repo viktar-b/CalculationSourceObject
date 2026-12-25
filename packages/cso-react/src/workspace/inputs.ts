@@ -70,7 +70,10 @@ export function formatDefaultInputValue(
 }
 
 function isStringMap(
-  value: ReadonlyMap<string, string> | Readonly<Record<string, string>> | undefined,
+  value:
+    | ReadonlyMap<string, string>
+    | Readonly<Record<string, string>>
+    | undefined,
 ): value is ReadonlyMap<string, string> {
   return value instanceof Map;
 }
@@ -173,6 +176,28 @@ export function mergeReloadedInputValues(
     }
   }
   return next;
+}
+
+export function applyNumericInputOverrides(
+  inputs: readonly DefaultableNumericInput[],
+  baseValues: Readonly<Record<string, string>>,
+  overrides: Readonly<Record<string, number>>,
+): {
+  readonly values: Record<string, string>;
+  readonly appliedCount: number;
+} {
+  const next: Record<string, string> = { ...baseValues };
+  let appliedCount = 0;
+  for (const input of inputs) {
+    if (!Object.hasOwn(overrides, input.name)) continue;
+    const numeric = overrides[input.name];
+    if (typeof numeric !== 'number' || !Number.isFinite(numeric)) continue;
+    const formatted = formatNumericInputText(numeric, input.numericType);
+    if (!isPreservableInputValue(formatted, input)) continue;
+    next[input.name] = formatted;
+    appliedCount += 1;
+  }
+  return { values: next, appliedCount };
 }
 
 export function canCalculateInputValues(

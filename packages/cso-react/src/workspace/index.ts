@@ -11,7 +11,9 @@ export {
 } from './api-snippets.ts';
 export {
   CalculationApp,
+  type CalculationAppInputToolbarContext,
   type CalculationAppProps,
+  type CalculationAppReportRequest,
 } from './CalculationApp.tsx';
 export {
   CalculationWorkspace,
@@ -67,21 +69,23 @@ export {
   type ReportPreviewScrollTarget,
 } from './ReportPreview.tsx';
 export {
-  KEY_RESULTS_OUTLINE_ID,
-  type OutlinePosition,
-  type SheetOutlineEntry,
-  extractSheetOutline,
-  findOutlineTarget,
-  resolveActiveOutlineId,
-} from './sheet-outline.ts';
-export {
   SheetOutlineMenu,
-  SheetOutlineRail,
   type SheetOutlineProps,
+  SheetOutlineRail,
   type SheetOutlineRailProps,
 } from './SheetOutline.tsx';
 export {
+  extractSheetOutline,
+  findOutlineTarget,
+  KEY_RESULTS_OUTLINE_ID,
+  type OutlinePosition,
+  resolveActiveOutlineId,
+  type SheetOutlineEntry,
+} from './sheet-outline.ts';
+export {
   type WorkspaceCatalogConfig,
+  type WorkspaceCustomSurface,
   WorkspaceSidebar,
   type WorkspaceSidebarProps,
+  type WorkspaceSurfaceSidebarContext,
 } from './WorkspaceNavigator.tsx';

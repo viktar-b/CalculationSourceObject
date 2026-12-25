@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { WorkspaceInputs } from '../src/workspace/CalculationWorkspace.tsx';
 import {
+  applyNumericInputOverrides,
   canCalculateInputValues,
   defaultInputValues,
   formatBoundsHint,
@@ -48,7 +49,9 @@ test('WorkspaceInputs renders a native select for choice inputs and placeholder 
   );
 
   expect(html).toContain('<select id="input-grade" name="grade"');
-  expect(html).toContain('<option value="" disabled="" selected="">Select…</option>');
+  expect(html).toContain(
+    '<option value="" disabled="" selected="">Select…</option>',
+  );
   expect(html).toContain('<option value="235">S235</option>');
   expect(html).toContain('<option value="355">S355</option>');
   expect(html).toContain('<select id="input-factor" name="factor"');
@@ -128,12 +131,12 @@ describe('shared workspace input helpers', () => {
       mergeReloadedInputValues(inputs, { width: '0', grade: '999' }),
     ).toEqual({ width: '2.0', grade: '235' });
 
-    expect(
-      canCalculateInputValues(inputs, { width: '5', grade: '355' }),
-    ).toBe(true);
-    expect(
-      canCalculateInputValues(inputs, { width: '11', grade: '355' }),
-    ).toBe(false);
+    expect(canCalculateInputValues(inputs, { width: '5', grade: '355' })).toBe(
+      true,
+    );
+    expect(canCalculateInputValues(inputs, { width: '11', grade: '355' })).toBe(
+      false,
+    );
 
     expect(formatBoundsHint({ gt: 0, le: 10 })).toBe('(0, 10]');
     expect(formatBoundsHint({ ge: -0 })).toBe('≥ 0');
@@ -147,5 +150,25 @@ describe('shared workspace input helpers', () => {
         bounds: { gt: 0, le: 5 },
       }),
     ).toEqual({ min: undefined, max: '5' });
+
+    const applied = applyNumericInputOverrides(
+      inputs,
+      { width: '2.0', grade: '235' },
+      { width: 6, grade: 355, unknown: 99 },
+    );
+    expect(applied).toEqual({
+      values: { width: '6.0', grade: '355' },
+      appliedCount: 2,
+    });
+
+    const rejected = applyNumericInputOverrides(
+      inputs,
+      { width: '2.0', grade: '235' },
+      { width: 0, grade: 999 },
+    );
+    expect(rejected).toEqual({
+      values: { width: '2.0', grade: '235' },
+      appliedCount: 0,
+    });
   });
 });

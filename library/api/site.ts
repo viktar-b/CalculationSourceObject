@@ -35,6 +35,7 @@ import {
 } from './_lib/site-config.ts';
 import {
   injectPrerenderIntoHtml,
+  injectTablesPrerenderIntoHtml,
   renderAboutHtml,
   renderAboutMarkdown,
   renderContactHtml,
@@ -49,13 +50,16 @@ import {
   renderNotFoundMarkdown,
   renderPrivacyHtml,
   renderPrivacyMarkdown,
+  renderReportMarkdown,
   renderRobotsTxt,
   renderSitemapXml,
+  renderTablesMarkdown,
 } from './_lib/site-content.ts';
 
 const KNOWN_SITE_PATHS = new Set([
   '/',
   '/changes',
+  '/tables',
   '/docs',
   '/docs.md',
   '/developers',
@@ -306,26 +310,58 @@ function handleSiteGet(request: Request): Response {
     });
   }
 
+  if (pathname === '/tables') {
+    if (prefersMarkdown(accept)) {
+      return new Response(renderTablesMarkdown(catalog, origin), {
+        status: 200,
+        headers: {
+          'Content-Type': MARKDOWN_CONTENT_TYPE,
+          'Cache-Control': 'public, max-age=300, s-maxage=3600',
+          Vary: 'Accept',
+          Link: catalogLink,
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
+    const html = injectTablesPrerenderIntoHtml(
+      getHomeHtmlTemplate(),
+      catalog,
+      origin,
+    );
+    return new Response(html, {
+      status: 200,
+      headers: {
+        'Content-Type': HTML_CONTENT_TYPE,
+        'Cache-Control':
+          'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400',
+        Vary: 'Accept',
+        Link: catalogLink,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
   const calcRoute = matchCalcSiteRoute(pathname);
   if (calcRoute) {
     if (prefersMarkdown(accept)) {
-      return new Response(
-        renderCalcRouteMarkdown(
-          calcRoute.id,
-          origin,
-          calcRoute.kind === 'calc-changes',
-        ),
-        {
-          status: 200,
-          headers: {
-            'Content-Type': MARKDOWN_CONTENT_TYPE,
-            'Cache-Control': 'public, max-age=300, s-maxage=3600',
-            Vary: 'Accept',
-            Link: catalogLink,
-            'X-Content-Type-Options': 'nosniff',
-          },
+      const report =
+        calcRoute.kind === 'calc' ? getCatalogEntry(calcRoute.id) : undefined;
+      const markdown =
+        calcRoute.kind === 'calc-changes'
+          ? renderCalcRouteMarkdown(calcRoute.id, origin, true)
+          : report
+            ? renderReportMarkdown(report, origin)
+            : renderCalcRouteMarkdown(calcRoute.id, origin, false);
+      return new Response(markdown, {
+        status: 200,
+        headers: {
+          'Content-Type': MARKDOWN_CONTENT_TYPE,
+          'Cache-Control': 'public, max-age=300, s-maxage=3600',
+          Vary: 'Accept',
+          Link: catalogLink,
+          'X-Content-Type-Options': 'nosniff',
         },
-      );
+      });
     }
     const html = injectPrerenderIntoHtml(
       getHomeHtmlTemplate(),
@@ -344,7 +380,6 @@ function handleSiteGet(request: Request): Response {
       },
     });
   }
-
   if (pathname === '/docs') {
     return negotiatedPageResponse(
       accept,

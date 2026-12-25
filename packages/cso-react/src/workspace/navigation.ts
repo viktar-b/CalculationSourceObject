@@ -27,15 +27,15 @@ export interface ReportGroup<
 }
 
 export interface WorkspaceCatalogDiscipline {
-  /** Stable identifier (e.g. "steel", "concrete", "geometry"). */
+  /** Stable identifier (e.g. "structural", "thermal", "geometry"). */
   readonly id: string;
-  /** Full human-readable discipline heading (e.g. "Steel"). */
+  /** Full human-readable discipline heading (e.g. "Structural"). */
   readonly label: string;
-  /** Compact micro-label rendered under the rail code (e.g. "Steel", "Conc"). */
+  /** Compact micro-label rendered under the rail code (e.g. "Struct", "Therm"). */
   readonly shortLabel: string;
-  /** Short 2-3 character badge displayed in the discipline rail (e.g. "EC3", "2D"). */
+  /** Short 2-3 character badge displayed in the discipline rail (e.g. "D1", "2D"). */
   readonly railCode: string;
-  /** Optional standard or domain subtitle displayed beside the heading (e.g. "EN 1993"). */
+  /** Optional standard or domain subtitle displayed beside the heading (e.g. "Part 1"). */
   readonly code?: string;
   /** Pin this discipline to the floor of the rail beneath a hairline divider. */
   readonly pinnedBottom?: boolean;
@@ -453,7 +453,11 @@ export function organizeWorkspaceCatalog<
 }
 
 export function readReportIdFromHash(hash: string): string | undefined {
-  const raw = hash.replace(/^#/, '').trim();
+  const withoutHash = hash.replace(/^#/, '');
+  const queryIndex = withoutHash.indexOf('?');
+  const raw = (
+    queryIndex === -1 ? withoutHash : withoutHash.slice(0, queryIndex)
+  ).trim();
   if (!raw) return undefined;
   try {
     return decodeURIComponent(raw);

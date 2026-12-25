@@ -3,6 +3,7 @@ import * as rootEntry from '@cs-object/react';
 import * as workspace from '@cs-object/react/workspace';
 import {
   CalculationApp,
+  type CalculationAppProps,
   CalculationWorkspace,
   DEFAULT_GROUP_ID,
   filterAndGroupReports,
@@ -16,6 +17,7 @@ import {
   resolveNavigationMode,
   type WorkspaceCatalogConfig,
   type WorkspaceCatalogDiscipline,
+  type WorkspaceCustomSurface,
   type WorkspaceReportItem,
   WorkspaceSidebar,
 } from '@cs-object/react/workspace';
@@ -213,13 +215,18 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     ).toEqual(['en1993-yield-strength', 'en1993-hot-formed-i-summary']);
   });
 
-  test('round-trips URL hashes safely', () => {
+  test('round-trips URL hashes and strips optional hash query suffixes safely', () => {
     expect(reportHashHref('en1993-hot-formed-i-summary')).toBe(
       '#en1993-hot-formed-i-summary',
     );
     expect(readReportIdFromHash('#en1993-hot-formed-i-summary')).toBe(
       'en1993-hot-formed-i-summary',
     );
+    expect(
+      readReportIdFromHash(
+        '#en1993-hot-formed-i-summary?width=191.3&grade=355',
+      ),
+    ).toBe('en1993-hot-formed-i-summary');
     expect(readReportIdFromHash('')).toBeUndefined();
     expect(readReportIdFromHash('#')).toBeUndefined();
     expect(readReportIdFromHash('#%E0%A4%A')).toBe('%E0%A4%A');
@@ -413,5 +420,167 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(appHtml).not.toContain('Human inspection');
     expect(appHtml).not.toContain('WIP');
     expect(appHtml).not.toContain('review pending');
+  });
+
+  test('renders custom workspace surfaces grouped under parent disciplines and inside persistent CalculationApp chrome', () => {
+    const disciplines: readonly WorkspaceCatalogDiscipline[] = [
+      {
+        id: 'primary-disc',
+        label: 'Primary',
+        shortLabel: 'Prim',
+        railCode: 'D1',
+        code: 'Standard 1',
+      },
+      {
+        id: 'shared-disc',
+        label: 'Shared',
+        shortLabel: 'Shrd',
+        railCode: '2D',
+        pinnedBottom: true,
+      },
+    ];
+
+    const buildCatalog = <
+      Report extends WorkspaceReportItem,
+    >(): WorkspaceCatalogConfig<Report> => ({
+      disciplines,
+      classify: (report) => ({
+        report,
+        disciplineId:
+          report.id === 'square-section-properties'
+            ? 'shared-disc'
+            : 'primary-disc',
+        layer: report.kind === 'shared' ? 'reference' : 'primary',
+        sectionKey: 'group-a',
+        sectionLabel: 'Group A',
+        shortLabel: report.title,
+      }),
+    });
+    const catalog = buildCatalog<WorkspaceReportItem>();
+
+    const surfaces: readonly WorkspaceCustomSurface[] = [
+      {
+        id: 'matrix',
+        label: 'Catalog Matrix',
+        shortLabel: 'Matrix',
+        railCode: '⊞',
+        code: 'Standard 1',
+        parentDisciplineId: 'primary-disc',
+        count: 19,
+        breadcrumb: 'Primary / Catalog Matrix',
+        title: 'Series Alpha',
+        headerActions: createElement(
+          'button',
+          { type: 'button', id: 'surface-export' },
+          'Export Data',
+        ),
+        renderSidebar: () =>
+          createElement(
+            'div',
+            { 'data-testid': 'matrix-sidebar' },
+            'Matrix Sidebar Items',
+          ),
+        renderMain: () =>
+          createElement(
+            'div',
+            { 'data-testid': 'matrix-canvas' },
+            'Matrix Main Canvas',
+          ),
+      },
+      {
+        id: 'utilities',
+        label: 'Utilities',
+        shortLabel: 'Util',
+        railCode: 'UT',
+        pinnedBottom: true,
+        renderSidebar: () => createElement('div', null, 'Utilities Sidebar'),
+        renderMain: () => createElement('div', null, 'Utilities Canvas'),
+      },
+    ];
+
+    const inactiveHtml = renderToStaticMarkup(
+      createElement(WorkspaceSidebar, {
+        reports: sampleCatalog,
+        selected: sampleCatalog[2],
+        onSelect: () => {},
+        catalog,
+        surfaces,
+      }),
+    );
+    expect(inactiveHtml).toContain('data-slot="rail-discipline-group"');
+    expect(inactiveHtml).toContain('data-discipline-id="primary-disc"');
+    expect(inactiveHtml).toContain('data-slot="rail-surface-button"');
+    expect(inactiveHtml).toContain('data-surface-id="matrix"');
+    expect(inactiveHtml).toContain('data-surface-id="utilities"');
+    expect(inactiveHtml).toContain(
+      'aria-label="Catalog Matrix (Standard 1) (19)"',
+    );
+    expect(inactiveHtml).not.toContain('Matrix Sidebar Items');
+
+    const activeSidebarHtml = renderToStaticMarkup(
+      createElement(WorkspaceSidebar, {
+        reports: sampleCatalog,
+        selected: sampleCatalog[2],
+        onSelect: () => {},
+        catalog,
+        surfaces,
+        activeSurfaceId: 'matrix',
+      }),
+    );
+    expect(activeSidebarHtml).toContain('Matrix Sidebar Items');
+    expect(activeSidebarHtml).not.toContain('Filter Primary / all…');
+
+    const appCatalog: NonNullable<CalculationAppProps['catalog']> = {
+      disciplines,
+      classify: (report) => ({
+        report,
+        disciplineId:
+          report.id === 'square-section-properties'
+            ? 'shared-disc'
+            : 'primary-disc',
+        layer: report.kind === 'shared' ? 'reference' : 'primary',
+        sectionKey: 'group-a',
+        sectionLabel: 'Group A',
+        shortLabel: report.title,
+      }),
+    };
+
+    const activeAppHtml = renderToStaticMarkup(
+      createElement(CalculationApp, {
+        brand: 'Workspace Brand',
+        catalog: appCatalog,
+        surfaces,
+        activeSurfaceId: 'matrix',
+        liveReload: false,
+      }),
+    );
+    expect(activeAppHtml).toContain('Workspace Brand');
+    expect(activeAppHtml).toContain('cso-workspace-toolbar');
+    expect(activeAppHtml).toContain('cso-workspace-sidebar');
+    expect(activeAppHtml).toContain('Primary / Catalog Matrix /');
+    expect(activeAppHtml).toContain('Series Alpha');
+    expect(activeAppHtml).toContain('id="surface-export"');
+    expect(activeAppHtml).toContain('Export Data');
+    expect(activeAppHtml).toContain('Matrix Sidebar Items');
+    expect(activeAppHtml).toContain('Matrix Main Canvas');
+    expect(activeAppHtml).toContain('aria-label="Catalog Matrix"');
+    expect(activeAppHtml).not.toContain('>Inputs<');
+    expect(activeAppHtml).not.toContain('>API<');
+    expect(activeAppHtml).not.toContain('id="pdf"');
+    expect(activeAppHtml).not.toContain('id="checks"');
+    expect(activeAppHtml).not.toContain('id="page-search"');
+
+    const hiddenInputsWorkspaceHtml = renderToStaticMarkup(
+      createElement(CalculationWorkspace, {
+        reportTitle: 'Custom Surface',
+        panel: null,
+        hideInputsButton: true,
+        onClose: () => {},
+        beforeInputs: createElement('button', { type: 'button' }, 'Custom'),
+        children: createElement('div', null, 'Body'),
+      }),
+    );
+    expect(hiddenInputsWorkspaceHtml).toContain('Custom');
+    expect(hiddenInputsWorkspaceHtml).not.toContain('>Inputs<');
   });
 });

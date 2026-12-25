@@ -30,12 +30,15 @@ export interface CalculationWorkspaceProps {
     readonly title: string;
     readonly content: ReactNode;
   } | null;
-  readonly onInputs: () => void;
+  readonly onInputs?: () => void;
   readonly onClose: () => void;
+  readonly hideInputsButton?: boolean;
   readonly brand?: ReactNode;
   readonly sidebar?: ReactNode;
   readonly outline?: ReactNode;
   readonly previewRef?: RefObject<HTMLElement | null>;
+  readonly previewLabel?: string;
+  readonly previewClassName?: string;
   readonly leadingNav?: ReactNode;
   readonly beforeInputs?: ReactNode;
   readonly afterInputs?: ReactNode;
@@ -97,10 +100,13 @@ export function CalculationWorkspace({
   panel,
   onInputs,
   onClose,
+  hideInputsButton = false,
   brand,
   sidebar,
   outline,
   previewRef,
+  previewLabel,
+  previewClassName,
   leadingNav,
   beforeInputs,
   afterInputs,
@@ -112,6 +118,7 @@ export function CalculationWorkspace({
   const panelId = useId();
   const inputsButton = useRef<HTMLButtonElement>(null);
   const panelTrigger = useRef<HTMLButtonElement>(null);
+  const showInputsButton = !hideInputsButton && Boolean(onInputs);
   const onlyInputs = beforeInputs == null && afterInputs == null;
 
   const content = (
@@ -135,8 +142,12 @@ export function CalculationWorkspace({
           className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted/40"
         >
           <section
-            className="cso-workspace-preview min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-8 [&>.cso-workspace-paper]:mx-auto"
-            aria-label="Formula sheet preview"
+            className={cn(
+              'cso-workspace-preview min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain',
+              previewClassName ??
+                'p-4 sm:px-6 sm:py-8 [&>.cso-workspace-paper]:mx-auto',
+            )}
+            aria-label={previewLabel ?? 'Formula sheet preview'}
           >
             {children}
           </section>
@@ -146,13 +157,17 @@ export function CalculationWorkspace({
         <section
           ref={previewRef}
           className={cn(
-            'cso-workspace-preview flex min-w-0 items-start justify-center bg-muted/40 p-4 sm:px-6 sm:py-8',
-            outline && 'gap-6',
+            'cso-workspace-preview min-w-0 bg-muted/40',
             outline
               ? 'min-h-[calc(100dvh-4rem)] overflow-x-clip'
               : 'min-h-[calc(100dvh-4rem)] overflow-x-auto',
+            previewClassName ??
+              cn(
+                'flex items-start justify-center p-4 sm:px-6 sm:py-8',
+                outline && 'gap-6',
+              ),
           )}
-          aria-label="Formula sheet preview"
+          aria-label={previewLabel ?? 'Formula sheet preview'}
         >
           {children}
           {outline}
@@ -210,17 +225,19 @@ export function CalculationWorkspace({
           }}
         >
           {beforeInputs}
-          <Button
-            type="button"
-            variant="outline"
-            ref={inputsButton}
-            aria-controls={panelId}
-            aria-haspopup="dialog"
-            aria-expanded={panel?.title === 'Inputs'}
-            onClick={onInputs}
-          >
-            Inputs
-          </Button>
+          {showInputsButton && onInputs && (
+            <Button
+              type="button"
+              variant="outline"
+              ref={inputsButton}
+              aria-controls={panelId}
+              aria-haspopup="dialog"
+              aria-expanded={panel?.title === 'Inputs'}
+              onClick={onInputs}
+            >
+              Inputs
+            </Button>
+          )}
           {afterInputs}
         </div>
       </header>
@@ -273,11 +290,7 @@ export function CalculationWorkspace({
   );
 }
 
-export type {
-  WorkspaceInputBounds,
-  WorkspaceInputChoice,
-  WorkspaceInputField,
-};
+export type { WorkspaceInputBounds, WorkspaceInputChoice, WorkspaceInputField };
 
 export interface WorkspaceInputsProps {
   readonly fields: readonly WorkspaceInputField[];
