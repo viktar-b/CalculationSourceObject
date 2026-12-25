@@ -2,7 +2,15 @@
 
 from typing import Annotated
 
-from cso_python import CalculationResults, bounds, calculation, section, symbol, text
+from cso_python import (
+    CalculationResults,
+    applicable,
+    bounds,
+    calculation,
+    section,
+    symbol,
+    text,
+)
 
 
 @calculation(
@@ -101,6 +109,15 @@ def calculate(
             comment="Factor 1000 converts N to kN",
         ),
     ] = 0.9 * net_area * ultimate_strength / (gamma_m2 * 1000.0)
+    applicable(
+        id="net-section-at-holes",
+        targets=("ultimate_tension_resistance",),
+        explanation=(
+            "Net cross-section ultimate resistance Eq. (6.7) applies only at holes for "
+            "fasteners (A_net < A_sec)"
+        ),
+        predicate=net_area < gross_area,
+    )
 
     tension_resistance: Annotated[
         float,
@@ -110,7 +127,11 @@ def calculate(
             description="Governing design axial tension resistance (Cl. 6.2.3 Eq. (6.5))",
             unit="kN",
         ),
-    ] = min(plastic_tension_resistance, ultimate_tension_resistance)
+    ] = (
+        plastic_tension_resistance
+        if net_area >= gross_area
+        else min(plastic_tension_resistance, ultimate_tension_resistance)
+    )
 
     return {
         "plastic_tension_resistance": plastic_tension_resistance,
