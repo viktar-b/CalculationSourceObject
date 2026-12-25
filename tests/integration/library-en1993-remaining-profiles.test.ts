@@ -224,7 +224,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
         },
       },
       {
-        label: 'unequal_angle compression Class 3 UK NA',
+        label: 'unequal_angle compression Class 3 CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/unequal_angle/compression.cso.py',
         composed: true,
@@ -234,11 +234,11 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           thickness: 10,
           root_radius: 10,
           toe_radius: 5,
-          national_annex: 1,
+          gamma_m1: 1.0,
         },
       },
       {
-        label: 'unequal_angle compression Class 4 CEN NA',
+        label: 'unequal_angle compression Class 4 DIN gamma_M1=1.1',
         source:
           'standards/en1993/gen1/cen/assemblies/unequal_angle/compression.cso.py',
         composed: true,
@@ -249,13 +249,13 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           root_radius: 15,
           toe_radius: 7.5,
           steel_grade: 355,
-          national_annex: 2,
+          gamma_m1: 1.1,
           buckling_length_u: 3000,
           buckling_length_v: 1500,
         },
       },
       {
-        label: 'unequal_angle compression_one_leg Class 3 UK NA',
+        label: 'unequal_angle compression_one_leg Class 3 CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/unequal_angle/compression_one_leg.cso.py',
         composed: true,
@@ -265,11 +265,11 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           thickness: 10,
           root_radius: 10,
           toe_radius: 5,
-          national_annex: 1,
+          gamma_m1: 1.0,
         },
       },
       {
-        label: 'unequal_angle compression_one_leg Class 4 CEN NA',
+        label: 'unequal_angle compression_one_leg Class 4 DIN gamma_M1=1.1',
         source:
           'standards/en1993/gen1/cen/assemblies/unequal_angle/compression_one_leg.cso.py',
         composed: true,
@@ -279,7 +279,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           thickness: 10,
           root_radius: 15,
           toe_radius: 7.5,
-          national_annex: 2,
+          gamma_m1: 1.1,
         },
       },
       {
@@ -331,7 +331,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
         },
       },
       {
-        label: 'unequal_angle tension 3 bolts high pitch CEN NA',
+        label: 'unequal_angle tension 3 bolts high pitch CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/unequal_angle/tension.cso.py',
         composed: true,
@@ -340,12 +340,12 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           bolt_count: 3,
           hole_diameter: 22,
           bolt_pitch_p1: 120,
-          national_annex: 2,
+          gamma_m2: 1.25,
         },
       },
       // equal_leg_angle completions
       {
-        label: 'equal_leg_angle compression_one_leg Class 3 UK NA',
+        label: 'equal_leg_angle compression_one_leg Class 3 CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression_one_leg.cso.py',
         composed: true,
@@ -357,7 +357,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
         },
       },
       {
-        label: 'equal_leg_angle compression_one_leg Class 4 CEN NA',
+        label: 'equal_leg_angle compression_one_leg Class 4 DIN gamma_M1=1.1',
         source:
           'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression_one_leg.cso.py',
         composed: true,
@@ -366,7 +366,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           thickness: 10,
           root_radius: 16,
           toe_radius: 8,
-          national_annex: 2,
+          gamma_m1: 1.1,
         },
       },
       {
@@ -433,14 +433,15 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
         },
       },
       {
-        label: '2L unequal compression long back-to-back UK NA',
+        label: '2L unequal compression long back-to-back CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/compression.cso.py',
         composed: true,
-        inputs: { angle_orientation: 1, national_annex: 1 },
+        inputs: { angle_orientation: 1, gamma_m1: 1.0 },
       },
       {
-        label: '2L unequal compression short back-to-back Class 4 CEN NA',
+        label:
+          '2L unequal compression short back-to-back Class 4 DIN gamma_M1=1.1',
         source:
           'standards/en1993/gen1/cen/assemblies/back_to_back_unequal_angles/compression.cso.py',
         composed: true,
@@ -451,7 +452,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           root_radius: 15,
           toe_radius: 7.5,
           angle_orientation: 2,
-          national_annex: 2,
+          gamma_m1: 1.1,
         },
       },
       // ehs completions
@@ -543,7 +544,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           wall_thickness: 6,
           manufacturing_process: 2,
           steel_grade: 355,
-          national_annex: 2,
+          gamma_m1_shell: 1.1,
         },
       },
       {
@@ -578,7 +579,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           minor_outer_diameter: 200,
           wall_thickness: 6,
           bending_axis: 2,
-          national_annex: 2,
+          gamma_m1_shell: 1.1,
         },
       },
       // rhs minor-axis z-z effective bending
@@ -617,7 +618,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
       },
       // pfc web-connected compression
       {
-        label: 'pfc web-connected compression Class 1-2 UK NA',
+        label: 'pfc web-connected compression Class 1-2 CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py',
         composed: true,
@@ -631,7 +632,8 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
         },
       },
       {
-        label: 'pfc web-connected compression Class 4 slender web CEN NA',
+        label:
+          'pfc web-connected compression Class 4 slender web DIN gamma_M1=1.1',
         source:
           'standards/en1993/gen1/cen/assemblies/pfc/compression_web_connected.cso.py',
         composed: true,
@@ -643,7 +645,7 @@ describe('EN 1993 remaining profiles compile-first and physics-invariant checks'
           root_radius: 12,
           steel_grade: 460,
           en10025_part: 3,
-          national_annex: 2,
+          gamma_m1: 1.1,
         },
       },
       {
@@ -917,7 +919,7 @@ et_large_e2 = eq_tens(
     toe_radius=8.0,
     steel_grade=460,
     en10025_part=3,
-    national_annex=2,
+    gamma_m2=1.25,
     bolt_count=1,
     hole_diameter=14.0,
     edge_distance_e2=180.0,
@@ -938,7 +940,7 @@ ut_large_e2 = uneq_tens(
     toe_radius=7.5,
     steel_grade=460,
     en10025_part=3,
-    national_annex=2,
+    gamma_m2=1.25,
     connected_leg=1,
     bolt_count=1,
     hole_diameter=18.0,

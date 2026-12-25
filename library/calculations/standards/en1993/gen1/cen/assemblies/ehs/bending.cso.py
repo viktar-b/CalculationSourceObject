@@ -16,14 +16,11 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.hollow_section_strength import (
     calculate as hollow_section_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.properties import calculate as section_properties
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1Shell
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import ShearReductionFactor
 from standards.en1993.gen1.cen.clauses.material.constants import (
     STEEL_POISSON_RATIO,
@@ -70,12 +67,13 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     bending_axis: BendingAxis = 1,
     shell_length: ShellLength = 3000.0,
     fabrication_quality: FabricationQuality = 16,
     boundary_condition_factor: BoundaryConditionFactor = 1,
     rho_v: ShearReductionFactor = 0.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1_shell: GammaM1Shell = 1.1,
 ) -> CalculationResults:
     assert (
         major_outer_diameter >= minor_outer_diameter
@@ -103,7 +101,6 @@ def calculate(
         ),
     )
 
-    annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         major_outer_diameter=major_outer_diameter,
         minor_outer_diameter=minor_outer_diameter,
@@ -405,7 +402,7 @@ def calculate(
                 description="Governing cross-section partial factor (γ_M0 for Class 1–3; γ_M1,sh for Class 4)",
                 unit="",
             ),
-        ] = annex["gamma_m1_shell"] if section_class == 4 else annex["gamma_m0"]
+        ] = gamma_m1_shell if section_class == 4 else gamma_m0
 
     bending = cross_section_bending(
         section_class=section_class,

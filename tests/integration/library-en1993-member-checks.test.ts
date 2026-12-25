@@ -30,6 +30,17 @@ const MEMBER_CHECK_MODULES = [
   'standards/en1993/gen1/cen/assemblies/rhs/beam_column_check.cso.py',
 ] as const;
 
+const UK_MEMBER_CHECK_MODULES = [
+  'standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_check.cso.py',
+  'standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_column_check.cso.py',
+  'standards/en1993/gen1/uk/assemblies/welded_i/beam_check.cso.py',
+  'standards/en1993/gen1/uk/assemblies/welded_i/beam_column_check.cso.py',
+  'standards/en1993/gen1/uk/assemblies/pfc/beam_check.cso.py',
+  'standards/en1993/gen1/uk/assemblies/pfc/beam_column_check.cso.py',
+  'standards/en1993/gen1/uk/assemblies/rhs/beam_check.cso.py',
+  'standards/en1993/gen1/uk/assemblies/rhs/beam_column_check.cso.py',
+] as const;
+
 let tempDir = '';
 let workCalcs = '';
 
@@ -161,7 +172,10 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
 
-    for (const relSource of MEMBER_CHECK_MODULES) {
+    for (const relSource of [
+      ...MEMBER_CHECK_MODULES,
+      ...UK_MEMBER_CHECK_MODULES,
+    ]) {
       const lint = runCso([
         'lint',
         join(workCalcs, relSource),
@@ -198,16 +212,18 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
       'governing_utilization',
     ];
 
-    for (const relSource of MEMBER_CHECK_MODULES) {
+    for (const relSource of [
+      ...MEMBER_CHECK_MODULES,
+      ...UK_MEMBER_CHECK_MODULES,
+    ]) {
       const result = executeAndDeriveOutcomes(relSource);
       const elasticCount =
         result.moduleCounts[
           'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py'
         ] ?? 0;
-      const annexCount =
-        result.moduleCounts[
-          'standards/en1993/gen1/cen/clauses/national_annex.cso.py'
-        ] ?? 0;
+      const annexCount = Object.entries(result.moduleCounts)
+        .filter(([moduleId]) => moduleId.endsWith('/national_annex.cso.py'))
+        .reduce((acc, [, count]) => acc + count, 0);
       const propertiesCount = Object.entries(result.moduleCounts)
         .filter(([moduleId]) => moduleId.endsWith('/properties.cso.py'))
         .reduce((acc, [, count]) => acc + count, 0);
@@ -216,7 +232,7 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
         elasticCount,
         `${relSource} elastic_constants`,
       ).toBeLessThanOrEqual(1);
-      expect(annexCount, `${relSource} national_annex`).toBe(1);
+      expect(annexCount, `${relSource} pure CEN zero national_annex`).toBe(0);
       expect(propertiesCount, `${relSource} properties`).toBe(1);
 
       if (relSource.endsWith('/beam_column_check.cso.py')) {
@@ -232,6 +248,32 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
         );
       } else {
         expect(result.assetCount, `${relSource} diagram assets`).toBe(3);
+      }
+    }
+
+    // Flat sibling UK member check assemblies compose CEN properties + UK ltb_curves
+    // directly without wrapping top-level CEN beam_check/beam_column_check sheets.
+    for (const relSource of UK_MEMBER_CHECK_MODULES) {
+      const result = executeAndDeriveOutcomes(relSource);
+      const wrappedTopLevel = Object.keys(result.moduleCounts).filter(
+        (moduleId) =>
+          moduleId.includes('/cen/assemblies/') &&
+          (moduleId.endsWith('/beam_check.cso.py') ||
+            moduleId.endsWith('/beam_column_check.cso.py')),
+      );
+      expect(wrappedTopLevel, `${relSource} flat sibling discipline`).toEqual(
+        [],
+      );
+      expect(
+        result.moduleCounts[
+          'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py'
+        ] ?? 0,
+        `${relSource} uk ltb_curves`,
+      ).toBe(1);
+      if (relSource.endsWith('/beam_column_check.cso.py')) {
+        expect(Object.keys(result.rootOutputs), relSource).toEqual(
+          expectedBeamColumnKeys,
+        );
       }
     }
   }, 120_000);
@@ -586,7 +628,10 @@ describe('EN 1993 composed ULS beam and beam-column design check assemblies', ()
   }, 180_000);
 
   test('html --check-layout passes across all 10 assemblies with rendered check and applicability badges', () => {
-    for (const relSource of MEMBER_CHECK_MODULES) {
+    for (const relSource of [
+      ...MEMBER_CHECK_MODULES,
+      ...UK_MEMBER_CHECK_MODULES,
+    ]) {
       const outHtml = join(tempDir, `${relSource.replace(/[/.]/g, '_')}.html`);
       const res = runCso([
         'html',

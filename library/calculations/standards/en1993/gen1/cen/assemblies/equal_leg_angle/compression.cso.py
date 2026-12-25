@@ -18,13 +18,10 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member im
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.torsional_flexural import (
     calculate as torsional_flexural_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.equal_leg_angle.effective_compression import (
     calculate as effective_compression,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
 
 from .inputs import (
@@ -63,11 +60,12 @@ def calculate(
     toe_radius: ToeRadius = 9.0,
     steel_grade: SteelGrade = 275,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_y: BucklingLengthY = 1000.0,
     buckling_length_u: BucklingLengthU = 1000.0,
     buckling_length_v: BucklingLengthV = 1000.0,
     buckling_length_t: BucklingLengthT = 1000.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert thickness < side_length, "Leg thickness must be less than side length"
     assert toe_radius <= thickness, "Toe radius must not exceed leg thickness"
@@ -109,7 +107,6 @@ def calculate(
             "- Excludes Annex BB.1.2 web-member rules and Class 4 centroid-shift moments about v-v."
         ),
     )
-    na_factors = national_annex_factors(national_annex=national_annex)
     effective_section = effective_compression(
         side_length=side_length,
         thickness=thickness,
@@ -134,7 +131,7 @@ def calculate(
         ] = (
             effective_section["effective_area"]
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m0"] * 1000.0)
+            / (gamma_m0 * 1000.0)
         )
 
         imperfection_factor: Final[Annotated[
@@ -174,7 +171,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_v"],
         buckling_length=buckling_length_v,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_u = flexural_buckling(
@@ -183,7 +180,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_u"],
         buckling_length=buckling_length_u,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_tf = torsional_flexural_buckling(
@@ -197,7 +194,7 @@ def calculate(
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_u["elastic_critical_force"],
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_y = flexural_buckling(
@@ -206,7 +203,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_y"],
         buckling_length=buckling_length_y,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     with document_section(

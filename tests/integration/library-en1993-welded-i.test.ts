@@ -203,10 +203,9 @@ describe('EN 1993 welded I-section profile suite', () => {
         result.moduleCounts[
           'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py'
         ] ?? 0;
-      const annexCount =
-        result.moduleCounts[
-          'standards/en1993/gen1/cen/clauses/national_annex.cso.py'
-        ] ?? 0;
+      const annexCount = Object.entries(result.moduleCounts)
+        .filter(([moduleId]) => moduleId.endsWith('/national_annex.cso.py'))
+        .reduce((acc, [, count]) => acc + count, 0);
       const propertiesCount =
         result.moduleCounts[
           'standards/en1993/gen1/cen/assemblies/welded_i/properties.cso.py'
@@ -216,7 +215,7 @@ describe('EN 1993 welded I-section profile suite', () => {
         elasticCount,
         `${relSource} elastic_constants`,
       ).toBeLessThanOrEqual(1);
-      expect(annexCount, `${relSource} national_annex`).toBeLessThanOrEqual(1);
+      expect(annexCount, `${relSource} pure CEN zero national_annex`).toBe(0);
       expect(propertiesCount, `${relSource} properties`).toBe(1);
 
       if (relSource.endsWith('/properties.cso.py')) {

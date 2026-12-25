@@ -17,13 +17,10 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member im
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.perry_robertson import (
     calculate as perry_robertson,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.effective_compression import (
     calculate as effective_compression,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
 
 from .inputs import (
@@ -63,10 +60,11 @@ def calculate(
     toe_radius: ToeRadius = 6.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_v: BucklingLengthV = 2000.0,
     buckling_length_y: BucklingLengthY = 2000.0,
     buckling_length_z: BucklingLengthZ = 2000.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert long_leg >= short_leg, "Long leg must be at least the short leg (h_t >= b_t)."
     assert thickness < short_leg, "Leg thickness must be less than short leg length (t_t < b_t)."
@@ -105,7 +103,6 @@ def calculate(
             "- Uses buckling curve b (α_{b} = 0.34) with effective slendernesses λ̄_{eff,v} = 0.35 + 0.7 λ̄_{v}, λ̄_{eff,y} = 0.50 + 0.7 λ̄_{y}, and λ̄_{eff,z} = 0.50 + 0.7 λ̄_{z}."
         ),
     )
-    na_factors = national_annex_factors(national_annex=national_annex)
     effective_section = effective_compression(
         long_leg=long_leg,
         short_leg=short_leg,
@@ -131,7 +128,7 @@ def calculate(
         ] = (
             effective_section["effective_area"]
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m0"] * 1000.0)
+            / (gamma_m0 * 1000.0)
         )
 
         imperfection_factor: Final[Annotated[
@@ -150,7 +147,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_v"],
         buckling_length=buckling_length_v,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     base_y = flexural_buckling(
@@ -159,7 +156,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_y"],
         buckling_length=buckling_length_y,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     base_z = flexural_buckling(
@@ -168,7 +165,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_z"],
         buckling_length=buckling_length_z,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     with document_section(
@@ -237,7 +234,7 @@ def calculate(
             curve_v["reduction_factor"]
             * effective_section["effective_area"]
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m1"] * 1000.0)
+            / (gamma_m1 * 1000.0)
         )
 
         buckling_resistance_y: Annotated[
@@ -252,7 +249,7 @@ def calculate(
             curve_y["reduction_factor"]
             * effective_section["effective_area"]
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m1"] * 1000.0)
+            / (gamma_m1 * 1000.0)
         )
 
         buckling_resistance_z: Annotated[
@@ -267,7 +264,7 @@ def calculate(
             curve_z["reduction_factor"]
             * effective_section["effective_area"]
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m1"] * 1000.0)
+            / (gamma_m1 * 1000.0)
         )
 
         governing_buckling_resistance: Annotated[

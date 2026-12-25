@@ -22,10 +22,10 @@ ShearBucklingEta: TypeAlias = Annotated[
     float,
     symbol(
         glyph="η_{v}",
-        description="Shear-buckling factor η (1.0 UK NA / S > 460; 1.2 CEN S <= 460)",
+        description="Shear-buckling factor η (CEN recommended 1.2 for grades up to S460; 1.0 for higher grades)",
         unit="",
     ),
-    bounds(ge=1.0, le=1.2, reason="EN 1993-1-5 Cl. 5.1(2)"),
+    bounds(ge=1.0, le=1.2, reason="EN 1993-1-1 Cl. 6.2.6(3) / EN 1993-1-5 Cl. 5.1(2)"),
 ]
 
 DesignShearForce: TypeAlias = Annotated[

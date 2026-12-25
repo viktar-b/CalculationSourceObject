@@ -12,16 +12,13 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import ShearReductionFactor
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
@@ -56,8 +53,8 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     rho_v: ShearReductionFactor = 0.0,
+    gamma_m0: GammaM0 = 1.0,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -77,7 +74,6 @@ def calculate(
             "- Uses basic yield f_{yb} for cold-formed tubes and excludes biaxial bending and axial interaction."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
         wall_thickness=wall_thickness,
@@ -92,7 +88,7 @@ def calculate(
         elastic_modulus=effective["elastic_modulus_y"],
         effective_modulus=effective["effective_modulus_y"],
         yield_strength=effective["yield_strength"],
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
         rho_v=rho_v,
         web_section_modulus=0.0,
     )

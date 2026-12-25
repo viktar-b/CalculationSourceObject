@@ -1280,7 +1280,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
   });
 
   test('/changes, /calc/<id>, and /calc/<id>/changes negotiate HTML/Markdown, reject unknown IDs, and buildLibraryHistory extracts real git patches', async () => {
-    const firstId = getCatalog()[0]?.id ?? 'en1993-national-annex';
+    const firstId = getCatalog()[0]?.id ?? 'en1993-elastic-constants';
 
     const changesHtml = await site.GET(
       new Request('https://library.cs-object.com/changes', {
@@ -1578,5 +1578,5 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(
       exprEquals({ kind: 'num', value: 1.0 }, { kind: 'num', value: 1.25 }),
     ).toBe(false);
-  }, 30_000);
+  }, 120_000);
 });

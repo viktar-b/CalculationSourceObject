@@ -14,16 +14,13 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.hollow_section_strength import (
     calculate as hollow_section_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.tension import (
     calculate as tension_resistance,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.ehs.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM2
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -55,8 +52,9 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     net_area_ratio: NetAreaRatio = 1.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m2: GammaM2 = 1.25,
 ) -> CalculationResults:
     assert (
         major_outer_diameter >= minor_outer_diameter
@@ -100,7 +98,6 @@ def calculate(
         ),
     )
 
-    na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         major_outer_diameter=major_outer_diameter,
         minor_outer_diameter=minor_outer_diameter,
@@ -129,8 +126,8 @@ def calculate(
         net_area=net_area,
         yield_strength=material["yield_strength"],
         ultimate_strength=material["ultimate_strength"],
-        gamma_m0=na_factors["gamma_m0"],
-        gamma_m2=na_factors["gamma_m2"],
+        gamma_m0=gamma_m0,
+        gamma_m2=gamma_m2,
     )
 
     return {

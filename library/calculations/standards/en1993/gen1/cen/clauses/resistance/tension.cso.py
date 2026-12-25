@@ -72,7 +72,7 @@ def calculate(
             unit="",
         ),
         bounds(gt=0.0),
-    ] = 1.1,
+    ] = 1.25,
 ) -> CalculationResults:
     assert net_area <= gross_area, (
         "Net cross-sectional area A_net must not exceed gross area A_sec"
@@ -83,8 +83,7 @@ def calculate(
         content=(
             "- Concentric axial tension without bending; excludes Category C preloaded bolt connections "
             "(Cl. 6.2.3(4)), block tearing (EN 1993-1-8 Cl. 3.10.2), and single-leg angle eccentricity "
-            "(EN 1993-1-8 Cl. 3.10.3).\n"
-            "- Partial factor γ_{M2} is supplied by the caller (1.1 under UK NA.2.15; 1.25 CEN recommended)."
+            "(EN 1993-1-8 Cl. 3.10.3)."
         ),
     )
 

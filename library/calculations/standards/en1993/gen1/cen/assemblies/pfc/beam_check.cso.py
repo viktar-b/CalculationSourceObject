@@ -20,9 +20,6 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_m
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
@@ -35,14 +32,12 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.web_transverse_f
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     LtbBucklingLength,
-    LtbMethod,
     MomentFactorC1,
-    MomentModificationKc,
 )
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.resistance.interaction_types import DesignMomentY
 from standards.en1993.gen1.cen.clauses.resistance.types import (
     DesignShearForce,
@@ -89,12 +84,9 @@ def calculate(
     root_radius: RootRadius = 12.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_lt: LtbBucklingLength = 3500.0,
     moment_factor_c1: MomentFactorC1 = 1.0,
-    ltb_method: LtbMethod = 2,
-    moment_modification_kc: MomentModificationKc = 1.0,
-    eta: ShearBucklingEta = 1.0,
+    eta: ShearBucklingEta = 1.2,
     load_type: WebLoadType = 1,
     stiff_bearing_length: StiffBearingLength = 100.0,
     stiffener_spacing: StiffenerSpacing = 2000.0,
@@ -102,6 +94,8 @@ def calculate(
     applied_moment_y: DesignMomentY = 65.0,
     applied_shear: DesignShearForce = 120.0,
     applied_transverse_force: DesignTransverseForce = 100.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness + 2.0 * root_radius, (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -142,7 +136,6 @@ def calculate(
             "- Plastic shear verification requires unstiffened web slenderness h_{w,c}/t_{w} <= 72 ε/η_{v}; slenderer webs require EN 1993-1-5 Cl. 5 shear-buckling design."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
         section_width=section_width,
@@ -191,22 +184,12 @@ def calculate(
             ),
         ] = min(effective["web_yield_strength"], effective["flange_yield_strength"])
 
-        effective_ltb_method: Annotated[
-            int,
-            symbol(
-                id="m_LT_eff",
-                glyph="m_{LT,eff}",
-                description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
-                unit="",
-            ),
-        ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
-
         imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
                 glyph="α_{LT}",
-                description="LTB imperfection factor for rolled channels (curve d: Table 6.4 / UK NA.2.17)",
+                description="LTB imperfection factor for rolled channels (EN 1993-1-1 Table 6.4 curve d, Cl. 6.3.2.2)",
                 unit="",
             ),
         ]] = 0.76
@@ -218,7 +201,7 @@ def calculate(
         web_thickness=web_thickness,
         applied_shear=applied_shear,
         eta=eta,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
     )
 
     web_cap = web_transverse_force(
@@ -232,7 +215,7 @@ def calculate(
         stiffener_spacing=stiffener_spacing,
         end_distance=end_distance,
         load_type=load_type,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     bending_cap = cross_section_bending(
@@ -241,7 +224,7 @@ def calculate(
         elastic_modulus=effective["elastic_modulus_y"],
         effective_modulus=effective["effective_modulus_y"],
         yield_strength=governing_yield_strength,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
         rho_v=shear_cap["high_shear_reduction_factor"],
         web_section_modulus=0.0,
     )
@@ -259,11 +242,11 @@ def calculate(
         section_modulus_y=bending_cap["governing_section_modulus"],
         yield_strength=governing_yield_strength,
         imperfection_factor_lt=imperfection_factor_lt,
-        ltb_method=effective_ltb_method,
-        lambda_lt_0=annex["lambda_lt_0"],
-        beta_lt=annex["beta_lt"],
-        gamma_m1=annex["gamma_m1"],
-        moment_modification_kc=moment_modification_kc,
+        ltb_method=2,
+        lambda_lt_0=0.2,
+        beta_lt=1.0,
+        gamma_m1=gamma_m1,
+        moment_modification_kc=1.0,
     )
 
     with document_section(

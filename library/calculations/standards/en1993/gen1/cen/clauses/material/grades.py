@@ -34,6 +34,19 @@ En10025Part: TypeAlias = Annotated[
     ),
 ]
 
+StrengthBasis: TypeAlias = Annotated[
+    Literal[1, 2],
+    symbol(
+        glyph="s_{mat}",
+        description="Nominal yield and tensile strength basis (EN 1993-1-1 Cl. 3.2.1(1))",
+        unit="",
+        labels={
+            1: "EN 10025-2/-3/-4:2019 product standard (Cl. 3.2.1(1)(a))",
+            2: "EN 1993-1-1 Table 3.1 simplified values (Cl. 3.2.1(1)(b))",
+        },
+    ),
+]
+
 ManufacturingProcess: TypeAlias = Annotated[
     Literal[1, 2],
     symbol(

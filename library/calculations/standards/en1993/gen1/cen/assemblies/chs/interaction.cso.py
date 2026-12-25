@@ -19,9 +19,6 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member im
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.hollow_section_strength import (
     calculate as hollow_section_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.interaction_cross_section import (
     calculate as interaction_cross_section,
 )
@@ -31,7 +28,7 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.interaction_memb
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -74,7 +71,6 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     applied_axial_force: DesignAxialForce = 300.0,
     applied_moment_y: DesignMomentY = 20.0,
     applied_moment_z: DesignMomentZ = 10.0,
@@ -82,6 +78,8 @@ def calculate(
     buckling_length_z: InteractionBucklingLengthZ = 4000.0,
     c_my: EquivalentMomentFactorY = 0.9,
     c_mz: EquivalentMomentFactorZ = 0.9,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert wall_thickness < outside_diameter / 2.0, (
         "Wall thickness must be less than half the outside diameter (t_t < d_out / 2)"
@@ -108,7 +106,6 @@ def calculate(
             "- Uses basic yield f_{yb} for cold-formed tubes, Table 6.2 curves a0/a (hot-finished) or c (cold-formed), and excludes high-shear reduction and torsion."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
@@ -174,7 +171,7 @@ def calculate(
                 description="Design cross-section axial resistance (Cl. 6.2.4)",
                 unit="kN",
             ),
-        ] = profile["area"] * material["yield_strength"] / (annex["gamma_m0"] * 1000.0)
+        ] = profile["area"] * material["yield_strength"] / (gamma_m0 * 1000.0)
 
         bending_resistance_y: Annotated[
             float,
@@ -184,7 +181,7 @@ def calculate(
                 description="Design cross-section bending resistance about y-y and z-z (Cl. 6.2.5)",
                 unit="kNm",
             ),
-        ] = governing_modulus_y * material["yield_strength"] / (annex["gamma_m0"] * 1.0e6)
+        ] = governing_modulus_y * material["yield_strength"] / (gamma_m0 * 1.0e6)
 
         buckling_moment_resistance_y: Annotated[
             float,
@@ -194,7 +191,7 @@ def calculate(
                 description="Member moment resistance with χ_LT = 1.0 (M_Rk / γ_M1)",
                 unit="kNm",
             ),
-        ] = governing_modulus_y * material["yield_strength"] / (annex["gamma_m1"] * 1.0e6)
+        ] = governing_modulus_y * material["yield_strength"] / (gamma_m1 * 1.0e6)
 
         ltb_reduction_factor: Final[Annotated[
             float,
@@ -228,7 +225,7 @@ def calculate(
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
         imperfection_factor=imperfection_factor,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_z = flexural_buckling(
@@ -237,7 +234,7 @@ def calculate(
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
         imperfection_factor=imperfection_factor,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     cs = interaction_cross_section(

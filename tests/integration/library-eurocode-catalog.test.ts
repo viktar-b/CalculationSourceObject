@@ -38,12 +38,18 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
     expect(geometry).toBeDefined();
     if (!steel || !geometry) return;
 
+    const isNationalOverlay = (r: CatalogReportSummary) =>
+      /^calculations\/standards\/en1993\/gen1\/(?!cen\/)/i.test(r.source ?? '');
     expect(steel.primaryCount).toBe(
-      reports.filter((r) => r.kind !== 'shared').length,
+      reports.filter((r) => r.kind !== 'shared' && !isNationalOverlay(r))
+        .length,
     );
     expect(steel.referenceCount).toBe(
-      reports.filter((r) => r.kind === 'shared' && r.group?.includes('EN 1993'))
-        .length,
+      reports.filter(
+        (r) =>
+          (r.kind === 'shared' && r.group?.includes('EN 1993')) ||
+          isNationalOverlay(r),
+      ).length,
     );
     expect(geometry.totalCount).toBe(
       reports.filter(
@@ -51,6 +57,37 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
       ).length,
     );
     expect(steel.totalCount + geometry.totalCount).toBe(reports.length);
+
+    // Sections and Topics remain 100% pure CEN (zero uk-* or de-* overlays)
+    for (const group of [...steel.sections, ...steel.topics]) {
+      for (const item of group.items) {
+        expect(item.report.id).not.toMatch(/^(?:uk|de)-/);
+      }
+    }
+
+    // UK and DE overlays route cleanly under Clauses view into dedicated per-jurisdiction sections
+    const ukGroup = steel.clauses.find(
+      (g) => g.value === 'steel:cls:ec3-national-annex-uk',
+    );
+    expect(ukGroup).toBeDefined();
+    expect(ukGroup?.label).toBe('National Annex · UK');
+    expect(ukGroup?.order).toBe(70);
+    expect(ukGroup?.items).toHaveLength(18);
+    for (const item of ukGroup?.items ?? []) {
+      expect(item.badge).toBe('UK');
+      expect(item.report.id.startsWith('uk-')).toBe(true);
+    }
+
+    const deGroup = steel.clauses.find(
+      (g) => g.value === 'steel:cls:ec3-national-annex-de',
+    );
+    expect(deGroup).toBeDefined();
+    expect(deGroup?.label).toBe('National Annex · DE');
+    expect(deGroup?.order).toBe(75);
+    expect(deGroup?.items.map((item) => item.report.id)).toEqual([
+      'de-en1993-national-annex',
+    ]);
+    expect(deGroup?.items[0]?.badge).toBe('DE');
 
     // Every steel report maps to a known profile (never the "other" fallback)
     expect(steel.sections.some((g) => g.value.endsWith(':other'))).toBe(false);
@@ -224,30 +261,30 @@ describe('library multi-Eurocode sidebar taxonomy', () => {
     ).toBe(true);
 
     const ukAnnex = classifyEurocodeReport({
-      id: 'en1993-uk-national-annex',
-      title: 'EN 1993 UK National Annex parameters',
+      id: 'uk-en1993-national-annex',
+      title: 'UK NA to BS EN 1993: National Annex parameters',
       source:
         'calculations/standards/en1993/gen1/uk/clauses/national_annex.cso.py',
-      group: 'EN 1993 · National Annexes',
+      group: 'National Annexes · UK',
       kind: 'shared',
       standards: ['NA to BS EN 1993-1-1'],
     });
     expect(ukAnnex.disciplineId).toBe('steel');
     expect(ukAnnex.layer).toBe('reference');
-    expect(ukAnnex.sectionLabel).toBe('National Annexes');
+    expect(ukAnnex.sectionLabel).toBe('National Annex · UK');
     expect(ukAnnex.badge).toBe('UK');
 
     const icelandAnnex = classifyEurocodeReport({
-      id: 'en1993-is-national-annex',
+      id: 'is-en1993-national-annex',
       title: 'EN 1993 Iceland National Annex parameters',
       source:
         'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
-      group: 'EN 1993 · National Annexes',
+      group: 'National Annexes · IS',
       kind: 'shared',
     });
     expect(icelandAnnex.disciplineId).toBe('steel');
     expect(icelandAnnex.layer).toBe('reference');
-    expect(icelandAnnex.sectionLabel).toBe('National Annexes');
+    expect(icelandAnnex.sectionLabel).toBe('National Annex · IS');
     expect(icelandAnnex.badge).toBe('IS');
   });
 });

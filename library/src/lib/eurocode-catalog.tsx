@@ -493,17 +493,12 @@ function classifySteelClause(
 
   if (
     id.includes('elastic-constants') ||
-    id.includes('national-annex') ||
     id.includes('yield-strength') ||
     id.includes('hollow-section-strength')
   ) {
-    const badge = id.includes('national-annex')
-      ? 'NA'
-      : id.includes('elastic')
-        ? '1-1'
-        : 'Mat';
+    const badge = id.includes('elastic') ? '1-1' : 'Mat';
     const shortLabel = id.includes('yield-strength')
-      ? 'EN 10025-2/-3/-4 yield & ultimate'
+      ? 'EN 10025 / Table 3.1 yield & ultimate'
       : id.includes('hollow-section-strength')
         ? 'EN 10210 / 10219 hollow strength'
         : stripEc3(title);
@@ -512,7 +507,7 @@ function classifySteelClause(
       disciplineId: 'steel',
       layer: 'reference',
       sectionKey: 'ec3-materials',
-      sectionLabel: 'Materials & Annex',
+      sectionLabel: 'Materials',
       sectionOrder: 10,
       shortLabel,
       badge,
@@ -668,22 +663,33 @@ function classifyNationalAnnexReport(
   disciplineId: string,
   jurisdiction: string,
 ): WorkspaceCatalogItem<CatalogReportSummary> {
-  const shortLabel =
-    capitalizeFirst(
-      report.title.replace(/^EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '').trim(),
-    ) || report.title;
+  const badge = formatJurisdictionBadge(jurisdiction);
+  const jurKey = badge.toLowerCase();
+  const sectionOrder = jurKey === 'uk' ? 70 : jurKey === 'de' ? 75 : 80;
+  const isClause = report.kind === 'shared';
+  const cleanedTitle = report.title
+    .replace(/^UK\s+NA\s+to\s+BS\s+EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
+    .replace(/^UK\s+NA\.2\.\d+\s*[:·-]?\s*/i, '')
+    .replace(
+      /^DIN\s+EN\s*199\d(?:-\d-\d)?\/NA(?:\s*\([^)]*\))?\s*[:·-]?\s*/i,
+      '',
+    )
+    .replace(/^EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
+    .trim();
+  const shortLabel = capitalizeFirst(cleanedTitle) || report.title;
   return {
     report,
     disciplineId,
     layer: 'reference',
     sectionKey:
       disciplineId === 'steel'
-        ? 'ec3-national-annexes'
-        : `${disciplineId}-national-annexes`,
-    sectionLabel: 'National Annexes',
-    sectionOrder: 70,
+        ? `ec3-national-annex-${jurKey}`
+        : `${disciplineId}-national-annex-${jurKey}`,
+    sectionLabel: `National Annex · ${badge}`,
+    sectionOrder,
     shortLabel,
-    badge: formatJurisdictionBadge(jurisdiction),
+    badge,
+    order: isClause ? 10 : 20,
   };
 }
 

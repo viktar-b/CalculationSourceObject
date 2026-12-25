@@ -359,7 +359,7 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
         inputs: { load_type: 1, applied_shear: 250 },
       },
       {
-        label: 'hot_rolled_i shear_web Type (b) high shear CEN NA',
+        label: 'hot_rolled_i shear_web Type (b) high shear CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/shear_web.cso.py',
         composed: true,
@@ -367,7 +367,6 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
           load_type: 2,
           applied_shear: 650,
           eta: 1.2,
-          national_annex: 2,
         },
       },
       {
@@ -378,18 +377,18 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
         inputs: { load_type: 3, stiff_bearing_length: 80, end_distance: 40 },
       },
       {
-        label: 'hot_rolled_i tension gross UK NA',
+        label: 'hot_rolled_i tension gross (gamma_M2=1.1)',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         composed: true,
-        inputs: { national_annex: 1, net_area_ratio: 1.0 },
+        inputs: { gamma_m2: 1.1, net_area_ratio: 1.0 },
       },
       {
-        label: 'hot_rolled_i tension net-section CEN NA',
+        label: 'hot_rolled_i tension net-section CEN (gamma_M2=1.25)',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         composed: true,
-        inputs: { national_annex: 2, net_area_ratio: 0.75 },
+        inputs: { gamma_m2: 1.25, net_area_ratio: 0.75 },
       },
       // Layer C: pfc
       {
@@ -405,16 +404,16 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
         inputs: { load_type: 3, applied_shear: 450, end_distance: 30 },
       },
       {
-        label: 'pfc tension gross UK NA',
+        label: 'pfc tension gross (gamma_M2=1.1)',
         source: 'standards/en1993/gen1/cen/assemblies/pfc/tension.cso.py',
         composed: true,
-        inputs: { national_annex: 1, net_area_ratio: 1.0 },
+        inputs: { gamma_m2: 1.1, net_area_ratio: 1.0 },
       },
       {
-        label: 'pfc tension net-section CEN NA',
+        label: 'pfc tension net-section CEN (gamma_M2=1.25)',
         source: 'standards/en1993/gen1/cen/assemblies/pfc/tension.cso.py',
         composed: true,
-        inputs: { national_annex: 2, net_area_ratio: 0.8 },
+        inputs: { gamma_m2: 1.25, net_area_ratio: 0.8 },
       },
       // Layer C: chs
       {
@@ -435,22 +434,22 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
         },
       },
       {
-        label: 'chs tension hot-finished gross UK NA',
+        label: 'chs tension hot-finished gross (gamma_M2=1.1)',
         source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 1,
-          national_annex: 1,
+          gamma_m2: 1.1,
           net_area_ratio: 1.0,
         },
       },
       {
-        label: 'chs tension cold-formed net-section CEN NA',
+        label: 'chs tension cold-formed net-section CEN (gamma_M2=1.25)',
         source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 2,
-          national_annex: 2,
+          gamma_m2: 1.25,
           net_area_ratio: 0.8,
         },
       },
@@ -468,22 +467,22 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
         inputs: { manufacturing_process: 2, applied_shear: 550, eta: 1.2 },
       },
       {
-        label: 'shs tension hot-finished gross UK NA',
+        label: 'shs tension hot-finished gross (gamma_M2=1.1)',
         source: 'standards/en1993/gen1/cen/assemblies/shs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 1,
-          national_annex: 1,
+          gamma_m2: 1.1,
           net_area_ratio: 1.0,
         },
       },
       {
-        label: 'shs tension cold-formed net-section CEN NA',
+        label: 'shs tension cold-formed net-section CEN (gamma_M2=1.25)',
         source: 'standards/en1993/gen1/cen/assemblies/shs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 2,
-          national_annex: 2,
+          gamma_m2: 1.25,
           net_area_ratio: 0.75,
         },
       },
@@ -501,22 +500,22 @@ describe('EN 1993 shear, web transverse force, and tension compile-first and inv
         inputs: { manufacturing_process: 2, applied_shear: 500, eta: 1.2 },
       },
       {
-        label: 'rhs tension hot-finished gross UK NA',
+        label: 'rhs tension hot-finished gross (gamma_M2=1.1)',
         source: 'standards/en1993/gen1/cen/assemblies/rhs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 1,
-          national_annex: 1,
+          gamma_m2: 1.1,
           net_area_ratio: 1.0,
         },
       },
       {
-        label: 'rhs tension cold-formed net-section CEN NA',
+        label: 'rhs tension cold-formed net-section CEN (gamma_M2=1.25)',
         source: 'standards/en1993/gen1/cen/assemblies/rhs/tension.cso.py',
         composed: true,
         inputs: {
           manufacturing_process: 2,
-          national_annex: 2,
+          gamma_m2: 1.25,
           net_area_ratio: 0.75,
         },
       },
@@ -680,6 +679,41 @@ for ratio in (0.0, 0.25, 0.5, 0.6, 0.75, 0.9, 1.0, 1.2):
         assert rho == 1.0
     prev_rho = rho
 
+# 1b. Pure CEN defaults (eta = 1.2, gamma_M2 = 1.25) and EN 1993-1-1 Cl. 6.2.6(3)(a)
+#     hot_rolled_i eta * h_w * t_w shear-area floor fix
+def_shear = shear_primitive()
+exp_cen_shear = shear_primitive(eta=1.2)
+assert math.isclose(
+    def_shear["shear_buckling_slenderness_limit"],
+    exp_cen_shear["shear_buckling_slenderness_limit"],
+    rel_tol=1e-12,
+)
+def_tens = tension_primitive(gross_area=5380.0, net_area=4000.0)
+exp_cen_tens = tension_primitive(gross_area=5380.0, net_area=4000.0, gamma_m2=1.25)
+assert math.isclose(
+    def_tens["ultimate_tension_resistance"],
+    exp_cen_tens["ultimate_tension_resistance"],
+    rel_tol=1e-12,
+)
+
+# 457x191 UB: geometric A_v = A - 2 b t_f + (t_w + 2 r) t_f < 1.2 * h_w * t_w,
+# so CEN eta = 1.2 strictly activates the Cl. 6.2.6(3)(a) eta * h_w * t_w floor.
+ub_kw = {
+    "section_depth": 457.0,
+    "section_width": 191.0,
+    "web_thickness": 8.5,
+    "flange_thickness": 12.7,
+    "root_radius": 10.2,
+}
+ub_eta_10 = i_shear_web(**ub_kw, eta=1.0)
+ub_eta_12 = i_shear_web(**ub_kw, eta=1.2)
+ub_default = i_shear_web(**ub_kw)
+expected_floor = 1.2 * (457.0 - 2.0 * 12.7) * 8.5
+assert math.isclose(ub_default["shear_area_z"], ub_eta_12["shear_area_z"], rel_tol=1e-12)
+assert math.isclose(ub_eta_12["shear_area_z"], expected_floor, rel_tol=1e-12)
+assert ub_eta_12["shear_area_z"] > ub_eta_10["shear_area_z"]
+assert ub_eta_12["plastic_shear_resistance"] > ub_eta_10["plastic_shear_resistance"]
+
 # 2. Web transverse force invariants across load types (a), (b), (c):
 #    F_Rd > 0, 0 < chi_F <= 1, F_Rd non-decreasing in stiff bearing length s_s,
 #    and Type (a) (one-flange shear-resisted, k_F = 6 + ...) >= Type (b) (opposing flanges, k_F = 3.5 + ...)
@@ -838,8 +872,8 @@ for tension_fn in (
     prev_n_t_uk = 0.0
     prev_n_t_cen = 0.0
     for r_net in (0.6, 0.75, 0.85, 1.0):
-        uk = tension_fn(national_annex=1, net_area_ratio=r_net)
-        cen = tension_fn(national_annex=2, net_area_ratio=r_net)
+        uk = tension_fn(gamma_m2=1.1, net_area_ratio=r_net)
+        cen = tension_fn(gamma_m2=1.25, net_area_ratio=r_net)
         assert uk["ultimate_tension_resistance"] > cen["ultimate_tension_resistance"]
         if r_net == 1.0:
             for out in (uk, cen):
@@ -871,10 +905,10 @@ for tension_fn in (
         prev_n_t_uk = uk["tension_resistance"]
         prev_n_t_cen = cen["tension_resistance"]
 
-# Explicit unperforated (r_net = 1.0) UK S460 and CEN S355 checks across all 6 profile callers
+# Explicit unperforated (r_net = 1.0) gamma_M2 = 1.1 S460 and CEN S355 checks across all 6 profile callers
 for open_fn in (i_tension, pfc_tension, welded_i_tension):
-    cen_s355 = open_fn(steel_grade=355, en10025_part=2, national_annex=2, net_area_ratio=1.0)
-    uk_s460 = open_fn(steel_grade=460, en10025_part=3, national_annex=1, net_area_ratio=1.0)
+    cen_s355 = open_fn(steel_grade=355, en10025_part=2, gamma_m2=1.25, net_area_ratio=1.0)
+    uk_s460 = open_fn(steel_grade=460, en10025_part=3, gamma_m2=1.1, net_area_ratio=1.0)
     for out in (cen_s355, uk_s460):
         assert out["ultimate_tension_resistance"] < out["plastic_tension_resistance"]
         assert math.isclose(
@@ -885,10 +919,10 @@ for open_fn in (i_tension, pfc_tension, welded_i_tension):
 
 for hollow_fn in (chs_tension, shs_tension, rhs_tension):
     cen_s355 = hollow_fn(
-        steel_grade=355, delivery_condition=1, national_annex=2, net_area_ratio=1.0
+        steel_grade=355, delivery_condition=1, gamma_m2=1.25, net_area_ratio=1.0
     )
     uk_s460 = hollow_fn(
-        steel_grade=460, delivery_condition=2, national_annex=1, net_area_ratio=1.0
+        steel_grade=460, delivery_condition=2, gamma_m2=1.1, net_area_ratio=1.0
     )
     for out in (cen_s355, uk_s460):
         assert out["ultimate_tension_resistance"] < out["plastic_tension_resistance"]
@@ -1037,19 +1071,19 @@ for process in (1, 2):
         inputs: {
           steel_grade: 355,
           en10025_part: 2,
-          national_annex: 2,
+          gamma_m2: 1.25,
           net_area_ratio: 1.0,
         },
         perforated: false,
       },
       {
-        label: 'hot_rolled_i UK S460 gross',
+        label: 'hot_rolled_i gamma_M2=1.1 S460 gross',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/tension.cso.py',
         inputs: {
           steel_grade: 460,
           en10025_part: 3,
-          national_annex: 1,
+          gamma_m2: 1.1,
           net_area_ratio: 1.0,
         },
         perforated: false,
@@ -1061,7 +1095,7 @@ for process in (1, 2):
         inputs: {
           steel_grade: 355,
           en10025_part: 2,
-          national_annex: 2,
+          gamma_m2: 1.25,
           net_area_ratio: 0.75,
         },
         perforated: true,
@@ -1072,18 +1106,18 @@ for process in (1, 2):
         inputs: {
           steel_grade: 355,
           delivery_condition: 1,
-          national_annex: 2,
+          gamma_m2: 1.25,
           net_area_ratio: 1.0,
         },
         perforated: false,
       },
       {
-        label: 'chs UK S460 gross',
+        label: 'chs gamma_M2=1.1 S460 gross',
         source: 'standards/en1993/gen1/cen/assemblies/chs/tension.cso.py',
         inputs: {
           steel_grade: 460,
           delivery_condition: 2,
-          national_annex: 1,
+          gamma_m2: 1.1,
           net_area_ratio: 1.0,
         },
         perforated: false,
@@ -1094,7 +1128,7 @@ for process in (1, 2):
         inputs: {
           steel_grade: 355,
           delivery_condition: 1,
-          national_annex: 2,
+          gamma_m2: 1.25,
           net_area_ratio: 0.75,
         },
         perforated: true,

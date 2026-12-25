@@ -1,7 +1,7 @@
 """Major-axis bending and lateral-torsional buckling resistance for rectangular hollow sections (RHS)."""
 
 import math
-from typing import Annotated
+from typing import Annotated, Final
 
 from cso_python import (
     CalculationResults,
@@ -19,21 +19,15 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_m
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     LtbBucklingLength,
-    LtbMethod,
     MomentFactorC1,
-    MomentModificationKc,
     ShearReductionFactor,
 )
 from standards.en1993.gen1.cen.clauses.material.constants import (
@@ -45,6 +39,7 @@ from standards.en1993.gen1.cen.clauses.material.grades import (
     ManufacturingProcess,
     SteelGrade,
 )
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 
 from .inputs import SectionDepth, SectionWidth, WallThickness
 
@@ -53,7 +48,7 @@ from .inputs import SectionDepth, SectionWidth, WallThickness
     id="en1993-rhs-bending-ltb",
     title="EN 1993: Rectangular hollow section bending and LTB resistance",
     metadata={
-        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
+        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2.2",
         "keyOutputs": [
             "section_class",
             "bending_resistance",
@@ -74,12 +69,11 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     buckling_length_lt: LtbBucklingLength = 6000.0,
     moment_factor_c1: MomentFactorC1 = 1.0,
-    ltb_method: LtbMethod = 2,
-    moment_modification_kc: MomentModificationKc = 1.0,
     rho_v: ShearReductionFactor = 0.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -96,12 +90,11 @@ def calculate(
         id="scope",
         content=(
             "- Major-axis (y-y) bending with warping neglected (I_{w} = 0); square or minor-axis sections (h_{t} <= b_{t}) are not susceptible to LTB (Cl. 6.3.2.1(2)).\n"
-            "- LTB is inactive when L_{cr,LT} <= L_{c,LT}; UK NA.2.17 Cl. 6.3.2.3 uses h_{t}/b_{t} curves b/c/d for hot-finished and c/d for cold-formed hollow sections, while Cl. 6.3.2.2 general case (and CEN) uses curve d.\n"
+            "- LTB is inactive when L_{cr,LT} <= L_{c,LT}; CEN EN 1993-1-1 Table 6.4 classifies hollow sections under 'Other cross-sections' (Cl. 6.3.2.2 general case, curve d, plateau 0.2).\n"
             "- Cl. 6.2.8 high-shear reduction uses conservative full-section (1 - ρ_{V}); excludes biaxial bending and axial interaction."
         ),
     )
 
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
         section_width=section_width,
@@ -117,7 +110,7 @@ def calculate(
         elastic_modulus=effective["elastic_modulus_y"],
         effective_modulus=effective["effective_modulus_y"],
         yield_strength=effective["yield_strength"],
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
         rho_v=rho_v,
         web_section_modulus=0.0,
     )
@@ -134,77 +127,25 @@ def calculate(
         id="ltb-parameters",
         title="Hollow-section LTB curve and limiting length",
     ):
-        depth_to_width_ratio: Annotated[
-            float,
-            symbol(
-                id="r_hb",
-                glyph="r_{hb}",
-                description="Section depth-to-width ratio",
-                unit="",
-            ),
-        ] = section_depth / section_width
-
-        effective_ltb_method: Annotated[
-            int,
-            symbol(
-                id="m_LT_eff",
-                glyph="m_{LT,eff}",
-                description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
-                unit="",
-            ),
-        ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
-
-        hot_finished_uk_imperfection_factor: Annotated[
-            float,
-            symbol(
-                id="alpha_LT_hf_uk",
-                glyph="α_{LT,HF,UK}",
-                description="UK NA.2.17 hot-finished hollow-section imperfection factor (b for r_hb <= 2, c for 2 < r_hb <= 3.1, d for r_hb > 3.1)",
-                unit="",
-            ),
-        ] = (
-            0.34
-            if depth_to_width_ratio <= 2.0
-            else 0.49
-            if depth_to_width_ratio <= 3.1
-            else 0.76
-        )
-
-        cold_formed_uk_imperfection_factor: Annotated[
-            float,
-            symbol(
-                id="alpha_LT_cf_uk",
-                glyph="α_{LT,CF,UK}",
-                description="UK NA.2.17 cold-formed hollow-section imperfection factor (c for r_hb <= 2, d for r_hb > 2)",
-                unit="",
-            ),
-        ] = 0.49 if depth_to_width_ratio <= 2.0 else 0.76
-
-        imperfection_factor_lt: Annotated[
+        imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
                 glyph="α_{LT}",
-                description="Governing LTB imperfection factor (UK NA.2.17 Cl. 6.3.2.3 hollow-section curves or Cl. 6.3.2.2 general-case curve d)",
+                description="LTB imperfection factor for hollow sections (EN 1993-1-1 Table 6.4 curve d, Cl. 6.3.2.2)",
                 unit="",
             ),
-        ] = (
-            0.76
-            if effective_ltb_method == 2
-            else hot_finished_uk_imperfection_factor
-            if manufacturing_process == 1
-            else cold_formed_uk_imperfection_factor
-        )
+        ]] = 0.76
 
-        active_lambda_lt_0: Annotated[
+        general_lambda_lt_0: Final[Annotated[
             float,
             symbol(
-                id="lambda_LT_0_act",
-                glyph='bar(lambda)_{"LT,0,act"}',
-                description="Active LTB plateau slenderness governing limiting length L_c,LT",
+                id="lambda_LT_0_gen",
+                glyph='bar(lambda)_{"LT,0,gen"}',
+                description="Cl. 6.3.2.2 general-case LTB plateau slenderness governing limiting length L_c,LT",
                 unit="",
             ),
-        ] = annex["lambda_lt_0"] if effective_ltb_method == 1 else 0.2
+        ]] = 0.2
 
         shear_modulus: Annotated[
             float,
@@ -222,11 +163,11 @@ def calculate(
             symbol(
                 id="L_c_LT",
                 glyph="L_{c,LT}",
-                description="Limiting unrestrained length where λ̄_LT = λ̄_LT,0 (LTB inactive for L_cr,LT <= L_c,LT)",
+                description="Limiting unrestrained length where λ̄_LT = 0.2 (LTB inactive for L_cr,LT <= L_c,LT)",
                 unit="mm",
             ),
         ] = (
-            active_lambda_lt_0**2
+            general_lambda_lt_0**2
             * moment_factor_c1
             * math.pi
             * math.sqrt(
@@ -243,11 +184,11 @@ def calculate(
         section_modulus_y=bending["governing_section_modulus"],
         yield_strength=effective["yield_strength"],
         imperfection_factor_lt=imperfection_factor_lt,
-        ltb_method=effective_ltb_method,
-        lambda_lt_0=annex["lambda_lt_0"],
-        beta_lt=annex["beta_lt"],
-        gamma_m1=annex["gamma_m1"],
-        moment_modification_kc=moment_modification_kc,
+        ltb_method=2,
+        lambda_lt_0=0.2,
+        beta_lt=1.0,
+        gamma_m1=gamma_m1,
+        moment_modification_kc=1.0,
     )
 
     with document_section(

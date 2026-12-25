@@ -181,12 +181,10 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         ] ?? 0,
         `${mod.source} elastic_constants`,
       ).toBe(0);
-      expect(
-        moduleCounts[
-          'standards/en1993/gen1/cen/clauses/national_annex.cso.py'
-        ] ?? 0,
-        `${mod.source} national_annex`,
-      ).toBeLessThanOrEqual(1);
+      const annexCount = Object.entries(moduleCounts)
+        .filter(([moduleId]) => moduleId.endsWith('/national_annex.cso.py'))
+        .reduce((acc, [, count]) => acc + count, 0);
+      expect(annexCount, `${mod.source} pure CEN zero national_annex`).toBe(0);
       expect(
         moduleCounts[mod.propertiesModule] ?? 0,
         `${mod.source} properties`,
@@ -378,7 +376,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         manufacturing_process: 1,
         steel_grade: 355,
         delivery_condition: 1,
-        national_annex: 2,
+        gamma_m2: 1.25,
         net_area_ratio: 0.8,
       },
     ).rootOutputs;
@@ -391,7 +389,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         manufacturing_process: 1,
         steel_grade: 355,
         delivery_condition: 1,
-        national_annex: 2,
+        gamma_m2: 1.25,
         net_area_ratio: 0.8,
       },
     ).rootOutputs;
@@ -535,7 +533,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         toe_radius: 6,
         angle_spacing: 10,
         steel_grade: 355,
-        national_annex: 2,
+        gamma_m2: 1.25,
         connection_mode: 3,
       },
     ).rootOutputs;
@@ -558,7 +556,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         angle_spacing: 10,
         angle_orientation: 1,
         steel_grade: 355,
-        national_annex: 2,
+        gamma_m2: 1.25,
         connection_mode: 3,
       },
     ).rootOutputs;
@@ -578,7 +576,7 @@ describe('EN 1993 angle effective bending and remaining tension modules', () => 
         angle_spacing: 10,
         angle_orientation: 1,
         steel_grade: 355,
-        national_annex: 2,
+        gamma_m2: 1.25,
         connection_mode: 3,
       },
     ).rootOutputs;

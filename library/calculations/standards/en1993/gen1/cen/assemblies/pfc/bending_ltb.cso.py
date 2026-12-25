@@ -18,24 +18,19 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_m
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     LtbBucklingLength,
-    LtbMethod,
     MomentFactorC1,
-    MomentModificationKc,
     ShearReductionFactor,
 )
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 
 from .inputs import (
     FlangeThickness,
@@ -50,7 +45,7 @@ from .inputs import (
     id="en1993-pfc-bending-ltb",
     title="EN 1993: Parallel flange channel bending and LTB resistance",
     metadata={
-        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
+        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2.2",
         "keyOutputs": [
             "section_class",
             "bending_resistance",
@@ -72,12 +67,11 @@ def calculate(
     root_radius: RootRadius = 12.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_lt: LtbBucklingLength = 5000.0,
     moment_factor_c1: MomentFactorC1 = 1.0,
-    ltb_method: LtbMethod = 2,
-    moment_modification_kc: MomentModificationKc = 1.0,
     rho_v: ShearReductionFactor = 0.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness + 2.0 * root_radius, (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -112,10 +106,9 @@ def calculate(
         content=(
             "- Monosymmetric channel bent about symmetry axis y-y with transverse load through shear centre S (no primary torsion); uses governing f_{y,gov} = min(f_{y,w}, f_{y,fl}).\n"
             "- Cl. 6.2.8 high-shear reduction applies conservative full-section (1 - ρ_{V}).\n"
-            "- Uses curve d (α_{LT} = 0.76) for all h_{t}/b_{t} ratios: UK NA.2.17 permits Cl. 6.3.2.3 (all other hot-rolled sections), while CEN applies Cl. 6.3.2.2 general case."
+            "- Applies EN 1993-1-1 Cl. 6.3.2.2 general case with Table 6.4 curve d (α_{LT} = 0.76) for rolled channels ('Other cross-sections')."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
         section_width=section_width,
@@ -146,7 +139,7 @@ def calculate(
         elastic_modulus=effective["elastic_modulus_y"],
         effective_modulus=effective["effective_modulus_y"],
         yield_strength=governing_yield_strength,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
         rho_v=rho_v,
         web_section_modulus=0.0,
     )
@@ -163,22 +156,12 @@ def calculate(
         id="ltb-curve",
         title="Lateral-torsional buckling curve selection",
     ):
-        effective_ltb_method: Annotated[
-            int,
-            symbol(
-                id="m_LT_eff",
-                glyph="m_{LT,eff}",
-                description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
-                unit="",
-            ),
-        ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
-
         imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
                 glyph="α_{LT}",
-                description="LTB imperfection factor for rolled channels (curve d: Table 6.4 / UK NA.2.17 all other hot-rolled sections)",
+                description="LTB imperfection factor for rolled channels (EN 1993-1-1 Table 6.4 curve d, Cl. 6.3.2.2)",
                 unit="",
             ),
         ]] = 0.76
@@ -188,11 +171,11 @@ def calculate(
         section_modulus_y=bending["governing_section_modulus"],
         yield_strength=governing_yield_strength,
         imperfection_factor_lt=imperfection_factor_lt,
-        ltb_method=effective_ltb_method,
-        lambda_lt_0=annex["lambda_lt_0"],
-        beta_lt=annex["beta_lt"],
-        gamma_m1=annex["gamma_m1"],
-        moment_modification_kc=moment_modification_kc,
+        ltb_method=2,
+        lambda_lt_0=0.2,
+        beta_lt=1.0,
+        gamma_m1=gamma_m1,
+        moment_modification_kc=1.0,
     )
 
     with document_section(

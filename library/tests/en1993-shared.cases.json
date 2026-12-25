@@ -85,6 +85,54 @@
       "inputs": { "thickness": 120.0, "steel_grade": 460, "en10025_part": 4 }
     },
     {
+      "id": "fy-table31-s355-p2-t30",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 1993-1-1 Table 3.1 (t <= 40 mm)",
+      "inputs": {
+        "thickness": 30.0,
+        "steel_grade": 355,
+        "en10025_part": 2,
+        "strength_source": 2
+      },
+      "checks": [{ "kind": "range", "output": "yield_strength", "gt": 300 }]
+    },
+    {
+      "id": "fy-table31-s355-p2-t60",
+      "target": "en1993-yield-strength",
+      "branch": "S355 EN 1993-1-1 Table 3.1 (40 < t <= 80 mm)",
+      "inputs": {
+        "thickness": 60.0,
+        "steel_grade": 355,
+        "en10025_part": 2,
+        "strength_source": 2
+      },
+      "checks": [{ "kind": "range", "output": "yield_strength", "gt": 300 }]
+    },
+    {
+      "id": "fy-table31-s460-p3-t50",
+      "target": "en1993-yield-strength",
+      "branch": "S460N/NL EN 1993-1-1 Table 3.1 (40 < t <= 80 mm)",
+      "inputs": {
+        "thickness": 50.0,
+        "steel_grade": 460,
+        "en10025_part": 3,
+        "strength_source": 2
+      },
+      "checks": [{ "kind": "range", "output": "yield_strength", "gt": 400 }]
+    },
+    {
+      "id": "fy-table31-s275-p4-t30",
+      "target": "en1993-yield-strength",
+      "branch": "S275M/ML EN 1993-1-1 Table 3.1 (t <= 40 mm)",
+      "inputs": {
+        "thickness": 30.0,
+        "steel_grade": 275,
+        "en10025_part": 4,
+        "strength_source": 2
+      },
+      "checks": [{ "kind": "range", "output": "ultimate_strength", "gt": 350 }]
+    },
+    {
       "id": "internal-plate-stocky",
       "target": "en1993-internal-plate-reduction",
       "branch": "Uniform compression (psi = 1.0), stocky plate (rho = 1)",
@@ -315,6 +363,32 @@
       "messageIncludes": "long products"
     },
     {
+      "id": "fy-reject-table31-over-80",
+      "target": "en1993-yield-strength",
+      "guard": "assert",
+      "reason": "EN 1993-1-1 Table 3.1 covers nominal thickness t <= 80 mm only",
+      "inputs": {
+        "thickness": 90.0,
+        "steel_grade": 355,
+        "en10025_part": 2,
+        "strength_source": 2
+      },
+      "messageIncludes": "Table 3.1"
+    },
+    {
+      "id": "fy-reject-table31-s460-part2",
+      "target": "en1993-yield-strength",
+      "guard": "assert",
+      "reason": "EN 1993-1-1 Table 3.1 lists S460 only under EN 10025-3/-4",
+      "inputs": {
+        "thickness": 20.0,
+        "steel_grade": 460,
+        "en10025_part": 2,
+        "strength_source": 2
+      },
+      "messageIncludes": "Table 3.1"
+    },
+    {
       "id": "internal-plate-reject-psi-high",
       "target": "en1993-internal-plate-reduction",
       "guard": "bounds",
@@ -366,6 +440,14 @@
         "fy-s355-p2-t90",
         "fy-s355-p2-t120"
       ]
+    },
+    {
+      "id": "fy-table31-non-increasing-in-thickness",
+      "kind": "monotonicity",
+      "description": "EN 1993-1-1 Table 3.1 yield strength f_y strictly decreases across the 40 mm threshold",
+      "output": "yield_strength",
+      "direction": "strictly-decreasing",
+      "cases": ["fy-table31-s355-p2-t30", "fy-table31-s355-p2-t60"]
     },
     {
       "id": "internal-plate-rho-unit-interval",

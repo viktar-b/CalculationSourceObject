@@ -14,9 +14,6 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
@@ -26,7 +23,7 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import (
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -62,10 +59,10 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
-    eta: ShearBucklingEta = 1.0,
+    eta: ShearBucklingEta = 1.2,
     applied_moment_y: DesignMomentY = 120.0,
     applied_shear: DesignShearForce = 200.0,
+    gamma_m0: GammaM0 = 1.0,
 ) -> CalculationResults:
     assert manufacturing_process != 2 or wall_thickness <= 40.0, (
         "Cold-formed hollow sections (EN 10219-1/-2) cover nominal wall thickness t_t <= 40 mm"
@@ -115,7 +112,6 @@ def calculate(
             "- Plastic shear verification requires unstiffened web slenderness h_{w,c}/t_{t} <= 72 ε/η_{v}; slenderer webs require EN 1993-1-5 Cl. 5 shear-buckling design."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
         wall_thickness=wall_thickness,
@@ -155,7 +151,7 @@ def calculate(
         web_thickness=wall_thickness,
         applied_shear=applied_shear,
         eta=eta,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
     )
 
     bending_cap = cross_section_bending(
@@ -164,7 +160,7 @@ def calculate(
         elastic_modulus=effective["elastic_modulus_y"],
         effective_modulus=effective["effective_modulus_y"],
         yield_strength=effective["yield_strength"],
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
         rho_v=shear_cap["high_shear_reduction_factor"],
         web_section_modulus=0.0,
     )

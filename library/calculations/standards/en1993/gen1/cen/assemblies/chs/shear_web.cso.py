@@ -14,16 +14,13 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.hollow_section_strength import (
     calculate as hollow_section_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import (
     calculate as shear_resistance,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -53,8 +50,8 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     applied_shear: DesignShearForce = 150.0,
+    gamma_m0: GammaM0 = 1.0,
 ) -> CalculationResults:
     assert wall_thickness < outside_diameter / 2.0, (
         "Wall thickness must be less than half the outside diameter (t_t < d_out / 2)"
@@ -96,7 +93,6 @@ def calculate(
         ),
     )
 
-    na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
@@ -125,7 +121,7 @@ def calculate(
         web_depth=flat_web_depth,
         web_thickness=wall_thickness,
         applied_shear=applied_shear,
-        gamma_m0=na_factors["gamma_m0"],
+        gamma_m0=gamma_m0,
     )
 
     return {

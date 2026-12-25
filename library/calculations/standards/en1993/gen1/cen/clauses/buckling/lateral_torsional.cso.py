@@ -20,7 +20,7 @@ from .ltb_types import LtbMethod, MomentModificationKc
     id="en1993-lateral-torsional-buckling",
     title="EN 1993-1-1 lateral-torsional buckling resistance",
     metadata={
-        "standard": "EN 1993-1-1 Cl. 6.3.2.1–6.3.2.3 / UK NA.2.17",
+        "standard": "EN 1993-1-1 Cl. 6.3.2.1–6.3.2.3",
         "keyOutputs": [
             "ltb_slenderness",
             "modified_ltb_reduction_factor",

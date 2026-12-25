@@ -509,7 +509,19 @@ describe('parallel library verification and multi-branch test runner', () => {
       'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
       minimalCalc(),
     );
-    expect(checkArchitectureContract(kwGood, []).ok).toBe(true);
+    expect(
+      checkArchitectureContract(kwGood, [
+        {
+          id: 'is-en1993-national-annex',
+          title: 'Iceland National Annex parameters',
+          source:
+            'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
+          function: 'calculate',
+          projectRoot: 'calculations',
+          kind: 'shared',
+        },
+      ]).ok,
+    ).toBe(true);
 
     // 2. Rejects core -> standards and core/geometry/primitives -> core/geometry/sections
     const coreUp = makeTempDir('cso-arch-core-up-');
@@ -624,7 +636,7 @@ describe('parallel library verification and multi-branch test runner', () => {
     );
     expect(checkArchitectureContract(validDag, []).ok).toBe(true);
 
-    // 7. CEN citation hygiene rejects BS EN / DIN EN / NF EN / NEN EN / BS 4-1 / BS 5950 in cen/ & reports.json
+    // 7. Strict zero-allowlist CEN citation hygiene rejects BS EN / DIN EN / NF EN / NEN EN / BS 4-1 / BS 5950 / UK NA / NA.2. / national_annex / AD 351 / DASt / CNC2M in cen/ & reports.json
     const cenCitationSrc = makeTempDir('cso-arch-cen-src-');
     writePy(
       cenCitationSrc,
@@ -633,6 +645,48 @@ describe('parallel library verification and multi-branch test runner', () => {
     );
     expect(() => checkArchitectureContract(cenCitationSrc, [])).toThrow(
       /national standard prefix\/reference "BS EN" is disallowed/u,
+    );
+
+    const cenUkNaSrc = makeTempDir('cso-arch-cen-ukna-');
+    writePy(
+      cenUkNaSrc,
+      'calculations/standards/en1993/gen1/cen/clauses/sample.cso.py',
+      minimalCalc(['# Per UK NA Cl. NA.2.17']),
+    );
+    expect(() =>
+      checkArchitectureContract(cenUkNaSrc, [
+        {
+          id: 'en1993-sample',
+          title: 'Sample',
+          source:
+            'calculations/standards/en1993/gen1/cen/clauses/sample.cso.py',
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/national standard prefix\/reference "UK NA" is disallowed/u);
+
+    const cenNationalAnnexSrc = makeTempDir('cso-arch-cen-na-id-');
+    writePy(
+      cenNationalAnnexSrc,
+      'calculations/standards/en1993/gen1/cen/clauses/sample.cso.py',
+      minimalCalc(['# legacy national_annex selector']),
+    );
+    expect(() =>
+      checkArchitectureContract(cenNationalAnnexSrc, [
+        {
+          id: 'en1993-sample',
+          title: 'Sample',
+          source:
+            'calculations/standards/en1993/gen1/cen/clauses/sample.cso.py',
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(
+      /national standard prefix\/reference "national_annex" is disallowed/u,
     );
 
     const cenCitationManifest = makeTempDir('cso-arch-cen-manifest-');
@@ -837,6 +891,60 @@ describe('parallel library verification and multi-branch test runner', () => {
         },
       ]).ok,
     ).toBe(true);
+
+    // 14. National overlay manifest rules (prefix, projectRoot, kind: "shared" for clauses)
+    const badOverlayPrefix = makeTempDir('cso-arch-overlay-prefix-');
+    writePy(
+      badOverlayPrefix,
+      'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+      minimalCalc(),
+    );
+    expect(() =>
+      checkArchitectureContract(badOverlayPrefix, [
+        {
+          id: 'en1993-uk-sample',
+          title: 'UK sample',
+          source: 'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+          function: 'calculate',
+          projectRoot: 'calculations',
+          kind: 'shared',
+        },
+      ]),
+    ).toThrow(/national overlay report id must start with "uk-"/u);
+
+    expect(() =>
+      checkArchitectureContract(badOverlayPrefix, [
+        {
+          id: 'uk-sample',
+          title: 'UK sample',
+          source: 'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+          function: 'calculate',
+          projectRoot: 'calculations',
+          kind: 'report',
+        },
+      ]),
+    ).toThrow(/national overlay clause module must set "kind": "shared"/u);
+
+    const ukClauseToCenAsm = makeTempDir('cso-arch-uk-clause-asm-');
+    writePy(
+      ukClauseToCenAsm,
+      'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+      minimalCalc([
+        'from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.properties import calculate as props',
+      ]),
+    );
+    expect(() =>
+      checkArchitectureContract(ukClauseToCenAsm, [
+        {
+          id: 'uk-sample',
+          title: 'UK sample',
+          source: 'calculations/standards/en1993/gen1/uk/clauses/sample.cso.py',
+          function: 'calculate',
+          projectRoot: 'calculations',
+          kind: 'shared',
+        },
+      ]),
+    ).toThrow(/clauses\/ must not import from assemblies\//u);
   });
 
   test('extract-formula-history tracks branchDiff across move + heavy edit, deleted helpers, and deleted commits', () => {

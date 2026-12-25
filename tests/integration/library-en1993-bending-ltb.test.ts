@@ -52,6 +52,27 @@ const BENDING_LTB_MODULES = [
     source: 'standards/en1993/gen1/cen/assemblies/chs/effective_bending.cso.py',
     needsProjectRoot: true,
   },
+  {
+    source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source:
+      'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/uk/assemblies/welded_i/bending_ltb.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/uk/assemblies/pfc/bending_ltb.cso.py',
+    needsProjectRoot: true,
+  },
+  {
+    source: 'standards/en1993/gen1/uk/assemblies/rhs/bending_ltb.cso.py',
+    needsProjectRoot: true,
+  },
 ] as const;
 
 let tempDir = '';
@@ -251,18 +272,17 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
           rho_v: 0.2,
         },
       },
-      // Layer C: hot_rolled_i/bending_ltb
+      // Layer C: UK & CEN hot_rolled_i/bending_ltb
       {
         label: 'hot_rolled_i UK NA rolled h/b <= 2 (curve b)',
         source:
-          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
+          'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 250,
           section_width: 250,
           web_thickness: 10,
           flange_thickness: 16,
           root_radius: 15,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 6000,
         },
@@ -271,14 +291,13 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
         label:
           'hot_rolled_i UK NA rolled 2 < h/b <= 3.1 (curve c, k_c < 1, high shear)',
         source:
-          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
+          'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 450,
           section_width: 190,
           web_thickness: 9,
           flange_thickness: 14,
           root_radius: 10,
-          national_annex: 1,
           ltb_method: 1,
           moment_factor_c1: 1.13,
           moment_modification_kc: 0.86,
@@ -288,20 +307,19 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       {
         label: 'hot_rolled_i UK NA rolled h/b > 3.1 (curve d)',
         source:
-          'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
+          'standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
           section_depth: 1056,
           section_width: 314,
           web_thickness: 36,
           flange_thickness: 64,
           root_radius: 30,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 8000,
         },
       },
       {
-        label: 'hot_rolled_i CEN NA rolled h/b > 3.1 (curve c)',
+        label: 'hot_rolled_i CEN rolled h/b > 3.1 (curve c)',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/bending_ltb.cso.py',
         inputs: {
@@ -310,7 +328,6 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
           web_thickness: 36,
           flange_thickness: 64,
           root_radius: 30,
-          national_annex: 2,
           ltb_method: 1,
           buckling_length_lt: 8000,
         },
@@ -347,62 +364,74 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
           buckling_length_lt: 5000,
         },
       },
-      // Layer C: pfc/bending_ltb
+      // Layer C: UK welded_i/bending_ltb (NA.2.17(b) c/d + h/b > 3.1 Cl. 6.3.2.2 fallback)
       {
-        label: 'pfc general case default (curve d)',
+        label: 'welded_i UK NA h/b <= 2 (curve c, 0.2/1.0)',
+        source:
+          'standards/en1993/gen1/uk/assemblies/welded_i/bending_ltb.cso.py',
+        inputs: {
+          section_depth: 400,
+          section_width: 240,
+          web_thickness: 10,
+          flange_thickness: 18,
+          weld_throat: 6,
+          ltb_method: 1,
+          buckling_length_lt: 6000,
+        },
+      },
+      {
+        label: 'welded_i UK NA h/b > 3.1 fallback to Cl. 6.3.2.2 (curve d)',
+        source:
+          'standards/en1993/gen1/uk/assemblies/welded_i/bending_ltb.cso.py',
+        inputs: {
+          section_depth: 800,
+          section_width: 220,
+          web_thickness: 12,
+          flange_thickness: 22,
+          weld_throat: 6,
+          ltb_method: 1,
+          buckling_length_lt: 6000,
+        },
+      },
+      // Layer C: pfc/bending_ltb (CEN general case & UK NA.2.17 overlay)
+      {
+        label: 'pfc CEN general case default (curve d)',
         source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
       },
       {
         label: 'pfc UK NA Cl. 6.3.2.3 shallow channel h/b <= 2 (curve d, k_c)',
-        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 180,
           section_width: 100,
           web_thickness: 8,
           flange_thickness: 12,
           root_radius: 10,
-          national_annex: 1,
           ltb_method: 1,
           moment_modification_kc: 0.9,
         },
       },
       {
         label: 'pfc UK NA Cl. 6.3.2.3 medium channel 2 < h/b <= 3.1 (curve d)',
-        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 260,
           section_width: 90,
           web_thickness: 10,
           flange_thickness: 14,
           root_radius: 12,
-          national_annex: 1,
           ltb_method: 1,
         },
       },
       {
         label: 'pfc UK NA Cl. 6.3.2.3 deep channel h/b > 3.1 (curve d)',
-        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/pfc/bending_ltb.cso.py',
         inputs: {
           section_depth: 430,
           section_width: 100,
           web_thickness: 11,
           flange_thickness: 19,
           root_radius: 15,
-          national_annex: 1,
-          ltb_method: 1,
-        },
-      },
-      {
-        label:
-          'pfc CEN NA with ltb_method=1 falls back to general case curve d',
-        source: 'standards/en1993/gen1/cen/assemblies/pfc/bending_ltb.cso.py',
-        inputs: {
-          section_depth: 260,
-          section_width: 90,
-          web_thickness: 10,
-          flange_thickness: 14,
-          root_radius: 12,
-          national_annex: 2,
           ltb_method: 1,
         },
       },
@@ -422,7 +451,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       // Layer C: chs/bending_ltb
       {
-        label: 'chs Class 1 hot-finished UK NA',
+        label: 'chs Class 1 hot-finished CEN',
         source: 'standards/en1993/gen1/cen/assemblies/chs/bending_ltb.cso.py',
       },
       {
@@ -456,7 +485,7 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
           manufacturing_process: 2,
           steel_grade: 460,
           delivery_condition: 3,
-          national_annex: 2,
+          gamma_m1_shell: 1.1,
           shell_length: 6000,
         },
       },
@@ -477,14 +506,13 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
         },
       },
       {
-        label: 'shs Class 3 hot-finished CEN NA',
+        label: 'shs Class 3 hot-finished CEN',
         source: 'standards/en1993/gen1/cen/assemblies/shs/bending_ltb.cso.py',
         inputs: {
           section_depth: 180,
           wall_thickness: 5,
           manufacturing_process: 1,
           steel_grade: 355,
-          national_annex: 2,
         },
       },
       {
@@ -498,38 +526,35 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
           delivery_condition: 2,
         },
       },
-      // Layer C: rhs/bending_ltb
+      // Layer C: rhs/bending_ltb (CEN general case & UK NA.2.17 overlay)
       {
-        label: 'rhs slender beam active LTB (general case)',
+        label: 'rhs CEN slender beam active LTB (general case)',
         source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
           wall_thickness: 8,
           buckling_length_lt: 15000,
-          ltb_method: 2,
         },
       },
       {
-        label: 'rhs short beam plateau (L_cr <= L_c)',
+        label: 'rhs CEN short beam plateau (L_cr <= L_c)',
         source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
           wall_thickness: 10,
           buckling_length_lt: 1500,
-          ltb_method: 2,
         },
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 hot-finished h/b <= 2 (curve b)',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
           wall_thickness: 8,
           manufacturing_process: 1,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 20000,
         },
@@ -537,13 +562,12 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       {
         label:
           'rhs UK NA Cl. 6.3.2.3 hot-finished 2 < h/b <= 3.1 (curve c, k_c)',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
           wall_thickness: 8,
           manufacturing_process: 1,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 20000,
           moment_modification_kc: 0.85,
@@ -551,53 +575,38 @@ describe('EN 1993-1-1 bending & LTB primitives and profile modules', () => {
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 hot-finished h/b > 3.1 (curve d)',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 350,
           section_width: 100,
           wall_thickness: 8,
           manufacturing_process: 1,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 20000,
         },
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 cold-formed h/b <= 2 (curve c)',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 200,
           section_width: 100,
           wall_thickness: 8,
           manufacturing_process: 2,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 20000,
         },
       },
       {
         label: 'rhs UK NA Cl. 6.3.2.3 cold-formed h/b > 2 (curve d)',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/rhs/bending_ltb.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
           wall_thickness: 8,
           manufacturing_process: 2,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 20000,
-        },
-      },
-      {
-        label: 'rhs CEN NA with ltb_method=1 falls back to general case',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/bending_ltb.cso.py',
-        inputs: {
-          section_depth: 300,
-          section_width: 100,
-          wall_thickness: 8,
-          national_annex: 2,
-          ltb_method: 1,
-          buckling_length_lt: 15000,
         },
       },
       {
@@ -793,10 +802,15 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_m
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import calculate as calc_ltb
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import calculate as calc_bend
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.bending_ltb import calculate as i_bltb
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.welded_i.bending_ltb import calculate as welded_bltb
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.bending_ltb import calculate as pfc_bltb
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.bending_ltb import calculate as chs_bltb
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.shs.bending_ltb import calculate as shs_bltb
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.rhs.bending_ltb import calculate as rhs_bltb
+from _cso_bindings.standards.en1993.gen1.uk.assemblies.hot_rolled_i.bending_ltb import calculate as uk_i_bltb
+from _cso_bindings.standards.en1993.gen1.uk.assemblies.welded_i.bending_ltb import calculate as uk_welded_bltb
+from _cso_bindings.standards.en1993.gen1.uk.assemblies.pfc.bending_ltb import calculate as uk_pfc_bltb
+from _cso_bindings.standards.en1993.gen1.uk.assemblies.rhs.bending_ltb import calculate as uk_rhs_bltb
 
 # 1. Layer B M_cr monotonicity in L_cr (decreasing) and C_1 (increasing)
 mcr_short = calc_mcr(buckling_length_lt=3000.0, moment_factor_c1=1.0)
@@ -860,14 +874,13 @@ for fn, base in (
     assert r_short["buckling_moment_resistance"] >= r_mid["buckling_moment_resistance"] >= r_long["buckling_moment_resistance"]
     assert r_c1["buckling_moment_resistance"] >= r_c1_base["buckling_moment_resistance"]
 
-# 5. Deep rolled I-section UK NA (curve d for h/b > 3.1) is more conservative than CEN NA (curve c)
-i_uk = i_bltb(
+# 5. Deep rolled I-section UK NA overlay (curve d for h/b > 3.1) is more conservative than CEN (curve c)
+i_uk = uk_i_bltb(
     section_depth=1056.0,
     section_width=314.0,
     web_thickness=36.0,
     flange_thickness=64.0,
     root_radius=30.0,
-    national_annex=1,
     ltb_method=1,
     buckling_length_lt=10000.0,
 )
@@ -877,19 +890,68 @@ i_cen = i_bltb(
     web_thickness=36.0,
     flange_thickness=64.0,
     root_radius=30.0,
-    national_annex=2,
     ltb_method=1,
     buckling_length_lt=10000.0,
 )
 assert i_uk["imperfection_factor_lt"] > i_cen["imperfection_factor_lt"]
 assert i_uk["buckling_moment_resistance"] < i_cen["buckling_moment_resistance"]
 
+# 5b. Welded I-section UK NA.2.17(b) overlay (0.2/1.0 and h/b > 3.1 Cl. 6.3.2.2 fallback) vs CEN (0.4/0.75)
+w_uk_shallow = uk_welded_bltb(
+    section_depth=400.0,
+    section_width=240.0,
+    web_thickness=10.0,
+    flange_thickness=18.0,
+    weld_throat=6.0,
+    ltb_method=1,
+    buckling_length_lt=6000.0,
+)
+w_cen_shallow = welded_bltb(
+    section_depth=400.0,
+    section_width=240.0,
+    web_thickness=10.0,
+    flange_thickness=18.0,
+    weld_throat=6.0,
+    ltb_method=1,
+    buckling_length_lt=6000.0,
+)
+assert math.isclose(w_uk_shallow["imperfection_factor_lt"], 0.49, rel_tol=1e-12)
+assert math.isclose(w_cen_shallow["imperfection_factor_lt"], 0.49, rel_tol=1e-12)
+assert w_uk_shallow["buckling_moment_resistance"] < w_cen_shallow["buckling_moment_resistance"]
+
+w_uk_deep_m1 = uk_welded_bltb(
+    section_depth=800.0,
+    section_width=220.0,
+    web_thickness=12.0,
+    flange_thickness=22.0,
+    weld_throat=6.0,
+    ltb_method=1,
+    moment_modification_kc=0.75,
+    buckling_length_lt=6000.0,
+)
+w_uk_deep_m2 = uk_welded_bltb(
+    section_depth=800.0,
+    section_width=220.0,
+    web_thickness=12.0,
+    flange_thickness=22.0,
+    weld_throat=6.0,
+    ltb_method=2,
+    moment_modification_kc=0.75,
+    buckling_length_lt=6000.0,
+)
+assert math.isclose(w_uk_deep_m1["imperfection_factor_lt"], 0.76, rel_tol=1e-12)
+assert math.isclose(
+    w_uk_deep_m1["buckling_moment_resistance"],
+    w_uk_deep_m2["buckling_moment_resistance"],
+    rel_tol=1e-12,
+)
+
 # 6. RHS limiting length L_c invariant: L_cr <= L_c -> chi_LT == 1; L_cr > L_c -> chi_LT < 1
-rhs_probe = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, buckling_length_lt=5000.0, ltb_method=2)
+rhs_probe = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, buckling_length_lt=5000.0)
 l_c = rhs_probe["ltb_limiting_length"]
 assert l_c > 0
-rhs_below = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, buckling_length_lt=0.95 * l_c, ltb_method=2)
-rhs_above = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, buckling_length_lt=1.5 * l_c, ltb_method=2)
+rhs_below = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, buckling_length_lt=0.95 * l_c)
+rhs_above = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, buckling_length_lt=1.5 * l_c)
 assert math.isclose(rhs_below["ltb_reduction_factor"], 1.0, rel_tol=1e-12)
 assert rhs_above["ltb_reduction_factor"] < 1.0
 
@@ -927,44 +989,40 @@ for proc in (1, 2):
         ):
             assert math.isclose(r_res[key], s_res[key], rel_tol=1e-12), f"RHS(h=b)==SHS mismatch on {key}"
 
-# 9. PFC UK NA.2.17 invariant: constant curve d across all h/b ratios, and UK NA Cl. 6.3.2.3 >= Cl. 6.3.2.2 general case
-pfc_uk_shallow = pfc_bltb(
+# 9. PFC UK NA.2.17 overlay invariant: constant curve d across all h/b ratios, and UK NA Cl. 6.3.2.3 >= CEN Cl. 6.3.2.2 general case
+pfc_uk_shallow = uk_pfc_bltb(
     section_depth=180.0,
     section_width=100.0,
     web_thickness=8.0,
     flange_thickness=12.0,
     root_radius=10.0,
-    national_annex=1,
     ltb_method=1,
     buckling_length_lt=6000.0,
 )
-pfc_uk_mid = pfc_bltb(
+pfc_uk_mid = uk_pfc_bltb(
     section_depth=260.0,
     section_width=90.0,
     web_thickness=10.0,
     flange_thickness=14.0,
     root_radius=12.0,
-    national_annex=1,
     ltb_method=1,
     buckling_length_lt=6000.0,
 )
-pfc_uk_deep = pfc_bltb(
+pfc_uk_deep = uk_pfc_bltb(
     section_depth=430.0,
     section_width=100.0,
     web_thickness=11.0,
     flange_thickness=19.0,
     root_radius=15.0,
-    national_annex=1,
     ltb_method=1,
     buckling_length_lt=6000.0,
 )
-pfc_gen_shallow = pfc_bltb(
+pfc_gen_shallow = uk_pfc_bltb(
     section_depth=180.0,
     section_width=100.0,
     web_thickness=8.0,
     flange_thickness=12.0,
     root_radius=10.0,
-    national_annex=1,
     ltb_method=2,
     buckling_length_lt=6000.0,
 )
@@ -974,8 +1032,6 @@ pfc_cen_shallow = pfc_bltb(
     web_thickness=8.0,
     flange_thickness=12.0,
     root_radius=10.0,
-    national_annex=2,
-    ltb_method=1,
     buckling_length_lt=6000.0,
 )
 assert math.isclose(pfc_uk_shallow["imperfection_factor_lt"], pfc_uk_mid["imperfection_factor_lt"], rel_tol=1e-12)
@@ -984,14 +1040,14 @@ assert math.isclose(pfc_uk_shallow["imperfection_factor_lt"], pfc_gen_shallow["i
 assert pfc_uk_shallow["buckling_moment_resistance"] > pfc_gen_shallow["buckling_moment_resistance"]
 assert math.isclose(pfc_cen_shallow["buckling_moment_resistance"], pfc_gen_shallow["buckling_moment_resistance"], rel_tol=1e-12)
 
-# 10. RHS UK NA.2.17 hollow-section curve ordering and buckling resistance invariants
-rhs_hf_le2 = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, national_annex=1, ltb_method=1, buckling_length_lt=20000.0)
-rhs_hf_mid = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, national_annex=1, ltb_method=1, buckling_length_lt=20000.0)
-rhs_hf_gt31 = rhs_bltb(section_depth=350.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, national_annex=1, ltb_method=1, buckling_length_lt=20000.0)
-rhs_cf_le2 = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, national_annex=1, ltb_method=1, buckling_length_lt=20000.0)
-rhs_cf_gt2 = rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, national_annex=1, ltb_method=1, buckling_length_lt=20000.0)
-rhs_gen_le2 = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, national_annex=1, ltb_method=2, buckling_length_lt=20000.0)
-rhs_cen_le2 = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, national_annex=2, ltb_method=1, buckling_length_lt=20000.0)
+# 10. RHS UK NA.2.17 hollow-section overlay curve ordering and buckling resistance invariants
+rhs_hf_le2 = uk_rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, ltb_method=1, buckling_length_lt=20000.0)
+rhs_hf_mid = uk_rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, ltb_method=1, buckling_length_lt=20000.0)
+rhs_hf_gt31 = uk_rhs_bltb(section_depth=350.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, ltb_method=1, buckling_length_lt=20000.0)
+rhs_cf_le2 = uk_rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, ltb_method=1, buckling_length_lt=20000.0)
+rhs_cf_gt2 = uk_rhs_bltb(section_depth=300.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, ltb_method=1, buckling_length_lt=20000.0)
+rhs_gen_le2 = uk_rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, ltb_method=2, buckling_length_lt=20000.0)
+rhs_cen_le2 = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, buckling_length_lt=20000.0)
 
 assert rhs_hf_le2["imperfection_factor_lt"] < rhs_hf_mid["imperfection_factor_lt"] < rhs_hf_gt31["imperfection_factor_lt"]
 assert rhs_cf_le2["imperfection_factor_lt"] < rhs_cf_gt2["imperfection_factor_lt"]
@@ -1000,13 +1056,13 @@ assert math.isclose(rhs_cf_gt2["imperfection_factor_lt"], rhs_hf_gt31["imperfect
 assert math.isclose(rhs_hf_gt31["imperfection_factor_lt"], rhs_gen_le2["imperfection_factor_lt"], rel_tol=1e-12)
 assert math.isclose(rhs_cen_le2["imperfection_factor_lt"], rhs_gen_le2["imperfection_factor_lt"], rel_tol=1e-12)
 
-# Slender buckled span (> L_c,LT) at equal geometry & grade: UK NA hot-finished (curve b) >= cold-formed (curve c), and UK NA >= CEN general case
+# Slender buckled span (> L_c,LT) at equal geometry & grade: UK NA hot-finished (curve b) > cold-formed (curve c) > CEN general case
 l_c_uk = max(rhs_hf_le2["ltb_limiting_length"], rhs_cf_le2["ltb_limiting_length"])
 l_slender = 2.0 * l_c_uk
-rhs_uk_hf_slender = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, national_annex=1, ltb_method=1, buckling_length_lt=l_slender)
-rhs_uk_cf_slender = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, national_annex=1, ltb_method=1, buckling_length_lt=l_slender)
-rhs_cen_hf_slender = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, national_annex=2, ltb_method=1, buckling_length_lt=l_slender)
-rhs_cen_cf_slender = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, national_annex=2, ltb_method=1, buckling_length_lt=l_slender)
+rhs_uk_hf_slender = uk_rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, ltb_method=1, buckling_length_lt=l_slender)
+rhs_uk_cf_slender = uk_rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, ltb_method=1, buckling_length_lt=l_slender)
+rhs_cen_hf_slender = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=1, buckling_length_lt=l_slender)
+rhs_cen_cf_slender = rhs_bltb(section_depth=200.0, section_width=100.0, wall_thickness=8.0, manufacturing_process=2, buckling_length_lt=l_slender)
 
 assert rhs_uk_hf_slender["buckling_moment_resistance"] > rhs_uk_cf_slender["buckling_moment_resistance"]
 assert rhs_uk_hf_slender["buckling_moment_resistance"] > rhs_cen_hf_slender["buckling_moment_resistance"]

@@ -14,9 +14,6 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import (
     calculate as select_yield_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import (
     calculate as shear_resistance,
 )
@@ -26,8 +23,8 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.web_transverse_f
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.resistance.types import (
     DesignShearForce,
     EndClearDistance,
@@ -72,13 +69,14 @@ def calculate(
     root_radius: RootRadius = 10.2,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     applied_shear: DesignShearForce = 250.0,
-    eta: ShearBucklingEta = 1.0,
+    eta: ShearBucklingEta = 1.2,
     load_type: WebLoadType = 1,
     stiff_bearing_length: StiffBearingLength = 100.0,
     stiffener_spacing: StiffenerSpacing = 2000.0,
     end_distance: EndClearDistance = 50.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * (flange_thickness + root_radius), (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -114,13 +112,12 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Evaluates major-plane shear parallel to the web (z-z axis, A_{v,z}) and unstiffened "
+            "- Evaluates major-plane shear parallel to the web (z-z axis, Cl. 6.2.6(3)(a) with η_{v} h_{w,c} t_{w} floor) and unstiffened "
             "open-web transverse force resistance using clear web depth h_{w,c} = h_t - 2 t_f.\n"
             "- Steps web and flange yield strengths separately at t_w and t_f.\n"
             "- Excludes minor-axis shear (y-y), torsion, and combined bending-shear-axial interaction."
         ),
     )
-    na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
         section_width=section_width,
@@ -139,7 +136,7 @@ def calculate(
         en10025_part=en10025_part,
     )
 
-    with document_section(id="web-geometry", title="Clear web depth between flanges"):
+    with document_section(id="web-geometry", title="Clear web depth and design shear area"):
         clear_web_depth: Annotated[
             float,
             symbol(
@@ -150,14 +147,29 @@ def calculate(
             ),
         ] = section_depth - 2.0 * flange_thickness
 
+        design_shear_area_z: Annotated[
+            float,
+            symbol(
+                id="A_v_z_d",
+                glyph="A_{v,z,d}",
+                description="Design shear area parallel to web max(A - 2 b_t t_f + (t_w + 2 r_t) t_f, η_v h_{w,c} t_w) (EN 1993-1-1 Cl. 6.2.6(3)(a))",
+                unit="mm^2",
+            ),
+        ] = max(
+            profile["area"]
+            - 2.0 * section_width * flange_thickness
+            + (web_thickness + 2.0 * root_radius) * flange_thickness,
+            eta * clear_web_depth * web_thickness,
+        )
+
     shear = shear_resistance(
-        shear_area=profile["shear_area_z"],
+        shear_area=design_shear_area_z,
         yield_strength=web_material["yield_strength"],
         web_depth=clear_web_depth,
         web_thickness=web_thickness,
         applied_shear=applied_shear,
         eta=eta,
-        gamma_m0=na_factors["gamma_m0"],
+        gamma_m0=gamma_m0,
     )
 
     web_force = web_transverse_force(
@@ -171,12 +183,12 @@ def calculate(
         stiffener_spacing=stiffener_spacing,
         end_distance=end_distance,
         load_type=load_type,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     return {
         "area": profile["area"],
-        "shear_area_z": profile["shear_area_z"],
+        "shear_area_z": design_shear_area_z,
         "clear_web_depth": clear_web_depth,
         "web_yield_strength": web_material["yield_strength"],
         "flange_yield_strength": flange_material["yield_strength"],

@@ -14,16 +14,17 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import (
     calculate as select_yield_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.tension import (
     calculate as tension_resistance,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.back_to_back_unequal_angles.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import (
+    GammaM0,
+    GammaM2,
+    GammaM2Conn,
+)
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
 
 from .inputs import (
@@ -66,12 +67,14 @@ def calculate(
     angle_orientation: AngleOrientation = 1,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     connection_mode: ConnectionMode = 1,
     bolt_count: BoltCount = 2,
     hole_diameter: HoleDiameter = 22.0,
     edge_distance_e2: EdgeDistanceE2 = 40.0,
     bolt_pitch_p1: BoltPitchP1 = 75.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m2: GammaM2 = 1.25,
+    gamma_m2_connections: GammaM2Conn = 1.25,
 ) -> CalculationResults:
     assert long_leg >= short_leg, "Long leg must be at least the short leg (h_t >= b_t)."
     assert thickness < short_leg, "Leg thickness must be less than short leg length (t_t < b_t)."
@@ -130,7 +133,6 @@ def calculate(
         ),
     )
 
-    na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         long_leg=long_leg,
         short_leg=short_leg,
@@ -241,8 +243,8 @@ def calculate(
         net_area=net_area,
         yield_strength=material["yield_strength"],
         ultimate_strength=material["ultimate_strength"],
-        gamma_m0=na_factors["gamma_m0"],
-        gamma_m2=na_factors["gamma_m2"],
+        gamma_m0=gamma_m0,
+        gamma_m2=gamma_m2,
     )
 
     with document_section(
@@ -265,17 +267,17 @@ def calculate(
             * (edge_distance_e2 - 0.5 * hole_diameter)
             * thickness
             * material["ultimate_strength"]
-            / (na_factors["gamma_m2_connections"] * 1000.0)
+            / (gamma_m2_connections * 1000.0)
             if bolt_count == 1
             else beta_2
             * effective_net_area
             * material["ultimate_strength"]
-            / (na_factors["gamma_m2_connections"] * 1000.0)
+            / (gamma_m2_connections * 1000.0)
             if bolt_count == 2
             else beta_3
             * effective_net_area
             * material["ultimate_strength"]
-            / (na_factors["gamma_m2_connections"] * 1000.0)
+            / (gamma_m2_connections * 1000.0)
         )
 
         governing_tension_resistance: Annotated[
