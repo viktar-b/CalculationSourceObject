@@ -623,7 +623,42 @@
         "net_area_ratio": 1.0
       },
       "checks": [
-        { "kind": "bound", "left": "net_area", "op": "==", "right": "area" }
+        { "kind": "bound", "left": "net_area", "op": "==", "right": "area" },
+        {
+          "kind": "bound",
+          "left": "tension_resistance",
+          "op": "==",
+          "right": "plastic_tension_resistance"
+        }
+      ]
+    },
+    {
+      "id": "tension-gross-cen",
+      "target": "en1993-welded-i-tension",
+      "branch": "Welded I-section gross tension resistance under CEN NA (Eq. (6.7) not applicable when A_net = A_sec)",
+      "inputs": {
+        "section_depth": 500.0,
+        "section_width": 200.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "weld_throat": 6.0,
+        "national_annex": 2,
+        "net_area_ratio": 1.0
+      },
+      "checks": [
+        { "kind": "bound", "left": "net_area", "op": "==", "right": "area" },
+        {
+          "kind": "bound",
+          "left": "tension_resistance",
+          "op": "==",
+          "right": "plastic_tension_resistance"
+        },
+        {
+          "kind": "bound",
+          "left": "tension_resistance",
+          "op": ">",
+          "right": "ultimate_tension_resistance"
+        }
       ]
     },
     {
@@ -1346,6 +1381,17 @@
       "output": "shear_buckling_slenderness_limit",
       "direction": "strictly-decreasing",
       "cases": ["shear-eta-1-0", "shear-eta-1-2"]
+    },
+    {
+      "id": "welded-gross-tension-na-independent",
+      "kind": "identity",
+      "description": "Unperforated (r_net = 1.0) welded I-section tension resistance equals N_pl,Rd and is independent of UK vs CEN gamma_M2",
+      "leftCase": "tension-gross-uk",
+      "rightCase": "tension-gross-cen",
+      "pairs": [
+        ["plastic_tension_resistance", "plastic_tension_resistance"],
+        ["tension_resistance", "tension_resistance"]
+      ]
     },
     {
       "id": "welded-net-area-reduces-tension",
