@@ -1,0 +1,1071 @@
+{
+  "schemaVersion": "1",
+  "suite": "en1993-tolerances",
+  "description": "Multi-branch compile/verify, guard rejections, and physics invariants for EN 10034, EN 10279, EN 10056-2, EN 10210-2, and EN 10219-2 rolling tolerance calculators.",
+  "cases": [
+    {
+      "id": "en10034-small-h120-b100-tw6-tf6",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 small I-section (80 <= h <= 180, b <= 110, t_w < 7, t_f < 6.5)",
+      "inputs": {
+        "section_depth": 120.0,
+        "section_width": 100.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 6.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 18.0
+      }
+    },
+    {
+      "id": "en10034-mid-h305-b165-tw8-tf8p5",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 mid UB (180 < h <= 360, 110 < b <= 210, 7 <= t_w < 10, 6.5 <= t_f < 10)",
+      "inputs": {
+        "section_depth": 305.0,
+        "section_width": 165.0,
+        "web_thickness": 8.0,
+        "flange_thickness": 8.5,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 40.0
+      }
+    },
+    {
+      "id": "en10034-mid-h380-b250-tw15-tf15",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 deep straightness tier (360 < h <= 400, 210 < b <= 325, 10 <= t_w < 20, 10 <= t_f < 20)",
+      "inputs": {
+        "section_depth": 380.0,
+        "section_width": 250.0,
+        "web_thickness": 15.0,
+        "flange_thickness": 15.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 100.0
+      }
+    },
+    {
+      "id": "en10034-deep-h533-b310-tw25-tf25",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 heavy UB/UC (400 < h <= 700, 210 < b <= 325, 20 <= t_w < 40, 20 <= t_f < 30)",
+      "inputs": {
+        "section_depth": 533.0,
+        "section_width": 310.0,
+        "web_thickness": 25.0,
+        "flange_thickness": 25.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 210.0
+      }
+    },
+    {
+      "id": "en10034-heavy-h600-b320-tw45-tf35",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 thick web/flange (400 < h <= 700, 210 < b <= 325, 40 <= t_w < 60, 30 <= t_f < 40)",
+      "inputs": {
+        "section_depth": 600.0,
+        "section_width": 320.0,
+        "web_thickness": 45.0,
+        "flange_thickness": 35.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 350.0
+      }
+    },
+    {
+      "id": "en10034-jumbo-h650-b320-tw45-tf45",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 heavy flange web off-centre (t_f >= 40, 110 < b <= 325)",
+      "inputs": {
+        "section_depth": 650.0,
+        "section_width": 320.0,
+        "web_thickness": 45.0,
+        "flange_thickness": 45.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 420.0
+      }
+    },
+    {
+      "id": "en10034-jumbo-h914-b420-tw65-tf65",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 maximum tier (h > 700, b > 325, t_w >= 60, t_f >= 60)",
+      "inputs": {
+        "section_depth": 914.0,
+        "section_width": 420.0,
+        "web_thickness": 65.0,
+        "flange_thickness": 65.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 750.0
+      }
+    },
+    {
+      "id": "en10034-wide-thin-h800-b400-tw18-tf32",
+      "target": "en1993-tolerances-en10034-ih",
+      "branch": "EN 10034 wide flange with t_f < 40 (b > 325, t_f < 40)",
+      "inputs": {
+        "section_depth": 800.0,
+        "section_width": 400.0,
+        "web_thickness": 18.0,
+        "flange_thickness": 32.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 300.0
+      }
+    },
+    {
+      "id": "en10279-small-h60-b40-tw6-tf7",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 small channel (h <= 65, b <= 50, t_w < 10, t_f <= 10)",
+      "inputs": {
+        "section_depth": 60.0,
+        "section_width": 40.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 7.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 5.5
+      }
+    },
+    {
+      "id": "en10279-mid-h100-b55-tw6-tf8p5",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 65 < h <= 125 (6% mass, 0.3% major straightness, 50 < b <= 100)",
+      "inputs": {
+        "section_depth": 100.0,
+        "section_width": 55.0,
+        "web_thickness": 6.0,
+        "flange_thickness": 8.5,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 10.2
+      }
+    },
+    {
+      "id": "en10279-mid-h140-b60-tw7-tf10",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 125 < h <= 150 (4% mass, 0.3% major straightness)",
+      "inputs": {
+        "section_depth": 140.0,
+        "section_width": 60.0,
+        "web_thickness": 7.0,
+        "flange_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 16.0
+      }
+    },
+    {
+      "id": "en10279-mid-h180-b75-tw8p5-tf12p5",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 150 < h <= 200 (0.2% major straightness, 10 < t_f <= 15)",
+      "inputs": {
+        "section_depth": 180.0,
+        "section_width": 75.0,
+        "web_thickness": 8.5,
+        "flange_thickness": 12.5,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 20.3
+      }
+    },
+    {
+      "id": "en10279-deep-h260-b110-tw12-tf14",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 200 < h <= 300, 100 < b <= 125, 10 <= t_w < 15",
+      "inputs": {
+        "section_depth": 260.0,
+        "section_width": 110.0,
+        "web_thickness": 12.0,
+        "flange_thickness": 14.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 37.9
+      },
+      "checks": [
+        { "kind": "range", "output": "width_tolerance", "gt": 2.0, "lt": 3.0 }
+      ]
+    },
+    {
+      "id": "en10279-boundary-h300-b110-tw10-tf16",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 wide channel b = 110 (100 < b <= 125) and web thickness boundary t_w = 10.0 (10 <= t_w < 15)",
+      "inputs": {
+        "section_depth": 300.0,
+        "section_width": 110.0,
+        "web_thickness": 10.0,
+        "flange_thickness": 16.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 46.2
+      },
+      "checks": [
+        { "kind": "range", "output": "width_tolerance", "gt": 2.0, "lt": 3.0 },
+        { "kind": "range", "output": "web_thickness_tolerance", "gt": 0.5, "lt": 1.0 }
+      ]
+    },
+    {
+      "id": "en10279-deep-h380-b120-tw14-tf16",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 300 < h <= 400 (0.15% major straightness, t_f > 15)",
+      "inputs": {
+        "section_depth": 380.0,
+        "section_width": 120.0,
+        "web_thickness": 14.0,
+        "flange_thickness": 16.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 54.0
+      }
+    },
+    {
+      "id": "en10279-boundary-h430-b140-tw15-tf19",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 wide channel b = 140 (b > 125) and web thickness boundary t_w = 15.0 (t_w >= 15)",
+      "inputs": {
+        "section_depth": 430.0,
+        "section_width": 140.0,
+        "web_thickness": 15.0,
+        "flange_thickness": 19.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 64.4
+      },
+      "checks": [
+        { "kind": "range", "output": "width_tolerance", "gt": 2.5, "lt": 3.5 },
+        { "kind": "range", "output": "web_thickness_tolerance", "gt": 0.7, "le": 1.0 }
+      ]
+    },
+    {
+      "id": "en10279-large-h430-b140-tw16-tf19",
+      "target": "en1993-tolerances-en10279-channels",
+      "branch": "EN 10279 maximum tier (h > 400, b > 125, t_w >= 15, t_f > 15)",
+      "inputs": {
+        "section_depth": 430.0,
+        "section_width": 140.0,
+        "web_thickness": 16.0,
+        "flange_thickness": 19.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 64.4
+      },
+      "checks": [
+        { "kind": "range", "output": "width_tolerance", "gt": 2.5, "lt": 3.5 }
+      ]
+    },
+    {
+      "id": "en10056-a40-t3p5",
+      "target": "en1993-tolerances-en10056-angles",
+      "branch": "EN 10056-2 small thin equal angle (a <= 50, t <= 4 -> 6% mass)",
+      "inputs": {
+        "leg_depth": 40.0,
+        "leg_width": 40.0,
+        "leg_thickness": 3.5,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 2.1
+      }
+    },
+    {
+      "id": "en10056-a80-t4p5",
+      "target": "en1993-tolerances-en10056-angles",
+      "branch": "EN 10056-2 50 < a <= 100, 4 < t <= 5 (4% mass, 0.5 mm thickness)",
+      "inputs": {
+        "leg_depth": 80.0,
+        "leg_width": 80.0,
+        "leg_thickness": 4.5,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 5.5
+      }
+    },
+    {
+      "id": "en10056-a125-t8",
+      "target": "en1993-tolerances-en10056-angles",
+      "branch": "EN 10056-2 100 < a <= 150, 5 < t <= 10",
+      "inputs": {
+        "leg_depth": 125.0,
+        "leg_width": 125.0,
+        "leg_thickness": 8.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 15.2
+      }
+    },
+    {
+      "id": "en10056-a180-t12",
+      "target": "en1993-tolerances-en10056-angles",
+      "branch": "EN 10056-2 150 < a <= 200, 10 < t <= 15",
+      "inputs": {
+        "leg_depth": 180.0,
+        "leg_width": 180.0,
+        "leg_thickness": 12.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 32.8
+      }
+    },
+    {
+      "id": "en10056-a250-t20",
+      "target": "en1993-tolerances-en10056-angles",
+      "branch": "EN 10056-2 maximum tier (a > 200, t > 15)",
+      "inputs": {
+        "leg_depth": 250.0,
+        "leg_width": 250.0,
+        "leg_thickness": 20.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 75.4
+      }
+    },
+    {
+      "id": "en10056-unequal-150x90",
+      "target": "en1993-tolerances-en10056-angles",
+      "branch": "EN 10056-2 unequal angle (150 x 90 x 10)",
+      "inputs": {
+        "leg_depth": 150.0,
+        "leg_width": 90.0,
+        "leg_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 18.2
+      }
+    },
+    {
+      "id": "en10056-unequal-90x150",
+      "target": "en1993-tolerances-en10056-angles",
+      "branch": "EN 10056-2 unequal angle swapped legs (90 x 150 x 10)",
+      "inputs": {
+        "leg_depth": 90.0,
+        "leg_width": 150.0,
+        "leg_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 18.2
+      }
+    },
+    {
+      "id": "en10210-chs-small-40",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 CHS hitting 0.5 mm lower clamp",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 40.0,
+        "outside_width": 40.0,
+        "wall_thickness": 4.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 3.55
+      },
+      "checks": [
+        { "kind": "range", "output": "major_dimension_tolerance", "ge": 0.5, "le": 10.0 }
+      ]
+    },
+    {
+      "id": "en10210-chs-mid-300",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 CHS mid-size (1% active)",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 300.0,
+        "outside_width": 300.0,
+        "wall_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 71.5
+      }
+    },
+    {
+      "id": "en10210-chs-large-1200",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 CHS hitting 10 mm upper clamp",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 1200.0,
+        "outside_width": 1200.0,
+        "wall_thickness": 20.0,
+        "member_length": 12000.0,
+        "nominal_mass_per_metre": 582.0
+      },
+      "checks": [
+        { "kind": "range", "output": "major_dimension_tolerance", "ge": 0.5, "le": 10.0 }
+      ]
+    },
+    {
+      "id": "en10210-chs-slender-1200-t10",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 slender CHS (D/t = 120 > 100, out-of-roundness by agreement)",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 1200.0,
+        "outside_width": 1200.0,
+        "wall_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 293.0
+      }
+    },
+    {
+      "id": "en10210-rhs-200x100-t10",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 RHS (corner radius, concavity, squareness, twist active)",
+      "inputs": {
+        "profile_shape": 2,
+        "outside_depth": 200.0,
+        "outside_width": 100.0,
+        "wall_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 43.0
+      },
+      "checks": [
+        { "kind": "range", "output": "corner_radius_max", "gt": 0 },
+        { "kind": "range", "output": "concavity_convexity_tolerance", "gt": 0 },
+        { "kind": "range", "output": "squareness_tolerance", "gt": 0 },
+        { "kind": "range", "output": "twist_tolerance", "gt": 0 }
+      ]
+    },
+    {
+      "id": "en10210-rhs-400x200-t16",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 heavy RHS (larger side and thicker wall)",
+      "inputs": {
+        "profile_shape": 2,
+        "outside_depth": 400.0,
+        "outside_width": 200.0,
+        "wall_thickness": 16.0,
+        "member_length": 12000.0,
+        "nominal_mass_per_metre": 139.0
+      }
+    },
+    {
+      "id": "en10210-shs-large-1200",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 large SHS 1200x1200x20 (uncapped ±1% outside dimension tolerance, no CHS 10 mm cap)",
+      "inputs": {
+        "profile_shape": 2,
+        "outside_depth": 1200.0,
+        "outside_width": 1200.0,
+        "wall_thickness": 20.0,
+        "member_length": 12000.0,
+        "nominal_mass_per_metre": 730.0
+      },
+      "checks": [
+        { "kind": "range", "output": "major_dimension_tolerance", "gt": 10.0, "le": 15.0 },
+        { "kind": "range", "output": "minor_dimension_tolerance", "gt": 10.0, "le": 15.0 }
+      ]
+    },
+    {
+      "id": "en10210-ehs-small-200x100",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 EHS H < 250 mm (Table 2 footnote a doubled outside dimension and twist tolerances)",
+      "inputs": {
+        "profile_shape": 3,
+        "outside_depth": 200.0,
+        "outside_width": 100.0,
+        "wall_thickness": 8.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 29.5
+      },
+      "checks": [
+        { "kind": "range", "output": "twist_tolerance", "gt": 5.0, "le": 10.5 }
+      ]
+    },
+    {
+      "id": "en10210-ehs-large-300x150",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 EHS H >= 250 mm (standard ±1% outside tolerance)",
+      "inputs": {
+        "profile_shape": 3,
+        "outside_depth": 300.0,
+        "outside_width": 150.0,
+        "wall_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 54.9
+      }
+    },
+    {
+      "id": "en10210-ehs-degenerate-300x300",
+      "target": "en1993-tolerances-en10210-hollow",
+      "branch": "EN 10210-2 EHS degenerate circular limit (H = B = 300)",
+      "inputs": {
+        "profile_shape": 3,
+        "outside_depth": 300.0,
+        "outside_width": 300.0,
+        "wall_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 71.5
+      }
+    },
+    {
+      "id": "en10219-chs-42-t3",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 small CHS (0.5 mm floor, t <= 5 mm)",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 42.4,
+        "outside_width": 42.4,
+        "wall_thickness": 3.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 2.91
+      }
+    },
+    {
+      "id": "en10219-chs-219-t8",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 mid CHS (D <= 406.4, t > 5 -> ±0.5 mm)",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 219.1,
+        "outside_width": 219.1,
+        "wall_thickness": 8.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 41.6
+      }
+    },
+    {
+      "id": "en10219-chs-508-t12",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 large CHS (D > 406.4 -> ±10% thickness)",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 508.0,
+        "outside_width": 508.0,
+        "wall_thickness": 12.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 147.0
+      }
+    },
+    {
+      "id": "en10219-chs-1200-t25",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 jumbo CHS (D cap 10 mm, thickness cap 2.0 mm)",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 1200.0,
+        "outside_width": 1200.0,
+        "wall_thickness": 25.0,
+        "member_length": 12000.0,
+        "nominal_mass_per_metre": 724.0
+      }
+    },
+    {
+      "id": "en10219-chs-slender-1200-t10",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 slender CHS (D/t = 120 > 100, out-of-roundness by agreement)",
+      "inputs": {
+        "profile_shape": 1,
+        "outside_depth": 1200.0,
+        "outside_width": 1200.0,
+        "wall_thickness": 10.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 293.0
+      }
+    },
+    {
+      "id": "en10219-shs-40-t3",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 small SHS (< 100 floor 0.5 mm, t <= 5, corner t <= 6)",
+      "inputs": {
+        "profile_shape": 2,
+        "outside_depth": 40.0,
+        "outside_width": 40.0,
+        "wall_thickness": 3.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 3.41
+      }
+    },
+    {
+      "id": "en10219-shs-80-t5",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 SHS (< 100 active 1%, t = 5, corner t <= 6)",
+      "inputs": {
+        "profile_shape": 2,
+        "outside_depth": 80.0,
+        "outside_width": 80.0,
+        "wall_thickness": 5.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 11.4
+      }
+    },
+    {
+      "id": "en10219-rhs-150x100-t8",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 RHS (100 <= H, B <= 200 -> 0.8%, t > 5, corner 6 < t <= 10)",
+      "inputs": {
+        "profile_shape": 2,
+        "outside_depth": 150.0,
+        "outside_width": 100.0,
+        "wall_thickness": 8.0,
+        "member_length": 6000.0,
+        "nominal_mass_per_metre": 28.1
+      }
+    },
+    {
+      "id": "en10219-rhs-300x200-t12p5",
+      "target": "en1993-tolerances-en10219-hollow",
+      "branch": "EN 10219-2 heavy RHS (H > 200 -> 0.6%, corner t > 10)",
+      "inputs": {
+        "profile_shape": 2,
+        "outside_depth": 300.0,
+        "outside_width": 200.0,
+        "wall_thickness": 12.5,
+        "member_length": 12000.0,
+        "nominal_mass_per_metre": 89.2
+      }
+    }
+  ],
+  "rejections": [
+    {
+      "id": "en10034-reject-depth-below-80",
+      "target": "en1993-tolerances-en10034-ih",
+      "guard": "bounds",
+      "reason": "EN 10034 requires nominal depth h >= 80 mm",
+      "inputs": { "section_depth": 75.0 }
+    },
+    {
+      "id": "en10034-reject-nonpositive-length",
+      "target": "en1993-tolerances-en10034-ih",
+      "guard": "bounds",
+      "reason": "Member length must be strictly positive",
+      "inputs": { "member_length": 0.0 }
+    },
+    {
+      "id": "en10034-reject-flange-overlap",
+      "target": "en1993-tolerances-en10034-ih",
+      "guard": "assert",
+      "reason": "Twice the flange thickness must be less than nominal section depth",
+      "inputs": { "section_depth": 100.0, "flange_thickness": 50.0, "section_width": 150.0 },
+      "messageIncludes": "flange thickness"
+    },
+    {
+      "id": "en10034-reject-web-exceeds-width",
+      "target": "en1993-tolerances-en10034-ih",
+      "guard": "assert",
+      "reason": "Web thickness must be less than flange width",
+      "inputs": { "section_width": 100.0, "web_thickness": 100.0 },
+      "messageIncludes": "Web thickness"
+    },
+    {
+      "id": "en10034-reject-thick-flange-narrow-width",
+      "target": "en1993-tolerances-en10034-ih",
+      "guard": "assert",
+      "reason": "EN 10034 web off-centre for t_f >= 40 mm requires b_nom > 110 mm",
+      "inputs": { "section_depth": 200.0, "section_width": 100.0, "flange_thickness": 40.0 },
+      "messageIncludes": "b_nom > 110 mm"
+    },
+    {
+      "id": "en10279-reject-zero-depth",
+      "target": "en1993-tolerances-en10279-channels",
+      "guard": "bounds",
+      "reason": "Channel depth must be strictly positive",
+      "inputs": { "section_depth": 0.0 }
+    },
+    {
+      "id": "en10279-reject-flange-overlap",
+      "target": "en1993-tolerances-en10279-channels",
+      "guard": "assert",
+      "reason": "Twice the flange thickness must be less than channel depth",
+      "inputs": { "section_depth": 50.0, "flange_thickness": 25.0 },
+      "messageIncludes": "flange thickness"
+    },
+    {
+      "id": "en10279-reject-web-exceeds-width",
+      "target": "en1993-tolerances-en10279-channels",
+      "guard": "assert",
+      "reason": "Web thickness must be less than flange width",
+      "inputs": { "section_width": 40.0, "web_thickness": 45.0 },
+      "messageIncludes": "Web thickness"
+    },
+    {
+      "id": "en10056-reject-zero-thickness",
+      "target": "en1993-tolerances-en10056-angles",
+      "guard": "bounds",
+      "reason": "Angle thickness must be strictly positive",
+      "inputs": { "leg_thickness": 0.0 }
+    },
+    {
+      "id": "en10056-reject-thickness-ge-leg",
+      "target": "en1993-tolerances-en10056-angles",
+      "guard": "assert",
+      "reason": "Leg thickness must be strictly less than both leg lengths",
+      "inputs": { "leg_depth": 80.0, "leg_width": 50.0, "leg_thickness": 50.0 },
+      "messageIncludes": "Leg thickness"
+    },
+    {
+      "id": "en10210-reject-invalid-profile",
+      "target": "en1993-tolerances-en10210-hollow",
+      "guard": "choice",
+      "reason": "Invalid hot-finished hollow section shape choice",
+      "inputs": { "profile_shape": 4 }
+    },
+    {
+      "id": "en10210-reject-chs-unequal-dims",
+      "target": "en1993-tolerances-en10210-hollow",
+      "guard": "assert",
+      "reason": "CHS requires outside_width == outside_depth",
+      "inputs": { "profile_shape": 1, "outside_depth": 200.0, "outside_width": 150.0 },
+      "messageIncludes": "B_nom == H_nom"
+    },
+    {
+      "id": "en10210-reject-wall-overlap",
+      "target": "en1993-tolerances-en10210-hollow",
+      "guard": "assert",
+      "reason": "Twice the wall thickness must be less than both outside dimensions",
+      "inputs": { "profile_shape": 2, "outside_depth": 100.0, "outside_width": 50.0, "wall_thickness": 25.0 },
+      "messageIncludes": "wall thickness"
+    },
+    {
+      "id": "en10219-reject-invalid-profile",
+      "target": "en1993-tolerances-en10219-hollow",
+      "guard": "choice",
+      "reason": "Cold-formed EN 10219-2 covers CHS (1) and SHS/RHS (2) only",
+      "inputs": { "profile_shape": 3 }
+    },
+    {
+      "id": "en10219-reject-thickness-over-40",
+      "target": "en1993-tolerances-en10219-hollow",
+      "guard": "bounds",
+      "reason": "EN 10219-2 covers wall thickness up to 40 mm",
+      "inputs": { "wall_thickness": 41.0 }
+    },
+    {
+      "id": "en10219-reject-chs-unequal-dims",
+      "target": "en1993-tolerances-en10219-hollow",
+      "guard": "assert",
+      "reason": "CHS requires outside_width == outside_depth",
+      "inputs": { "profile_shape": 1, "outside_depth": 200.0, "outside_width": 100.0 },
+      "messageIncludes": "B_nom == H_nom"
+    }
+  ],
+  "invariants": [
+    {
+      "id": "en10034-depth-plus-non-decreasing",
+      "kind": "monotonicity",
+      "description": "EN 10034 upper depth tolerance is non-decreasing with nominal depth",
+      "output": "depth_tolerance_plus",
+      "direction": "non-decreasing",
+      "cases": [
+        "en10034-small-h120-b100-tw6-tf6",
+        "en10034-mid-h305-b165-tw8-tf8p5",
+        "en10034-deep-h533-b310-tw25-tf25",
+        "en10034-jumbo-h914-b420-tw65-tf65"
+      ]
+    },
+    {
+      "id": "en10034-depth-minus-non-decreasing",
+      "kind": "monotonicity",
+      "description": "EN 10034 lower depth tolerance is non-decreasing with nominal depth",
+      "output": "depth_tolerance_minus",
+      "direction": "non-decreasing",
+      "cases": [
+        "en10034-small-h120-b100-tw6-tf6",
+        "en10034-mid-h305-b165-tw8-tf8p5",
+        "en10034-deep-h533-b310-tw25-tf25",
+        "en10034-jumbo-h914-b420-tw65-tf65"
+      ]
+    },
+    {
+      "id": "en10034-straightness-ratio-non-increasing",
+      "kind": "monotonicity",
+      "description": "EN 10034 straightness ratio tightens (non-increasing) with deeper sections",
+      "output": "straightness_ratio",
+      "direction": "non-increasing",
+      "cases": [
+        "en10034-small-h120-b100-tw6-tf6",
+        "en10034-mid-h305-b165-tw8-tf8p5",
+        "en10034-mid-h380-b250-tw15-tf15",
+        "en10034-jumbo-h914-b420-tw65-tf65"
+      ]
+    },
+    {
+      "id": "en10034-web-thickness-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "EN 10034 web thickness tolerance strictly increases across all six thickness tiers",
+      "output": "web_thickness_tolerance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10034-small-h120-b100-tw6-tf6",
+        "en10034-mid-h305-b165-tw8-tf8p5",
+        "en10034-mid-h380-b250-tw15-tf15",
+        "en10034-deep-h533-b310-tw25-tf25",
+        "en10034-heavy-h600-b320-tw45-tf35",
+        "en10034-jumbo-h914-b420-tw65-tf65"
+      ]
+    },
+    {
+      "id": "en10034-flange-thickness-minus-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "EN 10034 lower flange thickness tolerance strictly increases across all seven thickness tiers",
+      "output": "flange_thickness_tolerance_minus",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10034-small-h120-b100-tw6-tf6",
+        "en10034-mid-h305-b165-tw8-tf8p5",
+        "en10034-mid-h380-b250-tw15-tf15",
+        "en10034-deep-h533-b310-tw25-tf25",
+        "en10034-heavy-h600-b320-tw45-tf35",
+        "en10034-jumbo-h650-b320-tw45-tf45",
+        "en10034-jumbo-h914-b420-tw65-tf65"
+      ]
+    },
+    {
+      "id": "en10034-detailing-allowances-exceed-linear-tolerances",
+      "kind": "bound",
+      "description": "EN 10034 detailing depth allowance exceeds depth tolerance plus alone",
+      "cases": [
+        "en10034-small-h120-b100-tw6-tf6",
+        "en10034-mid-h305-b165-tw8-tf8p5",
+        "en10034-jumbo-h914-b420-tw65-tf65"
+      ],
+      "left": "tolerance_depth_allowance",
+      "op": ">",
+      "right": "depth_tolerance_plus"
+    },
+    {
+      "id": "en10034-detailing-width-allowance-exceeds-width-plus",
+      "kind": "bound",
+      "description": "EN 10034 detailing width allowance exceeds flange width tolerance plus alone",
+      "cases": [
+        "en10034-small-h120-b100-tw6-tf6",
+        "en10034-mid-h305-b165-tw8-tf8p5",
+        "en10034-jumbo-h914-b420-tw65-tf65"
+      ],
+      "left": "tolerance_width_allowance",
+      "op": ">",
+      "right": "width_tolerance_plus"
+    },
+    {
+      "id": "en10279-depth-strictly-increasing-across-tiers",
+      "kind": "monotonicity",
+      "description": "EN 10279 channel depth tolerance increases across all four depth tiers",
+      "output": "depth_tolerance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10279-small-h60-b40-tw6-tf7",
+        "en10279-mid-h100-b55-tw6-tf8p5",
+        "en10279-deep-h260-b110-tw12-tf14",
+        "en10279-large-h430-b140-tw16-tf19"
+      ]
+    },
+    {
+      "id": "en10279-width-strictly-increasing-across-tiers",
+      "kind": "monotonicity",
+      "description": "EN 10279 channel flange width tolerance increases across all four width tiers",
+      "output": "width_tolerance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10279-small-h60-b40-tw6-tf7",
+        "en10279-mid-h100-b55-tw6-tf8p5",
+        "en10279-deep-h260-b110-tw12-tf14",
+        "en10279-large-h430-b140-tw16-tf19"
+      ]
+    },
+    {
+      "id": "en10279-mass-percent-non-increasing-with-depth",
+      "kind": "monotonicity",
+      "description": "EN 10279 mass percentage tolerance tightens from 6% to 4% above h = 125 mm",
+      "output": "mass_tolerance_percent",
+      "direction": "non-increasing",
+      "cases": [
+        "en10279-small-h60-b40-tw6-tf7",
+        "en10279-mid-h100-b55-tw6-tf8p5",
+        "en10279-mid-h140-b60-tw7-tf10",
+        "en10279-large-h430-b140-tw16-tf19"
+      ]
+    },
+    {
+      "id": "en10279-major-straightness-tighter-than-minor",
+      "kind": "bound",
+      "description": "EN 10279 web-plane (major-axis) straightness is tighter than minor-axis sweep",
+      "cases": [
+        "en10279-small-h60-b40-tw6-tf7",
+        "en10279-mid-h180-b75-tw8p5-tf12p5",
+        "en10279-deep-h380-b120-tw14-tf16",
+        "en10279-large-h430-b140-tw16-tf19"
+      ],
+      "left": "straightness_major_tolerance",
+      "op": "<",
+      "right": "straightness_minor_tolerance"
+    },
+    {
+      "id": "en10279-web-thickness-half-open-boundaries",
+      "kind": "monotonicity",
+      "description": "EN 10279 web thickness tolerance steps upward at t_w = 10 mm and t_w = 15 mm (half-open Table 1 intervals)",
+      "output": "web_thickness_tolerance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10279-mid-h180-b75-tw8p5-tf12p5",
+        "en10279-boundary-h300-b110-tw10-tf16",
+        "en10279-boundary-h430-b140-tw15-tf19"
+      ]
+    },
+    {
+      "id": "en10279-web-boundary-10-matches-tier",
+      "kind": "identity",
+      "description": "EN 10279 t_w = 10.0 mm belongs to the 10 <= t_w < 15 tier and matches b = 110 mm width tolerance",
+      "leftCase": "en10279-boundary-h300-b110-tw10-tf16",
+      "rightCase": "en10279-deep-h260-b110-tw12-tf14",
+      "pairs": [
+        ["width_tolerance", "width_tolerance"],
+        ["web_thickness_tolerance", "web_thickness_tolerance"]
+      ]
+    },
+    {
+      "id": "en10279-web-boundary-15-matches-tier",
+      "kind": "identity",
+      "description": "EN 10279 t_w = 15.0 mm belongs to the t_w >= 15 tier and matches b = 140 mm width tolerance",
+      "leftCase": "en10279-boundary-h430-b140-tw15-tf19",
+      "rightCase": "en10279-large-h430-b140-tw16-tf19",
+      "pairs": [
+        ["width_tolerance", "width_tolerance"],
+        ["web_thickness_tolerance", "web_thickness_tolerance"]
+      ]
+    },
+    {
+      "id": "en10056-leg-plus-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "EN 10056-2 upper leg length tolerance strictly increases across all five leg tiers",
+      "output": "leg_length_tolerance_plus",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10056-a40-t3p5",
+        "en10056-a80-t4p5",
+        "en10056-a125-t8",
+        "en10056-a180-t12",
+        "en10056-a250-t20"
+      ]
+    },
+    {
+      "id": "en10056-thickness-non-decreasing",
+      "kind": "monotonicity",
+      "description": "EN 10056-2 thickness tolerance is non-decreasing across thickness tiers",
+      "output": "thickness_tolerance",
+      "direction": "non-decreasing",
+      "cases": [
+        "en10056-a40-t3p5",
+        "en10056-a80-t4p5",
+        "en10056-a125-t8",
+        "en10056-a180-t12",
+        "en10056-a250-t20"
+      ]
+    },
+    {
+      "id": "en10056-straightness-ratio-non-increasing",
+      "kind": "monotonicity",
+      "description": "EN 10056-2 straightness ratio tightens with larger governing leg length",
+      "output": "straightness_ratio",
+      "direction": "non-increasing",
+      "cases": [
+        "en10056-a40-t3p5",
+        "en10056-a125-t8",
+        "en10056-a180-t12",
+        "en10056-a250-t20"
+      ]
+    },
+    {
+      "id": "en10056-unequal-leg-swap-symmetry",
+      "kind": "identity",
+      "description": "Swapping leg_depth and leg_width on an unequal angle yields identical EN 10056-2 tolerances",
+      "leftCase": "en10056-unequal-150x90",
+      "rightCase": "en10056-unequal-90x150",
+      "pairs": [
+        ["governing_leg_length", "governing_leg_length"],
+        ["leg_length_tolerance_plus", "leg_length_tolerance_plus"],
+        ["leg_length_tolerance_minus", "leg_length_tolerance_minus"],
+        ["thickness_tolerance", "thickness_tolerance"],
+        ["out_of_squareness", "out_of_squareness"],
+        ["straightness_tolerance", "straightness_tolerance"],
+        ["mass_tolerance_limit", "mass_tolerance_limit"]
+      ]
+    },
+    {
+      "id": "en10210-chs-dimension-non-decreasing",
+      "kind": "monotonicity",
+      "description": "EN 10210-2 CHS outside diameter tolerance is non-decreasing from 0.5 mm floor to 10 mm cap",
+      "output": "major_dimension_tolerance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10210-chs-small-40",
+        "en10210-chs-mid-300",
+        "en10210-chs-large-1200"
+      ]
+    },
+    {
+      "id": "en10210-mass-plus-exceeds-minus",
+      "kind": "bound",
+      "description": "EN 10210-2 upper individual-length mass limit (+8%) exceeds lower mass limit (-6%)",
+      "cases": [
+        "en10210-chs-mid-300",
+        "en10210-rhs-200x100-t10",
+        "en10210-ehs-large-300x150"
+      ],
+      "left": "mass_tolerance_plus_limit",
+      "op": ">",
+      "right": "mass_tolerance_minus_limit"
+    },
+    {
+      "id": "en10210-ehs-circular-limit-matches-chs",
+      "kind": "identity",
+      "description": "EN 10210-2 EHS with H = B >= 250 mm matches CHS outside dimension, thickness, straightness, and mass tolerances",
+      "leftCase": "en10210-chs-mid-300",
+      "rightCase": "en10210-ehs-degenerate-300x300",
+      "pairs": [
+        ["major_dimension_tolerance", "major_dimension_tolerance"],
+        ["minor_dimension_tolerance", "minor_dimension_tolerance"],
+        ["thickness_tolerance_minus", "thickness_tolerance_minus"],
+        ["straightness_tolerance", "straightness_tolerance"],
+        ["mass_tolerance_minus_limit", "mass_tolerance_minus_limit"],
+        ["mass_tolerance_plus_limit", "mass_tolerance_plus_limit"]
+      ]
+    },
+    {
+      "id": "en10210-ehs-small-twist-exceeds-large-ehs",
+      "kind": "monotonicity",
+      "description": "EN 10210-2 EHS with H < 250 mm doubles twist tolerance relative to H >= 250 mm at identical member length",
+      "output": "twist_tolerance",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "en10210-ehs-small-200x100",
+        "en10210-ehs-large-300x150"
+      ]
+    },
+    {
+      "id": "en10210-large-shs-uncapped-exceeds-capped-chs",
+      "kind": "monotonicity",
+      "description": "EN 10210-2 large SHS 1200x1200 outside dimension tolerance (12 mm) is uncapped and exceeds CHS 1200 (10 mm cap)",
+      "output": "major_dimension_tolerance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10210-chs-large-1200",
+        "en10210-shs-large-1200"
+      ]
+    },
+    {
+      "id": "en10219-shs-rhs-dimension-ratio-strictly-decreasing",
+      "kind": "monotonicity",
+      "description": "EN 10219-2 SHS/RHS percentage outside dimension tolerance tightens across <100, 100..200, >200 mm",
+      "output": "major_dimension_ratio",
+      "direction": "strictly-decreasing",
+      "cases": [
+        "en10219-shs-80-t5",
+        "en10219-rhs-150x100-t8",
+        "en10219-rhs-300x200-t12p5"
+      ]
+    },
+    {
+      "id": "en10219-corner-profile-min-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "EN 10219-2 minimum external corner profile strictly increases across wall thickness tiers",
+      "output": "corner_profile_min",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10219-shs-40-t3",
+        "en10219-shs-80-t5",
+        "en10219-rhs-150x100-t8",
+        "en10219-rhs-300x200-t12p5"
+      ]
+    },
+    {
+      "id": "en10219-corner-profile-ordering",
+      "kind": "bound",
+      "description": "EN 10219-2 maximum external corner profile strictly exceeds minimum external corner profile for SHS/RHS",
+      "cases": [
+        "en10219-shs-40-t3",
+        "en10219-shs-80-t5",
+        "en10219-rhs-150x100-t8",
+        "en10219-rhs-300x200-t12p5"
+      ],
+      "left": "corner_profile_max",
+      "op": ">",
+      "right": "corner_profile_min"
+    },
+    {
+      "id": "en10219-chs-thickness-strictly-increasing",
+      "kind": "monotonicity",
+      "description": "EN 10219-2 CHS wall thickness tolerance increases across t <= 5, t > 5 (D <= 406.4), D > 406.4, and 2 mm cap",
+      "output": "thickness_tolerance",
+      "direction": "strictly-increasing",
+      "cases": [
+        "en10219-chs-42-t3",
+        "en10219-chs-219-t8",
+        "en10219-chs-508-t12",
+        "en10219-chs-1200-t25"
+      ]
+    }
+  ]
+}

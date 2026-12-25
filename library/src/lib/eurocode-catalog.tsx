@@ -444,6 +444,22 @@ function classifySteelClause(
     };
   }
 
+  if (id.includes('tolerance')) {
+    const cleaned = stripEc3(title)
+      .replace(/\s+(?:rolling\s+)?tolerances$/i, '')
+      .trim();
+    return {
+      report,
+      disciplineId: 'steel',
+      layer: 'reference',
+      sectionKey: 'ec3-tolerances',
+      sectionLabel: 'Rolling Tolerances',
+      sectionOrder: 60,
+      shortLabel: cleaned || stripEc3(title),
+      badge: 'Tol',
+    };
+  }
+
   if (
     standards.some((s) => s.includes('1993-1-8')) ||
     id.includes('weld') ||

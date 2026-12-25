@@ -448,6 +448,121 @@
     ]
   },
   {
+    "id": "en1993-tolerances-en10034-ih",
+    "title": "EN 10034:1993 I- and H-section rolling tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10034_i_h.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Dimensional, shape (flange out-of-squareness and web off-centre), straightness, mass (±4%), and detailing envelope clearance tolerances for hot-rolled structural steel I- and H-sections (UB, UC, UBP, IPE, HE) per BS EN 10034:1993.",
+    "standards": [
+      "BS EN 10034:1993",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10034",
+      "i-section",
+      "h-section",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10279-channels",
+    "title": "EN 10279:2000 hot-rolled channel rolling tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10279_channels.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Dimensional, flange out-of-squareness, major/minor straightness, and depth-stepped mass (±4% / ±6%) tolerances for hot-rolled steel channels (PFC, UPN, UPE) per BS EN 10279:2000.",
+    "standards": [
+      "BS EN 10279:2000",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10279",
+      "channel",
+      "pfc",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10056-angles",
+    "title": "EN 10056-2:1993 equal and unequal angle rolling tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10056_angles.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Leg length, thickness, out-of-squareness, full and local straightness, and thickness-stepped mass (±4% / ±6%) tolerances for hot-rolled structural steel equal and unequal leg angles per BS EN 10056-2:1993.",
+    "standards": [
+      "BS EN 10056-2:1993",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10056",
+      "angle",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10210-hollow",
+    "title": "EN 10210-2 hot-finished hollow section tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10210_hot_finished_hollow.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Outside dimension, wall thickness (-10%), external corner radius (<= 3t), concavity/convexity (1%), squareness (90 deg ± 1 deg), twist, straightness (0.20% L), and individual-length mass (-6% / +8%) tolerances for hot-finished CHS, SHS, RHS, and EHS per BS EN 10210-2.",
+    "standards": [
+      "BS EN 10210-2",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10210",
+      "hollow-sections",
+      "chs",
+      "shs",
+      "rhs",
+      "ehs",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
+    "id": "en1993-tolerances-en10219-hollow",
+    "title": "EN 10219-2 cold-formed hollow section tolerances",
+    "source": "calculations/shared/en1993/tolerances/en10219_cold_formed_hollow.cso.py",
+    "function": "calculate",
+    "group": "Shared · EN 1993",
+    "kind": "shared",
+    "description": "Side-stepped outside dimension, wall thickness, external corner profile c_1/c_2, concavity/convexity (0.8% min 0.5 mm), squareness (90 deg ± 1 deg), twist, straightness (0.15% / 0.20% L), and mass (±6%) tolerances for cold-formed welded CHS, SHS, and RHS per BS EN 10219-2.",
+    "standards": [
+      "BS EN 10219-2",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "tolerances",
+      "en10219",
+      "hollow-sections",
+      "chs",
+      "shs",
+      "rhs",
+      "cold-formed",
+      "rolling-tolerances",
+      "steel"
+    ]
+  },
+  {
     "id": "square-section-properties",
     "title": "Square section properties",
     "source": "calculations/shared/geometry/sections/square/calculate.cso.py",
