@@ -200,7 +200,7 @@ function detectDisciplineId(
   parsedSource: ParsedCalculationSource | null,
 ): string {
   if (parsedSource?.kind === 'core') {
-    return parsedSource.domain === 'geometry' ? 'geometry' : 'geometry';
+    return 'geometry';
   }
   if (parsedSource?.kind === 'standard') {
     const mapped = STANDARD_TO_DISCIPLINE[parsedSource.standard];

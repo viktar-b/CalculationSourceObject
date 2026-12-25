@@ -89,9 +89,9 @@ provenance rules:
 ## Standards citations
 
 Standard identifiers referenced in calculation metadata, descriptions, and
-comments (for example `BS EN 1993-1-1`, `BS EN 1993-1-5`,
-`BS EN 1993-1-6:2007`, `BS EN 10365`, `BS EN 10210-2`, `BS EN 10219-2:2006`,
-`BS EN 10056-1`, `BS 4-1`, and `BS EN 10025-2/-3/-4`) identify the governing
+comments (for example `EN 1993-1-1`, `EN 1993-1-5`,
+`EN 1993-1-6:2007`, `EN 10365`, `EN 10210-2`, `EN 10219-2:2006`,
+`EN 10056-1`, and `EN 10025-2/-3/-4`) identify the governing
 engineering method only.
 
 Citing a standard does not reproduce its text or grant any rights to copyrighted

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { ReportManifestSchema } from '@cs-object/core';
 import { checkArchitectureContract } from './architecture-contract.mjs';
 import {
-  collectCalculationFiles,
+  collectFiles,
   collectTestCaseFiles,
   failUsage,
   parseConcurrencyValue,
@@ -87,7 +87,10 @@ function checkBrandingGuardrail() {
     join(libraryDir, 'reports.json'),
     join(libraryDir, 'README.md'),
     join(libraryDir, 'ARCHITECTURE.md'),
-    ...collectCalculationFiles(join(libraryDir, 'calculations')),
+    ...collectFiles(
+      join(libraryDir, 'calculations'),
+      (name) => name.endsWith('.py') || name.endsWith('.svg'),
+    ),
     ...collectTestCaseFiles(join(libraryDir, 'tests')),
   ].filter((filePath) => existsSync(filePath));
   const findings = [];
@@ -123,7 +126,6 @@ let brandingSummary = { ok: false, scannedFiles: 0 };
 let contractSummary = {
   ok: false,
   en1993ClauseModules: 0,
-  sharedEn1993Modules: 0,
   profileDirs: 0,
   profileModules: 0,
 };

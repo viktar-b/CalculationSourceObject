@@ -266,7 +266,7 @@
       "id": "rhs-reject-cold-formed-thickness-over-40",
       "target": "en1993-rhs",
       "guard": "assert",
-      "reason": "Cold-formed RHS thickness limited to <= 40 mm per BS EN 10219-2",
+      "reason": "Cold-formed RHS thickness limited to <= 40 mm per EN 10219-2",
       "inputs": {
         "section_depth": 300.0,
         "section_width": 200.0,
@@ -279,7 +279,7 @@
       "id": "rhs-reject-thickness-over-65",
       "target": "en1993-rhs",
       "guard": "bounds",
-      "reason": "Hot-finished RHS thickness limited to <= 65 mm per BS EN 10210-1/-2",
+      "reason": "Hot-finished RHS thickness limited to <= 65 mm per EN 10210-1/-2",
       "inputs": {
         "section_depth": 400.0,
         "section_width": 300.0,

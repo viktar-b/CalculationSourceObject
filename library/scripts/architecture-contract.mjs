@@ -147,6 +147,7 @@ export const STANDARDS = {
 };
 
 const VALID_TOP_LEVEL_DIRS = new Set(['core', 'standards']);
+const VALID_CORE_GEOMETRY_SUBLAYERS = new Set(['primitives', 'sections']);
 const LAYER_RANK = { clauses: 0, assemblies: 1 };
 
 const DISALLOWED_LEGACY_PROPERTY_KEYS = [
@@ -169,8 +170,6 @@ const DISALLOWED_LEGACY_GLYPH_RE =
 const DISALLOWED_BS5950_RE = /\bBS\s*5950\b/iu;
 const DISALLOWED_CEN_NATIONAL_PREFIX_RE =
   /\b(?:BS|DIN|NF|NEN)\s+EN\b|\bBS\s*4-1\b|\bBS\s*5950\b/iu;
-const CSO_BINDINGS_IMPORT_RE =
-  /^\s*(?:from|import)\s+(?:_cso_bindings|core|standards)\b/mu;
 const UNBRACED_NON_ASCII_SUBSCRIPT_RE =
   /([A-Za-z\u0370-\u03FF]\u0304?)_(?!\{)([^\sA-Za-z0-9\u0370-\u03FF_\\–—'"`“”‘’.,;:()[\]{}])/gu;
 
@@ -563,21 +562,30 @@ function parseImportedNames(rawNames) {
   return names;
 }
 
-function extractInternalImportTargets(source, importerRelFromCalcs) {
+function analyzeInternalImports(source, importerRelFromCalcs) {
   const targets = new Set();
+  let requiresProjectRoot = false;
   const dirParts = importerRelFromCalcs.split('/').slice(0, -1);
 
   const pushModulePath = (modulePath, importedNames = []) => {
     let normalized = modulePath;
     if (normalized === '_cso_bindings') {
-      for (const name of importedNames) {
-        targets.add(name);
+      requiresProjectRoot = true;
+      if (importedNames.length === 0) {
+        targets.add('_cso_bindings');
+      } else {
+        for (const name of importedNames) {
+          targets.add(name);
+        }
       }
       return;
     }
     if (normalized.startsWith('_cso_bindings.')) {
+      requiresProjectRoot = true;
       normalized = normalized.slice('_cso_bindings.'.length);
-    } else if (!/^(?:core|standards|shared|steel)(?:\.|$)/u.test(normalized)) {
+    } else if (/^(?:core|standards|shared|steel)(?:\.|$)/u.test(normalized)) {
+      requiresProjectRoot = true;
+    } else {
       return;
     }
     const baseRel = normalized.replaceAll('.', '/');
@@ -600,6 +608,9 @@ function extractInternalImportTargets(source, importerRelFromCalcs) {
         while (modSpec[level] === '.') level += 1;
         const suffix = modSpec.slice(level);
         const up = level - 1;
+        if (up > 0 || suffix.includes('.')) {
+          requiresProjectRoot = true;
+        }
         if (up <= dirParts.length) {
           const baseParts = dirParts.slice(0, dirParts.length - up);
           const resolvedParts = suffix
@@ -631,7 +642,7 @@ function extractInternalImportTargets(source, importerRelFromCalcs) {
     }
   }
 
-  return [...targets];
+  return { targets: [...targets], requiresProjectRoot };
 }
 
 function parseCalcLocation(relFromCalcs) {
@@ -675,19 +686,6 @@ function isCenOrCoreRelPath(relPath) {
   );
 }
 
-function checkEn1993Hygiene(relPath, source, scopeLabel, findings) {
-  if (DISALLOWED_BS5950_RE.test(source)) {
-    findings.push(
-      `${relPath}: legacy BS 5950 references are disallowed in ${scopeLabel}`,
-    );
-  }
-  if (DISALLOWED_LEGACY_CLASS_FLAGS_RE.test(source)) {
-    findings.push(
-      `${relPath}: redundant is_class_one..four flags are disallowed; expose section_class (1..4) only`,
-    );
-  }
-}
-
 function checkIdentifierSegment(relPath, label, segment, findings) {
   if (!PYTHON_IDENTIFIER_RE.test(segment)) {
     findings.push(
@@ -713,8 +711,33 @@ function validateImportDag(relPath, importerLoc, targetRel, findings) {
     return;
   }
 
+  if (targetRel === '_cso_bindings') {
+    findings.push(
+      `${relPath}: broad package-level import "${targetRel}" is disallowed; import concrete modules under core/geometry/{primitives,sections}/ or standards/<standard>/<edition>/<jurisdiction>/{clauses,assemblies}/`,
+    );
+    return;
+  }
+
   const targetLoc = parseCalcLocation(targetRel);
-  if (targetLoc.kind === 'invalid') return;
+  if (targetLoc.kind === 'invalid') {
+    if (importerLoc.kind !== 'invalid') {
+      findings.push(
+        `${relPath}: invalid internal import target "${targetRel}"; import concrete modules under core/geometry/{primitives,sections}/ or standards/<standard>/<edition>/<jurisdiction>/{clauses,assemblies}/`,
+      );
+    }
+    return;
+  }
+
+  if (
+    targetLoc.kind === 'core' &&
+    (targetLoc.domain !== 'geometry' ||
+      !VALID_CORE_GEOMETRY_SUBLAYERS.has(targetLoc.sublayer))
+  ) {
+    findings.push(
+      `${relPath}: broad package-level import "${targetRel}" is disallowed; import concrete modules under core/geometry/{primitives,sections}/`,
+    );
+    return;
+  }
 
   // Rule 1: core/** imports only core/** (sections -> primitives allowed, never reverse)
   if (importerLoc.kind === 'core') {
@@ -737,7 +760,7 @@ function validateImportDag(relPath, importerLoc, targetRel, findings) {
     return;
   }
 
-  // standards/** may always import core/**
+  // standards/** may always import concrete core/geometry/{primitives,sections}/**
   if (importerLoc.kind === 'standards' && targetLoc.kind === 'core') {
     return;
   }
@@ -746,9 +769,38 @@ function validateImportDag(relPath, importerLoc, targetRel, findings) {
     return;
   }
 
-  const stdA = importerLoc.standard ? STANDARDS[importerLoc.standard] : null;
-  const stdB = targetLoc.standard ? STANDARDS[targetLoc.standard] : null;
-  if (!stdA || !stdB) return;
+  if (
+    !targetLoc.standard ||
+    !targetLoc.edition ||
+    !targetLoc.jurisdiction ||
+    !targetLoc.layer
+  ) {
+    findings.push(
+      `${relPath}: broad package-level import "${targetRel}" is disallowed; import concrete modules under standards/<standard>/<edition>/<jurisdiction>/{clauses,assemblies}/`,
+    );
+    return;
+  }
+
+  if (!Object.hasOwn(STANDARDS, targetLoc.standard)) {
+    findings.push(
+      `${relPath}: import references unknown standard "${targetLoc.standard}" (${targetRel})`,
+    );
+    return;
+  }
+
+  if (!Object.hasOwn(LAYER_RANK, targetLoc.layer)) {
+    findings.push(
+      `${relPath}: import references invalid layer "${targetLoc.layer}" (${targetRel}); expected "clauses" or "assemblies"`,
+    );
+    return;
+  }
+
+  const stdA =
+    importerLoc.standard && Object.hasOwn(STANDARDS, importerLoc.standard)
+      ? STANDARDS[importerLoc.standard]
+      : null;
+  const stdB = STANDARDS[targetLoc.standard];
+  if (!stdA) return;
 
   // Rule 2: Ecosystem isolation
   if (stdA.ecosystem !== stdB.ecosystem) {
@@ -760,7 +812,6 @@ function validateImportDag(relPath, importerLoc, targetRel, findings) {
 
   // Rule 3: Edition isolation (Eurocodes: edA === edB; same standard: edA === edB)
   if (
-    targetLoc.edition &&
     (stdA.ecosystem === 'eurocode' ||
       importerLoc.standard === targetLoc.standard) &&
     importerLoc.edition !== targetLoc.edition
@@ -772,27 +823,25 @@ function validateImportDag(relPath, importerLoc, targetRel, findings) {
   }
 
   // Rule 4: Jurisdiction monotonicity
-  if (targetLoc.jurisdiction) {
-    const baseJur = stdA.baseJurisdiction;
-    if (
-      importerLoc.jurisdiction === baseJur &&
-      targetLoc.jurisdiction !== baseJur
-    ) {
-      findings.push(
-        `${relPath}: base jurisdiction "${baseJur}" must not import national overlay "${targetLoc.jurisdiction}" (${targetRel})`,
-      );
-      return;
-    }
-    if (
-      importerLoc.jurisdiction !== baseJur &&
-      targetLoc.jurisdiction !== baseJur &&
-      targetLoc.jurisdiction !== importerLoc.jurisdiction
-    ) {
-      findings.push(
-        `${relPath}: jurisdiction "${importerLoc.jurisdiction}" must not import sibling jurisdiction "${targetLoc.jurisdiction}" (${targetRel}); only "${baseJur}" or "${importerLoc.jurisdiction}" are allowed`,
-      );
-      return;
-    }
+  const baseJur = stdA.baseJurisdiction;
+  if (
+    importerLoc.jurisdiction === baseJur &&
+    targetLoc.jurisdiction !== baseJur
+  ) {
+    findings.push(
+      `${relPath}: base jurisdiction "${baseJur}" must not import national overlay "${targetLoc.jurisdiction}" (${targetRel})`,
+    );
+    return;
+  }
+  if (
+    importerLoc.jurisdiction !== baseJur &&
+    targetLoc.jurisdiction !== baseJur &&
+    targetLoc.jurisdiction !== importerLoc.jurisdiction
+  ) {
+    findings.push(
+      `${relPath}: jurisdiction "${importerLoc.jurisdiction}" must not import sibling jurisdiction "${targetLoc.jurisdiction}" (${targetRel}); only "${baseJur}" or "${importerLoc.jurisdiction}" are allowed`,
+    );
+    return;
   }
 
   // Rule 5: Standard tier & layer rank
@@ -808,9 +857,7 @@ function validateImportDag(relPath, importerLoc, targetRel, findings) {
 
   if (
     importerLoc.layer &&
-    targetLoc.layer &&
-    targetLoc.layer in LAYER_RANK &&
-    importerLoc.layer in LAYER_RANK &&
+    Object.hasOwn(LAYER_RANK, importerLoc.layer) &&
     LAYER_RANK[targetLoc.layer] > LAYER_RANK[importerLoc.layer]
   ) {
     findings.push(
@@ -846,7 +893,7 @@ export function checkArchitectureContract(libraryDir, reports) {
       } else if (
         parts[0] === 'standards' &&
         parts.length === 2 &&
-        !(entry.name in STANDARDS)
+        !Object.hasOwn(STANDARDS, entry.name)
       ) {
         findings.push(
           `${relPath}: unknown standard directory "${entry.name}" (register it in STANDARDS in architecture-contract.mjs)`,
@@ -854,7 +901,7 @@ export function checkArchitectureContract(libraryDir, reports) {
       } else if (
         parts[0] === 'standards' &&
         parts.length === 5 &&
-        !(entry.name in LAYER_RANK)
+        !Object.hasOwn(LAYER_RANK, entry.name)
       ) {
         findings.push(
           `${relPath}: invalid layer directory "${entry.name}" under standards/<standard>/<edition>/<jurisdiction>/; expected "clauses" or "assemblies"`,
@@ -871,27 +918,67 @@ export function checkArchitectureContract(libraryDir, reports) {
     }
   });
 
-  // 2. All Python files under calculations/: DAG imports, CEN citation hygiene, and prose subscripts
+  // 2. All Python files under calculations/: placement, DAG imports, hygiene, subscripts, and projectRoot
   const allPythonFiles = collectFiles(calculationsDir, (name) =>
     name.endsWith('.py'),
   );
+  const importTargetsByPath = new Map();
   for (const filePath of allPythonFiles) {
     const relPath = toPosixRelPath(libraryDir, filePath);
     const relFromCalcs = toPosixRelPath(calculationsDir, filePath);
     const source = readFileSync(filePath, 'utf8');
     const loc = parseCalcLocation(relFromCalcs);
 
-    if (loc.kind === 'standards') {
+    if (loc.kind === 'invalid') {
+      findings.push(
+        `${relPath}: Python file at invalid location under calculations/; valid locations are core/geometry/{primitives,sections}/, standards/<standard>/<edition>/<jurisdiction>/clauses/, or standards/<standard>/<edition>/<jurisdiction>/assemblies/<profile>/`,
+      );
+    } else if (loc.kind === 'core') {
+      if (
+        loc.domain !== 'geometry' ||
+        !VALID_CORE_GEOMETRY_SUBLAYERS.has(loc.sublayer) ||
+        loc.parts.length < 4
+      ) {
+        findings.push(
+          `${relPath}: file under core/ must live inside core/geometry/{primitives,sections}/`,
+        );
+      }
+    } else if (loc.kind === 'standards') {
       if (loc.parts.length < 6) {
         findings.push(
           `${relPath}: file under standards/ must live inside standards/<standard>/<edition>/<jurisdiction>/{clauses,assemblies}/`,
         );
+      } else if (loc.layer === 'assemblies' && loc.parts.length < 7) {
+        findings.push(
+          `${relPath}: file under assemblies/ must live inside standards/<standard>/<edition>/<jurisdiction>/assemblies/<profile>/`,
+        );
       }
     }
 
-    const importTargets = extractInternalImportTargets(source, relFromCalcs);
+    const { targets: importTargets, requiresProjectRoot } =
+      analyzeInternalImports(source, relFromCalcs);
+    importTargetsByPath.set(filePath, importTargets);
     for (const targetRel of importTargets) {
       validateImportDag(relPath, loc, targetRel, findings);
+    }
+
+    if (DISALLOWED_BS5950_RE.test(source)) {
+      findings.push(
+        `${relPath}: legacy BS 5950 references are disallowed in library/calculations/`,
+      );
+    }
+
+    if (loc.kind === 'standards' && loc.standard === 'en1993') {
+      if (DISALLOWED_LEGACY_CLASS_FLAGS_RE.test(source)) {
+        findings.push(
+          `${relPath}: redundant is_class_one..four flags are disallowed; expose section_class (1..4) only`,
+        );
+      }
+      if (DISALLOWED_LEGACY_GLYPH_RE.test(source)) {
+        findings.push(
+          `${relPath}: legacy BS 5950 / K/S/Z/x-x section-property glyphs are disallowed; use EN 1993-1-1 glyphs (I_y, i_y, W_{el,y}, W_{pl,y}, etc.)`,
+        );
+      }
     }
 
     if (isCenOrCoreRelPath(relPath)) {
@@ -917,11 +1004,14 @@ export function checkArchitectureContract(libraryDir, reports) {
         );
       }
 
-      if (loc.kind === 'core' && CSO_BINDINGS_IMPORT_RE.test(source)) {
+      if (
+        requiresProjectRoot &&
+        (loc.kind === 'core' || loc.kind === 'standards')
+      ) {
         for (const manifestEntry of reportsBySource.get(relPath) ?? []) {
           if (manifestEntry.projectRoot !== 'calculations') {
             findings.push(
-              `${relPath} (${manifestEntry.id}): composed module importing _cso_bindings/core must set "projectRoot": "calculations" in reports.json`,
+              `${relPath} (${manifestEntry.id}): module importing internal project modules must set "projectRoot": "calculations" in reports.json`,
             );
           }
         }
@@ -972,15 +1062,13 @@ export function checkArchitectureContract(libraryDir, reports) {
     const clausesDir = join(cenDir, 'clauses');
     const assembliesDir = join(cenDir, 'assemblies');
 
-    // 3a. CEN clauses/ registration, constant-provider discipline, and EN 1993 hygiene
+    // 3a. CEN clauses/ registration and constant-provider discipline
     const clauseCalcs = collectCalculationFiles(clausesDir);
     clauseModuleCount += clauseCalcs.length;
     for (const filePath of clauseCalcs) {
       const relPath = toPosixRelPath(libraryDir, filePath);
       const relFromCalcs = toPosixRelPath(calculationsDir, filePath);
-      const source = readFileSync(filePath, 'utf8');
       const manifestEntries = reportsBySource.get(relPath) ?? [];
-      const importsBindings = CSO_BINDINGS_IMPORT_RE.test(source);
 
       if (manifestEntries.length === 0) {
         findings.push(
@@ -998,31 +1086,17 @@ export function checkArchitectureContract(libraryDir, reports) {
               `${relPath} (${manifestEntry.id}): reports.json entry must set "group": "Shared · EN 1993" (found ${JSON.stringify(manifestEntry.group)})`,
             );
           }
-          if (importsBindings && manifestEntry.projectRoot !== 'calculations') {
-            findings.push(
-              `${relPath} (${manifestEntry.id}): composed module importing _cso_bindings/standards must set "projectRoot": "calculations" in reports.json`,
-            );
-          }
         }
       }
 
       if (!isConstantProviderRelFromCalcs(relFromCalcs)) {
-        const importTargets = extractInternalImportTargets(
-          source,
-          relFromCalcs,
-        );
+        const importTargets = importTargetsByPath.get(filePath) ?? [];
         if (importTargets.some(isConstantProviderRelFromCalcs)) {
           findings.push(
             `${relPath}: CEN clause leaf helper must not call constant-provider modules directly; accept numeric constants as parameters`,
           );
         }
       }
-      checkEn1993Hygiene(
-        relPath,
-        source,
-        `standards/en1993/${edition}/cen/clauses/ modules`,
-        findings,
-      );
     }
 
     // 3b. CEN assemblies/<profile>/ profile-first rules
@@ -1061,34 +1135,12 @@ export function checkArchitectureContract(libraryDir, reports) {
       }
       for (const filePath of profileCalcs) {
         const relPath = toPosixRelPath(libraryDir, filePath);
-        const relFromCalcs = toPosixRelPath(calculationsDir, filePath);
         const source = readFileSync(filePath, 'utf8');
         const manifestEntries = reportsBySource.get(relPath) ?? [];
-        const importsBindings = CSO_BINDINGS_IMPORT_RE.test(source);
 
         if (manifestEntries.length === 0) {
           findings.push(
             `${relPath}: profile-first module must be registered in library/reports.json`,
-          );
-        } else if (importsBindings) {
-          for (const manifestEntry of manifestEntries) {
-            if (manifestEntry.projectRoot !== 'calculations') {
-              findings.push(
-                `${relPath} (${manifestEntry.id}): composed module importing _cso_bindings/standards must set "projectRoot": "calculations" in reports.json`,
-              );
-            }
-          }
-        }
-
-        checkEn1993Hygiene(
-          relPath,
-          source,
-          'profile-first EN 1993 assembly modules',
-          findings,
-        );
-        if (DISALLOWED_LEGACY_GLYPH_RE.test(source)) {
-          findings.push(
-            `${relPath}: legacy BS 5950 / K/S/Z/x-x section-property glyphs are disallowed; use EN 1993-1-1 glyphs (I_y, i_y, W_{el,y}, W_{pl,y}, etc.)`,
           );
         }
 
@@ -1112,10 +1164,7 @@ export function checkArchitectureContract(libraryDir, reports) {
               }
             }
           }
-          const importTargets = extractInternalImportTargets(
-            source,
-            relFromCalcs,
-          );
+          const importTargets = importTargetsByPath.get(filePath) ?? [];
           if (importTargets.some(isConstantProviderRelFromCalcs)) {
             findings.push(
               `${relPath}: pure geometry properties.cso.py must not import material/national_annex constant providers`,
@@ -1153,7 +1202,6 @@ export function checkArchitectureContract(libraryDir, reports) {
   return {
     ok: true,
     en1993ClauseModules: clauseModuleCount,
-    sharedEn1993Modules: clauseModuleCount,
     profileDirs: profileDirCount,
     profileModules: profileModuleCount,
   };
