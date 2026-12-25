@@ -1,20 +1,20 @@
 # Section Catalog Data Provenance
 
 This directory (`library/catalog/`) contains a clean-room nominal geometric
-designation catalog for standard European and UK structural steel sections and
-metric structural bolts, distributed under the repository's root
+designation catalog for European (EN) structural steel cross-sections (catalog
+`en`, 20 series, 975 designations), distributed under the repository's root
 [Apache License 2.0](../../LICENSE).
 
 ## Scope and licensing
 
-- **Clean-room authoring:** Every dataset file in `library/catalog/data/` is
-  authored cleanly from publicly published standard nominal designation
-  geometries under Apache-2.0.
+- **Clean-room authoring:** Every dataset file in `library/catalog/data/en/` is
+  authored cleanly from publicly published European (EN) product standard
+  nominal designation geometries under Apache-2.0.
 - **No third-party derived tables:** This catalog stores **only** nominal
-  cross-section geometric designation inputs (such as overall depth, width, web
+  cross-section geometric designation inputs (overall depth, width, web
   thickness, flange thickness, root radius, toe radius, outside diameter, wall
-  thickness, manufacturing process code, and ISO metric bolt nominal geometry)
-  mapped directly to `@cs-object/library` `.cso.py` input parameter names.
+  thickness, and manufacturing process code) mapped directly to
+  `@cs-object/library` `.cso.py` input parameter names.
 - **No pre-calculated properties or resistances:** Cross-section areas, second
   moments of area, section moduli, torsional/warping constants, section
   classifications, and Eurocode 3 design resistances are **never** stored in
@@ -25,32 +25,33 @@ metric structural bolts, distributed under the repository's root
 
 ## Governing product standards (nominal geometries)
 
-Standard identifiers below name the public geometric product standards for the
-listed nominal designations only and do not reproduce copyrighted standards
-text or imply affiliation with any standards body (see
+Standard identifiers below name the public European geometric product standards
+for the listed nominal designations only and do not reproduce copyrighted
+standards text or imply affiliation with any standards body (see
 [`library/LEGAL.md`](../LEGAL.md)):
 
-| Series          | Description                                                        | Governing product standard(s)               | Layer C profile    |
-| --------------- | ------------------------------------------------------------------ | ------------------------------------------- | ------------------ |
-| `ub`            | Universal Beams (UB)                                               | BS EN 10365 / BS 4-1                        | `hot_rolled_i`     |
-| `uc`            | Universal Columns (UC)                                             | BS EN 10365 / BS 4-1                        | `hot_rolled_i`     |
-| `ubp`           | Universal Bearing Piles (UBP)                                      | BS EN 10365 / BS 4-1                        | `hot_rolled_i`     |
-| `ipe`           | European I-beams (IPE)                                             | BS EN 10365                                 | `hot_rolled_i`     |
-| `hea`           | European wide-flange H-sections (HEA)                              | BS EN 10365                                 | `hot_rolled_i`     |
-| `heb`           | European wide-flange H-sections (HEB)                              | BS EN 10365                                 | `hot_rolled_i`     |
-| `pfc`           | Parallel Flange Channels (PFC)                                     | BS EN 10365 / BS 4-1                        | `pfc`              |
-| `equal_angle`   | Equal Leg Angles                                                   | BS EN 10056-1                               | `equal_leg_angle`  |
-| `unequal_angle` | Unequal Leg Angles                                                 | BS EN 10056-1                               | `unequal_angle`    |
-| `tee_ub`        | Structural Tees split from UB (derived from `ub`, `h_tee = h / 2`) | BS 4-1                                      | `tee_split_from_i` |
-| `tee_uc`        | Structural Tees split from UC (derived from `uc`, `h_tee = h / 2`) | BS 4-1                                      | `tee_split_from_i` |
-| `chs_hf`        | Hot-finished Circular Hollow Sections (CHS)                        | BS EN 10210-2                               | `chs`              |
-| `chs_cf`        | Cold-formed Circular Hollow Sections (CHS)                         | BS EN 10219-2                               | `chs`              |
-| `shs_hf`        | Hot-finished Square Hollow Sections (SHS)                          | BS EN 10210-2                               | `shs`              |
-| `shs_cf`        | Cold-formed Square Hollow Sections (SHS)                           | BS EN 10219-2                               | `shs`              |
-| `rhs_hf`        | Hot-finished Rectangular Hollow Sections (RHS)                     | BS EN 10210-2                               | `rhs`              |
-| `rhs_cf`        | Cold-formed Rectangular Hollow Sections (RHS)                      | BS EN 10219-2                               | `rhs`              |
-| `ehs_hf`        | Hot-finished Elliptical Hollow Sections (EHS)                      | BS EN 10210-2                               | `ehs`              |
-| `iso_bolts`     | ISO metric structural bolt geometry presets (M12–M36)              | ISO 4014 / ISO 4017 / ISO 898-1 / EN 1090-2 | `bolts`            |
+| Catalog | Series          | Description                                                        | Governing product standard | Regions    | Assembly shape     |
+| ------- | --------------- | ------------------------------------------------------------------ | -------------------------- | ---------- | ------------------ |
+| `en`    | `ipe`           | European I-beams (IPE 80–600)                                      | EN 10365                   | `eu`       | `hot_rolled_i`     |
+| `en`    | `hea`           | European light wide-flange H-sections (HEA 100–600)                | EN 10365                   | `eu`       | `hot_rolled_i`     |
+| `en`    | `heb`           | European medium wide-flange H-sections (HEB 100–600)               | EN 10365                   | `eu`       | `hot_rolled_i`     |
+| `en`    | `hem`           | European heavy wide-flange H-sections (HEM 100–600)                | EN 10365                   | `eu`       | `hot_rolled_i`     |
+| `en`    | `upe`           | European Parallel Flange Channels (UPE 80–400)                     | EN 10365                   | `eu`       | `pfc`              |
+| `en`    | `ub`            | Universal Beams (UB, 127x76–1016x305)                              | EN 10365                   | `uk`, `eu` | `hot_rolled_i`     |
+| `en`    | `uc`            | Universal Columns (UC, 152x152–356x406)                            | EN 10365                   | `uk`, `eu` | `hot_rolled_i`     |
+| `en`    | `ubp`           | Universal Bearing Piles (UBP, 203x203–356x368)                     | EN 10365                   | `uk`, `eu` | `hot_rolled_i`     |
+| `en`    | `pfc`           | Parallel Flange Channels (PFC, 100x50–430x100)                     | EN 10365                   | `uk`, `eu` | `pfc`              |
+| `en`    | `tee_ub`        | Structural Tees split from UB (derived from `ub`, `h_tee = h / 2`) | EN 10365 (split from UB)   | `uk`, `eu` | `tee_split_from_i` |
+| `en`    | `tee_uc`        | Structural Tees split from UC (derived from `uc`, `h_tee = h / 2`) | EN 10365 (split from UC)   | `uk`, `eu` | `tee_split_from_i` |
+| `en`    | `chs_hf`        | Hot-finished Circular Hollow Sections (CHS)                        | EN 10210-2                 | `eu`, `uk` | `chs`              |
+| `en`    | `chs_cf`        | Cold-formed Circular Hollow Sections (CHS)                         | EN 10219-2                 | `eu`, `uk` | `chs`              |
+| `en`    | `shs_hf`        | Hot-finished Square Hollow Sections (SHS)                          | EN 10210-2                 | `eu`, `uk` | `shs`              |
+| `en`    | `shs_cf`        | Cold-formed Square Hollow Sections (SHS)                           | EN 10219-2                 | `eu`, `uk` | `shs`              |
+| `en`    | `rhs_hf`        | Hot-finished Rectangular Hollow Sections (RHS)                     | EN 10210-2                 | `eu`, `uk` | `rhs`              |
+| `en`    | `rhs_cf`        | Cold-formed Rectangular Hollow Sections (RHS)                      | EN 10219-2                 | `eu`, `uk` | `rhs`              |
+| `en`    | `ehs_hf`        | Hot-finished Elliptical Hollow Sections (EHS)                      | EN 10210-2                 | `eu`, `uk` | `ehs`              |
+| `en`    | `equal_angle`   | Equal Leg Angles (20x20–200x200)                                   | EN 10056-1                 | `eu`, `uk` | `equal_leg_angle`  |
+| `en`    | `unequal_angle` | Unequal Leg Angles (60x30–200x150)                                 | EN 10056-1                 | `eu`, `uk` | `unequal_angle`    |
 
 ## Engineering responsibility
 

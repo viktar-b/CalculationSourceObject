@@ -47,12 +47,19 @@ import {
 import {
   getHostedSectionEntry,
   getHostedSectionSeriesSummary,
-  getTotalSectionCount,
+  getSectionCatalogMetadata,
+  isSectionCatalogId,
+  isSectionRegion,
   isSectionSeriesId,
+  isSectionShape,
+  listHostedSectionCatalogs,
   listHostedSectionSeries,
-  projectInputsForReport,
+  projectHostedInputsForReport,
   resolveHostedSectionReportId,
-  searchHostedSections,
+  SECTION_CATALOG_IDS,
+  SECTION_REGIONS,
+  SECTION_SHAPES,
+  searchHostedSeriesSectionList,
 } from './_lib/sections.ts';
 import {
   API_VERSION,
@@ -108,7 +115,7 @@ interface ResolvedApiRoute {
 }
 
 const SAFE_SUCCESSOR_ROUTE_PATTERN =
-  /^\/(?:events|sections(?:\/[a-z0-9_-]+(?:\/[a-z0-9._-]+)?)?|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
+  /^\/(?:events|sections(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+(?:\/[a-z0-9._-]+)?)?)?|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
 
 function targetBasePath(reportId: string, apiPrefix: ApiPrefix): string {
   if (apiPrefix === '/api') {
@@ -121,8 +128,9 @@ function buildVersionedApiDirectory(apiPrefix: ApiPrefix) {
   const directory = buildApiDirectory('manifest');
   const sectionRoutes = {
     sections: `${apiPrefix}/sections`,
-    sectionSeries: `${apiPrefix}/sections/:series`,
-    section: `${apiPrefix}/sections/:series/:id`,
+    sectionCatalog: `${apiPrefix}/sections/:catalog`,
+    sectionSeries: `${apiPrefix}/sections/:catalog/:series`,
+    section: `${apiPrefix}/sections/:catalog/:series/:id`,
   };
   if (apiPrefix === '/api') {
     return {
@@ -214,7 +222,7 @@ function isPublicDiscoveryGet(method: string, route: string): boolean {
   if (route === '/reports' || route === '/sections') return true;
   const segments = route.split('/').filter((segment) => segment.length > 0);
   if (segments[0] === 'sections') {
-    return segments.length >= 2 && segments.length <= 3;
+    return segments.length >= 2 && segments.length <= 4;
   }
   if (segments[0] !== 'reports') return false;
   if (segments.length === 2) return true;
@@ -401,7 +409,7 @@ async function handleRequest(
   const segments = route.split('/').filter((segment) => segment.length > 0);
 
   if (segments[0] === 'sections') {
-    if (segments.length > 3) {
+    if (segments.length > 4) {
       throw new HttpError(404, 'Not found');
     }
     if (method === 'OPTIONS') {
@@ -411,17 +419,74 @@ async function handleRequest(
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
 
+    const parseOptionalRegion = () => {
+      const raw = url.searchParams.get('region');
+      if (raw === null) return undefined;
+      const normalized = raw.trim().toLowerCase();
+      if (!normalized || !isSectionRegion(normalized)) {
+        throw new HttpError(
+          400,
+          `Query parameter "region" must be one of: ${SECTION_REGIONS.join(', ')}`,
+        );
+      }
+      return normalized;
+    };
+
+    const parseOptionalShape = () => {
+      const raw = url.searchParams.get('shape');
+      if (raw === null) return undefined;
+      const normalized = raw.trim().toLowerCase();
+      if (!normalized || !isSectionShape(normalized)) {
+        throw new HttpError(
+          400,
+          `Query parameter "shape" must be one of: ${SECTION_SHAPES.join(', ')}`,
+        );
+      }
+      return normalized;
+    };
+
     if (segments.length === 1) {
-      const series = listHostedSectionSeries().map((item) => ({
+      const rawCatalogParam = url.searchParams.get('catalog');
+      let catalogFilter: (typeof SECTION_CATALOG_IDS)[number] | undefined;
+      if (rawCatalogParam !== null) {
+        const normalized = rawCatalogParam.trim().toLowerCase();
+        if (!normalized || !isSectionCatalogId(normalized)) {
+          throw new HttpError(
+            400,
+            `Query parameter "catalog" must be one of: ${SECTION_CATALOG_IDS.join(', ')}`,
+          );
+        }
+        catalogFilter = normalized;
+      }
+      const region = parseOptionalRegion();
+      const shape = parseOptionalShape();
+
+      const catalogs = listHostedSectionCatalogs()
+        .filter((item) => !catalogFilter || item.id === catalogFilter)
+        .map((item) => ({
+          ...item,
+          links: {
+            self: `${apiPrefix}/sections/${item.id}`,
+          },
+        }));
+      const series = listHostedSectionSeries({
+        catalog: catalogFilter,
+        region,
+        shape,
+      }).map((item) => ({
         ...item,
         links: {
-          self: `${apiPrefix}/sections/${item.id}`,
+          self: `${apiPrefix}/sections/${item.catalog}/${item.id}`,
+          catalog: `${apiPrefix}/sections/${item.catalog}`,
         },
       }));
+      const totalSections = series.reduce((sum, item) => sum + item.count, 0);
       const response = jsonResponse(
         {
+          totalCatalogs: catalogs.length,
           totalSeries: series.length,
-          totalSections: getTotalSectionCount(),
+          totalSections,
+          catalogs,
           series,
         },
         200,
@@ -430,12 +495,62 @@ async function handleRequest(
       return isHead ? toHeadResponse(response) : response;
     }
 
-    const rawSeries = decodeSegment(segments[1]).trim().toLowerCase();
-    if (!isSectionSeriesId(rawSeries)) {
-      throw new HttpError(404, `Unknown section series ${segments[1]}`);
+    const rawCatalog = decodeSegment(segments[1]).trim().toLowerCase();
+    if (!isSectionCatalogId(rawCatalog)) {
+      throw new HttpError(404, `Unknown section catalog ${segments[1]}`);
     }
 
     if (segments.length === 2) {
+      const region = parseOptionalRegion();
+      const shape = parseOptionalShape();
+      const catalogMeta = getSectionCatalogMetadata(rawCatalog);
+      const series = listHostedSectionSeries({
+        catalog: rawCatalog,
+        region,
+        shape,
+      }).map((item) => ({
+        ...item,
+        links: {
+          self: `${apiPrefix}/sections/${item.catalog}/${item.id}`,
+          catalog: `${apiPrefix}/sections/${item.catalog}`,
+        },
+      }));
+      const totalSections = series.reduce((sum, item) => sum + item.count, 0);
+      const response = jsonResponse(
+        {
+          catalog: {
+            ...catalogMeta,
+            links: {
+              self: `${apiPrefix}/sections/${rawCatalog}`,
+              catalogs: `${apiPrefix}/sections`,
+            },
+          },
+          totalSeries: series.length,
+          totalSections,
+          series,
+        },
+        200,
+        { 'Cache-Control': DISCOVERY_CACHE_CONTROL },
+      );
+      return isHead ? toHeadResponse(response) : response;
+    }
+
+    const rawSeries = decodeSegment(segments[2]).trim().toLowerCase();
+    if (!isSectionSeriesId(rawSeries)) {
+      throw new HttpError(
+        404,
+        `Unknown section series ${segments[2]} in catalog ${rawCatalog}`,
+      );
+    }
+    const seriesSummary = getHostedSectionSeriesSummary(rawCatalog, rawSeries);
+    if (!seriesSummary) {
+      throw new HttpError(
+        404,
+        `Unknown section series ${segments[2]} in catalog ${rawCatalog}`,
+      );
+    }
+
+    if (segments.length === 3) {
       const rawQuery = url.searchParams.get('q')?.trim() || undefined;
       const rawLimit = url.searchParams.get('limit');
       let limit: number | undefined;
@@ -457,23 +572,27 @@ async function handleRequest(
         limit = parsedLimit;
       }
 
-      const seriesSummary = getHostedSectionSeriesSummary(rawSeries);
       const reportId = resolveHostedSectionReportId(
+        rawCatalog,
         rawSeries,
         url.searchParams.get('report_id'),
       );
-      const { total, matched, sections } = searchHostedSections({
-        series: rawSeries,
-        query: rawQuery,
-        reportId,
-        limit,
-      });
+      const { total, matched, sections } = searchHostedSeriesSectionList(
+        rawCatalog,
+        rawSeries,
+        {
+          query: rawQuery,
+          limit,
+          reportId,
+        },
+      );
       const response = jsonResponse(
         {
           series: {
             ...seriesSummary,
             links: {
-              self: `${apiPrefix}/sections/${rawSeries}`,
+              self: `${apiPrefix}/sections/${rawCatalog}/${rawSeries}`,
+              catalog: `${apiPrefix}/sections/${rawCatalog}`,
             },
           },
           ...(reportId ? { reportId } : {}),
@@ -483,7 +602,7 @@ async function handleRequest(
           sections: sections.map((item) => ({
             ...item,
             links: {
-              self: `${apiPrefix}/sections/${item.series}/${encodeURIComponent(item.id)}`,
+              self: `${apiPrefix}/sections/${item.catalog}/${item.series}/${encodeURIComponent(item.id)}`,
             },
           })),
         },
@@ -493,35 +612,37 @@ async function handleRequest(
       return isHead ? toHeadResponse(response) : response;
     }
 
-    const sectionId = decodeSegment(segments[2]);
-    const entry = getHostedSectionEntry(rawSeries, sectionId);
+    const sectionId = decodeSegment(segments[3]);
+    const entry = getHostedSectionEntry(rawCatalog, rawSeries, sectionId);
     if (!entry) {
       throw new HttpError(
         404,
-        `Unknown section ${sectionId} in series ${rawSeries}`,
+        `Unknown section ${sectionId} in series ${rawCatalog}/${rawSeries}`,
       );
     }
     const reportId = resolveHostedSectionReportId(
+      rawCatalog,
       rawSeries,
       url.searchParams.get('report_id'),
     );
-    const seriesSummary = getHostedSectionSeriesSummary(rawSeries);
     const response = jsonResponse(
       {
-        ...entry,
-        inputs: reportId
-          ? projectInputsForReport(entry, reportId)
-          : entry.inputs,
+        section: {
+          ...entry,
+          inputs: reportId
+            ? projectHostedInputsForReport(entry, reportId)
+            : entry.inputs,
+        },
         ...(reportId ? { reportId } : {}),
-        ...(seriesSummary.notes ? { notes: seriesSummary.notes } : {}),
         links: {
-          self: `${apiPrefix}/sections/${entry.series}/${encodeURIComponent(entry.id)}`,
-          series: `${apiPrefix}/sections/${entry.series}`,
+          self: `${apiPrefix}/sections/${entry.catalog}/${entry.series}/${encodeURIComponent(entry.id)}`,
+          series: `${apiPrefix}/sections/${entry.catalog}/${entry.series}`,
+          catalog: `${apiPrefix}/sections/${entry.catalog}`,
           reports: entry.compatibleReportIds.map((compatibleId) => ({
-            id: compatibleId,
+            reportId: compatibleId,
             report: targetBasePath(compatibleId, apiPrefix),
             ...buildTargetLinks(targetBasePath(compatibleId, apiPrefix)),
-            inputs: projectInputsForReport(entry, compatibleId),
+            inputs: projectHostedInputsForReport(entry, compatibleId),
           })),
         },
       },

@@ -26,15 +26,21 @@ import * as gateway from '../../library/api/gateway.ts';
 import * as mcp from '../../library/api/mcp.ts';
 import * as site from '../../library/api/site.ts';
 import {
+  getAllSectionListEntries,
   getAllSections,
   getSectionEntry,
+  getSeriesSectionList,
   getSeriesSections,
   getTotalSectionCount,
+  listSectionCatalogs,
   listSectionSeries,
   projectInputsForReport,
+  SECTION_CATALOG_IDS,
   SECTION_SERIES_IDS,
   type SectionCatalogEntry,
-  SectionEntrySchema,
+  SectionCatalogEntrySchema,
+  SectionCatalogListEntrySchema,
+  SectionCatalogMetadataSchema,
   SectionSeriesSummarySchema,
 } from '../../library/catalog/index.ts';
 import { resolvePython } from '../../library/scripts/lib-runner-utils.mjs';
@@ -86,6 +92,12 @@ const DISALLOWED_PATTERNS: readonly {
     label: 'term-7',
     regex: new RegExp(`\\b${['bs', '5950'].join('\\s*')}\\b`, 'i'),
   },
+  { label: 'non-cen-bs-en', regex: /\bBS\s+EN\b/i },
+  { label: 'non-cen-din-en', regex: /\bDIN\s+EN\b/i },
+  { label: 'non-cen-nf-en', regex: /\bNF\s+EN\b/i },
+  { label: 'non-cen-nen-en', regex: /\bNEN\s+EN\b/i },
+  { label: 'non-cen-bs-4-1', regex: /\bBS\s+4-1\b/i },
+  { label: 'legacy-layer-c', regex: /\bLayer\s+C\b/i },
 ];
 
 const FORBIDDEN_COMPUTED_OR_COMMERCIAL_KEYS = new Set([
@@ -161,6 +173,39 @@ const EN10365_NOMINAL_MASS_KG_M: Readonly<Record<string, number>> = {
   'heb-500': 187.0,
   'heb-550': 199.0,
   'heb-600': 212.0,
+  'hem-100': 41.8,
+  'hem-120': 52.1,
+  'hem-140': 63.2,
+  'hem-160': 76.2,
+  'hem-180': 88.9,
+  'hem-200': 103.0,
+  'hem-220': 117.0,
+  'hem-240': 157.0,
+  'hem-260': 172.0,
+  'hem-280': 189.0,
+  'hem-300': 238.0,
+  'hem-320': 245.0,
+  'hem-340': 248.0,
+  'hem-360': 250.0,
+  'hem-400': 256.0,
+  'hem-450': 263.0,
+  'hem-500': 270.0,
+  'hem-550': 278.0,
+  'hem-600': 285.0,
+  'upe-80': 7.9,
+  'upe-100': 9.82,
+  'upe-120': 12.1,
+  'upe-140': 14.5,
+  'upe-160': 17.0,
+  'upe-180': 19.7,
+  'upe-200': 22.8,
+  'upe-220': 26.6,
+  'upe-240': 30.2,
+  'upe-270': 35.2,
+  'upe-300': 44.4,
+  'upe-330': 53.2,
+  'upe-360': 61.2,
+  'upe-400': 72.2,
   '100x50x10': 10.2,
   '125x65x15': 14.8,
   '150x75x18': 17.9,
@@ -274,8 +319,17 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
   readonly tolerance: number;
 } {
   const inp = entry.inputs;
-  if (EN10365_NOMINAL_MASS_KG_M[entry.id] !== undefined) {
-    return { mass: EN10365_NOMINAL_MASS_KG_M[entry.id], tolerance: 0.015 };
+  if (
+    entry.series === 'ipe' ||
+    entry.series === 'hea' ||
+    entry.series === 'heb' ||
+    entry.series === 'hem' ||
+    entry.series === 'upe'
+  ) {
+    return { mass: EN10365_NOMINAL_MASS_KG_M[entry.id], tolerance: 0.005 };
+  }
+  if (entry.series === 'pfc') {
+    return { mass: EN10365_NOMINAL_MASS_KG_M[entry.id], tolerance: 0.012 };
   }
   if (
     entry.series === 'ub' ||
@@ -284,14 +338,14 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
     entry.series === 'tee_ub' ||
     entry.series === 'tee_uc'
   ) {
-    return { mass: Number(entry.id.split('x')[2]), tolerance: 0.015 };
+    return { mass: Number(entry.id.split('x')[2]), tolerance: 0.012 };
   }
   if (entry.series === 'chs_hf' || entry.series === 'chs_cf') {
     const d = inp.outside_diameter;
     const t = inp.wall_thickness;
     return {
       mass: (Math.PI * t * (d - t) * 7850) / 1e6,
-      tolerance: 0.005,
+      tolerance: 0.001,
     };
   }
   if (entry.series === 'shs_hf' || entry.series === 'shs_cf') {
@@ -305,7 +359,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
       mass:
         ((4 * t * (h - t) - (4 - Math.PI) * (rOut ** 2 - rIn ** 2)) * 7850) /
         1e6,
-      tolerance: 0.005,
+      tolerance: 0.001,
     };
   }
   if (entry.series === 'rhs_hf' || entry.series === 'rhs_cf') {
@@ -321,7 +375,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
         ((2 * t * (h + b - 2 * t) - (4 - Math.PI) * (rOut ** 2 - rIn ** 2)) *
           7850) /
         1e6,
-      tolerance: 0.005,
+      tolerance: 0.001,
     };
   }
   if (entry.series === 'ehs_hf') {
@@ -330,7 +384,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
     const t = inp.wall_thickness;
     return {
       mass: ((Math.PI / 4) * (h * b - (h - 2 * t) * (b - 2 * t)) * 7850) / 1e6,
-      tolerance: 0.005,
+      tolerance: 0.001,
     };
   }
   if (entry.series === 'equal_angle') {
@@ -343,7 +397,7 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
         (((2 * h - t) * t + (1 - Math.PI / 4) * (r1 ** 2 - 2 * r2 ** 2)) *
           7850) /
         1e6,
-      tolerance: 0.005,
+      tolerance: 0.001,
     };
   }
   const h = inp.long_leg;
@@ -355,14 +409,47 @@ function expectedNominalMass(entry: SectionCatalogEntry): {
     mass:
       (((h + b - t) * t + (1 - Math.PI / 4) * (r1 ** 2 - 2 * r2 ** 2)) * 7850) /
       1e6,
-    tolerance: 0.005,
+    tolerance: 0.001,
   };
 }
 
 describe('1. Section catalog schema, provenance, and clean-room hygiene', () => {
-  test('all 19 series and entries validate strictly with unique IDs and nominal geometric inputs only', () => {
+  test('1 catalog (en), 20 CEN-first series, and 975 structural steel entries validate strictly with no bolts', () => {
+    const catalogs = listSectionCatalogs();
+    expect(catalogs.map((c) => c.id)).toEqual([...SECTION_CATALOG_IDS]);
+    expect(catalogs).toHaveLength(1);
+    SectionCatalogMetadataSchema.parse(catalogs[0]);
+    expect(catalogs[0]?.seriesCount).toBe(20);
+    expect(catalogs[0]?.sectionCount).toBe(975);
+
     const seriesList = listSectionSeries();
+    expect(seriesList).toHaveLength(20);
+    expect(seriesList.map((s) => s.id)).toEqual([
+      'ipe',
+      'hea',
+      'heb',
+      'hem',
+      'upe',
+      'ub',
+      'uc',
+      'ubp',
+      'pfc',
+      'tee_ub',
+      'tee_uc',
+      'chs_hf',
+      'chs_cf',
+      'shs_hf',
+      'shs_cf',
+      'rhs_hf',
+      'rhs_cf',
+      'ehs_hf',
+      'equal_angle',
+      'unequal_angle',
+    ]);
     expect(seriesList.map((s) => s.id)).toEqual([...SECTION_SERIES_IDS]);
+    expect(seriesList.some((s) => (s.id as string) === 'iso_bolts')).toBe(
+      false,
+    );
 
     const reports = JSON.parse(
       readFileSync(join(libraryDir, 'reports.json'), 'utf8'),
@@ -372,17 +459,29 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
     let counted = 0;
     for (const summary of seriesList) {
       SectionSeriesSummarySchema.parse(summary);
-      const entries = getSeriesSections(summary.id);
+      expect(summary.catalog).toBe('en');
+      expect(summary.unitSystem).toBe('mm');
+      expect(summary.standard).not.toMatch(/\bBS\b/i);
+
+      const listEntries = getSeriesSectionList(summary.catalog, summary.id);
+      const entries = getSeriesSections(summary.catalog, summary.id);
+      expect(listEntries.length).toBe(summary.count);
       expect(entries.length).toBe(summary.count);
       counted += entries.length;
 
       const seenIds = new Set<string>();
-      for (const entry of entries) {
-        SectionEntrySchema.parse(entry);
+      for (let i = 0; i < entries.length; i += 1) {
+        const listItem = listEntries[i];
+        const entry = entries[i];
+        SectionCatalogListEntrySchema.parse(listItem);
+        expect('compatibleReportIds' in (listItem as object)).toBe(false);
+        SectionCatalogEntrySchema.parse(entry);
         expect(seenIds.has(entry.id)).toBe(false);
         seenIds.add(entry.id);
+        expect(entry.catalog).toBe(summary.catalog);
         expect(entry.series).toBe(summary.id);
-        expect(entry.profile).toBe(summary.profile);
+        expect(entry.shape).toBe(summary.shape);
+        expect(entry.unitSystem).toBe('mm');
         expect(Object.keys(entry.inputs).sort()).toEqual(
           [...summary.inputKeys].sort(),
         );
@@ -395,11 +494,41 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       }
     }
 
+    expect(counted).toBe(975);
     expect(counted).toBe(getTotalSectionCount());
-    expect(getSeriesSections('ub').length).toBeGreaterThanOrEqual(50);
+    expect(getAllSectionListEntries()).toHaveLength(975);
+    expect(getAllSections()).toHaveLength(975);
+    expect(getSeriesSections('en', 'hem')).toHaveLength(19);
+    expect(getSeriesSections('en', 'upe')).toHaveLength(14);
+    expect(getSeriesSections('en', 'ub').length).toBeGreaterThanOrEqual(50);
 
-    const ub = getSeriesSections('ub');
-    const teeUb = getSeriesSections('tee_ub');
+    // Check Layout-A CEN + UK overlay report coverage
+    const ipeSummary = seriesList.find((s) => s.id === 'ipe');
+    expect(ipeSummary?.compatibleReportIds).toContain(
+      'en1993-hot-formed-i-beam-check',
+    );
+    expect(ipeSummary?.compatibleReportIds).toContain(
+      'en1993-hot-formed-i-detailing-fire',
+    );
+    expect(ipeSummary?.compatibleReportIds).toContain(
+      'uk-en1993-hot-rolled-i-beam-check',
+    );
+    const upeSummary = seriesList.find((s) => s.id === 'upe');
+    expect(upeSummary?.compatibleReportIds).toContain('en1993-pfc');
+    expect(upeSummary?.compatibleReportIds).toContain(
+      'en1993-pfc-detailing-fire',
+    );
+    expect(upeSummary?.compatibleReportIds).toContain(
+      'uk-en1993-pfc-beam-check',
+    );
+    const chsSummary = seriesList.find((s) => s.id === 'chs_hf');
+    expect(chsSummary?.compatibleReportIds).toContain('en1993-chs');
+    expect(chsSummary?.compatibleReportIds).toContain(
+      'en1993-chs-detailing-fire',
+    );
+
+    const ub = getSeriesSections('en', 'ub');
+    const teeUb = getSeriesSections('en', 'tee_ub');
     expect(teeUb.length).toBe(ub.length);
     for (let i = 0; i < ub.length; i += 1) {
       expect(teeUb[i]?.inputs.section_breadth).toBe(
@@ -416,13 +545,33 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       expect(teeUb[i]?.inputs.root_radius).toBe(ub[i]?.inputs.root_radius);
     }
 
-    const uc = getSeriesSections('uc');
-    const teeUc = getSeriesSections('tee_uc');
+    const uc = getSeriesSections('en', 'uc');
+    const teeUc = getSeriesSections('en', 'tee_uc');
     expect(teeUc.length).toBe(uc.length);
   });
 
-  test('nominal dimensions match BS EN 10056-1 Table 2 unequal angle radii and BS 4-1 1016x305x415 UB depth', () => {
-    const ua10 = getSectionEntry('unequal_angle', '150x75x10');
+  test('nominal dimensions match EN 10365 HEM/UPE/UB and EN 10056-1 unequal angle radii', () => {
+    const hem200 = getSectionEntry('en', 'hem', 'hem-200');
+    expect(hem200?.designation).toBe('HEM 200');
+    expect(hem200?.inputs).toEqual({
+      section_depth: 220,
+      section_width: 206,
+      web_thickness: 15,
+      flange_thickness: 25,
+      root_radius: 18,
+    });
+
+    const upe200 = getSectionEntry('en', 'upe', 'upe-200');
+    expect(upe200?.designation).toBe('UPE 200');
+    expect(upe200?.inputs).toEqual({
+      section_depth: 200,
+      section_width: 80,
+      web_thickness: 6,
+      flange_thickness: 11,
+      root_radius: 13,
+    });
+
+    const ua10 = getSectionEntry('en', 'unequal_angle', '150x75x10');
     expect(ua10?.inputs).toEqual({
       long_leg: 150,
       short_leg: 75,
@@ -431,16 +580,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       toe_radius: 6.0,
     });
 
-    const ua12 = getSectionEntry('unequal_angle', '150x75x12');
-    expect(ua12?.inputs).toEqual({
-      long_leg: 150,
-      short_leg: 75,
-      thickness: 12,
-      root_radius: 12.0,
-      toe_radius: 6.0,
-    });
-
-    const ua15 = getSectionEntry('unequal_angle', '150x75x15');
+    const ua15 = getSectionEntry('en', 'unequal_angle', '150x75x15');
     expect(ua15?.inputs).toEqual({
       long_leg: 150,
       short_leg: 75,
@@ -449,7 +589,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       toe_radius: 5.5,
     });
 
-    const ub415 = getSectionEntry('ub', '1016x305x415');
+    const ub415 = getSectionEntry('en', 'ub', '1016x305x415');
     expect(ub415?.inputs).toEqual({
       section_depth: 1020.0,
       section_width: 304.0,
@@ -457,16 +597,22 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       flange_thickness: 46.0,
       root_radius: 30.0,
     });
-    expect(
-      (ub415?.inputs.section_depth ?? 0) -
-        2 * (ub415?.inputs.flange_thickness ?? 0),
-    ).toBeCloseTo(928.0, 6);
 
-    const teeUb415 = getSectionEntry('tee_ub', '305x508x207.5');
+    const teeUb415 = getSectionEntry('en', 'tee_ub', '305x508x207.5');
     expect(teeUb415?.inputs.section_depth).toBe(510.0);
   });
 
-  test('PROVENANCE.md documents clean-room standards and library/catalog has zero disallowed branding terms', () => {
+  test('PROVENANCE.md documents pure EN standards and library/catalog has zero disallowed branding, national prefixes, or bolts', () => {
+    expect(existsSync(join(catalogDir, 'data', 'bolts.ts'))).toBe(false);
+    expect(existsSync(join(catalogDir, 'data', 'en', 'rolled-i.ts'))).toBe(
+      true,
+    );
+    expect(existsSync(join(catalogDir, 'data', 'en', 'channels.ts'))).toBe(
+      true,
+    );
+    expect(existsSync(join(catalogDir, 'data', 'en', 'angles.ts'))).toBe(true);
+    expect(existsSync(join(catalogDir, 'data', 'en', 'hollow.ts'))).toBe(true);
+
     const provenancePath = join(catalogDir, 'PROVENANCE.md');
     expect(existsSync(provenancePath)).toBe(true);
     const provenance = readFileSync(provenancePath, 'utf8');
@@ -476,12 +622,12 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
       'EN 10056-1',
       'EN 10210-2',
       'EN 10219-2',
-      'BS 4-1',
-      'ISO 4014',
-      'ISO 898-1',
+      '`hem`',
+      '`upe`',
     ]) {
       expect(provenance).toContain(token);
     }
+    expect(provenance).not.toContain('iso_bolts');
 
     const files = collectTextFiles(catalogDir);
     expect(files.length).toBeGreaterThanOrEqual(7);
@@ -500,7 +646,7 @@ describe('1. Section catalog schema, provenance, and clean-room hygiene', () => 
   });
 });
 
-describe('2. Deterministic Python verification of every catalog section', () => {
+describe('2. Deterministic Python verification of all 975 catalog sections', () => {
   test('every catalog entry passes bounds, asserts, @cs-object/core verification, and nominal mass tolerance', {
     timeout: 60_000,
   }, async () => {
@@ -524,103 +670,46 @@ describe('2. Deterministic Python verification of every catalog section', () => 
       );
       expect(bindRes.status, bindRes.stderr || bindRes.stdout).toBe(0);
 
-      const profileSources: Readonly<Record<string, string>> = {
-        hot_rolled_i: join(
-          calcsDst,
-          'steel/en1993/hot_rolled_i/properties.cso.py',
-        ),
-        pfc: join(calcsDst, 'steel/en1993/pfc/properties.cso.py'),
+      const cenAssemblies = join(
+        calcsDst,
+        'standards/en1993/gen1/cen/assemblies',
+      );
+      const shapeSources: Readonly<Record<string, string>> = {
+        hot_rolled_i: join(cenAssemblies, 'hot_rolled_i/properties.cso.py'),
+        pfc: join(cenAssemblies, 'pfc/properties.cso.py'),
         equal_leg_angle: join(
-          calcsDst,
-          'steel/en1993/equal_leg_angle/properties.cso.py',
+          cenAssemblies,
+          'equal_leg_angle/properties.cso.py',
         ),
-        unequal_angle: join(
-          calcsDst,
-          'steel/en1993/unequal_angle/properties.cso.py',
-        ),
+        unequal_angle: join(cenAssemblies, 'unequal_angle/properties.cso.py'),
         tee_split_from_i: join(
-          calcsDst,
-          'steel/en1993/tee_split_from_i/properties.cso.py',
+          cenAssemblies,
+          'tee_split_from_i/properties.cso.py',
         ),
-        chs: join(calcsDst, 'steel/en1993/chs/properties.cso.py'),
-        shs: join(calcsDst, 'steel/en1993/shs/properties.cso.py'),
-        rhs: join(calcsDst, 'steel/en1993/rhs/properties.cso.py'),
-        ehs: join(calcsDst, 'steel/en1993/ehs/properties.cso.py'),
+        chs: join(cenAssemblies, 'chs/properties.cso.py'),
+        shs: join(cenAssemblies, 'shs/properties.cso.py'),
+        rhs: join(cenAssemblies, 'rhs/properties.cso.py'),
+        ehs: join(cenAssemblies, 'ehs/properties.cso.py'),
       };
 
       const allSections = getAllSections();
-      const byProfile = new Map<string, SectionCatalogEntry[]>();
+      expect(allSections).toHaveLength(975);
+      const byShape = new Map<string, SectionCatalogEntry[]>();
       for (const entry of allSections) {
-        const list = byProfile.get(entry.profile) ?? [];
+        const list = byShape.get(entry.shape) ?? [];
         list.push(entry);
-        byProfile.set(entry.profile, list);
+        byShape.set(entry.shape, list);
       }
 
       let verifiedCount = 0;
 
-      for (const [profile, entries] of byProfile) {
-        if (profile === 'bolts') {
-          const npSrc = join(
-            calcsDst,
-            'shared/en1993/connections/bolt_nonpreloaded.cso.py',
-          );
-          const preSrc = join(
-            calcsDst,
-            'shared/en1993/connections/bolt_preloaded.cso.py',
-          );
-          const npDef = describeCalc(python, npSrc);
-          const preDef = describeCalc(python, preSrc);
-
-          const npRows = entries.map((entry) => {
-            const d0 = entry.inputs.hole_diameter;
-            return {
-              ...entry.inputs,
-              end_distance: Math.ceil(1.5 * d0),
-              edge_distance: Math.ceil(1.5 * d0),
-              spacing_parallel: Math.ceil(2.5 * d0),
-              spacing_perpendicular: Math.ceil(2.5 * d0),
-            };
-          });
-          const preRows = entries.map((entry) =>
-            projectInputsForReport(entry, 'en1993-bolt-preloaded'),
-          );
-
-          const npRes = await executeDevBatch({
-            sourcePath: npSrc,
-            functionName: 'calculate',
-            definition: npDef,
-            request: parseDevBatchRequest(
-              JSON.stringify({ rows: npRows }),
-              npDef,
-            ),
-          });
-          expect(npRes.errors).toEqual([]);
-          expect(npRes.summary.succeeded).toBe(entries.length);
-          expect(npRes.summary.verification.status).toBe('passed');
-
-          const preRes = await executeDevBatch({
-            sourcePath: preSrc,
-            functionName: 'calculate',
-            definition: preDef,
-            request: parseDevBatchRequest(
-              JSON.stringify({ rows: preRows }),
-              preDef,
-            ),
-          });
-          expect(preRes.errors).toEqual([]);
-          expect(preRes.summary.succeeded).toBe(entries.length);
-          expect(preRes.summary.verification.status).toBe('passed');
-          verifiedCount += entries.length;
-          continue;
-        }
-
-        const src = profileSources[profile];
-        expect(src, `missing properties source for ${profile}`).toBeDefined();
+      for (const [shape, entries] of byShape) {
+        const src = shapeSources[shape];
+        expect(src, `missing properties source for ${shape}`).toBeDefined();
         const def = describeCalc(python, src, calcsDst);
+        const declaredInputNames = def.inputs.map((inp) => inp.name);
         const rows = entries.map((entry) =>
-          profile === 'chs'
-            ? projectInputsForReport(entry, 'en1993-chs')
-            : entry.inputs,
+          projectInputsForReport(entry, declaredInputNames),
         );
         const res = await executeDevBatch({
           sourcePath: src,
@@ -632,7 +721,7 @@ describe('2. Deterministic Python verification of every catalog section', () => 
             def,
           ),
         });
-        expect(res.errors, `${profile} batch errors`).toEqual([]);
+        expect(res.errors, `${shape} batch errors`).toEqual([]);
         expect(res.summary.succeeded).toBe(entries.length);
         expect(res.summary.verification.status).toBe('passed');
 
@@ -647,20 +736,17 @@ describe('2. Deterministic Python verification of every catalog section', () => 
             Math.abs((calcMass as number) - expectedMass) / expectedMass;
           expect(
             relErr,
-            `${entry.series}/${entry.id}: calc=${calcMass} vs nominal=${expectedMass}`,
+            `${entry.catalog}/${entry.series}/${entry.id}: calc=${calcMass} vs nominal=${expectedMass} (err=${(relErr * 100).toFixed(3)}%, tol=${(tolerance * 100).toFixed(2)}%)`,
           ).toBeLessThanOrEqual(tolerance);
         }
         verifiedCount += entries.length;
       }
 
-      const chsEffSrc = join(
-        calcsDst,
-        'steel/en1993/chs/effective_compression.cso.py',
-      );
+      const chsEffSrc = join(cenAssemblies, 'chs/effective_compression.cso.py');
       const chsEffDef = describeCalc(python, chsEffSrc, calcsDst);
       const chsAll = [
-        ...getSeriesSections('chs_hf'),
-        ...getSeriesSections('chs_cf'),
+        ...getSeriesSections('en', 'chs_hf'),
+        ...getSeriesSections('en', 'chs_cf'),
       ];
       const chsEffRes = await executeDevBatch({
         sourcePath: chsEffSrc,
@@ -669,7 +755,12 @@ describe('2. Deterministic Python verification of every catalog section', () => 
         definition: chsEffDef,
         request: parseDevBatchRequest(
           JSON.stringify({
-            rows: chsAll.map((entry) => entry.inputs),
+            rows: chsAll.map((entry) =>
+              projectInputsForReport(
+                entry,
+                chsEffDef.inputs.map((i) => i.name),
+              ),
+            ),
             outputs: ['area', 'section_class'],
           }),
           chsEffDef,
@@ -679,7 +770,7 @@ describe('2. Deterministic Python verification of every catalog section', () => 
       expect(chsEffRes.summary.succeeded).toBe(chsAll.length);
       expect(chsEffRes.summary.verification.status).toBe('passed');
 
-      expect(verifiedCount).toBe(allSections.length);
+      expect(verifiedCount).toBe(975);
     } finally {
       if (prevPython === undefined) {
         delete process.env.PYTHON;
@@ -691,12 +782,12 @@ describe('2. Deterministic Python verification of every catalog section', () => 
   });
 });
 
-describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
+describe('3. Option A REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
   beforeEach(() => {
     resetRateLimiter();
   });
 
-  test('GET /api/v1 and /api directories advertise section routes', async () => {
+  test('GET /api/v1 and /api directories advertise Option A catalog-namespaced section routes', async () => {
     const v1Dir = (await (
       await gateway.GET(
         new Request(
@@ -705,8 +796,11 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
       )
     ).json()) as { routes: Record<string, string> };
     expect(v1Dir.routes.sections).toBe('/api/v1/sections');
-    expect(v1Dir.routes.sectionSeries).toBe('/api/v1/sections/:series');
-    expect(v1Dir.routes.section).toBe('/api/v1/sections/:series/:id');
+    expect(v1Dir.routes.sectionCatalog).toBe('/api/v1/sections/:catalog');
+    expect(v1Dir.routes.sectionSeries).toBe(
+      '/api/v1/sections/:catalog/:series',
+    );
+    expect(v1Dir.routes.section).toBe('/api/v1/sections/:catalog/:series/:id');
 
     const compatDir = (await (
       await gateway.GET(
@@ -714,11 +808,14 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
       )
     ).json()) as { routes: Record<string, string> };
     expect(compatDir.routes.sections).toBe('/api/sections');
-    expect(compatDir.routes.sectionSeries).toBe('/api/sections/:series');
-    expect(compatDir.routes.section).toBe('/api/sections/:series/:id');
+    expect(compatDir.routes.sectionCatalog).toBe('/api/sections/:catalog');
+    expect(compatDir.routes.sectionSeries).toBe(
+      '/api/sections/:catalog/:series',
+    );
+    expect(compatDir.routes.section).toBe('/api/sections/:catalog/:series/:id');
   });
 
-  test('GET /api/v1/sections, /{series}, and /{series}/{id} serve edge-cached payloads and /api/* aliases', async () => {
+  test('all 4 Option A endpoints serve edge-cached payloads, filters, compact list items, and /api/* aliases', async () => {
     const listRes = await gateway.GET(
       new Request('https://library.cs-object.com/api/v1/sections'),
     );
@@ -728,103 +825,197 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
     expect(listRes.headers.get('ratelimit-policy')).toContain('"public-api"');
     expect(listRes.headers.get('ratelimit-remaining')).toBeNull();
     const listBody = (await listRes.json()) as {
+      totalCatalogs: number;
       totalSeries: number;
       totalSections: number;
-      series: {
+      catalogs: {
         id: string;
-        count: number;
-        compatibleReportIds: string[];
+        seriesCount: number;
+        sectionCount: number;
         links: { self: string };
       }[];
+      series: {
+        catalog: string;
+        id: string;
+        count: number;
+        regions: string[];
+        shape: string;
+        compatibleReportIds: string[];
+        links: { self: string; catalog: string };
+      }[];
     };
-    expect(listBody.totalSeries).toBe(SECTION_SERIES_IDS.length);
-    expect(listBody.totalSections).toBe(getTotalSectionCount());
-    const ubSeries = listBody.series.find((s) => s.id === 'ub');
-    expect(ubSeries?.links.self).toBe('/api/v1/sections/ub');
-    expect(ubSeries?.compatibleReportIds).toContain(
+    expect(listBody.totalCatalogs).toBe(1);
+    expect(listBody.totalSeries).toBe(20);
+    expect(listBody.totalSections).toBe(975);
+    expect(listBody.catalogs[0]?.id).toBe('en');
+    expect(listBody.catalogs[0]?.links.self).toBe('/api/v1/sections/en');
+    const hemSeries = listBody.series.find((s) => s.id === 'hem');
+    expect(hemSeries?.links).toEqual({
+      self: '/api/v1/sections/en/hem',
+      catalog: '/api/v1/sections/en',
+    });
+    expect(hemSeries?.compatibleReportIds).toContain(
       'en1993-hot-formed-i-beam-check',
     );
+    expect(hemSeries?.compatibleReportIds).toContain(
+      'uk-en1993-hot-rolled-i-beam-check',
+    );
 
+    // Filter /api/v1/sections by region and shape
+    const ukRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections?catalog=en&region=uk&shape=hot_rolled_i',
+      ),
+    );
+    expect(ukRes.status).toBe(200);
+    const ukBody = (await ukRes.json()) as {
+      totalSeries: number;
+      series: { id: string }[];
+    };
+    expect(ukBody.series.map((s) => s.id)).toEqual(['ub', 'uc', 'ubp']);
+    expect(ukBody.totalSeries).toBe(3);
+
+    // GET /api/v1/sections/{catalog}
+    const catalogRes = await gateway.GET(
+      new Request('https://library.cs-object.com/api/v1/sections/en?shape=pfc'),
+    );
+    expect(catalogRes.status).toBe(200);
+    expect(catalogRes.headers.get('cache-control')).toContain('s-maxage=86400');
+    const catalogBody = (await catalogRes.json()) as {
+      catalog: { id: string; links: { self: string; catalogs: string } };
+      totalSeries: number;
+      totalSections: number;
+      series: { id: string }[];
+    };
+    expect(catalogBody.catalog.id).toBe('en');
+    expect(catalogBody.catalog.links.self).toBe('/api/v1/sections/en');
+    expect(catalogBody.series.map((s) => s.id)).toEqual(['upe', 'pfc']);
+    expect(catalogBody.totalSeries).toBe(2);
+    expect(catalogBody.totalSections).toBe(30);
+
+    // GET /api/v1/sections/{catalog}/{series} — compact list payload without compatibleReportIds per item!
     const filterRes = await gateway.GET(
       new Request(
-        'https://library.cs-object.com/api/v1/sections/ub?q=457x191&limit=3',
+        'https://library.cs-object.com/api/v1/sections/en/ub?q=457x191&limit=3',
       ),
     );
     expect(filterRes.status).toBe(200);
     expect(filterRes.headers.get('cache-control')).toContain('s-maxage=86400');
     const filterBody = (await filterRes.json()) as {
+      series: {
+        catalog: string;
+        id: string;
+        compatibleReportIds: string[];
+        links: { self: string; catalog: string };
+      };
       matched: number;
       returned: number;
-      sections: { id: string; designation: string; links: { self: string } }[];
+      sections: Record<string, unknown>[];
     };
+    expect(filterBody.series.compatibleReportIds.length).toBeGreaterThan(0);
+    expect(filterBody.series.links).toEqual({
+      self: '/api/v1/sections/en/ub',
+      catalog: '/api/v1/sections/en',
+    });
     expect(filterBody.matched).toBeGreaterThanOrEqual(3);
     expect(filterBody.returned).toBe(3);
+    for (const item of filterBody.sections) {
+      expect('compatibleReportIds' in item).toBe(false);
+    }
     expect(filterBody.sections[0]?.id).toContain('457x191');
-    expect(filterBody.sections[0]?.links.self).toMatch(
-      /^\/api\/v1\/sections\/ub\/457x191/,
-    );
+    expect(
+      (filterBody.sections[0]?.links as { self: string } | undefined)?.self,
+    ).toMatch(/^\/api\/v1\/sections\/en\/ub\/457x191/);
 
+    // GET /api/v1/sections/{catalog}/{series}/{id}
     const detailRes = await gateway.GET(
       new Request(
-        'https://library.cs-object.com/api/v1/sections/ub/457x191x82',
+        'https://library.cs-object.com/api/v1/sections/en/ub/457x191x82',
       ),
     );
     expect(detailRes.status).toBe(200);
     expect(detailRes.headers.get('cache-control')).toContain('s-maxage=86400');
     const detail = (await detailRes.json()) as {
-      id: string;
-      designation: string;
-      inputs: Record<string, number>;
-      compatibleReportIds: string[];
+      section: {
+        catalog: string;
+        series: string;
+        id: string;
+        designation: string;
+        shape: string;
+        unitSystem: string;
+        inputs: Record<string, number>;
+        compatibleReportIds: string[];
+      };
       links: {
         self: string;
         series: string;
+        catalog: string;
         reports: {
-          id: string;
+          reportId: string;
+          definition: string;
           calculate: string;
           calculateBatch: string;
           inputs: Record<string, number>;
         }[];
       };
     };
-    expect(detail.id).toBe('457x191x82');
-    expect(detail.designation).toBe('457x191x82 UB');
-    expect(detail.inputs).toEqual({
+    expect(detail.section.catalog).toBe('en');
+    expect(detail.section.id).toBe('457x191x82');
+    expect(detail.section.designation).toBe('457x191x82 UB');
+    expect(detail.section.inputs).toEqual({
       section_depth: 460.0,
       section_width: 191.3,
       web_thickness: 9.9,
       flange_thickness: 16.0,
       root_radius: 10.2,
     });
-    expect(detail.links.self).toBe('/api/v1/sections/ub/457x191x82');
-    expect(detail.links.series).toBe('/api/v1/sections/ub');
+    expect(detail.links.self).toBe('/api/v1/sections/en/ub/457x191x82');
+    expect(detail.links.series).toBe('/api/v1/sections/en/ub');
+    expect(detail.links.catalog).toBe('/api/v1/sections/en');
     const beamLink = detail.links.reports.find(
-      (r) => r.id === 'en1993-hot-formed-i-beam-check',
+      (r) => r.reportId === 'en1993-hot-formed-i-beam-check',
     );
     expect(beamLink?.calculate).toBe(
       '/api/v1/reports/en1993-hot-formed-i-beam-check/calculate',
     );
-    expect(beamLink?.inputs).toEqual(detail.inputs);
+    expect(beamLink?.definition).toBe(
+      '/api/v1/reports/en1993-hot-formed-i-beam-check/definition',
+    );
+    expect(beamLink?.inputs).toEqual(detail.section.inputs);
+
+    // /api/sections* aliases emit successor-version Link headers across all 4 depths
+    for (const path of [
+      '/sections',
+      '/sections/en',
+      '/sections/en/hem',
+      '/sections/en/hem/hem-200',
+    ]) {
+      const compatRes = await gateway.GET(
+        new Request(`https://library.cs-object.com/api${path}`),
+      );
+      expect(compatRes.status, path).toBe(200);
+      expect(compatRes.headers.get('link'), path).toContain(
+        `<https://library.cs-object.com/api/v1${path}>; rel="successor-version"`,
+      );
+    }
 
     const compatDetailRes = await gateway.GET(
-      new Request('https://library.cs-object.com/api/sections/ub/457x191x82'),
-    );
-    expect(compatDetailRes.status).toBe(200);
-    expect(compatDetailRes.headers.get('link')).toContain(
-      '<https://library.cs-object.com/api/v1/sections/ub/457x191x82>; rel="successor-version"',
+      new Request(
+        'https://library.cs-object.com/api/sections/en/ub/457x191x82',
+      ),
     );
     const compatDetail = (await compatDetailRes.json()) as {
       links: { self: string; reports: { calculate: string }[] };
     };
-    expect(compatDetail.links.self).toBe('/api/sections/ub/457x191x82');
+    expect(compatDetail.links.self).toBe('/api/sections/en/ub/457x191x82');
     expect(compatDetail.links.reports[0]?.calculate).toMatch(
       /^\/api\/reports\//,
     );
   });
 
-  test('sections endpoints handle HEAD, OPTIONS, 405, 400 invalid limit, and 404 errors cleanly', async () => {
+  test('sections endpoints handle HEAD, OPTIONS, 405, 400 validation, and 404 errors cleanly', async () => {
     const headRes = await gateway.HEAD(
-      new Request('https://library.cs-object.com/api/v1/sections', {
+      new Request('https://library.cs-object.com/api/v1/sections/en/hem', {
         method: 'HEAD',
       }),
     );
@@ -832,7 +1023,7 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
     expect(await headRes.text()).toBe('');
 
     const optRes = await gateway.OPTIONS(
-      new Request('https://library.cs-object.com/api/v1/sections/ub', {
+      new Request('https://library.cs-object.com/api/v1/sections/en/ub', {
         method: 'OPTIONS',
       }),
     );
@@ -847,30 +1038,66 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
     expect(postRes.status).toBe(405);
     expect(postRes.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
 
-    const badLimitRes = await gateway.GET(
-      new Request('https://library.cs-object.com/api/v1/sections/ub?limit=0'),
-    );
-    expect(badLimitRes.status).toBe(400);
-    const badLimit = (await badLimitRes.json()) as { code: string };
-    expect(badLimit.code).toBe('invalid_request');
+    for (const badUrl of [
+      'https://library.cs-object.com/api/v1/sections?catalog=bad',
+      'https://library.cs-object.com/api/v1/sections?region=us',
+      'https://library.cs-object.com/api/v1/sections?shape=bolts',
+      'https://library.cs-object.com/api/v1/sections/en?region=invalid',
+      'https://library.cs-object.com/api/v1/sections/en/ub?limit=0',
+      'https://library.cs-object.com/api/v1/sections/en/ub?limit=501',
+      'https://library.cs-object.com/api/v1/sections/en/ub?report_id=en1993-chs',
+      'https://library.cs-object.com/api/v1/sections/en/ub/457x191x82?report_id=en1993-chs',
+      'https://library.cs-object.com/api/v1/sections/en/ub?report_id=',
+      'https://library.cs-object.com/api/v1/sections/en/ub/457x191x82?report_id=',
+    ]) {
+      const res = await gateway.GET(new Request(badUrl));
+      expect(res.status, badUrl).toBe(400);
+      expect(res.headers.get('content-type')).toBe(
+        'application/problem+json; charset=utf-8',
+      );
+      const body = (await res.json()) as { code: string };
+      expect(body.code, badUrl).toBe('invalid_request');
+    }
 
-    const unknownSeriesRes = await gateway.GET(
-      new Request('https://library.cs-object.com/api/v1/sections/nonexistent'),
+    const unknownCatalogRes = await gateway.GET(
+      new Request('https://library.cs-object.com/api/v1/sections/aisc'),
     );
-    expect(unknownSeriesRes.status).toBe(404);
-    const unknownSeries = (await unknownSeriesRes.json()) as { code: string };
-    expect(unknownSeries.code).toBe('section_series_not_found');
+    expect(unknownCatalogRes.status).toBe(404);
+    expect(((await unknownCatalogRes.json()) as { code: string }).code).toBe(
+      'section_catalog_not_found',
+    );
+
+    for (const unknownSeriesUrl of [
+      'https://library.cs-object.com/api/v1/sections/en/nonexistent',
+      'https://library.cs-object.com/api/v1/sections/en/iso_bolts',
+    ]) {
+      const res = await gateway.GET(new Request(unknownSeriesUrl));
+      expect(res.status, unknownSeriesUrl).toBe(404);
+      expect(((await res.json()) as { code: string }).code).toBe(
+        'section_series_not_found',
+      );
+    }
 
     const unknownSectionRes = await gateway.GET(
-      new Request('https://library.cs-object.com/api/v1/sections/ub/999x999x9'),
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/en/ub/999x999x9',
+      ),
     );
     expect(unknownSectionRes.status).toBe(404);
-    const unknownSection = (await unknownSectionRes.json()) as { code: string };
-    expect(unknownSection.code).toBe('section_not_found');
+    expect(((await unknownSectionRes.json()) as { code: string }).code).toBe(
+      'section_not_found',
+    );
+
+    const tooDeepRes = await gateway.GET(
+      new Request(
+        'https://library.cs-object.com/api/v1/sections/en/ub/457x191x82/extra',
+      ),
+    );
+    expect(tooDeepRes.status).toBe(404);
 
     for (const url of [
-      'https://library.cs-object.com/api/v1/sections/ub?report_id=does-not-exist',
-      'https://library.cs-object.com/api/v1/sections/ub/457x191x82?report_id=does-not-exist',
+      'https://library.cs-object.com/api/v1/sections/en/ub?report_id=does-not-exist',
+      'https://library.cs-object.com/api/v1/sections/en/ub/457x191x82?report_id=does-not-exist',
     ]) {
       const res = await gateway.GET(new Request(url));
       expect(res.status, url).toBe(404);
@@ -880,24 +1107,9 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
       const body = (await res.json()) as { code: string };
       expect(body.code, url).toBe('report_not_found');
     }
-
-    for (const url of [
-      'https://library.cs-object.com/api/v1/sections/ub?report_id=en1993-chs',
-      'https://library.cs-object.com/api/v1/sections/ub/457x191x82?report_id=en1993-chs',
-      'https://library.cs-object.com/api/v1/sections/ub?report_id=',
-      'https://library.cs-object.com/api/v1/sections/ub/457x191x82?report_id=',
-    ]) {
-      const res = await gateway.GET(new Request(url));
-      expect(res.status, url).toBe(400);
-      expect(res.headers.get('content-type')).toBe(
-        'application/problem+json; charset=utf-8',
-      );
-      const body = (await res.json()) as { code: string };
-      expect(body.code, url).toBe('invalid_request');
-    }
   });
 
-  test('every series x compatibleReportId passes parseDevInputRequest via ?report_id= and links.reports[].inputs', {
+  test('100% compatibility matrix: every series x compatibleReportId (CEN + UK + detailing-fire) passes parseDevInputRequest', {
     timeout: 60_000,
   }, async () => {
     const python = resolvePython(libraryDir);
@@ -923,6 +1135,7 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
       const reportById = new Map(allReports.map((r) => [r.id, r]));
 
       const seriesList = listSectionSeries();
+      expect(seriesList).toHaveLength(20);
       const neededReportIds = new Set<string>();
       for (const s of seriesList) {
         for (const rid of s.compatibleReportIds) {
@@ -939,46 +1152,45 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
       const representativeIdBySeries: Readonly<Record<string, string>> = {
         chs_hf: '168.3x6.3',
         chs_cf: '168.3x6',
-        iso_bolts: 'm20',
+        hem: 'hem-200',
+        upe: 'upe-200',
       };
 
       let checkedPairs = 0;
 
       for (const summary of seriesList) {
-        const entries = getSeriesSections(summary.id);
+        const entries = getSeriesSections(summary.catalog, summary.id);
         const sampleId =
           representativeIdBySeries[summary.id] ?? entries[0]?.id ?? '';
-        const rawEntry = getSectionEntry(summary.id, sampleId);
-        expect(rawEntry, `${summary.id}/${sampleId}`).toBeDefined();
+        const rawEntry = getSectionEntry(summary.catalog, summary.id, sampleId);
+        expect(
+          rawEntry,
+          `${summary.catalog}/${summary.id}/${sampleId}`,
+        ).toBeDefined();
 
         const unprojectedRes = await gateway.GET(
           new Request(
-            `https://library.cs-object.com/api/v1/sections/${summary.id}/${encodeURIComponent(sampleId)}`,
+            `https://library.cs-object.com/api/v1/sections/${summary.catalog}/${summary.id}/${encodeURIComponent(sampleId)}`,
           ),
         );
         expect(unprojectedRes.status).toBe(200);
         const unprojected = (await unprojectedRes.json()) as {
-          notes?: string;
-          inputs: Record<string, number>;
+          section: { inputs: Record<string, number> };
           links: {
             reports: {
-              id: string;
+              reportId: string;
               calculate: string;
+              definition: string;
               inputs: Record<string, number>;
             }[];
           };
         };
-        if (summary.notes) {
-          expect(unprojected.notes).toBe(summary.notes);
-        } else {
-          expect(unprojected.notes).toBeUndefined();
-        }
-        expect(unprojected.links.reports.map((r) => r.id)).toEqual(
+        expect(unprojected.links.reports.map((r) => r.reportId)).toEqual(
           summary.compatibleReportIds,
         );
         for (const link of unprojected.links.reports) {
-          const def = definitionsById.get(link.id);
-          expect(def, `missing definition for ${link.id}`).toBeDefined();
+          const def = definitionsById.get(link.reportId);
+          expect(def, `missing definition for ${link.reportId}`).toBeDefined();
           expect(() =>
             parseDevInputRequest(
               JSON.stringify({ inputs: link.inputs }),
@@ -986,7 +1198,10 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
             ),
           ).not.toThrow();
           expect(link.inputs).toEqual(
-            projectInputsForReport(rawEntry as SectionCatalogEntry, link.id),
+            projectInputsForReport(
+              rawEntry as SectionCatalogEntry,
+              (def as CalculationDefinition).inputs.map((inp) => inp.name),
+            ),
           );
         }
 
@@ -995,20 +1210,19 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
 
           const detailRes = await gateway.GET(
             new Request(
-              `https://library.cs-object.com/api/v1/sections/${summary.id}/${encodeURIComponent(sampleId)}?report_id=${encodeURIComponent(reportId)}`,
+              `https://library.cs-object.com/api/v1/sections/${summary.catalog}/${summary.id}/${encodeURIComponent(sampleId)}?report_id=${encodeURIComponent(reportId)}`,
             ),
           );
           expect(
             detailRes.status,
-            `${summary.id}/${sampleId}?report_id=${reportId}`,
+            `${summary.catalog}/${summary.id}/${sampleId}?report_id=${reportId}`,
           ).toBe(200);
           const detailBody = (await detailRes.json()) as {
             reportId: string;
-            notes?: string;
-            inputs: Record<string, number>;
+            section: { inputs: Record<string, number> };
             links: {
               reports: {
-                id: string;
+                reportId: string;
                 inputs: Record<string, number>;
               }[];
             };
@@ -1016,17 +1230,19 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
           expect(detailBody.reportId).toBe(reportId);
           expect(() =>
             parseDevInputRequest(
-              JSON.stringify({ inputs: detailBody.inputs }),
+              JSON.stringify({ inputs: detailBody.section.inputs }),
               def,
             ),
           ).not.toThrow();
-          // Projecting top-level inputs must never strip sibling links.reports[].inputs
           for (const link of detailBody.links.reports) {
             const linkDef = definitionsById.get(
-              link.id,
+              link.reportId,
             ) as CalculationDefinition;
             expect(link.inputs).toEqual(
-              projectInputsForReport(rawEntry as SectionCatalogEntry, link.id),
+              projectInputsForReport(
+                rawEntry as SectionCatalogEntry,
+                linkDef.inputs.map((inp) => inp.name),
+              ),
             );
             expect(() =>
               parseDevInputRequest(
@@ -1038,19 +1254,21 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
 
           const listRes = await gateway.GET(
             new Request(
-              `https://library.cs-object.com/api/v1/sections/${summary.id}?report_id=${encodeURIComponent(reportId)}&limit=3`,
+              `https://library.cs-object.com/api/v1/sections/${summary.catalog}/${summary.id}?report_id=${encodeURIComponent(reportId)}&limit=3`,
             ),
           );
-          expect(listRes.status, `${summary.id}?report_id=${reportId}`).toBe(
-            200,
-          );
+          expect(
+            listRes.status,
+            `${summary.catalog}/${summary.id}?report_id=${reportId}`,
+          ).toBe(200);
           const listBody = (await listRes.json()) as {
             reportId: string;
-            sections: { id: string; inputs: Record<string, number> }[];
+            sections: Record<string, unknown>[];
           };
           expect(listBody.reportId).toBe(reportId);
           expect(listBody.sections.length).toBeGreaterThan(0);
           for (const item of listBody.sections) {
+            expect('compatibleReportIds' in item).toBe(false);
             expect(() =>
               parseDevInputRequest(
                 JSON.stringify({ inputs: item.inputs }),
@@ -1062,120 +1280,92 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
         }
       }
 
-      expect(checkedPairs).toBeGreaterThanOrEqual(40);
+      expect(checkedPairs).toBeGreaterThanOrEqual(200);
 
-      // Explicit projection checks for previously failing narrower schemas
-      const chsHfProj = (await (
-        await gateway.GET(
-          new Request(
-            'https://library.cs-object.com/api/v1/sections/chs_hf/168.3x6.3?report_id=en1993-chs',
-          ),
-        )
-      ).json()) as {
-        reportId: string;
-        notes?: string;
-        inputs: Record<string, number>;
-        links: { reports: { id: string; inputs: Record<string, number> }[] };
-      };
-      expect(chsHfProj.reportId).toBe('en1993-chs');
-      expect(chsHfProj.inputs).toEqual({
-        outside_diameter: 168.3,
-        wall_thickness: 6.3,
-      });
-      expect(chsHfProj.notes).toContain('en1993-chs');
-      expect(
-        chsHfProj.links.reports.find((r) => r.id === 'en1993-chs')?.inputs,
-      ).toEqual({ outside_diameter: 168.3, wall_thickness: 6.3 });
-
-      const chsCfProj = (await (
-        await gateway.GET(
-          new Request(
-            'https://library.cs-object.com/api/v1/sections/chs_cf/168.3x6?report_id=en1993-chs',
-          ),
-        )
-      ).json()) as {
-        inputs: Record<string, number>;
-        notes?: string;
-      };
-      expect(chsCfProj.inputs).toEqual({
-        outside_diameter: 168.3,
-        wall_thickness: 6.0,
-      });
-      expect(chsCfProj.notes).toContain('en1993-chs');
-
-      const boltProj = (await (
-        await gateway.GET(
-          new Request(
-            'https://library.cs-object.com/api/v1/sections/iso_bolts/m20?report_id=en1993-bolt-preloaded',
-          ),
-        )
-      ).json()) as {
-        reportId: string;
-        notes?: string;
-        inputs: Record<string, number>;
-        links: { reports: { id: string; inputs: Record<string, number> }[] };
-      };
-      expect(boltProj.reportId).toBe('en1993-bolt-preloaded');
-      expect(boltProj.inputs).toEqual({ tensile_stress_area: 245.0 });
-      expect(boltProj.notes).toContain('en1993-bolt-preloaded');
-      expect(
-        boltProj.links.reports.find((r) => r.id === 'en1993-bolt-preloaded')
-          ?.inputs,
-      ).toEqual({ tensile_stress_area: 245.0 });
-      expect(
-        boltProj.links.reports.find((r) => r.id === 'en1993-bolt-nonpreloaded')
-          ?.inputs,
-      ).toEqual({
-        bolt_diameter: 20.0,
-        tensile_stress_area: 245.0,
-        hole_diameter: 22.0,
-        mean_head_diameter: 31.5,
-      });
+      // Explicit dynamic projection checks for narrower CHS schemas (both en1993-chs and en1993-chs-detailing-fire)
+      for (const reportId of ['en1993-chs', 'en1993-chs-detailing-fire']) {
+        const chsProj = (await (
+          await gateway.GET(
+            new Request(
+              `https://library.cs-object.com/api/v1/sections/en/chs_hf/168.3x6.3?report_id=${reportId}`,
+            ),
+          )
+        ).json()) as {
+          reportId: string;
+          section: { inputs: Record<string, number> };
+          links: {
+            reports: { reportId: string; inputs: Record<string, number> }[];
+          };
+        };
+        expect(chsProj.reportId).toBe(reportId);
+        expect(chsProj.section.inputs).toEqual({
+          outside_diameter: 168.3,
+          wall_thickness: 6.3,
+        });
+        expect(
+          chsProj.links.reports.find((r) => r.reportId === reportId)?.inputs,
+        ).toEqual({ outside_diameter: 168.3, wall_thickness: 6.3 });
+      }
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
 
-  test('OpenAPI 3.1 spec and site docs publish /api/v1/sections operations and ?report_id= projection', async () => {
+  test('OpenAPI 3.1 spec and site docs publish all 4 Option A endpoints with clean CEN wording', async () => {
     const specRes = site.GET(
       new Request('https://library.cs-object.com/openapi.json'),
     );
     expect(specRes.status).toBe(200);
-    const spec = (await specRes.json()) as ReturnType<typeof buildOpenApiSpec>;
+    const specText = await specRes.text();
+    expect(specText).not.toContain('Layer C');
+    expect(specText).not.toContain('BS EN');
+    expect(specText).not.toContain('BS 4-1');
+    expect(specText).not.toContain('iso_bolts');
+
+    const spec = JSON.parse(specText) as ReturnType<typeof buildOpenApiSpec>;
     expect(spec.paths['/api/v1/sections']?.get?.operationId).toBe(
       'listSectionSeries',
     );
-    expect(spec.paths['/api/v1/sections/{series}']?.get?.operationId).toBe(
-      'listSectionsInSeries',
+    expect(spec.paths['/api/v1/sections/{catalog}']?.get?.operationId).toBe(
+      'getSectionCatalog',
     );
-    expect(spec.paths['/api/v1/sections/{series}/{id}']?.get?.operationId).toBe(
-      'getSection',
-    );
+    expect(
+      spec.paths['/api/v1/sections/{catalog}/{series}']?.get?.operationId,
+    ).toBe('listSectionsInSeries');
+    expect(
+      spec.paths['/api/v1/sections/{catalog}/{series}/{id}']?.get?.operationId,
+    ).toBe('getSection');
+
+    expect(spec.components.parameters.SectionCatalog?.name).toBe('catalog');
+    expect(spec.components.parameters.SectionSeries?.name).toBe('series');
+    expect(spec.components.parameters.SectionRegion?.name).toBe('region');
+    expect(spec.components.parameters.SectionShape?.name).toBe('shape');
+    expect(spec.components.parameters.SectionQuery?.name).toBe('q');
+    expect(spec.components.parameters.SectionLimit?.name).toBe('limit');
     expect(spec.components.parameters.SectionReportId?.name).toBe('report_id');
-    expect(
-      spec.paths['/api/v1/sections/{series}']?.get?.parameters,
-    ).toContainEqual({ $ref: '#/components/parameters/SectionReportId' });
-    expect(
-      spec.paths['/api/v1/sections/{series}/{id}']?.get?.parameters,
-    ).toContainEqual({ $ref: '#/components/parameters/SectionReportId' });
-    expect(
-      spec.paths['/api/v1/sections/{series}/{id}']?.get?.responses['400'],
-    ).toBeDefined();
-    expect(
-      spec.components.schemas.SectionDetailResponse.properties.notes,
-    ).toBeDefined();
+    expect(spec.components.schemas.SectionListEntry.required).not.toContain(
+      'compatibleReportIds',
+    );
+    expect(spec.components.schemas.SectionDetailResponse.required).toContain(
+      'section',
+    );
     expect(
       spec.components.schemas.SectionDetailResponse.properties.links.properties
         .reports.items.required,
-    ).toContain('inputs');
+    ).toEqual(
+      expect.arrayContaining(['reportId', 'definition', 'calculate', 'inputs']),
+    );
 
     const docsMd = await site
       .GET(new Request('https://library.cs-object.com/docs.md'))
       .text();
-    expect(docsMd).toContain('/api/v1/sections');
+    expect(docsMd).toContain('/api/v1/sections/{catalog}');
+    expect(docsMd).toContain('/api/v1/sections/{catalog}/{series}');
+    expect(docsMd).toContain('/api/v1/sections/{catalog}/{series}/{id}');
     expect(docsMd).toContain('?report_id=');
     expect(docsMd).toContain('cso_list_section_series');
     expect(docsMd).toContain('cso_search_sections');
+    expect(docsMd).not.toContain('ISO bolt');
 
     const docsHtml = await site
       .GET(
@@ -1184,14 +1374,16 @@ describe('3. REST /api/v1/sections endpoints, OpenAPI 3.1, and docs', () => {
         }),
       )
       .text();
+    expect(docsHtml).toContain('/api/v1/sections/{catalog}/{series}');
     expect(docsHtml).toContain('?report_id=');
 
     const llms = await site
       .GET(new Request('https://library.cs-object.com/llms.txt'))
       .text();
     expect(llms).toContain('https://library.cs-object.com/api/v1/sections');
-    expect(llms).toContain('?report_id=');
-    expect(llms).toContain('cso_search_sections');
+    expect(llms).toContain('/api/v1/sections/{catalog}/{series}');
+    expect(llms).toContain('HEM, UPE');
+    expect(llms).not.toContain('ISO bolts');
   });
 });
 
@@ -1213,33 +1405,59 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
     );
   }
 
-  test('cso_list_section_series and cso_search_sections filter accurately and project report inputs', async () => {
+  test('cso_list_section_series and cso_search_sections filter by catalog/region/shape and project report inputs dynamically', async () => {
     const seriesRes = await rpcPost({
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
       params: {
         name: 'cso_list_section_series',
-        arguments: { profile: 'hot_rolled_i' },
+        arguments: { catalog: 'en', shape: 'hot_rolled_i' },
       },
     });
     const seriesBody = (await seriesRes.json()) as {
       result: {
         isError: boolean;
         structuredContent: {
+          total_catalogs: number;
           total_series: number;
+          total_sections: number;
           matched: number;
+          catalogs: { id: string }[];
           series: { id: string }[];
         };
       };
     };
     expect(seriesBody.result.isError).toBe(false);
-    expect(seriesBody.result.structuredContent.total_series).toBe(
-      SECTION_SERIES_IDS.length,
-    );
+    expect(seriesBody.result.structuredContent.total_catalogs).toBe(1);
+    expect(seriesBody.result.structuredContent.total_series).toBe(20);
+    expect(seriesBody.result.structuredContent.total_sections).toBe(975);
+    expect(
+      seriesBody.result.structuredContent.catalogs.map((c) => c.id),
+    ).toEqual(['en']);
     expect(seriesBody.result.structuredContent.series.map((s) => s.id)).toEqual(
-      ['ub', 'uc', 'ubp', 'ipe', 'hea', 'heb'],
+      ['ipe', 'hea', 'heb', 'hem', 'ub', 'uc', 'ubp'],
     );
+
+    const ukSeriesRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/call',
+      params: {
+        name: 'cso_list_section_series',
+        arguments: { region: 'uk', shape: 'pfc' },
+      },
+    });
+    const ukSeriesBody = (await ukSeriesRes.json()) as {
+      result: {
+        isError: boolean;
+        structuredContent: { series: { id: string }[] };
+      };
+    };
+    expect(ukSeriesBody.result.isError).toBe(false);
+    expect(
+      ukSeriesBody.result.structuredContent.series.map((s) => s.id),
+    ).toEqual(['pfc']);
 
     const searchRes = await rpcPost({
       jsonrpc: '2.0',
@@ -1248,10 +1466,10 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
       params: {
         name: 'cso_search_sections',
         arguments: {
-          series: 'ub',
-          min_depth: 450,
-          max_depth: 470,
-          min_width: 185,
+          catalog: 'en',
+          series: 'hem',
+          min_depth: 200,
+          max_depth: 300,
           limit: 10,
         },
       },
@@ -1269,9 +1487,10 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
     expect(searchBody.result.isError).toBe(false);
     expect(searchBody.result.structuredContent.matched).toBeGreaterThan(0);
     for (const entry of searchBody.result.structuredContent.sections) {
-      expect(entry.inputs.section_depth).toBeGreaterThanOrEqual(450);
-      expect(entry.inputs.section_depth).toBeLessThanOrEqual(470);
-      expect(entry.inputs.section_width).toBeGreaterThanOrEqual(185);
+      expect(entry.catalog).toBe('en');
+      expect(entry.series).toBe('hem');
+      expect(entry.inputs.section_depth).toBeGreaterThanOrEqual(200);
+      expect(entry.inputs.section_depth).toBeLessThanOrEqual(300);
     }
 
     const chsProjRes = await rpcPost({
@@ -1281,6 +1500,7 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
       params: {
         name: 'cso_search_sections',
         arguments: {
+          catalog: 'en',
           series: 'chs_cf',
           query: '168.3x6',
           report_id: 'en1993-chs',
@@ -1299,37 +1519,57 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
       wall_thickness: 6.0,
     });
 
-    const boltProjRes = await rpcPost({
+    const chsFireProjRes = await rpcPost({
       jsonrpc: '2.0',
       id: 4,
       method: 'tools/call',
       params: {
         name: 'cso_search_sections',
         arguments: {
-          series: 'iso_bolts',
-          query: 'M20',
-          report_id: 'en1993-bolt-preloaded',
+          series: 'chs_hf',
+          query: '168.3x6.3',
+          report_id: 'en1993-chs-detailing-fire',
         },
       },
     });
-    const boltProjBody = (await boltProjRes.json()) as {
+    const chsFireProjBody = (await chsFireProjRes.json()) as {
       result: {
         isError: boolean;
         structuredContent: { sections: SectionCatalogEntry[] };
       };
     };
-    expect(boltProjBody.result.isError).toBe(false);
-    expect(boltProjBody.result.structuredContent.sections[0]?.inputs).toEqual({
-      tensile_stress_area: 245.0,
+    expect(chsFireProjBody.result.isError).toBe(false);
+    expect(
+      chsFireProjBody.result.structuredContent.sections[0]?.inputs,
+    ).toEqual({
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
     });
 
-    const badSeriesRes = await rpcPost({
+    const badCatalogRes = await rpcPost({
       jsonrpc: '2.0',
       id: 5,
       method: 'tools/call',
       params: {
         name: 'cso_search_sections',
-        arguments: { series: 'unknown_series' },
+        arguments: { catalog: 'unknown_catalog' },
+      },
+    });
+    const badCatalogBody = (await badCatalogRes.json()) as {
+      result: { isError: boolean; structuredContent: { code: string } };
+    };
+    expect(badCatalogBody.result.isError).toBe(true);
+    expect(badCatalogBody.result.structuredContent.code).toBe(
+      'section_catalog_not_found',
+    );
+
+    const badSeriesRes = await rpcPost({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: {
+        name: 'cso_search_sections',
+        arguments: { series: 'iso_bolts' },
       },
     });
     const badSeriesBody = (await badSeriesRes.json()) as {
@@ -1342,7 +1582,7 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
 
     const resourceRes = await rpcPost({
       jsonrpc: '2.0',
-      id: 6,
+      id: 7,
       method: 'resources/read',
       params: { uri: 'cso://sections' },
     });
@@ -1352,8 +1592,19 @@ describe('4. MCP section lookup tools and cso://sections resource', () => {
     expect(resourceBody.result.contents[0]?.uri).toBe('cso://sections');
     const parsedResource = JSON.parse(
       resourceBody.result.contents[0]?.text ?? '{}',
-    ) as { totalSeries: number; totalSections: number };
-    expect(parsedResource.totalSeries).toBe(SECTION_SERIES_IDS.length);
-    expect(parsedResource.totalSections).toBe(getTotalSectionCount());
+    ) as {
+      totalCatalogs: number;
+      totalSeries: number;
+      totalSections: number;
+      catalogs: { id: string; links: { self: string } }[];
+      series: { catalog: string; id: string; links: { self: string } }[];
+    };
+    expect(parsedResource.totalCatalogs).toBe(1);
+    expect(parsedResource.totalSeries).toBe(20);
+    expect(parsedResource.totalSections).toBe(975);
+    expect(parsedResource.catalogs[0]?.links.self).toBe('/api/v1/sections/en');
+    expect(parsedResource.series[0]?.links.self).toBe(
+      '/api/v1/sections/en/ipe',
+    );
   });
 });

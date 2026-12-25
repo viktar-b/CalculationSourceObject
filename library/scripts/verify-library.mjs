@@ -126,8 +126,46 @@ function checkBrandingGuardrail() {
   return { ok: true, scannedFiles: targets.length };
 }
 
+const DISALLOWED_CATALOG_STANDARDS_PATTERNS = [
+  { label: 'BS EN', pattern: /\bBS\s+EN\b/i },
+  { label: 'DIN EN', pattern: /\bDIN\s+EN\b/i },
+  { label: 'NF EN', pattern: /\bNF\s+EN\b/i },
+  { label: 'NEN EN', pattern: /\bNEN\s+EN\b/i },
+  { label: 'BS 4-1', pattern: /\bBS\s+4-1\b/i },
+  { label: 'BS 5950', pattern: /\bBS\s+5950\b/i },
+];
+
+function checkCatalogStandardsGuardrail() {
+  const targets = collectFiles(
+    join(libraryDir, 'catalog'),
+    (name) => name.endsWith('.ts') || name.endsWith('.md'),
+  ).filter((filePath) => existsSync(filePath));
+  const findings = [];
+  for (const filePath of targets) {
+    const relPath = toPosixRelPath(libraryDir, filePath);
+    const lines = readFileSync(filePath, 'utf8').split(/\r?\n/u);
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      for (const { label, pattern } of DISALLOWED_CATALOG_STANDARDS_PATTERNS) {
+        if (pattern.test(line)) {
+          findings.push(
+            `${relPath}:${index + 1} (matches non-CEN national prefix/standard "${label}")`,
+          );
+        }
+      }
+    }
+  }
+  if (findings.length > 0) {
+    throw new Error(
+      `Disallowed national standard prefixes found in library/catalog/ (use pure CEN EN citations):\n${findings.map((item) => `  - ${item}`).join('\n')}`,
+    );
+  }
+  return { ok: true, scannedFiles: targets.length };
+}
+
 let manifestSummary = { ok: false, reports: 0 };
 let brandingSummary = { ok: false, scannedFiles: 0 };
+let catalogStandardsSummary = { ok: false, scannedFiles: 0 };
 let contractSummary = {
   ok: false,
   en1993ClauseModules: 0,
@@ -181,6 +219,14 @@ try {
   if (!asJson) {
     process.stdout.write(
       `[ok] Branding/provenance guardrail passed across ${brandingSummary.scannedFiles} files.\n`,
+    );
+  }
+
+  // 2b. Verify clean CEN EN standard citations across library/catalog/
+  catalogStandardsSummary = checkCatalogStandardsGuardrail();
+  if (!asJson) {
+    process.stdout.write(
+      `[ok] Catalog CEN-citation guardrail passed across ${catalogStandardsSummary.scannedFiles} files.\n`,
     );
   }
 
@@ -335,6 +381,7 @@ try {
         concurrency,
         manifest: manifestSummary,
         branding: brandingSummary,
+        catalogStandards: catalogStandardsSummary,
         contract: contractSummary,
         checked: results.length,
         results,
@@ -352,6 +399,7 @@ try {
         concurrency,
         manifest: manifestSummary,
         branding: brandingSummary,
+        catalogStandards: catalogStandardsSummary,
         contract: contractSummary,
         checked: results.length,
         results,

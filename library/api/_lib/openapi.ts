@@ -1,5 +1,11 @@
 import type { CatalogReportSummary } from '@cs-object/core';
-import { SECTION_PROFILES, SECTION_SERIES_IDS } from '../../catalog/schema.ts';
+import {
+  SECTION_CATALOG_IDS,
+  SECTION_REGIONS,
+  SECTION_SERIES_IDS,
+  SECTION_SHAPES,
+  UNIT_SYSTEMS,
+} from '../../catalog/schema.ts';
 import {
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
@@ -115,7 +121,7 @@ export function buildOpenApiSpec(
       summary:
         'Public read and stateless calculation API for verified Eurocode 3 and cross-section calculations.',
       description: [
-        `Programmatic REST API serving ${reportCount} maintained CalculationSourceObject (.cso.py) structural engineering calculations (Eurocode 3 / EN 1993 steel design and pure 2D section properties) and ${SECTION_SERIES_IDS.length} clean-room standard steel section and ISO bolt geometric series under /api/v1/sections.`,
+        `Programmatic REST API serving ${reportCount} maintained CalculationSourceObject (.cso.py) structural engineering calculations (Eurocode 3 / EN 1993 steel design and pure 2D section properties) and ${SECTION_SERIES_IDS.length} clean-room standard European (EN) structural steel section series under /api/v1/sections.`,
         'Every calculation executes constrained Python and is independently verified by @cs-object/core before returning outputs or generating reports.',
         `Canonical versioned routes live under /api/v1/* (API-Version: ${API_VERSION}); unversioned /api/* routes remain available as a stable backward-compatible alias with Link rel="successor-version" headers and no scheduled sunset.`,
         `Breaking changes are introduced under a new major path prefix (/api/v2/*), and any future deprecation will emit RFC 9745 Deprecation and RFC 8594 Sunset headers with at least 90 days notice (see ${base}/docs#versioning-and-deprecation).`,
@@ -152,7 +158,7 @@ export function buildOpenApiSpec(
       {
         name: 'Sections',
         description:
-          'Browse clean-room nominal geometric dimensions for standard European/UK steel section series and ISO structural bolts.',
+          'Browse clean-room nominal geometric dimensions for standard European (EN) structural steel section catalogs and series.',
       },
       {
         name: 'Execution',
@@ -218,11 +224,16 @@ export function buildOpenApiSpec(
         get: {
           operationId: 'listSectionSeries',
           tags: ['Sections'],
-          summary: 'List standard steel section and bolt series',
-          description: `Returns all ${SECTION_SERIES_IDS.length} clean-room standard steel section and ISO bolt series with entry counts, governing product standards, Layer C profile mappings, nominal input keys, and compatible calculation report IDs. Cached at the edge for 24 hours.`,
+          summary: 'List standard steel section catalogs and series',
+          description: `Returns all standard structural steel section catalogs and ${SECTION_SERIES_IDS.length} European (EN) series with entry counts, governing EN product standards, assembly shape mappings, regional tags, nominal input keys, and compatible calculation report IDs. Supports optional ?catalog=, ?region=, and ?shape= filters. Cached at the edge for 24 hours.`,
+          parameters: [
+            { $ref: '#/components/parameters/SectionCatalogFilter' },
+            { $ref: '#/components/parameters/SectionRegion' },
+            { $ref: '#/components/parameters/SectionShape' },
+          ],
           responses: {
             '200': {
-              description: 'Standard section series directory',
+              description: 'Standard section catalogs and series directory',
               headers: {
                 'API-Version': { $ref: '#/components/headers/ApiVersion' },
                 'RateLimit-Policy': {
@@ -237,19 +248,57 @@ export function buildOpenApiSpec(
                 },
               },
             },
+            '400': errorResponseRef('Invalid filter query parameter'),
             '405': errorResponseRef('HTTP method not allowed'),
             '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/v1/sections/{series}': {
+      '/api/v1/sections/{catalog}': {
+        get: {
+          operationId: 'getSectionCatalog',
+          tags: ['Sections'],
+          summary: 'List standard steel section series in one catalog',
+          description:
+            'Returns catalog metadata and all standard structural steel section series within one product catalog (for example "en"), with optional ?region= and ?shape= filters. Cached at the edge for 24 hours.',
+          parameters: [
+            { $ref: '#/components/parameters/SectionCatalog' },
+            { $ref: '#/components/parameters/SectionRegion' },
+            { $ref: '#/components/parameters/SectionShape' },
+          ],
+          responses: {
+            '200': {
+              description: 'Section catalog summary and matching series',
+              headers: {
+                'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'RateLimit-Policy': {
+                  $ref: '#/components/headers/RateLimitPolicy',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SectionCatalogDetailResponse',
+                  },
+                },
+              },
+            },
+            '400': errorResponseRef('Invalid filter query parameter'),
+            '404': errorResponseRef('Unknown section catalog'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '429': rateLimitErrorResponseRef(),
+          },
+        },
+      },
+      '/api/v1/sections/{catalog}/{series}': {
         get: {
           operationId: 'listSectionsInSeries',
           tags: ['Sections'],
           summary: 'List sections in a standard series',
           description:
-            'Returns nominal geometric designation entries for one standard steel section or ISO bolt series, with optional substring filter (?q=), result limit (?limit=), and report-specific input projection (?report_id=). Supplying ?report_id= projects every returned section inputs object to the exact parameter subset accepted by POST /api/v1/reports/{report_id}/calculate. Cached at the edge for 24 hours.',
+            'Returns compact nominal geometric designation entries for one standard structural steel section series, with optional substring filter (?q=), result limit (?limit=), and dynamic report-specific input projection (?report_id=). Supplying ?report_id= projects every returned section inputs object to the exact parameter subset declared by that report definition. Cached at the edge for 24 hours.',
           parameters: [
+            { $ref: '#/components/parameters/SectionCatalog' },
             { $ref: '#/components/parameters/SectionSeries' },
             { $ref: '#/components/parameters/SectionQuery' },
             { $ref: '#/components/parameters/SectionLimit' },
@@ -275,20 +324,23 @@ export function buildOpenApiSpec(
             '400': errorResponseRef(
               'Invalid query parameter or report_id incompatible with the requested section series',
             ),
-            '404': errorResponseRef('Unknown section series or report_id'),
+            '404': errorResponseRef(
+              'Unknown section catalog, section series, or report_id',
+            ),
             '405': errorResponseRef('HTTP method not allowed'),
             '429': rateLimitErrorResponseRef(),
           },
         },
       },
-      '/api/v1/sections/{series}/{id}': {
+      '/api/v1/sections/{catalog}/{series}/{id}': {
         get: {
           operationId: 'getSection',
           tags: ['Sections'],
           summary: 'Get one standard section designation and calculation links',
           description:
-            'Returns nominal geometric designation inputs for a single standard steel section or ISO bolt preset together with optional series notes, compatible report IDs, and concrete REST action links where each entry in links.reports[] includes its own report-projected inputs ready to POST directly to calculate, calculateBatch, or runs. Supply optional ?report_id= to also project the top-level inputs object for that compatible report. Cached at the edge for 24 hours.',
+            'Returns nominal geometric designation inputs and compatible report IDs for a single standard structural steel section together with concrete REST action links where each entry in links.reports[] includes its own dynamically projected inputs ready to POST directly to calculate, calculateBatch, or runs. Supply optional ?report_id= to also project section.inputs for that compatible report. Cached at the edge for 24 hours.',
           parameters: [
+            { $ref: '#/components/parameters/SectionCatalog' },
             { $ref: '#/components/parameters/SectionSeries' },
             { $ref: '#/components/parameters/SectionId' },
             { $ref: '#/components/parameters/SectionReportId' },
@@ -296,7 +348,7 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description:
-                'Single section entry with inputs, optional series notes, and per-report projected calculation action links',
+                'Single section entry with inputs and per-report dynamically projected calculation action links',
               headers: {
                 'API-Version': { $ref: '#/components/headers/ApiVersion' },
                 'RateLimit-Policy': {
@@ -315,7 +367,7 @@ export function buildOpenApiSpec(
               'Invalid query parameter or report_id incompatible with the requested section series',
             ),
             '404': errorResponseRef(
-              'Unknown section series, section ID, or report_id',
+              'Unknown section catalog, section series, section ID, or report_id',
             ),
             '405': errorResponseRef('HTTP method not allowed'),
             '429': rateLimitErrorResponseRef(),
@@ -759,16 +811,39 @@ export function buildOpenApiSpec(
             'Signed HMAC run token included in URLs returned by POST /api/v1/reports/{id}/runs. Required if the serverless instance has cold-started.',
           schema: { type: 'string' },
         },
+        SectionCatalog: {
+          name: 'catalog',
+          in: 'path',
+          required: true,
+          description:
+            'Standard section product catalog identifier from GET /api/v1/sections (for example "en").',
+          schema: {
+            type: 'string',
+            enum: [...SECTION_CATALOG_IDS],
+            example: 'en',
+          },
+        },
+        SectionCatalogFilter: {
+          name: 'catalog',
+          in: 'query',
+          required: false,
+          description: 'Optional product catalog filter (for example "en").',
+          schema: {
+            type: 'string',
+            enum: [...SECTION_CATALOG_IDS],
+            example: 'en',
+          },
+        },
         SectionSeries: {
           name: 'series',
           in: 'path',
           required: true,
           description:
-            'Standard section series identifier from GET /api/v1/sections (for example "ub", "hea", "rhs_hf", or "iso_bolts").',
+            'Standard section series identifier within the catalog (for example "ipe", "hea", "hem", "upe", "ub", or "rhs_hf").',
           schema: {
             type: 'string',
             enum: [...SECTION_SERIES_IDS],
-            example: 'ub',
+            example: 'ipe',
           },
         },
         SectionId: {
@@ -776,11 +851,35 @@ export function buildOpenApiSpec(
           in: 'path',
           required: true,
           description:
-            'Section slug identifier within the series (for example "457x191x82", "hea-200", "200x100x10", or "m20").',
+            'Section slug identifier within the series (for example "ipe-300", "hem-200", "457x191x82", or "200x100x10").',
           schema: {
             type: 'string',
             pattern: '^[a-z0-9][a-z0-9._-]*$',
-            example: '457x191x82',
+            example: 'ipe-300',
+          },
+        },
+        SectionRegion: {
+          name: 'region',
+          in: 'query',
+          required: false,
+          description:
+            'Optional regional availability tag filter ("eu" or "uk").',
+          schema: {
+            type: 'string',
+            enum: [...SECTION_REGIONS],
+            example: 'eu',
+          },
+        },
+        SectionShape: {
+          name: 'shape',
+          in: 'query',
+          required: false,
+          description:
+            'Optional assembly shape filter (for example "hot_rolled_i", "pfc", or "chs").',
+          schema: {
+            type: 'string',
+            enum: [...SECTION_SHAPES],
+            example: 'hot_rolled_i',
           },
         },
         SectionQuery: {
@@ -789,7 +888,7 @@ export function buildOpenApiSpec(
           required: false,
           description:
             'Optional case-insensitive substring or space-separated token filter matched against section ID and designation.',
-          schema: { type: 'string', example: '457x191' },
+          schema: { type: 'string', example: 'IPE 300' },
         },
         SectionLimit: {
           name: 'limit',
@@ -804,7 +903,7 @@ export function buildOpenApiSpec(
           in: 'query',
           required: false,
           description:
-            'Optional compatible report ID from GET /api/v1/reports (must belong to the series compatibleReportIds). Projects returned section inputs to the exact parameter subset accepted by that report (for example omitting manufacturing_process for en1993-chs or retaining tensile_stress_area only for en1993-bolt-preloaded).',
+            'Optional compatible report ID from GET /api/v1/reports (must belong to the series compatibleReportIds). Dynamically intersects returned section inputs with the parameters declared by that report definition (for example omitting manufacturing_process for en1993-chs or en1993-chs-detailing-fire).',
           schema: {
             type: 'string',
             pattern: '^[a-z][a-z0-9-]*$',
@@ -865,75 +964,138 @@ export function buildOpenApiSpec(
             },
           ],
         },
-        SectionSeriesSummary: {
+        SectionCatalogSummary: {
           type: 'object',
           required: [
             'id',
             'name',
             'description',
-            'profile',
+            'unitSystem',
+            'seriesCount',
+            'sectionCount',
+            'links',
+          ],
+          properties: {
+            id: { type: 'string', enum: [...SECTION_CATALOG_IDS] },
+            name: { type: 'string' },
+            description: { type: 'string' },
+            unitSystem: { type: 'string', enum: [...UNIT_SYSTEMS] },
+            seriesCount: { type: 'integer', minimum: 1 },
+            sectionCount: { type: 'integer', minimum: 1 },
+            links: {
+              type: 'object',
+              required: ['self'],
+              properties: {
+                self: { type: 'string' },
+                catalogs: { type: 'string' },
+              },
+            },
+          },
+        },
+        SectionSeriesSummary: {
+          type: 'object',
+          required: [
+            'catalog',
+            'id',
+            'name',
+            'description',
+            'shape',
             'standard',
+            'regions',
+            'unitSystem',
             'count',
             'inputKeys',
             'compatibleReportIds',
             'links',
           ],
           properties: {
+            catalog: { type: 'string', enum: [...SECTION_CATALOG_IDS] },
             id: { type: 'string', enum: [...SECTION_SERIES_IDS] },
             name: { type: 'string' },
             description: { type: 'string' },
-            profile: { type: 'string', enum: [...SECTION_PROFILES] },
+            shape: { type: 'string', enum: [...SECTION_SHAPES] },
             standard: { type: 'string' },
+            regions: {
+              type: 'array',
+              items: { type: 'string', enum: [...SECTION_REGIONS] },
+            },
+            unitSystem: { type: 'string', enum: [...UNIT_SYSTEMS] },
             count: { type: 'integer', minimum: 1 },
             inputKeys: { type: 'array', items: { type: 'string' } },
-            notes: { type: 'string' },
             compatibleReportIds: { type: 'array', items: { type: 'string' } },
             links: {
               type: 'object',
-              required: ['self'],
+              required: ['self', 'catalog'],
               properties: {
                 self: { type: 'string' },
+                catalog: { type: 'string' },
               },
             },
           },
         },
         SectionSeriesListResponse: {
           type: 'object',
-          required: ['totalSeries', 'totalSections', 'series'],
+          required: [
+            'totalCatalogs',
+            'totalSeries',
+            'totalSections',
+            'catalogs',
+            'series',
+          ],
           properties: {
-            totalSeries: { type: 'integer', minimum: 1 },
-            totalSections: { type: 'integer', minimum: 1 },
+            totalCatalogs: { type: 'integer', minimum: 0 },
+            totalSeries: { type: 'integer', minimum: 0 },
+            totalSections: { type: 'integer', minimum: 0 },
+            catalogs: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/SectionCatalogSummary' },
+            },
             series: {
               type: 'array',
               items: { $ref: '#/components/schemas/SectionSeriesSummary' },
             },
           },
         },
-        SectionEntry: {
+        SectionCatalogDetailResponse: {
+          type: 'object',
+          required: ['catalog', 'totalSeries', 'totalSections', 'series'],
+          properties: {
+            catalog: { $ref: '#/components/schemas/SectionCatalogSummary' },
+            totalSeries: { type: 'integer', minimum: 0 },
+            totalSections: { type: 'integer', minimum: 0 },
+            series: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/SectionSeriesSummary' },
+            },
+          },
+        },
+        SectionListEntry: {
           type: 'object',
           required: [
+            'catalog',
+            'series',
             'id',
             'designation',
-            'series',
-            'profile',
+            'shape',
             'standard',
+            'unitSystem',
             'inputs',
-            'compatibleReportIds',
             'links',
           ],
           properties: {
+            catalog: { type: 'string', enum: [...SECTION_CATALOG_IDS] },
+            series: { type: 'string', enum: [...SECTION_SERIES_IDS] },
             id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]*$' },
             designation: { type: 'string' },
-            series: { type: 'string', enum: [...SECTION_SERIES_IDS] },
-            profile: { type: 'string', enum: [...SECTION_PROFILES] },
+            shape: { type: 'string', enum: [...SECTION_SHAPES] },
             standard: { type: 'string' },
+            unitSystem: { type: 'string', enum: [...UNIT_SYSTEMS] },
             inputs: {
               type: 'object',
               description:
-                'Nominal geometric designation inputs mapped to .cso.py calculation parameter names.',
+                'Nominal geometric designation inputs mapped to .cso.py calculation parameter names (projected for ?report_id= when supplied).',
               additionalProperties: { type: 'number' },
             },
-            compatibleReportIds: { type: 'array', items: { type: 'string' } },
             links: {
               type: 'object',
               required: ['self'],
@@ -941,6 +1103,36 @@ export function buildOpenApiSpec(
                 self: { type: 'string' },
               },
             },
+          },
+        },
+        SectionEntry: {
+          type: 'object',
+          required: [
+            'catalog',
+            'series',
+            'id',
+            'designation',
+            'shape',
+            'standard',
+            'unitSystem',
+            'inputs',
+            'compatibleReportIds',
+          ],
+          properties: {
+            catalog: { type: 'string', enum: [...SECTION_CATALOG_IDS] },
+            series: { type: 'string', enum: [...SECTION_SERIES_IDS] },
+            id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]*$' },
+            designation: { type: 'string' },
+            shape: { type: 'string', enum: [...SECTION_SHAPES] },
+            standard: { type: 'string' },
+            unitSystem: { type: 'string', enum: [...UNIT_SYSTEMS] },
+            inputs: {
+              type: 'object',
+              description:
+                'Nominal geometric designation inputs mapped to .cso.py parameter names (projected for ?report_id= when supplied).',
+              additionalProperties: { type: 'number' },
+            },
+            compatibleReportIds: { type: 'array', items: { type: 'string' } },
           },
         },
         SectionSeriesDetailResponse: {
@@ -958,57 +1150,33 @@ export function buildOpenApiSpec(
             returned: { type: 'integer', minimum: 0 },
             sections: {
               type: 'array',
-              items: { $ref: '#/components/schemas/SectionEntry' },
+              items: { $ref: '#/components/schemas/SectionListEntry' },
             },
           },
         },
         SectionDetailResponse: {
           type: 'object',
-          required: [
-            'id',
-            'designation',
-            'series',
-            'profile',
-            'standard',
-            'inputs',
-            'compatibleReportIds',
-            'links',
-          ],
+          required: ['section', 'links'],
           properties: {
-            id: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]*$' },
-            designation: { type: 'string' },
-            series: { type: 'string', enum: [...SECTION_SERIES_IDS] },
-            profile: { type: 'string', enum: [...SECTION_PROFILES] },
-            standard: { type: 'string' },
-            inputs: {
-              type: 'object',
-              description:
-                'Nominal geometric designation inputs mapped to .cso.py parameter names (projected for ?report_id= when supplied).',
-              additionalProperties: { type: 'number' },
-            },
+            section: { $ref: '#/components/schemas/SectionEntry' },
             reportId: {
               type: 'string',
               description:
-                'Present when ?report_id= was supplied; indicates the compatible report for which top-level inputs were projected.',
+                'Present when ?report_id= was supplied; indicates the compatible report for which section.inputs were projected.',
             },
-            notes: {
-              type: 'string',
-              description:
-                'Optional series-level engineering or input-mapping notes.',
-            },
-            compatibleReportIds: { type: 'array', items: { type: 'string' } },
             links: {
               type: 'object',
-              required: ['self', 'series', 'reports'],
+              required: ['self', 'series', 'catalog', 'reports'],
               properties: {
                 self: { type: 'string' },
                 series: { type: 'string' },
+                catalog: { type: 'string' },
                 reports: {
                   type: 'array',
                   items: {
                     type: 'object',
                     required: [
-                      'id',
+                      'reportId',
                       'report',
                       'definition',
                       'calculate',
@@ -1017,7 +1185,7 @@ export function buildOpenApiSpec(
                       'inputs',
                     ],
                     properties: {
-                      id: { type: 'string' },
+                      reportId: { type: 'string' },
                       report: { type: 'string' },
                       definition: { type: 'string' },
                       calculate: { type: 'string' },
@@ -1026,7 +1194,7 @@ export function buildOpenApiSpec(
                       inputs: {
                         type: 'object',
                         description:
-                          'Exact .cso.py input object projected for this compatible report, ready to pass in {"inputs": ...} to calculate, calculateBatch, or runs.',
+                          'Exact .cso.py input object dynamically projected against this report definition, ready to pass in {"inputs": ...} to calculate, calculateBatch, or runs.',
                         additionalProperties: { type: 'number' },
                       },
                     },

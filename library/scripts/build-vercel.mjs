@@ -290,15 +290,73 @@ async function main() {
     '../api/_lib/site-content.ts'
   );
   const {
+    getAllSectionListEntries,
     getAllSections,
+    listSectionCatalogs,
     listSectionSeries,
-    SectionEntrySchema,
+    projectInputsForReport,
+    resolveCompatibleReportIds,
+    SectionCatalogEntrySchema,
+    SectionCatalogListEntrySchema,
+    SectionCatalogMetadataSchema,
     SectionSeriesSummarySchema,
   } = await import('../catalog/index.ts');
+  const manifestReportIds = new Set(manifest.map((entry) => entry.id));
+  const sectionCatalogs = listSectionCatalogs();
+  for (const item of sectionCatalogs) SectionCatalogMetadataSchema.parse(item);
   const sectionSeries = listSectionSeries(catalog);
-  for (const item of sectionSeries) SectionSeriesSummarySchema.parse(item);
+  for (const item of sectionSeries) {
+    SectionSeriesSummarySchema.parse(item);
+    const compatibleIds = resolveCompatibleReportIds(
+      item.catalog,
+      item.shape,
+      catalog,
+    );
+    if (compatibleIds.length === 0) {
+      throw new Error(
+        `Section series ${item.catalog}/${item.id} resolved zero compatible report IDs`,
+      );
+    }
+    for (const rid of compatibleIds) {
+      if (!manifestReportIds.has(rid)) {
+        throw new Error(
+          `Section series ${item.catalog}/${item.id} references unknown report ${rid}`,
+        );
+      }
+    }
+  }
+  const allListEntries = getAllSectionListEntries();
+  for (const item of allListEntries) SectionCatalogListEntrySchema.parse(item);
   const allSections = getAllSections(catalog);
-  for (const item of allSections) SectionEntrySchema.parse(item);
+  for (const item of allSections) SectionCatalogEntrySchema.parse(item);
+  if (allListEntries.length !== allSections.length) {
+    throw new Error(
+      `Catalog count mismatch: ${allListEntries.length} list entries vs ${allSections.length} detail entries`,
+    );
+  }
+  for (const series of sectionSeries) {
+    const sample = allSections.find(
+      (entry) => entry.catalog === series.catalog && entry.series === series.id,
+    );
+    if (!sample) {
+      throw new Error(`Empty section series ${series.catalog}/${series.id}`);
+    }
+    for (const rid of series.compatibleReportIds) {
+      const def = validatedDefinitions[rid];
+      if (!def) {
+        throw new Error(
+          `Missing validated definition for compatible report ${rid}`,
+        );
+      }
+      const declared = def.inputs.map((inp) => inp.name);
+      const projected = projectInputsForReport(sample, declared);
+      if (Object.keys(projected).length === 0) {
+        throw new Error(
+          `Zero projected inputs for ${series.catalog}/${series.id}/${sample.id} -> ${rid}`,
+        );
+      }
+    }
+  }
   const builtIndexHtml = readFileSync(builtIndexPath, 'utf8');
   const prerenderedHtml = injectPrerenderIntoHtml(builtIndexHtml, catalog);
   writeFileSync(join(generatedDir, 'index.html'), prerenderedHtml, 'utf8');
@@ -308,7 +366,7 @@ async function main() {
   rmSync(builtIndexPath, { force: true });
 
   process.stdout.write(
-    `[build:vercel] Done (${manifest.length} reports, ${sectionSeries.length} section series / ${allSections.length} sections, definitions + prerendered index + static assets ready).\n`,
+    `[build:vercel] Done (${manifest.length} reports, ${sectionCatalogs.length} section catalog / ${sectionSeries.length} series / ${allSections.length} sections, definitions + prerendered index + static assets ready).\n`,
   );
 }
 

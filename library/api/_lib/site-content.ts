@@ -405,9 +405,10 @@ export function renderDocsMarkdown(
     '| --- | --- | --- |',
     '| `GET` | `/api/v1` | Manifest mode, API version, and route templates |',
     '| `GET` | `/api/v1/reports` | Full catalog of calculations (`id`, `title`, `group`, `description`, `standards`, `tags`, `kind`) |',
-    '| `GET` | `/api/v1/sections` | List all clean-room standard steel section and ISO bolt series with counts, standards, profile mappings, and compatible report IDs (edge-cached 24h) |',
-    '| `GET` | `/api/v1/sections/{series}` | List nominal geometric entries in one section series (optional `?q=` filter, `?limit=`, and `?report_id=` input projection; edge-cached 24h) |',
-    '| `GET` | `/api/v1/sections/{series}/{id}` | Single section designation with `.cso.py` `inputs` (optional `?report_id=` projection), series `notes`, and per-report projected `inputs` on `links.reports[]` (edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections` | List standard European (EN) structural steel section catalogs and series with counts, EN product standards, assembly shapes, regions, and compatible report IDs (optional `?catalog=`, `?region=`, `?shape=`; edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{catalog}` | List structural steel section series within one product catalog such as `en` (optional `?region=`, `?shape=`; edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{catalog}/{series}` | List compact nominal geometric entries in one section series (optional `?q=` filter, `?limit=`, and `?report_id=` dynamic input projection; edge-cached 24h) |',
+    '| `GET` | `/api/v1/sections/{catalog}/{series}/{id}` | Single section designation with `.cso.py` `inputs` (optional `?report_id=` dynamic projection) and per-report projected `inputs` on `links.reports[]` (edge-cached 24h) |',
     '| `GET` | `/api/v1/reports/{id}` | Single report metadata plus concrete action `links` |',
     '| `GET` | `/api/v1/reports/{id}/definition` | Static inputs (`numericType`, `unit`, `default`, `choices`, `bounds`), outputs, and source hashes (edge-cached 24h) |',
     '| `GET` | `/api/v1/reports/{id}/default-run` | Edge-cached (24h) verified run using declared default inputs, with deterministic signed links |',
@@ -578,9 +579,10 @@ export function renderDocsHtml(
           <tbody>
             <tr><td><code>GET</code></td><td><code>/api/v1</code></td><td>Server mode (<code>manifest</code>), API version, and route templates.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports</code></td><td>Catalog of all ${catalog.length} calculations with IDs, titles, groups, descriptions, standards, and tags.</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/v1/sections</code></td><td>Clean-room standard European/UK steel section and ISO bolt series directory (edge-cached 24h).</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{series}</code></td><td>Nominal geometric section entries in one series with optional <code>?q=</code>, <code>?limit=</code>, and <code>?report_id=</code> input projection (edge-cached 24h).</td></tr>
-            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{series}/{id}</code></td><td>Single section designation with <code>inputs</code> (optional <code>?report_id=</code> projection), series <code>notes</code>, and per-report projected <code>inputs</code> on <code>links.reports[]</code> (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections</code></td><td>Clean-room standard European (EN) structural steel section catalogs and series directory with optional <code>?catalog=</code>, <code>?region=</code>, and <code>?shape=</code> filters (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{catalog}</code></td><td>Series directory for one structural steel section catalog (for example <code>en</code>) with optional <code>?region=</code> and <code>?shape=</code> filters (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{catalog}/{series}</code></td><td>Compact nominal geometric section entries in one series with optional <code>?q=</code>, <code>?limit=</code>, and <code>?report_id=</code> dynamic input projection (edge-cached 24h).</td></tr>
+            <tr><td><code>GET</code></td><td><code>/api/v1/sections/{catalog}/{series}/{id}</code></td><td>Single section designation with <code>inputs</code> (optional <code>?report_id=</code> projection) and per-report dynamically projected <code>inputs</code> on <code>links.reports[]</code> (edge-cached 24h).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}</code></td><td>Single report metadata with concrete <code>links</code>.</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/definition</code></td><td>Static input schema (<code>numericType</code>, <code>unit</code>, <code>default</code>, <code>choices</code>, <code>bounds</code>) and declared outputs (edge-cached 24h).</td></tr>
             <tr><td><code>GET</code></td><td><code>/api/v1/reports/{id}/default-run</code></td><td>Edge-cached (24h) verified run for declared default inputs with deterministic signed artifact links.</td></tr>
@@ -1023,7 +1025,7 @@ export function renderLlmsTxt(
     `- [RFC 9727 API Catalog](${base}/.well-known/api-catalog) — machine-readable service-desc and service-doc linkset`,
     `- [JSON API Directory (v1)](${base}/api/v1) — live manifest routes (unversioned \`${base}/api\` remains supported)`,
     `- [Calculation Catalog](${base}/api/v1/reports) — JSON list of all ${catalog.length} report IDs`,
-    `- [Standard Steel Section Catalog](${base}/api/v1/sections) — clean-room nominal geometric designations (UB, UC, UBP, IPE, HEA, HEB, PFC, angles, split tees, CHS, SHS, RHS, EHS, ISO bolts); pass \`?report_id=<id>\` on \`/sections/{series}\` or \`/sections/{series}/{id}\` (or read \`links.reports[].inputs\`) for exact report-projected inputs`,
+    `- [Standard Steel Section Catalog](${base}/api/v1/sections) — clean-room European (EN) nominal geometric designations (IPE, HEA, HEB, HEM, UPE, UB, UC, UBP, PFC, split tees, CHS, SHS, RHS, EHS, equal/unequal angles) under \`/api/v1/sections/{catalog}/{series}\`; pass \`?report_id=<id>\` on \`/sections/{catalog}/{series}\` or \`/sections/{catalog}/{series}/{id}\` (or read \`links.reports[].inputs\`) for exact report-projected inputs`,
     `- [Versioning & Deprecation Policy](${base}/docs#versioning-and-deprecation) — path versioning (\`/api/v1\`), RFC 9745 \`Deprecation\` / RFC 8594 \`Sunset\` policy, and 90-day notice window`,
     `- [Rate Limits](${base}/docs#rate-limits) — 60 req/60s per IP (100 rows / 256 KiB max per hosted batch) with IETF \`RateLimit-Policy\` / \`RateLimit\` headers and \`429\` \`Retry-After\``,
     `- [Local PDF Generation](${base}/docs#local-pdf) — render hosted \`evidence.json\` locally with \`@cs-object/react\` (\`<PreparedFormulaSheet />\`) or run \`@cs-object/cli\` (\`cso pdf\`)`,

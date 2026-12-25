@@ -1,15 +1,30 @@
 import { z } from 'zod';
 
+export const SECTION_CATALOG_IDS = ['en'] as const;
+
+export const SectionCatalogIdSchema = z.enum(SECTION_CATALOG_IDS);
+export type SectionCatalogId = z.infer<typeof SectionCatalogIdSchema>;
+
+export const SECTION_REGIONS = ['eu', 'uk'] as const;
+
+export const SectionRegionSchema = z.enum(SECTION_REGIONS);
+export type SectionRegion = z.infer<typeof SectionRegionSchema>;
+
+export const UNIT_SYSTEMS = ['mm'] as const;
+
+export const UnitSystemSchema = z.enum(UNIT_SYSTEMS);
+export type UnitSystem = z.infer<typeof UnitSystemSchema>;
+
 export const SECTION_SERIES_IDS = [
-  'ub',
-  'uc',
-  'ubp',
   'ipe',
   'hea',
   'heb',
+  'hem',
+  'upe',
+  'ub',
+  'uc',
+  'ubp',
   'pfc',
-  'equal_angle',
-  'unequal_angle',
   'tee_ub',
   'tee_uc',
   'chs_hf',
@@ -19,13 +34,14 @@ export const SECTION_SERIES_IDS = [
   'rhs_hf',
   'rhs_cf',
   'ehs_hf',
-  'iso_bolts',
+  'equal_angle',
+  'unequal_angle',
 ] as const;
 
 export const SectionSeriesIdSchema = z.enum(SECTION_SERIES_IDS);
 export type SectionSeriesId = z.infer<typeof SectionSeriesIdSchema>;
 
-export const SECTION_PROFILES = [
+export const SECTION_SHAPES = [
   'hot_rolled_i',
   'pfc',
   'equal_leg_angle',
@@ -35,35 +51,37 @@ export const SECTION_PROFILES = [
   'shs',
   'rhs',
   'ehs',
-  'bolts',
 ] as const;
 
-export const SectionProfileSchema = z.enum(SECTION_PROFILES);
-export type SectionProfile = z.infer<typeof SectionProfileSchema>;
+export const SectionShapeSchema = z.enum(SECTION_SHAPES);
+export type SectionShape = z.infer<typeof SectionShapeSchema>;
 
 export const SectionInputsSchema = z.record(z.string(), z.number().finite());
 export type SectionInputs = Readonly<Record<string, number>>;
 
-export const SectionEntrySchema = z.object({
-  id: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/u),
-  designation: z.string().min(1),
-  series: SectionSeriesIdSchema,
-  profile: SectionProfileSchema,
-  standard: z.string().min(1),
-  inputs: SectionInputsSchema,
-  compatibleReportIds: z.array(z.string().min(1)).min(1),
+export const SectionCatalogMetadataSchema = z.object({
+  id: SectionCatalogIdSchema,
+  name: z.string().min(1),
+  description: z.string().min(1),
+  unitSystem: UnitSystemSchema,
+  seriesCount: z.number().int().positive(),
+  sectionCount: z.number().int().positive(),
 });
 
-export type SectionCatalogEntry = z.infer<typeof SectionEntrySchema>;
+export type SectionCatalogMetadata = z.infer<
+  typeof SectionCatalogMetadataSchema
+>;
 
 export const SectionSeriesMetadataSchema = z.object({
+  catalog: SectionCatalogIdSchema,
   id: SectionSeriesIdSchema,
   name: z.string().min(1),
   description: z.string().min(1),
-  profile: SectionProfileSchema,
+  shape: SectionShapeSchema,
   standard: z.string().min(1),
+  regions: z.array(SectionRegionSchema).min(1),
+  unitSystem: UnitSystemSchema,
   inputKeys: z.array(z.string().min(1)).min(1),
-  notes: z.string().optional(),
 });
 
 export type SectionSeriesMetadata = z.infer<typeof SectionSeriesMetadataSchema>;
@@ -74,6 +92,27 @@ export const SectionSeriesSummarySchema = SectionSeriesMetadataSchema.extend({
 });
 
 export type SectionSeriesSummary = z.infer<typeof SectionSeriesSummarySchema>;
+
+export const SectionCatalogListEntrySchema = z.object({
+  catalog: SectionCatalogIdSchema,
+  series: SectionSeriesIdSchema,
+  id: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/u),
+  designation: z.string().min(1),
+  shape: SectionShapeSchema,
+  standard: z.string().min(1),
+  unitSystem: UnitSystemSchema,
+  inputs: SectionInputsSchema,
+});
+
+export type SectionCatalogListEntry = z.infer<
+  typeof SectionCatalogListEntrySchema
+>;
+
+export const SectionCatalogEntrySchema = SectionCatalogListEntrySchema.extend({
+  compatibleReportIds: z.array(z.string().min(1)).min(1),
+});
+
+export type SectionCatalogEntry = z.infer<typeof SectionCatalogEntrySchema>;
 
 export interface RawSectionRecord {
   readonly id: string;

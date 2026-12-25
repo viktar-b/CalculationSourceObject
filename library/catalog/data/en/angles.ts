@@ -1,4 +1,4 @@
-import type { RawSectionRecord } from '../schema.ts';
+import type { RawSectionRecord } from '../../schema.ts';
 
 type EqualAngleTuple = readonly [h: number, t: number, r1: number, r2: number];
 

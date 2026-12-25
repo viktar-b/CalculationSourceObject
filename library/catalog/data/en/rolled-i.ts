@@ -1,4 +1,4 @@
-import type { RawSectionRecord } from '../schema.ts';
+import type { RawSectionRecord } from '../../schema.ts';
 
 type RolledITuple = readonly [
   id: string,
@@ -281,6 +281,28 @@ const HEB_ROWS: readonly RolledITuple[] = [
   ['heb-600', 'HEB 600', 600.0, 300.0, 15.5, 30.0, 27.0],
 ];
 
+const HEM_ROWS: readonly RolledITuple[] = [
+  ['hem-100', 'HEM 100', 120.0, 106.0, 12.0, 20.0, 12.0],
+  ['hem-120', 'HEM 120', 140.0, 126.0, 12.5, 21.0, 12.0],
+  ['hem-140', 'HEM 140', 160.0, 146.0, 13.0, 22.0, 12.0],
+  ['hem-160', 'HEM 160', 180.0, 166.0, 14.0, 23.0, 15.0],
+  ['hem-180', 'HEM 180', 200.0, 186.0, 14.5, 24.0, 15.0],
+  ['hem-200', 'HEM 200', 220.0, 206.0, 15.0, 25.0, 18.0],
+  ['hem-220', 'HEM 220', 240.0, 226.0, 15.5, 26.0, 18.0],
+  ['hem-240', 'HEM 240', 270.0, 248.0, 18.0, 32.0, 21.0],
+  ['hem-260', 'HEM 260', 290.0, 268.0, 18.0, 32.5, 24.0],
+  ['hem-280', 'HEM 280', 310.0, 288.0, 18.5, 33.0, 24.0],
+  ['hem-300', 'HEM 300', 340.0, 310.0, 21.0, 39.0, 27.0],
+  ['hem-320', 'HEM 320', 359.0, 309.0, 21.0, 40.0, 27.0],
+  ['hem-340', 'HEM 340', 377.0, 309.0, 21.0, 40.0, 27.0],
+  ['hem-360', 'HEM 360', 395.0, 308.0, 21.0, 40.0, 27.0],
+  ['hem-400', 'HEM 400', 432.0, 307.0, 21.0, 40.0, 27.0],
+  ['hem-450', 'HEM 450', 478.0, 307.0, 21.0, 40.0, 27.0],
+  ['hem-500', 'HEM 500', 524.0, 306.0, 21.0, 40.0, 27.0],
+  ['hem-550', 'HEM 550', 572.0, 306.0, 21.0, 40.0, 27.0],
+  ['hem-600', 'HEM 600', 620.0, 305.0, 21.0, 40.0, 27.0],
+];
+
 export const UB_SECTIONS: readonly RawSectionRecord[] =
   fromRolledITuples(UB_ROWS);
 export const UC_SECTIONS: readonly RawSectionRecord[] =
@@ -293,6 +315,8 @@ export const HEA_SECTIONS: readonly RawSectionRecord[] =
   fromRolledITuples(HEA_ROWS);
 export const HEB_SECTIONS: readonly RawSectionRecord[] =
   fromRolledITuples(HEB_ROWS);
+export const HEM_SECTIONS: readonly RawSectionRecord[] =
+  fromRolledITuples(HEM_ROWS);
 
 export const TEE_UB_SECTIONS: readonly RawSectionRecord[] = deriveSplitTees(
   UB_SECTIONS,

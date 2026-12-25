@@ -1,4 +1,4 @@
-import type { RawSectionRecord } from '../schema.ts';
+import type { RawSectionRecord } from '../../schema.ts';
 
 type ChsGroup = readonly [d: number, thicknesses: readonly number[]];
 type ShsGroup = readonly [h: number, thicknesses: readonly number[]];
