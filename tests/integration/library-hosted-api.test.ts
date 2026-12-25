@@ -231,6 +231,10 @@ describe('1. Content available without JavaScript', () => {
     expect(catalog.length).toBeGreaterThan(100);
     const markup = renderHomeFallbackMarkup(catalog);
     expect(markup).toContain(`${catalog.length} calculations`);
+    expect(markup).not.toContain('UK National Annex (default)');
+    expect(markup).toContain('CEN recommended parameters');
+    expect(markup).toContain('uk-en1993-*');
+    expect(markup).toContain('de-en1993-national-annex');
     const jsonLd = buildHomeJsonLd(catalog);
     expect(jsonLd['@graph']).toHaveLength(4);
     expect(jsonLd['@graph'][0]?.['@type']).toBe('Organization');
@@ -411,6 +415,10 @@ describe('3. OpenAPI 3.1 spec, RFC 9727 API catalog, llms.txt, sitemap, robots',
     expect(llms).toContain('https://library.cs-object.com/docs#rate-limits');
     expect(llms).toContain('https://library.cs-object.com/docs#local-pdf');
     expect(llms).toContain('https://library.cs-object.com/api/v1');
+    expect(llms).not.toContain('UK National Annex (default)');
+    expect(llms).toContain('CEN recommended parameters');
+    expect(llms).toContain('uk-en1993-*');
+    expect(llms).toContain('de-en1993-national-annex');
 
     const sitemapRes = site.GET(
       new Request('https://library.cs-object.com/sitemap.xml'),
@@ -655,6 +663,7 @@ describe('6. Trust anchor pages, developer portal, and Organization JSON-LD', ()
       assertSequentialHeadings(html);
       expect(html).not.toContain('<script');
       expect(html).toContain(expectedToken);
+      expect(html).not.toContain('UK National Annex (default)');
 
       const mdRes = site.GET(
         new Request(`https://library.cs-object.com${path}`, {
@@ -669,6 +678,7 @@ describe('6. Trust anchor pages, developer portal, and Organization JSON-LD', ()
       const md = await mdRes.text();
       expect(md.length).toBeGreaterThan(500);
       expect(md).toContain(expectedToken);
+      expect(md).not.toContain('UK National Annex (default)');
     },
   );
 
@@ -754,6 +764,10 @@ describe('7. Streamable HTTP MCP server, discovery cards, and agent skills index
       'text/markdown; charset=utf-8',
     );
     const skillText = await skillRes.text();
+    expect(skillText).not.toContain('UK National Annex (default)');
+    expect(skillText).toContain('CEN recommended parameters');
+    expect(skillText).toContain('uk-en1993-*');
+    expect(skillText).toContain('de-en1993-national-annex');
     const expectedDigest = `sha256:${createHash('sha256').update(skillText, 'utf8').digest('hex')}`;
     expect(skillEntry.digest).toBe(expectedDigest);
   });
@@ -1280,7 +1294,7 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
   });
 
   test('/changes, /calc/<id>, and /calc/<id>/changes negotiate HTML/Markdown, reject unknown IDs, and buildLibraryHistory extracts real git patches', async () => {
-    const firstId = getCatalog()[0]?.id ?? 'en1993-national-annex';
+    const firstId = getCatalog()[0]?.id ?? 'en1993-elastic-constants';
 
     const changesHtml = await site.GET(
       new Request('https://library.cs-object.com/changes', {
@@ -1578,5 +1592,5 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(
       exprEquals({ kind: 'num', value: 1.0 }, { kind: 'num', value: 1.25 }),
     ).toBe(false);
-  }, 30_000);
+  }, 120_000);
 });

@@ -167,9 +167,11 @@ const DISALLOWED_LEGACY_PROPERTY_KEYS = [
 const DISALLOWED_LEGACY_CLASS_FLAGS_RE = /\bis_class_(?:one|two|three|four)\b/u;
 const DISALLOWED_LEGACY_GLYPH_RE =
   /\bglyph\s*=\s*r?['"](?:[KSZ]_\{?"?(?:yy|zz|xx|uu|vv|t|x|y)(?![A-Za-z])|Z_\{?"?P|[Ii]_\{?"?(?:eff,?"?)?(?:xx|x)(?![A-Za-z])|W_\{?"?(?:el|pl|eff),?"?(?:xx|x)(?![A-Za-z]))/u;
-const DISALLOWED_BS5950_RE = /\bBS\s*5950\b/iu;
+const DISALLOWED_BS5950_RE = /(?<![A-Za-z0-9])BS[\s_-]*5950(?![A-Za-z0-9])/iu;
 const DISALLOWED_CEN_NATIONAL_PREFIX_RE =
-  /\b(?:BS|DIN|NF|NEN)\s+EN\b|\bBS\s*4-1\b|\bBS\s*5950\b/iu;
+  /\b(?:BS|DIN|NF|NEN)[\s-]+EN\b|\bBS[\s-]*4-1\b|(?<![A-Za-z0-9])BS[\s_-]*5950(?![A-Za-z0-9])|\b(?:UK|DIN|NF|NEN)[\s-]+NA\b|\b(?:UK|DIN|NF|NEN)[\s-]+National[\s-]+Annex\b|\bNationalAnnex\b|\bnational[_-]annex\b|\bEN[\s-]*199\d(?:-\d-\d)?\/NA\b|\bNA\.2\.|\bAD[\s-]*351\b|\bDASt\b|\bCNC2M\b/iu;
+const EN1993_CEN_NDP_TYPES_RE =
+  /^standards\/en1993\/[^/]+\/cen\/clauses\/ndp_types\.py$/u;
 const UNBRACED_NON_ASCII_SUBSCRIPT_RE =
   /([A-Za-z\u0370-\u03FF]\u0304?)_(?!\{)([^\sA-Za-z0-9\u0370-\u03FF_\\–—'"`“”‘’.,;:()[\]{}])/gu;
 
@@ -674,7 +676,7 @@ function isConstantProviderRelFromCalcs(relFromCalcs) {
   const stripped = relFromCalcs
     .replace(/\.cso\.py$/u, '')
     .replace(/\.py$/u, '');
-  return /^standards\/en1993\/[^/]+\/cen\/clauses\/(?:material\/elastic_constants|national_annex(?:\/.*)?)$/u.test(
+  return /^standards\/en1993\/[^/]+\/cen\/clauses\/material\/elastic_constants$/u.test(
     stripped,
   );
 }
@@ -990,6 +992,17 @@ export function checkArchitectureContract(libraryDir, reports) {
       }
     }
 
+    if (EN1993_CEN_NDP_TYPES_RE.test(relFromCalcs)) {
+      const hasFinal = extractLogicalStatements(source).some((stmt) =>
+        /\bFinal\b/u.test(stmt),
+      );
+      if (hasFinal) {
+        findings.push(
+          `${relPath}: Option 2A ndp_types.py must define bounded TypeAlias inputs only; Final constants are disallowed in CEN ndp_types.py`,
+        );
+      }
+    }
+
     if (relPath.endsWith('.cso.py')) {
       const unbracedSubscripts = findUnbracedNonAsciiSubscripts(source);
       if (unbracedSubscripts.length > 0) {
@@ -1019,17 +1032,27 @@ export function checkArchitectureContract(libraryDir, reports) {
     }
   }
 
-  // 2b. CEN & core citation hygiene in reports.json
+  // 2b. Global BS 5950 ban and CEN/core citation hygiene in reports.json
   for (const report of reports) {
-    if (!isCenOrCoreRelPath(report.source)) continue;
     const fieldsToCheck = [
+      ['id', report.id],
       ['title', report.title],
       ['description', report.description],
       ['group', report.group],
       ...(report.standards ?? []).map((std, idx) => [`standards[${idx}]`, std]),
+      ...(report.tags ?? []).map((tag, idx) => [`tags[${idx}]`, tag]),
     ];
+    const isCenOrCore = isCenOrCoreRelPath(report.source);
     for (const [fieldName, value] of fieldsToCheck) {
       if (typeof value !== 'string') continue;
+      const bs5950Match = DISALLOWED_BS5950_RE.exec(value);
+      if (bs5950Match) {
+        findings.push(
+          `reports.json (${report.id}.${fieldName}): legacy BS 5950 reference "${bs5950Match[0]}" is disallowed`,
+        );
+        continue;
+      }
+      if (!isCenOrCore) continue;
       const prefixMatch = DISALLOWED_CEN_NATIONAL_PREFIX_RE.exec(value);
       if (prefixMatch) {
         findings.push(
@@ -1056,9 +1079,11 @@ export function checkArchitectureContract(libraryDir, reports) {
   let clauseModuleCount = 0;
   let profileDirCount = 0;
   let profileModuleCount = 0;
+  let overlayModuleCount = 0;
 
   for (const edition of en1993Editions) {
-    const cenDir = join(en1993Dir, edition, 'cen');
+    const editionDir = join(en1993Dir, edition);
+    const cenDir = join(editionDir, 'cen');
     const clausesDir = join(cenDir, 'clauses');
     const assembliesDir = join(cenDir, 'assemblies');
 
@@ -1167,7 +1192,7 @@ export function checkArchitectureContract(libraryDir, reports) {
           const importTargets = importTargetsByPath.get(filePath) ?? [];
           if (importTargets.some(isConstantProviderRelFromCalcs)) {
             findings.push(
-              `${relPath}: pure geometry properties.cso.py must not import material/national_annex constant providers`,
+              `${relPath}: pure geometry properties.cso.py must not import material constant providers`,
             );
           }
           const returnBlock = extractReturnBlock(source);
@@ -1192,6 +1217,71 @@ export function checkArchitectureContract(libraryDir, reports) {
         }
       }
     }
+
+    // 3c. EN 1993 national overlay jurisdictions (uk/, de/, is_na/, etc.)
+    const overlayJurisdictions = readdirSync(editionDir, {
+      withFileTypes: true,
+    })
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          entry.name !== 'cen' &&
+          !entry.name.startsWith('.') &&
+          !entry.name.startsWith('_'),
+      )
+      .map((entry) => entry.name)
+      .sort();
+
+    for (const jurisdiction of overlayJurisdictions) {
+      const jurDir = join(editionDir, jurisdiction);
+      const expectedPrefix = `${jurisdiction.replace(/_na$/u, '')}-`;
+      const overlayClausesDir = join(jurDir, 'clauses');
+      const overlayAssembliesDir = join(jurDir, 'assemblies');
+
+      for (const [layerName, layerDir] of [
+        ['clauses', overlayClausesDir],
+        ['assemblies', overlayAssembliesDir],
+      ]) {
+        const layerCalcs = collectCalculationFiles(layerDir);
+        overlayModuleCount += layerCalcs.length;
+        for (const filePath of layerCalcs) {
+          const relPath = toPosixRelPath(libraryDir, filePath);
+          const manifestEntries = reportsBySource.get(relPath) ?? [];
+
+          if (manifestEntries.length === 0) {
+            findings.push(
+              `${relPath}: national overlay module under standards/en1993/${edition}/${jurisdiction}/${layerName}/ must be registered in library/reports.json`,
+            );
+          } else {
+            for (const manifestEntry of manifestEntries) {
+              if (!manifestEntry.id.startsWith(expectedPrefix)) {
+                findings.push(
+                  `${relPath} (${manifestEntry.id}): national overlay report id must start with "${expectedPrefix}"`,
+                );
+              }
+              if (manifestEntry.projectRoot !== 'calculations') {
+                findings.push(
+                  `${relPath} (${manifestEntry.id}): national overlay module must set "projectRoot": "calculations" in reports.json`,
+                );
+              }
+              if (layerName === 'clauses' && manifestEntry.kind !== 'shared') {
+                findings.push(
+                  `${relPath} (${manifestEntry.id}): national overlay clause module must set "kind": "shared" in reports.json (found ${JSON.stringify(manifestEntry.kind)})`,
+                );
+              }
+              if (
+                layerName === 'assemblies' &&
+                manifestEntry.kind === 'shared'
+              ) {
+                findings.push(
+                  `${relPath} (${manifestEntry.id}): national overlay assembly module must not set "kind": "shared" in reports.json`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   if (findings.length > 0) {
@@ -1204,5 +1294,6 @@ export function checkArchitectureContract(libraryDir, reports) {
     en1993ClauseModules: clauseModuleCount,
     profileDirs: profileDirCount,
     profileModules: profileModuleCount,
+    overlayModules: overlayModuleCount,
   };
 }

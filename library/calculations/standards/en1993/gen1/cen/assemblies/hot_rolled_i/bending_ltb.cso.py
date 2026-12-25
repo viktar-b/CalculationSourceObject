@@ -18,16 +18,12 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_m
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     LtbBucklingLength,
     LtbMethod,
@@ -36,6 +32,12 @@ from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     ShearReductionFactor,
 )
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.ndp_types import (
+    BetaLt,
+    GammaM0,
+    GammaM1,
+    LambdaLt0,
+)
 
 from .inputs import (
     FlangeThickness,
@@ -50,7 +52,7 @@ from .inputs import (
     id="en1993-hot-formed-i-bending-ltb",
     title="EN 1993: Hot-rolled I-section bending and LTB resistance",
     metadata={
-        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
+        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2",
         "keyOutputs": [
             "section_class",
             "bending_resistance",
@@ -72,12 +74,15 @@ def calculate(
     root_radius: RootRadius = 10.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_lt: LtbBucklingLength = 6000.0,
     moment_factor_c1: MomentFactorC1 = 1.0,
     ltb_method: LtbMethod = 1,
     moment_modification_kc: MomentModificationKc = 1.0,
     rho_v: ShearReductionFactor = 0.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
+    lambda_lt_0: LambdaLt0 = 0.4,
+    beta_lt: BetaLt = 0.75,
 ) -> CalculationResults:
     assert section_depth > 2.0 * (flange_thickness + root_radius), (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -111,10 +116,9 @@ def calculate(
         content=(
             "- Major-axis (y-y) bending and LTB for rolled I/H sections using governing f_{y,gov} = min(f_{y,w}, f_{y,fl}).\n"
             "- Cl. 6.2.8 high-shear reduction uses exact web Eq. (6.30) for Class 1–2 and conservative full-section (1 - ρ_{V}) for Class 3–4.\n"
-            "- Cl. 6.3.2.3 uses UK NA.2.17 h_{t}/b_{t} limits (b/c/d at 2.0 and 3.1) or CEN Table 6.5 (b/c at 2.0); excludes biaxial bending and axial interaction."
+            "- Uses CEN Table 6.5 (b/c at h_{t}/b_{t} = 2.0) for Cl. 6.3.2.3 and Table 6.4 (a/b at h_{t}/b_{t} = 2.0) for Cl. 6.3.2.2; excludes biaxial bending and axial interaction."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
         section_width=section_width,
@@ -169,7 +173,7 @@ def calculate(
         elastic_modulus=effective["elastic_modulus_y"],
         effective_modulus=effective["effective_modulus_y"],
         yield_strength=governing_yield_strength,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
         rho_v=rho_v,
         web_section_modulus=web_shear_modulus,
     )
@@ -196,27 +200,11 @@ def calculate(
             ),
         ] = section_depth / section_width
 
-        rolled_uk_imperfection_factor: Annotated[
-            float,
-            symbol(
-                id="alpha_LT_uk",
-                glyph="α_{LT,UK}",
-                description="UK NA.2.17 rolled I/H imperfection factor (b for r_hb <= 2, c for 2 < r_hb <= 3.1, d for r_hb > 3.1)",
-                unit="",
-            ),
-        ] = (
-            0.34
-            if depth_to_width_ratio <= 2.0
-            else 0.49
-            if depth_to_width_ratio <= 3.1
-            else 0.76
-        )
-
         rolled_cen_imperfection_factor: Annotated[
             float,
             symbol(
                 id="alpha_LT_cen",
-                glyph="α_{LT,CEN}",
+                glyph="α_{LT,6.5}",
                 description="CEN Table 6.5 rolled I imperfection factor (b for r_hb <= 2, c for r_hb > 2)",
                 unit="",
             ),
@@ -226,8 +214,8 @@ def calculate(
             float,
             symbol(
                 id="alpha_LT_gen",
-                glyph="α_{LT,gen}",
-                description="Table 6.4 general-case rolled I imperfection factor (a for r_hb <= 2, b for r_hb > 2)",
+                glyph="α_{LT,6.4}",
+                description="CEN Table 6.4 general-case rolled I imperfection factor (a for r_hb <= 2, b for r_hb > 2)",
                 unit="",
             ),
         ] = 0.21 if depth_to_width_ratio <= 2.0 else 0.34
@@ -237,14 +225,12 @@ def calculate(
             symbol(
                 id="alpha_LT",
                 glyph="α_{LT}",
-                description="Governing LTB imperfection factor (Table 6.3 / 6.4 / 6.5 / UK NA.2.17)",
+                description="Governing LTB imperfection factor (EN 1993-1-1 Tables 6.3–6.5)",
                 unit="",
             ),
         ] = (
             general_imperfection_factor
             if ltb_method == 2
-            else rolled_uk_imperfection_factor
-            if national_annex == 1
             else rolled_cen_imperfection_factor
         )
 
@@ -254,9 +240,9 @@ def calculate(
         yield_strength=governing_yield_strength,
         imperfection_factor_lt=imperfection_factor_lt,
         ltb_method=ltb_method,
-        lambda_lt_0=annex["lambda_lt_0"],
-        beta_lt=annex["beta_lt"],
-        gamma_m1=annex["gamma_m1"],
+        lambda_lt_0=lambda_lt_0,
+        beta_lt=beta_lt,
+        gamma_m1=gamma_m1,
         moment_modification_kc=moment_modification_kc,
     )
 

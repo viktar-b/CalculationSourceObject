@@ -59,7 +59,7 @@ def calculate(
         bounds(gt=0.0),
     ] = 10.0,
     applied_shear: DesignShearForce = 200.0,
-    eta: ShearBucklingEta = 1.0,
+    eta: ShearBucklingEta = 1.2,
     gamma_m0: Annotated[
         float,
         symbol(

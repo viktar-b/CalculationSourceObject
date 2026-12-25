@@ -18,16 +18,12 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.elastic_critical_m
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional import (
     calculate as lateral_torsional_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.welded_i.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     LtbBucklingLength,
     LtbMethod,
@@ -36,6 +32,12 @@ from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     ShearReductionFactor,
 )
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.ndp_types import (
+    BetaLt,
+    GammaM0,
+    GammaM1,
+    LambdaLt0,
+)
 
 from .inputs import (
     FlangeThickness,
@@ -50,7 +52,7 @@ from .inputs import (
     id="en1993-welded-i-bending-ltb",
     title="EN 1993: Welded I-section bending and LTB resistance",
     metadata={
-        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2 / UK NA.2.17",
+        "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2",
         "keyOutputs": [
             "section_class",
             "bending_resistance",
@@ -72,12 +74,15 @@ def calculate(
     weld_throat: WeldThroat = 6.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_lt: LtbBucklingLength = 6000.0,
     moment_factor_c1: MomentFactorC1 = 1.0,
     ltb_method: LtbMethod = 1,
     moment_modification_kc: MomentModificationKc = 1.0,
     rho_v: ShearReductionFactor = 0.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
+    lambda_lt_0: LambdaLt0 = 0.4,
+    beta_lt: BetaLt = 0.75,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness, (
         "Section depth must exceed twice the flange thickness"
@@ -117,10 +122,9 @@ def calculate(
         content=(
             "- Major-axis (y-y) bending and LTB for doubly symmetric welded I-sections using f_{y,gov} = min(f_{y,w}, f_{y,fl}).\n"
             "- Cl. 6.2.8 high-shear reduction uses web Eq. (6.30) for Class 1–2 and conservative full-section (1 - ρ_{V}) for Class 3–4.\n"
-            "- Under UK NA.2.17(b), welded LTB uses λ̄_{LT,0} = 0.2 and β_{LT} = 1.0, falling back to Cl. 6.3.2.2 for h_{t}/b_{t} > 3.1; CEN Cl. 6.3.2.3 uses 0.4 and 0.75."
+            "- Uses CEN Table 6.4/6.5 curves (c for h_{t}/b_{t} <= 2.0, d for h_{t}/b_{t} > 2.0); excludes biaxial bending and axial interaction."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         section_depth=section_depth,
         section_width=section_width,
@@ -175,7 +179,7 @@ def calculate(
         elastic_modulus=effective["elastic_modulus_y"],
         effective_modulus=effective["effective_modulus_y"],
         yield_strength=governing_yield_strength,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
         rho_v=rho_v,
         web_section_modulus=web_shear_modulus,
     )
@@ -207,53 +211,20 @@ def calculate(
             symbol(
                 id="alpha_LT",
                 glyph="α_{LT}",
-                description="Welded I-section LTB imperfection factor (Table 6.4 / Table 6.5 / UK NA.2.17: curve c for r_hb <= 2, d for r_hb > 2)",
+                description="Welded I-section LTB imperfection factor (EN 1993-1-1 Tables 6.4 & 6.5: curve c for r_hb <= 2, d for r_hb > 2)",
                 unit="",
             ),
         ] = 0.49 if depth_to_width_ratio <= 2.0 else 0.76
-
-        welded_lambda_lt_0: Annotated[
-            float,
-            symbol(
-                id="lambda_LT_0_w",
-                glyph='bar(lambda)_{"LT,0,w"}',
-                description="Welded I-section LTB plateau slenderness",
-                unit="",
-                comment="UK NA.2.17(b): 0.2 for welded sections; CEN Cl. 6.3.2.3: 0.4",
-            ),
-        ] = 0.2 if national_annex == 1 else annex["lambda_lt_0"]
-
-        welded_beta_lt: Annotated[
-            float,
-            symbol(
-                id="beta_LT_w",
-                glyph='β_{"LT,w"}',
-                description="Welded I-section LTB curve correction factor",
-                unit="",
-                comment="UK NA.2.17(b): 1.0 for welded sections; CEN Cl. 6.3.2.3: 0.75",
-            ),
-        ] = 1.0 if national_annex == 1 else annex["beta_lt"]
-
-        active_ltb_method: Annotated[
-            int,
-            symbol(
-                id="m_LT_act",
-                glyph='m_{"LT,act"}',
-                description="Active LTB curve method (1 = Cl. 6.3.2.3, 2 = Cl. 6.3.2.2 general case)",
-                unit="",
-                comment="UK NA.2.17(b) falls back to Cl. 6.3.2.2 when h_t / b_t > 3.1",
-            ),
-        ] = 2 if (ltb_method == 2 or (national_annex == 1 and depth_to_width_ratio > 3.1)) else 1
 
     ltb = lateral_torsional_buckling(
         elastic_critical_moment=critical_moment["elastic_critical_moment"],
         section_modulus_y=bending["governing_section_modulus"],
         yield_strength=governing_yield_strength,
         imperfection_factor_lt=imperfection_factor_lt,
-        ltb_method=active_ltb_method,
-        lambda_lt_0=welded_lambda_lt_0,
-        beta_lt=welded_beta_lt,
-        gamma_m1=annex["gamma_m1"],
+        ltb_method=ltb_method,
+        lambda_lt_0=lambda_lt_0,
+        beta_lt=beta_lt,
+        gamma_m1=gamma_m1,
         moment_modification_kc=moment_modification_kc,
     )
 

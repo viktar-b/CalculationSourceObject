@@ -19,8 +19,16 @@ const SHARED_EN1993_MODULES = [
     composed: false,
   },
   {
-    source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
-    composed: false,
+    source: 'standards/en1993/gen1/uk/clauses/national_annex.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+    composed: true,
+  },
+  {
+    source: 'standards/en1993/gen1/de/clauses/national_annex.cso.py',
+    composed: true,
   },
   {
     source: 'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
@@ -150,14 +158,72 @@ describe('EN 1993 CEN clause foundation compile-first and invariant checks', () 
           'standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py',
       },
       {
-        label: 'national_annex UK NA',
-        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
-        inputs: { national_annex: 1 },
+        label: 'uk national_annex (0-arg)',
+        source: 'standards/en1993/gen1/uk/clauses/national_annex.cso.py',
+        composed: true,
       },
       {
-        label: 'national_annex CEN',
-        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
-        inputs: { national_annex: 2 },
+        label: 'de national_annex (0-arg)',
+        source: 'standards/en1993/gen1/de/clauses/national_annex.cso.py',
+        composed: true,
+      },
+      {
+        label: 'uk ltb_curves rolled I/H Cl. 6.3.2.2 general case',
+        source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+        composed: true,
+        inputs: { uk_ltb_profile: 1, depth_to_width_ratio: 2.0, ltb_method: 2 },
+      },
+      {
+        label: 'uk ltb_curves rolled I/H h/b > 3.1 (curve d)',
+        source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+        composed: true,
+        inputs: { uk_ltb_profile: 1, depth_to_width_ratio: 3.4, ltb_method: 1 },
+      },
+      {
+        label: 'uk ltb_curves welded I h/b > 3.1 fallback to Cl. 6.3.2.2',
+        source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+        composed: true,
+        inputs: { uk_ltb_profile: 2, depth_to_width_ratio: 3.4, ltb_method: 1 },
+      },
+      {
+        label: 'uk ltb_curves cold-formed RHS h/b <= 2 (curve c)',
+        source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+        composed: true,
+        inputs: { uk_ltb_profile: 5, depth_to_width_ratio: 2.0, ltb_method: 1 },
+      },
+      {
+        label: 'yield_strength EN 1993-1-1 Table 3.1 EN 10025-2 S355 t<=40mm',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
+        inputs: {
+          thickness: 25,
+          steel_grade: 355,
+          en10025_part: 2,
+          strength_source: 2,
+        },
+      },
+      {
+        label:
+          'yield_strength EN 1993-1-1 Table 3.1 EN 10025-3 S460 40<t<=80mm',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
+        inputs: {
+          thickness: 60,
+          steel_grade: 460,
+          en10025_part: 3,
+          strength_source: 2,
+        },
+      },
+      {
+        label: 'yield_strength EN 1993-1-1 Table 3.1 EN 10025-4 S420 t<=40mm',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
+        inputs: {
+          thickness: 30,
+          steel_grade: 420,
+          en10025_part: 4,
+          strength_source: 2,
+        },
       },
       {
         label: 'yield_strength EN 10025-2 S235 thin',
@@ -364,8 +430,11 @@ describe('EN 1993 CEN clause foundation compile-first and invariant checks', () 
         `${tc.label} failed: ${JSON.stringify(outcome.parsed.diagnostics)}`,
       ).toBe(0);
       expect(outcome.parsed.ok, tc.label).toBe(true);
+      const expectedFormulaStatus = tc.source.endsWith('/national_annex.cso.py')
+        ? 'not_applicable'
+        : 'passed';
       expect(outcome.parsed.checks.formulaConsistency.status, tc.label).toBe(
-        'passed',
+        expectedFormulaStatus,
       );
     }
   }, 120_000);
@@ -378,9 +447,32 @@ describe('EN 1993 CEN clause foundation compile-first and invariant checks', () 
       inputs: Record<string, number>;
     }[] = [
       {
-        label: 'national_annex invalid choice',
-        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
-        inputs: { national_annex: 3 },
+        label: 'uk ltb_curves invalid profile choice',
+        source: 'standards/en1993/gen1/uk/clauses/ltb_curves.cso.py',
+        composed: true,
+        inputs: { uk_ltb_profile: 6 },
+      },
+      {
+        label: 'yield_strength Table 3.1 t > 80mm rejected',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
+        inputs: {
+          thickness: 90,
+          steel_grade: 355,
+          en10025_part: 2,
+          strength_source: 2,
+        },
+      },
+      {
+        label: 'yield_strength Table 3.1 S460 under EN 10025-2 rejected',
+        source:
+          'standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py',
+        inputs: {
+          thickness: 20,
+          steel_grade: 460,
+          en10025_part: 2,
+          strength_source: 2,
+        },
       },
       {
         label: 'yield_strength thickness <= 0',
@@ -485,7 +577,9 @@ import sys
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.elastic_constants import calculate as elastic_constants
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import calculate as national_annex
+from _cso_bindings.standards.en1993.gen1.uk.clauses.national_annex import calculate as uk_national_annex
+from _cso_bindings.standards.en1993.gen1.uk.clauses.ltb_curves import calculate as uk_ltb_curves
+from _cso_bindings.standards.en1993.gen1.de.clauses.national_annex import calculate as de_national_annex
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import calculate as yield_strength
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.hollow_section_strength import calculate as hollow_strength
 from _cso_bindings.standards.en1993.gen1.cen.clauses.plates.internal_element import calculate as internal_element
@@ -493,6 +587,7 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.plates.outstand_element imp
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.perry_robertson import calculate as perry_robertson
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member import calculate as flexural_member
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.torsional_flexural import calculate as torsional_flexural
+from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.compression import calculate as hri_compression
 
 # 1. Elastic constants physical ordering
 ec = elastic_constants()
@@ -501,17 +596,83 @@ assert 0 < ec["poisson_ratio"] < 0.5
 assert ec["density"] > 0
 assert ec["thermal_expansion_coefficient"] > 0
 
-# 2. National Annex physical bounds
-for na in (1, 2):
-    factors = national_annex(national_annex=na)
-    assert factors["gamma_m0"] >= 1.0
-    assert factors["gamma_m1"] >= 1.0
-    assert factors["gamma_m2"] >= 1.0
-    assert factors["gamma_m1_shell"] >= 1.0
-    assert factors["lambda_lt_0"] > 0.0
-    assert 0.0 < factors["beta_lt"] <= 1.0
+# 2. UK & Germany (DIN) National Annex physical bounds, exact NDPs, and ADR-0019 Class 1 composition proof
+uk_na = uk_national_annex()
+assert math.isclose(uk_na["gamma_m0"], 1.0, rel_tol=1e-12)
+assert math.isclose(uk_na["gamma_m1"], 1.0, rel_tol=1e-12)
+assert math.isclose(uk_na["gamma_m2"], 1.1, rel_tol=1e-12)
+assert math.isclose(uk_na["eta_shear"], 1.0, rel_tol=1e-12)
+assert math.isclose(uk_na["lambda_lt_0_rolled"], 0.4, rel_tol=1e-12)
+assert math.isclose(uk_na["beta_lt_rolled"], 0.75, rel_tol=1e-12)
+assert math.isclose(uk_na["lambda_lt_0_welded"], 0.2, rel_tol=1e-12)
+assert math.isclose(uk_na["beta_lt_welded"], 1.0, rel_tol=1e-12)
+assert uk_na["gamma_m1_shell"] >= 1.0
 
-# 3. EN 10025 yield and ultimate strength monotonicity and ordering
+# UK NA.2.17 LTB curves: rolled Cl. 6.3.2.3 vs Cl. 6.3.2.2 general case vs welded NA.2.17(b)
+uk_ltb_rolled = uk_ltb_curves(uk_ltb_profile=1, depth_to_width_ratio=2.0, ltb_method=1)
+assert uk_ltb_rolled["active_ltb_method"] == 1
+assert math.isclose(uk_ltb_rolled["lambda_lt_0"], 0.4, rel_tol=1e-12)
+assert math.isclose(uk_ltb_rolled["beta_lt"], 0.75, rel_tol=1e-12)
+uk_ltb_rolled_gen = uk_ltb_curves(uk_ltb_profile=1, depth_to_width_ratio=2.0, ltb_method=2)
+assert uk_ltb_rolled_gen["active_ltb_method"] == 2
+assert math.isclose(uk_ltb_rolled_gen["lambda_lt_0"], 0.2, rel_tol=1e-12)
+assert math.isclose(uk_ltb_rolled_gen["beta_lt"], 1.0, rel_tol=1e-12)
+uk_ltb_welded = uk_ltb_curves(uk_ltb_profile=2, depth_to_width_ratio=2.0, ltb_method=1)
+assert uk_ltb_welded["active_ltb_method"] == 1
+assert math.isclose(uk_ltb_welded["lambda_lt_0"], 0.2, rel_tol=1e-12)
+assert math.isclose(uk_ltb_welded["beta_lt"], 1.0, rel_tol=1e-12)
+
+de_na = de_national_annex()
+assert math.isclose(de_na["gamma_m0"], 1.0, rel_tol=1e-12)
+assert math.isclose(de_na["gamma_m1"], 1.1, rel_tol=1e-12)
+assert math.isclose(de_na["gamma_m2"], 1.25, rel_tol=1e-12)
+assert math.isclose(de_na["eta_shear"], 1.2, rel_tol=1e-12)
+assert math.isclose(de_na["lambda_lt_0"], 0.4, rel_tol=1e-12)
+assert math.isclose(de_na["beta_lt"], 0.75, rel_tol=1e-12)
+assert de_na["gamma_m1_shell"] >= 1.0
+
+# Germany DIN composition proof (ADR-0019 Class 1): feed DIN gamma_m1 = 1.1 into pure CEN assemblies
+nb_cen_member = flexural_member(buckling_length=5000.0)["buckling_resistance"]
+nb_de_member = flexural_member(buckling_length=5000.0, gamma_m1=de_na["gamma_m1"])["buckling_resistance"]
+assert math.isclose(nb_de_member, nb_cen_member / 1.1, rel_tol=1e-12)
+
+hri_cen = hri_compression(buckling_length_y=4500.0, buckling_length_z=4500.0, buckling_length_t=4500.0)
+hri_de = hri_compression(
+    buckling_length_y=4500.0,
+    buckling_length_z=4500.0,
+    buckling_length_t=4500.0,
+    gamma_m0=de_na["gamma_m0"],
+    gamma_m1=de_na["gamma_m1"],
+)
+assert math.isclose(
+    hri_de["governing_buckling_resistance"],
+    hri_cen["governing_buckling_resistance"] / 1.1,
+    rel_tol=1e-12,
+)
+
+# 3. EN 10025 product standard AND EN 1993-1-1:2005+AC:2009 Table 3.1 exact values and monotonicity
+table_3_1_expected = {
+    (2, 235): ((235.0, 360.0), (215.0, 360.0)),
+    (2, 275): ((275.0, 430.0), (255.0, 410.0)),
+    (2, 355): ((355.0, 490.0), (335.0, 470.0)),
+    (3, 275): ((275.0, 390.0), (255.0, 370.0)),
+    (3, 355): ((355.0, 490.0), (335.0, 470.0)),
+    (3, 420): ((420.0, 520.0), (390.0, 520.0)),
+    (3, 460): ((460.0, 540.0), (430.0, 540.0)),
+    (4, 275): ((275.0, 370.0), (255.0, 360.0)),
+    (4, 355): ((355.0, 470.0), (335.0, 450.0)),
+    (4, 420): ((420.0, 520.0), (390.0, 500.0)),
+    (4, 460): ((460.0, 540.0), (430.0, 530.0)),
+}
+for (part, grade), ((fy_40, fu_40), (fy_80, fu_80)) in table_3_1_expected.items():
+    r_thin = yield_strength(thickness=40.0, steel_grade=grade, en10025_part=part, strength_source=2)
+    r_thick = yield_strength(thickness=80.0, steel_grade=grade, en10025_part=part, strength_source=2)
+    assert math.isclose(r_thin["yield_strength"], fy_40, rel_tol=1e-12)
+    assert math.isclose(r_thin["ultimate_strength"], fu_40, rel_tol=1e-12)
+    assert math.isclose(r_thick["yield_strength"], fy_80, rel_tol=1e-12)
+    assert math.isclose(r_thick["ultimate_strength"], fu_80, rel_tol=1e-12)
+    assert r_thick["yield_strength"] <= r_thin["yield_strength"]
+    assert r_thick["ultimate_strength"] <= r_thin["ultimate_strength"]
 en10025_valid = [
     (2, 235), (2, 275), (2, 355), (2, 460),
     (3, 275), (3, 355), (3, 420), (3, 460),

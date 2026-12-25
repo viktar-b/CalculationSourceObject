@@ -12,16 +12,13 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1Shell
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import ShearReductionFactor
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
@@ -62,11 +59,12 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     shell_length: ShellLength = 3000.0,
     fabrication_quality: FabricationQuality = 16,
     boundary_condition_factor: BoundaryConditionFactor = 1,
     rho_v: ShearReductionFactor = 0.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1_shell: GammaM1Shell = 1.1,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -86,7 +84,6 @@ def calculate(
             "- Excludes axial force, torsion, and local concentrated load effects."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
@@ -112,9 +109,9 @@ def calculate(
                 comment="EN 1993-1-1 Cl. 6.2.5; EN 1993-1-6 Cl. 8.5.2 for Class 4",
             ),
         ] = (
-            annex["gamma_m1_shell"]
+            gamma_m1_shell
             if effective["section_class"] == 4
-            else annex["gamma_m0"]
+            else gamma_m0
         )
 
     bending = cross_section_bending(

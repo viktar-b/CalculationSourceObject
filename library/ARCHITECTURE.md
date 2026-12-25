@@ -15,17 +15,6 @@ verification policy, and automated guardrails for `@cs-object/library`
 - For the decision record and rejected alternatives behind this layout, see
   [ADR-0019](../docs/adr/0019-eurocode-cen-first-architecture.md).
 
-> **Two-PR transition status:**
->
-> - **PR 1 (current):** Establishes the CEN-first Layout A directory tree,
->   4-rank acyclic DAG guardrails, Python-keyword path protection, and clean CEN
->   citations (`EN ...`, zero `BS EN` / `BS 4-1` / `BS 5950`) with **100%
->   bit-identical numerical outputs** across every existing report.
-> - **PR 2 (next):** Removes `national_annex.cso.py` and the `national_annex`
->   selector from `cen/`, completes Option 2A numeric NDP inputs with CEN
->   recommended defaults, and extracts `uk/` and `de/` national overlay modules
->   under `standards/en1993/gen1/`.
-
 ## CEN-first normative principle
 
 `@cs-object/library` scales as composable, verifiable `.cso.py` engineering
@@ -36,10 +25,11 @@ modules — not a static table-lookup clone.
   normative text (`EN 1990`–`EN 1999`) and European product standards
   (`EN 10025`, `EN 10210`, `EN 10219`, `EN 10365`, `EN 10056-1`, `EN 10034`,
   `EN 10279`). National prefixes (`BS EN`, `DIN EN`, `NF EN`, `NEN EN`),
-  national product standards (`BS 4-1`), national annex citations (`UK NA`),
-  and country-switching enums (`national_annex`) do not belong in `cen/` (with
-  the remaining legacy `national_annex.cso.py` and `UK NA` branches scheduled
-  for removal in PR 2).
+  national product standards (`BS 4-1`), national annex citations (`UK NA`,
+  `DIN NA`, `NF NA`, `NA.2.`), non-CEN national advisory notes (`AD 351`,
+  `DASt`, `CNC2M`), and country-switching enums (`national_annex` /
+  `NationalAnnex`) are forbidden under `core/` and `standards/**/cen/` with
+  zero allowlist.
 - **Explicit national overlays:** Country-specific NDP presets, curve/table
   rewrites, and national supplementary rules live in sibling jurisdiction
   directories (`uk/`, `de/`, `fr/`, `is_na/`, etc.) alongside `cen/`.
@@ -79,7 +69,8 @@ library/calculations/
     ├── en1993/
     │   ├── gen1/
     │   │   ├── cen/
-    │   │   │   ├── clauses/            # Profile-agnostic EN 1993 clauses & constants
+    │   │   │   ├── clauses/            # Profile-agnostic EN 1993 clauses, NDP TypeAliases & constants
+    │   │   │   │   ├── ndp_types.py    # Bounded CEN NDP TypeAliases only (zero Final constants)
     │   │   │   │   ├── material/       # constants.py, elastic_constants, yield_strength, hollow_section_strength, weld_correlation, grades.py
     │   │   │   │   ├── plates/         # EN 1993-1-5 internal/outstand plate reduction
     │   │   │   │   ├── buckling/       # EN 1993-1-1 Perry-Robertson, flexural, TFB, M_cr & LTB curves
@@ -103,12 +94,11 @@ library/calculations/
     │   │   │           ├── beam_check.cso.py
     │   │   │           ├── beam_column_check.cso.py
     │   │   │           └── detailing_fire.cso.py
-    │   │   ├── uk/                     # (PR 2+) UK National Annex NDPs, NA.2.17 curves, UK-only rules
-    │   │   │   ├── clauses/
-    │   │   │   └── assemblies/
-    │   │   └── de/                     # (PR 2+) DIN EN 1993/NA NDPs and German supplementary rules
-    │   │       ├── clauses/
-    │   │       └── assemblies/
+    │   │   ├── uk/                     # UK National Annex NDPs, NA.2.17 curves, flat sibling UK assemblies
+    │   │   │   ├── clauses/            # ndp.py (UK_* Final constants), national_annex.cso.py, ltb_curves.cso.py
+    │   │   │   └── assemblies/         # hot_rolled_i, welded_i, pfc, rhs (flat siblings reusing CEN inputs.py & diagram.svg)
+    │   │   └── de/                     # DIN EN 1993/NA NDPs (Class 1 scalar overlay — zero duplicated assemblies)
+    │   │       └── clauses/            # national_annex.cso.py (body-scoped DE_* Final constants, γ_M1 = 1.1)
     │   └── gen2/                       # Future Second-Generation Eurocode 3 (strictly isolated from gen1)
     │       └── cen/
     ├── en1992/                         # Future Eurocode 2 (concrete)
@@ -140,6 +130,11 @@ ISO 3166-1 alpha-2 country codes that collide with Python keywords must append
 - Every `.cso.py` module under `standards/en1993/<edition>/cen/clauses/` must
   be registered in [reports.json](reports.json) with `"kind": "shared"` and
   `"group": "Shared · EN 1993"`.
+- Every `.cso.py` module under a national overlay
+  `standards/en1993/<edition>/<jurisdiction>/{clauses,assemblies}/` must be
+  registered in [reports.json](reports.json) with an `id` prefixed by
+  `<jurisdiction>-` (stripping `_na` when present, e.g. `uk-`, `de-`, `is-`),
+  `"projectRoot": "calculations"`, and `"kind": "shared"` for `<cc>/clauses/`.
 - Any calculation importing `_cso_bindings.*`, `core.*`, or `standards.*` must
   set `"projectRoot": "calculations"` in [reports.json](reports.json).
 
@@ -195,31 +190,28 @@ Parameters:
   the `Constants` sub-band and are never exposed as mutable API inputs.
   `cen/clauses/material/elastic_constants.cso.py` remains registered as the
   standalone reference sheet deriving `G_{st} = E_{st} / (2(1 + ν_{st}))`.
-- **CEN Nationally Determined Parameters (Option 2A — target contract, completed in PR 2):**
+- **CEN Nationally Determined Parameters (Option 2A):**
   NDPs (`gamma_m0`, `gamma_m1`, `gamma_m2`, `eta`, `lambda_lt_0`, `beta_lt`,
   `gamma_m1_shell`, `gamma_m2_connections`, `gamma_m3`, `gamma_m3_ser`) are
   **plain numeric parameters with CEN recommended defaults** on CEN
-  `calculate()` signatures (with `bounds(...)` and clear `symbol(...)`
-  metadata). They must **never** be declared as module-level `Final` constants
-  in `cen/` because `cso lint`'s `CONSTANT_EXPOSED_AS_INPUT` rule (and the
-  compiler's `Final` shadowing rules) forbid exposing or duplicating a
+  `calculate()` signatures, typed via pure-CEN bounded `TypeAlias`es in
+  `standards/en1993/<edition>/cen/clauses/ndp_types.py` (which contains zero
+  `Final` constants). NDPs must **never** be declared as module-level `Final`
+  constants in `cen/` because `cso lint`'s `CONSTANT_EXPOSED_AS_INPUT` rule
+  (and the compiler's `Final` shadowing rules) forbid exposing or duplicating a
   module-level `Final` constant as a mutable input parameter.
 - **National Annex NDP modules (`<jurisdiction>/clauses/national_annex.cso.py`):**
   Each country overlay publishes its official NDP values in
   `standards/<std>/<ed>/<jurisdiction>/clauses/national_annex.cso.py` (using
   body-scoped `Final` declarations or basis-qualified module-level `Final`
-  symbols such as `UK_GAMMA_M2` with glyph `γ_{"M2,UK"}` so they never collide
-  with CEN parameter glyphs). Country assemblies and client callers pass those
-  numeric NDPs into the CEN `calculate()` entrypoints.
+  symbols such as `UK_GAMMA_M2` with glyph `γ_{"M2,UK"}` in `uk/clauses/ndp.py`
+  so they never collide with CEN parameter names or glyphs). Country flat
+  sibling assemblies and client callers pass those numeric NDPs into the CEN
+  clauses and assemblies.
 - **Leaf-helper purity:** Clause leaf helpers under `cen/clauses/` and profile
   `properties.cso.py` must never call constant-provider modules
-  (`elastic_constants` or `national_annex`) directly; they accept any required
-  NDP as a plain numeric parameter.
-
-*(During the PR 1 -> PR 2 transition, `cen/clauses/national_annex.cso.py`
-remains in place so PR 1 changes zero numerical outputs; PR 2 removes it from
-`cen/` and migrates callers to Option 2A numeric NDP inputs + `uk/`/`de/`
-annex modules.)*
+  (`elastic_constants`) directly; they accept any required NDP as a plain
+  numeric parameter.
 
 ## Five Eurocode divergence classes
 
@@ -375,10 +367,18 @@ hygiene:
   ecosystem isolation, edition isolation (`gen1` vs. `gen2`), jurisdiction
   monotonicity (`cen` never imports `<cc>`; `<cc1>` never imports `<cc2>`),
   and standard tier + layer rank (`clauses/` never imports `assemblies/`).
-- **CEN citation hygiene:** Rejects national standard prefixes and references
-  (`BS EN`, `DIN EN`, `NF EN`, `NEN EN`, `BS 4-1`, `BS 5950`) across all
+- **CEN citation hygiene (zero allowlist):** Rejects national standard prefixes,
+  national annex citations, and country-specific identifiers (`BS EN`, `DIN EN`,
+  `NF EN`, `NEN EN`, `BS 4-1`, `BS 5950`, `UK NA`, `DIN NA`, `NF NA`, `NA.2.`,
+  `NationalAnnex`, `national_annex`, `AD 351`, `DASt`, `CNC2M`) across all
   `core/` and `standards/**/cen/` source files and matching
-  [reports.json](reports.json) entries with zero allowlist.
+  [reports.json](reports.json) entries (`id`, `title`, `description`, `group`,
+  `standards`, `tags`).
+- **EN 1993 national overlays (`standards/en1993/<edition>/<jurisdiction>/{clauses,assemblies}/`):**
+  Requires [reports.json](reports.json) registration with `<jurisdiction>-` ID
+  prefix, `"projectRoot": "calculations"`, and `"kind": "shared"` on
+  `<jurisdiction>/clauses/`, while allowing `<jurisdiction>/assemblies/` to
+  reuse CEN `inputs.py` and `diagram.svg` cleanly.
 - **EN 1993 CEN clauses (`standards/en1993/<edition>/cen/clauses/`):** Requires
   `reports.json` registration with `"kind": "shared"` and
   `"group": "Shared · EN 1993"` (plus `"projectRoot": "calculations"` when

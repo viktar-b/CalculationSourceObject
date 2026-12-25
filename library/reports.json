@@ -19,33 +19,13 @@
     ]
   },
   {
-    "id": "en1993-national-annex",
-    "title": "EN 1993 National Annex parameters",
-    "source": "calculations/standards/en1993/gen1/cen/clauses/national_annex.cso.py",
-    "function": "calculate",
-    "group": "Shared · EN 1993",
-    "kind": "shared",
-    "description": "Nationally Determined Parameters for UK National Annex (default) and CEN Recommended: partial factors gamma_M0, gamma_M1, gamma_M2, gamma_M1,sh, gamma_M2,conn, gamma_M3, gamma_M3,ser, and LTB parameters lambda_LT,0 and beta_LT.",
-    "standards": [
-      "EN 1993-1-1",
-      "EN 1993-1-6",
-      "EN 1993-1-8"
-    ],
-    "tags": [
-      "ec3",
-      "national-annex",
-      "partial-factors",
-      "constants"
-    ]
-  },
-  {
     "id": "en1993-yield-strength",
-    "title": "EN 10025-2/-3/-4 nominal yield and ultimate strength",
+    "title": "EN 10025-2/-3/-4 & EN 1993-1-1 Table 3.1 yield and ultimate strength",
     "source": "calculations/standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py",
     "function": "calculate",
     "group": "Shared · EN 1993",
     "kind": "shared",
-    "description": "Thickness-stepped nominal minimum yield strength R_eH (f_y) and tensile strength R_m (f_u) for S235, S275, S355, S420, and S460 across EN 10025-2, -3 (N/NL), and -4 (M/ML).",
+    "description": "Thickness-stepped nominal minimum yield strength f_y and tensile strength f_u for S235, S275, S355, S420, and S460 from EN 10025-2/-3/-4:2019 (Cl. 3.2.1(1)(a)) or EN 1993-1-1 Table 3.1 (Cl. 3.2.1(1)(b), t <= 80 mm).",
     "standards": [
       "EN 10025-2",
       "EN 10025-3",
@@ -1975,7 +1955,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
-    "description": "Major-axis cross-section bending resistance M_c,Rd (with Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling capacity M_b,Rd (Cl. 6.3.2.2/6.3.2.3, UK NA.2.17 and CEN curves) for hot-rolled I- and H-sections.",
+    "description": "Major-axis cross-section bending resistance M_c,Rd (with Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling capacity M_b,Rd (Cl. 6.3.2.2/6.3.2.3, EN 1993-1-1 Tables 6.4/6.5) for hot-rolled I- and H-sections.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5"
@@ -1997,7 +1977,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
-    "description": "Major-axis bending resistance M_c,Rd and lateral-torsional buckling capacity M_b,Rd (shear-centre loading, curve d under Cl. 6.3.2.2 and UK NA.2.17 Cl. 6.3.2.3) for hot-rolled parallel flange channels (PFC).",
+    "description": "Major-axis bending resistance M_c,Rd and lateral-torsional buckling capacity M_b,Rd (shear-centre loading, EN 1993-1-1 Table 6.4 curve d under Cl. 6.3.2.2) for hot-rolled parallel flange channels (PFC).",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5"
@@ -2071,7 +2051,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
-    "description": "Major-axis cross-section bending resistance M_c,Rd, LTB limiting length L_c,LT, and lateral-torsional buckling capacity M_b,Rd (I_w = 0, Cl. 6.3.2.2 curve d and UK NA.2.17 Cl. 6.3.2.3 hollow-section curves) for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
+    "description": "Major-axis cross-section bending resistance M_c,Rd, LTB limiting length L_c,LT, and lateral-torsional buckling capacity M_b,Rd (I_w = 0, EN 1993-1-1 Table 6.4 curve d under Cl. 6.3.2.2) for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",
@@ -2913,7 +2893,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Sections",
     "kind": "report",
-    "description": "Gross section properties for doubly symmetric three-plate welded I-sections and plate girders: area, mass per metre, Table 5.2 flat widths clear of 45° fillet welds, second moments of area, elastic/plastic moduli, thin-walled torsion I_T, Vlasov warping I_w, and Cl. 6.2.6(3)(c) gross web shear area A_v,z.",
+    "description": "Gross section properties for doubly symmetric three-plate welded I-sections and plate girders: area, mass per metre, Table 5.2 flat widths clear of 45° fillet welds, second moments of area, elastic/plastic moduli, thin-walled torsion I_T, Vlasov warping I_w, and Cl. 6.2.6(3)(d) gross web shear area A_v,z.",
     "standards": [
       "EN 1993-1-1"
     ],
@@ -3014,7 +2994,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Bending & LTB",
     "kind": "report",
-    "description": "Major-axis cross-section bending resistance M_c,Rd (with optional Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling resistance M_b,Rd for doubly symmetric welded I-sections using Table 6.4/6.5 and UK NA.2.17 curves c/d.",
+    "description": "Major-axis cross-section bending resistance M_c,Rd (with optional Cl. 6.2.8 high-shear reduction) and lateral-torsional buckling resistance M_b,Rd for doubly symmetric welded I-sections using EN 1993-1-1 Tables 6.4/6.5 curves c/d.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",
@@ -3040,7 +3020,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Shear & Web Force",
     "kind": "report",
-    "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(c) A_v,z = eta h_w t_w), high-shear factor rho_V (Cl. 6.2.8), EN 1993-1-5 Cl. 5.1(2) web shear-buckling slenderness check, and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
+    "description": "Welded plastic shear resistance V_pl,Rd (Cl. 6.2.6(3)(d) A_v,z = eta h_w t_w), high-shear factor rho_V (Cl. 6.2.8), EN 1993-1-5 Cl. 5.1(2) web shear-buckling slenderness check, and EN 1993-1-5 Cl. 6 unstiffened web transverse force resistance F_Rd for doubly symmetric welded I-sections.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",
@@ -3117,7 +3097,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed ULS beam design check for doubly symmetric welded I-sections combining Cl. 6.2.6(3)(c) plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 welded LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
+    "description": "Composed ULS beam design check for doubly symmetric welded I-sections combining Cl. 6.2.6(3)(d) plastic shear (with Cl. 6.2.6(6) slenderness applicability), Cl. 6.2.5/6.2.8 high-shear bending, Cl. 6.3.2 welded LTB, and EN 1993-1-5 Cl. 6 web transverse force checks.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",
@@ -3143,7 +3123,7 @@
     "projectRoot": "calculations",
     "group": "EN 1993 · Member Design Checks",
     "kind": "report",
-    "description": "Composed Class 1–3 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(c) plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
+    "description": "Composed Class 1–3 ULS beam-column design check for doubly symmetric welded I-sections combining welded axial buckling, Cl. 6.2.6(3)(d) plastic shear, major-axis bending, and Cl. 6.2.9 / Cl. 6.3.3 Annex B interaction checks with Cl. 6.2.8 low-shear and Cl. 6.2.6(6) web-slenderness applicability.",
     "standards": [
       "EN 1993-1-1",
       "EN 1993-1-5",
@@ -3462,6 +3442,468 @@
       "fire",
       "section-factor",
       "en1993-1-2"
+    ]
+  },
+  {
+    "id": "uk-en1993-national-annex",
+    "title": "UK NA to BS EN 1993: National Annex parameters",
+    "source": "calculations/standards/en1993/gen1/uk/clauses/national_annex.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "shared",
+    "description": "Nationally Determined Parameters from the UK National Annex to BS EN 1993-1-1, -1-5, -1-6, and -1-8: gamma_M0 = 1.0, gamma_M1 = 1.0, gamma_M2 = 1.1, eta_v = 1.0, rolled/welded LTB plateau parameters, shell and connection partial factors.",
+    "standards": [
+      "NA to BS EN 1993-1-1",
+      "NA to BS EN 1993-1-5",
+      "NA to BS EN 1993-1-6",
+      "NA to BS EN 1993-1-8"
+    ],
+    "tags": [
+      "ec3",
+      "uk-na",
+      "national-annex",
+      "ndp",
+      "partial-factors",
+      "steel"
+    ]
+  },
+  {
+    "id": "uk-en1993-ltb-curves",
+    "title": "UK NA.2.17: Lateral-torsional buckling curve parameters",
+    "source": "calculations/standards/en1993/gen1/uk/clauses/ltb_curves.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "shared",
+    "description": "UK NA.2.17 lateral-torsional buckling curve reassignments and Cl. 6.3.2.3/6.3.2.2 parameters for rolled I/H (b/c/d at 2.0/3.1), welded I (c/d with 0.2/1.0 and Cl. 6.3.2.2 fallback for h/b > 3.1), PFC (curve d), and hot-finished/cold-formed RHS.",
+    "standards": [
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-1"
+    ],
+    "tags": [
+      "ec3",
+      "uk-na",
+      "national-annex",
+      "ltb",
+      "buckling",
+      "steel"
+    ]
+  },
+  {
+    "id": "uk-en1993-hot-rolled-i-bending-ltb",
+    "title": "UK NA to BS EN 1993: Hot-rolled I-section bending and LTB resistance",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/hot_rolled_i/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Major-axis cross-section bending resistance M_c,Rd and LTB capacity M_b,Rd for hot-rolled I- and H-sections under UK NA.2.15 and NA.2.17 (rolled curves b/c/d at h/b = 2.0 and 3.1).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "i-section",
+      "bending",
+      "ltb"
+    ]
+  },
+  {
+    "id": "uk-en1993-hot-rolled-i-beam-check",
+    "title": "UK NA to BS EN 1993: Hot-rolled I-section ULS beam design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS major-axis beam design check (shear with UK eta = 1.0, bending, UK NA.2.17 LTB, and web transverse force) for hot-rolled I- and H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "i-section",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "uk-en1993-hot-rolled-i-interaction",
+    "title": "UK NA to BS EN 1993: Hot-rolled I-section axial and biaxial bending interaction",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/hot_rolled_i/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 and Cl. 6.3.3 Annex B) for hot-rolled I- and H-sections using UK NA.2.15 partial factors and UK NA.2.17 LTB curves.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "i-section",
+      "interaction"
+    ]
+  },
+  {
+    "id": "uk-en1993-hot-rolled-i-beam-column-check",
+    "title": "UK NA to BS EN 1993: Hot-rolled I-section ULS beam-column design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/hot_rolled_i/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS beam-column design check (compression, shear with UK eta = 1.0, bending, UK NA.2.17 LTB, and Cl. 6.2.9/6.3.3 Annex B interaction) for hot-rolled I- and H-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "i-section",
+      "beam-column-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "uk-en1993-welded-i-bending-ltb",
+    "title": "UK NA to BS EN 1993: Welded I-section bending and LTB resistance",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/welded_i/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Major-axis cross-section bending resistance M_c,Rd and LTB resistance M_b,Rd for doubly symmetric welded I-sections under UK NA.2.17(b) (curves c/d, lambda_LT,0 = 0.2, beta = 1.0, Cl. 6.3.2.2 fallback for h/b > 3.1).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "welded-i",
+      "bending",
+      "ltb"
+    ]
+  },
+  {
+    "id": "uk-en1993-welded-i-beam-check",
+    "title": "UK NA to BS EN 1993: Welded I-section ULS beam design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/welded_i/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS major-axis beam design check (shear with UK eta = 1.0, bending, UK NA.2.17(b) welded LTB, and web transverse force) for doubly symmetric welded I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "welded-i",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "uk-en1993-welded-i-interaction",
+    "title": "UK NA to BS EN 1993: Welded I-section axial and biaxial bending interaction",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/welded_i/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 and Cl. 6.3.3 Annex B) for doubly symmetric welded I-sections under UK NA.2.15 and NA.2.17(b).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "welded-i",
+      "interaction"
+    ]
+  },
+  {
+    "id": "uk-en1993-welded-i-beam-column-check",
+    "title": "UK NA to BS EN 1993: Welded I-section ULS beam-column design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/welded_i/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS beam-column design check (compression, shear with UK eta = 1.0, bending, UK NA.2.17(b) welded LTB, and Cl. 6.2.9/6.3.3 Annex B interaction) for doubly symmetric welded I-sections.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "welded-i",
+      "beam-column-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "uk-en1993-pfc-bending-ltb",
+    "title": "UK NA to BS EN 1993: Parallel flange channel bending and LTB resistance",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/pfc/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Major-axis bending resistance M_c,Rd and LTB capacity M_b,Rd for parallel flange channels (PFC) under UK NA.2.17(a) (rolled Cl. 6.3.2.3 curve d or Cl. 6.3.2.2).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "pfc",
+      "bending",
+      "ltb"
+    ]
+  },
+  {
+    "id": "uk-en1993-pfc-beam-check",
+    "title": "UK NA to BS EN 1993: Parallel flange channel ULS beam design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/pfc/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS major-axis beam design check (shear with UK eta = 1.0, bending, UK NA.2.17(a) LTB, and web transverse force) for parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "pfc",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "uk-en1993-pfc-interaction",
+    "title": "UK NA to BS EN 1993: Parallel flange channel axial and biaxial bending interaction",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/pfc/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.1(7) and Cl. 6.3.3 Annex B) for parallel flange channels (PFC) under UK NA.2.15 and NA.2.17(a).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "pfc",
+      "interaction"
+    ]
+  },
+  {
+    "id": "uk-en1993-pfc-beam-column-check",
+    "title": "UK NA to BS EN 1993: Parallel flange channel ULS beam-column design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/pfc/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS beam-column design check (compression, shear with UK eta = 1.0, bending, UK NA.2.17(a) LTB, and Cl. 6.2.1(7)/6.3.3 Annex B interaction) for parallel flange channels (PFC).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "pfc",
+      "beam-column-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "uk-en1993-rhs-bending-ltb",
+    "title": "UK NA to BS EN 1993: Rectangular hollow section bending and LTB resistance",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/rhs/bending_ltb.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Major-axis cross-section bending resistance M_c,Rd, LTB limiting length L_c,LT, and LTB capacity M_b,Rd for hot-finished (EN 10210) and cold-formed (EN 10219) RHS under UK NA.2.17.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "rhs",
+      "bending",
+      "ltb"
+    ]
+  },
+  {
+    "id": "uk-en1993-rhs-beam-check",
+    "title": "UK NA to BS EN 1993: Rectangular hollow section ULS beam design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/rhs/beam_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS major-axis beam design check (shear with UK eta = 1.0, bending, and UK NA.2.17 LTB) for hot-finished (EN 10210) and cold-formed (EN 10219) rectangular hollow sections (RHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "rhs",
+      "beam-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "uk-en1993-rhs-interaction",
+    "title": "UK NA to BS EN 1993: Rectangular hollow section axial and biaxial bending interaction",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/rhs/interaction.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Combined axial compression and biaxial bending interaction (Cl. 6.2.9 and Cl. 6.3.3 Annex B) for hot-finished and cold-formed rectangular hollow sections (RHS) under UK NA.2.15 and NA.2.17.",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "EN 10210",
+      "EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "rhs",
+      "interaction"
+    ]
+  },
+  {
+    "id": "uk-en1993-rhs-beam-column-check",
+    "title": "UK NA to BS EN 1993: Rectangular hollow section ULS beam-column design check",
+    "source": "calculations/standards/en1993/gen1/uk/assemblies/rhs/beam_column_check.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · UK",
+    "kind": "report",
+    "description": "Composed ULS beam-column design check (compression, shear with UK eta = 1.0, bending, UK NA.2.17 LTB, and Cl. 6.2.9/6.3.3 Annex B interaction) for rectangular hollow sections (RHS).",
+    "standards": [
+      "BS EN 1993-1-1",
+      "NA to BS EN 1993-1-1",
+      "BS EN 1993-1-5",
+      "NA to BS EN 1993-1-5",
+      "EN 10210",
+      "EN 10219"
+    ],
+    "tags": [
+      "en1993",
+      "steel",
+      "ec3",
+      "uk-na",
+      "rhs",
+      "beam-column-check",
+      "uls"
+    ]
+  },
+  {
+    "id": "de-en1993-national-annex",
+    "title": "DIN EN 1993/NA (Germany): National Annex parameters",
+    "source": "calculations/standards/en1993/gen1/de/clauses/national_annex.cso.py",
+    "function": "calculate",
+    "projectRoot": "calculations",
+    "group": "National Annexes · DE",
+    "kind": "shared",
+    "description": "Nationally Determined Parameters from DIN EN 1993-1-1/NA, -1-5/NA, -1-6/NA, and -1-8/NA (Germany): gamma_M0 = 1.0, gamma_M1 = 1.1, gamma_M2 = 1.25, eta_v = 1.2, lambda_LT,0 = 0.4, beta_LT = 0.75, and shell/connection partial factors.",
+    "standards": [
+      "DIN EN 1993-1-1/NA",
+      "DIN EN 1993-1-5/NA",
+      "DIN EN 1993-1-6/NA",
+      "DIN EN 1993-1-8/NA"
+    ],
+    "tags": [
+      "ec3",
+      "de-na",
+      "national-annex",
+      "ndp",
+      "partial-factors",
+      "steel"
     ]
   }
 ]

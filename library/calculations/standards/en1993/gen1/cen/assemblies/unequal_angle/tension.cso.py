@@ -14,16 +14,17 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import (
     calculate as select_yield_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.tension import (
     calculate as tension_resistance,
 )
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.unequal_angle.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import (
+    GammaM0,
+    GammaM2,
+    GammaM2Conn,
+)
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
 
 from .inputs import (
@@ -61,12 +62,14 @@ def calculate(
     toe_radius: ToeRadius = 6.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     connected_leg: ConnectedLeg = 1,
     bolt_count: BoltCount = 2,
     hole_diameter: HoleDiameter = 22.0,
     edge_distance_e2: EdgeDistanceE2 = 40.0,
     bolt_pitch_p1: BoltPitchP1 = 75.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m2: GammaM2 = 1.25,
+    gamma_m2_connections: GammaM2Conn = 1.25,
 ) -> CalculationResults:
     assert long_leg >= short_leg, "Long leg must be at least the short leg (h_t >= b_t)."
     assert thickness < short_leg, "Leg thickness must be less than short leg length (t_t < b_t)."
@@ -116,14 +119,13 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Single row of bolts in one connected leg per EN 1993-1-8 Cl. 3.10.3(2) using γ_{M2,conn} = 1.25 (Table 2.1).\n"
+            "- Single row of bolts in one connected leg per EN 1993-1-8 Cl. 3.10.3(2) using γ_{M2,conn} (Table 2.1).\n"
             "- When connected by the short leg, A_{net,eff} uses the equivalent equal-leg angle of leg size b_t per Cl. 3.10.3(2).\n"
             "- Reduction factors β_{2} (0.4 to 0.7) and β_{3} (0.5 to 0.7) interpolate linearly between p_{1} = 2.5 d_{0} and 5.0 d_{0} (Table 3.8).\n"
             "- Excludes bolt shear, plate bearing, block tearing (Cl. 3.10.2), and staggered double-line bolt groups."
         ),
     )
 
-    na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         long_leg=long_leg,
         short_leg=short_leg,
@@ -224,8 +226,8 @@ def calculate(
         net_area=net_area,
         yield_strength=material["yield_strength"],
         ultimate_strength=material["ultimate_strength"],
-        gamma_m0=na_factors["gamma_m0"],
-        gamma_m2=na_factors["gamma_m2"],
+        gamma_m0=gamma_m0,
+        gamma_m2=gamma_m2,
     )
 
     with document_section(
@@ -246,17 +248,17 @@ def calculate(
             * (edge_distance_e2 - 0.5 * hole_diameter)
             * thickness
             * material["ultimate_strength"]
-            / (na_factors["gamma_m2_connections"] * 1000.0)
+            / (gamma_m2_connections * 1000.0)
             if bolt_count == 1
             else beta_2
             * effective_net_area
             * material["ultimate_strength"]
-            / (na_factors["gamma_m2_connections"] * 1000.0)
+            / (gamma_m2_connections * 1000.0)
             if bolt_count == 2
             else beta_3
             * effective_net_area
             * material["ultimate_strength"]
-            / (na_factors["gamma_m2_connections"] * 1000.0)
+            / (gamma_m2_connections * 1000.0)
         )
 
         governing_tension_resistance: Annotated[

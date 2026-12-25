@@ -15,9 +15,6 @@ from cso_python import (
     text,
 )
 
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.bending import (
     calculate as cross_section_bending,
 )
@@ -27,7 +24,7 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import (
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.effective_bending import (
     calculate as effective_bending,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1Shell
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -69,12 +66,13 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     shell_length: ShellLength = 3000.0,
     fabrication_quality: FabricationQuality = 16,
     boundary_condition_factor: BoundaryConditionFactor = 1,
     applied_moment_y: DesignMomentY = 35.0,
     applied_shear: DesignShearForce = 120.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1_shell: GammaM1Shell = 1.1,
 ) -> CalculationResults:
     assert wall_thickness < outside_diameter / 2.0, (
         "Wall thickness must be less than half the outside diameter (t_t < d_out / 2)"
@@ -113,7 +111,6 @@ def calculate(
             "- Plastic shear verification applies to Class 1–3 tubes (d_{out}/t_{t} <= 90 ε^2); Class 4 cylindrical shells require EN 1993-1-6 shell shear buckling verification."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_bending(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
@@ -158,9 +155,9 @@ def calculate(
                 unit="",
             ),
         ] = (
-            annex["gamma_m1_shell"]
+            gamma_m1_shell
             if effective["section_class"] == 4
-            else annex["gamma_m0"]
+            else gamma_m0
         )
 
     shear_cap = shear_resistance(
@@ -169,7 +166,7 @@ def calculate(
         web_depth=flat_web_depth,
         web_thickness=wall_thickness,
         applied_shear=applied_shear,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
     )
 
     bending_cap = cross_section_bending(

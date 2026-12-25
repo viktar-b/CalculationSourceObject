@@ -45,17 +45,23 @@ library/
     └── standards/
         └── en1993/
             └── gen1/
-                └── cen/               # Base CEN Eurocode 3 (EN 1993) — plain CEN citations
-                    ├── clauses/       # Reusable profile-agnostic EN 1993 clauses, material rules & tolerances
-                    │   ├── material/      # constants.py, elastic_constants, yield_strength, hollow_section_strength, weld_correlation
-                    │   ├── plates/        # EN 1993-1-5 internal/outstand plate reduction
-                    │   ├── buckling/      # EN 1993-1-1 Perry-Robertson, flexural, TFB, M_cr & LTB
-                    │   ├── resistance/    # EN 1993-1-1 Cl. 6.2/6.3 resistance, web force & interaction
-                    │   ├── connections/   # EN 1993-1-8 bolts & fillet welds
-                    │   ├── fire/          # EN 1993-1-2 section factor, reduction & critical temperature
-                    │   └── tolerances/    # EN 10034, EN 10279, EN 10056, EN 10210, EN 10219
-                    └── assemblies/    # Profile-first EN 1993 assemblies (12 steel profiles)
-                        └── <profile>/ # Co-located diagram.svg, inputs.py, properties, compression, bending_ltb, shear_web, tension, interaction, ULS checks & detailing_fire
+                ├── cen/               # Base CEN Eurocode 3 (EN 1993) — plain CEN citations & Option 2A NDP defaults
+                │   ├── clauses/       # Reusable profile-agnostic EN 1993 clauses, material rules & tolerances
+                │   │   ├── ndp_types.py   # Option 2A bounded NDP TypeAlias definitions (no Final constants)
+                │   │   ├── material/      # constants.py, grades.py, elastic_constants, yield_strength, hollow_section_strength, weld_correlation
+                │   │   ├── plates/        # EN 1993-1-5 internal/outstand plate reduction
+                │   │   ├── buckling/      # EN 1993-1-1 Perry-Robertson, flexural, TFB, M_cr & LTB
+                │   │   ├── resistance/    # EN 1993-1-1 Cl. 6.2/6.3 resistance, web force & interaction
+                │   │   ├── connections/   # EN 1993-1-8 bolts & fillet welds
+                │   │   ├── fire/          # EN 1993-1-2 section factor, reduction & critical temperature
+                │   │   └── tolerances/    # EN 10034, EN 10279, EN 10056, EN 10210, EN 10219
+                │   └── assemblies/    # Profile-first EN 1993 assemblies (12 steel profiles)
+                │       └── <profile>/ # Co-located diagram.svg, inputs.py, properties, compression, bending_ltb, shear_web, tension, interaction, ULS checks & detailing_fire
+                ├── uk/                # UK National Annex overlay (BS EN 1993 NA)
+                │   ├── clauses/       # ndp.py, national_annex.cso.py (NA.2.15), ltb_curves.cso.py (NA.2.17)
+                │   └── assemblies/    # UK Class 2 LTB assemblies (hot_rolled_i, welded_i, pfc, rhs)
+                └── de/                # German National Annex overlay (DIN EN 1993/NA)
+                    └── clauses/       # national_annex.cso.py (DIN Class 1 NDPs; composes directly with CEN assemblies)
 ```
 
 ### Placement rules (CSO 1.2.0)
@@ -101,8 +107,11 @@ or `--json` for structured machine-readable output. The verifier checks:
    `ARCHITECTURE.md`, `calculations/**/*.cso.py`, and `tests/**/*.cases.json`.
 3. Architecture contract guardrail (see [ARCHITECTURE.md](ARCHITECTURE.md))
    enforcing Layout A taxonomy, Python-keyword rejection, the 4-rank acyclic
-   DAG, CEN citation hygiene, `cen/clauses/` registration and constant
-   discipline, and profile-first `cen/assemblies/<profile>/` contracts.
+   DAG, global BS 5950 bans, strict CEN citation hygiene, Option 2A
+   `ndp_types.py` purity (no `Final` constants), `cen/clauses/` registration and
+   constant discipline, profile-first `cen/assemblies/<profile>/` contracts, and
+   national overlay (`uk/`, `de/`, etc.) manifest prefix/`kind`/`projectRoot`
+   rules.
 4. `cso bindings` generation into a temporary copy, parallel `cso calc check`
    verification, and (unless `--skip-layout`) shared-Chromium layout checks
    (fresh browser context per report) across every report in `reports.json`.

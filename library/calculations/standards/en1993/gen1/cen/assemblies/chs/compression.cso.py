@@ -18,13 +18,14 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member im
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.torsional_flexural import (
     calculate as torsional_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.chs.effective_compression import (
     calculate as effective_compression,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import (
+    GammaM0,
+    GammaM1,
+    GammaM1Shell,
+)
 from standards.en1993.gen1.cen.clauses.material.grades import (
     HollowSteelDelivery,
     ManufacturingProcess,
@@ -64,11 +65,13 @@ def calculate(
     manufacturing_process: ManufacturingProcess = 1,
     steel_grade: SteelGrade = 355,
     delivery_condition: HollowSteelDelivery = 1,
-    national_annex: NationalAnnex = 1,
     buckling_length: BucklingLength = 4000.0,
     buckling_length_t: BucklingLengthTorsion = 4000.0,
     fabrication_quality: FabricationQuality = 16,
     boundary_condition_factor: BoundaryConditionFactor = 1,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
+    gamma_m1_shell: GammaM1Shell = 1.1,
 ) -> CalculationResults:
     figure(
         id="diagram",
@@ -91,7 +94,6 @@ def calculate(
             "buckling N_{b,Rd} (γ_{M1}); N_{Rd} = min(N_{c,Rd}, N_{b,Rd}) governs."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     effective = effective_compression(
         outside_diameter=outside_diameter,
         wall_thickness=wall_thickness,
@@ -116,7 +118,7 @@ def calculate(
                 unit="",
                 comment="EN 1993-1-1 Cl. 6.2.4; EN 1993-1-6 Cl. 8.5.2 for Class 4",
             ),
-        ] = annex["gamma_m1_shell"] if effective["section_class"] == 4 else annex["gamma_m0"]
+        ] = gamma_m1_shell if effective["section_class"] == 4 else gamma_m0
 
         shell_buckling_resistance: Annotated[
             float,
@@ -130,7 +132,7 @@ def calculate(
         ] = (
             effective["area"]
             * effective["characteristic_buckling_stress"]
-            / (annex["gamma_m1_shell"] * 1000.0)
+            / (gamma_m1_shell * 1000.0)
         )
 
         compression_resistance: Annotated[
@@ -147,7 +149,7 @@ def calculate(
             if effective["section_class"] == 4
             else effective["area"]
             * effective["yield_strength"]
-            / (annex["gamma_m0"] * 1000.0)
+            / (gamma_m0 * 1000.0)
         )
 
         imperfection_factor: Annotated[
@@ -173,7 +175,7 @@ def calculate(
         second_moment_of_area=effective["second_moment_y"],
         buckling_length=buckling_length,
         imperfection_factor=imperfection_factor,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     torsional = torsional_buckling(
@@ -187,7 +189,7 @@ def calculate(
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=flexural["elastic_critical_force"],
         imperfection_factor=imperfection_factor,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     with document_section(

@@ -543,11 +543,11 @@
       "inputs": { "buckling_length_y": 0.0 }
     },
     {
-      "id": "i-cap-reject-invalid-annex",
+      "id": "i-cap-reject-nonpositive-gamma-m1",
       "target": "en1993-hot-formed-i-capacity-compression",
-      "guard": "choice",
-      "reason": "National annex must be 1 (UK NA) or 2 (CEN)",
-      "inputs": { "national_annex": 99 }
+      "guard": "bounds",
+      "reason": "Partial factor gamma_M1 must be strictly positive",
+      "inputs": { "gamma_m1": 0.0 }
     },
     {
       "id": "chs-eff-reject-invalid-quality",

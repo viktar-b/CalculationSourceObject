@@ -294,7 +294,7 @@ describe('EN 1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invaria
       },
       // CHS compression capacity
       {
-        label: 'CHS compression hot-finished S460NH (curve a0, UK NA)',
+        label: 'CHS compression hot-finished S460NH (curve a0, CEN)',
         source: 'standards/en1993/gen1/cen/assemblies/chs/compression.cso.py',
         inputs: {
           outside_diameter: 219.1,
@@ -302,12 +302,13 @@ describe('EN 1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invaria
           manufacturing_process: 1,
           steel_grade: 460,
           delivery_condition: 2,
-          national_annex: 1,
+          gamma_m1: 1.0,
           buckling_length: 4500,
         },
       },
       {
-        label: 'CHS compression cold-formed Class 4 S355 (curve c, CEN NA)',
+        label:
+          'CHS compression cold-formed Class 4 S355 (curve c, gamma_M1,sh)',
         source: 'standards/en1993/gen1/cen/assemblies/chs/compression.cso.py',
         inputs: {
           outside_diameter: 508.0,
@@ -315,7 +316,7 @@ describe('EN 1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invaria
           manufacturing_process: 2,
           steel_grade: 355,
           delivery_condition: 1,
-          national_annex: 2,
+          gamma_m1_shell: 1.1,
           buckling_length: 6000,
         },
       },
@@ -439,14 +440,15 @@ describe('EN 1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invaria
         },
       },
       {
-        label: 'SHS compression cold-formed Class 4 S355 (curve c, CEN NA)',
+        label:
+          'SHS compression cold-formed Class 4 S355 (curve c, gamma_M1=1.1)',
         source: 'standards/en1993/gen1/cen/assemblies/shs/compression.cso.py',
         inputs: {
           section_depth: 300,
           wall_thickness: 6,
           manufacturing_process: 2,
           steel_grade: 355,
-          national_annex: 2,
+          gamma_m1: 1.1,
           buckling_length: 5000,
         },
       },
@@ -558,7 +560,8 @@ describe('EN 1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invaria
         },
       },
       {
-        label: 'RHS compression cold-formed Class 4 S355 (curve c, CEN NA)',
+        label:
+          'RHS compression cold-formed Class 4 S355 (curve c, gamma_M1=1.1)',
         source: 'standards/en1993/gen1/cen/assemblies/rhs/compression.cso.py',
         inputs: {
           section_depth: 350,
@@ -566,7 +569,7 @@ describe('EN 1993 hollow sections (CHS, SHS, RHS, EHS) compile-first and invaria
           wall_thickness: 6,
           manufacturing_process: 2,
           steel_grade: 355,
-          national_annex: 2,
+          gamma_m1: 1.1,
           buckling_length_y: 5000,
           buckling_length_z: 5000,
         },

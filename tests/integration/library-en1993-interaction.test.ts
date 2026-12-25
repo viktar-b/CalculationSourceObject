@@ -22,6 +22,13 @@ const INTERACTION_MODULES = [
   'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
 ] as const;
 
+const UK_INTERACTION_MODULES = [
+  'standards/en1993/gen1/uk/assemblies/hot_rolled_i/interaction.cso.py',
+  'standards/en1993/gen1/uk/assemblies/welded_i/interaction.cso.py',
+  'standards/en1993/gen1/uk/assemblies/pfc/interaction.cso.py',
+  'standards/en1993/gen1/uk/assemblies/rhs/interaction.cso.py',
+] as const;
+
 let tempDir = '';
 let workCalcs = '';
 
@@ -79,7 +86,10 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
     const bindingsCheck = runCso(['bindings', workCalcs, '--check']);
     expect(bindingsCheck.status, bindingsCheck.stderr).toBe(0);
 
-    for (const relSource of INTERACTION_MODULES) {
+    for (const relSource of [
+      ...INTERACTION_MODULES,
+      ...UK_INTERACTION_MODULES,
+    ]) {
       const lint = runCso([
         'lint',
         join(workCalcs, relSource),
@@ -364,9 +374,19 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       // Layer C: hot_rolled_i/interaction
       {
-        label: 'hot_rolled_i Class 1 UK NA Table B.2 default',
+        label: 'hot_rolled_i Class 1 CEN Table B.2 default',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
+      },
+      {
+        label: 'hot_rolled_i Class 1 UK NA overlay Table B.2 default',
+        source:
+          'standards/en1993/gen1/uk/assemblies/hot_rolled_i/interaction.cso.py',
+      },
+      {
+        label: 'welded_i UK NA overlay Table B.2 default',
+        source:
+          'standards/en1993/gen1/uk/assemblies/welded_i/interaction.cso.py',
       },
       {
         label: 'hot_rolled_i Class 1 laterally restrained Table B.1',
@@ -380,7 +400,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
         },
       },
       {
-        label: 'hot_rolled_i Class 3 CEN NA general case',
+        label: 'hot_rolled_i Class 3 CEN general case',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/interaction.cso.py',
         inputs: {
@@ -390,7 +410,6 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
           flange_thickness: 11,
           root_radius: 12,
           steel_grade: 275,
-          national_annex: 2,
           ltb_method: 2,
           applied_axial_force: 400,
           applied_moment_y: 90,
@@ -419,15 +438,14 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       // Layer C: pfc/interaction
       {
-        label: 'pfc Class 2 UK NA Table B.2 default',
+        label: 'pfc Class 2 CEN Table B.2 default',
         source: 'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
       },
       {
         label: 'pfc Class 1 S275 UK NA Cl. 6.3.2.3',
-        source: 'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/pfc/interaction.cso.py',
         inputs: {
           steel_grade: 275,
-          national_annex: 1,
           ltb_method: 1,
           moment_modification_kc: 0.85,
           applied_axial_force: 180,
@@ -436,7 +454,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
         },
       },
       {
-        label: 'pfc Class 3 laterally restrained Table B.1 CEN NA',
+        label: 'pfc Class 3 laterally restrained Table B.1 CEN',
         source: 'standards/en1993/gen1/cen/assemblies/pfc/interaction.cso.py',
         inputs: {
           section_depth: 330,
@@ -445,13 +463,12 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
           flange_thickness: 14,
           root_radius: 12,
           steel_grade: 275,
-          national_annex: 2,
           torsional_susceptibility: 1,
         },
       },
       // Layer C: chs/interaction
       {
-        label: 'chs Class 1 hot-finished UK NA default',
+        label: 'chs Class 1 hot-finished CEN default',
         source: 'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
       },
       {
@@ -468,7 +485,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
         },
       },
       {
-        label: 'chs Class 3 hot-finished S460NH CEN NA',
+        label: 'chs Class 3 hot-finished S460NH CEN',
         source: 'standards/en1993/gen1/cen/assemblies/chs/interaction.cso.py',
         inputs: {
           outside_diameter: 219.1,
@@ -476,12 +493,11 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
           manufacturing_process: 1,
           steel_grade: 460,
           delivery_condition: 2,
-          national_annex: 2,
         },
       },
       // Layer C: shs/interaction
       {
-        label: 'shs Class 1 hot-finished UK NA default',
+        label: 'shs Class 1 hot-finished CEN default',
         source: 'standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py',
       },
       {
@@ -495,14 +511,13 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
         },
       },
       {
-        label: 'shs Class 3 hot-finished CEN NA',
+        label: 'shs Class 3 hot-finished CEN',
         source: 'standards/en1993/gen1/cen/assemblies/shs/interaction.cso.py',
         inputs: {
           section_depth: 180,
           wall_thickness: 5,
           manufacturing_process: 1,
           steel_grade: 355,
-          national_annex: 2,
         },
       },
       // Layer C: rhs/interaction
@@ -512,13 +527,12 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'rhs Class 1 deep slender hot-finished Table B.2 UK NA',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 300,
           section_width: 100,
           wall_thickness: 10,
           manufacturing_process: 1,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 18000,
           torsional_susceptibility: 2,
@@ -527,20 +541,19 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       },
       {
         label: 'rhs Class 2 cold-formed Table B.2 UK NA',
-        source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
+        source: 'standards/en1993/gen1/uk/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 220,
           section_width: 100,
           wall_thickness: 6.3,
           manufacturing_process: 2,
-          national_annex: 1,
           ltb_method: 1,
           buckling_length_lt: 15000,
           torsional_susceptibility: 2,
         },
       },
       {
-        label: 'rhs Class 3 hot-finished CEN NA',
+        label: 'rhs Class 3 hot-finished CEN',
         source: 'standards/en1993/gen1/cen/assemblies/rhs/interaction.cso.py',
         inputs: {
           section_depth: 180,
@@ -548,7 +561,6 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
           wall_thickness: 5,
           manufacturing_process: 1,
           steel_grade: 355,
-          national_annex: 2,
         },
       },
       {
@@ -732,8 +744,11 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
     }
   }, 120_000);
 
-  test('html --check-layout passes across all 7 interaction modules', () => {
-    for (const relSource of INTERACTION_MODULES) {
+  test('html --check-layout passes across all 11 CEN and UK interaction modules', () => {
+    for (const relSource of [
+      ...INTERACTION_MODULES,
+      ...UK_INTERACTION_MODULES,
+    ]) {
       const outHtml = join(tempDir, `${relSource.replace(/[/.]/g, '_')}.html`);
       const res = runCso([
         'html',
@@ -757,7 +772,7 @@ describe('EN 1993-1-1 combined axial and biaxial bending interaction (Cl. 6.2.9 
       expect(parsed.ok, relSource).toBe(true);
       expect(parsed.checks.rendering.status, relSource).toBe('passed');
     }
-  }, 180_000);
+  }, 300_000);
 
   test('non-duplicative physics invariants hold across Layer B and all 5 profiles', () => {
     const invariantScript = `

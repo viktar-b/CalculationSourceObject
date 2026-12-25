@@ -30,9 +30,6 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.torsional_flexural
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import (
     calculate as select_yield_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.interaction_cross_section import (
     calculate as interaction_cross_section,
 )
@@ -45,14 +42,12 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import (
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     LtbBucklingLength,
-    LtbMethod,
     MomentFactorC1,
-    MomentModificationKc,
 )
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.resistance.interaction_types import (
     DesignAxialForce,
     DesignMomentY,
@@ -102,23 +97,22 @@ def calculate(
     root_radius: RootRadius = 12.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_y: BucklingLengthY = 3500.0,
     buckling_length_z: BucklingLengthZ = 3500.0,
     buckling_length_t: BucklingLengthT = 3500.0,
     buckling_length_lt: LtbBucklingLength = 3500.0,
     moment_factor_c1: MomentFactorC1 = 1.0,
-    ltb_method: LtbMethod = 2,
-    moment_modification_kc: MomentModificationKc = 1.0,
     torsional_susceptibility: TorsionalSusceptibility = 2,
     c_my: EquivalentMomentFactorY = 0.9,
     c_mz: EquivalentMomentFactorZ = 0.9,
     c_mlt: EquivalentMomentFactorLT = 0.9,
-    eta: ShearBucklingEta = 1.0,
+    eta: ShearBucklingEta = 1.2,
     applied_axial_force: DesignAxialForce = 150.0,
     applied_moment_y: DesignMomentY = 40.0,
     applied_moment_z: DesignMomentZ = 6.0,
     applied_shear: DesignShearForce = 100.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness + 2.0 * root_radius, (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -156,7 +150,6 @@ def calculate(
             "- Plastic shear requires h_{w,c}/t_{w} <= 72 ε/η_{v}; axial check includes torsional-flexural buckling, whereas Annex B Eqs. (6.61)–(6.62) exclude it."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
         section_width=section_width,
@@ -301,7 +294,7 @@ def calculate(
                 description="Design cross-section axial resistance (Cl. 6.2.4)",
                 unit="kN",
             ),
-        ] = profile["area"] * governing_yield_strength / (annex["gamma_m0"] * 1000.0)
+        ] = profile["area"] * governing_yield_strength / (gamma_m0 * 1000.0)
 
         bending_resistance_y: Annotated[
             float,
@@ -311,7 +304,7 @@ def calculate(
                 description="Design major-axis cross-section bending resistance (Cl. 6.2.5)",
                 unit="kNm",
             ),
-        ] = governing_modulus_y * governing_yield_strength / (annex["gamma_m0"] * 1.0e6)
+        ] = governing_modulus_y * governing_yield_strength / (gamma_m0 * 1.0e6)
 
         bending_resistance_z: Annotated[
             float,
@@ -321,7 +314,7 @@ def calculate(
                 description="Design minor-axis cross-section bending resistance (Cl. 6.2.5)",
                 unit="kNm",
             ),
-        ] = governing_modulus_z * governing_yield_strength / (annex["gamma_m0"] * 1.0e6)
+        ] = governing_modulus_z * governing_yield_strength / (gamma_m0 * 1.0e6)
 
         moment_resistance_y_m1: Annotated[
             float,
@@ -331,7 +324,7 @@ def calculate(
                 description="Major-axis member moment resistance without LTB reduction (M_y,Rk / γ_M1)",
                 unit="kNm",
             ),
-        ] = governing_modulus_y * governing_yield_strength / (annex["gamma_m1"] * 1.0e6)
+        ] = governing_modulus_y * governing_yield_strength / (gamma_m1 * 1.0e6)
 
         moment_resistance_z_m1: Annotated[
             float,
@@ -341,7 +334,7 @@ def calculate(
                 description="Minor-axis member moment resistance (M_z,Rk / γ_M1)",
                 unit="kNm",
             ),
-        ] = governing_modulus_z * governing_yield_strength / (annex["gamma_m1"] * 1.0e6)
+        ] = governing_modulus_z * governing_yield_strength / (gamma_m1 * 1.0e6)
 
         imperfection_factor_c: Final[Annotated[
             float,
@@ -353,22 +346,12 @@ def calculate(
             ),
         ]] = 0.49
 
-        effective_ltb_method: Annotated[
-            int,
-            symbol(
-                id="m_LT_eff",
-                glyph="m_{LT,eff}",
-                description="Active LTB method (1 = Cl. 6.3.2.3 under UK NA.2.17; 2 = Cl. 6.3.2.2 general case)",
-                unit="",
-            ),
-        ] = 1 if (ltb_method == 1 and national_annex == 1) else 2
-
         imperfection_factor_lt: Final[Annotated[
             float,
             symbol(
                 id="alpha_LT",
                 glyph="α_{LT}",
-                description="LTB imperfection factor for rolled channels (curve d)",
+                description="LTB imperfection factor for rolled channels (EN 1993-1-1 Table 6.4 curve d, Cl. 6.3.2.2)",
                 unit="",
             ),
         ]] = 0.76
@@ -380,7 +363,7 @@ def calculate(
         web_thickness=web_thickness,
         applied_shear=applied_shear,
         eta=eta,
-        gamma_m0=annex["gamma_m0"],
+        gamma_m0=gamma_m0,
     )
 
     buckling_y = flexural_buckling(
@@ -389,7 +372,7 @@ def calculate(
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
         imperfection_factor=imperfection_factor_c,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_z = flexural_buckling(
@@ -398,7 +381,7 @@ def calculate(
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
         imperfection_factor=imperfection_factor_c,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_tf = torsional_flexural_buckling(
@@ -412,7 +395,7 @@ def calculate(
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_y["elastic_critical_force"],
         imperfection_factor=imperfection_factor_c,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     critical_cap = elastic_critical_moment(
@@ -428,11 +411,11 @@ def calculate(
         section_modulus_y=governing_modulus_y,
         yield_strength=governing_yield_strength,
         imperfection_factor_lt=imperfection_factor_lt,
-        ltb_method=effective_ltb_method,
-        lambda_lt_0=annex["lambda_lt_0"],
-        beta_lt=annex["beta_lt"],
-        gamma_m1=annex["gamma_m1"],
-        moment_modification_kc=moment_modification_kc,
+        ltb_method=2,
+        lambda_lt_0=0.2,
+        beta_lt=1.0,
+        gamma_m1=gamma_m1,
+        moment_modification_kc=1.0,
     )
 
     with document_section(

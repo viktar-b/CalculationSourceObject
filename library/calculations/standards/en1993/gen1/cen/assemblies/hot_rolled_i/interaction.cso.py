@@ -25,9 +25,6 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.lateral_torsional 
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import (
     calculate as select_yield_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.interaction_cross_section import (
     calculate as interaction_cross_section,
 )
@@ -37,7 +34,6 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.interaction_memb
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
 from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     LtbBucklingLength,
     LtbMethod,
@@ -45,6 +41,12 @@ from standards.en1993.gen1.cen.clauses.buckling.ltb_types import (
     MomentModificationKc,
 )
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
+from standards.en1993.gen1.cen.clauses.ndp_types import (
+    BetaLt,
+    GammaM0,
+    GammaM1,
+    LambdaLt0,
+)
 from standards.en1993.gen1.cen.clauses.resistance.interaction_types import (
     DesignAxialForce,
     DesignMomentY,
@@ -70,7 +72,7 @@ from .inputs import (
     id="en1993-hot-formed-i-interaction",
     title="EN 1993: Hot-rolled I-section axial and biaxial bending interaction",
     metadata={
-        "standard": "EN 1993-1-1 Cl. 6.2.9, Cl. 6.3.3 & Annex B / UK NA.2.17",
+        "standard": "EN 1993-1-1 Cl. 6.2.9, Cl. 6.3.3 & Annex B",
         "keyOutputs": [
             "section_class",
             "cross_section_utilization",
@@ -92,7 +94,6 @@ def calculate(
     root_radius: RootRadius = 15.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     applied_axial_force: DesignAxialForce = 800.0,
     applied_moment_y: DesignMomentY = 120.0,
     applied_moment_z: DesignMomentZ = 30.0,
@@ -106,6 +107,10 @@ def calculate(
     c_my: EquivalentMomentFactorY = 0.9,
     c_mz: EquivalentMomentFactorZ = 0.9,
     c_mlt: EquivalentMomentFactorLT = 0.9,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
+    lambda_lt_0: LambdaLt0 = 0.4,
+    beta_lt: BetaLt = 0.75,
 ) -> CalculationResults:
     assert section_depth > 2.0 * (flange_thickness + root_radius), (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -145,7 +150,6 @@ def calculate(
             "- Uses governing yield strength f_{y,gov} = min(f_{y,w}, f_{y,fl}) and non-negative action magnitudes N_{Ed}, M_{y,Ed}, and M_{z,Ed}."
         ),
     )
-    annex = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
         section_width=section_width,
@@ -280,7 +284,7 @@ def calculate(
                 description="Design cross-section axial resistance (Cl. 6.2.4)",
                 unit="kN",
             ),
-        ] = profile["area"] * governing_yield_strength / (annex["gamma_m0"] * 1000.0)
+        ] = profile["area"] * governing_yield_strength / (gamma_m0 * 1000.0)
 
         bending_resistance_y: Annotated[
             float,
@@ -290,7 +294,7 @@ def calculate(
                 description="Design major-axis cross-section bending resistance (Cl. 6.2.5)",
                 unit="kNm",
             ),
-        ] = governing_modulus_y * governing_yield_strength / (annex["gamma_m0"] * 1.0e6)
+        ] = governing_modulus_y * governing_yield_strength / (gamma_m0 * 1.0e6)
 
         bending_resistance_z: Annotated[
             float,
@@ -300,7 +304,7 @@ def calculate(
                 description="Design minor-axis cross-section bending resistance (Cl. 6.2.5)",
                 unit="kNm",
             ),
-        ] = governing_modulus_z * governing_yield_strength / (annex["gamma_m0"] * 1.0e6)
+        ] = governing_modulus_z * governing_yield_strength / (gamma_m0 * 1.0e6)
 
         moment_resistance_y_m1: Annotated[
             float,
@@ -310,7 +314,7 @@ def calculate(
                 description="Major-axis member moment resistance without LTB reduction (M_y,Rk / γ_M1)",
                 unit="kNm",
             ),
-        ] = governing_modulus_y * governing_yield_strength / (annex["gamma_m1"] * 1.0e6)
+        ] = governing_modulus_y * governing_yield_strength / (gamma_m1 * 1.0e6)
 
         moment_resistance_z_m1: Annotated[
             float,
@@ -320,7 +324,7 @@ def calculate(
                 description="Minor-axis member moment resistance (M_z,Rk / γ_M1)",
                 unit="kNm",
             ),
-        ] = governing_modulus_z * governing_yield_strength / (annex["gamma_m1"] * 1.0e6)
+        ] = governing_modulus_z * governing_yield_strength / (gamma_m1 * 1.0e6)
 
         web_area_ratio: Annotated[
             float,
@@ -433,35 +437,17 @@ def calculate(
             else imperfection_factor_z_standard
         )
 
-        rolled_uk_imperfection_lt: Annotated[
-            float,
-            symbol(
-                id="alpha_LT_uk",
-                glyph="α_{LT,UK}",
-                description="UK NA.2.17 rolled I/H LTB imperfection factor (b/c/d)",
-                unit="",
-            ),
-        ] = (
-            0.34
-            if depth_to_width_ratio <= 2.0
-            else 0.49
-            if depth_to_width_ratio <= 3.1
-            else 0.76
-        )
-
         imperfection_factor_lt: Annotated[
             float,
             symbol(
                 id="alpha_LT",
                 glyph="α_{LT}",
-                description="Governing LTB imperfection factor (Table 6.4 / Table 6.5 / UK NA.2.17)",
+                description="Governing LTB imperfection factor (EN 1993-1-1 Table 6.4 / Table 6.5)",
                 unit="",
             ),
         ] = (
             (0.21 if depth_to_width_ratio <= 2.0 else 0.34)
             if ltb_method == 2
-            else rolled_uk_imperfection_lt
-            if national_annex == 1
             else (0.34 if depth_to_width_ratio <= 2.0 else 0.49)
         )
 
@@ -471,7 +457,7 @@ def calculate(
         second_moment_of_area=profile["second_moment_y"],
         buckling_length=buckling_length_y,
         imperfection_factor=imperfection_factor_y,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_z = flexural_buckling(
@@ -480,7 +466,7 @@ def calculate(
         second_moment_of_area=profile["second_moment_z"],
         buckling_length=buckling_length_z,
         imperfection_factor=imperfection_factor_z,
-        gamma_m1=annex["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     critical_moment = elastic_critical_moment(
@@ -497,9 +483,9 @@ def calculate(
         yield_strength=governing_yield_strength,
         imperfection_factor_lt=imperfection_factor_lt,
         ltb_method=ltb_method,
-        lambda_lt_0=annex["lambda_lt_0"],
-        beta_lt=annex["beta_lt"],
-        gamma_m1=annex["gamma_m1"],
+        lambda_lt_0=lambda_lt_0,
+        beta_lt=beta_lt,
+        gamma_m1=gamma_m1,
         moment_modification_kc=moment_modification_kc,
     )
 

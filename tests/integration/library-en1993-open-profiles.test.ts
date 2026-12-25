@@ -213,18 +213,18 @@ describe('EN 1993 open rolled profiles compile-first and invariant checks', () =
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/properties.cso.py',
       },
       {
-        label: 'hot_rolled_i summary UK NA S355',
+        label: 'hot_rolled_i summary CEN S355 (default gamma_M0=1.0)',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/summary.cso.py',
         composed: true,
-        inputs: { steel_grade: 355, en10025_part: 2, national_annex: 1 },
+        inputs: { steel_grade: 355, en10025_part: 2, gamma_m0: 1.0 },
       },
       {
-        label: 'hot_rolled_i summary CEN S460 EN 10025-4',
+        label: 'hot_rolled_i summary CEN S460 EN 10025-4 (gamma_M0=1.05)',
         source:
           'standards/en1993/gen1/cen/assemblies/hot_rolled_i/summary.cso.py',
         composed: true,
-        inputs: { steel_grade: 460, en10025_part: 4, national_annex: 2 },
+        inputs: { steel_grade: 460, en10025_part: 4, gamma_m0: 1.05 },
       },
       {
         label: 'hot_rolled_i eff_comp Class 1 S275',
@@ -325,7 +325,7 @@ describe('EN 1993 open rolled profiles compile-first and invariant checks', () =
           root_radius: 15.0,
           steel_grade: 460,
           en10025_part: 4,
-          national_annex: 2,
+          gamma_m1: 1.1,
         },
       },
       // pfc
@@ -387,7 +387,7 @@ describe('EN 1993 open rolled profiles compile-first and invariant checks', () =
         label: 'pfc compression S355 CEN',
         source: 'standards/en1993/gen1/cen/assemblies/pfc/compression.cso.py',
         composed: true,
-        inputs: { steel_grade: 355, national_annex: 2 },
+        inputs: { steel_grade: 355, gamma_m1: 1.0 },
       },
       // tee_split_from_i
       {
@@ -453,11 +453,11 @@ describe('EN 1993 open rolled profiles compile-first and invariant checks', () =
         },
       },
       {
-        label: 'tee compression S355 UK NA',
+        label: 'tee compression S355 CEN',
         source:
           'standards/en1993/gen1/cen/assemblies/tee_split_from_i/compression.cso.py',
         composed: true,
-        inputs: { steel_grade: 355, national_annex: 1 },
+        inputs: { steel_grade: 355, gamma_m1: 1.0 },
       },
       // equal_leg_angle
       {
@@ -511,7 +511,7 @@ describe('EN 1993 open rolled profiles compile-first and invariant checks', () =
         source:
           'standards/en1993/gen1/cen/assemblies/equal_leg_angle/compression.cso.py',
         composed: true,
-        inputs: { steel_grade: 355, national_annex: 2 },
+        inputs: { steel_grade: 355, gamma_m1: 1.0 },
       },
       // back_to_back_equal_angles
       {
@@ -568,7 +568,7 @@ describe('EN 1993 open rolled profiles compile-first and invariant checks', () =
         source:
           'standards/en1993/gen1/cen/assemblies/back_to_back_equal_angles/compression.cso.py',
         composed: true,
-        inputs: { angle_spacing: 12.0, steel_grade: 355, national_annex: 1 },
+        inputs: { angle_spacing: 12.0, steel_grade: 355, gamma_m1: 1.0 },
       },
     ];
 
@@ -627,10 +627,10 @@ describe('EN 1993 open rolled profiles compile-first and invariant checks', () =
         inputs: { section_width: 20, web_thickness: 10, root_radius: 12 },
       },
       {
-        label: 'pfc compression invalid national_annex choice',
+        label: 'pfc compression non-positive gamma_m1',
         source: 'standards/en1993/gen1/cen/assemblies/pfc/compression.cso.py',
         composed: true,
-        inputs: { national_annex: 3 },
+        inputs: { gamma_m1: 0 },
       },
       {
         label: 'tee properties h <= t_f + r',

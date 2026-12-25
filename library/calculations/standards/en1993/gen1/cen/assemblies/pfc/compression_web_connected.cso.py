@@ -18,13 +18,10 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.flexural_member im
 from _cso_bindings.standards.en1993.gen1.cen.clauses.buckling.torsional_flexural import (
     calculate as torsional_flexural_buckling,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.pfc.effective_compression import (
     calculate as effective_compression,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
 
 from .inputs import (
@@ -64,10 +61,11 @@ def calculate(
     root_radius: RootRadius = 12.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     buckling_length_y: BucklingLengthY = 4000.0,
     buckling_length_z: BucklingLengthZ = 4000.0,
     buckling_length_t: BucklingLengthT = 4000.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness + 2.0 * root_radius, (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -106,7 +104,6 @@ def calculate(
             "- Uses W_{pl,z} (Class 1–2), W_{el,z} (Class 3), and exact compression-effective W_{eff,z} (Class 4); excludes external gusset offset and major-axis bending."
         ),
     )
-    na_factors = national_annex_factors(national_annex=national_annex)
     effective_section = effective_compression(
         section_depth=section_depth,
         section_width=section_width,
@@ -132,7 +129,7 @@ def calculate(
         ] = (
             effective_section["effective_area"]
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m0"] * 1000.0)
+            / (gamma_m0 * 1000.0)
         )
 
         imperfection_factor: Final[Annotated[
@@ -285,7 +282,7 @@ def calculate(
         ] = (
             minor_bending_modulus
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m0"] * 1.0e6)
+            / (gamma_m0 * 1.0e6)
         )
 
         minor_buckling_bending_resistance: Annotated[
@@ -299,7 +296,7 @@ def calculate(
         ] = (
             minor_bending_modulus
             * effective_section["governing_yield_strength"]
-            / (na_factors["gamma_m1"] * 1.0e6)
+            / (gamma_m1 * 1.0e6)
         )
 
     buckling_y = flexural_buckling(
@@ -308,7 +305,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_y"],
         buckling_length=buckling_length_y,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_z = flexural_buckling(
@@ -317,7 +314,7 @@ def calculate(
         second_moment_of_area=effective_section["second_moment_z"],
         buckling_length=buckling_length_z,
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     buckling_tf = torsional_flexural_buckling(
@@ -331,7 +328,7 @@ def calculate(
         buckling_length_t=buckling_length_t,
         elastic_critical_flexural_force=buckling_y["elastic_critical_force"],
         imperfection_factor=imperfection_factor,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     with document_section(

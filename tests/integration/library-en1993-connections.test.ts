@@ -13,7 +13,6 @@ const libraryCalcs = join(repoRoot, 'library/calculations');
 const python = resolvePython(repoRoot);
 
 const CONNECTION_MODULES = [
-  'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
   'standards/en1993/gen1/cen/clauses/material/weld_correlation.cso.py',
   'standards/en1993/gen1/cen/clauses/connections/bolt_nonpreloaded.cso.py',
   'standards/en1993/gen1/cen/clauses/connections/bolt_preloaded.cso.py',
@@ -99,17 +98,6 @@ describe('EN 1993-1-8 connections compile-first and invariant checks', () => {
       source: string;
       inputs?: Record<string, number>;
     }[] = [
-      // National Annex (UK NA & CEN)
-      {
-        label: 'national_annex UK NA',
-        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
-        inputs: { national_annex: 1 },
-      },
-      {
-        label: 'national_annex CEN',
-        source: 'standards/en1993/gen1/cen/clauses/national_annex.cso.py',
-        inputs: { national_annex: 2 },
-      },
       // Weld correlation factor beta_w across all 5 steel grades
       {
         label: 'weld_correlation S235',
@@ -466,15 +454,15 @@ import sys
 
 sys.path.insert(0, ${JSON.stringify(workCalcs)})
 
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import calculate as national_annex
+from _cso_bindings.standards.en1993.gen1.uk.clauses.national_annex import calculate as uk_national_annex
+from _cso_bindings.standards.en1993.gen1.de.clauses.national_annex import calculate as de_national_annex
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.weld_correlation import calculate as weld_correlation
 from _cso_bindings.standards.en1993.gen1.cen.clauses.connections.bolt_nonpreloaded import calculate as bolt_nonpreloaded
 from _cso_bindings.standards.en1993.gen1.cen.clauses.connections.bolt_preloaded import calculate as bolt_preloaded
 from _cso_bindings.standards.en1993.gen1.cen.clauses.connections.fillet_weld import calculate as fillet_weld
 
-# 1. National Annex connection partial factor ordering and bounds
-for na in (1, 2):
-    factors = national_annex(national_annex=na)
+# 1. National Annex connection partial factor ordering and bounds (UK and DE overlays)
+for factors in (uk_national_annex(), de_national_annex()):
     assert factors["gamma_m2_connections"] >= factors["gamma_m2"] >= 1.0
     assert factors["gamma_m3"] > factors["gamma_m3_ser"] >= 1.0
 

@@ -14,9 +14,6 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import (
     calculate as select_yield_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.shear import (
     calculate as shear_resistance,
 )
@@ -26,7 +23,7 @@ from _cso_bindings.standards.en1993.gen1.cen.clauses.resistance.web_transverse_f
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.welded_i.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0, GammaM1
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
 from standards.en1993.gen1.cen.clauses.resistance.types import (
     DesignShearForce,
@@ -72,13 +69,14 @@ def calculate(
     weld_throat: WeldThroat = 6.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
     applied_shear: DesignShearForce = 250.0,
-    eta: ShearBucklingEta = 1.0,
+    eta: ShearBucklingEta = 1.2,
     load_type: WebLoadType = 1,
     stiff_bearing_length: StiffBearingLength = 100.0,
     stiffener_spacing: StiffenerSpacing = 2000.0,
     end_distance: EndClearDistance = 50.0,
+    gamma_m0: GammaM0 = 1.0,
+    gamma_m1: GammaM1 = 1.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * flange_thickness, (
         "Section depth must exceed twice the flange thickness"
@@ -120,13 +118,12 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Evaluates major-plane welded web shear (Cl. 6.2.6(3)(c), A_{v,z,d} = η_{v} h_{w} t_{w}) "
+            "- Evaluates major-plane welded web shear (Cl. 6.2.6(3)(d), A_{v,z,d} = η_{v} h_{w} t_{w}) "
             "and unstiffened open-web transverse force resistance using h_{w} = h_{t} - 2 t_{f}.\n"
             "- Steps web and flange yield strengths separately at t_{w} and t_{f}.\n"
             "- Excludes minor-axis shear (y-y), torsion, and combined bending-shear-axial interaction."
         ),
     )
-    na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
         section_width=section_width,
@@ -161,7 +158,7 @@ def calculate(
             symbol(
                 id="A_v_z_d",
                 glyph="A_{v,z,d}",
-                description="Welded shear area parallel to web η h_w t_w (EN 1993-1-1 Cl. 6.2.6(3)(c))",
+                description="Welded shear area parallel to web η h_w t_w (EN 1993-1-1 Cl. 6.2.6(3)(d))",
                 unit="mm^2",
             ),
         ] = eta * profile["shear_area_z"]
@@ -173,7 +170,7 @@ def calculate(
         web_thickness=web_thickness,
         applied_shear=applied_shear,
         eta=eta,
-        gamma_m0=na_factors["gamma_m0"],
+        gamma_m0=gamma_m0,
     )
 
     web_force = web_transverse_force(
@@ -187,7 +184,7 @@ def calculate(
         stiffener_spacing=stiffener_spacing,
         end_distance=end_distance,
         load_type=load_type,
-        gamma_m1=na_factors["gamma_m1"],
+        gamma_m1=gamma_m1,
     )
 
     return {

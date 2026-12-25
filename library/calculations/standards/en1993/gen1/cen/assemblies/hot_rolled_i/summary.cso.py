@@ -14,13 +14,10 @@ from cso_python import (
 from _cso_bindings.standards.en1993.gen1.cen.clauses.material.yield_strength import (
     calculate as select_yield_strength,
 )
-from _cso_bindings.standards.en1993.gen1.cen.clauses.national_annex import (
-    calculate as national_annex_factors,
-)
 from _cso_bindings.standards.en1993.gen1.cen.assemblies.hot_rolled_i.properties import (
     calculate as section_properties,
 )
-from standards.en1993.gen1.cen.clauses.annexes import NationalAnnex
+from standards.en1993.gen1.cen.clauses.ndp_types import GammaM0
 from standards.en1993.gen1.cen.clauses.material.grades import En10025Part, SteelGrade
 
 from .inputs import (
@@ -54,7 +51,7 @@ def calculate(
     root_radius: RootRadius = 30.0,
     steel_grade: SteelGrade = 355,
     en10025_part: En10025Part = 2,
-    national_annex: NationalAnnex = 1,
+    gamma_m0: GammaM0 = 1.0,
 ) -> CalculationResults:
     assert section_depth > 2.0 * (flange_thickness + root_radius), (
         "Section depth must exceed twice the sum of flange thickness and root radius"
@@ -92,7 +89,6 @@ def calculate(
             "- Excludes cross-section classification, Class 4 effective areas, and member buckling."
         ),
     )
-    na_factors = national_annex_factors(national_annex=national_annex)
     profile = section_properties(
         section_depth=section_depth,
         section_width=section_width,
@@ -136,7 +132,7 @@ def calculate(
         ] = (
             profile["area"]
             * governing_yield_strength
-            / (1000.0 * na_factors["gamma_m0"])
+            / (1000.0 * gamma_m0)
         )
 
     return {

@@ -485,7 +485,7 @@
         "toe_radius": 6.0,
         "angle_spacing": 10.0,
         "steel_grade": 355,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "connection_mode": 3
       },
       "checks": [
@@ -504,7 +504,7 @@
         "toe_radius": 6.0,
         "angle_spacing": 10.0,
         "steel_grade": 355,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "connection_mode": 3
       },
       "checks": [
@@ -524,7 +524,7 @@
         "toe_radius": 6.0,
         "angle_spacing": 10.0,
         "steel_grade": 355,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "connection_mode": 1,
         "hole_diameter": 22.0
       },
@@ -544,7 +544,7 @@
         "toe_radius": 6.0,
         "angle_spacing": 10.0,
         "steel_grade": 355,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "connection_mode": 1,
         "hole_diameter": 22.0
       },
@@ -604,6 +604,7 @@
         "toe_radius": 6.0,
         "angle_spacing": 10.0,
         "steel_grade": 355,
+        "gamma_m2": 1.1,
         "connection_mode": 2,
         "bolt_count": 2,
         "hole_diameter": 22.0,
@@ -668,7 +669,7 @@
         "angle_spacing": 10.0,
         "angle_orientation": 1,
         "steel_grade": 355,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "connection_mode": 3
       },
       "checks": [
@@ -772,7 +773,7 @@
         "toe_radius": 6.0,
         "angle_spacing": 10.0,
         "angle_orientation": 1,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "connection_mode": 2,
         "bolt_count": 3,
         "hole_diameter": 22.0,
@@ -793,7 +794,7 @@
         "angle_spacing": 10.0,
         "angle_orientation": 1,
         "steel_grade": 355,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "connection_mode": 1,
         "hole_diameter": 22.0
       }
@@ -811,7 +812,7 @@
         "angle_spacing": 10.0,
         "angle_orientation": 2,
         "steel_grade": 355,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "connection_mode": 2,
         "bolt_count": 2,
         "hole_diameter": 22.0,
@@ -830,7 +831,7 @@
         "flange_thickness": 16.2,
         "root_radius": 15.2,
         "steel_grade": 355,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "net_area_ratio": 1.0
       },
       "checks": [
@@ -849,7 +850,7 @@
         "flange_thickness": 16.2,
         "root_radius": 15.2,
         "steel_grade": 355,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "net_area_ratio": 1.0
       },
       "checks": [
@@ -869,7 +870,7 @@
         "flange_thickness": 16.2,
         "root_radius": 15.2,
         "steel_grade": 355,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "net_area_ratio": 0.75
       },
       "checks": [
@@ -889,7 +890,7 @@
         "root_radius": 20.0,
         "steel_grade": 355,
         "en10025_part": 2,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "net_area_ratio": 0.9
       },
       "checks": [
@@ -909,7 +910,7 @@
         "root_radius": 15.2,
         "steel_grade": 460,
         "en10025_part": 4,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "net_area_ratio": 0.85
       }
     },
@@ -924,7 +925,7 @@
         "manufacturing_process": 1,
         "steel_grade": 355,
         "delivery_condition": 1,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "net_area_ratio": 1.0
       },
       "checks": [
@@ -943,7 +944,7 @@
         "manufacturing_process": 1,
         "steel_grade": 355,
         "delivery_condition": 1,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "net_area_ratio": 1.0
       },
       "checks": [
@@ -963,7 +964,7 @@
         "manufacturing_process": 1,
         "steel_grade": 355,
         "delivery_condition": 1,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "net_area_ratio": 0.75
       },
       "checks": [
@@ -982,7 +983,7 @@
         "manufacturing_process": 2,
         "steel_grade": 420,
         "delivery_condition": 3,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "net_area_ratio": 0.85
       }
     },
@@ -997,7 +998,7 @@
         "manufacturing_process": 1,
         "steel_grade": 355,
         "delivery_condition": 1,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "net_area_ratio": 0.85
       }
     },
@@ -1011,7 +1012,7 @@
         "manufacturing_process": 1,
         "steel_grade": 355,
         "delivery_condition": 1,
-        "national_annex": 1,
+        "gamma_m2": 1.1,
         "net_area_ratio": 0.85
       }
     },
@@ -1026,7 +1027,7 @@
         "manufacturing_process": 2,
         "steel_grade": 355,
         "delivery_condition": 2,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "net_area_ratio": 0.8
       }
     },
@@ -1040,7 +1041,7 @@
         "manufacturing_process": 2,
         "steel_grade": 355,
         "delivery_condition": 2,
-        "national_annex": 2,
+        "gamma_m2": 1.25,
         "net_area_ratio": 0.8
       }
     }

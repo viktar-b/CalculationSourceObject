@@ -85,7 +85,7 @@
     {
       "id": "pfc-beam-safe",
       "target": "en1993-pfc-beam-check",
-      "branch": "PFC beam safe ULS actions (UK NA, Pass)",
+      "branch": "PFC beam safe ULS actions (CEN, Pass)",
       "inputs": {
         "applied_moment_y": 55.0,
         "applied_shear": 100.0,
@@ -103,9 +103,9 @@
     {
       "id": "pfc-beam-high-shear-cen",
       "target": "en1993-pfc-beam-check",
-      "branch": "PFC beam high-shear Cl. 6.2.8 trigger under CEN NA",
+      "branch": "PFC beam high-shear Cl. 6.2.8 trigger under CEN defaults",
       "inputs": {
-        "national_annex": 2,
+        "eta": 1.2,
         "applied_moment_y": 55.0,
         "applied_shear": 450.0,
         "applied_transverse_force": 80.0

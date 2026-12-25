@@ -128,6 +128,7 @@ let contractSummary = {
   en1993ClauseModules: 0,
   profileDirs: 0,
   profileModules: 0,
+  overlayModules: 0,
 };
 const results = [];
 
@@ -182,7 +183,7 @@ try {
   contractSummary = checkArchitectureContract(libraryDir, reports);
   if (!asJson) {
     process.stdout.write(
-      `[ok] Architecture contract passed (${contractSummary.en1993ClauseModules} EN 1993 clause modules, ${contractSummary.profileDirs} profile-first assembly dirs).\n`,
+      `[ok] Architecture contract passed (${contractSummary.en1993ClauseModules} EN 1993 clause modules, ${contractSummary.profileDirs} profile-first assembly dirs, ${contractSummary.overlayModules} national overlay modules).\n`,
     );
   }
 
