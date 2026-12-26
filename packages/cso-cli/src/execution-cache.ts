@@ -35,6 +35,7 @@ export interface DeterministicRunIdOptions {
   readonly sourceClosureHash: string;
   readonly runtimeVersion?: string;
   readonly canonicalInputSignature: string;
+  readonly referenceHash?: string;
 }
 
 export interface CachedVerifiedRow {
@@ -167,15 +168,23 @@ export function buildCanonicalExecutionKey(
 }
 
 export function deterministicRunId(options: DeterministicRunIdOptions): string {
+  const payload =
+    options.referenceHash === undefined
+      ? [
+          options.scopeId,
+          options.sourceClosureHash,
+          options.runtimeVersion ?? '',
+          options.canonicalInputSignature,
+        ]
+      : [
+          options.scopeId,
+          options.sourceClosureHash,
+          options.runtimeVersion ?? '',
+          options.canonicalInputSignature,
+          options.referenceHash,
+        ];
   const bytes = createHash('sha256')
-    .update(
-      `cso-run:v1:${JSON.stringify([
-        options.scopeId,
-        options.sourceClosureHash,
-        options.runtimeVersion ?? '',
-        options.canonicalInputSignature,
-      ])}`,
-    )
+    .update(`cso-run:v1:${JSON.stringify(payload)}`)
     .digest()
     .subarray(0, 16);
   bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;

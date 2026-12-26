@@ -816,7 +816,7 @@ export function CalculationApp({
     );
     if (cacheKey !== undefined) {
       const cached = getCachedWorkspaceRun(cacheKey);
-      if (cached !== undefined) {
+      if (cached !== undefined && cached.checks.rendering.status !== 'failed') {
         revision.current += 1;
         setRun(cached);
         setProblem(undefined);

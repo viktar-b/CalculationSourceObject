@@ -251,6 +251,60 @@ export function createDevRuntime(
         'The retained report exceeds the local session limit',
       );
   }
+  function pruneForRun(bytes: number, replace?: Run) {
+    if (
+      bytes > limits.maximumBytes ||
+      limits.maximumRuns < 1 ||
+      (replace !== undefined && replace === activePdf?.run)
+    ) {
+      throw new HttpError(
+        413,
+        'The retained report exceeds the local session limit',
+      );
+    }
+    const protectedRun =
+      activePdf && runs.has(activePdf.run.id) ? activePdf.run : undefined;
+    if (
+      (protectedRun?.bytes ?? 0) + bytes > limits.maximumBytes ||
+      (protectedRun ? 1 : 0) + 1 > limits.maximumRuns
+    ) {
+      throw new HttpError(
+        413,
+        'The retained report exceeds the local session limit',
+      );
+    }
+    for (const [id, run] of runs) {
+      if (
+        run.expires <= Date.now() &&
+        run !== protectedRun &&
+        run !== replace
+      ) {
+        deleteRun(id);
+      }
+    }
+    const extraBytes = bytes - (replace?.bytes ?? 0);
+    const extraRuns = replace ? 0 : 1;
+    for (const [id, run] of runs) {
+      if (
+        retainedBytes() + extraBytes <= limits.maximumBytes &&
+        runs.size + extraRuns <= limits.maximumRuns
+      ) {
+        break;
+      }
+      if (run !== protectedRun && run !== replace) {
+        deleteRun(id);
+      }
+    }
+    if (
+      retainedBytes() + extraBytes > limits.maximumBytes ||
+      runs.size + extraRuns > limits.maximumRuns
+    ) {
+      throw new HttpError(
+        413,
+        'The retained report exceeds the local session limit',
+      );
+    }
+  }
   async function renderPdf(run: Run): Promise<Buffer> {
     if (run.pdf.kind === 'ready') return run.pdf.bytes;
     if (run.pdf.kind === 'rendering') return run.pdf.promise;
@@ -420,7 +474,11 @@ export function createDevRuntime(
     if (canonicalKey !== undefined) {
       const existingId = runIdByCanonicalKey.get(canonicalKey);
       const existing = existingId ? runs.get(existingId) : undefined;
-      if (existing && existing.expires > Date.now()) {
+      if (
+        existing &&
+        existing.expires > Date.now() &&
+        existing.pdf.kind !== 'failed'
+      ) {
         existing.expires = Date.now() + limits.maximumAgeMs;
         runs.delete(existing.id);
         runs.set(existing.id, existing);
@@ -431,8 +489,25 @@ export function createDevRuntime(
 
     const { verified, execution, outputs } = await execute(invocation);
     assertOpen();
-    if (canonicalKey !== undefined) {
-      verifiedRowCache.set(canonicalKey, {
+    const capturedReferenceHash =
+      verified.capture.referenceBytes !== undefined
+        ? sha256(verified.capture.referenceBytes)
+        : typeof referenceHash === 'string'
+          ? referenceHash
+          : undefined;
+    const effectiveCanonicalKey =
+      verified.capture.referenceBytes !== undefined
+        ? buildCanonicalExecutionKey({
+            scopeId: cacheScopeId,
+            sourceClosureHash: invocation.definition.sourceClosureHash,
+            canonicalInputSignature: resolved.signature,
+            ...(capturedReferenceHash === undefined
+              ? {}
+              : { referenceHash: capturedReferenceHash }),
+          })
+        : canonicalKey;
+    if (effectiveCanonicalKey !== undefined) {
+      verifiedRowCache.set(effectiveCanonicalKey, {
         outputs: { ...outputs },
         matchedReference:
           verified.capture.verification.checks.independentReferenceAgreement
@@ -469,14 +544,20 @@ export function createDevRuntime(
         scopeId: cacheScopeId,
         sourceClosureHash: invocation.definition.sourceClosureHash,
         canonicalInputSignature: resolved.signature,
+        ...(capturedReferenceHash
+          ? { referenceHash: capturedReferenceHash }
+          : {}),
       });
-      if (runs.has(runId)) {
-        deleteRun(runId);
+      const existingSameId = runs.get(runId);
+      pruneForRun(bytes, existingSameId);
+      if (existingSameId) {
+        deleteRun(existingSameId.id);
       }
-      prune(bytes, 1);
       const run: Run = {
         id: runId,
-        ...(canonicalKey === undefined ? {} : { canonicalKey }),
+        ...(effectiveCanonicalKey === undefined
+          ? {}
+          : { canonicalKey: effectiveCanonicalKey }),
         outputs,
         checks: {
           ...verified.report.checks,
@@ -491,8 +572,8 @@ export function createDevRuntime(
         pdf: { kind: 'pending' },
       };
       runs.set(run.id, run);
-      if (canonicalKey !== undefined) {
-        runIdByCanonicalKey.set(canonicalKey, run.id);
+      if (effectiveCanonicalKey !== undefined) {
+        runIdByCanonicalKey.set(effectiveCanonicalKey, run.id);
       }
       invocation.onCacheStatus?.('miss');
       return summary(run);

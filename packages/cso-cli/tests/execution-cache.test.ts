@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { type BatchWorkerSpawner, executeDevBatch } from '../src/dev-batch.ts';
 import { parseDevBatchRequest } from '../src/dev-http.ts';
 import { startManifestDevServer } from '../src/dev-manifest.ts';
+import { createDevRuntime } from '../src/dev-runtime.ts';
 import {
   buildCanonicalExecutionKey,
   type CacheOutcome,
@@ -17,6 +18,7 @@ import {
   parseDevQueryInputs,
   resolveCanonicalInputs,
 } from '../src/execution-cache.ts';
+import * as pdfRenderer from '../src/pdf-rendering.ts';
 import * as pythonProcess from '../src/python-process.ts';
 
 const pythonExecutable = process.env.PYTHON?.trim() || 'python3';
@@ -180,6 +182,20 @@ describe('canonical execution keys and query parsing', () => {
       runtimeVersion: 'py-1.2.0+core-1.2.0',
       canonicalInputSignature: altSig,
     });
+    const idWithRefA = deterministicRunId({
+      scopeId: 'sample',
+      sourceClosureHash: 'b'.repeat(64),
+      runtimeVersion: 'py-1.2.0+core-1.2.0',
+      canonicalInputSignature: baseSig,
+      referenceHash: '1'.repeat(64),
+    });
+    const idWithRefB = deterministicRunId({
+      scopeId: 'sample',
+      sourceClosureHash: 'b'.repeat(64),
+      runtimeVersion: 'py-1.2.0+core-1.2.0',
+      canonicalInputSignature: baseSig,
+      referenceHash: '2'.repeat(64),
+    });
 
     expect(id1).toBe(id2);
     expect(id1).toMatch(
@@ -188,6 +204,9 @@ describe('canonical execution keys and query parsing', () => {
     expect(idChangedSource).not.toBe(id1);
     expect(idChangedRuntime).not.toBe(id1);
     expect(idChangedInputs).not.toBe(id1);
+    expect(idWithRefA).not.toBe(id1);
+    expect(idWithRefB).not.toBe(id1);
+    expect(idWithRefB).not.toBe(idWithRefA);
   });
 
   test('formats RFC 9211 Cache-Status headers accurately', () => {
@@ -481,6 +500,94 @@ def rect_area(
       expect(afterEdit.outputs.area).toBe(240);
       expect(afterEdit.id).not.toBe(resolve1.id);
       expect(clearSpies().execCalls).toBe(1);
+    },
+  );
+
+  test.skipIf(!hasCsoPython)(
+    'preserves previously retained runs when a subsequent oversized run returns 413',
+    async () => {
+      const project = createTempProject();
+      const referencePath = join(project.dir, 'reference.json');
+      const smallReference = '{"referenceVersion":"1","cases":[]}\n';
+      writeFileSync(referencePath, smallReference, 'utf8');
+
+      const runtime = createDevRuntime(
+        {
+          sourcePath: project.calcPath,
+          functionName: 'rect_area',
+          referencePath,
+        },
+        {
+          maximumRuns: 2,
+          maximumBytes: 512 * 1024,
+          maximumAgeMs: 60_000,
+        },
+      );
+      openServers.push(runtime);
+
+      const definition = await runtime.definition();
+      const first = await runtime.createRun({ definition, inputs: {} });
+      const firstHtml = runtime.html(first.id).toString('utf8');
+      expect(firstHtml).toContain('Cached Rectangle');
+
+      // Oversized reference edit changes referenceHash and exceeds maximumBytes -> 413 without deleting first run.
+      writeFileSync(
+        referencePath,
+        smallReference + ' '.repeat(512 * 1024),
+        'utf8',
+      );
+      await expect(
+        runtime.createRun({ definition, inputs: {} }),
+      ).rejects.toMatchObject({ status: 413 });
+
+      expect(runtime.html(first.id).toString('utf8')).toBe(firstHtml);
+      expect(runtime.summary(first.id).id).toBe(first.id);
+    },
+  );
+
+  test.skipIf(!hasCsoPython)(
+    're-executes and replaces a retained run whose PDF rendering previously failed',
+    async () => {
+      const project = createTempProject();
+      const renderSpy = vi.spyOn(pdfRenderer, 'renderPreparedPdf');
+
+      const runtime = createDevRuntime({
+        sourcePath: project.calcPath,
+        functionName: 'rect_area',
+      });
+      openServers.push(runtime);
+
+      const definition = await runtime.definition();
+      const firstStatuses: CacheOutcome[] = [];
+      const first = await runtime.createRun({
+        definition,
+        inputs: {},
+        onCacheStatus: (status) => firstStatuses.push(status),
+      });
+      expect(firstStatuses).toEqual(['miss']);
+
+      renderSpy.mockRejectedValueOnce(new Error('Synthetic PDF failure'));
+      await expect(runtime.pdf(first.id)).rejects.toMatchObject({
+        status: 422,
+        message: 'Synthetic PDF failure',
+      });
+
+      // Repeating createRun after PDF failure must bypass the failed cached run and reset pdf state to pending.
+      const retryStatuses: CacheOutcome[] = [];
+      const retried = await runtime.createRun({
+        definition,
+        inputs: {},
+        onCacheStatus: (status) => retryStatuses.push(status),
+      });
+      expect(retryStatuses).toEqual(['miss']);
+      expect(retried.id).toBe(first.id);
+
+      renderSpy.mockResolvedValueOnce({
+        pdf: Buffer.from('%PDF-recovered'),
+        presentation: [],
+      });
+      const recovered = await runtime.pdf(retried.id);
+      expect(recovered.bytes.toString('utf8')).toBe('%PDF-recovered');
     },
   );
 
