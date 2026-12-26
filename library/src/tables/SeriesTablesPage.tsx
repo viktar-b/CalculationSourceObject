@@ -2133,12 +2133,7 @@ export function SeriesTablesWorkspaceView({
                         href={drilldownHref}
                         onClick={(event) => {
                           event.stopPropagation();
-                          if (
-                            !event.metaKey &&
-                            !event.ctrlKey &&
-                            !event.shiftKey &&
-                            !event.altKey
-                          ) {
+                          if (isPlainLeftClick(event)) {
                             event.preventDefault();
                             handleRowDrilldown(row.entry);
                           }
@@ -2262,12 +2257,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
         <a
           href="/"
           onClick={(event) => {
-            if (
-              !event.metaKey &&
-              !event.ctrlKey &&
-              !event.shiftKey &&
-              !event.altKey
-            ) {
+            if (isPlainLeftClick(event)) {
               event.preventDefault();
               onNavigate('/');
             }

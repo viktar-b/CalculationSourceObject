@@ -601,6 +601,13 @@ export function resolveLibraryRoute(
       isDesignBasisId(cc) &&
       SUPPORTED_FALLBACK_BASES.has(cc)
     ) {
+      const normalizedCandidate = `/standards/${std}/${edition}/${cc}/${profile}/${calc}`;
+      if (
+        pathname !== normalizedCandidate ||
+        index.idByPath.has(normalizedCandidate)
+      ) {
+        return { kind: 'not-found' };
+      }
       const cenPath = `/standards/${std}/${edition}/cen/${profile}/${calc}`;
       if (index.idByPath.has(cenPath)) {
         const nextParams = new URLSearchParams(forwardedParams);

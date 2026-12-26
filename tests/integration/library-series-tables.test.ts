@@ -50,6 +50,7 @@ import { upgradeLegacyClientUrl } from '../../library/src/lib/routes.ts';
 import {
   buildBatchCacheKey,
   buildDrilldownHref,
+  buildReportDrilldownHref,
   buildSeriesTableRows,
   chunkItems,
   evaluateSizingRow,
@@ -772,6 +773,17 @@ describe('3. Series table config, 20 series, Design Basis routing, UK NA.2.18 k_
     expect(parsedDe.searchParams.has('steel_grade')).toBe(false);
     expect(parsedDe.searchParams.get('section_depth')).toBe('306.6');
     expect(parsedDe.searchParams.get('gamma_m1')).toBe('1.1');
+
+    // Signed zero (-0) stays formatted as -0.0 consistently when definitionInputs is omitted
+    const negZeroHref = buildReportDrilldownHref(
+      'en1993-hot-formed-i-beam-check',
+      { applied_moment_y: -0 },
+    );
+    expect(
+      new URL(negZeroHref, 'https://library.cs-object.com').searchParams.get(
+        'applied_moment_y',
+      ),
+    ).toBe('-0.0');
 
     // Legacy readReportIdFromHash export remains untouched
     expect(readReportIdFromHash('#en1993-hot-formed-i-beam-check?a=1')).toBe(
@@ -2256,6 +2268,55 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(modifierDefaultPrevented).toBe(false);
       expect(await page.evaluate(() => window.location.pathname)).toBe('/');
 
+      // 1b. Blocker 3 regression: load / -> navigate to another report -> Browser Back to /
+      //     must restore the default root report instead of staying stuck on the second report.
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      const initialRootTitle = (
+        await toolbar.locator('.cso-workspace-title').textContent()
+      )?.trim();
+      const initialRootChangesHref = await page
+        .getByRole('link', { name: 'See Changes' })
+        .getAttribute('href');
+      expect(initialRootTitle).toBeTruthy();
+      expect(initialRootChangesHref).toBeTruthy();
+      expect(initialRootChangesHref).not.toBe(
+        '/standards/en1993/gen1/cen/hot-rolled-i/beam-check/changes',
+      );
+
+      await hotRolledBeamLink.click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await page
+          .getByRole('link', { name: 'See Changes' })
+          .getAttribute('href'),
+      ).toBe('/standards/en1993/gen1/cen/hot-rolled-i/beam-check/changes');
+
+      await page.goBack();
+      await page.waitForFunction(() => window.location.pathname === '/');
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await page
+          .getByRole('link', { name: 'See Changes' })
+          .getAttribute('href'),
+      ).toBe(initialRootChangesHref);
+      expect(
+        (await toolbar.locator('.cso-workspace-title').textContent())?.trim(),
+      ).toBe(initialRootTitle);
+
       // 2. Click Tables in the left rail -> canonical /tables/en/ipe/properties?basis=cen with persistent top bar
       await tablesRailLink.click();
       await page.waitForFunction(
@@ -2308,8 +2369,32 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
       await page.getByText('Verified', { exact: true }).waitFor();
 
-      // 3. Pick CHS (HF) and SHS (HF) using canonical /tables/en/{series}/{mode} paths
+      // 3. Pick CHS (HF) and SHS (HF) using canonical /tables/en/{series}/{mode} paths,
+      //    and verify default-matching drilldown (168.3x6.3 CHS) preserves "← Back to CHS Table"
       await seriesSidebar.locator('[data-series-id="chs-hf"]').click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/chs-hf/properties',
+      );
+      await page.getByText('168.3x6.3 CHS').waitFor({ timeout: 30_000 });
+      await page
+        .locator('tbody')
+        .getByRole('link', { name: '168.3x6.3 CHS', exact: true })
+        .click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/chs/properties' &&
+          window.location.search === '',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      const backToChsLink = page.locator('[data-slot="back-to-table-link"]', {
+        hasText: '← Back to CHS (HF) Table',
+      });
+      await backToChsLink.waitFor({ state: 'visible' });
+      await backToChsLink.click();
       await page.waitForFunction(
         () => window.location.pathname === '/tables/en/chs-hf/properties',
       );

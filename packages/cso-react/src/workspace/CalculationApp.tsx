@@ -48,6 +48,7 @@ import {
 } from './ReportPreview.tsx';
 import {
   useHashWorkspaceRouter,
+  type WorkspaceLocation,
   type WorkspaceReportLocation,
   type WorkspaceRouter,
 } from './router.ts';
@@ -341,6 +342,10 @@ export function CalculationApp({
 
   const [reports, setReports] = useState<Report[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
+  const [imperativeSelection, setImperativeSelection] = useState<{
+    readonly reportId: string;
+    readonly atLocation: WorkspaceLocation;
+  }>();
   const [sheetActivated, setSheetActivated] = useState(() => !activeSurface);
   const [seedNonce, setSeedNonce] = useState(0);
   const [loadedDefinition, setLoadedDefinition] = useState<{
@@ -386,12 +391,29 @@ export function CalculationApp({
     [locationInputs],
   );
 
+  const routerControlsSelection = hasExternalRouter || !onSelectReport;
+  const defaultRootReportId =
+    reports.length > 0
+      ? ((initialReportId
+          ? reports.find((report) => report.id === initialReportId)?.id
+          : undefined) ?? reports[0].id)
+      : undefined;
   const locationReportMatch =
     locationReportId !== undefined
       ? reports.find((report) => report.id === locationReportId)
       : undefined;
-  const effectiveSelectedId =
-    !activeSurface && locationReportMatch ? locationReportMatch.id : selectedId;
+  const isRootReportLocation =
+    routerControlsSelection &&
+    routerLocation.kind === 'report' &&
+    locationReportId === undefined &&
+    (!imperativeSelection || imperativeSelection.atLocation !== routerLocation);
+  const effectiveSelectedId = activeSurface
+    ? selectedId
+    : locationReportMatch
+      ? locationReportMatch.id
+      : isRootReportLocation
+        ? (defaultRootReportId ?? selectedId)
+        : selectedId;
   const selected = reports.find((report) => report.id === effectiveSelectedId);
   const definition =
     loadedDefinition && loadedDefinition.reportId === effectiveSelectedId
@@ -420,6 +442,8 @@ export function CalculationApp({
   activeSurfaceRef.current = activeSurface;
   const reportRequestRef = useRef(reportRequest);
   reportRequestRef.current = reportRequest;
+  const routerLocationRef = useRef(routerLocation);
+  routerLocationRef.current = routerLocation;
   const locationReportIdRef = useRef(locationReportId);
   locationReportIdRef.current = locationReportId;
   const locationInputsRef = useRef(locationInputs);
@@ -443,10 +467,31 @@ export function CalculationApp({
     (navigation !== 'dropdown' && Boolean(activeSurface));
 
   useEffect(() => {
-    if (locationReportMatch && locationReportMatch.id !== selectedId) {
-      setSelectedId(locationReportMatch.id);
+    if (locationReportMatch) {
+      if (locationReportMatch.id !== selectedId) {
+        setSelectedId(locationReportMatch.id);
+      }
+      if (imperativeSelection !== undefined) {
+        setImperativeSelection(undefined);
+      }
+      return;
     }
-  }, [locationReportMatch, selectedId]);
+    if (isRootReportLocation && defaultRootReportId !== undefined) {
+      if (imperativeSelection !== undefined) {
+        setImperativeSelection(undefined);
+      }
+      if (selectedId !== defaultRootReportId) {
+        pendingSeededInputsRef.current = undefined;
+        setSelectedId(defaultRootReportId);
+      }
+    }
+  }, [
+    defaultRootReportId,
+    imperativeSelection,
+    isRootReportLocation,
+    locationReportMatch,
+    selectedId,
+  ]);
 
   useEffect(() => {
     if (activeSurface) {
@@ -618,6 +663,7 @@ export function CalculationApp({
   function selectReport(report: Report) {
     pendingSeededInputsRef.current = undefined;
     lastAppliedAnchorRef.current = undefined;
+    setImperativeSelection(undefined);
     setSelectedId(report.id);
     setActiveSheet(null);
     setPageSearchActiveIndex(0);
@@ -712,7 +758,13 @@ export function CalculationApp({
       setWarningDismissed(false);
       return;
     }
-    syncReportUrlInputs(selected.id, definition, valuesRef.current);
+    const applied = applyQueryInputOverrides(
+      definition.inputs,
+      defaultInputValues(definition.inputs),
+      locationInputsRef.current ?? {},
+      { reservedKeys: reservedKeySet },
+    );
+    syncReportUrlInputs(selected.id, definition, applied.values);
   }
 
   function stepPageSearchMatch(delta: number) {
@@ -798,6 +850,12 @@ export function CalculationApp({
             };
           }
         }
+        if (initial && reportRequestRef.current?.reportId === initial.id) {
+          setImperativeSelection({
+            reportId: initial.id,
+            atLocation: routerLocationRef.current,
+          });
+        }
         setSelectedId(initial?.id);
         if (catalog.length === 0) {
           setStatus('No runnable reports are configured.');
@@ -837,6 +895,10 @@ export function CalculationApp({
     setActiveSheet(null);
     setPageSearchActiveIndex(0);
     setOutlineScrollTarget(undefined);
+    setImperativeSelection({
+      reportId: match.id,
+      atLocation: routerLocationRef.current,
+    });
     if (match.id !== selectedIdRef.current) {
       setSelectedId(match.id);
     } else {
@@ -848,6 +910,9 @@ export function CalculationApp({
     if (activeSurface || !locationAnchor) {
       if (!locationAnchor) {
         lastAppliedAnchorRef.current = undefined;
+        if (supportsUrlAnchors) {
+          setOutlineScrollTarget(undefined);
+        }
       }
       return;
     }
@@ -860,7 +925,13 @@ export function CalculationApp({
       nonce: outlineScrollNonce.current,
       behavior: 'auto',
     });
-  }, [activeSurface, effectiveSelectedId, locationAnchor, locationReportId]);
+  }, [
+    activeSurface,
+    effectiveSelectedId,
+    locationAnchor,
+    locationReportId,
+    supportsUrlAnchors,
+  ]);
 
   useEffect(() => {
     if (!effectiveSelectedId || !sheetActivated) return;
@@ -872,6 +943,10 @@ export function CalculationApp({
     let active = true;
     revision.current += 1;
     lastExecutedInputKeyRef.current = undefined;
+    if (!locationAnchorRef.current) {
+      lastAppliedAnchorRef.current = undefined;
+      setOutlineScrollTarget(undefined);
+    }
     setLoadedDefinition(undefined);
     setValues({});
     setUrlParamIssues([]);
@@ -907,7 +982,14 @@ export function CalculationApp({
   }, [base, effectiveSelectedId, sheetActivated]);
 
   useEffect(() => {
-    if (activeSurface || !sheetActivated || !loadedDefinition) return;
+    if (
+      activeSurface ||
+      !sheetActivated ||
+      !loadedDefinition ||
+      loadedDefinition.reportId !== effectiveSelectedId
+    ) {
+      return;
+    }
     const currentReport = reportsRef.current.find(
       (report) => report.id === loadedDefinition.reportId,
     );
@@ -1002,6 +1084,7 @@ export function CalculationApp({
   }, [
     activeSurface,
     base,
+    effectiveSelectedId,
     hasExternalRouter,
     loadedDefinition,
     locationInputs,
@@ -1036,6 +1119,7 @@ export function CalculationApp({
         ? catalog.find((report) => report.id === currentId)
         : undefined;
       if (!retained) {
+        setImperativeSelection(undefined);
         setSelectedId(catalog[0].id);
         return;
       }

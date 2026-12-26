@@ -42,6 +42,8 @@ interface TableReturnContext {
   readonly seriesShortLabel: string;
   readonly mode: TableModeId;
   readonly href: string;
+  readonly drilldownHadNonReservedInputs: boolean;
+  readonly drilldownBasis?: string;
 }
 
 const RESERVED_REPORT_QUERY_PARAMS = ['basis'] as const;
@@ -301,16 +303,27 @@ export default function App() {
 
   const handleTableDrilldown = useCallback(
     (payload: SeriesTableDrilldownPayload) => {
+      const nextLocation = libraryRouterCodec.parse(
+        parseHrefToUrlParts(payload.href),
+      );
+      const drilldownHadNonReservedInputs = Boolean(
+        nextLocation.kind === 'report' &&
+          nextLocation.inputs &&
+          Object.keys(nextLocation.inputs).some(
+            (key) => !RESERVED_REPORT_QUERY_SET.has(key),
+          ),
+      );
+      const drilldownBasis =
+        nextLocation.kind === 'report' ? nextLocation.inputs?.basis : undefined;
       setLastTableReturn({
         reportId: payload.reportId,
         seriesId: payload.seriesId,
         seriesShortLabel: payload.seriesShortLabel,
         mode: payload.mode,
         href: payload.tableHref,
+        drilldownHadNonReservedInputs,
+        drilldownBasis,
       });
-      const nextLocation = libraryRouterCodec.parse(
-        parseHrefToUrlParts(payload.href),
-      );
       router.navigate(nextLocation, { replace: false });
     },
     [router],
@@ -347,7 +360,7 @@ export default function App() {
 
   useEffect(() => {
     if (location.kind !== 'report' || !lastTableReturn) return;
-    if (location.reportId && location.reportId !== lastTableReturn.reportId) {
+    if (location.reportId !== lastTableReturn.reportId) {
       setLastTableReturn(undefined);
       return;
     }
@@ -357,7 +370,17 @@ export default function App() {
           (key) => !RESERVED_REPORT_QUERY_SET.has(key),
         ),
     );
-    if (!hasNonReservedInputs) {
+    if (
+      lastTableReturn.drilldownHadNonReservedInputs &&
+      !hasNonReservedInputs
+    ) {
+      setLastTableReturn(undefined);
+      return;
+    }
+    if (
+      !lastTableReturn.drilldownHadNonReservedInputs &&
+      location.inputs?.basis !== lastTableReturn.drilldownBasis
+    ) {
       setLastTableReturn(undefined);
     }
   }, [lastTableReturn, location]);
@@ -452,7 +475,9 @@ export default function App() {
                     onClick={(event) => {
                       if (isPlainLeftClick(event)) {
                         event.preventDefault();
-                        navigateHref(lastTableReturn.href);
+                        const targetHref = lastTableReturn.href;
+                        setLastTableReturn(undefined);
+                        navigateHref(targetHref);
                       }
                     }}
                     className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"

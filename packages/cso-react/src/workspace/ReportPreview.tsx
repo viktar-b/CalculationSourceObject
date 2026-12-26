@@ -353,6 +353,11 @@ export function ReportPreview({
       publishActiveOutline(scrollTarget.id);
     }
 
+    const fonts = doc.fonts;
+    if (!fonts?.ready || fonts.status === 'loaded') {
+      return;
+    }
+
     let active = true;
     let userScrolledAway = false;
     const markUserScrolled = () => {
@@ -386,29 +391,25 @@ export function ReportPreview({
     doc.addEventListener('wheel', markUserScrolled, { passive: true });
     doc.addEventListener('touchstart', markUserScrolled, { passive: true });
     doc.addEventListener('pointerdown', markUserScrolled, { passive: true });
+    doc.addEventListener('keydown', onKeyDown);
 
     let rafId = 0;
-    const fonts = doc.fonts;
-    if (fonts?.ready) {
-      void fonts.ready.then(() => {
+    void fonts.ready.then(() => {
+      if (!active || userScrolledAway) return;
+      syncFrameHeight();
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
         if (!active || userScrolledAway) return;
-        syncFrameHeight();
-        rafId = window.requestAnimationFrame(() => {
-          rafId = 0;
-          if (!active || userScrolledAway) return;
-          const refreshed = findOutlineTarget(doc, scrollTarget.id);
-          if (!refreshed) return;
-          scrollElementIntoPreview(iframe, refreshed, 'top', 'auto');
-          if (
-            outlineRef.current.some((entry) => entry.id === scrollTarget.id)
-          ) {
-            publishActiveOutline(scrollTarget.id);
-          } else {
-            syncScrollSpy();
-          }
-        });
+        const refreshed = findOutlineTarget(doc, scrollTarget.id);
+        if (!refreshed) return;
+        scrollElementIntoPreview(iframe, refreshed, 'top', 'auto');
+        if (outlineRef.current.some((entry) => entry.id === scrollTarget.id)) {
+          publishActiveOutline(scrollTarget.id);
+        } else {
+          syncScrollSpy();
+        }
       });
-    }
+    });
 
     return () => {
       active = false;
@@ -420,6 +421,7 @@ export function ReportPreview({
       doc.removeEventListener('wheel', markUserScrolled);
       doc.removeEventListener('touchstart', markUserScrolled);
       doc.removeEventListener('pointerdown', markUserScrolled);
+      doc.removeEventListener('keydown', onKeyDown);
     };
   }, [
     frameReady,

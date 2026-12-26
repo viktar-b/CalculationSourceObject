@@ -323,9 +323,13 @@ async function main() {
   if (!existsSync(builtIndexPath)) {
     throw new Error(`Missing built Vite index at ${builtIndexPath}`);
   }
-  const { injectPrerenderIntoHtml } = await import(
-    '../api/_lib/site-content.ts'
-  );
+  const {
+    HEAD_END_MARKER,
+    HEAD_START_MARKER,
+    injectPrerenderIntoHtml,
+    PRERENDER_END_MARKER,
+    PRERENDER_START_MARKER,
+  } = await import('../api/_lib/site-content.ts');
   const {
     getAllSectionListEntries,
     getAllSections,
@@ -395,6 +399,30 @@ async function main() {
     }
   }
   const builtIndexHtml = readFileSync(builtIndexPath, 'utf8');
+  const requiredMarkers = [
+    HEAD_START_MARKER,
+    HEAD_END_MARKER,
+    PRERENDER_START_MARKER,
+    PRERENDER_END_MARKER,
+  ];
+  const missingMarkers = requiredMarkers.filter(
+    (marker) => !builtIndexHtml.includes(marker),
+  );
+  if (missingMarkers.length > 0) {
+    throw new Error(
+      `Built Vite index at ${builtIndexPath} is missing required SSR template marker(s): ${missingMarkers.join(', ')}`,
+    );
+  }
+  if (
+    builtIndexHtml.indexOf(HEAD_END_MARKER) <=
+      builtIndexHtml.indexOf(HEAD_START_MARKER) ||
+    builtIndexHtml.indexOf(PRERENDER_END_MARKER) <=
+      builtIndexHtml.indexOf(PRERENDER_START_MARKER)
+  ) {
+    throw new Error(
+      `Built Vite index at ${builtIndexPath} has malformed SSR template marker ordering`,
+    );
+  }
   const prerenderedHtml = injectPrerenderIntoHtml(
     builtIndexHtml,
     catalog,

@@ -809,7 +809,7 @@ export function buildReportDrilldownHref(
         ) {
           continue;
         }
-        params.set(key, Object.is(value, -0) ? '0' : String(value));
+        params.set(key, Object.is(value, -0) ? '-0.0' : String(value));
       }
     }
   }

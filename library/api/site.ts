@@ -97,7 +97,7 @@ function resolveSitePath(request: Request): string | undefined {
   }
   const raw = rewritten !== null ? rewritten : url.pathname;
   const withSlash = raw.startsWith('/') ? raw : `/${raw}`;
-  return withSlash.length > 1 ? withSlash.replace(/\/+$/u, '') : '/';
+  return withSlash.replace(/\/+$/u, '') || '/';
 }
 
 function buildNotFoundResponse(

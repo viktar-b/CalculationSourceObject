@@ -249,7 +249,7 @@ function stripQueryAndHash(pathname: string): string {
   const withSlash = withoutQuery.startsWith('/')
     ? withoutQuery
     : `/${withoutQuery}`;
-  return withSlash.length > 1 ? withSlash.replace(/\/+$/u, '') : '/';
+  return withSlash.replace(/\/+$/u, '') || '/';
 }
 
 export function renderSpaHeadTags(

@@ -1921,6 +1921,72 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       '/standards/en1993/gen1/cen/hot-rolled-i/compression?section_depth=300&basis=uk',
     );
 
+    const ukPropertiesFallback = site.GET(
+      new Request(
+        'https://library.cs-object.com/standards/en1993/gen1/uk/hot-rolled-i/properties',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(ukPropertiesFallback.status).toBe(302);
+    expect(ukPropertiesFallback.headers.get('location')).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/properties?basis=uk',
+    );
+
+    const deBeamCheckFallback = site.GET(
+      new Request(
+        'https://library.cs-object.com/standards/en1993/gen1/de/hot-rolled-i/beam-check',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(deBeamCheckFallback.status).toBe(302);
+    expect(deBeamCheckFallback.headers.get('location')).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/beam-check?basis=de',
+    );
+
+    // Mixed-case or percent-encoded Class 3 UK overlay URLs MUST 404 (never silently fall back to CEN!)
+    for (const nonCanonicalOverlayPath of [
+      '/standards/en1993/gen1/UK/hot-rolled-i/beam-check',
+      '/standards/EN1993/gen1/uk/hot-rolled-i/beam-check',
+      '/standards/en1993/gen1/uk/hot-rolled-i/beam%2Dcheck',
+    ]) {
+      const res = site.GET(
+        new Request(`https://library.cs-object.com${nonCanonicalOverlayPath}`, {
+          headers: { Accept: 'text/html' },
+        }),
+      );
+      expect(res.status, nonCanonicalOverlayPath).toBe(404);
+    }
+
+    // Multi-slash root pathnames must agree between GET (200) and POST (405)
+    expect(
+      site.GET(
+        new Request('https://library.cs-object.com///', {
+          headers: { Accept: 'text/html' },
+        }),
+      ).status,
+    ).toBe(200);
+    expect(
+      site.POST(
+        new Request('https://library.cs-object.com///', {
+          method: 'POST',
+        }),
+      ).status,
+    ).toBe(405);
+    expect(
+      site.GET(
+        new Request('https://library.cs-object.com/api/site?__path=///', {
+          headers: { Accept: 'text/html' },
+        }),
+      ).status,
+    ).toBe(200);
+    expect(
+      site.POST(
+        new Request('https://library.cs-object.com/api/site?__path=///', {
+          method: 'POST',
+        }),
+      ).status,
+    ).toBe(405);
+
     // Arbitrary unsupported jurisdiction segments MUST 404 (never fallback-redirect)
     const invalidJurisdiction = site.GET(
       new Request(
