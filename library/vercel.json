@@ -24,7 +24,7 @@
     "api/site.ts": {
       "maxDuration": 15,
       "memory": 512,
-      "includeFiles": "{api/_generated/catalog.json,api/_generated/index.html}"
+      "includeFiles": "{api/_generated/catalog.json,api/_generated/index.html,api/_generated/route-meta.json}"
     }
   },
   "rewrites": [

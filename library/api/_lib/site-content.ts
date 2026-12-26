@@ -1,5 +1,23 @@
 import type { CatalogReportSummary } from '@cs-object/core';
-import { listSectionSeries } from '../../catalog/index.ts';
+import {
+  getSectionSeriesSummary,
+  listSectionSeries,
+} from '../../catalog/index.ts';
+import type { SectionSeriesId } from '../../src/catalog/api.ts';
+import {
+  buildCanonicalTablePath,
+  buildLibraryRouteIndex,
+  deriveCanonicalCalcPath,
+  type LibraryRouteIndex,
+  listAllValidTablePaths,
+} from '../../src/lib/routes.ts';
+import {
+  getReportIdForShapeMode,
+  getSupportedModesForShape,
+  TABLE_MODES,
+  type TableModeId,
+} from '../../src/tables/table-config.ts';
+import type { RouteMetaEntry } from './manifest.ts';
 import {
   DISCUSSIONS_URL,
   GITHUB_PROFILE_URL,
@@ -20,8 +38,17 @@ import {
   SITE_ORIGIN,
 } from './site-config.ts';
 
+export const HEAD_START_MARKER = '<!--cso-head-start-->';
+export const HEAD_END_MARKER = '<!--cso-head-end-->';
 export const PRERENDER_START_MARKER = '<!--cso-prerender-start-->';
 export const PRERENDER_END_MARKER = '<!--cso-prerender-end-->';
+
+export interface SpaRouteDocumentMetadata {
+  readonly title: string;
+  readonly description: string;
+  readonly canonicalPath: string;
+  readonly twitterDescription?: string;
+}
 
 interface GroupSummary {
   readonly group: string;
@@ -205,20 +232,106 @@ export function buildHomeJsonLd(
   };
 }
 
-export function renderHomeFallbackMarkup(
-  catalog: readonly CatalogReportSummary[],
+function resolveReportCanonicalPath(
+  report: Pick<CatalogReportSummary, 'id' | 'source'>,
+  routeIndex?: LibraryRouteIndex,
+): string {
+  return (
+    routeIndex?.pathById.get(report.id) ??
+    (report.source ? deriveCanonicalCalcPath(report.source) : undefined) ??
+    `/calc/${encodeURIComponent(report.id)}`
+  );
+}
+
+function stripQueryAndHash(pathname: string): string {
+  const withoutHash = pathname.split('#', 1)[0] ?? '/';
+  const withoutQuery = withoutHash.split('?', 1)[0] ?? '/';
+  const withSlash = withoutQuery.startsWith('/')
+    ? withoutQuery
+    : `/${withoutQuery}`;
+  return withSlash.length > 1 ? withSlash.replace(/\/+$/u, '') : '/';
+}
+
+export function renderSpaHeadTags(
+  metadata: SpaRouteDocumentMetadata,
   origin = SITE_ORIGIN,
 ): string {
   const base = origin.replace(/\/+$/, '');
+  const cleanPath = stripQueryAndHash(metadata.canonicalPath);
+  const canonicalUrl = cleanPath === '/' ? `${base}/` : `${base}${cleanPath}`;
+  const twitterDescription =
+    metadata.twitterDescription ?? metadata.description;
+  return [
+    `    <title>${escapeHtml(metadata.title)}</title>`,
+    `    <meta name="description" content="${escapeHtml(metadata.description)}" />`,
+    `    <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
+    `    <meta property="og:title" content="${escapeHtml(metadata.title)}" />`,
+    `    <meta property="og:description" content="${escapeHtml(metadata.description)}" />`,
+    `    <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
+    `    <meta name="twitter:title" content="${escapeHtml(metadata.title)}" />`,
+    `    <meta name="twitter:description" content="${escapeHtml(twitterDescription)}" />`,
+  ].join('\n');
+}
+
+export function renderSpaRouteHtml(
+  templateHtml: string,
+  metadata: SpaRouteDocumentMetadata,
+  fallbackMarkup: string,
+  origin = SITE_ORIGIN,
+): string {
+  let html = templateHtml;
+  const headStart = html.indexOf(HEAD_START_MARKER);
+  const headEnd = html.indexOf(HEAD_END_MARKER);
+  if (headStart !== -1 && headEnd !== -1 && headEnd > headStart) {
+    html =
+      html.slice(0, headStart + HEAD_START_MARKER.length) +
+      '\n' +
+      renderSpaHeadTags(metadata, origin) +
+      '\n    ' +
+      html.slice(headEnd);
+  }
+
+  const bodyStart = html.indexOf(PRERENDER_START_MARKER);
+  const bodyEnd = html.indexOf(PRERENDER_END_MARKER);
+  if (bodyStart !== -1 && bodyEnd !== -1 && bodyEnd > bodyStart) {
+    return (
+      html.slice(0, bodyStart + PRERENDER_START_MARKER.length) +
+      '\n' +
+      fallbackMarkup +
+      '\n      ' +
+      html.slice(bodyEnd)
+    );
+  }
+  const rootMarker = '<div id="root"></div>';
+  const rootIdx = html.indexOf(rootMarker);
+  if (rootIdx !== -1) {
+    return (
+      html.slice(0, rootIdx) +
+      `<div id="root">${PRERENDER_START_MARKER}\n${fallbackMarkup}\n${PRERENDER_END_MARKER}</div>` +
+      html.slice(rootIdx + rootMarker.length)
+    );
+  }
+  return html;
+}
+
+export function renderHomeFallbackMarkup(
+  catalog: readonly CatalogReportSummary[],
+  origin = SITE_ORIGIN,
+  routeIndex?: LibraryRouteIndex,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const index = routeIndex ?? buildLibraryRouteIndex(catalog);
   const groups = summarizeGroups(catalog);
   const reportCount = catalog.length;
+  const catalogById = new Map(catalog.map((item) => [item.id, item]));
   const groupItems = groups
     .map((group) => {
       const examples = group.examples
-        .map(
-          (example) =>
-            `<a href="/#${encodeURIComponent(example.id)}"><code>${escapeHtml(example.id)}</code></a>`,
-        )
+        .map((example) => {
+          const summary = catalogById.get(example.id) ?? example;
+          const href = resolveReportCanonicalPath(summary, index);
+          return `<a href="${escapeHtml(href)}"><code>${escapeHtml(example.id)}</code></a>`;
+        })
         .join(', ');
       const standards =
         group.standards.length > 0
@@ -236,6 +349,7 @@ export function renderHomeFallbackMarkup(
     '    <nav aria-label="Library documentation and machine-readable indexes">',
     '      <ul>',
     '        <li><a href="/tables">Interactive Series Resistance &amp; Member Sizing Tables (<code>/tables</code>)</a></li>',
+    '        <li><a href="/changes">Calculation Revision History (<code>/changes</code>)</a></li>',
     '        <li><a href="/developers">Developer Portal (REST API, MCP, CLI)</a></li>',
     '        <li><a href="/docs">API Documentation and Quickstart</a></li>',
     '        <li><a href="/mcp">Streamable HTTP MCP Server (<code>/mcp</code>)</a></li>',
@@ -286,22 +400,20 @@ export function injectPrerenderIntoHtml(
   templateHtml: string,
   catalog: readonly CatalogReportSummary[],
   origin = SITE_ORIGIN,
+  routeIndex?: LibraryRouteIndex,
 ): string {
-  const markup = renderHomeFallbackMarkup(catalog, origin);
-  const startIdx = templateHtml.indexOf(PRERENDER_START_MARKER);
-  const endIdx = templateHtml.indexOf(PRERENDER_END_MARKER);
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    return (
-      templateHtml.slice(0, startIdx + PRERENDER_START_MARKER.length) +
-      '\n' +
-      markup +
-      '\n      ' +
-      templateHtml.slice(endIdx)
-    );
-  }
-  return templateHtml.replace(
-    '<div id="root"></div>',
-    `<div id="root">${PRERENDER_START_MARKER}\n${markup}\n${PRERENDER_END_MARKER}</div>`,
+  const markup = renderHomeFallbackMarkup(catalog, origin, routeIndex);
+  return renderSpaRouteHtml(
+    templateHtml,
+    {
+      title: `${SITE_NAME} — Verifiable Eurocode 3 & Section Properties API`,
+      description: SITE_DESCRIPTION,
+      canonicalPath: '/',
+      twitterDescription:
+        'Public REST API and interactive workspace for verified Eurocode 3 and 2D section-property calculations.',
+    },
+    markup,
+    origin,
   );
 }
 
@@ -315,7 +427,7 @@ export function renderTablesFallbackMarkup(
   const seriesItems = series
     .map(
       (item) =>
-        `          <li><strong>${escapeHtml(item.name)}</strong> (<code>${escapeHtml(item.catalog)}/${escapeHtml(item.id)}</code>, ${item.count} sections, ${escapeHtml(item.standard)}) — ${item.compatibleReportIds.length} compatible calculations.</li>`,
+        `          <li><a href="/tables/en/${escapeHtml(item.id)}/properties"><strong>${escapeHtml(item.name)}</strong></a> (<code>${escapeHtml(item.catalog)}/${escapeHtml(item.id)}</code>, ${item.count} sections, ${escapeHtml(item.standard)}) — ${item.compatibleReportIds.length} compatible calculations.</li>`,
     )
     .join('\n');
 
@@ -338,69 +450,168 @@ export function renderTablesFallbackMarkup(
   ].join('\n');
 }
 
-export function injectTablesPrerenderIntoHtml(
-  templateHtml: string,
+export function getTablesIndexMetadata(
   catalog: readonly CatalogReportSummary[],
+): SpaRouteDocumentMetadata {
+  const series = listSectionSeries(catalog);
+  const totalSections = series.reduce((sum, item) => sum + item.count, 0);
+  return {
+    title: `Series Resistance & Sizing Tables — ${SITE_NAME}`,
+    description: `Interactive Eurocode 3 (EN 1993) series property tables, member resistance tables, and ULS member sizer across ${series.length} standard EN steel series (${totalSections} sections) supporting CEN, UK National Annex, and German DIN National Annex design bases.`,
+    canonicalPath: '/tables',
+  };
+}
+
+export function getTableDetailMetadata(
+  seriesId: SectionSeriesId,
+  mode: TableModeId,
+  catalog: readonly CatalogReportSummary[],
+): SpaRouteDocumentMetadata {
+  const series = getSectionSeriesSummary('en', seriesId, catalog);
+  const modeMeta = TABLE_MODES[mode];
+  const seriesLabel = series?.name ?? seriesId.toUpperCase();
+  const countText = series ? `${series.count} nominal sections` : 'EN sections';
+  const standardText = series?.standard ?? 'EN 10365';
+  return {
+    title: `${seriesLabel} — ${modeMeta.label} | ${SITE_NAME}`,
+    description: `${modeMeta.label} table for ${seriesLabel} (${countText}, ${standardText}) under EN 1993 (CEN, UK National Annex, and German DIN National Annex design bases).`,
+    canonicalPath: buildCanonicalTablePath(seriesId, mode),
+  };
+}
+
+export function renderTableDetailFallbackMarkup(
+  seriesId: SectionSeriesId,
+  mode: TableModeId,
+  catalog: readonly CatalogReportSummary[],
+  routeIndex?: LibraryRouteIndex,
   origin = SITE_ORIGIN,
 ): string {
   const base = origin.replace(/\/+$/, '');
-  const series = listSectionSeries(catalog);
-  const totalSections = series.reduce((sum, item) => sum + item.count, 0);
-  const markup = renderTablesFallbackMarkup(catalog, origin);
-  const title = `Series Resistance & Sizing Tables — ${SITE_NAME}`;
-  const description = `Interactive Eurocode 3 (EN 1993) series property tables, member resistance tables, and ULS member sizer across ${series.length} standard EN steel series (${totalSections} sections) supporting CEN, UK National Annex, and German DIN National Annex design bases.`;
-  const canonicalUrl = `${base}/tables`;
+  const index = routeIndex ?? buildLibraryRouteIndex(catalog);
+  const series = getSectionSeriesSummary('en', seriesId, catalog);
+  const modeMeta = TABLE_MODES[mode];
+  const seriesName = series?.name ?? seriesId.toUpperCase();
+  const supportedModes = series ? getSupportedModesForShape(series.shape) : [];
+  const cenReportId = series
+    ? getReportIdForShapeMode(series.shape, mode, 'cen')
+    : undefined;
+  const ukReportId = series
+    ? getReportIdForShapeMode(series.shape, mode, 'uk')
+    : undefined;
+  const cenPath = cenReportId ? index.pathById.get(cenReportId) : undefined;
+  const ukPath =
+    ukReportId && ukReportId !== cenReportId
+      ? index.pathById.get(ukReportId)
+      : undefined;
 
-  let html = templateHtml.replace(
-    /<title>[^<]*<\/title>/,
-    () => `<title>${escapeHtml(title)}</title>`,
-  );
-  html = html.replace(
-    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
-    () => `<meta name="description" content="${escapeHtml(description)}" />`,
-  );
-  html = html.replace(
-    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
-    () => `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
-  );
-  html = html.replace(
-    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
-    () => `<meta property="og:title" content="${escapeHtml(title)}" />`,
-  );
-  html = html.replace(
-    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
-    () =>
-      `<meta property="og:description" content="${escapeHtml(description)}" />`,
-  );
-  html = html.replace(
-    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
-    () => `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
-  );
-  html = html.replace(
-    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/,
-    () => `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
-  );
-  html = html.replace(
-    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/,
-    () =>
-      `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
-  );
-  const startIdx = html.indexOf(PRERENDER_START_MARKER);
-  const endIdx = html.indexOf(PRERENDER_END_MARKER);
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    return (
-      html.slice(0, startIdx + PRERENDER_START_MARKER.length) +
-      '\n' +
-      markup +
-      '\n      ' +
-      html.slice(endIdx)
-    );
-  }
-  return html.replace(
-    '<div id="root"></div>',
-    () =>
-      `<div id="root">${PRERENDER_START_MARKER}\n${markup}\n${PRERENDER_END_MARKER}</div>`,
-  );
+  const modeLinks = supportedModes
+    .map(
+      (item) =>
+        `          <li><a href="${escapeHtml(buildCanonicalTablePath(seriesId, item.id))}">${escapeHtml(item.label)}</a></li>`,
+    )
+    .join('\n');
+
+  return [
+    '<div style="max-width:56rem;margin:0 auto;padding:2rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">',
+    '  <header>',
+    '    <nav aria-label="Workspace navigation"><a href="/">Calculations Workspace</a> · <a href="/tables">All Series Tables</a> · <a href="/docs">API Docs</a></nav>',
+    `    <h1>${escapeHtml(seriesName)} — ${escapeHtml(modeMeta.label)}</h1>`,
+    `    <p>${escapeHtml(modeMeta.description)}${series ? ` Evaluates all ${series.count} nominal designations from ${escapeHtml(series.standard)} live via <code>POST ${escapeHtml(base)}/api/v1/reports/{id}/calculate/batch</code>.` : ''}</p>`,
+    '  </header>',
+    '  <main>',
+    '    <section>',
+    '      <h2>Underlying verified calculations</h2>',
+    '      <ul>',
+    ...(cenReportId && cenPath
+      ? [
+          `        <li>CEN (Recommended): <a href="${escapeHtml(cenPath)}"><code>${escapeHtml(cenReportId)}</code></a></li>`,
+        ]
+      : []),
+    ...(ukReportId && ukPath
+      ? [
+          `        <li>UK National Annex overlay: <a href="${escapeHtml(ukPath)}"><code>${escapeHtml(ukReportId)}</code></a></li>`,
+        ]
+      : []),
+    `        <li>Section catalog API: <code>GET ${escapeHtml(base)}/api/v1/sections/en/${escapeHtml(seriesId)}</code></li>`,
+    '      </ul>',
+    '    </section>',
+    ...(modeLinks
+      ? [
+          '    <section>',
+          `      <h2>Other table modes for ${escapeHtml(seriesName)}</h2>`,
+          '      <ul>',
+          modeLinks,
+          '      </ul>',
+          '    </section>',
+        ]
+      : []),
+    '  </main>',
+    '</div>',
+  ].join('\n');
+}
+
+export function renderTableDetailMarkdown(
+  seriesId: SectionSeriesId,
+  mode: TableModeId,
+  catalog: readonly CatalogReportSummary[],
+  routeIndex?: LibraryRouteIndex,
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const index = routeIndex ?? buildLibraryRouteIndex(catalog);
+  const series = getSectionSeriesSummary('en', seriesId, catalog);
+  const modeMeta = TABLE_MODES[mode];
+  const seriesName = series?.name ?? seriesId.toUpperCase();
+  const canonicalPath = buildCanonicalTablePath(seriesId, mode);
+  const supportedModes = series ? getSupportedModesForShape(series.shape) : [];
+  const cenReportId = series
+    ? getReportIdForShapeMode(series.shape, mode, 'cen')
+    : undefined;
+  const ukReportId = series
+    ? getReportIdForShapeMode(series.shape, mode, 'uk')
+    : undefined;
+  const cenPath = cenReportId ? index.pathById.get(cenReportId) : undefined;
+  const ukPath =
+    ukReportId && ukReportId !== cenReportId
+      ? index.pathById.get(ukReportId)
+      : undefined;
+
+  return [
+    `# ${seriesName} — ${modeMeta.label}`,
+    '',
+    modeMeta.description,
+    '',
+    `- **Canonical URL**: ${base}${canonicalPath}`,
+    ...(series
+      ? [
+          `- **Standard**: ${series.standard} (${series.count} nominal sections)`,
+        ]
+      : []),
+    `- **Section Catalog API**: \`GET ${base}/api/v1/sections/en/${seriesId}\``,
+    ...(cenReportId && cenPath
+      ? [
+          `- **CEN Calculation**: \`${cenReportId}\` (${base}${cenPath}) — \`POST ${base}/api/v1/reports/${encodeURIComponent(cenReportId)}/calculate/batch\``,
+        ]
+      : []),
+    ...(ukReportId && ukPath
+      ? [
+          `- **UK NA Overlay**: \`${ukReportId}\` (${base}${ukPath}) — \`POST ${base}/api/v1/reports/${encodeURIComponent(ukReportId)}/calculate/batch\``,
+        ]
+      : []),
+    '- **Design Bases**: `?basis=cen` (CEN recommended, default), `?basis=uk` (UK National Annex), `?basis=de` (German DIN National Annex)',
+    '',
+    ...(supportedModes.length > 0
+      ? [
+          '## Supported modes',
+          '',
+          ...supportedModes.map(
+            (item) =>
+              `- [${item.label}](${base}${buildCanonicalTablePath(seriesId, item.id)})`,
+          ),
+          '',
+        ]
+      : []),
+  ].join('\n');
 }
 
 export function renderTablesMarkdown(
@@ -412,7 +623,7 @@ export function renderTablesMarkdown(
   const totalSections = series.reduce((sum, item) => sum + item.count, 0);
   const seriesLines = series.map(
     (item) =>
-      `- **${item.name}** (\`${item.catalog}/${item.id}\`, ${item.count} sections, ${item.standard}) — \`GET ${base}/api/v1/sections/${item.catalog}/${item.id}\``,
+      `- **${item.name}** (\`${item.catalog}/${item.id}\`, ${item.count} sections, ${item.standard}) — ${base}/tables/en/${item.id}/properties · \`GET ${base}/api/v1/sections/${item.catalog}/${item.id}\``,
   );
 
   return [
@@ -437,15 +648,93 @@ export function renderTablesMarkdown(
   ].join('\n');
 }
 
-export function renderReportMarkdown(
-  report: CatalogReportSummary,
+export function renderReportFallbackMarkup(
+  meta: RouteMetaEntry,
   origin = SITE_ORIGIN,
 ): string {
   const base = origin.replace(/\/+$/, '');
+  const encodedId = encodeURIComponent(meta.id);
+  const changesPath = `${meta.canonicalPath}/changes`;
+  const standardsHtml =
+    meta.standards && meta.standards.length > 0
+      ? `<p><strong>Standards:</strong> ${escapeHtml(meta.standards.join(', '))}</p>`
+      : '';
+  const inputsHtml =
+    meta.inputs.length > 0
+      ? [
+          '    <section>',
+          `      <h2>Declared inputs (${meta.inputs.length})</h2>`,
+          '      <table>',
+          '        <thead><tr><th>Parameter</th><th>Description</th><th>Unit</th><th>Type</th><th>Default</th></tr></thead>',
+          '        <tbody>',
+          ...meta.inputs.map(
+            (inp) =>
+              `          <tr><td><code>${escapeHtml(inp.name)}</code></td><td>${escapeHtml(inp.description)}</td><td>${escapeHtml(inp.unit || '—')}</td><td><code>${escapeHtml(inp.numericType)}</code></td><td>${inp.default !== undefined ? escapeHtml(String(inp.default)) : '—'}</td></tr>`,
+          ),
+          '        </tbody>',
+          '      </table>',
+          '    </section>',
+        ].join('\n')
+      : '';
+
+  return [
+    '<div style="max-width:56rem;margin:0 auto;padding:2rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">',
+    '  <header>',
+    `    <nav aria-label="Workspace navigation"><a href="/">Calculations Workspace</a> · <a href="/tables">Series Tables</a> · <a href="${escapeHtml(changesPath)}">Revision History</a> · <a href="/docs">API Docs</a></nav>`,
+    `    <h1>${escapeHtml(meta.title)}</h1>`,
+    `    <p>${escapeHtml(meta.description ?? `Verified calculation ${meta.id} on ${SITE_NAME}.`)}</p>`,
+    ...(standardsHtml ? [`    ${standardsHtml}`] : []),
+    '  </header>',
+    '  <main>',
+    ...(inputsHtml ? [inputsHtml] : []),
+    '    <section>',
+    '      <h2>Programmatic REST API &amp; revision history</h2>',
+    '      <ul>',
+    `        <li>Report ID: <code>${escapeHtml(meta.id)}</code></li>`,
+    `        <li>Static Definition: <code>GET ${escapeHtml(base)}/api/v1/reports/${escapeHtml(encodedId)}/definition</code></li>`,
+    `        <li>Calculate: <code>POST ${escapeHtml(base)}/api/v1/reports/${escapeHtml(encodedId)}/calculate</code></li>`,
+    `        <li>Batch: <code>POST ${escapeHtml(base)}/api/v1/reports/${escapeHtml(encodedId)}/calculate/batch</code></li>`,
+    `        <li>Change history: <a href="${escapeHtml(changesPath)}">${escapeHtml(changesPath)}</a></li>`,
+    '      </ul>',
+    '    </section>',
+    '  </main>',
+    '</div>',
+  ].join('\n');
+}
+
+export function renderReportMarkdown(
+  report: RouteMetaEntry | CatalogReportSummary,
+  origin = SITE_ORIGIN,
+  explicitCanonicalPath?: string,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const encodedId = encodeURIComponent(report.id);
+  const canonicalPath =
+    explicitCanonicalPath ??
+    ('canonicalPath' in report
+      ? report.canonicalPath
+      : resolveReportCanonicalPath(report));
+  const changesPath = `${canonicalPath}/changes`;
   const standards =
     report.standards && report.standards.length > 0
       ? `\n- **Standards**: ${report.standards.join(', ')}`
       : '';
+  const inputs = 'inputs' in report ? report.inputs : [];
+  const inputLines =
+    inputs.length > 0
+      ? [
+          '',
+          `## Declared inputs (${inputs.length})`,
+          '',
+          '| Parameter | Description | Unit | Type | Default |',
+          '| --- | --- | --- | --- | --- |',
+          ...inputs.map(
+            (inp) =>
+              `| \`${inp.name}\` | ${inp.description.replaceAll('|', '\\|')} | ${inp.unit || '—'} | \`${inp.numericType}\` | ${inp.default !== undefined ? String(inp.default) : '—'} |`,
+          ),
+        ]
+      : [];
+
   return [
     `# ${report.title}`,
     '',
@@ -453,10 +742,120 @@ export function renderReportMarkdown(
       `Verified calculation \`${report.id}\` on ${SITE_NAME}.`,
     '',
     `- **Report ID**: \`${report.id}\`${standards}`,
-    `- **Interactive FormulaSheet**: ${base}/#${encodeURIComponent(report.id)}`,
-    `- **Static Definition**: \`GET ${base}/api/v1/reports/${encodeURIComponent(report.id)}/definition\``,
-    `- **Calculate**: \`POST ${base}/api/v1/reports/${encodeURIComponent(report.id)}/calculate\``,
-    `- **Batch**: \`POST ${base}/api/v1/reports/${encodeURIComponent(report.id)}/calculate/batch\``,
+    `- **Interactive FormulaSheet**: ${base}${canonicalPath}`,
+    `- **Revision History**: ${base}${changesPath}`,
+    `- **Static Definition**: \`GET ${base}/api/v1/reports/${encodedId}/definition\``,
+    `- **Calculate**: \`POST ${base}/api/v1/reports/${encodedId}/calculate\``,
+    `- **Batch**: \`POST ${base}/api/v1/reports/${encodedId}/calculate/batch\``,
+    ...inputLines,
+    '',
+  ].join('\n');
+}
+
+export function renderChangesIndexFallbackMarkup(
+  catalog: readonly CatalogReportSummary[],
+  routeIndex: LibraryRouteIndex,
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const items = catalog
+    .slice(0, 40)
+    .map((item) => {
+      const changesPath =
+        routeIndex.changesPathById.get(item.id) ??
+        `${resolveReportCanonicalPath(item, routeIndex)}/changes`;
+      return `          <li><a href="${escapeHtml(changesPath)}">${escapeHtml(item.title)}</a> (<code>${escapeHtml(item.id)}</code>)</li>`;
+    })
+    .join('\n');
+
+  return [
+    '<div style="max-width:56rem;margin:0 auto;padding:2rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">',
+    '  <header>',
+    '    <nav aria-label="Workspace navigation"><a href="/">Calculations Workspace</a> · <a href="/tables">Series Tables</a> · <a href="/changes">Changes</a> · <a href="/docs">API Docs</a></nav>',
+    '    <h1>Calculation Changes</h1>',
+    `    <p>Per-calculation formula, input, constant, note, and check revision history for all ${catalog.length} maintained calculations on ${escapeHtml(SITE_NAME)}. Machine-readable index: <code>${escapeHtml(base)}/history/index.json</code>.</p>`,
+    '  </header>',
+    '  <main>',
+    '    <section>',
+    `      <h2>Maintained calculations (${catalog.length})</h2>`,
+    '      <ul>',
+    items,
+    '      </ul>',
+    '    </section>',
+    '  </main>',
+    '</div>',
+  ].join('\n');
+}
+
+export function renderChangesIndexMarkdown(
+  catalog: readonly CatalogReportSummary[],
+  routeIndex: LibraryRouteIndex,
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  return [
+    `# ${SITE_NAME} — Changes`,
+    '',
+    `Per-calculation revision history for all ${catalog.length} maintained calculations.`,
+    '',
+    `- Static JSON index: \`${base}/history/index.json\``,
+    `- Repository history: ${REPOSITORY_URL}/commits/main/library/calculations`,
+    '',
+    '## Calculations',
+    '',
+    ...catalog.map((item) => {
+      const changesPath =
+        routeIndex.changesPathById.get(item.id) ??
+        `${resolveReportCanonicalPath(item, routeIndex)}/changes`;
+      return `- **${item.title}** (\`${item.id}\`): [Changes](${base}${changesPath}) · [History JSON](${base}/history/${encodeURIComponent(item.id)}.json)`;
+    }),
+    '',
+  ].join('\n');
+}
+
+export function renderCalcChangesFallbackMarkup(
+  meta: RouteMetaEntry,
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const encodedId = encodeURIComponent(meta.id);
+  return [
+    '<div style="max-width:56rem;margin:0 auto;padding:2rem 1.25rem;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#111827">',
+    '  <header>',
+    `    <nav aria-label="Workspace navigation"><a href="/">Calculations Workspace</a> · <a href="/changes">All Changes</a> · <a href="${escapeHtml(meta.canonicalPath)}">Open Calculator</a></nav>`,
+    `    <h1>${escapeHtml(meta.title)} — Changes</h1>`,
+    `    <p>Step-by-step formula, input, constant, note, and check revision history for <code>${escapeHtml(meta.id)}</code>.</p>`,
+    '  </header>',
+    '  <main>',
+    '    <section>',
+    '      <h2>Links</h2>',
+    '      <ul>',
+    `        <li>Interactive calculator: <a href="${escapeHtml(meta.canonicalPath)}">${escapeHtml(base)}${escapeHtml(meta.canonicalPath)}</a></li>`,
+    `        <li>History JSON: <code>${escapeHtml(base)}/history/${escapeHtml(encodedId)}.json</code></li>`,
+    `        <li>REST API endpoint: <code>${escapeHtml(base)}/api/v1/reports/${escapeHtml(encodedId)}</code></li>`,
+    '      </ul>',
+    '    </section>',
+    '  </main>',
+    '</div>',
+  ].join('\n');
+}
+
+export function renderCalcChangesMarkdown(
+  meta: RouteMetaEntry,
+  origin = SITE_ORIGIN,
+): string {
+  const base = origin.replace(/\/+$/, '');
+  const encodedId = encodeURIComponent(meta.id);
+  const changesPath = `${meta.canonicalPath}/changes`;
+  return [
+    `# ${meta.title} — Git Changes`,
+    '',
+    `- Calculation ID: \`${meta.id}\``,
+    ...(meta.group ? [`- Group: ${meta.group}`] : []),
+    `- Interactive calculator: ${base}${meta.canonicalPath}`,
+    `- Git changes page: ${base}${changesPath}`,
+    `- Git history JSON: ${base}/history/${encodedId}.json`,
+    `- REST API endpoint: ${base}/api/v1/reports/${encodedId}`,
     '',
   ].join('\n');
 }
@@ -464,11 +863,20 @@ export function renderReportMarkdown(
 export function renderHomeMarkdown(
   catalog: readonly CatalogReportSummary[],
   origin = SITE_ORIGIN,
+  routeIndex?: LibraryRouteIndex,
 ): string {
   const base = origin.replace(/\/+$/, '');
+  const index = routeIndex ?? buildLibraryRouteIndex(catalog);
+  const catalogById = new Map(catalog.map((item) => [item.id, item]));
   const groups = summarizeGroups(catalog);
   const groupLines = groups.map((group) => {
-    const examples = group.examples.map((item) => `\`${item.id}\``).join(', ');
+    const examples = group.examples
+      .map((item) => {
+        const summary = catalogById.get(item.id) ?? item;
+        const path = resolveReportCanonicalPath(summary, index);
+        return `[\`${item.id}\`](${base}${path})`;
+      })
+      .join(', ');
     const stds =
       group.standards.length > 0 ? ` (${group.standards.join(', ')})` : '';
     return `- **${group.group}** — ${group.count} calculations${stds}. Examples: ${examples}`;
@@ -548,7 +956,7 @@ export function renderDocsMarkdown(
     `- **JSON Route Directory**: ${base}/api/v1 (unversioned compatibility alias: ${base}/api)`,
     `- **Versioning & Deprecation Policy**: ${base}/docs#versioning-and-deprecation`,
     `- **Rate Limits**: ${base}/docs#rate-limits`,
-    '- **Markdown Content Negotiation**: Send `Accept: text/markdown` to `/`, `/docs`, `/developers`, `/mcp`, `/about`, `/contact`, `/privacy`, or any unknown path (returns `Vary: Accept`).',
+    '- **Markdown Content Negotiation**: Send `Accept: text/markdown` to `/`, `/tables`, `/tables/en/{series}/{mode}`, `/changes`, any canonical calculation path (`/standards/...`, `/geometry/...`, `<canonicalPath>/changes`), `/docs`, `/developers`, `/mcp`, `/about`, `/contact`, `/privacy`, or any unknown path (returns `Vary: Accept`).',
     '',
     '## Official CLI and packages',
     '',
@@ -716,7 +1124,7 @@ export function renderDocsHtml(
           <li><a href="/.well-known/agent-skills/index.json">Agent Skills discovery index (<code>/.well-known/agent-skills/index.json</code>)</a> — signed SHA-256 pointer to <code>SKILL.md</code>.</li>
           <li><a href="/llms.txt">Agent guide (<code>/llms.txt</code>)</a> — concise instructions on when and how agents should call the library.</li>
           <li><a href="/api/v1">API route directory (<code>GET /api/v1</code>)</a> — live route templates for manifest mode (unversioned <code>/api</code> alias also supported).</li>
-          <li><strong>Markdown negotiation</strong> — send <code>Accept: text/markdown</code> to <code>/</code>, <code>/docs</code>, <code>/developers</code>, <code>/mcp</code>, <code>/about</code>, <code>/contact</code>, <code>/privacy</code>, or any unknown path (returns <code>Content-Type: text/markdown; charset=utf-8</code> and <code>Vary: Accept</code>).</li>
+          <li><strong>Markdown negotiation</strong> — send <code>Accept: text/markdown</code> to <code>/</code>, <code>/tables</code>, <code>/tables/en/{series}/{mode}</code>, <code>/changes</code>, any canonical calculation path (<code>/standards/...</code>, <code>/geometry/...</code>), <code>/docs</code>, <code>/developers</code>, <code>/mcp</code>, <code>/about</code>, <code>/contact</code>, <code>/privacy</code>, or any unknown path (returns <code>Content-Type: text/markdown; charset=utf-8</code> and <code>Vary: Accept</code>).</li>
         </ul>
       </section>
 
@@ -1152,13 +1560,22 @@ export function renderPrivacyHtml(origin = SITE_ORIGIN): string {
 export function renderLlmsTxt(
   catalog: readonly CatalogReportSummary[],
   origin = SITE_ORIGIN,
+  routeIndex?: LibraryRouteIndex,
 ): string {
   const base = origin.replace(/\/+$/, '');
+  const index = routeIndex ?? buildLibraryRouteIndex(catalog);
+  const catalogById = new Map(catalog.map((item) => [item.id, item]));
   const groups = summarizeGroups(catalog);
-  const groupLines = groups.map(
-    (group) =>
-      `- ${group.group} (${group.count}): ${group.examples.map((item) => item.id).join(', ')}`,
-  );
+  const groupLines = groups.map((group) => {
+    const examples = group.examples
+      .map((item) => {
+        const summary = catalogById.get(item.id) ?? item;
+        const path = resolveReportCanonicalPath(summary, index);
+        return `${item.id} (${base}${path})`;
+      })
+      .join(', ');
+    return `- ${group.group} (${group.count}): ${examples}`;
+  });
 
   return [
     `# ${SITE_NAME}`,
@@ -1174,7 +1591,9 @@ export function renderLlmsTxt(
     '## Primary endpoints and docs',
     '',
     `- [Interactive Library Home](${base}/) — supports \`Accept: text/markdown\` content negotiation`,
-    `- [Series Resistance & Member Sizing Tables](${base}/tables) — interactive EN 1993 series tables, member sizer, and CSV/Excel export`,
+    `- [Series Resistance & Member Sizing Tables](${base}/tables) — canonical table routes at \`${base}/tables/en/{series}/{mode}\` (e.g. ${base}/tables/en/ipe/properties, ${base}/tables/en/ub/beam-check)`,
+    `- [Canonical Calculation Pages](${base}/standards/en1993/gen1/cen/hot-rolled-i/beam-check) — deterministic URLs at \`/standards/{std}/{edition}/{jurisdiction}/{profile}/{calc}\`, \`/standards/{std}/{edition}/{jurisdiction}/clauses/{clause}\`, \`/geometry/sections/{slug}\`, and \`/geometry/primitives/{slug}\` (all support \`Accept: text/markdown\`)`,
+    `- [Calculation Revision History](${base}/changes) — per-calculation revision logs at \`<canonicalPath>/changes\``,
     `- [Developer Portal](${base}/developers) — REST API, MCP server, Agent Skill, and official CLI`,
     `- [API Documentation (HTML)](${base}/docs) — endpoints, strict JSON rules, batch format, and error codes`,
     `- [API Documentation (Markdown)](${base}/docs.md) — plain Markdown reference`,
@@ -1235,7 +1654,7 @@ export function renderNotFoundMarkdown(
     `- About / Contact / Privacy: ${base}/about · ${base}/contact · ${base}/privacy`,
     `- XML sitemap: ${base}/sitemap.xml`,
     '',
-    'Individual calculations in the interactive browser workspace are addressed by URL fragment (for example `/#en1993-hot-formed-i-beam-check`) and programmatically under `/api/reports/{id}`.',
+    'Individual calculations in the interactive browser workspace have canonical paths (for example `/standards/en1993/gen1/cen/hot-rolled-i/beam-check` and `/geometry/sections/i-beam`) and programmatic endpoints under `/api/v1/reports/{id}`.',
     '',
   ].join('\n');
 }
@@ -1279,11 +1698,18 @@ export function renderNotFoundHtml(
 `;
 }
 
-export function renderSitemapXml(origin = SITE_ORIGIN): string {
+export function renderSitemapXml(
+  origin = SITE_ORIGIN,
+  catalog?: readonly CatalogReportSummary[],
+  routeIndex?: LibraryRouteIndex,
+): string {
   const base = origin.replace(/\/+$/, '');
-  const urls = [
+  const index =
+    routeIndex ?? (catalog ? buildLibraryRouteIndex(catalog) : undefined);
+  const urls: { readonly loc: string; readonly priority: string }[] = [
     { loc: `${base}/`, priority: '1.0' },
     { loc: `${base}/tables`, priority: '0.95' },
+    { loc: `${base}/changes`, priority: '0.8' },
     { loc: `${base}/developers`, priority: '0.9' },
     { loc: `${base}/docs`, priority: '0.9' },
     { loc: `${base}/mcp`, priority: '0.9' },
@@ -1293,6 +1719,17 @@ export function renderSitemapXml(origin = SITE_ORIGIN): string {
     { loc: `${base}/contact`, priority: '0.7' },
     { loc: `${base}/privacy`, priority: '0.6' },
   ];
+
+  if (index) {
+    for (const entry of index.entries) {
+      urls.push({ loc: `${base}${entry.canonicalPath}`, priority: '0.85' });
+    }
+  }
+
+  for (const table of listAllValidTablePaths()) {
+    urls.push({ loc: `${base}${table.path}`, priority: '0.8' });
+  }
+
   const entries = urls
     .map(
       (entry) =>

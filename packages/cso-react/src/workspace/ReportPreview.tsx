@@ -23,6 +23,7 @@ import {
 export interface ReportPreviewScrollTarget {
   readonly id: string;
   readonly nonce: number;
+  readonly behavior?: ScrollBehavior;
 }
 
 export interface ReportPreviewProps {
@@ -33,6 +34,7 @@ export interface ReportPreviewProps {
   readonly onSearchMatchCountChange?: (count: number) => void;
   readonly onOutlineChange?: (entries: readonly SheetOutlineEntry[]) => void;
   readonly onActiveOutlineIdChange?: (id: string | undefined) => void;
+  readonly onAnchorSelect?: (id: string) => void;
   readonly scrollTarget?: ReportPreviewScrollTarget;
 }
 
@@ -100,6 +102,7 @@ function scrollElementIntoPreview(
   iframe: HTMLIFrameElement,
   target: Element,
   align: 'center' | 'top',
+  behavior: ScrollBehavior = 'smooth',
 ): void {
   const targetRect = target.getBoundingClientRect();
   const iframeRect = iframe.getBoundingClientRect();
@@ -112,7 +115,7 @@ function scrollElementIntoPreview(
       align === 'center'
         ? elementOffset - preview.clientHeight / 2 + targetRect.height / 2
         : elementOffset - 24;
-    preview.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+    preview.scrollTo({ top: Math.max(0, nextTop), behavior });
     return;
   }
   const elementOffset = window.scrollY + iframeRect.top + targetRect.top;
@@ -120,7 +123,7 @@ function scrollElementIntoPreview(
     align === 'center'
       ? elementOffset - window.innerHeight / 2 + targetRect.height / 2
       : elementOffset - 88;
-  window.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
+  window.scrollTo({ top: Math.max(0, nextTop), behavior });
 }
 
 export function ReportPreview({
@@ -131,6 +134,7 @@ export function ReportPreview({
   onSearchMatchCountChange,
   onOutlineChange,
   onActiveOutlineIdChange,
+  onAnchorSelect,
   scrollTarget,
 }: ReportPreviewProps) {
   const [html, setHtml] = useState<string>();
@@ -150,6 +154,8 @@ export function ReportPreview({
   onOutlineRef.current = onOutlineChange;
   const onActiveOutlineRef = useRef(onActiveOutlineIdChange);
   onActiveOutlineRef.current = onActiveOutlineIdChange;
+  const onAnchorSelectRef = useRef(onAnchorSelect);
+  onAnchorSelectRef.current = onAnchorSelect;
 
   const publishActiveOutline = useCallback((id: string | undefined) => {
     if (lastActiveOutlineIdRef.current === id) return;
@@ -181,15 +187,18 @@ export function ReportPreview({
   }, [publishActiveOutline]);
 
   const syncFrameHeight = useCallback(() => {
-    const doc = iframeRef.current?.contentDocument;
-    if (!doc) return;
+    const iframe = iframeRef.current;
+    const doc = iframe?.contentDocument;
+    if (!iframe || !doc) return;
     const measured = measureFrameContentHeight(doc);
     if (measured !== undefined) {
+      iframe.style.height = `${measured}px`;
+      iframe.style.aspectRatio = 'auto';
       setFrameHeight((previous) =>
         previous === measured ? previous : measured,
       );
     }
-  }, []);
+  }, [iframeRef]);
 
   useEffect(() => {
     if (!htmlUrl) {
@@ -288,12 +297,20 @@ export function ReportPreview({
           ? origin.closest('a[href^="#"]')
           : null;
       if (!anchor) return;
-      const hashId = anchor.getAttribute('href')?.slice(1);
-      if (!hashId) return;
-      const destination = doc.getElementById(hashId);
+      const rawHash = anchor.getAttribute('href')?.slice(1);
+      if (!rawHash) return;
+      let hashId = rawHash;
+      try {
+        hashId = decodeURIComponent(rawHash);
+      } catch {
+        // Keep raw fragment if percent-encoding is malformed.
+      }
+      const destination = findOutlineTarget(doc, hashId);
       if (!destination) return;
       event.preventDefault();
+      syncFrameHeight();
       scrollElementIntoPreview(iframe, destination, 'top');
+      onAnchorSelectRef.current?.(hashId);
     };
     doc.addEventListener('click', onAnchorClick);
 
@@ -324,9 +341,94 @@ export function ReportPreview({
     if (!iframe || !doc) return;
     const target = findOutlineTarget(doc, scrollTarget.id);
     if (!target) return;
-    scrollElementIntoPreview(iframe, target, 'top');
-    publishActiveOutline(scrollTarget.id);
-  }, [frameReady, scrollTarget, publishActiveOutline]);
+
+    syncFrameHeight();
+    scrollElementIntoPreview(
+      iframe,
+      target,
+      'top',
+      scrollTarget.behavior ?? 'smooth',
+    );
+    if (outlineRef.current.some((entry) => entry.id === scrollTarget.id)) {
+      publishActiveOutline(scrollTarget.id);
+    }
+
+    let active = true;
+    let userScrolledAway = false;
+    const markUserScrolled = () => {
+      userScrolledAway = true;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === 'PageUp' ||
+        event.key === 'PageDown' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'Home' ||
+        event.key === 'End' ||
+        event.key === ' '
+      ) {
+        userScrolledAway = true;
+      }
+    };
+
+    const scrollContainer = previewScrollContainer(iframe) ?? window;
+    scrollContainer.addEventListener('wheel', markUserScrolled, {
+      passive: true,
+    });
+    scrollContainer.addEventListener('touchstart', markUserScrolled, {
+      passive: true,
+    });
+    scrollContainer.addEventListener('pointerdown', markUserScrolled, {
+      passive: true,
+    });
+    window.addEventListener('keydown', onKeyDown);
+    doc.addEventListener('wheel', markUserScrolled, { passive: true });
+    doc.addEventListener('touchstart', markUserScrolled, { passive: true });
+    doc.addEventListener('pointerdown', markUserScrolled, { passive: true });
+
+    let rafId = 0;
+    const fonts = doc.fonts;
+    if (fonts?.ready) {
+      void fonts.ready.then(() => {
+        if (!active || userScrolledAway) return;
+        syncFrameHeight();
+        rafId = window.requestAnimationFrame(() => {
+          rafId = 0;
+          if (!active || userScrolledAway) return;
+          const refreshed = findOutlineTarget(doc, scrollTarget.id);
+          if (!refreshed) return;
+          scrollElementIntoPreview(iframe, refreshed, 'top', 'auto');
+          if (
+            outlineRef.current.some((entry) => entry.id === scrollTarget.id)
+          ) {
+            publishActiveOutline(scrollTarget.id);
+          } else {
+            syncScrollSpy();
+          }
+        });
+      });
+    }
+
+    return () => {
+      active = false;
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      scrollContainer.removeEventListener('wheel', markUserScrolled);
+      scrollContainer.removeEventListener('touchstart', markUserScrolled);
+      scrollContainer.removeEventListener('pointerdown', markUserScrolled);
+      window.removeEventListener('keydown', onKeyDown);
+      doc.removeEventListener('wheel', markUserScrolled);
+      doc.removeEventListener('touchstart', markUserScrolled);
+      doc.removeEventListener('pointerdown', markUserScrolled);
+    };
+  }, [
+    frameReady,
+    iframeRef,
+    publishActiveOutline,
+    scrollTarget,
+    syncFrameHeight,
+    syncScrollSpy,
+  ]);
 
   const highlightActive = useCallback((index: number) => {
     const iframe = iframeRef.current;

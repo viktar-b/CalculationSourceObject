@@ -6,10 +6,36 @@ import {
   CalculationDefinitionSchema,
   CatalogReportListSchema,
   type CatalogReportSummary,
+  type NumericKind,
   type ReportManifestEntry,
   ReportManifestSchema,
   toCatalogReportSummary,
 } from '@cs-object/core';
+import {
+  buildLibraryRouteIndex,
+  buildLibraryRouteIndexFromCanonical,
+  type LibraryRouteIndex,
+} from '../../src/lib/routes.ts';
+
+export interface RouteMetaInputSummary {
+  readonly name: string;
+  readonly description: string;
+  readonly unit: string;
+  readonly numericType: NumericKind;
+  readonly default?: number;
+}
+
+export interface RouteMetaEntry {
+  readonly id: string;
+  readonly canonicalPath: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly group?: string;
+  readonly kind?: 'report' | 'shared';
+  readonly standards?: readonly string[];
+  readonly tags?: readonly string[];
+  readonly inputs: readonly RouteMetaInputSummary[];
+}
 
 export const LIBRARY_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const GENERATED_DIR = join(LIBRARY_ROOT, 'api', '_generated');
@@ -30,6 +56,9 @@ let cachedSourceManifestById:
 const cachedSourceInputNamesById = new Map<string, readonly string[]>();
 let cachedHomeHtml: string | undefined;
 let cachedStyleCss: string | undefined;
+let cachedRouteMeta: readonly RouteMetaEntry[] | undefined;
+let cachedRouteMetaById: ReadonlyMap<string, RouteMetaEntry> | undefined;
+let cachedRouteIndex: LibraryRouteIndex | undefined;
 
 function skipPythonQuotedString(source: string, startIndex: number): number {
   const quoteChar = source[startIndex] ?? '';
@@ -235,6 +264,55 @@ export function getCatalogEntry(id: string): CatalogReportSummary | undefined {
     getCatalog();
   }
   return cachedCatalogById?.get(id);
+}
+
+export function getRouteMeta(): readonly RouteMetaEntry[] {
+  if (cachedRouteMeta) return cachedRouteMeta;
+  const generatedPath = join(GENERATED_DIR, 'route-meta.json');
+  if (existsSync(generatedPath)) {
+    const parsed = JSON.parse(
+      readFileSync(generatedPath, 'utf8'),
+    ) as RouteMetaEntry[];
+    cachedRouteMeta = parsed;
+    cachedRouteMetaById = new Map(parsed.map((item) => [item.id, item]));
+    cachedRouteIndex = buildLibraryRouteIndexFromCanonical(parsed);
+    return cachedRouteMeta;
+  }
+  const catalog = getCatalog();
+  const routeIndex = buildLibraryRouteIndex(catalog);
+  const synthesized: RouteMetaEntry[] = catalog.map((item) => ({
+    id: item.id,
+    canonicalPath:
+      routeIndex.pathById.get(item.id) ??
+      `/calc/${encodeURIComponent(item.id)}`,
+    title: item.title,
+    ...(item.description !== undefined
+      ? { description: item.description }
+      : {}),
+    ...(item.group !== undefined ? { group: item.group } : {}),
+    ...(item.kind !== undefined ? { kind: item.kind } : {}),
+    ...(item.standards !== undefined ? { standards: item.standards } : {}),
+    ...(item.tags !== undefined ? { tags: item.tags } : {}),
+    inputs: [],
+  }));
+  cachedRouteMeta = synthesized;
+  cachedRouteMetaById = new Map(synthesized.map((item) => [item.id, item]));
+  cachedRouteIndex = routeIndex;
+  return cachedRouteMeta;
+}
+
+export function getRouteMetaEntry(id: string): RouteMetaEntry | undefined {
+  if (!cachedRouteMetaById) {
+    getRouteMeta();
+  }
+  return cachedRouteMetaById?.get(id);
+}
+
+export function getRouteIndex(): LibraryRouteIndex {
+  if (!cachedRouteIndex) {
+    getRouteMeta();
+  }
+  return cachedRouteIndex as LibraryRouteIndex;
 }
 
 export function getManifestEntry(id: string): ReportManifestEntry | undefined {

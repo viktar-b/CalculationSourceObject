@@ -1,6 +1,14 @@
 import type { CalculationAppInputToolbarContext } from '@cs-object/react/workspace';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  buildCanonicalTableHref,
+  detectJurisdictionFromReportId,
+} from '../lib/routes.ts';
+import {
+  type DesignBasisId,
+  resolveModeForReportId,
+} from '../tables/table-config.ts';
+import {
   fetchSectionSeriesList,
   fetchSeriesSections,
   filterCatalogEntries,
@@ -23,11 +31,13 @@ export function presetEntryKey(
 
 export interface SectionPresetPickerProps {
   readonly context: CalculationAppInputToolbarContext;
+  readonly activeBasis?: DesignBasisId;
   readonly onOpenTables?: (href: string) => void;
 }
 
 export function SectionPresetPicker({
   context,
+  activeBasis,
   onOpenTables,
 }: SectionPresetPickerProps) {
   const { reportId, definition, busy, applyInputs } = context;
@@ -155,10 +165,23 @@ export function SectionPresetPicker({
     return null;
   }
 
-  const defaultTablesSeries =
-    selectedSeries === 'all' ? compatibleSeries[0].id : selectedSeries;
-  const basisSuffix = reportId.startsWith('uk-') ? '&basis=uk' : '';
-  const tablesHref = `/tables?series=${encodeURIComponent(defaultTablesSeries)}&report=${encodeURIComponent(reportId)}${basisSuffix}`;
+  const defaultTablesSeriesObj =
+    selectedSeries === 'all'
+      ? compatibleSeries[0]
+      : (compatibleSeries.find((item) => item.id === selectedSeries) ??
+        compatibleSeries[0]);
+  const defaultTablesMode = resolveModeForReportId(
+    defaultTablesSeriesObj.shape,
+    reportId,
+  );
+  const reportBasis = detectJurisdictionFromReportId(reportId);
+  const sheetBasis: DesignBasisId =
+    reportBasis !== 'cen' ? reportBasis : (activeBasis ?? 'cen');
+  const tablesHref = buildCanonicalTableHref(
+    defaultTablesSeriesObj.id,
+    defaultTablesMode,
+    sheetBasis,
+  );
 
   function handleSelectPreset(entry: SectionCatalogEntryDto) {
     const projected = projectPresetInputsForCalculation(
@@ -193,6 +216,8 @@ export function SectionPresetPicker({
           onClick={(event) => {
             if (
               onOpenTables &&
+              !event.defaultPrevented &&
+              event.button === 0 &&
               !event.metaKey &&
               !event.ctrlKey &&
               !event.shiftKey &&

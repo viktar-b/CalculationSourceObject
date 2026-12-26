@@ -14,7 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { HttpError, parseDevInputRequest } from '@cs-object/cli/server';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { buildProblemDetails } from '../../library/api/_lib/http.ts';
-import { getCatalog, getDefinition } from '../../library/api/_lib/manifest.ts';
+import {
+  getCatalog,
+  getDefinition,
+  getRouteIndex,
+} from '../../library/api/_lib/manifest.ts';
 import {
   negotiateContentType,
   prefersMarkdown,
@@ -43,6 +47,7 @@ import {
 import * as gateway from '../../library/api/gateway.ts';
 import * as mcp from '../../library/api/mcp.ts';
 import * as site from '../../library/api/site.ts';
+import { listAllValidTablePaths } from '../../library/src/lib/routes.ts';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const libraryDir = join(repoRoot, 'library');
@@ -435,6 +440,37 @@ describe('3. OpenAPI 3.1 spec, RFC 9727 API catalog, llms.txt, sitemap, robots',
     expect(sitemap).toContain('<urlset');
     expect(sitemap).toContain('<loc>https://library.cs-object.com/</loc>');
     expect(sitemap).toContain('<loc>https://library.cs-object.com/docs</loc>');
+    expect(sitemap).toContain(
+      '<loc>https://library.cs-object.com/changes</loc>',
+    );
+    expect(sitemap).toContain(
+      '<loc>https://library.cs-object.com/tables</loc>',
+    );
+    expect(sitemap).not.toContain('/calc/');
+    expect(sitemap).not.toContain('/#');
+
+    const routeIndex = getRouteIndex();
+    expect(routeIndex.entries).toHaveLength(174);
+    for (const entry of routeIndex.entries) {
+      expect(sitemap).toContain(
+        `<loc>https://library.cs-object.com${entry.canonicalPath}</loc>`,
+      );
+    }
+    const validTablePaths = listAllValidTablePaths();
+    expect(validTablePaths).toHaveLength(121);
+    for (const tableEntry of validTablePaths) {
+      expect(sitemap).toContain(
+        `<loc>https://library.cs-object.com${tableEntry.path}</loc>`,
+      );
+    }
+
+    expect(llms).toContain(
+      'https://library.cs-object.com/standards/en1993/gen1/cen/hot-rolled-i/properties',
+    );
+    expect(llms).toContain(
+      'https://library.cs-object.com/tables/en/ipe/properties',
+    );
+    expect(llms).toContain('/api/v1/reports/');
 
     const robotsRes = site.GET(
       new Request('https://library.cs-object.com/robots.txt'),
@@ -1437,8 +1473,11 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(mcpProblem.error.data.code).toBe('rate_limit_exceeded');
   });
 
-  test('/changes, /calc/<id>, and /calc/<id>/changes negotiate HTML/Markdown, reject unknown IDs, and buildLibraryHistory extracts real git patches', async () => {
+  test('/changes, canonical calc/changes routes, 308 legacy /calc redirects, and buildLibraryHistory git patches', async () => {
+    const routeIndex = getRouteIndex();
     const firstId = getCatalog()[0]?.id ?? 'en1993-elastic-constants';
+    const firstCanonicalPath = routeIndex.pathById.get(firstId);
+    expect(firstCanonicalPath).toBeTruthy();
 
     const changesHtml = await site.GET(
       new Request('https://library.cs-object.com/changes', {
@@ -1447,6 +1486,9 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     expect(changesHtml.status).toBe(200);
     expect(changesHtml.headers.get('content-type')).toContain('text/html');
+    expect(await changesHtml.text()).toContain(
+      '<link rel="canonical" href="https://library.cs-object.com/changes" />',
+    );
 
     const changesMd = await site.GET(
       new Request('https://library.cs-object.com/changes', {
@@ -1455,29 +1497,63 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     expect(changesMd.status).toBe(200);
     expect(changesMd.headers.get('content-type')).toContain('text/markdown');
-    expect(await changesMd.text()).toContain(`/calc/${firstId}/changes`);
+    expect(await changesMd.text()).toContain(`${firstCanonicalPath}/changes`);
 
-    const calcChangesHtml = await site.GET(
-      new Request(`https://library.cs-object.com/calc/${firstId}/changes`, {
+    const canonicalChangesHtml = await site.GET(
+      new Request(
+        `https://library.cs-object.com${firstCanonicalPath}/changes?ignored=1`,
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(canonicalChangesHtml.status).toBe(200);
+    const canonicalChangesBody = await canonicalChangesHtml.text();
+    expect(canonicalChangesBody).toContain(
+      `<link rel="canonical" href="https://library.cs-object.com${firstCanonicalPath}/changes" />`,
+    );
+
+    const canonicalChangesMd = await site.GET(
+      new Request(
+        `https://library.cs-object.com${firstCanonicalPath}/changes`,
+        {
+          headers: { Accept: 'text/markdown' },
+        },
+      ),
+    );
+    expect(canonicalChangesMd.status).toBe(200);
+    expect(await canonicalChangesMd.text()).toContain(
+      `/history/${firstId}.json`,
+    );
+
+    const canonicalDirectHtml = await site.GET(
+      new Request(`https://library.cs-object.com${firstCanonicalPath}`, {
         headers: { Accept: 'text/html' },
       }),
     );
-    expect(calcChangesHtml.status).toBe(200);
+    expect(canonicalDirectHtml.status).toBe(200);
 
-    const calcChangesMd = await site.GET(
-      new Request(`https://library.cs-object.com/calc/${firstId}/changes`, {
-        headers: { Accept: 'text/markdown' },
-      }),
+    // Legacy /calc/<id> and /calc/<id>/changes return HTTP 308 permanent redirects
+    // preserving user query params and stripping Vercel's synthetic __path param.
+    const legacyCalcRedirect = await site.GET(
+      new Request(
+        `https://library.cs-object.com/api/site?__path=/calc/${firstId}&foo=42`,
+        { headers: { Accept: 'text/html' } },
+      ),
     );
-    expect(calcChangesMd.status).toBe(200);
-    expect(await calcChangesMd.text()).toContain(`/history/${firstId}.json`);
+    expect(legacyCalcRedirect.status).toBe(308);
+    expect(legacyCalcRedirect.headers.get('location')).toBe(
+      `${firstCanonicalPath}?foo=42`,
+    );
 
-    const calcDirectHtml = await site.GET(
-      new Request(`https://library.cs-object.com/calc/${firstId}`, {
-        headers: { Accept: 'text/html' },
-      }),
+    const legacyCalcChangesRedirect = await site.GET(
+      new Request(
+        `https://library.cs-object.com/api/site?__path=/calc/${firstId}/changes&tab=diff`,
+        { headers: { Accept: 'text/html' } },
+      ),
     );
-    expect(calcDirectHtml.status).toBe(200);
+    expect(legacyCalcChangesRedirect.status).toBe(308);
+    expect(legacyCalcChangesRedirect.headers.get('location')).toBe(
+      `${firstCanonicalPath}/changes?tab=diff`,
+    );
 
     const unknownCalc = await site.GET(
       new Request('https://library.cs-object.com/calc/does-not-exist/changes', {
@@ -1486,10 +1562,20 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     expect(unknownCalc.status).toBe(404);
 
-    const postCalcChanges = await site.POST(
-      new Request(`https://library.cs-object.com/calc/${firstId}/changes`, {
-        method: 'POST',
+    const unknownCalcDirect = await site.GET(
+      new Request('https://library.cs-object.com/calc/does-not-exist', {
+        headers: { Accept: 'text/html' },
       }),
+    );
+    expect(unknownCalcDirect.status).toBe(404);
+
+    const postCalcChanges = await site.POST(
+      new Request(
+        `https://library.cs-object.com${firstCanonicalPath}/changes`,
+        {
+          method: 'POST',
+        },
+      ),
     );
     expect(postCalcChanges.status).toBe(405);
 
@@ -1737,4 +1823,185 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       exprEquals({ kind: 'num', value: 1.0 }, { kind: 'num', value: 1.25 }),
     ).toBe(false);
   }, 120_000);
+
+  test('Option 2 canonical calculation routes, Class 1 302 fallbacks, /tables/en/{series}/{mode}, and query-stripped SSR canonicals', async () => {
+    // 1. Canonical calculation paths across assemblies, clauses, and core geometry
+    const sampleRoutes = [
+      {
+        path: '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+        reportId: 'en1993-hot-formed-i-beam-check',
+        query: '?section_depth=460&applied_moment_y=250',
+      },
+      {
+        path: '/standards/en1993/gen1/uk/hot-rolled-i/beam-check',
+        reportId: 'uk-en1993-hot-rolled-i-beam-check',
+        query: '?section_depth=460',
+      },
+      {
+        path: '/standards/en1993/gen1/de/clauses/national-annex',
+        reportId: 'de-en1993-national-annex',
+        query: '?gamma_m0=1.0',
+      },
+      {
+        path: '/standards/en1993/gen1/cen/clauses/elastic-constants',
+        reportId: 'en1993-elastic-constants',
+        query: '',
+      },
+      {
+        path: '/geometry/sections/i-beam',
+        reportId: 'i-beam-section-properties',
+        query: '?h=300',
+      },
+      {
+        path: '/geometry/primitives/fillet-pna',
+        reportId: 'geometry-fillet-zone-pna',
+        query: '?r=15',
+      },
+    ] as const;
+
+    for (const sample of sampleRoutes) {
+      const htmlRes = site.GET(
+        new Request(
+          `https://library.cs-object.com/api/site?__path=${encodeURIComponent(sample.path)}${sample.query ? `&${sample.query.slice(1)}` : ''}`,
+          { headers: { Accept: 'text/html' } },
+        ),
+      );
+      expect(htmlRes.status, sample.path).toBe(200);
+      expect(htmlRes.headers.get('content-type')).toBe(
+        'text/html; charset=utf-8',
+      );
+      expect(htmlRes.headers.get('vary')).toBe('Accept');
+      const html = await htmlRes.text();
+      expect(html).toContain(
+        `<link rel="canonical" href="https://library.cs-object.com${sample.path}" />`,
+      );
+      expect(html).toContain(
+        `<meta property="og:url" content="https://library.cs-object.com${sample.path}" />`,
+      );
+      expect(html).not.toContain('section_depth=460');
+      expect(html).not.toContain('__path=');
+      expect(html).toContain(`<code>${sample.reportId}</code>`);
+
+      const mdRes = site.GET(
+        new Request(`https://library.cs-object.com${sample.path}`, {
+          headers: { Accept: 'text/markdown' },
+        }),
+      );
+      expect(mdRes.status, sample.path).toBe(200);
+      expect(mdRes.headers.get('content-type')).toBe(
+        'text/markdown; charset=utf-8',
+      );
+      expect(mdRes.headers.get('vary')).toBe('Accept');
+      const md = await mdRes.text();
+      expect(md).toContain(`https://library.cs-object.com${sample.path}`);
+      expect(md).toContain(`/api/v1/reports/${sample.reportId}`);
+    }
+
+    // 2. Class 1 jurisdiction 302 fallback for supported non-CEN bases (de, uk),
+    //    stripping __path and normalizing basis without duplicates.
+    const deFallback = site.GET(
+      new Request(
+        'https://library.cs-object.com/api/site?__path=/standards/en1993/gen1/de/hot-rolled-i/beam-check&section_depth=460&basis=uk',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(deFallback.status).toBe(302);
+    expect(deFallback.headers.get('location')).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/beam-check?section_depth=460&basis=de',
+    );
+
+    const ukClass1Fallback = site.GET(
+      new Request(
+        'https://library.cs-object.com/standards/en1993/gen1/uk/hot-rolled-i/compression?section_depth=300',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(ukClass1Fallback.status).toBe(302);
+    expect(ukClass1Fallback.headers.get('location')).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/compression?section_depth=300&basis=uk',
+    );
+
+    // Arbitrary unsupported jurisdiction segments MUST 404 (never fallback-redirect)
+    const invalidJurisdiction = site.GET(
+      new Request(
+        'https://library.cs-object.com/standards/en1993/gen1/zz/hot-rolled-i/beam-check',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(invalidJurisdiction.status).toBe(404);
+
+    // Non-existent clause under supported jurisdiction MUST 404
+    const missingClause = site.GET(
+      new Request(
+        'https://library.cs-object.com/standards/en1993/gen1/de/clauses/does-not-exist',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(missingClause.status).toBe(404);
+
+    // 3. Canonical /tables/en/{series}/{mode} SSR HTML (query-stripped canonical) & Markdown
+    const tableHtmlRes = site.GET(
+      new Request(
+        'https://library.cs-object.com/tables/en/ub/beam-check?basis=uk&applied_moment_y=250',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(tableHtmlRes.status).toBe(200);
+    expect(tableHtmlRes.headers.get('vary')).toBe('Accept');
+    const tableHtml = await tableHtmlRes.text();
+    expect(tableHtml).toContain(
+      '<link rel="canonical" href="https://library.cs-object.com/tables/en/ub/beam-check" />',
+    );
+    expect(tableHtml).toContain(
+      '<meta property="og:url" content="https://library.cs-object.com/tables/en/ub/beam-check" />',
+    );
+    expect(tableHtml).not.toContain('applied_moment_y=250');
+    expect(tableHtml).toContain('Universal Beams (UB)');
+
+    const tableMdRes = site.GET(
+      new Request(
+        'https://library.cs-object.com/tables/en/ub/beam-check?basis=uk',
+        { headers: { Accept: 'text/markdown' } },
+      ),
+    );
+    expect(tableMdRes.status).toBe(200);
+    expect(tableMdRes.headers.get('content-type')).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    const tableMd = await tableMdRes.text();
+    expect(tableMd).toContain('Universal Beams (UB)');
+    expect(tableMd).toContain(
+      'https://library.cs-object.com/tables/en/ub/beam-check',
+    );
+    expect(tableMd).toContain(
+      '/standards/en1993/gen1/uk/hot-rolled-i/beam-check',
+    );
+
+    // Incompatible (series, mode) or unknown series/catalog MUST 404
+    expect(
+      site.GET(
+        new Request(
+          'https://library.cs-object.com/tables/en/ehs-hf/beam-check',
+          {
+            headers: { Accept: 'text/html' },
+          },
+        ),
+      ).status,
+    ).toBe(404);
+    expect(
+      site.GET(
+        new Request(
+          'https://library.cs-object.com/tables/en/unknown-series/properties',
+          { headers: { Accept: 'text/html' } },
+        ),
+      ).status,
+    ).toBe(404);
+    expect(
+      site.GET(
+        new Request('https://library.cs-object.com/tables/us/ipe/properties', {
+          headers: { Accept: 'text/html' },
+        }),
+      ).status,
+    ).toBe(404);
+  });
 });

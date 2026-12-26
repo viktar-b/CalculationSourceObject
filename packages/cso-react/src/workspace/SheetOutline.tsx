@@ -1,7 +1,11 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import type { SheetOutlineEntry } from './sheet-outline.ts';
+import { isPlainLeftClick } from './router.ts';
+import {
+  KEY_RESULTS_OUTLINE_ID,
+  type SheetOutlineEntry,
+} from './sheet-outline.ts';
 import { Button } from './ui/button.tsx';
 import { cn } from './ui/cn.ts';
 import {
@@ -16,7 +20,13 @@ export interface SheetOutlineProps {
   readonly entries: readonly SheetOutlineEntry[];
   readonly activeId?: string;
   readonly onSelect: (id: string) => void;
+  readonly buildHref?: (id: string) => string;
   readonly className?: string;
+}
+
+function defaultOutlineHref(id: string): string {
+  const fragment = id === KEY_RESULTS_OUTLINE_ID ? 'cso-key-results' : id;
+  return `#${encodeURIComponent(fragment)}`;
 }
 
 export interface SheetOutlineRailProps extends SheetOutlineProps {
@@ -33,24 +43,11 @@ export interface SheetOutlineRailProps extends SheetOutlineProps {
   readonly obscured?: boolean;
 }
 
-const RAIL_INDENT_CLASS: readonly string[] = [
-  'pl-2.5',
-  'pl-5',
-  'pl-7',
-  'pl-9',
-];
+const RAIL_INDENT_CLASS: readonly string[] = ['pl-2.5', 'pl-5', 'pl-7', 'pl-9'];
 
-const MENU_INDENT_CLASS: readonly string[] = [
-  'pl-2',
-  'pl-5',
-  'pl-8',
-  'pl-10',
-];
+const MENU_INDENT_CLASS: readonly string[] = ['pl-2', 'pl-5', 'pl-8', 'pl-10'];
 
-function indentClass(
-  depth: number,
-  scale: readonly string[],
-): string {
+function indentClass(depth: number, scale: readonly string[]): string {
   const index = Math.min(scale.length - 1, Math.max(0, depth));
   return scale[index] ?? scale[0];
 }
@@ -59,30 +56,33 @@ export function SheetOutlineRail({
   entries,
   activeId,
   onSelect,
+  buildHref,
   layout = 'sticky',
   stickyOffsetClassName = 'top-0',
   obscured = false,
   className,
 }: SheetOutlineRailProps) {
   const railRef = useRef<HTMLElement>(null);
-  const activeItemRef = useRef<HTMLButtonElement>(null);
+  const activeItemRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     const rail = railRef.current;
-    const button = activeItemRef.current;
-    if (!rail || !button || obscured) return;
+    const link = activeItemRef.current;
+    if (!rail || !link || obscured) return;
     // Scroll only the rail itself; calling scrollIntoView() would walk up to
     // `.cso-workspace-preview` and cancel smooth jumps to sheet sections.
     const railRect = rail.getBoundingClientRect();
-    const buttonRect = button.getBoundingClientRect();
-    if (buttonRect.top < railRect.top + 8) {
-      rail.scrollTop -= railRect.top + 8 - buttonRect.top;
-    } else if (buttonRect.bottom > railRect.bottom - 8) {
-      rail.scrollTop += buttonRect.bottom - (railRect.bottom - 8);
+    const linkRect = link.getBoundingClientRect();
+    if (linkRect.top < railRect.top + 8) {
+      rail.scrollTop -= railRect.top + 8 - linkRect.top;
+    } else if (linkRect.bottom > railRect.bottom - 8) {
+      rail.scrollTop += linkRect.bottom - (railRect.bottom - 8);
     }
   }, [activeId, obscured]);
 
   if (entries.length === 0) return null;
+
+  const resolveHref = buildHref ?? defaultOutlineHref;
 
   return (
     <nav
@@ -110,15 +110,20 @@ export function SheetOutlineRail({
           const isActive = entry.id === activeId;
           return (
             <li key={entry.id} className="min-w-0">
-              <button
+              <a
                 ref={isActive ? activeItemRef : undefined}
-                type="button"
+                href={resolveHref(entry.id)}
                 tabIndex={obscured ? -1 : undefined}
                 aria-current={isActive ? 'location' : undefined}
                 title={
                   entry.number ? `${entry.number} ${entry.title}` : entry.title
                 }
-                onClick={() => onSelect(entry.id)}
+                onClick={(event) => {
+                  if (isPlainLeftClick(event)) {
+                    event.preventDefault();
+                    onSelect(entry.id);
+                  }
+                }}
                 className={cn(
                   '-ml-px flex w-full cursor-pointer items-baseline gap-1.5 border-l-2 py-1 pr-2 text-left leading-snug transition-colors',
                   indentClass(entry.depth, RAIL_INDENT_CLASS),
@@ -139,7 +144,7 @@ export function SheetOutlineRail({
                   </span>
                 )}
                 <span className="min-w-0 truncate">{entry.title}</span>
-              </button>
+              </a>
             </li>
           );
         })}
@@ -152,12 +157,16 @@ export function SheetOutlineMenu({
   entries,
   activeId,
   onSelect,
+  buildHref,
   className,
 }: SheetOutlineProps) {
   if (entries.length === 0) return null;
 
   const active = entries.find((entry) => entry.id === activeId) ?? entries[0];
-  const sectionCount = entries.filter((entry) => entry.kind === 'section').length;
+  const sectionCount = entries.filter(
+    (entry) => entry.kind === 'section',
+  ).length;
+  const resolveHref = buildHref ?? defaultOutlineHref;
 
   return (
     <DropdownMenu>
@@ -202,7 +211,17 @@ export function SheetOutlineMenu({
           return (
             <DropdownMenuItem
               key={entry.id}
-              onClick={() => onSelect(entry.id)}
+              render={
+                <a
+                  href={resolveHref(entry.id)}
+                  onClick={(event) => {
+                    if (isPlainLeftClick(event)) {
+                      event.preventDefault();
+                      onSelect(entry.id);
+                    }
+                  }}
+                />
+              }
               className={cn(
                 'flex items-baseline gap-1.5 py-1.5 pr-2 text-xs leading-snug',
                 indentClass(entry.depth, MENU_INDENT_CLASS),

@@ -200,6 +200,183 @@ export function applyNumericInputOverrides(
   return { values: next, appliedCount };
 }
 
+export type QueryInputOverrideReason =
+  'unknown' | 'invalid' | 'choice' | 'bounds';
+
+export interface QueryInputOverrideIssue {
+  readonly key: string;
+  readonly rawValue: string;
+  readonly reason: QueryInputOverrideReason;
+  readonly message: string;
+}
+
+export interface QueryInputOverrideResult {
+  readonly values: Record<string, string>;
+  readonly appliedKeys: readonly string[];
+  readonly issues: readonly QueryInputOverrideIssue[];
+}
+
+const UNSAFE_PARAM_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function collectRawParamMap(
+  rawParams:
+    | Readonly<Record<string, string>>
+    | URLSearchParams
+    | Iterable<readonly [string, string]>
+    | undefined,
+): Map<string, string> {
+  const collected = new Map<string, string>();
+  if (!rawParams) return collected;
+  if (rawParams instanceof URLSearchParams) {
+    for (const [key, value] of rawParams.entries()) {
+      if (!UNSAFE_PARAM_KEYS.has(key)) {
+        collected.set(key, value);
+      }
+    }
+    return collected;
+  }
+  if (Symbol.iterator in rawParams) {
+    for (const [key, value] of rawParams) {
+      if (!UNSAFE_PARAM_KEYS.has(key)) {
+        collected.set(key, value);
+      }
+    }
+    return collected;
+  }
+  for (const [key, value] of Object.entries(rawParams)) {
+    if (!UNSAFE_PARAM_KEYS.has(key) && typeof value === 'string') {
+      collected.set(key, value);
+    }
+  }
+  return collected;
+}
+
+function formatQueryNumericToken(value: number, kind: NumericKind): string {
+  if (Object.is(value, -0)) return kind === 'int' ? '0' : '-0.0';
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
+    return value.toExponential();
+  }
+  return String(value);
+}
+
+export function applyQueryInputOverrides(
+  inputs: readonly DefaultableNumericInput[],
+  baseValues: Readonly<Record<string, string>>,
+  rawParams:
+    | Readonly<Record<string, string>>
+    | URLSearchParams
+    | Iterable<readonly [string, string]>
+    | undefined,
+  options?: { readonly reservedKeys?: ReadonlySet<string> },
+): QueryInputOverrideResult {
+  const next: Record<string, string> = { ...baseValues };
+  const appliedKeys: string[] = [];
+  const issues: QueryInputOverrideIssue[] = [];
+  const reservedKeys = options?.reservedKeys;
+  const inputByName = new Map(inputs.map((input) => [input.name, input]));
+  const params = collectRawParamMap(rawParams);
+
+  for (const [key, rawValue] of params.entries()) {
+    if (reservedKeys?.has(key)) continue;
+    const input = inputByName.get(key);
+    if (!input) {
+      issues.push({
+        key,
+        rawValue,
+        reason: 'unknown',
+        message: `Unknown parameter "${key}"`,
+      });
+      continue;
+    }
+
+    let canonicalToken: string;
+    try {
+      canonicalToken = parseInputJsonToken(
+        rawValue,
+        input.name,
+        input.numericType,
+      );
+    } catch (error) {
+      issues.push({
+        key,
+        rawValue,
+        reason: 'invalid',
+        message:
+          error instanceof Error
+            ? error.message
+            : `Invalid numeric value for ${input.name}`,
+      });
+      continue;
+    }
+
+    const numeric = Number(canonicalToken);
+    if (
+      input.choices &&
+      input.choices.length > 0 &&
+      !matchesInputChoice(numeric, input.choices)
+    ) {
+      issues.push({
+        key,
+        rawValue,
+        reason: 'choice',
+        message: `${input.name} value "${rawValue.trim()}" is not an allowed choice`,
+      });
+      continue;
+    }
+
+    if (input.bounds && !matchesInputBounds(numeric, input.bounds)) {
+      const hint = formatBoundsHint(input.bounds);
+      issues.push({
+        key,
+        rawValue,
+        reason: 'bounds',
+        message: hint
+          ? `${input.name} value "${rawValue.trim()}" is outside bounds ${hint}`
+          : `${input.name} value "${rawValue.trim()}" is outside allowed bounds`,
+      });
+      continue;
+    }
+
+    next[input.name] = formatNumericInputText(numeric, input.numericType);
+    appliedKeys.push(input.name);
+  }
+
+  return { values: next, appliedKeys, issues };
+}
+
+export function diffInputValuesFromDefaults(
+  inputs: readonly DefaultableNumericInput[],
+  values: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const diff: Record<string, string> = {};
+  for (const input of inputs) {
+    const raw = readInputValue(values, input.name).trim();
+    if (!raw) continue;
+    let canonicalToken: string;
+    try {
+      canonicalToken = parseInputJsonToken(raw, input.name, input.numericType);
+    } catch {
+      continue;
+    }
+    const numeric = Number(canonicalToken);
+    if (
+      input.choices &&
+      input.choices.length > 0 &&
+      !matchesInputChoice(numeric, input.choices)
+    ) {
+      continue;
+    }
+    if (input.bounds && !matchesInputBounds(numeric, input.bounds)) {
+      continue;
+    }
+    if (input.default !== undefined && Object.is(numeric, input.default)) {
+      continue;
+    }
+    diff[input.name] = formatQueryNumericToken(numeric, input.numericType);
+  }
+  return diff;
+}
+
 export function canCalculateInputValues(
   inputs: readonly DefaultableNumericInput[],
   values: Readonly<Record<string, string>>,

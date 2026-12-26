@@ -10,6 +10,8 @@ import {
   type WorkspaceInputChoice,
   type WorkspaceInputField,
 } from './inputs.ts';
+import { reportHashHref } from './navigation.ts';
+import { isPlainLeftClick } from './router.ts';
 import { Button } from './ui/button.tsx';
 import { cn } from './ui/cn.ts';
 import {
@@ -43,6 +45,7 @@ export interface CalculationWorkspaceProps {
   readonly beforeInputs?: ReactNode;
   readonly afterInputs?: ReactNode;
   readonly checks?: ReactNode;
+  readonly banner?: ReactNode;
   readonly status?: ReactNode;
   readonly problem?: string;
   readonly className?: string;
@@ -54,11 +57,19 @@ export interface WorkspaceReportMenuProps<
   readonly reports: readonly Report[];
   readonly selected?: Report;
   readonly onSelect: (report: Report) => void;
+  readonly buildReportHref?: (report: Report) => string;
 }
 
 export function WorkspaceReportMenu<
   Report extends { readonly id: string; readonly title: string },
->({ reports, selected, onSelect }: WorkspaceReportMenuProps<Report>) {
+>({
+  reports,
+  selected,
+  onSelect,
+  buildReportHref,
+}: WorkspaceReportMenuProps<Report>) {
+  const resolveHref =
+    buildReportHref ?? ((report: Report) => reportHashHref(report.id));
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -84,7 +95,17 @@ export function WorkspaceReportMenu<
           <DropdownMenuItem
             key={report.id}
             className="wrap-anywhere"
-            onClick={() => onSelect(report)}
+            render={
+              <a
+                href={resolveHref(report)}
+                onClick={(event) => {
+                  if (isPlainLeftClick(event)) {
+                    event.preventDefault();
+                    onSelect(report);
+                  }
+                }}
+              />
+            }
           >
             {report.title}
           </DropdownMenuItem>
@@ -111,6 +132,7 @@ export function CalculationWorkspace({
   beforeInputs,
   afterInputs,
   checks,
+  banner,
   status,
   problem,
   className,
@@ -136,6 +158,7 @@ export function CalculationWorkspace({
         </p>
       )}
       {checks && <div className="shrink-0">{checks}</div>}
+      {banner && <div className="shrink-0">{banner}</div>}
       {sidebar ? (
         <section
           ref={previewRef}

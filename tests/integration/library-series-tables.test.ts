@@ -19,7 +19,11 @@ import {
 import { readReportIdFromHash } from '@cs-object/react/workspace';
 import { chromium } from 'playwright';
 import { describe, expect, test } from 'vitest';
-import { injectTablesPrerenderIntoHtml } from '../../library/api/_lib/site-content.ts';
+import {
+  getTablesIndexMetadata,
+  renderSpaRouteHtml,
+  renderTablesFallbackMarkup,
+} from '../../library/api/_lib/site-content.ts';
 import * as site from '../../library/api/site.ts';
 import {
   getSectionEntry,
@@ -28,6 +32,7 @@ import {
   SECTION_SERIES_IDS,
 } from '../../library/catalog/index.ts';
 import { resolvePython } from '../../library/scripts/lib-runner-utils.mjs';
+import { createLibraryRouterCodec } from '../../library/src/App.tsx';
 import {
   filterCatalogEntries,
   findCompatibleSeries,
@@ -40,6 +45,8 @@ import {
   MAX_VISIBLE_PRESETS,
   presetEntryKey,
 } from '../../library/src/catalog/SectionPresetPicker.tsx';
+import { LIBRARY_ROUTE_INDEX } from '../../library/src/lib/browser-route-index.ts';
+import { upgradeLegacyClientUrl } from '../../library/src/lib/routes.ts';
 import {
   buildBatchCacheKey,
   buildDrilldownHref,
@@ -75,6 +82,7 @@ import {
 } from '../../library/src/tables/table-config.ts';
 import {
   handleDevSectionsRequest,
+  handleDevSiteRequest,
   shouldRewriteSpaRouteToIndex,
 } from '../../library/vite.config.ts';
 
@@ -647,10 +655,14 @@ describe('3. Series table config, 20 series, Design Basis routing, UK NA.2.18 k_
         'gamma_m1',
       ]),
     );
-    expect(href.startsWith('/#en1993-hot-formed-i-beam-check?')).toBe(true);
-    const hash = href.slice(1);
-    expect(readReportIdFromHash(hash)).toBe('en1993-hot-formed-i-beam-check');
-    expect(readInputOverridesFromLocation('', hash)).toEqual({
+    expect(
+      href.startsWith('/standards/en1993/gen1/cen/hot-rolled-i/beam-check?'),
+    ).toBe(true);
+    const parsedDrilldown = new URL(href, 'https://library.cs-object.com');
+    expect(parsedDrilldown.pathname).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+    );
+    expect(readInputOverridesFromLocation(parsedDrilldown.search, '')).toEqual({
       section_depth: 306.6,
       section_width: 150,
       web_thickness: 8,
@@ -660,6 +672,111 @@ describe('3. Series table config, 20 series, Design Basis routing, UK NA.2.18 k_
       applied_moment_y: 250,
       gamma_m1: 1.1,
     });
+
+    // Class 1 basis (DE on CEN sheet) attaches ?basis=de and default-diff prunes unchanged defaults
+    const deHref = buildDrilldownHref(
+      'en1993-hot-formed-i-beam-check',
+      rows[2].entry,
+      {
+        steel_grade: 355,
+        applied_moment_y: 250,
+        gamma_m1: 1.1,
+      },
+      new Set([
+        'section_depth',
+        'section_width',
+        'web_thickness',
+        'flange_thickness',
+        'root_radius',
+        'steel_grade',
+        'applied_moment_y',
+        'gamma_m1',
+      ]),
+      {
+        basis: 'de',
+        definitionInputs: [
+          {
+            name: 'section_depth',
+            numericType: 'float',
+            glyph: 'h',
+            description: 'h',
+            unit: 'mm',
+            default: 300,
+          },
+          {
+            name: 'section_width',
+            numericType: 'float',
+            glyph: 'b',
+            description: 'b',
+            unit: 'mm',
+            default: 150,
+          },
+          {
+            name: 'web_thickness',
+            numericType: 'float',
+            glyph: 't_w',
+            description: 'tw',
+            unit: 'mm',
+            default: 7.1,
+          },
+          {
+            name: 'flange_thickness',
+            numericType: 'float',
+            glyph: 't_f',
+            description: 'tf',
+            unit: 'mm',
+            default: 10.7,
+          },
+          {
+            name: 'root_radius',
+            numericType: 'float',
+            glyph: 'r',
+            description: 'r',
+            unit: 'mm',
+            default: 15,
+          },
+          {
+            name: 'steel_grade',
+            numericType: 'float',
+            glyph: 'f_y',
+            description: 'fy',
+            unit: 'MPa',
+            default: 355,
+          },
+          {
+            name: 'applied_moment_y',
+            numericType: 'float',
+            glyph: 'M_{y,Ed}',
+            description: 'My',
+            unit: 'kNm',
+            default: 200,
+          },
+          {
+            name: 'gamma_m1',
+            numericType: 'float',
+            glyph: 'gamma_{M1}',
+            description: 'gm1',
+            unit: '-',
+            default: 1.0,
+          },
+        ],
+      },
+    );
+    const parsedDe = new URL(deHref, 'https://library.cs-object.com');
+    expect(parsedDe.pathname).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+    );
+    expect(parsedDe.searchParams.get('basis')).toBe('de');
+    // Unchanged defaults (section_width=150, steel_grade=355) are omitted
+    expect(parsedDe.searchParams.has('section_width')).toBe(false);
+    expect(parsedDe.searchParams.has('steel_grade')).toBe(false);
+    expect(parsedDe.searchParams.get('section_depth')).toBe('306.6');
+    expect(parsedDe.searchParams.get('gamma_m1')).toBe('1.1');
+
+    // Legacy readReportIdFromHash export remains untouched
+    expect(readReportIdFromHash('#en1993-hot-formed-i-beam-check?a=1')).toBe(
+      'en1993-hot-formed-i-beam-check',
+    );
   });
 });
 
@@ -1016,7 +1133,7 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev Opti
       405,
     );
 
-    // SPA fallback middleware predicate matches hosted site.ts (exact /tables, /changes, /calc/*)
+    // SPA fallback middleware predicate matches hosted site.ts (canonical paths, /tables, /changes)
     expect(
       shouldRewriteSpaRouteToIndex({
         method: 'GET',
@@ -1034,17 +1151,46 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev Opti
     expect(
       shouldRewriteSpaRouteToIndex({
         method: 'GET',
+        url: '/tables/en/chs-hf/properties',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(true);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/standards/en1993/gen1/cen/chs/properties?outside_diameter=168.3',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(true);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/standards/en1993/gen1/cen/chs/properties/changes',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(true);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
+        url: '/geometry/sections/i-beam',
+        headers: { accept: 'text/html' },
+      } as IncomingMessage),
+    ).toBe(true);
+    expect(
+      shouldRewriteSpaRouteToIndex({
+        method: 'GET',
         url: '/tables/chs-hf/168.3x6.3',
         headers: { accept: 'text/html' },
       } as IncomingMessage),
     ).toBe(false);
+    // Legacy /calc/* is handled via 308 redirect in handleDevSiteRequest, not rewritten directly
     expect(
       shouldRewriteSpaRouteToIndex({
         method: 'GET',
         url: '/calc/en1993-chs',
         headers: { accept: 'text/html' },
       } as IncomingMessage),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       shouldRewriteSpaRouteToIndex({
         method: 'GET',
@@ -1059,6 +1205,143 @@ describe('4b. Engineering safety regressions (live Python batch) & Vite dev Opti
         headers: { accept: '*/*' },
       } as IncomingMessage),
     ).toBe(false);
+
+    // Dev site middleware parity: 308 legacy redirects, 302 Class 1 fallback, 404 invalid routes, Accept: text/markdown
+    const invokeDevSite = (
+      url: string,
+      accept = 'text/html',
+      method = 'GET',
+    ): {
+      readonly handled: boolean;
+      readonly status: number;
+      readonly headers: Record<string, string>;
+      readonly body: string;
+    } => {
+      let status = 0;
+      let headers: Record<string, string> = {};
+      let body = '';
+      const req = {
+        url,
+        method,
+        headers: { accept },
+      } as unknown as IncomingMessage;
+      const res = {
+        writeHead(code: number, hdrs?: Record<string, string>) {
+          status = code;
+          if (hdrs) {
+            headers = Object.fromEntries(
+              Object.entries(hdrs).map(([k, v]) => [k.toLowerCase(), v]),
+            );
+          }
+          return this;
+        },
+        end(chunk?: string) {
+          if (chunk) body += chunk;
+          return this;
+        },
+      } as unknown as ServerResponse;
+      const handled = handleDevSiteRequest(req, res);
+      return { handled, status, headers, body };
+    };
+
+    const dev308 = invokeDevSite('/calc/en1993-chs?outside_diameter=168.3');
+    expect(dev308.handled).toBe(true);
+    expect(dev308.status).toBe(308);
+    expect(dev308.headers.location).toBe(
+      '/standards/en1993/gen1/cen/chs/properties?outside_diameter=168.3',
+    );
+
+    const dev308Changes = invokeDevSite('/calc/en1993-chs/changes');
+    expect(dev308Changes.handled).toBe(true);
+    expect(dev308Changes.status).toBe(308);
+    expect(dev308Changes.headers.location).toBe(
+      '/standards/en1993/gen1/cen/chs/properties/changes',
+    );
+
+    const dev302 = invokeDevSite(
+      '/standards/en1993/gen1/de/hot-rolled-i/beam-check?section_depth=460',
+    );
+    expect(dev302.handled).toBe(true);
+    expect(dev302.status).toBe(302);
+    expect(dev302.headers.location).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/beam-check?section_depth=460&basis=de',
+    );
+
+    expect(
+      invokeDevSite('/standards/en1993/gen1/zz/hot-rolled-i/beam-check').status,
+    ).toBe(404);
+    expect(invokeDevSite('/tables/en/ehs-hf/beam-check').status).toBe(404);
+    expect(invokeDevSite('/calc/does-not-exist').status).toBe(404);
+
+    const devCalcMd = invokeDevSite(
+      '/standards/en1993/gen1/cen/chs/properties',
+      'text/markdown',
+    );
+    expect(devCalcMd.handled).toBe(true);
+    expect(devCalcMd.status).toBe(200);
+    expect(devCalcMd.headers['content-type']).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    expect(devCalcMd.body).toContain('/api/v1/reports/en1993-chs');
+
+    const devTableMd = invokeDevSite(
+      '/tables/en/ub/beam-check',
+      'text/markdown',
+    );
+    expect(devTableMd.handled).toBe(true);
+    expect(devTableMd.status).toBe(200);
+    expect(devTableMd.headers['content-type']).toBe(
+      'text/markdown; charset=utf-8',
+    );
+    expect(devTableMd.body).toContain('Universal Beams (UB)');
+
+    // Pure legacy upgrade guardrails: root-only /#<validId>, never hijacks /docs#rate-limits or anchors
+    expect(
+      upgradeLegacyClientUrl(
+        {
+          pathname: '/',
+          search: '',
+          hash: '#en1993-chs-beam-check?outside_diameter=48.3',
+        },
+        LIBRARY_ROUTE_INDEX,
+      ),
+    ).toBe('/standards/en1993/gen1/cen/chs/beam-check?outside_diameter=48.3');
+    for (const nonHijack of [
+      { pathname: '/', search: '', hash: '#organization' },
+      { pathname: '/', search: '', hash: '#website' },
+      { pathname: '/', search: '', hash: '#app' },
+      { pathname: '/', search: '', hash: '#api' },
+      { pathname: '/', search: '', hash: '#unknown-fragment' },
+      { pathname: '/docs', search: '', hash: '#rate-limits' },
+      {
+        pathname: '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+        search: '',
+        hash: '#cso-key-results',
+      },
+      {
+        pathname: '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+        search: '',
+        hash: '#en1993-chs',
+      },
+    ]) {
+      expect(
+        upgradeLegacyClientUrl(nonHijack, LIBRARY_ROUTE_INDEX),
+        `${nonHijack.pathname}${nonHijack.hash}`,
+      ).toBeUndefined();
+    }
+    const codec = createLibraryRouterCodec(LIBRARY_ROUTE_INDEX);
+    expect(
+      codec.parse({
+        pathname: '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+        search: '?section_depth=460',
+        hash: '#cso-key-results',
+      }),
+    ).toEqual({
+      kind: 'report',
+      reportId: 'en1993-hot-formed-i-beam-check',
+      inputs: { section_depth: '460' },
+      anchor: 'cso-key-results',
+    });
   });
 
   test('resolveTableColumns produces 100% unique column labels across all 20 series × supported modes × 3 design bases', {
@@ -1664,13 +1947,24 @@ describe('5. Hosted site routing for /tables and /calc/:id', () => {
     );
     expect(invalidTablesSubpath.status).toBe(404);
 
-    const validCalc = site.GET(
+    const legacyCalc = site.GET(
       new Request(
         'https://library.cs-object.com/calc/en1993-hot-formed-i-beam-check',
         { headers: { Accept: 'text/html' } },
       ),
     );
-    expect(validCalc.status).toBe(200);
+    expect(legacyCalc.status).toBe(308);
+    expect(legacyCalc.headers.get('location')).toBe(
+      '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+    );
+
+    const validCanonicalCalc = site.GET(
+      new Request(
+        'https://library.cs-object.com/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+        { headers: { Accept: 'text/html' } },
+      ),
+    );
+    expect(validCanonicalCalc.status).toBe(200);
 
     const invalidCalc = site.GET(
       new Request('https://library.cs-object.com/calc/not-a-real-report', {
@@ -1685,10 +1979,17 @@ describe('5. Hosted site routing for /tables and /calc/:id', () => {
     expect(sitemap).toContain(
       '<loc>https://library.cs-object.com/tables</loc>',
     );
+    expect(sitemap).toContain(
+      '<loc>https://library.cs-object.com/tables/en/ub/beam-check</loc>',
+    );
+    expect(sitemap).toContain(
+      '<loc>https://library.cs-object.com/standards/en1993/gen1/cen/hot-rolled-i/beam-check</loc>',
+    );
 
-    // HTML5 void tags (no trailing slash) and `$` replacement-pattern safety
-    const html5Template = [
+    // Explicit template marker head renderer with `$` replacement-pattern safety
+    const markerTemplate = [
       '<!doctype html><html><head>',
+      '<!--cso-head-start-->',
       '<title>Old</title>',
       '<meta name="description" content="old">',
       '<link rel="canonical" href="https://old.example/">',
@@ -1697,11 +1998,13 @@ describe('5. Hosted site routing for /tables and /calc/:id', () => {
       '<meta property="og:url" content="https://old.example/">',
       '<meta name="twitter:title" content="old">',
       '<meta name="twitter:description" content="old">',
+      '<!--cso-head-end-->',
       '</head><body><div id="root"></div></body></html>',
     ].join('\n');
-    const injected = injectTablesPrerenderIntoHtml(
-      html5Template,
-      [],
+    const injected = renderSpaRouteHtml(
+      markerTemplate,
+      getTablesIndexMetadata([]),
+      renderTablesFallbackMarkup([], 'https://example.com/$&/$$'),
       'https://example.com/$&/$$',
     );
     expect(injected).toContain(
@@ -1811,8 +2114,8 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
     const server = await startDevServer();
     const browser = await chromium.launch();
     try {
-      // 0. Verify dot-containing section ID on Vite dev server returns 200 JSON (no 404),
-      //    and dot-containing SPA path returns 200 HTML (no 404).
+      // 0. Verify dev middleware HTTP parity: dot-containing section IDs, canonical tables,
+      //    308 legacy /calc redirect, 302 Class 1 fallback, 404 invalid routes, and Markdown negotiation.
       const dotResp = await fetch(
         `${server.origin}/api/v1/sections/en/chs-hf/168.3x6.3`,
       );
@@ -1830,11 +2133,55 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(tablesSpaResp.status).toBe(200);
       expect(await tablesSpaResp.text()).toContain('<div id="root">');
 
-      const calcSpaResp = await fetch(`${server.origin}/calc/en1993-chs`, {
-        headers: { Accept: 'text/html' },
-      });
-      expect(calcSpaResp.status).toBe(200);
-      expect(await calcSpaResp.text()).toContain('<div id="root">');
+      const canonicalTableSpaResp = await fetch(
+        `${server.origin}/tables/en/chs-hf/properties`,
+        { headers: { Accept: 'text/html' } },
+      );
+      expect(canonicalTableSpaResp.status).toBe(200);
+      expect(await canonicalTableSpaResp.text()).toContain('<div id="root">');
+
+      const legacyCalcRedirectResp = await fetch(
+        `${server.origin}/calc/en1993-chs?outside_diameter=168.3`,
+        { headers: { Accept: 'text/html' }, redirect: 'manual' },
+      );
+      expect(legacyCalcRedirectResp.status).toBe(308);
+      expect(legacyCalcRedirectResp.headers.get('location')).toBe(
+        '/standards/en1993/gen1/cen/chs/properties?outside_diameter=168.3',
+      );
+
+      const class1FallbackResp = await fetch(
+        `${server.origin}/standards/en1993/gen1/de/hot-rolled-i/beam-check?section_depth=460`,
+        { headers: { Accept: 'text/html' }, redirect: 'manual' },
+      );
+      expect(class1FallbackResp.status).toBe(302);
+      expect(class1FallbackResp.headers.get('location')).toBe(
+        '/standards/en1993/gen1/cen/hot-rolled-i/beam-check?section_depth=460&basis=de',
+      );
+
+      expect(
+        (
+          await fetch(
+            `${server.origin}/standards/en1993/gen1/zz/hot-rolled-i/beam-check`,
+            { headers: { Accept: 'text/html' }, redirect: 'manual' },
+          )
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await fetch(`${server.origin}/tables/en/ehs-hf/beam-check`, {
+            headers: { Accept: 'text/html' },
+            redirect: 'manual',
+          })
+        ).status,
+      ).toBe(404);
+
+      const devMdResp = await fetch(
+        `${server.origin}/standards/en1993/gen1/cen/chs/properties`,
+        { headers: { Accept: 'text/markdown' } },
+      );
+      expect(devMdResp.status).toBe(200);
+      expect(devMdResp.headers.get('content-type')).toContain('text/markdown');
+      expect(await devMdResp.text()).toContain('/api/v1/reports/en1993-chs');
 
       const context = await browser.newContext({
         viewport: { width: 1366, height: 900 },
@@ -1848,7 +2195,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       });
 
       // 1. Start on / -> verify persistent top bar with NO disconnected "Series Tables" header button,
-      //    and verify EC3 + Tables are grouped together in the left discipline rail with NO green indicator dots.
+      //    and verify EC3 + Tables are grouped together in the left discipline rail with real <a href> links.
       await page.goto(`${server.origin}/`, {
         waitUntil: 'domcontentloaded',
       });
@@ -1857,7 +2204,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await toolbar.textContent()).toContain('CSO Library');
       expect(
         await toolbar
-          .locator('a[href="/tables"], button', { hasText: 'Series Tables' })
+          .locator('a[href^="/tables"], button', { hasText: 'Series Tables' })
           .count(),
       ).toBe(0);
 
@@ -1870,16 +2217,52 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       const steelRailBtn = steelGroup.getByRole('button', {
         name: /Steel \(EN 1993\)/,
       });
-      const tablesRailBtn = steelGroup.getByRole('button', {
+      const tablesRailLink = steelGroup.getByRole('link', {
         name: /Series Tables \(EN 1993\)/,
       });
       expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
-      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('false');
+      expect(await tablesRailLink.getAttribute('aria-current')).toBeNull();
+      expect(await tablesRailLink.getAttribute('href')).toBe(
+        '/tables/en/ipe/properties?basis=cen',
+      );
       expect(await steelGroup.locator('.rounded-full').count()).toBe(0);
 
-      // 2. Click Tables in the left rail -> persistent top bar stays mounted with contextual breadcrumb & export buttons
-      await tablesRailBtn.click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
+      // Verify sidebar report items render real canonical <a href> links and do NOT hijack modifier-clicks
+      await sidebar.getByRole('tab', { name: 'Sections' }).click();
+      const hotRolledBeamLink = sidebar.locator(
+        'a[href="/standards/en1993/gen1/cen/hot-rolled-i/beam-check"]',
+      );
+      await hotRolledBeamLink.waitFor({ state: 'visible' });
+      const modifierDefaultPrevented = await hotRolledBeamLink.evaluate(
+        (el) => {
+          let wasPrevented = false;
+          const probe = (event: MouseEvent) => {
+            wasPrevented = event.defaultPrevented;
+            event.preventDefault();
+          };
+          window.addEventListener('click', probe, false);
+          el.dispatchEvent(
+            new MouseEvent('click', {
+              bubbles: true,
+              cancelable: true,
+              button: 0,
+              metaKey: true,
+            }),
+          );
+          window.removeEventListener('click', probe, false);
+          return wasPrevented;
+        },
+      );
+      expect(modifierDefaultPrevented).toBe(false);
+      expect(await page.evaluate(() => window.location.pathname)).toBe('/');
+
+      // 2. Click Tables in the left rail -> canonical /tables/en/ipe/properties?basis=cen with persistent top bar
+      await tablesRailLink.click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname === '/tables/en/ipe/properties' &&
+          new URLSearchParams(window.location.search).get('basis') === 'cen',
+      );
       await toolbar.waitFor({ state: 'visible' });
       expect(await toolbar.textContent()).toContain('CSO Library');
       expect(await toolbar.textContent()).toContain('Steel / Series Tables');
@@ -1888,7 +2271,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(
         await toolbar.getByRole('button', { name: 'Inputs' }).count(),
       ).toBe(0);
-      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(await tablesRailLink.getAttribute('aria-current')).toBe('page');
       expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('false');
 
       // Sidebar body switches to the 20-series CEN-first catalog browser with 4 groups (no Fasteners!)
@@ -1901,6 +2284,11 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .locator('[data-slot="series-sidebar-item"]')
           .count(),
       ).toBe(20);
+      expect(
+        await seriesSidebar
+          .locator('[data-series-id="ub"]')
+          .getAttribute('href'),
+      ).toBe('/tables/en/ub/properties?basis=cen');
       const sidebarText = (await seriesSidebar.textContent()) ?? '';
       for (const groupName of [
         'European EN 10365',
@@ -1920,8 +2308,11 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
       await page.getByText('Verified', { exact: true }).waitFor();
 
-      // 3. Pick CHS (HF) and SHS (HF) using kebab-case IDs
+      // 3. Pick CHS (HF) and SHS (HF) using canonical /tables/en/{series}/{mode} paths
       await seriesSidebar.locator('[data-series-id="chs-hf"]').click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/chs-hf/properties',
+      );
       await page.getByText('168.3x6.3 CHS').waitFor({ timeout: 30_000 });
 
       const seriesFilter = seriesSidebar.getByRole('searchbox', {
@@ -1929,13 +2320,22 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       });
       await seriesFilter.fill('SHS');
       await seriesSidebar.locator('[data-series-id="shs-hf"]').click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/shs-hf/properties',
+      );
       await page.getByText('200x200x10 SHS').waitFor({ timeout: 30_000 });
       await seriesFilter.fill('');
 
-      // 4. Switch to UB in sidebar, enter Beam Sizer mode, switch Design Basis to UK NA (routes to uk-en1993-hot-rolled-i-beam-check)
+      // 4. Switch to UB in sidebar, enter Beam Sizer mode, switch Design Basis to UK NA
       await seriesSidebar.locator('[data-series-id="ub"]').click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/properties',
+      );
       await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/beam-check',
+      );
 
       const banner = page.locator('[data-slot="lightest-passing-banner"]');
       await banner.waitFor({ timeout: 30_000 });
@@ -1945,7 +2345,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
 
       await basisSelect.selectOption('uk');
       await page.waitForFunction(
-        () => new URLSearchParams(window.location.search).get('basis') === 'uk',
+        () =>
+          window.location.pathname === '/tables/en/ub/beam-check' &&
+          new URLSearchParams(window.location.search).get('basis') === 'uk',
       );
       expect(
         await page.evaluate(
@@ -1962,6 +2364,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
 
       // 4b. Switch to Beam-Column Sizer on UB and verify Class 4 UB row errors render N/A with tooltip
       await page.getByRole('tab', { name: /Beam-Column Sizer/i }).click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/beam-column-check',
+      );
       await page
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 30_000 });
@@ -1977,6 +2382,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
 
       // 4c. Switch back to Beam Sizer (UK NA), set custom applied moment (250 kNm), filter by 457x191, and export CSV & Excel
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/beam-check',
+      );
       await banner.waitFor({ timeout: 30_000 });
       await page.locator('#param-applied_moment_y').fill('250');
       await page.locator('#compute-table').click();
@@ -2011,10 +2419,12 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(xlsxBytes[0]).toBe(0x50);
       expect(xlsxBytes[1]).toBe(0x4b);
 
-      // 5. Click 457x191x82 UB row -> opens uk-en1993-hot-rolled-i-beam-check FormulaSheet inside the SAME persistent CalculationApp shell
+      // 5. Click 457x191x82 UB row -> opens canonical /standards/en1993/gen1/uk/hot-rolled-i/beam-check inside SAME CalculationApp shell
       await page.getByRole('link', { name: /457x191x82 UB/ }).click();
-      await page.waitForFunction(() =>
-        window.location.hash.startsWith('#uk-en1993-hot-rolled-i-beam-check?'),
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/uk/hot-rolled-i/beam-check',
       );
       expect(page.url()).toContain('section_depth=460');
       expect(page.url()).toContain('section_width=191.3');
@@ -2026,18 +2436,20 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .waitFor({ timeout: 30_000 });
       await toolbar.waitFor({ state: 'visible' });
       expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
-      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('false');
+      expect(await tablesRailLink.getAttribute('aria-current')).toBeNull();
       const backToTableLink = page.locator('[data-slot="back-to-table-link"]', {
         hasText: '← Back to UB Table',
       });
       await backToTableLink.waitFor({ state: 'visible' });
       await page
-        .locator('a[href="/calc/uk-en1993-hot-rolled-i-beam-check/changes"]', {
-          hasText: 'See Changes',
-        })
+        .locator(
+          'a[href="/standards/en1993/gen1/uk/hot-rolled-i/beam-check/changes"]',
+          { hasText: 'See Changes' },
+        )
         .waitFor({ state: 'visible' });
 
-      // Verify seeded inputs + SectionPresetPicker inside Inputs drawer on UK overlay report
+      // Verify seeded inputs + SectionPresetPicker inside Inputs drawer on UK overlay report,
+      // and verify applying a preset syncs default-diff query params (clearing stale 460 / 191.3 params!)
       await page.getByRole('button', { name: 'Inputs' }).click();
       expect(await page.locator('#input-section_depth').inputValue()).toBe(
         '460.0',
@@ -2051,6 +2463,11 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
 
       const picker = page.locator('[data-slot="section-preset-picker"]');
       await picker.waitFor();
+      expect(
+        await picker
+          .getByRole('link', { name: /Open tables/i })
+          .getAttribute('href'),
+      ).toContain('basis=uk');
       await picker
         .locator('[data-slot="preset-truncation-notice"]')
         .waitFor({ timeout: 10_000 });
@@ -2068,11 +2485,33 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
+      // Preset sync replaced URL query params with default-diff values (no stale 460/191.3)
+      expect(page.url()).not.toContain('section_depth=460');
+      expect(page.url()).not.toContain('section_width=191.3');
+      expect(page.url()).toContain('applied_moment_y=250');
 
-      // 6. Click "← Back to UB Table" -> instantaneous return with preserved series, mode, basis, load, and filter
+      // Manual input edit + Calculate updates URL query params via default-diff
+      await page.locator('#input-applied_moment_y').fill('275');
+      await page.getByRole('button', { name: 'Calculate' }).click();
+      await page.waitForFunction(
+        () =>
+          new URLSearchParams(window.location.search).get(
+            'applied_moment_y',
+          ) === '275',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+
+      // 6. Click "← Back to UB Table" -> instantaneous return to /tables/en/ub/beam-check?basis=uk with preserved state
       await backToTableLink.click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
-      expect(await tablesRailBtn.getAttribute('aria-pressed')).toBe('true');
+      await page.waitForFunction(
+        () =>
+          window.location.pathname === '/tables/en/ub/beam-check' &&
+          new URLSearchParams(window.location.search).get('basis') === 'uk',
+      );
+      expect(await tablesRailLink.getAttribute('aria-current')).toBe('page');
       expect(
         await seriesSidebar
           .locator('[data-series-id="ub"]')
@@ -2095,7 +2534,8 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('link', { name: /457x191x82 UB/ })
         .waitFor({ state: 'visible' });
 
-      // 6b. Drill down again, switch to another report in sidebar -> verify ← Back to Table clears AND visiting See Changes -> Open calculator does NOT re-trigger old drilldown
+      // 6b. Drill down again, switch to another report in sidebar -> verify ← Back to Table clears,
+      //     Browser Back & Forward work across report switches, and See Changes -> Open calculator stays canonical.
       await page.getByRole('link', { name: /457x191x82 UB/ }).click();
       await page
         .getByRole('status')
@@ -2104,10 +2544,15 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       await backToTableLink.waitFor({ state: 'visible' });
 
       await sidebar.getByRole('tab', { name: 'Sections' }).click();
-      const chsSummaryLink = sidebar.locator(
-        'a[href="#en1993-hot-formed-i-section"]',
+      const hotRolledPropsLink = sidebar.locator(
+        'a[href="/standards/en1993/gen1/cen/hot-rolled-i/properties"]',
       );
-      await chsSummaryLink.click();
+      await hotRolledPropsLink.click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/properties',
+      );
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
@@ -2116,35 +2561,81 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         await page.locator('[data-slot="back-to-table-link"]').count(),
       ).toBe(0);
 
+      // Switch to a second report in sidebar, then verify Browser Back & Forward work cleanly
+      await hotRolledBeamLink.click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+      );
       await page
-        .locator('a[href="/calc/en1993-hot-formed-i-section/changes"]')
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page.goBack();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/properties',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page.goForward();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+      );
+      await page.goBack();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/properties',
+      );
+
+      await page
+        .locator(
+          'a[href="/standards/en1993/gen1/cen/hot-rolled-i/properties/changes"]',
+        )
         .click();
       await page.waitForFunction(
         () =>
           window.location.pathname ===
-          '/calc/en1993-hot-formed-i-section/changes',
+          '/standards/en1993/gen1/cen/hot-rolled-i/properties/changes',
       );
-      await page.getByRole('button', { name: 'Open calculator' }).click();
+      const openCalcLink = page.getByRole('link', { name: 'Open calculator' });
+      expect(await openCalcLink.getAttribute('href')).toBe(
+        '/standards/en1993/gen1/cen/hot-rolled-i/properties',
+      );
+      await openCalcLink.click();
       await page.waitForFunction(
-        () => window.location.hash === '#en1993-hot-formed-i-section',
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          window.location.hash === '',
       );
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
-        .waitFor({ timeout: 30_000 });
-      expect(await page.evaluate(() => window.location.hash)).toBe(
-        '#en1993-hot-formed-i-section',
-      );
+        .waitFor({ timeout: 60_000 });
       expect(
         await page.locator('[data-slot="back-to-table-link"]').count(),
       ).toBe(0);
 
-      // 7. Direct URL load /tables?series=shs&mode=beam-check&basis=de overrides persisted localStorage ('uk')
+      // 7. Direct URL load /tables?series=shs&mode=beam-check&basis=de upgrades via replaceState
+      //    to /tables/en/shs-hf/beam-check?basis=de and overrides persisted localStorage ('uk')
       await page.goto(
         `${server.origin}/tables?series=shs&mode=beam-check&basis=de`,
         {
           waitUntil: 'domcontentloaded',
         },
+      );
+      await page.waitForFunction(
+        () =>
+          window.location.pathname === '/tables/en/shs-hf/beam-check' &&
+          new URLSearchParams(window.location.search).get('basis') === 'de',
       );
       await toolbar.waitFor({ state: 'visible' });
       expect(await toolbar.textContent()).toContain('CSO Library');
@@ -2166,12 +2657,22 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .getAttribute('aria-selected'),
       ).toBe('true');
 
-      // 8. Verify direct drilldown URL open-in-new-tab + HF vs CF CHS preset applied state + "Open tables ↗" inside SectionPresetPicker
+      // 8. Legacy root-only /#<validReportId>?k=v upgrades via replaceState to canonical path,
+      //    AND "Open tables ↗" on a CEN sheet passes ?basis=cen (never silently flipping to localStorage 'de'!)
       await page.goto(
         `${server.origin}/#en1993-chs-beam-check?outside_diameter=48.3&wall_thickness=5&manufacturing_process=1`,
         {
           waitUntil: 'domcontentloaded',
         },
+      );
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/chs/beam-check' &&
+          window.location.hash === '' &&
+          new URLSearchParams(window.location.search).get(
+            'outside_diameter',
+          ) === '48.3',
       );
       await page
         .getByRole('status')
@@ -2195,11 +2696,22 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .locator('[role="option"][aria-selected="true"]')
           .count(),
       ).toBe(1);
-      await chsPicker.getByRole('link', { name: /Open tables/i }).click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
+      const chsOpenTablesLink = chsPicker.getByRole('link', {
+        name: /Open tables/i,
+      });
+      expect(await chsOpenTablesLink.getAttribute('href')).toBe(
+        '/tables/en/chs-hf/beam-check?basis=cen',
+      );
+      await chsOpenTablesLink.click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname === '/tables/en/chs-hf/beam-check' &&
+          new URLSearchParams(window.location.search).get('basis') === 'cen',
+      );
       await page
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 30_000 });
+      expect(await page.locator('#design-basis').inputValue()).toBe('cen');
       expect(
         await page
           .locator(
@@ -2208,11 +2720,11 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .getAttribute('aria-current'),
       ).toBe('true');
 
-      // 9. Verify ← Back to <Series> Table restores the exact series/mode/basis even after browsing another series via the rail
-      await page.goto(
-        `${server.origin}/tables?series=ub&mode=beam-check&basis=uk`,
-        { waitUntil: 'domcontentloaded' },
-      );
+      // 9. Verify ← Back to <Series> Table restores exact canonical /tables/en/ub/beam-check?basis=uk
+      //    even after browsing another series via the rail
+      await page.goto(`${server.origin}/tables/en/ub/beam-check?basis=uk`, {
+        waitUntil: 'domcontentloaded',
+      });
       await page
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 30_000 });
@@ -2224,20 +2736,22 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .waitFor({ timeout: 30_000 });
       await backToTableLink.waitFor({ state: 'visible' });
       // Visit Tables via rail, switch to IPE, return to Steel via rail, then click "← Back to UB Table"
-      await tablesRailBtn.click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await tablesRailLink.click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/beam-check',
+      );
       await page.getByLabel('Filter sections by designation').fill('');
       await seriesSidebar.locator('[data-series-id="ipe"]').click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ipe/beam-check',
+      );
       await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
       await steelRailBtn.click();
       await backToTableLink.waitFor({ state: 'visible' });
       await backToTableLink.click();
       await page.waitForFunction(
         () =>
-          window.location.pathname === '/tables' &&
-          new URLSearchParams(window.location.search).get('series') === 'ub' &&
-          new URLSearchParams(window.location.search).get('mode') ===
-            'beam-check' &&
+          window.location.pathname === '/tables/en/ub/beam-check' &&
           new URLSearchParams(window.location.search).get('basis') === 'uk',
       );
       await page
@@ -2251,6 +2765,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
 
       // 10. Verify k_c draft resets cleanly when switching ltb_method to 2 or changing Design Basis away from UK NA
       await page.getByRole('tab', { name: /Bending & LTB/i }).click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/bending-ltb',
+      );
       await page.getByText('Verified', { exact: true }).waitFor({
         timeout: 30_000,
       });
@@ -2296,11 +2813,11 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         await page.locator('#compute-table').getAttribute('class'),
       ).not.toContain('bg-primary');
 
-      // 11. Browser Back navigation to clean /#<same-report> resets drilldown overrides & clears ← Back to Table,
-      //     and Back navigation to /calc/<id> switches reports cleanly and updates workspace return URL
-      await page.goto(`${server.origin}/#en1993-hot-formed-i-beam-check`, {
-        waitUntil: 'domcontentloaded',
-      });
+      // 11. Browser Back navigation from drilldown -> tables -> clean canonical calculation resets overrides & clears ← Back to Table
+      await page.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check`,
+        { waitUntil: 'domcontentloaded' },
+      );
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
@@ -2309,22 +2826,34 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       const defaultBeamDepth = await page
         .locator('#input-section_depth')
         .inputValue();
-      await tablesRailBtn.click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await tablesRailLink.click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ipe/properties',
+      );
       await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
       await seriesSidebar.locator('[data-series-id="ub"]').click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/properties',
+      );
       await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
       if ((await page.locator('#design-basis').inputValue()) !== 'cen') {
         await page.locator('#design-basis').selectOption('cen');
       }
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/beam-check',
+      );
       await page
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 30_000 });
       await page.getByLabel('Filter sections by designation').fill('305x165');
       await page.getByRole('link', { name: /305x165x54 UB/ }).click();
-      await page.waitForFunction(() =>
-        window.location.hash.startsWith('#en1993-hot-formed-i-beam-check?'),
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/beam-check' &&
+          new URLSearchParams(window.location.search).get('section_depth') ===
+            '310.4',
       );
       await page
         .getByRole('status')
@@ -2336,14 +2865,25 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         '310.4',
       );
 
-      // Go Back to /tables, then Back again to clean /#en1993-hot-formed-i-beam-check
+      // Walk Back through table transitions back to the clean canonical calculation URL
       await page.goBack();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/beam-check',
+      );
+      await page.goBack();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ub/properties',
+      );
+      await page.goBack();
+      await page.waitForFunction(
+        () => window.location.pathname === '/tables/en/ipe/properties',
+      );
       await page.goBack();
       await page.waitForFunction(
         () =>
-          window.location.pathname === '/' &&
-          window.location.hash === '#en1993-hot-formed-i-beam-check',
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/beam-check' &&
+          window.location.search === '',
       );
       await page
         .getByRole('status')
@@ -2357,8 +2897,23 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         defaultBeamDepth,
       );
 
-      // Pop back to /calc/<id> switches report cleanly and updates lastWorkspaceUrlRef
-      await page.goto(`${server.origin}/calc/en1993-chs`, {
+      // 11b. Direct canonical load of standards clause and core geometry paths
+      await page.goto(
+        `${server.origin}/standards/en1993/gen1/de/clauses/national-annex`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page
+        .locator(
+          'a[href="/standards/en1993/gen1/de/clauses/national-annex/changes"]',
+          { hasText: 'See Changes' },
+        )
+        .waitFor({ state: 'visible' });
+
+      await page.goto(`${server.origin}/geometry/sections/i-beam`, {
         waitUntil: 'domcontentloaded',
       });
       await page
@@ -2366,52 +2921,141 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       await page
-        .locator('a[href="/calc/en1993-chs/changes"]', {
-          hasText: 'See Changes',
-        })
-        .waitFor({ state: 'visible' });
-      await tablesRailBtn.click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
-      await seriesSidebar.locator('[data-series-id="ipe"]').click();
-      await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
-      await page.getByRole('link', { name: /IPE 300/ }).click();
-      await page.waitForFunction(() =>
-        window.location.hash.startsWith('#en1993-hot-formed-i-section?'),
-      );
-      await page
-        .getByRole('status')
-        .filter({ hasText: 'Report ready' })
-        .waitFor({ timeout: 30_000 });
-      await page
-        .locator('a[href="/calc/en1993-hot-formed-i-section/changes"]', {
+        .locator('a[href="/geometry/sections/i-beam/changes"]', {
           hasText: 'See Changes',
         })
         .waitFor({ state: 'visible' });
 
-      await page.goBack();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
-      await page.goBack();
-      await page.waitForFunction(
-        () => window.location.pathname === '/calc/en1993-chs',
+      // 11c. Real <a href> outline links (both subbar menu and docked right rail) & #fragment anchor alignment after doc.fonts.ready
+      await page.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check`,
+        { waitUntil: 'domcontentloaded' },
       );
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
+      // Collapse sidebar so preview width >= 1096px mounts the docked #sheet-outline-rail
       await page
-        .locator('a[href="/calc/en1993-chs/changes"]', {
-          hasText: 'See Changes',
-        })
-        .waitFor({ state: 'visible' });
-      expect(
-        await page.locator('[data-slot="back-to-table-link"]').count(),
-      ).toBe(0);
-      await tablesRailBtn.click();
-      await page.waitForFunction(() => window.location.pathname === '/tables');
-      await steelRailBtn.click();
-      await page.waitForFunction(
-        () => window.location.pathname === '/calc/en1993-chs',
+        .getByRole('button', { name: 'Hide calculations sidebar' })
+        .click();
+      const outlineRailLinks = page.locator(
+        '#sheet-outline-rail a[href^="/standards/en1993/gen1/cen/hot-rolled-i/beam-check#"]',
       );
+      await outlineRailLinks.first().waitFor({ state: 'visible' });
+      const outlineCount = await outlineRailLinks.count();
+      expect(outlineCount).toBeGreaterThanOrEqual(3);
+      const midOutlineLink = outlineRailLinks.nth(Math.floor(outlineCount / 2));
+      const midOutlineHref = (await midOutlineLink.getAttribute('href')) ?? '';
+      const targetFragment = midOutlineHref.slice(
+        midOutlineHref.indexOf('#') + 1,
+      );
+      expect(targetFragment.length).toBeGreaterThan(0);
+      await midOutlineLink.click();
+      await page.waitForFunction(
+        (frag) => window.location.hash === `#${frag}`,
+        targetFragment,
+      );
+
+      // Direct load with #fragment scrolls preview to align the target after doc.fonts.ready
+      await page.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check#${targetFragment}`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await page.waitForFunction(
+        (frag) => {
+          const preview = document.querySelector<HTMLElement>(
+            '.cso-workspace-preview',
+          );
+          const iframe = document.querySelector<HTMLIFrameElement>(
+            '.cso-workspace-preview iframe',
+          );
+          const target = iframe?.contentDocument?.getElementById(frag);
+          if (!preview || !iframe || !target) return false;
+          const previewRect = preview.getBoundingClientRect();
+          const iframeRect = iframe.getBoundingClientRect();
+          const targetTopInPreview =
+            iframeRect.top -
+            previewRect.top +
+            target.getBoundingClientRect().top;
+          return preview.scrollTop > 0 && Math.abs(targetTopInPreview) < 120;
+        },
+        targetFragment,
+        { timeout: 15_000 },
+      );
+
+      // Direct load with #cso-key-results preserves fragment and aligns cleanly
+      await page.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check#cso-key-results`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await page.evaluate(() => window.location.hash)).toBe(
+        '#cso-key-results',
+      );
+      await page.waitForFunction(
+        () => {
+          const iframe = document.querySelector<HTMLIFrameElement>(
+            '.cso-workspace-preview iframe',
+          );
+          const keyResults =
+            iframe?.contentDocument?.getElementById('cso-key-results') ??
+            iframe?.contentDocument?.querySelector('.cso-key-results');
+          return Boolean(keyResults);
+        },
+        undefined,
+        { timeout: 15_000 },
+      );
+
+      // 11d. Visible dismissible warning banner for invalid/unrecognized/out-of-bounds URL params
+      await page.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check?basis=de&bogus_key=42&section_depth=-10&steel_grade=999`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      const warningBanner = page.locator('[data-slot="url-param-warning"]');
+      await warningBanner.waitFor({ state: 'visible' });
+      const warningText = (await warningBanner.textContent()) ?? '';
+      expect(warningText).toContain('bogus_key');
+      expect(warningText).toContain('section_depth');
+      expect(warningText).toContain('steel_grade');
+      expect(warningText).not.toContain('basis');
+      await warningBanner.getByRole('button', { name: 'Clean URL' }).click();
+      await page.waitForFunction(
+        () =>
+          window.location.search === '?basis=de' &&
+          document.querySelector('[data-slot="url-param-warning"]') === null,
+      );
+
+      // 11e. Root-only legacy non-hijack guarantees (#organization, #website, #app, #api, unknown hash)
+      for (const safeHash of [
+        '#organization',
+        '#website',
+        '#app',
+        '#api',
+        '#not-a-report-id',
+      ]) {
+        await page.goto(`${server.origin}/${safeHash}`, {
+          waitUntil: 'domcontentloaded',
+        });
+        await toolbar.waitFor({ state: 'visible' });
+        expect(
+          await page.evaluate(() => ({
+            pathname: window.location.pathname,
+            hash: window.location.hash,
+          })),
+        ).toEqual({ pathname: '/', hash: safeHash });
+      }
 
       expect(pageErrors).toEqual([]);
 
@@ -2423,7 +3067,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       errorPage.on('pageerror', (err) => errorPageUncaught.push(err.message));
 
       await errorPage.goto(
-        `${server.origin}/tables?series=ub&mode=beam-check&basis=cen`,
+        `${server.origin}/tables/en/ub/beam-check?basis=cen`,
         { waitUntil: 'domcontentloaded' },
       );
       await errorPage

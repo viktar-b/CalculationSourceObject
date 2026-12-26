@@ -1,5 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildLibraryRouteIndex } from '../src/lib/routes.ts';
 import {
   collectCalculationFiles,
   collectFiles,
@@ -1284,6 +1286,20 @@ export function checkArchitectureContract(libraryDir, reports) {
     }
   }
 
+  // 4. Bidirectional 1:1 canonical Option 2 URL route contract for all reports
+  const routeIndex = buildLibraryRouteIndex(reports);
+  for (const error of routeIndex.errors) {
+    findings.push(`canonical-routes: ${error}`);
+  }
+  if (
+    routeIndex.pathById.size !== reports.length ||
+    routeIndex.idByPath.size !== reports.length
+  ) {
+    findings.push(
+      `canonical-routes: expected ${reports.length} unique bidirectional canonical paths, got ${routeIndex.idByPath.size}`,
+    );
+  }
+
   if (findings.length > 0) {
     throw new Error(
       `Library architecture contract violations found (see library/ARCHITECTURE.md):\n${findings.map((item) => `  - ${item}`).join('\n')}`,
@@ -1295,5 +1311,29 @@ export function checkArchitectureContract(libraryDir, reports) {
     profileDirs: profileDirCount,
     profileModules: profileModuleCount,
     overlayModules: overlayModuleCount,
+    canonicalRoutes: routeIndex.idByPath.size,
   };
+}
+
+function isDirectExecution() {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      realpathSync(resolve(process.argv[1])) ===
+      realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+if (isDirectExecution()) {
+  const libraryDir = fileURLToPath(new URL('..', import.meta.url));
+  const reports = JSON.parse(
+    readFileSync(join(libraryDir, 'reports.json'), 'utf8'),
+  );
+  const summary = checkArchitectureContract(libraryDir, reports);
+  process.stdout.write(
+    `[ok] Architecture contract passed (${summary.canonicalRoutes}/${reports.length} unique canonical routes, ${summary.en1993ClauseModules} EN 1993 clause modules, ${summary.profileDirs} profile-first assembly dirs, ${summary.overlayModules} national overlay modules).\n`,
+  );
 }

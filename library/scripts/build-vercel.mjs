@@ -244,9 +244,41 @@ async function main() {
     validatedDefinitions[entry.id] = CalculationDefinitionSchema.parse(rawDef);
   }
 
+  const { assertLibraryRouteIndexComplete } = await import(
+    '../src/lib/routes.ts'
+  );
+  const routeIndex = assertLibraryRouteIndexComplete(manifest);
+
   const generatedDir = join(libraryDir, 'api', '_generated');
   rmSync(generatedDir, { recursive: true, force: true });
   mkdirSync(generatedDir, { recursive: true });
+
+  const routeMeta = manifest.map((entry) => {
+    const def = validatedDefinitions[entry.id];
+    const canonicalPath = routeIndex.pathById.get(entry.id);
+    if (!canonicalPath) {
+      throw new Error(`Missing canonical route for report "${entry.id}"`);
+    }
+    return {
+      id: entry.id,
+      canonicalPath,
+      title: entry.title,
+      ...(entry.description !== undefined
+        ? { description: entry.description }
+        : {}),
+      ...(entry.group !== undefined ? { group: entry.group } : {}),
+      ...(entry.kind !== undefined ? { kind: entry.kind } : {}),
+      ...(entry.standards !== undefined ? { standards: entry.standards } : {}),
+      ...(entry.tags !== undefined ? { tags: entry.tags } : {}),
+      inputs: def.inputs.map((inp) => ({
+        name: inp.name,
+        description: inp.description,
+        unit: inp.unit,
+        numericType: inp.numericType,
+        ...(inp.default !== undefined ? { default: inp.default } : {}),
+      })),
+    };
+  });
 
   writeFileSync(
     join(generatedDir, 'catalog.json'),
@@ -261,6 +293,11 @@ async function main() {
   writeFileSync(
     join(generatedDir, 'definitions.json'),
     JSON.stringify(validatedDefinitions),
+    'utf8',
+  );
+  writeFileSync(
+    join(generatedDir, 'route-meta.json'),
+    JSON.stringify(routeMeta),
     'utf8',
   );
 
@@ -358,7 +395,12 @@ async function main() {
     }
   }
   const builtIndexHtml = readFileSync(builtIndexPath, 'utf8');
-  const prerenderedHtml = injectPrerenderIntoHtml(builtIndexHtml, catalog);
+  const prerenderedHtml = injectPrerenderIntoHtml(
+    builtIndexHtml,
+    catalog,
+    undefined,
+    routeIndex,
+  );
   writeFileSync(join(generatedDir, 'index.html'), prerenderedHtml, 'utf8');
   // Remove dist/index.html so Vercel routes "/" through api/site.ts for
   // Accept: text/markdown content negotiation and Vary: Accept headers

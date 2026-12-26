@@ -121,6 +121,7 @@ export function renderAgentSkillMarkdown(
     `- OpenAPI 3.1 spec: ${base}/openapi.json`,
     `- API docs: ${base}/docs (supports \`Accept: text/markdown\`)`,
     `- API catalog (RFC 9727): ${base}/.well-known/api-catalog`,
+    `- Canonical web URLs: \`${base}/standards/{std}/{edition}/{jurisdiction}/{profile}/{calc}\`, \`${base}/geometry/sections/{slug}\`, and \`${base}/tables/en/{series}/{mode}\` (all support \`Accept: text/markdown\`)`,
     '',
     'Workflow:',
     `1. \`GET ${base}/api/v1/reports\` to discover report IDs and \`GET ${base}/api/v1/sections/{catalog}/{series}\` (for example \`/api/v1/sections/en/ipe\`) to look up standard European (EN) steel section dimensions (unversioned \`/api/*\` aliases remain supported).`,
