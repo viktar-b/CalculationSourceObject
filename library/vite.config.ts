@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import {
+  canonicalizeNumericToken,
+  validateJsonInputNumber,
+} from '@cs-object/cli/server';
+import {
+  type CalculationDefinition,
+  formatInputBounds,
+  formatInputChoices,
+  matchesInputBounds,
+  matchesInputChoice,
+} from '@cs-object/core';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
@@ -25,6 +36,7 @@ import {
   getSectionCatalogMetadata,
   getSectionEntry,
   getSectionSeriesSummary,
+  getSeriesSections,
   isSectionCatalogId,
   isSectionRegion,
   isSectionSeriesId,
@@ -43,6 +55,19 @@ import {
 } from './catalog/index.ts';
 import { buildLibraryHistory } from './scripts/build-history.mjs';
 import { resolveLibraryRoute } from './src/lib/routes.ts';
+import {
+  DESIGN_BASIS_IDS,
+  type DesignBasisId,
+  getPropertiesReportIdForShape,
+  getReportIdForShapeMode,
+  getSupportedModesForShape,
+  isDesignBasisId,
+  isTableModeId,
+  resolveBatchOutputKeys,
+  resolveEffectiveFixedInputs,
+  resolveParameterControls,
+  type TableModeId,
+} from './src/tables/table-config.ts';
 
 const libraryDir = fileURLToPath(new URL('.', import.meta.url));
 
@@ -126,14 +151,442 @@ function sendJson(
   status: number,
   body: unknown,
   isHead = false,
+  extraHeaders?: Record<string, string>,
 ): void {
   const payload = JSON.stringify(body);
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders,
   });
   response.end(isHead ? undefined : payload);
+}
+
+function serializeDevBatchBody(
+  rows: readonly Readonly<Record<string, number>>[],
+  fixed: Readonly<Record<string, number>>,
+  outputs: readonly string[],
+  definition: CalculationDefinition,
+): string {
+  const typeByName = new Map(
+    definition.inputs.map((input) => [input.name, input.numericType]),
+  );
+  const serializeRecord = (record: Readonly<Record<string, number>>): string =>
+    `{${Object.entries(record)
+      .map(
+        ([name, val]) =>
+          `${JSON.stringify(name)}:${canonicalizeNumericToken(val, typeByName.get(name) ?? 'float')}`,
+      )
+      .join(',')}}`;
+  const parts = [
+    `"rows":[${rows.map(serializeRecord).join(',')}]`,
+    '"onError":"collect"',
+  ];
+  if (Object.keys(fixed).length > 0) {
+    parts.push(`"fixed":${serializeRecord(fixed)}`);
+  }
+  if (outputs.length > 0) {
+    parts.push(`"outputs":${JSON.stringify(outputs)}`);
+  }
+  return `{${parts.join(',')}}`;
+}
+
+const devSeriesMassCache = new Map<string, Readonly<Record<string, number>>>();
+
+async function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchDevBatch(
+  url: string,
+  body: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  // When a browser cancels a prior table fetch (e.g. rapid mode/parameter switch),
+  // cso dev takes a few milliseconds to SIGTERM the prior Python batch worker and
+  // release its single-flight batch lock. Retry briefly on 429 while still live.
+  const maxRetries = 20;
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal,
+    });
+    if (res.status !== 429 || attempt === maxRetries || signal.aborted) {
+      return res;
+    }
+    // Drain body before retrying.
+    await res.text().catch(() => {});
+    await sleepAbortable(50, signal);
+    if (signal.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+  }
+  throw new Error('Dev batch request exceeded retry budget');
+}
+
+async function handleDevSeriesTableRequest(
+  apiPrefix: '/api' | '/api/v1',
+  rawCatalog: SectionCatalogId,
+  rawSeries: SectionSeriesId,
+  rawMode: string,
+  searchParams: URLSearchParams,
+  request: IncomingMessage,
+  response: ServerResponse,
+  isHead: boolean,
+  targetOrigin: string,
+): Promise<void> {
+  if (!isTableModeId(rawMode)) {
+    sendJson(
+      response,
+      404,
+      { error: `Unknown series table mode ${rawMode}` },
+      isHead,
+    );
+    return;
+  }
+  const basisValues = searchParams.getAll('basis');
+  let basis: DesignBasisId = 'cen';
+  if (basisValues.length > 1) {
+    sendJson(
+      response,
+      400,
+      { error: 'Duplicate query parameter "basis"' },
+      isHead,
+    );
+    return;
+  }
+  if (basisValues.length === 1) {
+    const normalizedBasis = basisValues[0].trim().toLowerCase();
+    if (!normalizedBasis || !isDesignBasisId(normalizedBasis)) {
+      sendJson(
+        response,
+        400,
+        {
+          error: `Query parameter "basis" must be one of: ${DESIGN_BASIS_IDS.join(', ')}`,
+        },
+        isHead,
+      );
+      return;
+    }
+    basis = normalizedBasis;
+  }
+
+  const mode: TableModeId = rawMode;
+  const seriesSummary = getSectionSeriesSummary(rawCatalog, rawSeries);
+  if (!seriesSummary) {
+    sendJson(
+      response,
+      404,
+      {
+        error: `Unknown section series ${rawSeries} in catalog ${rawCatalog}`,
+      },
+      isHead,
+    );
+    return;
+  }
+  const supported = getSupportedModesForShape(seriesSummary.shape);
+  const reportId = getReportIdForShapeMode(seriesSummary.shape, mode, basis);
+  if (!reportId || !supported.some((item) => item.id === mode)) {
+    sendJson(
+      response,
+      400,
+      {
+        error: `Table mode "${mode}" is not supported for series ${rawCatalog}/${rawSeries}; supported modes: ${supported.map((item) => item.id).join(', ')}`,
+      },
+      isHead,
+    );
+    return;
+  }
+
+  const controller = new AbortController();
+  const onDisconnect = () => {
+    if (!response.writableEnded) {
+      controller.abort();
+    }
+  };
+  request.on('aborted', onDisconnect);
+  response.on('close', onDisconnect);
+
+  try {
+    const defRes = await fetch(
+      `${targetOrigin}/api/reports/${encodeURIComponent(reportId)}/definition`,
+      { signal: controller.signal },
+    );
+    if (!defRes.ok) {
+      if (controller.signal.aborted || response.writableEnded) return;
+      sendJson(
+        response,
+        defRes.status,
+        { error: `Failed to load definition for ${reportId}` },
+        isHead,
+      );
+      return;
+    }
+    const definition = (await defRes.json()) as CalculationDefinition;
+    const parameters = new Map(
+      definition.inputs.map((input) => [input.name, input]),
+    );
+    const geometryKeys = new Set(seriesSummary.inputKeys);
+    const controls = resolveParameterControls(
+      mode,
+      definition,
+      seriesSummary.shape,
+    );
+    const controlDefaults: Record<string, number> = {};
+    for (const control of controls) {
+      if (parameters.has(control.name)) {
+        controlDefaults[control.name] = control.defaultValue;
+      }
+    }
+
+    const userOverrides: Record<string, number> = {};
+    const userOverriddenKeys = new Set<string>();
+    const seen = new Set<string>();
+    for (const [name, rawValue] of searchParams.entries()) {
+      if (name === 'basis') continue;
+      if (seen.has(name)) {
+        sendJson(response, 400, { error: `Duplicate input ${name}` }, isHead);
+        return;
+      }
+      seen.add(name);
+      const param = parameters.get(name);
+      if (!param) {
+        sendJson(response, 400, { error: `Unknown input ${name}` }, isHead);
+        return;
+      }
+      if (geometryKeys.has(name)) {
+        sendJson(
+          response,
+          400,
+          {
+            error: `Input ${name} is supplied per section and cannot be overridden as a series table parameter`,
+          },
+          isHead,
+        );
+        return;
+      }
+      const trimmed = rawValue.trim();
+      if (!trimmed) {
+        sendJson(
+          response,
+          400,
+          {
+            error: `${name} requires a finite ${param.numericType === 'int' ? 'safe integer' : 'number'}`,
+          },
+          isHead,
+        );
+        return;
+      }
+      const checked = validateJsonInputNumber(
+        name,
+        Number(trimmed),
+        trimmed,
+        param.numericType,
+      );
+      if (!checked.ok) {
+        sendJson(response, 400, { error: checked.message }, isHead);
+        return;
+      }
+      if (param.choices && !matchesInputChoice(checked.value, param.choices)) {
+        sendJson(
+          response,
+          400,
+          {
+            error: `${name} must be one of: ${formatInputChoices(param.choices)}`,
+          },
+          isHead,
+        );
+        return;
+      }
+      if (param.bounds && !matchesInputBounds(checked.value, param.bounds)) {
+        sendJson(
+          response,
+          400,
+          {
+            error: `${name} must satisfy ${formatInputBounds(param.bounds, { unit: param.unit })}${param.bounds.reason ? ` (${param.bounds.reason})` : ''}`,
+          },
+          isHead,
+        );
+        return;
+      }
+      userOverrides[name] = checked.value;
+      userOverriddenKeys.add(name);
+    }
+
+    const fixedParams = resolveEffectiveFixedInputs({
+      basis,
+      definition,
+      params: { ...controlDefaults, ...userOverrides },
+      userOverriddenKeys,
+    });
+
+    const sections = getSeriesSections(rawCatalog, rawSeries);
+    const declaredInputNames = new Set(parameters.keys());
+    const rows = sections.map((section) =>
+      projectInputsForReport(section, declaredInputNames),
+    );
+    const outputKeys = resolveBatchOutputKeys(mode, definition);
+
+    const batchRes = await fetchDevBatch(
+      `${targetOrigin}/api/reports/${encodeURIComponent(reportId)}/calculate/batch`,
+      serializeDevBatchBody(rows, fixedParams, outputKeys, definition),
+      controller.signal,
+    );
+    if (controller.signal.aborted || response.writableEnded) return;
+    if (!batchRes.ok) {
+      const errText = await batchRes.text();
+      if (controller.signal.aborted || response.writableEnded) return;
+      response.writeHead(batchRes.status, {
+        'Content-Type':
+          batchRes.headers.get('content-type') ??
+          'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      response.end(isHead ? undefined : errText);
+      return;
+    }
+
+    const cacheStatus = batchRes.headers.get('cache-status');
+    const batchBody = (await batchRes.json()) as {
+      columns: string[];
+      rows: (number[] | null)[];
+      errors: unknown[];
+      summary: unknown;
+    };
+
+    const massBySectionId: Record<string, number> = {};
+    const massColIdx = batchBody.columns.indexOf('mass_per_metre');
+    if (massColIdx >= 0) {
+      for (let i = 0; i < sections.length; i += 1) {
+        const val = batchBody.rows[i]?.[massColIdx];
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          massBySectionId[sections[i].id] = val;
+        }
+      }
+      if (Object.keys(massBySectionId).length === sections.length) {
+        devSeriesMassCache.set(
+          `${rawCatalog}:${rawSeries}:${definition.sourceClosureHash}`,
+          { ...massBySectionId },
+        );
+      }
+    } else {
+      const propsReportId = getPropertiesReportIdForShape(seriesSummary.shape);
+      if (propsReportId) {
+        const propsDefRes = await fetch(
+          `${targetOrigin}/api/reports/${encodeURIComponent(propsReportId)}/definition`,
+          { signal: controller.signal },
+        );
+        if (propsDefRes.ok) {
+          const propsDef = (await propsDefRes.json()) as CalculationDefinition;
+          const massCacheKey = `${rawCatalog}:${rawSeries}:${propsDef.sourceClosureHash}`;
+          const cachedMass = devSeriesMassCache.get(massCacheKey);
+          if (cachedMass) {
+            Object.assign(massBySectionId, cachedMass);
+          } else {
+            const propsDeclared = new Set(
+              propsDef.inputs.map((inp) => inp.name),
+            );
+            const propsRows = sections.map((section) =>
+              projectInputsForReport(section, propsDeclared),
+            );
+            const massBatchRes = await fetchDevBatch(
+              `${targetOrigin}/api/reports/${encodeURIComponent(propsReportId)}/calculate/batch`,
+              serializeDevBatchBody(
+                propsRows,
+                {},
+                ['mass_per_metre'],
+                propsDef,
+              ),
+              controller.signal,
+            );
+            if (massBatchRes.ok) {
+              const massBody = (await massBatchRes.json()) as {
+                columns: string[];
+                rows: (number[] | null)[];
+              };
+              const idx = massBody.columns.indexOf('mass_per_metre');
+              if (idx >= 0) {
+                for (let i = 0; i < sections.length; i += 1) {
+                  const val = massBody.rows[i]?.[idx];
+                  if (typeof val === 'number' && Number.isFinite(val)) {
+                    massBySectionId[sections[i].id] = val;
+                  }
+                }
+                if (Object.keys(massBySectionId).length === sections.length) {
+                  devSeriesMassCache.set(massCacheKey, { ...massBySectionId });
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (controller.signal.aborted || response.writableEnded) return;
+    sendJson(
+      response,
+      200,
+      {
+        catalog: rawCatalog,
+        series: {
+          ...seriesSummary,
+          links: {
+            self: `${apiPrefix}/sections/${rawCatalog}/${rawSeries}`,
+            catalog: `${apiPrefix}/sections/${rawCatalog}`,
+          },
+        },
+        mode,
+        basis,
+        reportId,
+        sourceClosureHash: definition.sourceClosureHash,
+        fixedParams,
+        columns: batchBody.columns,
+        rows: batchBody.rows,
+        errors: batchBody.errors,
+        summary: batchBody.summary,
+        massBySectionId,
+      },
+      isHead,
+      cacheStatus ? { 'Cache-Status': cacheStatus } : undefined,
+    );
+  } catch (error) {
+    if (
+      controller.signal.aborted ||
+      response.writableEnded ||
+      response.destroyed
+    ) {
+      return;
+    }
+    sendJson(
+      response,
+      502,
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Dev series table evaluation failed',
+      },
+      isHead,
+    );
+  } finally {
+    request.off('aborted', onDisconnect);
+    response.off('close', onDisconnect);
+  }
 }
 
 const STATIC_ASSET_EXT_RE =
@@ -309,6 +762,7 @@ export function handleDevSiteRequest(
 export function handleDevSectionsRequest(
   request: IncomingMessage,
   response: ServerResponse,
+  targetOrigin = apiOrigin,
 ): boolean {
   const rawUrl = request.url;
   if (!rawUrl) return false;
@@ -334,7 +788,8 @@ export function handleDevSectionsRequest(
   const method = (request.method ?? 'GET').toUpperCase();
   const isHead = method === 'HEAD';
   const segments = route.split('/').filter((segment) => segment.length > 0);
-  if (segments.length > 4) {
+  const isSeriesTableRoute = segments.length === 5 && segments[3] === 'tables';
+  if (segments.length > 4 && !isSeriesTableRoute) {
     sendJson(response, 404, { error: 'Not found' }, isHead);
     return true;
   }
@@ -544,6 +999,37 @@ export function handleDevSectionsRequest(
         error: `Unknown section series ${segments[2]} in catalog ${rawCatalog}`,
       },
       isHead,
+    );
+    return true;
+  }
+
+  if (isSeriesTableRoute) {
+    if (!targetOrigin) {
+      sendJson(
+        response,
+        404,
+        { error: 'Series table endpoint requires CSO_API_ORIGIN' },
+        isHead,
+      );
+      return true;
+    }
+    let rawMode: string;
+    try {
+      rawMode = decodeURIComponent(segments[4]).trim().toLowerCase();
+    } catch {
+      sendJson(response, 400, { error: 'Invalid path encoding' }, isHead);
+      return true;
+    }
+    void handleDevSeriesTableRequest(
+      apiPrefix,
+      rawCatalog,
+      rawSeries,
+      rawMode,
+      parsed.searchParams,
+      request,
+      response,
+      isHead,
+      targetOrigin,
     );
     return true;
   }

@@ -51,6 +51,7 @@ import {
   buildBatchCacheKey,
   buildDrilldownHref,
   buildReportDrilldownHref,
+  buildSeriesTableGetUrl,
   buildSeriesTableRows,
   chunkItems,
   evaluateSizingRow,
@@ -398,6 +399,83 @@ describe('3. Series table config, 20 series, Design Basis routing, UK NA.2.18 k_
       userOverriddenKeys: new Set(['moment_modification_kc']),
     });
     expect(ukOverridden.moment_modification_kc).toBe(0.9);
+
+    // Explicit user override of moment_modification_kc = 1.0 under UK NA with C1 = 1.5
+    // must be retained in the GET URL so the server does not auto-couple k_c = 0.816497
+    const ukOverriddenOne = resolveEffectiveFixedInputs({
+      basis: 'uk',
+      definition: ukOverlayDef,
+      params: {
+        steel_grade: 355,
+        buckling_length_lt: 4000,
+        moment_factor_c1: 1.5,
+        ltb_method: 1,
+        moment_modification_kc: 1.0,
+      },
+      userOverriddenKeys: new Set(['moment_modification_kc']),
+    });
+    expect(ukOverriddenOne.moment_modification_kc).toBe(1.0);
+    const ukOverrideOneUrl = buildSeriesTableGetUrl({
+      catalogId: 'en',
+      seriesId: 'pfc',
+      mode: 'bending-ltb',
+      basis: 'uk',
+      fixedParams: ukOverriddenOne,
+      controls: [
+        {
+          name: 'steel_grade',
+          label: 'Steel Grade',
+          unit: '-',
+          numericType: 'int',
+          defaultValue: 355,
+        },
+        {
+          name: 'buckling_length_lt',
+          label: 'L_LT',
+          unit: 'mm',
+          numericType: 'float',
+          defaultValue: 4000,
+        },
+        {
+          name: 'moment_factor_c1',
+          label: 'C_1',
+          unit: '-',
+          numericType: 'float',
+          defaultValue: 1.0,
+        },
+        {
+          name: 'ltb_method',
+          label: 'LTB Method',
+          unit: '-',
+          numericType: 'int',
+          defaultValue: 1,
+        },
+        {
+          name: 'moment_modification_kc',
+          label: 'k_c',
+          unit: '-',
+          numericType: 'float',
+          defaultValue: 1.0,
+        },
+      ],
+      userOverriddenKeys: new Set(['moment_modification_kc']),
+      definition: {
+        inputs: [
+          { name: 'steel_grade', numericType: 'int', default: 355 },
+          { name: 'buckling_length_lt', numericType: 'float', default: 4000 },
+          { name: 'moment_factor_c1', numericType: 'float', default: 1.0 },
+          { name: 'ltb_method', numericType: 'int', default: 1 },
+          {
+            name: 'moment_modification_kc',
+            numericType: 'float',
+            default: 1.0,
+          },
+        ],
+      } as unknown as CalculationDefinition,
+    });
+    expect(ukOverrideOneUrl).toBe(
+      '/api/v1/sections/en/pfc/tables/bending-ltb?basis=uk&moment_factor_c1=1.5&moment_modification_kc=1.0',
+    );
 
     // ltb_method === 2 (General case) does NOT apply NA.2.18 k_c derivation
     const ukGeneral = resolveEffectiveFixedInputs({
@@ -3163,9 +3241,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
       expect(await errorPage.locator('tbody a').count()).toBeGreaterThan(0);
 
-      // Intercept same-reportId batch call on basis switch cen -> de with HTTP 429
+      // Intercept same-reportId table call on basis switch cen -> de with HTTP 429
       await errorPage.route(
-        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
+        '**/api/v1/sections/en/ub/tables/beam-check*',
         async (route) => {
           await route.fulfill({
             status: 429,
@@ -3202,11 +3280,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
 
       // Intercept load update on same basis & reportId with HTTP 500
-      await errorPage.unroute(
-        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
-      );
+      await errorPage.unroute('**/api/v1/sections/en/ub/tables/beam-check*');
       await errorPage.route(
-        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
+        '**/api/v1/sections/en/ub/tables/beam-check*',
         async (route) => {
           await route.fulfill({
             status: 500,

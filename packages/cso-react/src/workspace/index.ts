@@ -89,6 +89,18 @@ export {
   type WorkspaceUrlParts,
 } from './router.ts';
 export {
+  areWorkspaceInputsAllDefault,
+  type BoundedLruCache,
+  buildWorkspaceDefinitionCacheKey,
+  buildWorkspaceResolveRunUrl,
+  buildWorkspaceRunCacheKey,
+  clearWorkspaceCaches,
+  createBoundedLruCache,
+  DEFAULT_MAX_RESOLVE_URL_LENGTH,
+  type WorkspaceCachedPreviewHtml,
+  type WorkspaceCachedRun,
+} from './run-cache.ts';
+export {
   SheetOutlineMenu,
   type SheetOutlineProps,
   SheetOutlineRail,

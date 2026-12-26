@@ -35,6 +35,24 @@ export {
 } from './dev-target-routes.ts';
 export { jsonBytes, type PresentationMapping } from './evidence.ts';
 export {
+  buildCanonicalExecutionKey,
+  type CachedVerifiedRow,
+  type CacheOutcome,
+  type CanonicalExecutionKeyOptions,
+  type CanonicalResolvedInputs,
+  CSO_EXECUTION_CACHE_VERSION,
+  canonicalizeNumericToken,
+  createVerifiedRowCache,
+  type DeterministicRunIdOptions,
+  deterministicRunId,
+  formatCacheStatusHeader,
+  type ParseDevQueryInputsOptions,
+  parseDevQueryInputs,
+  resolveCanonicalInputs,
+  type VerifiedRowCache,
+  type VerifiedRowCacheOptions,
+} from './execution-cache.ts';
+export {
   floatTokenPattern,
   jsonNumberPattern,
   stringifyInputJson,

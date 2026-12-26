@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { BatchRowError, DevBatchSummary } from '@cs-object/cli/server';
 import {
   type CalculationDefinition,
   CalculationDefinitionSchema,
@@ -11,11 +12,42 @@ import {
   ReportManifestSchema,
   toCatalogReportSummary,
 } from '@cs-object/core';
+import type {
+  SectionCatalogId,
+  SectionSeriesId,
+} from '../../catalog/schema.ts';
 import {
   buildLibraryRouteIndex,
   buildLibraryRouteIndexFromCanonical,
   type LibraryRouteIndex,
 } from '../../src/lib/routes.ts';
+
+export interface HostedRuntimeMeta {
+  readonly csoPythonVersion: string;
+  readonly coreVersion: string;
+  readonly runtimeVersion: string;
+}
+
+export interface PrecomputedSeriesPropertiesEntry {
+  readonly catalog: SectionCatalogId;
+  readonly series: SectionSeriesId;
+  readonly reportId: string;
+  readonly sourceClosureHash: string;
+  readonly runtimeVersion: string;
+  readonly columns: readonly string[];
+  readonly rows: readonly (readonly number[] | null)[];
+  readonly errors: readonly BatchRowError[];
+  readonly summary: DevBatchSummary;
+  readonly massBySectionId: Readonly<Record<string, number>>;
+}
+
+export interface PrecomputedSeriesPropertiesCatalog {
+  readonly version: 1;
+  readonly runtimeVersion: string;
+  readonly series: Readonly<
+    Partial<Record<SectionSeriesId, PrecomputedSeriesPropertiesEntry>>
+  >;
+}
 
 export interface RouteMetaInputSummary {
   readonly name: string;
@@ -59,6 +91,11 @@ let cachedStyleCss: string | undefined;
 let cachedRouteMeta: readonly RouteMetaEntry[] | undefined;
 let cachedRouteMetaById: ReadonlyMap<string, RouteMetaEntry> | undefined;
 let cachedRouteIndex: LibraryRouteIndex | undefined;
+let cachedRuntimeMeta: HostedRuntimeMeta | null | undefined;
+let cachedPrecomputedSeriesProperties:
+  | PrecomputedSeriesPropertiesCatalog
+  | null
+  | undefined;
 
 function skipPythonQuotedString(source: string, startIndex: number): number {
   const quoteChar = source[startIndex] ?? '';
@@ -350,4 +387,70 @@ export function getCompiledStyleCss(): string {
   if (cachedStyleCss !== undefined) return cachedStyleCss;
   cachedStyleCss = readFileSync(join(GENERATED_DIR, 'style.css'), 'utf8');
   return cachedStyleCss;
+}
+
+export function getHostedRuntimeVersion(): string {
+  if (cachedRuntimeMeta === undefined) {
+    const metaPath = join(GENERATED_DIR, 'runtime-meta.json');
+    if (existsSync(metaPath)) {
+      try {
+        const parsed = JSON.parse(
+          readFileSync(metaPath, 'utf8'),
+        ) as Partial<HostedRuntimeMeta>;
+        if (
+          typeof parsed.runtimeVersion === 'string' &&
+          parsed.runtimeVersion
+        ) {
+          cachedRuntimeMeta = {
+            csoPythonVersion: String(parsed.csoPythonVersion ?? ''),
+            coreVersion: String(parsed.coreVersion ?? ''),
+            runtimeVersion: parsed.runtimeVersion,
+          };
+        } else {
+          cachedRuntimeMeta = null;
+        }
+      } catch {
+        cachedRuntimeMeta = null;
+      }
+    } else {
+      cachedRuntimeMeta = null;
+    }
+  }
+  return cachedRuntimeMeta?.runtimeVersion ?? 'dev';
+}
+
+export function getPrecomputedSeriesProperties():
+  | PrecomputedSeriesPropertiesCatalog
+  | undefined {
+  if (cachedPrecomputedSeriesProperties === undefined) {
+    const filePath = join(GENERATED_DIR, 'series-properties.json');
+    if (existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(
+          readFileSync(filePath, 'utf8'),
+        ) as Partial<PrecomputedSeriesPropertiesCatalog>;
+        if (
+          parsed.version === 1 &&
+          typeof parsed.runtimeVersion === 'string' &&
+          parsed.series &&
+          typeof parsed.series === 'object'
+        ) {
+          cachedPrecomputedSeriesProperties =
+            parsed as PrecomputedSeriesPropertiesCatalog;
+        } else {
+          cachedPrecomputedSeriesProperties = null;
+        }
+      } catch {
+        cachedPrecomputedSeriesProperties = null;
+      }
+    } else {
+      cachedPrecomputedSeriesProperties = null;
+    }
+  }
+  return cachedPrecomputedSeriesProperties ?? undefined;
+}
+
+export function resetGeneratedArtifactCaches(): void {
+  cachedRuntimeMeta = undefined;
+  cachedPrecomputedSeriesProperties = undefined;
 }
