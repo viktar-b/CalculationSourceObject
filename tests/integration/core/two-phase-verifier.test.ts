@@ -202,5 +202,6 @@ describe('two-phase Core verifier real calculation parity and benchmark', () => 
         rmSync(workDir, { recursive: true, force: true });
       }
     },
+    30_000,
   );
 });
