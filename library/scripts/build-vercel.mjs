@@ -244,9 +244,41 @@ async function main() {
     validatedDefinitions[entry.id] = CalculationDefinitionSchema.parse(rawDef);
   }
 
+  const { assertLibraryRouteIndexComplete } = await import(
+    '../src/lib/routes.ts'
+  );
+  const routeIndex = assertLibraryRouteIndexComplete(manifest);
+
   const generatedDir = join(libraryDir, 'api', '_generated');
   rmSync(generatedDir, { recursive: true, force: true });
   mkdirSync(generatedDir, { recursive: true });
+
+  const routeMeta = manifest.map((entry) => {
+    const def = validatedDefinitions[entry.id];
+    const canonicalPath = routeIndex.pathById.get(entry.id);
+    if (!canonicalPath) {
+      throw new Error(`Missing canonical route for report "${entry.id}"`);
+    }
+    return {
+      id: entry.id,
+      canonicalPath,
+      title: entry.title,
+      ...(entry.description !== undefined
+        ? { description: entry.description }
+        : {}),
+      ...(entry.group !== undefined ? { group: entry.group } : {}),
+      ...(entry.kind !== undefined ? { kind: entry.kind } : {}),
+      ...(entry.standards !== undefined ? { standards: entry.standards } : {}),
+      ...(entry.tags !== undefined ? { tags: entry.tags } : {}),
+      inputs: def.inputs.map((inp) => ({
+        name: inp.name,
+        description: inp.description,
+        unit: inp.unit,
+        numericType: inp.numericType,
+        ...(inp.default !== undefined ? { default: inp.default } : {}),
+      })),
+    };
+  });
 
   writeFileSync(
     join(generatedDir, 'catalog.json'),
@@ -261,6 +293,11 @@ async function main() {
   writeFileSync(
     join(generatedDir, 'definitions.json'),
     JSON.stringify(validatedDefinitions),
+    'utf8',
+  );
+  writeFileSync(
+    join(generatedDir, 'route-meta.json'),
+    JSON.stringify(routeMeta),
     'utf8',
   );
 
@@ -286,9 +323,13 @@ async function main() {
   if (!existsSync(builtIndexPath)) {
     throw new Error(`Missing built Vite index at ${builtIndexPath}`);
   }
-  const { injectPrerenderIntoHtml } = await import(
-    '../api/_lib/site-content.ts'
-  );
+  const {
+    HEAD_END_MARKER,
+    HEAD_START_MARKER,
+    injectPrerenderIntoHtml,
+    PRERENDER_END_MARKER,
+    PRERENDER_START_MARKER,
+  } = await import('../api/_lib/site-content.ts');
   const {
     getAllSectionListEntries,
     getAllSections,
@@ -358,7 +399,36 @@ async function main() {
     }
   }
   const builtIndexHtml = readFileSync(builtIndexPath, 'utf8');
-  const prerenderedHtml = injectPrerenderIntoHtml(builtIndexHtml, catalog);
+  const requiredMarkers = [
+    HEAD_START_MARKER,
+    HEAD_END_MARKER,
+    PRERENDER_START_MARKER,
+    PRERENDER_END_MARKER,
+  ];
+  const missingMarkers = requiredMarkers.filter(
+    (marker) => !builtIndexHtml.includes(marker),
+  );
+  if (missingMarkers.length > 0) {
+    throw new Error(
+      `Built Vite index at ${builtIndexPath} is missing required SSR template marker(s): ${missingMarkers.join(', ')}`,
+    );
+  }
+  if (
+    builtIndexHtml.indexOf(HEAD_END_MARKER) <=
+      builtIndexHtml.indexOf(HEAD_START_MARKER) ||
+    builtIndexHtml.indexOf(PRERENDER_END_MARKER) <=
+      builtIndexHtml.indexOf(PRERENDER_START_MARKER)
+  ) {
+    throw new Error(
+      `Built Vite index at ${builtIndexPath} has malformed SSR template marker ordering`,
+    );
+  }
+  const prerenderedHtml = injectPrerenderIntoHtml(
+    builtIndexHtml,
+    catalog,
+    undefined,
+    routeIndex,
+  );
   writeFileSync(join(generatedDir, 'index.html'), prerenderedHtml, 'utf8');
   // Remove dist/index.html so Vercel routes "/" through api/site.ts for
   // Accept: text/markdown content negotiation and Vary: Accept headers

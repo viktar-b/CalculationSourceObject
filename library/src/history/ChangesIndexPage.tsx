@@ -1,5 +1,6 @@
 import { AsciiMathView } from '@cs-object/react';
 import { useEffect, useMemo, useState } from 'react';
+import { LIBRARY_ROUTE_INDEX } from '../lib/browser-route-index.ts';
 import {
   cleanCommitSubject,
   formatCategorySummary,
@@ -9,6 +10,24 @@ import {
 
 interface ChangesIndexPageProps {
   readonly onNavigate: (path: string) => void;
+}
+
+function isPlainLeftClick(event: {
+  readonly defaultPrevented: boolean;
+  readonly button: number;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+}): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
 }
 
 export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
@@ -56,18 +75,10 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
 
   const filtered = useMemo(() => {
     if (!data) return [];
-    const tokens = query
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return data.reports
       .filter((item) => {
-        if (
-          onlyRevisions &&
-          item.revisionCount === 0 &&
-          !item.hasBranchDiff
-        ) {
+        if (onlyRevisions && item.revisionCount === 0 && !item.hasBranchDiff) {
           return false;
         }
         if (tokens.length === 0) return true;
@@ -85,7 +96,7 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
         if (a.hasBranchDiff !== b.hasBranchDiff) {
           return a.hasBranchDiff ? -1 : 1;
         }
-        if ((a.revisionCount > 0) !== (b.revisionCount > 0)) {
+        if (a.revisionCount > 0 !== b.revisionCount > 0) {
           return a.revisionCount > 0 ? -1 : 1;
         }
         const dateA = a.latestCommit?.date ?? '';
@@ -100,23 +111,33 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2 font-sans text-sm">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
+            <a
+              href="/"
+              onClick={(event) => {
+                if (isPlainLeftClick(event)) {
+                  event.preventDefault();
+                  onNavigate('/');
+                }
+              }}
               className="font-semibold tracking-tight text-slate-900 hover:opacity-75"
             >
               CSO Library
-            </button>
+            </a>
             <span className="text-slate-300">/</span>
             <span className="font-medium text-slate-700">Changes</span>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
+          <a
+            href="/"
+            onClick={(event) => {
+              if (isPlainLeftClick(event)) {
+                event.preventDefault();
+                onNavigate('/');
+              }
+            }}
             className="rounded-md border border-slate-200 bg-white px-3 py-1.5 font-sans text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             Back to library
-          </button>
+          </a>
         </div>
       </header>
 
@@ -195,109 +216,118 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {filtered.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="transition-colors hover:bg-slate-50/80"
-                  >
-                    <td className="px-4 py-3 align-top">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onNavigate(
-                            `/calc/${encodeURIComponent(item.id)}/changes`,
-                          )
-                        }
-                        className="group text-left"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium text-slate-900 group-hover:underline">
-                            {item.title}
-                          </span>
-                          {item.hasBranchDiff ? (
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                              {item.branchChangeCount ?? 0} pending
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          {item.group}
-                        </div>
-                      </button>
-                    </td>
-                    <td className="hidden max-w-md px-4 py-3 align-top md:table-cell">
-                      {item.latestCommit ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onNavigate(
-                              `/calc/${encodeURIComponent(item.id)}/changes`,
-                            )
-                          }
-                          className="block w-full text-left"
-                          title={item.latestCommit.subject}
+                {filtered.map((item) => {
+                  const changesHref =
+                    LIBRARY_ROUTE_INDEX.changesPathById.get(item.id) ??
+                    `/calc/${encodeURIComponent(item.id)}/changes`;
+                  return (
+                    <tr
+                      key={item.id}
+                      className="transition-colors hover:bg-slate-50/80"
+                    >
+                      <td className="px-4 py-3 align-top">
+                        <a
+                          href={changesHref}
+                          onClick={(event) => {
+                            if (isPlainLeftClick(event)) {
+                              event.preventDefault();
+                              onNavigate(changesHref);
+                            }
+                          }}
+                          className="group block text-left"
                         >
-                          <div className="truncate text-slate-700 hover:text-slate-900">
-                            {cleanCommitSubject(item.latestCommit.subject)}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
-                            <span>
-                              {formatCategorySummary(
-                                item.latestCommit.categoryCounts,
-                              )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium text-slate-900 group-hover:underline">
+                              {item.title}
                             </span>
-                            {item.latestCommit.stepPreviews
-                              .slice(0, 3)
-                              .map((step) => {
-                                const isPred =
-                                  step.glyph === 'Constraint' ||
-                                  step.glyph === 'Check' ||
-                                  step.glyph === 'Applicable';
-                                return (
-                                  <span
-                                    key={step.key}
-                                    className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0 text-slate-700"
-                                  >
-                                    {step.stepNumber !== undefined ? (
-                                      <span className="text-[9.5px] tabular-nums text-slate-400">
-                                        #{step.stepNumber}
-                                      </span>
-                                    ) : null}
-                                    {isPred ? (
-                                      <span>{step.glyph}</span>
-                                    ) : (
-                                      <math
-                                        className="cso-math cso-math--unit"
-                                        display="inline"
-                                      >
-                                        <AsciiMathView expression={step.glyph} />
-                                      </math>
-                                    )}
-                                  </span>
-                                );
-                              })}
+                            {item.hasBranchDiff ? (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                                {item.branchChangeCount ?? 0} pending
+                              </span>
+                            ) : null}
                           </div>
-                        </button>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right align-top tabular-nums text-slate-600">
-                      {item.revisionCount > 0 ? (
-                        <span className="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-800">
-                          {item.revisionCount}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">0</span>
-                      )}
-                    </td>
-                    <td className="hidden whitespace-nowrap px-4 py-3 text-right align-top text-slate-500 sm:table-cell">
-                      {item.latestCommit
-                        ? formatShortDate(item.latestCommit.date)
-                        : '—'}
-                    </td>
-                  </tr>
-                ))}
+                          <div className="mt-0.5 text-[11px] text-slate-500">
+                            {item.group}
+                          </div>
+                        </a>
+                      </td>
+                      <td className="hidden max-w-md px-4 py-3 align-top md:table-cell">
+                        {item.latestCommit ? (
+                          <a
+                            href={changesHref}
+                            onClick={(event) => {
+                              if (isPlainLeftClick(event)) {
+                                event.preventDefault();
+                                onNavigate(changesHref);
+                              }
+                            }}
+                            className="block w-full text-left"
+                            title={item.latestCommit.subject}
+                          >
+                            <div className="truncate text-slate-700 hover:text-slate-900">
+                              {cleanCommitSubject(item.latestCommit.subject)}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
+                              <span>
+                                {formatCategorySummary(
+                                  item.latestCommit.categoryCounts,
+                                )}
+                              </span>
+                              {item.latestCommit.stepPreviews
+                                .slice(0, 3)
+                                .map((step) => {
+                                  const isPred =
+                                    step.glyph === 'Constraint' ||
+                                    step.glyph === 'Check' ||
+                                    step.glyph === 'Applicable';
+                                  return (
+                                    <span
+                                      key={step.key}
+                                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0 text-slate-700"
+                                    >
+                                      {step.stepNumber !== undefined ? (
+                                        <span className="text-[9.5px] tabular-nums text-slate-400">
+                                          #{step.stepNumber}
+                                        </span>
+                                      ) : null}
+                                      {isPred ? (
+                                        <span>{step.glyph}</span>
+                                      ) : (
+                                        <math
+                                          className="cso-math cso-math--unit"
+                                          display="inline"
+                                        >
+                                          <AsciiMathView
+                                            expression={step.glyph}
+                                          />
+                                        </math>
+                                      )}
+                                    </span>
+                                  );
+                                })}
+                            </div>
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right align-top tabular-nums text-slate-600">
+                        {item.revisionCount > 0 ? (
+                          <span className="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-800">
+                            {item.revisionCount}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">0</span>
+                        )}
+                      </td>
+                      <td className="hidden whitespace-nowrap px-4 py-3 text-right align-top text-slate-500 sm:table-cell">
+                        {item.latestCommit
+                          ? formatShortDate(item.latestCommit.date)
+                          : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

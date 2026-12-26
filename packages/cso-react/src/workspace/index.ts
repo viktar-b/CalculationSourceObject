@@ -28,6 +28,13 @@ export {
   type WorkspaceReportMenuProps,
 } from './CalculationWorkspace.tsx';
 export {
+  applyQueryInputOverrides,
+  diffInputValuesFromDefaults,
+  type QueryInputOverrideIssue,
+  type QueryInputOverrideReason,
+  type QueryInputOverrideResult,
+} from './inputs.ts';
+export {
   DEFAULT_GROUP_ID,
   effectiveReportKind,
   filterAndGroupReports,
@@ -68,6 +75,19 @@ export {
   type ReportPreviewProps,
   type ReportPreviewScrollTarget,
 } from './ReportPreview.tsx';
+export {
+  type HashWorkspaceRouterOptions,
+  type PathWorkspaceRouterCodec,
+  type PathWorkspaceRouterOptions,
+  useHashWorkspaceRouter,
+  usePathWorkspaceRouter,
+  type WorkspaceLocation,
+  type WorkspaceNavigateOptions,
+  type WorkspaceReportLocation,
+  type WorkspaceRouter,
+  type WorkspaceSurfaceLocation,
+  type WorkspaceUrlParts,
+} from './router.ts';
 export {
   SheetOutlineMenu,
   type SheetOutlineProps,

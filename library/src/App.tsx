@@ -1,8 +1,11 @@
 import {
   CalculationApp,
-  type CalculationAppReportRequest,
-  readReportIdFromHash,
+  type PathWorkspaceRouterCodec,
+  usePathWorkspaceRouter,
   type WorkspaceCustomSurface,
+  type WorkspaceLocation,
+  type WorkspaceReportLocation,
+  type WorkspaceUrlParts,
 } from '@cs-object/react/workspace';
 import { Analytics } from '@vercel/analytics/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,33 +13,46 @@ import type { SectionSeriesId } from './catalog/api.ts';
 import { SectionPresetPicker } from './catalog/SectionPresetPicker.tsx';
 import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
+import { LIBRARY_ROUTE_INDEX } from './lib/browser-route-index.ts';
 import { eurocodeCatalog } from './lib/eurocode-catalog.tsx';
-import { readInputOverridesFromLocation } from './tables/batch-engine.ts';
 import {
-  parseTableQueryFromSearch,
+  buildCanonicalTablePath,
+  DEFAULT_TABLE_MODE,
+  DEFAULT_TABLE_SERIES,
+  type LibraryRouteIndex,
+  parseTablePathname,
+  resolveLegacyTablesTarget,
+  resolveLibraryRoute,
+  upgradeLegacyClientUrl,
+} from './lib/routes.ts';
+import {
   type SeriesTableDrilldownPayload,
+  type SeriesTableRouteTarget,
   SeriesTablesHeaderActions,
   SeriesTablesSidebar,
   SeriesTablesWorkspaceView,
   TOTAL_SECTION_SERIES_COUNT,
   useSeriesTablesState,
 } from './tables/SeriesTablesPage.tsx';
-import type { TableModeId } from './tables/table-config.ts';
-
-type Route =
-  | { readonly kind: 'workspace'; readonly initialReportId?: string }
-  | { readonly kind: 'tables' }
-  | { readonly kind: 'changes-index' }
-  | { readonly kind: 'calc-changes'; readonly reportId: string };
+import { isDesignBasisId, type TableModeId } from './tables/table-config.ts';
 
 interface TableReturnContext {
+  readonly reportId: string;
   readonly seriesId: SectionSeriesId;
   readonly seriesShortLabel: string;
   readonly mode: TableModeId;
   readonly href: string;
+  readonly drilldownHadNonReservedInputs: boolean;
+  readonly drilldownBasis?: string;
 }
 
-function decodePart(raw: string): string {
+const RESERVED_REPORT_QUERY_PARAMS = ['basis'] as const;
+const RESERVED_REPORT_QUERY_SET = new Set<string>(RESERVED_REPORT_QUERY_PARAMS);
+const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function decodeHashAnchor(hash: string): string | undefined {
+  if (!hash || hash.length <= 1) return undefined;
+  const raw = hash.slice(1);
   try {
     return decodeURIComponent(raw);
   } catch {
@@ -44,189 +60,352 @@ function decodePart(raw: string): string {
   }
 }
 
-function parseRoute(pathname: string): Route {
-  const trimmed =
-    pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname || '/';
-  if (trimmed === '/tables') {
-    return { kind: 'tables' };
+function readQueryRecord(search: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  const trimmed = search.replace(/^\?/u, '').trim();
+  if (!trimmed) return result;
+  for (const [key, value] of new URLSearchParams(trimmed).entries()) {
+    if (UNSAFE_QUERY_KEYS.has(key) || key === '__path') continue;
+    result[key] = value;
   }
-  if (trimmed === '/changes') {
-    return { kind: 'changes-index' };
-  }
-  const calcChanges = /^\/calc\/([^/]+)\/changes$/.exec(trimmed);
-  if (calcChanges?.[1]) {
-    return { kind: 'calc-changes', reportId: decodePart(calcChanges[1]) };
-  }
-  const calcView = /^\/calc\/([^/]+)$/.exec(trimmed);
-  if (calcView?.[1]) {
-    return { kind: 'workspace', initialReportId: decodePart(calcView[1]) };
-  }
-  return { kind: 'workspace' };
+  return result;
 }
 
-function readCurrentRoute(): Route {
-  if (typeof window === 'undefined') return { kind: 'workspace' };
-  return parseRoute(window.location.pathname);
+function formatQueryRecord(
+  params: Readonly<Record<string, string>> | undefined,
+): string {
+  if (!params) return '';
+  const searchParams = new URLSearchParams();
+  for (const key of Object.keys(params).sort()) {
+    if (UNSAFE_QUERY_KEYS.has(key) || key === '__path') continue;
+    const value = params[key];
+    if (typeof value === 'string') {
+      searchParams.set(key, value);
+    }
+  }
+  return searchParams.toString();
 }
 
-function readInitialWorkspaceUrl(): string {
-  if (typeof window === 'undefined') return '/';
-  const parsed = parseRoute(window.location.pathname);
-  if (parsed.kind === 'workspace') {
-    return `${window.location.pathname}${window.location.search}${window.location.hash}`;
-  }
-  return '/';
+function parseHrefToUrlParts(href: string): WorkspaceUrlParts {
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+  const parsed = new URL(href, origin);
+  return {
+    pathname: parsed.pathname,
+    search: parsed.search,
+    hash: parsed.hash,
+  };
 }
 
-function readInitialWorkspaceInputs():
-  | Readonly<Record<string, number>>
-  | undefined {
-  if (typeof window === 'undefined') return undefined;
-  if (parseRoute(window.location.pathname).kind !== 'workspace') {
-    return undefined;
+function parseLibraryLocation(
+  url: WorkspaceUrlParts,
+  index: LibraryRouteIndex,
+): WorkspaceLocation {
+  const searchParams = new URLSearchParams(url.search.replace(/^\?/u, ''));
+  const resolved = resolveLibraryRoute(url.pathname, searchParams, index);
+  const query = readQueryRecord(url.search);
+  const hasQuery = Object.keys(query).length > 0;
+  const anchor = decodeHashAnchor(url.hash);
+
+  switch (resolved.kind) {
+    case 'home':
+      return {
+        kind: 'report',
+        ...(hasQuery ? { inputs: query } : {}),
+        ...(anchor ? { anchor } : {}),
+      };
+    case 'calc':
+      return {
+        kind: 'report',
+        reportId: resolved.reportId,
+        ...(hasQuery ? { inputs: query } : {}),
+        ...(anchor ? { anchor } : {}),
+      };
+    case 'tables':
+      return {
+        kind: 'surface',
+        surfaceId: 'tables',
+        path: buildCanonicalTablePath(resolved.series, resolved.mode),
+        ...(hasQuery ? { query } : {}),
+      };
+    case 'tables-index': {
+      const legacy = resolveLegacyTablesTarget(url.search);
+      const nextQuery: Record<string, string> = { ...legacy.extraQuery };
+      if (legacy.basis) nextQuery.basis = legacy.basis;
+      return {
+        kind: 'surface',
+        surfaceId: 'tables',
+        path: buildCanonicalTablePath(legacy.series, legacy.mode),
+        ...(Object.keys(nextQuery).length > 0 ? { query: nextQuery } : {}),
+      };
+    }
+    case 'changes-index':
+      return {
+        kind: 'surface',
+        surfaceId: 'changes-index',
+        path: '/changes',
+      };
+    case 'calc-changes':
+      return {
+        kind: 'surface',
+        surfaceId: 'calc-changes',
+        path: resolved.changesPath,
+      };
+    case 'redirect':
+      return parseLibraryLocation(
+        parseHrefToUrlParts(resolved.location),
+        index,
+      );
+    case 'not-found':
+      return {
+        kind: 'report',
+        ...(hasQuery ? { inputs: query } : {}),
+        ...(anchor ? { anchor } : {}),
+      };
   }
-  const overrides = readInputOverridesFromLocation(
-    window.location.search,
-    window.location.hash,
+}
+
+function formatLibraryLocation(
+  location: WorkspaceLocation,
+  index: LibraryRouteIndex,
+): string {
+  if (location.kind === 'report') {
+    const basePath = location.reportId
+      ? (index.pathById.get(location.reportId) ?? '/')
+      : '/';
+    const qs = formatQueryRecord(location.inputs);
+    const hash = location.anchor
+      ? `#${encodeURIComponent(location.anchor)}`
+      : '';
+    return `${basePath}${qs ? `?${qs}` : ''}${hash}`;
+  }
+
+  if (location.surfaceId === 'tables') {
+    const basePath =
+      location.path ??
+      buildCanonicalTablePath(DEFAULT_TABLE_SERIES, DEFAULT_TABLE_MODE);
+    const qs = formatQueryRecord(location.query);
+    return qs ? `${basePath}?${qs}` : basePath;
+  }
+
+  if (location.surfaceId === 'changes-index') {
+    return '/changes';
+  }
+
+  if (location.surfaceId === 'calc-changes') {
+    return location.path ?? '/changes';
+  }
+
+  const basePath = location.path ?? '/';
+  const qs = formatQueryRecord(location.query);
+  const hash = location.anchor ? `#${encodeURIComponent(location.anchor)}` : '';
+  return `${basePath}${qs ? `?${qs}` : ''}${hash}`;
+}
+
+export function createLibraryRouterCodec(
+  index: LibraryRouteIndex = LIBRARY_ROUTE_INDEX,
+): PathWorkspaceRouterCodec {
+  return {
+    parse: (url) => parseLibraryLocation(url, index),
+    format: (location) => formatLibraryLocation(location, index),
+    upgradeLegacy: (url) => upgradeLegacyClientUrl(url, index),
+  };
+}
+
+const libraryRouterCodec = createLibraryRouterCodec(LIBRARY_ROUTE_INDEX);
+
+function isPlainLeftClick(event: {
+  readonly defaultPrevented: boolean;
+  readonly button: number;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+}): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
   );
-  return Object.keys(overrides).length > 0 ? overrides : undefined;
 }
 
 export default function App() {
-  const [route, setRoute] = useState<Route>(readCurrentRoute);
-  const [initialInputs, setInitialInputs] = useState<
-    Readonly<Record<string, number>> | undefined
-  >(readInitialWorkspaceInputs);
-  const [reportRequest, setReportRequest] =
-    useState<CalculationAppReportRequest>();
+  const router = usePathWorkspaceRouter(libraryRouterCodec);
+  const location = router.location;
   const [lastTableReturn, setLastTableReturn] = useState<TableReturnContext>();
-  const requestNonceRef = useRef(0);
-  const lastWorkspaceUrlRef = useRef(readInitialWorkspaceUrl());
+  const lastReportLocationRef = useRef<WorkspaceReportLocation | undefined>(
+    location.kind === 'report' ? location : undefined,
+  );
+  if (location.kind === 'report') {
+    lastReportLocationRef.current = location;
+  }
 
-  const initialTableQuery = useMemo(() => {
-    if (typeof window === 'undefined') return undefined;
-    if (parseRoute(window.location.pathname).kind !== 'tables') {
-      return undefined;
-    }
-    return parseTableQueryFromSearch(window.location.search);
-  }, []);
+  const isTablesActive =
+    location.kind === 'surface' && location.surfaceId === 'tables';
+  const isChangesIndex =
+    location.kind === 'surface' && location.surfaceId === 'changes-index';
+  const calcChangesReportId =
+    location.kind === 'surface' &&
+    location.surfaceId === 'calc-changes' &&
+    location.path
+      ? LIBRARY_ROUTE_INDEX.idByChangesPath.get(location.path)
+      : undefined;
+
+  const activeTableRouteTarget = useMemo<
+    SeriesTableRouteTarget | undefined
+  >(() => {
+    if (!isTablesActive || location.kind !== 'surface') return undefined;
+    const parsed = location.path
+      ? parseTablePathname(location.path)
+      : undefined;
+    const rawBasis = location.query?.basis?.trim().toLowerCase();
+    const basis = rawBasis && isDesignBasisId(rawBasis) ? rawBasis : undefined;
+    return {
+      seriesId: parsed?.series ?? DEFAULT_TABLE_SERIES,
+      mode: parsed?.mode ?? DEFAULT_TABLE_MODE,
+      basis,
+    };
+  }, [isTablesActive, location]);
+
+  const navigateHref = useCallback(
+    (targetHref: string, options?: { readonly replace?: boolean }) => {
+      const parts = parseHrefToUrlParts(targetHref);
+      const upgraded = libraryRouterCodec.upgradeLegacy?.(parts);
+      const nextLocation = libraryRouterCodec.parse(
+        upgraded ? parseHrefToUrlParts(upgraded) : parts,
+      );
+      if (nextLocation.kind === 'report') {
+        const hasNonReservedInputs = Boolean(
+          nextLocation.inputs &&
+            Object.keys(nextLocation.inputs).some(
+              (key) => !RESERVED_REPORT_QUERY_SET.has(key),
+            ),
+        );
+        if (!hasNonReservedInputs) {
+          setLastTableReturn(undefined);
+        }
+      }
+      router.navigate(nextLocation, options);
+      if (
+        typeof window !== 'undefined' &&
+        nextLocation.kind === 'surface' &&
+        (nextLocation.surfaceId === 'changes-index' ||
+          nextLocation.surfaceId === 'calc-changes')
+      ) {
+        window.scrollTo({ top: 0 });
+      }
+    },
+    [router],
+  );
 
   const handleTableDrilldown = useCallback(
     (payload: SeriesTableDrilldownPayload) => {
+      const nextLocation = libraryRouterCodec.parse(
+        parseHrefToUrlParts(payload.href),
+      );
+      const drilldownHadNonReservedInputs = Boolean(
+        nextLocation.kind === 'report' &&
+          nextLocation.inputs &&
+          Object.keys(nextLocation.inputs).some(
+            (key) => !RESERVED_REPORT_QUERY_SET.has(key),
+          ),
+      );
+      const drilldownBasis =
+        nextLocation.kind === 'report' ? nextLocation.inputs?.basis : undefined;
       setLastTableReturn({
+        reportId: payload.reportId,
         seriesId: payload.seriesId,
         seriesShortLabel: payload.seriesShortLabel,
         mode: payload.mode,
         href: payload.tableHref,
+        drilldownHadNonReservedInputs,
+        drilldownBasis,
       });
-      setInitialInputs(undefined);
-      lastWorkspaceUrlRef.current = payload.href;
-      if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', payload.href);
-      }
-      requestNonceRef.current += 1;
-      setReportRequest({
-        reportId: payload.reportId,
-        inputs: payload.inputs,
-        nonce: requestNonceRef.current,
-      });
-      setRoute({ kind: 'workspace' });
+      router.navigate(nextLocation, { replace: false });
     },
-    [],
+    [router],
+  );
+
+  const handleTableRouteChange = useCallback(
+    (
+      next: {
+        readonly seriesId: SectionSeriesId;
+        readonly mode: TableModeId;
+        readonly basis: 'cen' | 'uk' | 'de';
+      },
+      options?: { readonly replace?: boolean },
+    ) => {
+      router.navigate(
+        {
+          kind: 'surface',
+          surfaceId: 'tables',
+          path: buildCanonicalTablePath(next.seriesId, next.mode),
+          query: { basis: next.basis },
+        },
+        options,
+      );
+    },
+    [router],
   );
 
   const tablesState = useSeriesTablesState({
-    active: route.kind === 'tables',
-    initialQuery: initialTableQuery,
+    active: isTablesActive,
+    routeTarget: activeTableRouteTarget,
+    onRouteChange: handleTableRouteChange,
     onDrilldown: handleTableDrilldown,
   });
 
-  const navigate = useCallback(
-    (target: string) => {
-      if (typeof window === 'undefined') return;
-      const resolved = new URL(target, window.location.origin);
-      const nextRoute = parseRoute(resolved.pathname);
-      if (nextRoute.kind === 'tables') {
-        tablesState.applyTableQuery(parseTableQueryFromSearch(resolved.search));
-      } else if (nextRoute.kind === 'workspace') {
-        setReportRequest(undefined);
-        setInitialInputs(undefined);
-        setLastTableReturn(undefined);
-        lastWorkspaceUrlRef.current = `${resolved.pathname}${resolved.search}${resolved.hash}`;
-      } else {
-        setReportRequest(undefined);
-        setInitialInputs(undefined);
-      }
-      window.history.pushState(
-        null,
-        '',
-        `${resolved.pathname}${resolved.search}${resolved.hash}`,
-      );
-      setRoute(nextRoute);
-      window.scrollTo({ top: 0 });
-    },
-    [tablesState.applyTableQuery],
-  );
+  useEffect(() => {
+    if (location.kind !== 'report' || !lastTableReturn) return;
+    if (location.reportId !== lastTableReturn.reportId) {
+      setLastTableReturn(undefined);
+      return;
+    }
+    const hasNonReservedInputs = Boolean(
+      location.inputs &&
+        Object.keys(location.inputs).some(
+          (key) => !RESERVED_REPORT_QUERY_SET.has(key),
+        ),
+    );
+    if (
+      lastTableReturn.drilldownHadNonReservedInputs &&
+      !hasNonReservedInputs
+    ) {
+      setLastTableReturn(undefined);
+      return;
+    }
+    if (
+      !lastTableReturn.drilldownHadNonReservedInputs &&
+      location.inputs?.basis !== lastTableReturn.drilldownBasis
+    ) {
+      setLastTableReturn(undefined);
+    }
+  }, [lastTableReturn, location]);
 
   const handleSelectSurface = useCallback(
     (surfaceId: string | undefined) => {
       if (surfaceId === 'tables') {
-        const targetHref = tablesState.currentTableHref;
-        if (typeof window !== 'undefined') {
-          window.history.pushState(null, '', targetHref);
-        }
-        setRoute({ kind: 'tables' });
+        const nextLocation = libraryRouterCodec.parse(
+          parseHrefToUrlParts(tablesState.currentTableHref),
+        );
+        router.navigate(nextLocation, { replace: false });
         return;
       }
-      if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', lastWorkspaceUrlRef.current || '/');
-      }
-      setRoute({ kind: 'workspace' });
+      router.navigate(lastReportLocationRef.current ?? { kind: 'report' }, {
+        replace: false,
+      });
     },
-    [tablesState.currentTableHref],
+    [router, tablesState.currentTableHref],
   );
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onPopState = () => {
-      const nextRoute = readCurrentRoute();
-      if (nextRoute.kind === 'tables') {
-        tablesState.applyTableQuery(
-          parseTableQueryFromSearch(window.location.search),
-        );
-      } else if (nextRoute.kind === 'workspace') {
-        lastWorkspaceUrlRef.current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-        const overrides = readInputOverridesFromLocation(
-          window.location.search,
-          window.location.hash,
-        );
-        const hasOverrides = Object.keys(overrides).length > 0;
-        if (!hasOverrides) {
-          setLastTableReturn(undefined);
-        }
-        const targetId =
-          nextRoute.initialReportId ??
-          readReportIdFromHash(window.location.hash);
-        if (targetId) {
-          requestNonceRef.current += 1;
-          setReportRequest({
-            reportId: targetId,
-            inputs: hasOverrides ? overrides : undefined,
-            nonce: requestNonceRef.current,
-          });
-        } else {
-          setReportRequest(undefined);
-        }
-        setInitialInputs(undefined);
-      } else {
-        setReportRequest(undefined);
-        setInitialInputs(undefined);
-      }
-      setRoute(nextRoute);
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [tablesState.applyTableQuery]);
+  const activeReportBasis = useMemo(() => {
+    if (location.kind !== 'report') return undefined;
+    const raw = location.inputs?.basis?.trim().toLowerCase();
+    return raw && isDesignBasisId(raw) ? raw : undefined;
+  }, [location]);
 
   const workspaceSurfaces = useMemo<readonly WorkspaceCustomSurface[]>(
     () => [
@@ -236,6 +415,7 @@ export default function App() {
         shortLabel: 'Tables',
         railCode: '⊞',
         code: 'EN 1993',
+        href: tablesState.currentTableHref,
         parentDisciplineId: 'steel',
         count: tablesState.seriesList.length || TOTAL_SECTION_SERIES_COUNT,
         breadcrumb: 'Steel / Series Tables',
@@ -254,48 +434,37 @@ export default function App() {
     [tablesState],
   );
 
-  const isHistoryRoute =
-    route.kind === 'changes-index' || route.kind === 'calc-changes';
-
   return (
     <>
-      {route.kind === 'changes-index' ? (
-        <ChangesIndexPage onNavigate={navigate} />
-      ) : route.kind === 'calc-changes' ? (
-        <CalcChangesPage reportId={route.reportId} onNavigate={navigate} />
+      {isChangesIndex ? (
+        <ChangesIndexPage onNavigate={navigateHref} />
+      ) : calcChangesReportId ? (
+        <CalcChangesPage
+          reportId={calcChangesReportId}
+          onNavigate={navigateHref}
+        />
       ) : (
         <CalculationApp
           brand="CSO Library"
+          router={router}
+          reservedQueryParams={RESERVED_REPORT_QUERY_PARAMS}
           catalog={eurocodeCatalog}
           surfaces={workspaceSurfaces}
-          activeSurfaceId={route.kind === 'tables' ? 'tables' : undefined}
+          activeSurfaceId={isTablesActive ? 'tables' : undefined}
           onSelectSurface={handleSelectSurface}
-          reportRequest={reportRequest}
           liveReload={false}
-          preferDefaultRun={import.meta.env.PROD}
-          initialReportId={
-            !isHistoryRoute && route.kind === 'workspace'
-              ? route.initialReportId
-              : undefined
-          }
-          initialInputs={
-            !isHistoryRoute && route.kind === 'workspace'
-              ? initialInputs
-              : undefined
-          }
-          onSelectReport={(report) => {
-            setReportRequest(undefined);
-            setInitialInputs(undefined);
+          preferDefaultRun={Boolean(
+            (import.meta as { readonly env?: { readonly PROD?: boolean } }).env
+              ?.PROD,
+          )}
+          onSelectReport={() => {
             setLastTableReturn(undefined);
-            const href = `/#${encodeURIComponent(report.id)}`;
-            lastWorkspaceUrlRef.current = href;
-            if (typeof window === 'undefined') return;
-            window.history.replaceState(null, '', href);
           }}
           checksActions={(report) => {
             if (!report && !lastTableReturn) return null;
             const changesHref = report
-              ? `/calc/${encodeURIComponent(report.id)}/changes`
+              ? (LIBRARY_ROUTE_INDEX.changesPathById.get(report.id) ??
+                `/calc/${encodeURIComponent(report.id)}/changes`)
               : undefined;
             return (
               <div className="flex flex-wrap items-center gap-2">
@@ -304,18 +473,12 @@ export default function App() {
                     href={lastTableReturn.href}
                     data-slot="back-to-table-link"
                     onClick={(event) => {
-                      if (
-                        event.defaultPrevented ||
-                        event.button !== 0 ||
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      ) {
-                        return;
+                      if (isPlainLeftClick(event)) {
+                        event.preventDefault();
+                        const targetHref = lastTableReturn.href;
+                        setLastTableReturn(undefined);
+                        navigateHref(targetHref);
                       }
-                      event.preventDefault();
-                      navigate(lastTableReturn.href);
                     }}
                     className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
                   >
@@ -326,18 +489,10 @@ export default function App() {
                   <a
                     href={changesHref}
                     onClick={(event) => {
-                      if (
-                        event.defaultPrevented ||
-                        event.button !== 0 ||
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      ) {
-                        return;
+                      if (isPlainLeftClick(event)) {
+                        event.preventDefault();
+                        navigateHref(changesHref);
                       }
-                      event.preventDefault();
-                      navigate(changesHref);
                     }}
                     className="inline-flex h-7 items-center rounded-none border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
                   >
@@ -348,7 +503,11 @@ export default function App() {
             );
           }}
           renderInputToolbar={(context) => (
-            <SectionPresetPicker context={context} onOpenTables={navigate} />
+            <SectionPresetPicker
+              context={context}
+              activeBasis={activeReportBasis}
+              onOpenTables={navigateHref}
+            />
           )}
         />
       )}

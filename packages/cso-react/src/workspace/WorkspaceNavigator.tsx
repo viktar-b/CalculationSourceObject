@@ -26,6 +26,7 @@ import {
   type WorkspaceCatalogViewLabels,
   type WorkspaceReportItem,
 } from './navigation.ts';
+import { isPlainLeftClick } from './router.ts';
 import {
   Accordion,
   AccordionHeader,
@@ -62,6 +63,8 @@ export interface WorkspaceCustomSurface {
   readonly shortLabel: string;
   readonly railCode: string;
   readonly code?: string;
+  /** Optional navigation href rendered as a native `<a href>` on the discipline rail item. */
+  readonly href?: string;
   readonly parentDisciplineId?: string;
   readonly pinnedBottom?: boolean;
   readonly count?: number;
@@ -98,6 +101,8 @@ export interface WorkspaceSidebarProps<
   readonly reports: readonly Report[];
   readonly selected?: Report;
   readonly onSelect: (report: Report) => void;
+  /** Optional href builder for report navigation links. Defaults to `#<report.id>`. */
+  readonly buildReportHref?: (report: Report) => string;
   /** Optional multi-discipline taxonomy enabling the C2 discipline rail + section/topic/clause tree. */
   readonly catalog?: WorkspaceCatalogConfig<Report>;
   /** Optional custom workspace surfaces integrated into the discipline rail. */
@@ -202,6 +207,7 @@ function groupValueForEntry<Report extends WorkspaceReportItem>(
 
 interface CatalogRowProps {
   readonly report: WorkspaceReportItem;
+  readonly href: string;
   readonly label: string;
   readonly badge?: string;
   readonly subtext?: string;
@@ -211,6 +217,7 @@ interface CatalogRowProps {
 
 const CatalogRow = memo(function CatalogRow({
   report,
+  href,
   label,
   badge,
   subtext,
@@ -220,16 +227,11 @@ const CatalogRow = memo(function CatalogRow({
   return (
     <li>
       <a
-        href={reportHashHref(report.id)}
+        href={href}
         aria-current={active ? 'page' : undefined}
         title={reportTooltip(report)}
         onClick={(event) => {
-          if (
-            !event.metaKey &&
-            !event.ctrlKey &&
-            !event.shiftKey &&
-            !event.altKey
-          ) {
+          if (isPlainLeftClick(event)) {
             event.preventDefault();
             onActivate(report.id);
           }
@@ -277,11 +279,13 @@ function GenericNavigatorList<Report extends WorkspaceReportItem>({
   reports,
   selected,
   onSelect,
+  buildReportHref,
   searchInputRef,
 }: {
   readonly reports: readonly Report[];
   readonly selected?: Report;
   readonly onSelect: (report: Report) => void;
+  readonly buildReportHref: (report: Report) => string;
   readonly searchInputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const [query, setQuery] = useState('');
@@ -519,6 +523,7 @@ function GenericNavigatorList<Report extends WorkspaceReportItem>({
                               <CatalogRow
                                 key={report.id}
                                 report={report}
+                                href={buildReportHref(report)}
                                 label={report.title}
                                 badge={
                                   groupHasMixedKinds &&
@@ -567,6 +572,7 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
   reports,
   selected,
   onSelect,
+  buildReportHref,
   catalog,
   surfaces,
   activeSurfaceId,
@@ -577,6 +583,7 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
   readonly reports: readonly Report[];
   readonly selected?: Report;
   readonly onSelect: (report: Report) => void;
+  readonly buildReportHref: (report: Report) => string;
   readonly catalog: WorkspaceCatalogConfig<Report>;
   readonly surfaces?: readonly WorkspaceCustomSurface[];
   readonly activeSurfaceId?: string;
@@ -851,6 +858,7 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
         reports={reports}
         selected={selected}
         onSelect={onSelect}
+        buildReportHref={buildReportHref}
         searchInputRef={searchInputRef}
       />
     );
@@ -873,24 +881,15 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
     const title = `${surface.label}${codeSuffix}${
       surface.count !== undefined ? ` · ${surface.count}` : ''
     }`;
-
-    return (
-      <button
-        key={`surface:${surface.id}`}
-        type="button"
-        data-slot="rail-surface-button"
-        data-surface-id={surface.id}
-        aria-pressed={isActive}
-        aria-label={`${surface.label}${codeSuffix}${countSuffix}`}
-        title={title}
-        onClick={() => onSelectSurface?.(surface.id)}
-        className={cn(
-          'relative flex h-9 w-9 shrink-0 cursor-pointer flex-col items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/70',
-          isActive
-            ? 'bg-sidebar-primary/12 text-sidebar-foreground'
-            : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
-        )}
-      >
+    const ariaLabel = `${surface.label}${codeSuffix}${countSuffix}`;
+    const className = cn(
+      'relative flex h-9 w-9 shrink-0 cursor-pointer flex-col items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/70',
+      isActive
+        ? 'bg-sidebar-primary/12 text-sidebar-foreground'
+        : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
+    );
+    const content = (
+      <>
         {isActive && (
           <span
             aria-hidden="true"
@@ -908,6 +907,45 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
         <span className="mt-0.5 max-w-full truncate px-0.5 text-[8.5px] leading-none text-muted-foreground">
           {surface.shortLabel}
         </span>
+      </>
+    );
+
+    if (surface.href) {
+      return (
+        <a
+          key={`surface:${surface.id}`}
+          href={surface.href}
+          data-slot="rail-surface-button"
+          data-surface-id={surface.id}
+          aria-current={isActive ? 'page' : undefined}
+          aria-label={ariaLabel}
+          title={title}
+          onClick={(event) => {
+            if (isPlainLeftClick(event)) {
+              event.preventDefault();
+              onSelectSurface?.(surface.id);
+            }
+          }}
+          className={className}
+        >
+          {content}
+        </a>
+      );
+    }
+
+    return (
+      <button
+        key={`surface:${surface.id}`}
+        type="button"
+        data-slot="rail-surface-button"
+        data-surface-id={surface.id}
+        aria-pressed={isActive}
+        aria-label={ariaLabel}
+        title={title}
+        onClick={() => onSelectSurface?.(surface.id)}
+        className={className}
+      >
+        {content}
       </button>
     );
   }
@@ -1168,6 +1206,7 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
                                   <CatalogRow
                                     key={entry.report.id}
                                     report={entry.report}
+                                    href={buildReportHref(entry.report)}
                                     label={label}
                                     badge={entry.badge}
                                     subtext={
@@ -1210,6 +1249,7 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
                                   <CatalogRow
                                     key={entry.report.id}
                                     report={entry.report}
+                                    href={buildReportHref(entry.report)}
                                     label={label}
                                     badge={disc?.railCode}
                                     subtext={
@@ -1293,6 +1333,7 @@ function DisciplineRailNavigator<Report extends WorkspaceReportItem>({
                                     <CatalogRow
                                       key={entry.report.id}
                                       report={entry.report}
+                                      href={buildReportHref(entry.report)}
                                       label={label}
                                       badge={
                                         activeView === 'clauses'
@@ -1330,6 +1371,7 @@ export function WorkspaceSidebar<
   reports,
   selected,
   onSelect,
+  buildReportHref,
   catalog,
   surfaces,
   activeSurfaceId,
@@ -1340,6 +1382,8 @@ export function WorkspaceSidebar<
   searchInputRef,
   className,
 }: WorkspaceSidebarProps<Report>) {
+  const resolveReportHref =
+    buildReportHref ?? ((report: Report) => reportHashHref(report.id));
   const activeSurface = activeSurfaceId
     ? surfaces?.find((surface) => surface.id === activeSurfaceId)
     : undefined;
@@ -1356,6 +1400,7 @@ export function WorkspaceSidebar<
         reports={reports}
         selected={selected}
         onSelect={selectHandler}
+        buildReportHref={resolveReportHref}
         catalog={catalog}
         surfaces={surfaces}
         activeSurfaceId={activeSurfaceId}
@@ -1373,6 +1418,7 @@ export function WorkspaceSidebar<
         reports={reports}
         selected={selected}
         onSelect={selectHandler}
+        buildReportHref={resolveReportHref}
         searchInputRef={inputRef}
       />
     );

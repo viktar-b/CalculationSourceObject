@@ -6,7 +6,14 @@ import {
   CatalogReportListSchema,
   type CatalogReportSummary,
 } from '@cs-object/core';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   API_SNIPPET_OPTIONS,
   type ApiSnippetMode,
@@ -22,13 +29,15 @@ import {
 } from './CalculationWorkspace.tsx';
 import {
   applyNumericInputOverrides,
+  applyQueryInputOverrides,
   canCalculateInputValues,
   defaultInputValues,
+  diffInputValuesFromDefaults,
   mergeReloadedInputValues,
+  type QueryInputOverrideIssue,
 } from './inputs.ts';
 import {
   formatGroupLabel,
-  readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
   type WorkspaceNavigationMode,
@@ -37,8 +46,17 @@ import {
   ReportPreview,
   type ReportPreviewScrollTarget,
 } from './ReportPreview.tsx';
+import {
+  useHashWorkspaceRouter,
+  type WorkspaceLocation,
+  type WorkspaceReportLocation,
+  type WorkspaceRouter,
+} from './router.ts';
 import { SheetOutlineMenu, SheetOutlineRail } from './SheetOutline.tsx';
-import type { SheetOutlineEntry } from './sheet-outline.ts';
+import {
+  KEY_RESULTS_OUTLINE_ID,
+  type SheetOutlineEntry,
+} from './sheet-outline.ts';
 import { Button } from './ui/button.tsx';
 import { cn } from './ui/cn.ts';
 import {
@@ -88,7 +106,11 @@ export interface CalculationAppProps {
   readonly renderInputToolbar?: (
     context: CalculationAppInputToolbarContext,
   ) => ReactNode;
-  /** Optional report ID to select initially (takes precedence over URL hash/query). */
+  /** Optional single-writer workspace router. Defaults to a zero-config hash router when omitted. */
+  readonly router?: WorkspaceRouter;
+  /** Query parameter keys owned by the host application that should not trigger unknown-input warnings. */
+  readonly reservedQueryParams?: readonly string[];
+  /** Optional report ID to select initially (takes precedence over URL hash/query when `router` is omitted). */
   readonly initialReportId?: string;
   /** Optional numeric input overrides applied to the initial report load. */
   readonly initialInputs?: Readonly<Record<string, number>>;
@@ -250,11 +272,39 @@ function checkText(status: string | undefined): string {
   return status;
 }
 
+function canonicalQuerySignature(
+  params: Readonly<Record<string, string>> | undefined,
+): string {
+  if (!params) return '';
+  const keys = Object.keys(params).sort();
+  if (keys.length === 0) return '';
+  return JSON.stringify(keys.map((key) => [key, params[key]]));
+}
+
+function normalizeAnchorFragment(id: string): string {
+  return id === KEY_RESULTS_OUTLINE_ID ? 'cso-key-results' : id;
+}
+
+function formatIssueReason(reason: QueryInputOverrideIssue['reason']): string {
+  switch (reason) {
+    case 'unknown':
+      return 'unknown';
+    case 'invalid':
+      return 'invalid number';
+    case 'choice':
+      return 'invalid choice';
+    case 'bounds':
+      return 'out of bounds';
+  }
+}
+
 export function CalculationApp({
   brand,
   headerActions,
   checksActions,
   renderInputToolbar,
+  router: externalRouter,
+  reservedQueryParams,
   initialReportId,
   initialInputs,
   reportRequest,
@@ -270,15 +320,43 @@ export function CalculationApp({
   className,
 }: CalculationAppProps) {
   const base = apiBaseUrl.replace(/\/+$/, '');
-  const activeSurface = activeSurfaceId
-    ? surfaces?.find((surface) => surface.id === activeSurfaceId)
+  const hasExternalRouter = externalRouter !== undefined;
+  const internalHashRouter = useHashWorkspaceRouter({
+    defaultReportId: initialReportId,
+    enabled: !hasExternalRouter && !onSelectReport,
+  });
+  const activeRouter = externalRouter ?? internalHashRouter;
+  const routerLocation = activeRouter.location;
+
+  const effectiveSurfaceId =
+    activeSurfaceId ??
+    (routerLocation.kind === 'surface' ? routerLocation.surfaceId : undefined);
+  const activeSurface = effectiveSurfaceId
+    ? surfaces?.find((surface) => surface.id === effectiveSurfaceId)
     : undefined;
+
+  const reservedKeySet = useMemo(
+    () => new Set<string>(reservedQueryParams ?? []),
+    [reservedQueryParams],
+  );
+
   const [reports, setReports] = useState<Report[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
+  const [imperativeSelection, setImperativeSelection] = useState<{
+    readonly reportId: string;
+    readonly atLocation: WorkspaceLocation;
+  }>();
   const [sheetActivated, setSheetActivated] = useState(() => !activeSurface);
   const [seedNonce, setSeedNonce] = useState(0);
-  const [definition, setDefinition] = useState<CalculationDefinition>();
+  const [loadedDefinition, setLoadedDefinition] = useState<{
+    readonly reportId: string;
+    readonly definition: CalculationDefinition;
+  }>();
   const [values, setValues] = useState<Record<string, string>>({});
+  const [urlParamIssues, setUrlParamIssues] = useState<
+    readonly QueryInputOverrideIssue[]
+  >([]);
+  const [warningDismissed, setWarningDismissed] = useState(false);
   const [run, setRun] = useState<Run>();
   const [status, setStatus] = useState('Loading calculation…');
   const [problem, setProblem] = useState<string>();
@@ -302,7 +380,60 @@ export function CalculationApp({
     readonly command: string;
   }>();
 
+  const locationReportId =
+    routerLocation.kind === 'report' ? routerLocation.reportId : undefined;
+  const locationInputs =
+    routerLocation.kind === 'report' ? routerLocation.inputs : undefined;
+  const locationAnchor =
+    routerLocation.kind === 'report' ? routerLocation.anchor : undefined;
+  const locationInputsSignature = useMemo(
+    () => canonicalQuerySignature(locationInputs),
+    [locationInputs],
+  );
+
+  const routerControlsSelection = hasExternalRouter || !onSelectReport;
+  const hasActiveImperativeSelection =
+    imperativeSelection !== undefined &&
+    imperativeSelection.atLocation === routerLocation;
+  const defaultRootReportId =
+    reports.length > 0
+      ? ((initialReportId
+          ? reports.find((report) => report.id === initialReportId)?.id
+          : undefined) ?? reports[0].id)
+      : undefined;
+  const locationReportMatch =
+    routerControlsSelection &&
+    !hasActiveImperativeSelection &&
+    locationReportId !== undefined
+      ? reports.find((report) => report.id === locationReportId)
+      : undefined;
+  const isRootReportLocation =
+    routerControlsSelection &&
+    !hasActiveImperativeSelection &&
+    routerLocation.kind === 'report' &&
+    locationReportId === undefined;
+  const effectiveSelectedId = activeSurface
+    ? selectedId
+    : locationReportMatch
+      ? locationReportMatch.id
+      : isRootReportLocation
+        ? (defaultRootReportId ?? selectedId)
+        : selectedId;
+  const selected = reports.find((report) => report.id === effectiveSelectedId);
+  const definition =
+    loadedDefinition && loadedDefinition.reportId === effectiveSelectedId
+      ? loadedDefinition.definition
+      : undefined;
+
   const revision = useRef(0);
+  const lastExecutedInputKeyRef = useRef<string | undefined>(undefined);
+  const lastAppliedAnchorRef = useRef<string | undefined>(undefined);
+  const lastReportLocationRef = useRef<WorkspaceReportLocation | undefined>(
+    routerLocation.kind === 'report' ? routerLocation : undefined,
+  );
+  if (routerLocation.kind === 'report') {
+    lastReportLocationRef.current = routerLocation;
+  }
   const pendingSeededInputsRef = useRef<{
     readonly reportId: string;
     readonly overrides: Readonly<Record<string, number>>;
@@ -316,22 +447,54 @@ export function CalculationApp({
   activeSurfaceRef.current = activeSurface;
   const reportRequestRef = useRef(reportRequest);
   reportRequestRef.current = reportRequest;
+  const routerLocationRef = useRef(routerLocation);
+  routerLocationRef.current = routerLocation;
+  const locationReportIdRef = useRef(locationReportId);
+  locationReportIdRef.current = locationReportId;
+  const locationInputsRef = useRef(locationInputs);
+  locationInputsRef.current = locationInputs;
+  const locationAnchorRef = useRef(locationAnchor);
+  locationAnchorRef.current = locationAnchor;
   const previewRef = useRef<HTMLElement>(null);
   const previewIframeRef = useRef<HTMLIFrameElement>(null);
   const outlineScrollNonce = useRef(0);
   const sidebarSearchRef = useRef<HTMLInputElement>(null);
   const reportsRef = useRef(reports);
   reportsRef.current = reports;
-  const selectedIdRef = useRef(selectedId);
-  selectedIdRef.current = selectedId;
+  const selectedIdRef = useRef(effectiveSelectedId);
+  selectedIdRef.current = effectiveSelectedId;
   const valuesRef = useRef(values);
   valuesRef.current = values;
 
-  const selected = reports.find((report) => report.id === selectedId);
   const resolvedNav = resolveNavigationMode(reports, navigation);
   const isSidebarMode =
     resolvedNav === 'sidebar' ||
     (navigation !== 'dropdown' && Boolean(activeSurface));
+
+  useEffect(() => {
+    if (imperativeSelection !== undefined && !hasActiveImperativeSelection) {
+      setImperativeSelection(undefined);
+    }
+    if (locationReportMatch) {
+      if (locationReportMatch.id !== selectedId) {
+        setSelectedId(locationReportMatch.id);
+      }
+      return;
+    }
+    if (isRootReportLocation && defaultRootReportId !== undefined) {
+      if (selectedId !== defaultRootReportId) {
+        pendingSeededInputsRef.current = undefined;
+        setSelectedId(defaultRootReportId);
+      }
+    }
+  }, [
+    defaultRootReportId,
+    hasActiveImperativeSelection,
+    imperativeSelection,
+    isRootReportLocation,
+    locationReportMatch,
+    selectedId,
+  ]);
 
   useEffect(() => {
     if (activeSurface) {
@@ -409,28 +572,202 @@ export function CalculationApp({
     return () => observer.disconnect();
   }, [isSidebarMode]);
 
+  const buildReportHref = useCallback(
+    (report: Pick<Report, 'id'>) =>
+      hasExternalRouter || !onSelectReport
+        ? activeRouter.buildHref({ kind: 'report', reportId: report.id })
+        : reportHashHref(report.id),
+    [activeRouter, hasExternalRouter, onSelectReport],
+  );
+
+  const supportsUrlAnchors = useMemo(() => {
+    if (!hasExternalRouter) return false;
+    const baseTarget: WorkspaceReportLocation = {
+      kind: 'report',
+      ...(selected?.id ? { reportId: selected.id } : {}),
+      ...(locationInputs && Object.keys(locationInputs).length > 0
+        ? { inputs: locationInputs }
+        : {}),
+    };
+    return (
+      activeRouter.buildHref({ ...baseTarget, anchor: 'cso-anchor-probe' }) !==
+      activeRouter.buildHref(baseTarget)
+    );
+  }, [activeRouter, hasExternalRouter, locationInputs, selected?.id]);
+
+  const buildOutlineHref = useCallback(
+    (id: string) => {
+      const fragment = normalizeAnchorFragment(id);
+      if (supportsUrlAnchors) {
+        return activeRouter.buildHref({
+          kind: 'report',
+          ...(selected?.id ? { reportId: selected.id } : {}),
+          ...(locationInputs && Object.keys(locationInputs).length > 0
+            ? { inputs: locationInputs }
+            : {}),
+          anchor: fragment,
+        });
+      }
+      return `#${encodeURIComponent(fragment)}`;
+    },
+    [activeRouter, locationInputs, selected?.id, supportsUrlAnchors],
+  );
+
+  const syncReportUrlInputs = useCallback(
+    (
+      reportId: string,
+      activeDefinition: CalculationDefinition,
+      activeValues: Readonly<Record<string, string>>,
+    ) => {
+      const diff = diffInputValuesFromDefaults(
+        activeDefinition.inputs,
+        activeValues,
+      );
+      const nextInputs: Record<string, string> = {};
+      if (locationInputsRef.current) {
+        for (const [key, value] of Object.entries(locationInputsRef.current)) {
+          if (reservedKeySet.has(key)) {
+            nextInputs[key] = value;
+          }
+        }
+      }
+      for (const [key, value] of Object.entries(diff)) {
+        nextInputs[key] = value;
+      }
+      const nextSignature = canonicalQuerySignature(nextInputs);
+      lastExecutedInputKeyRef.current = `${reportId}|${nextSignature}|${seedNonce}`;
+      setUrlParamIssues([]);
+      setWarningDismissed(false);
+
+      if (!hasExternalRouter && onSelectReport) {
+        return;
+      }
+      const anchor = supportsUrlAnchors ? locationAnchorRef.current : undefined;
+      activeRouter.navigate(
+        {
+          kind: 'report',
+          reportId,
+          ...(Object.keys(nextInputs).length > 0 ? { inputs: nextInputs } : {}),
+          ...(anchor ? { anchor } : {}),
+        },
+        { replace: true },
+      );
+    },
+    [
+      activeRouter,
+      hasExternalRouter,
+      onSelectReport,
+      reservedKeySet,
+      seedNonce,
+      supportsUrlAnchors,
+    ],
+  );
+
   function selectReport(report: Report) {
-    if (activeSurface) {
-      onSelectSurface?.(undefined);
-    }
     pendingSeededInputsRef.current = undefined;
+    lastAppliedAnchorRef.current = undefined;
+    setImperativeSelection(undefined);
     setSelectedId(report.id);
     setActiveSheet(null);
     setPageSearchActiveIndex(0);
     setOutlineScrollTarget(undefined);
+    setUrlParamIssues([]);
+    setWarningDismissed(false);
+
+    if (hasExternalRouter) {
+      activeRouter.navigate({ kind: 'report', reportId: report.id });
+      onSelectReport?.(report);
+      return;
+    }
+
+    if (activeSurface) {
+      onSelectSurface?.(undefined);
+    }
     if (onSelectReport) {
       onSelectReport(report);
-    } else if (typeof window !== 'undefined') {
-      const targetHref = window.location.search
-        ? `${window.location.pathname}${reportHashHref(report.id)}`
-        : reportHashHref(report.id);
-      window.history.replaceState(null, '', targetHref);
+    } else {
+      activeRouter.navigate({ kind: 'report', reportId: report.id });
     }
   }
 
+  function handleSelectSurface(surfaceId: string | undefined) {
+    if (onSelectSurface) {
+      onSelectSurface(surfaceId);
+      return;
+    }
+    if (surfaceId !== undefined) {
+      const surface = surfaces?.find((item) => item.id === surfaceId);
+      activeRouter.navigate({
+        kind: 'surface',
+        surfaceId,
+        ...(surface?.href ? { path: surface.href } : {}),
+      });
+      return;
+    }
+    const target =
+      lastReportLocationRef.current ??
+      ({
+        kind: 'report',
+        ...(selectedIdRef.current ? { reportId: selectedIdRef.current } : {}),
+      } satisfies WorkspaceReportLocation);
+    activeRouter.navigate(target);
+  }
+
   function jumpToOutlineSection(id: string) {
+    const fragment = normalizeAnchorFragment(id);
     outlineScrollNonce.current += 1;
-    setOutlineScrollTarget({ id, nonce: outlineScrollNonce.current });
+    setOutlineScrollTarget({
+      id,
+      nonce: outlineScrollNonce.current,
+      behavior: 'smooth',
+    });
+    if (supportsUrlAnchors) {
+      const reportId = selectedIdRef.current;
+      lastAppliedAnchorRef.current = `${reportId ?? ''}|${fragment}`;
+      activeRouter.navigate({
+        kind: 'report',
+        ...(reportId ? { reportId } : {}),
+        ...(locationInputsRef.current &&
+        Object.keys(locationInputsRef.current).length > 0
+          ? { inputs: locationInputsRef.current }
+          : {}),
+        anchor: fragment,
+      });
+    }
+  }
+
+  const handlePreviewAnchorSelect = useCallback(
+    (id: string) => {
+      if (!supportsUrlAnchors) return;
+      const fragment = normalizeAnchorFragment(id);
+      const reportId = selectedIdRef.current;
+      lastAppliedAnchorRef.current = `${reportId ?? ''}|${fragment}`;
+      activeRouter.navigate({
+        kind: 'report',
+        ...(reportId ? { reportId } : {}),
+        ...(locationInputsRef.current &&
+        Object.keys(locationInputsRef.current).length > 0
+          ? { inputs: locationInputsRef.current }
+          : {}),
+        anchor: fragment,
+      });
+    },
+    [activeRouter, supportsUrlAnchors],
+  );
+
+  function clearInvalidUrlParams() {
+    if (!selected || !definition) {
+      setUrlParamIssues([]);
+      setWarningDismissed(false);
+      return;
+    }
+    const applied = applyQueryInputOverrides(
+      definition.inputs,
+      defaultInputValues(definition.inputs),
+      locationInputsRef.current ?? {},
+      { reservedKeys: reservedKeySet },
+    );
+    syncReportUrlInputs(selected.id, definition, applied.values);
   }
 
   function stepPageSearchMatch(delta: number) {
@@ -498,21 +835,11 @@ export function CalculationApp({
         );
         if (!active) return;
         setReports(catalog);
-        const hashId =
-          !activeSurfaceRef.current && typeof window !== 'undefined'
-            ? readReportIdFromHash(window.location.hash)
-            : undefined;
-        const queryReportId =
-          !activeSurfaceRef.current && typeof window !== 'undefined'
-            ? new URLSearchParams(window.location.search)
-                .get('report')
-                ?.trim() || undefined
-            : undefined;
         const requestedId =
           reportRequestRef.current?.reportId ??
-          initialReportIdRef.current ??
-          hashId ??
-          queryReportId;
+          (hasExternalRouter
+            ? (locationReportIdRef.current ?? initialReportIdRef.current)
+            : (initialReportIdRef.current ?? locationReportIdRef.current));
         const initial =
           (requestedId
             ? catalog.find((report) => report.id === requestedId)
@@ -525,6 +852,18 @@ export function CalculationApp({
               overrides,
             };
           }
+        }
+        if (
+          initial &&
+          (reportRequestRef.current?.reportId === initial.id ||
+            (!hasExternalRouter &&
+              initialReportIdRef.current === initial.id &&
+              locationReportIdRef.current !== initial.id))
+        ) {
+          setImperativeSelection({
+            reportId: initial.id,
+            atLocation: routerLocationRef.current,
+          });
         }
         setSelectedId(initial?.id);
         if (catalog.length === 0) {
@@ -543,7 +882,7 @@ export function CalculationApp({
     return () => {
       active = false;
     };
-  }, [base]);
+  }, [base, hasExternalRouter]);
 
   useEffect(() => {
     if (!reportRequest || reports.length === 0) return;
@@ -565,6 +904,10 @@ export function CalculationApp({
     setActiveSheet(null);
     setPageSearchActiveIndex(0);
     setOutlineScrollTarget(undefined);
+    setImperativeSelection({
+      reportId: match.id,
+      atLocation: routerLocationRef.current,
+    });
     if (match.id !== selectedIdRef.current) {
       setSelectedId(match.id);
     } else {
@@ -573,37 +916,50 @@ export function CalculationApp({
   }, [reportRequest, reports]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const syncFromLocation = () => {
-      const targetId = readReportIdFromHash(window.location.hash);
-      if (!targetId) return;
-      const match = reportsRef.current.find((report) => report.id === targetId);
-      if (!match) return;
-      if (match.id !== selectedIdRef.current) {
-        pendingSeededInputsRef.current = undefined;
-        setSelectedId(match.id);
-        setActiveSheet(null);
+    if (activeSurface || !locationAnchor) {
+      if (!locationAnchor) {
+        lastAppliedAnchorRef.current = undefined;
+        if (supportsUrlAnchors) {
+          setOutlineScrollTarget(undefined);
+        }
       }
-    };
-    window.addEventListener('hashchange', syncFromLocation);
-    window.addEventListener('popstate', syncFromLocation);
-    return () => {
-      window.removeEventListener('hashchange', syncFromLocation);
-      window.removeEventListener('popstate', syncFromLocation);
-    };
-  }, []);
+      return;
+    }
+    const anchorKey = `${effectiveSelectedId ?? locationReportId ?? ''}|${locationAnchor}`;
+    if (lastAppliedAnchorRef.current === anchorKey) return;
+    lastAppliedAnchorRef.current = anchorKey;
+    outlineScrollNonce.current += 1;
+    setOutlineScrollTarget({
+      id: locationAnchor,
+      nonce: outlineScrollNonce.current,
+      behavior: 'auto',
+    });
+  }, [
+    activeSurface,
+    effectiveSelectedId,
+    locationAnchor,
+    locationReportId,
+    supportsUrlAnchors,
+  ]);
 
   useEffect(() => {
-    if (!selectedId || !sheetActivated) return;
+    if (!effectiveSelectedId || !sheetActivated) return;
     const currentReport = reportsRef.current.find(
-      (report) => report.id === selectedId,
+      (report) => report.id === effectiveSelectedId,
     );
     if (!currentReport) return;
 
     let active = true;
     revision.current += 1;
-    setDefinition(undefined);
+    lastExecutedInputKeyRef.current = undefined;
+    if (!locationAnchorRef.current) {
+      lastAppliedAnchorRef.current = undefined;
+      setOutlineScrollTarget(undefined);
+    }
+    setLoadedDefinition(undefined);
     setValues({});
+    setUrlParamIssues([]);
+    setWarningDismissed(false);
     setRun(undefined);
     setBusy(false);
     setStatus(`Loading ${currentReport.title}…`);
@@ -618,51 +974,7 @@ export function CalculationApp({
           ),
         );
         if (!active) return;
-        setDefinition(parsed);
-        const defaults = defaultInputValues(parsed.inputs);
-        let initialValues = defaults;
-        let hasSeededOverrides = false;
-        const pendingSeed = pendingSeededInputsRef.current;
-        if (pendingSeed && pendingSeed.reportId === currentReport.id) {
-          pendingSeededInputsRef.current = undefined;
-          const applied = applyNumericInputOverrides(
-            parsed.inputs,
-            defaults,
-            pendingSeed.overrides,
-          );
-          initialValues = applied.values;
-          hasSeededOverrides = applied.appliedCount > 0;
-        }
-        setValues(initialValues);
-        setStatus('Enter inputs and calculate.');
-        if (canCalculateInputValues(parsed.inputs, initialValues)) {
-          if (
-            !hasSeededOverrides &&
-            preferDefaultRun &&
-            parsed.inputs.every((input) => input.default !== undefined)
-          ) {
-            const started = ++revision.current;
-            setBusy(true);
-            setStatus('Loading report…');
-            try {
-              const defaultResponse = await fetch(
-                reportApiPath(base, currentReport.id, '/api/default-run'),
-              );
-              if (defaultResponse.ok) {
-                const next = parseRun(await readJson(defaultResponse));
-                if (!active || started !== revision.current) return;
-                setRun(next);
-                setStatus('Report ready. Review its assumptions and results.');
-                setBusy(false);
-                return;
-              }
-            } catch {
-              // Fall back to POST /runs if default-run is unavailable.
-            }
-            if (!active || started !== revision.current) return;
-          }
-          void calculateRef.current(currentReport, parsed, initialValues);
-        }
+        setLoadedDefinition({ reportId: currentReport.id, definition: parsed });
       } catch (error) {
         if (active) {
           const message =
@@ -676,7 +988,123 @@ export function CalculationApp({
       active = false;
       revision.current += 1;
     };
-  }, [base, preferDefaultRun, seedNonce, selectedId, sheetActivated]);
+  }, [base, effectiveSelectedId, sheetActivated]);
+
+  useEffect(() => {
+    if (
+      activeSurface ||
+      !sheetActivated ||
+      !loadedDefinition ||
+      loadedDefinition.reportId !== effectiveSelectedId
+    ) {
+      return;
+    }
+    const currentReport = reportsRef.current.find(
+      (report) => report.id === loadedDefinition.reportId,
+    );
+    if (!currentReport) return;
+
+    const executionKey = `${loadedDefinition.reportId}|${locationInputsSignature}|${seedNonce}`;
+    if (lastExecutedInputKeyRef.current === executionKey) return;
+    lastExecutedInputKeyRef.current = executionKey;
+
+    const parsed = loadedDefinition.definition;
+    const defaults = defaultInputValues(parsed.inputs);
+    let initialValues = defaults;
+    let hasSeededOverrides = false;
+    let nextIssues: readonly QueryInputOverrideIssue[] = [];
+
+    const pendingSeed = pendingSeededInputsRef.current;
+    if (pendingSeed && pendingSeed.reportId === currentReport.id) {
+      pendingSeededInputsRef.current = undefined;
+      const applied = applyNumericInputOverrides(
+        parsed.inputs,
+        defaults,
+        pendingSeed.overrides,
+      );
+      initialValues = applied.values;
+      hasSeededOverrides = applied.appliedCount > 0;
+    } else if (
+      locationInputs &&
+      Object.keys(locationInputs).length > 0 &&
+      routerControlsSelection &&
+      !hasActiveImperativeSelection
+    ) {
+      const applied = applyQueryInputOverrides(
+        parsed.inputs,
+        defaults,
+        locationInputs,
+        { reservedKeys: reservedKeySet },
+      );
+      initialValues = applied.values;
+      hasSeededOverrides = applied.appliedKeys.length > 0;
+      nextIssues = applied.issues;
+    }
+
+    setValues(initialValues);
+    setUrlParamIssues(nextIssues);
+    setWarningDismissed(false);
+    setProblem(undefined);
+    setStatus('Enter inputs and calculate.');
+
+    if (!canCalculateInputValues(parsed.inputs, initialValues)) {
+      revision.current += 1;
+      setRun(undefined);
+      setBusy(false);
+      return;
+    }
+
+    let active = true;
+    if (
+      !hasSeededOverrides &&
+      preferDefaultRun &&
+      parsed.inputs.every((input) => input.default !== undefined)
+    ) {
+      const started = ++revision.current;
+      setBusy(true);
+      setStatus('Loading report…');
+      void (async () => {
+        try {
+          const defaultResponse = await fetch(
+            reportApiPath(base, currentReport.id, '/api/default-run'),
+          );
+          if (defaultResponse.ok) {
+            const next = parseRun(await readJson(defaultResponse));
+            if (!active || started !== revision.current) return;
+            setRun(next);
+            setStatus('Report ready. Review its assumptions and results.');
+            setBusy(false);
+            return;
+          }
+        } catch {
+          // Fall back to POST /runs if default-run is unavailable.
+        }
+        if (!active || started !== revision.current) return;
+        void calculateRef.current(currentReport, parsed, initialValues);
+      })();
+      return () => {
+        active = false;
+      };
+    }
+
+    void calculateRef.current(currentReport, parsed, initialValues);
+    return () => {
+      active = false;
+    };
+  }, [
+    activeSurface,
+    base,
+    effectiveSelectedId,
+    hasActiveImperativeSelection,
+    loadedDefinition,
+    locationInputs,
+    locationInputsSignature,
+    preferDefaultRun,
+    reservedKeySet,
+    routerControlsSelection,
+    seedNonce,
+    sheetActivated,
+  ]);
 
   const handleLiveReloadRef = useRef<() => Promise<void>>(async () => {});
   handleLiveReloadRef.current = async () => {
@@ -688,7 +1116,7 @@ export function CalculationApp({
       if (catalog.length === 0) {
         revision.current += 1;
         setSelectedId(undefined);
-        setDefinition(undefined);
+        setLoadedDefinition(undefined);
         setValues({});
         setRun(undefined);
         setBusy(false);
@@ -701,6 +1129,7 @@ export function CalculationApp({
         ? catalog.find((report) => report.id === currentId)
         : undefined;
       if (!retained) {
+        setImperativeSelection(undefined);
         setSelectedId(catalog[0].id);
         return;
       }
@@ -711,7 +1140,8 @@ export function CalculationApp({
       );
       if (selectedIdRef.current !== retained.id) return;
       const merged = mergeReloadedInputValues(parsed.inputs, valuesRef.current);
-      setDefinition(parsed);
+      lastExecutedInputKeyRef.current = `${retained.id}|${canonicalQuerySignature(locationInputsRef.current)}|${seedNonce}`;
+      setLoadedDefinition({ reportId: retained.id, definition: parsed });
       setValues(merged);
       setProblem(undefined);
       if (canCalculateInputValues(parsed.inputs, merged)) {
@@ -750,7 +1180,11 @@ export function CalculationApp({
   }, [base, liveReload]);
 
   function onSubmit() {
-    if (definition && selected) void calculate(selected, definition, values);
+    if (!definition || !selected) return;
+    if (canCalculateInputValues(definition.inputs, values)) {
+      syncReportUrlInputs(selected.id, definition, values);
+    }
+    void calculate(selected, definition, values);
   }
 
   function edit(name: string, value: string) {
@@ -780,6 +1214,7 @@ export function CalculationApp({
       options?.calculate !== false &&
       canCalculateInputValues(definition.inputs, nextValues)
     ) {
+      syncReportUrlInputs(selected.id, definition, nextValues);
       void calculate(selected, definition, nextValues);
     } else {
       setRun(undefined);
@@ -929,6 +1364,7 @@ export function CalculationApp({
       reports={reports}
       selected={selected}
       onSelect={selectReport}
+      buildReportHref={buildReportHref}
     />
   );
 
@@ -937,10 +1373,11 @@ export function CalculationApp({
       reports={reports}
       selected={selected}
       onSelect={selectReport}
+      buildReportHref={buildReportHref}
       catalog={catalog}
       surfaces={surfaces}
       activeSurfaceId={activeSurface?.id}
-      onSelectSurface={onSelectSurface}
+      onSelectSurface={handleSelectSurface}
       open={sidebarOpen}
       mobileOpen={mobileNavOpen}
       onMobileOpenChange={setMobileNavOpen}
@@ -978,6 +1415,7 @@ export function CalculationApp({
             entries={outlineEntries}
             activeId={activeOutlineId}
             onSelect={jumpToOutlineSection}
+            buildHref={buildOutlineHref}
             layout={isSidebarMode ? 'docked' : 'sticky'}
             stickyOffsetClassName="top-20"
             obscured={railObscured}
@@ -1020,6 +1458,57 @@ export function CalculationApp({
       }
       status={activeSurface ? undefined : status}
       problem={activeSurface ? undefined : problem}
+      banner={
+        !activeSurface && !warningDismissed && urlParamIssues.length > 0 ? (
+          <div
+            role="status"
+            aria-live="polite"
+            data-slot="url-param-warning"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-100 sm:px-6"
+          >
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="font-medium">
+                Ignored {urlParamIssues.length}{' '}
+                {urlParamIssues.length === 1
+                  ? 'URL parameter'
+                  : 'URL parameters'}{' '}
+                (defaults used instead):
+              </p>
+              <ul className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-amber-900/90 dark:text-amber-200/90">
+                {urlParamIssues.map((issue) => (
+                  <li
+                    key={`${issue.key}:${issue.reason}`}
+                    data-param-key={issue.key}
+                    data-param-reason={issue.reason}
+                    title={issue.message}
+                  >
+                    <code>{issue.key}</code> ({formatIssueReason(issue.reason)})
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={clearInvalidUrlParams}
+              >
+                Clean URL
+              </Button>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Dismiss URL parameter warning"
+                onClick={() => setWarningDismissed(true)}
+              >
+                <CloseIcon className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        ) : undefined
+      }
       checks={
         activeSurface ? undefined : (
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b px-4 py-2 text-xs sm:px-6">
@@ -1059,6 +1548,7 @@ export function CalculationApp({
                   entries={outlineEntries}
                   activeId={activeOutlineId}
                   onSelect={jumpToOutlineSection}
+                  buildHref={buildOutlineHref}
                 />
               )}
               <div
@@ -1313,6 +1803,7 @@ export function CalculationApp({
           }}
           onOutlineChange={setOutlineEntries}
           onActiveOutlineIdChange={setActiveOutlineId}
+          onAnchorSelect={handlePreviewAnchorSelect}
           scrollTarget={outlineScrollTarget}
         />
       )}

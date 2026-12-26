@@ -253,8 +253,10 @@
       "WorkspaceReportMenu",
       "WorkspaceSidebar",
       "applyPageSearchHighlights",
+      "applyQueryInputOverrides",
       "buildApiSnippet",
       "clearPageSearchHighlights",
+      "diffInputValuesFromDefaults",
       "effectiveReportKind",
       "extractMathForms",
       "extractSheetOutline",
@@ -271,7 +273,9 @@
       "reportSearchableText",
       "resolveActiveOutlineId",
       "resolveNavigationMode",
-      "setActivePageSearchMatch"
+      "setActivePageSearchMatch",
+      "useHashWorkspaceRouter",
+      "usePathWorkspaceRouter"
     ],
     "@cs-object/cli": [
       "isolatedEnvironment",

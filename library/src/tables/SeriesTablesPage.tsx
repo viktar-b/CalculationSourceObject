@@ -20,6 +20,7 @@ import {
   type SectionSeriesId,
   type SectionSeriesSummaryDto,
 } from '../catalog/api.ts';
+import { buildCanonicalTableHref, getSeriesShape } from '../lib/routes.ts';
 import {
   type BatchProgress,
   buildBatchCacheKey,
@@ -96,9 +97,24 @@ export interface SeriesTableDrilldownPayload {
   readonly tableHref: string;
 }
 
+export interface SeriesTableRouteTarget {
+  readonly seriesId: SectionSeriesId;
+  readonly mode: TableModeId;
+  readonly basis?: DesignBasisId;
+}
+
 export interface UseSeriesTablesStateOptions {
   readonly active: boolean;
   readonly initialQuery?: SeriesTableQuery;
+  readonly routeTarget?: SeriesTableRouteTarget;
+  readonly onRouteChange?: (
+    target: {
+      readonly seriesId: SectionSeriesId;
+      readonly mode: TableModeId;
+      readonly basis: DesignBasisId;
+    },
+    options?: { readonly replace?: boolean },
+  ) => void;
   readonly onDrilldown: (payload: SeriesTableDrilldownPayload) => void;
 }
 
@@ -208,11 +224,25 @@ function buildTableHref(
   mode: TableModeId,
   basis: DesignBasisId,
 ): string {
-  const params = new URLSearchParams();
-  params.set('series', seriesId);
-  params.set('mode', mode);
-  params.set('basis', basis);
-  return `/tables?${params.toString()}`;
+  return buildCanonicalTableHref(seriesId, mode, basis);
+}
+
+function isPlainLeftClick(event: {
+  readonly defaultPrevented: boolean;
+  readonly button: number;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+}): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
 }
 
 function resolveRequestedSeries(
@@ -271,17 +301,21 @@ function buildDefaultParamState(
 export function useSeriesTablesState({
   active,
   initialQuery,
+  routeTarget,
+  onRouteChange,
   onDrilldown,
 }: UseSeriesTablesStateOptions): SeriesTablesState {
   const [activated, setActivated] = useState(active);
   const [seriesList, setSeriesList] = useState<
     readonly SectionSeriesSummaryDto[]
   >([]);
-  const [selectedSeriesId, setSelectedSeriesId] =
-    useState<SectionSeriesId>('ipe');
-  const [selectedMode, setSelectedMode] = useState<TableModeId>('properties');
-  const [designBasis, setDesignBasisState] = useState<DesignBasisId>(() =>
-    resolveInitialDesignBasis(initialQuery),
+  const [selectedSeriesId, setSelectedSeriesIdState] =
+    useState<SectionSeriesId>(() => routeTarget?.seriesId ?? 'ipe');
+  const [selectedMode, setSelectedModeState] = useState<TableModeId>(
+    () => routeTarget?.mode ?? 'properties',
+  );
+  const [designBasis, setDesignBasisState] = useState<DesignBasisId>(
+    () => routeTarget?.basis ?? resolveInitialDesignBasis(initialQuery),
   );
   const [loadedContext, setLoadedContext] = useState<{
     readonly seriesId: SectionSeriesId;
@@ -328,28 +362,95 @@ export function useSeriesTablesState({
   selectedSeriesIdRef.current = selectedSeriesId;
   const selectedModeRef = useRef(selectedMode);
   selectedModeRef.current = selectedMode;
+  const designBasisRef = useRef(designBasis);
+  designBasisRef.current = designBasis;
   const committedParamsRef = useRef(committedParams);
   committedParamsRef.current = committedParams;
   const lastSeriesModeKeyRef = useRef<string>('');
   const onDrilldownRef = useRef(onDrilldown);
   onDrilldownRef.current = onDrilldown;
+  const onRouteChangeRef = useRef(onRouteChange);
+  onRouteChangeRef.current = onRouteChange;
+  const routeTargetRef = useRef(routeTarget);
+  routeTargetRef.current = routeTarget;
+
+  const setSelectedSeriesId = useCallback((nextSeries: SectionSeriesId) => {
+    const shape = getSeriesShape(nextSeries);
+    const supported = getSupportedModesForShape(shape);
+    const nextMode = supported.some((m) => m.id === selectedModeRef.current)
+      ? selectedModeRef.current
+      : (supported[0]?.id ?? 'properties');
+    setSelectedSeriesIdState(nextSeries);
+    setSelectedModeState(nextMode);
+    onRouteChangeRef.current?.(
+      {
+        seriesId: nextSeries,
+        mode: nextMode,
+        basis: designBasisRef.current,
+      },
+      { replace: false },
+    );
+  }, []);
+
+  const setSelectedMode = useCallback((nextMode: TableModeId) => {
+    setSelectedModeState(nextMode);
+    onRouteChangeRef.current?.(
+      {
+        seriesId: selectedSeriesIdRef.current,
+        mode: nextMode,
+        basis: designBasisRef.current,
+      },
+      { replace: false },
+    );
+  }, []);
 
   const setDesignBasis = useCallback((nextBasis: DesignBasisId) => {
     writeStoredDesignBasis(nextBasis);
     setDesignBasisState(nextBasis);
+    onRouteChangeRef.current?.(
+      {
+        seriesId: selectedSeriesIdRef.current,
+        mode: selectedModeRef.current,
+        basis: nextBasis,
+      },
+      { replace: true },
+    );
   }, []);
 
   useEffect(() => {
     if (active) setActivated(true);
   }, [active]);
 
+  useEffect(() => {
+    if (!active || !routeTarget) return;
+    const shape = getSeriesShape(routeTarget.seriesId);
+    const supported = getSupportedModesForShape(shape);
+    const validMode = supported.some((m) => m.id === routeTarget.mode)
+      ? routeTarget.mode
+      : (supported[0]?.id ?? 'properties');
+    setSelectedSeriesIdState(routeTarget.seriesId);
+    setSelectedModeState(validMode);
+    if (routeTarget.basis) {
+      setDesignBasisState(routeTarget.basis);
+    } else {
+      setDesignBasisState(readStoredDesignBasis());
+    }
+    initializedFromCatalogRef.current = true;
+  }, [active, routeTarget?.basis, routeTarget?.mode, routeTarget?.seriesId]);
+
   const applyQueryAgainstList = useCallback(
     (list: readonly SectionSeriesSummaryDto[], query?: SeriesTableQuery) => {
       if (list.length === 0) return;
+      if (routeTargetRef.current && !query) {
+        initializedFromCatalogRef.current = true;
+        return;
+      }
       if (query?.basis) {
         setDesignBasisState(query.basis);
       } else if (query?.report?.startsWith('uk-')) {
         setDesignBasisState('uk');
+      } else if (query?.report?.startsWith('de-')) {
+        setDesignBasisState('de');
       }
 
       const requestedSeries = resolveRequestedSeries(list, query?.series);
@@ -357,25 +458,25 @@ export function useSeriesTablesState({
         (item) => item.id === selectedSeriesIdRef.current,
       );
       const chosenSeries = requestedSeries ?? currentSeries ?? list[0];
-      setSelectedSeriesId(chosenSeries.id);
+      setSelectedSeriesIdState(chosenSeries.id);
 
       const supported = getSupportedModesForShape(chosenSeries.shape);
       const requestedMode = supported.find(
         (item) => item.id === query?.mode,
       )?.id;
       if (requestedMode) {
-        setSelectedMode(requestedMode);
+        setSelectedModeState(requestedMode);
       } else if (query?.report) {
-        setSelectedMode(
+        setSelectedModeState(
           resolveModeForReportId(chosenSeries.shape, query.report),
         );
       } else if (
         initializedFromCatalogRef.current &&
         supported.some((item) => item.id === selectedModeRef.current)
       ) {
-        setSelectedMode(selectedModeRef.current);
+        setSelectedModeState(selectedModeRef.current);
       } else {
-        setSelectedMode(supported[0]?.id ?? 'properties');
+        setSelectedModeState(supported[0]?.id ?? 'properties');
       }
       initializedFromCatalogRef.current = true;
     },
@@ -451,26 +552,14 @@ export function useSeriesTablesState({
   useEffect(() => {
     if (!activeSeries) return;
     if (!supportedModes.some((mode) => mode.id === selectedMode)) {
-      setSelectedMode(supportedModes[0]?.id ?? 'properties');
+      setSelectedModeState(supportedModes[0]?.id ?? 'properties');
     }
   }, [activeSeries, selectedMode, supportedModes]);
 
   const currentTableHref = useMemo(
-    () =>
-      activated
-        ? buildTableHref(selectedSeriesId, selectedMode, designBasis)
-        : '/tables',
-    [activated, designBasis, selectedMode, selectedSeriesId],
+    () => buildTableHref(selectedSeriesId, selectedMode, designBasis),
+    [designBasis, selectedMode, selectedSeriesId],
   );
-
-  useEffect(() => {
-    if (!active || typeof window === 'undefined' || !activeSeries) return;
-    if (window.location.pathname !== '/tables') return;
-    const nextUrl = buildTableHref(selectedSeriesId, selectedMode, designBasis);
-    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
-      window.history.replaceState(null, '', nextUrl);
-    }
-  }, [active, activeSeries, designBasis, selectedMode, selectedSeriesId]);
 
   useEffect(() => {
     if (!activated || !activeSeries || !activeReportId) {
@@ -974,9 +1063,19 @@ export function useSeriesTablesState({
         entry,
         effectiveFixedInputs,
         declaredInputNames,
+        {
+          basis: designBasis,
+          definitionInputs: definition?.inputs,
+        },
       );
     },
-    [activeReportId, declaredInputNames, effectiveFixedInputs],
+    [
+      activeReportId,
+      declaredInputNames,
+      definition?.inputs,
+      designBasis,
+      effectiveFixedInputs,
+    ],
   );
 
   const handleRowDrilldown = useCallback(
@@ -1001,6 +1100,10 @@ export function useSeriesTablesState({
         entry,
         effectiveFixedInputs,
         declaredInputNames,
+        {
+          basis: designBasis,
+          definitionInputs: definition?.inputs,
+        },
       );
       onDrilldownRef.current({
         reportId: activeReportId,
@@ -1016,6 +1119,7 @@ export function useSeriesTablesState({
     [
       activeReportId,
       declaredInputNames,
+      definition?.inputs,
       designBasis,
       effectiveFixedInputs,
       selectedMode,
@@ -1203,6 +1307,8 @@ export function useSeriesTablesState({
       seriesById,
       seriesList,
       setDesignBasis,
+      setSelectedMode,
+      setSelectedSeriesId,
       sidebarQuery,
       sizingContext,
       sizingSummary,
@@ -1453,15 +1559,31 @@ export function SeriesTablesSidebar({
                   {group.items.map((summary) => {
                     const isActive = selectedSeriesId === summary.id;
                     const shortLabel = SERIES_SHORT_LABELS[summary.id];
+                    const supported = getSupportedModesForShape(summary.shape);
+                    const targetMode = supported.some(
+                      (m) => m.id === state.selectedMode,
+                    )
+                      ? state.selectedMode
+                      : (supported[0]?.id ?? 'properties');
+                    const seriesHref = buildTableHref(
+                      summary.id,
+                      targetMode,
+                      state.designBasis,
+                    );
                     return (
                       <li key={summary.id}>
-                        <button
-                          type="button"
+                        <a
+                          href={seriesHref}
                           data-slot="series-sidebar-item"
                           data-series-id={summary.id}
                           aria-current={isActive ? 'true' : undefined}
                           title={`${summary.name} — ${summary.standard} (${summary.count})`}
-                          onClick={() => handleSelect(summary.id)}
+                          onClick={(event) => {
+                            if (isPlainLeftClick(event)) {
+                              event.preventDefault();
+                              handleSelect(summary.id);
+                            }
+                          }}
                           className={`flex w-full cursor-pointer flex-col rounded-r-md border-l-2 py-1.5 pl-2.5 pr-2 text-left transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset ${
                             isActive
                               ? 'border-sidebar-primary bg-sidebar-primary/10 text-sidebar-foreground'
@@ -1491,7 +1613,7 @@ export function SeriesTablesSidebar({
                           <span className="mt-0.5 truncate text-[10.5px] leading-tight text-muted-foreground/85">
                             {summary.name}
                           </span>
-                        </button>
+                        </a>
                       </li>
                     );
                   })}
@@ -1766,16 +1888,20 @@ export function SeriesTablesWorkspaceView({
                   {SERIES_SHORT_LABELS[selectedSeriesId]}.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  sizingSummary.lightest &&
-                  handleRowDrilldown(sizingSummary.lightest.entry)
-                }
-                className="h-8 cursor-pointer border border-primary bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85"
+              <a
+                href={buildRowDrilldownHref(sizingSummary.lightest.entry)}
+                onClick={(event) => {
+                  if (isPlainLeftClick(event)) {
+                    event.preventDefault();
+                    if (sizingSummary.lightest) {
+                      handleRowDrilldown(sizingSummary.lightest.entry);
+                    }
+                  }
+                }}
+                className="inline-flex h-8 cursor-pointer items-center border border-primary bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/85"
               >
                 Open FormulaSheet →
-              </button>
+              </a>
             </>
           ) : (
             <div className="space-y-0.5">
@@ -2007,12 +2133,7 @@ export function SeriesTablesWorkspaceView({
                         href={drilldownHref}
                         onClick={(event) => {
                           event.stopPropagation();
-                          if (
-                            !event.metaKey &&
-                            !event.ctrlKey &&
-                            !event.shiftKey &&
-                            !event.altKey
-                          ) {
+                          if (isPlainLeftClick(event)) {
                             event.preventDefault();
                             handleRowDrilldown(row.entry);
                           }
@@ -2136,12 +2257,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
         <a
           href="/"
           onClick={(event) => {
-            if (
-              !event.metaKey &&
-              !event.ctrlKey &&
-              !event.shiftKey &&
-              !event.altKey
-            ) {
+            if (isPlainLeftClick(event)) {
               event.preventDefault();
               onNavigate('/');
             }

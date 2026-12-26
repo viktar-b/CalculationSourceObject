@@ -4,7 +4,23 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import { getReportDeclaredInputNames } from './api/_lib/manifest.ts';
+import {
+  getCatalog,
+  getReportDeclaredInputNames,
+  getRouteIndex,
+  getRouteMetaEntry,
+} from './api/_lib/manifest.ts';
+import { prefersMarkdown } from './api/_lib/negotiate.ts';
+import {
+  renderCalcChangesMarkdown,
+  renderChangesIndexMarkdown,
+  renderHomeMarkdown,
+  renderNotFoundHtml,
+  renderNotFoundMarkdown,
+  renderReportMarkdown,
+  renderTableDetailMarkdown,
+  renderTablesMarkdown,
+} from './api/_lib/site-content.ts';
 import {
   getSectionCatalogMetadata,
   getSectionEntry,
@@ -26,6 +42,7 @@ import {
   searchSeriesSectionList,
 } from './catalog/index.ts';
 import { buildLibraryHistory } from './scripts/build-history.mjs';
+import { resolveLibraryRoute } from './src/lib/routes.ts';
 
 const libraryDir = fileURLToPath(new URL('.', import.meta.url));
 
@@ -122,6 +139,36 @@ function sendJson(
 const STATIC_ASSET_EXT_RE =
   /\.(?:js|mjs|cjs|ts|tsx|jsx|css|scss|less|svg|png|jpg|jpeg|gif|webp|avif|ico|json|map|woff|woff2|ttf|otf|wasm|txt|xml)$/i;
 
+function isViteInternalOrAssetPath(pathname: string): boolean {
+  if (
+    pathname === '/index.html' ||
+    pathname.startsWith('/api/') ||
+    pathname === '/api' ||
+    pathname.startsWith('/history/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/src/') ||
+    pathname.startsWith('/node_modules/')
+  ) {
+    return true;
+  }
+  return STATIC_ASSET_EXT_RE.test(pathname);
+}
+
+function isManagedDevRouteNamespace(pathname: string): boolean {
+  return (
+    pathname === '/tables' ||
+    pathname.startsWith('/tables/') ||
+    pathname === '/standards' ||
+    pathname.startsWith('/standards/') ||
+    pathname === '/geometry' ||
+    pathname.startsWith('/geometry/') ||
+    pathname === '/calc' ||
+    pathname.startsWith('/calc/') ||
+    pathname === '/changes' ||
+    pathname.startsWith('/changes/')
+  );
+}
+
 export function shouldRewriteSpaRouteToIndex(
   request: IncomingMessage,
 ): boolean {
@@ -131,18 +178,9 @@ export function shouldRewriteSpaRouteToIndex(
   if (!rawUrl) return false;
   const parsed = new URL(rawUrl, 'http://127.0.0.1');
   const pathname = parsed.pathname;
-  if (
-    pathname.startsWith('/api/') ||
-    pathname === '/api' ||
-    pathname.startsWith('/history/') ||
-    pathname.startsWith('/@') ||
-    pathname.startsWith('/src/') ||
-    pathname.startsWith('/node_modules/')
-  ) {
-    return false;
-  }
-  if (STATIC_ASSET_EXT_RE.test(pathname)) return false;
+  if (isViteInternalOrAssetPath(pathname)) return false;
   const accept = request.headers.accept ?? '';
+  if (prefersMarkdown(accept)) return false;
   if (
     accept !== '' &&
     !accept.includes('text/html') &&
@@ -150,11 +188,122 @@ export function shouldRewriteSpaRouteToIndex(
   ) {
     return false;
   }
-  return (
-    pathname === '/tables' ||
-    pathname === '/changes' ||
-    pathname.startsWith('/calc/')
+  const resolved = resolveLibraryRoute(
+    pathname,
+    parsed.searchParams,
+    getRouteIndex(),
   );
+  return (
+    resolved.kind === 'tables-index' ||
+    resolved.kind === 'tables' ||
+    resolved.kind === 'changes-index' ||
+    resolved.kind === 'calc' ||
+    resolved.kind === 'calc-changes'
+  );
+}
+
+export function handleDevSiteRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+): boolean {
+  const method = (request.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  const rawUrl = request.url;
+  if (!rawUrl) return false;
+  const parsed = new URL(rawUrl, 'http://127.0.0.1');
+  const pathname = parsed.pathname;
+  if (isViteInternalOrAssetPath(pathname)) return false;
+
+  const isHead = method === 'HEAD';
+  const host = request.headers.host ?? '127.0.0.1';
+  const origin = `http://${host}`;
+  const accept = request.headers.accept ?? '';
+  const routeIndex = getRouteIndex();
+  const resolved = resolveLibraryRoute(
+    pathname,
+    parsed.searchParams,
+    routeIndex,
+  );
+
+  if (resolved.kind === 'redirect') {
+    response.writeHead(resolved.status, {
+      Location: resolved.location,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    response.end();
+    return true;
+  }
+
+  if (resolved.kind === 'not-found') {
+    if (!isManagedDevRouteNamespace(pathname)) {
+      return false;
+    }
+    const wantsMarkdown = prefersMarkdown(accept);
+    const body = wantsMarkdown
+      ? renderNotFoundMarkdown(pathname, origin)
+      : renderNotFoundHtml(pathname, origin);
+    response.writeHead(404, {
+      'Content-Type': wantsMarkdown
+        ? 'text/markdown; charset=utf-8'
+        : 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      Vary: 'Accept',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    response.end(isHead ? undefined : body);
+    return true;
+  }
+
+  if (prefersMarkdown(accept)) {
+    const catalog = getCatalog();
+    let markdown: string | undefined;
+    switch (resolved.kind) {
+      case 'home':
+        markdown = renderHomeMarkdown(catalog, origin, routeIndex);
+        break;
+      case 'tables-index':
+        markdown = renderTablesMarkdown(catalog, origin);
+        break;
+      case 'tables':
+        markdown = renderTableDetailMarkdown(
+          resolved.series,
+          resolved.mode,
+          catalog,
+          routeIndex,
+          origin,
+        );
+        break;
+      case 'changes-index':
+        markdown = renderChangesIndexMarkdown(catalog, routeIndex, origin);
+        break;
+      case 'calc': {
+        const meta = getRouteMetaEntry(resolved.reportId);
+        if (meta) markdown = renderReportMarkdown(meta, origin);
+        break;
+      }
+      case 'calc-changes': {
+        const meta = getRouteMetaEntry(resolved.reportId);
+        if (meta) markdown = renderCalcChangesMarkdown(meta, origin);
+        break;
+      }
+    }
+    if (markdown !== undefined) {
+      response.writeHead(200, {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Vary: 'Accept',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      response.end(isHead ? undefined : markdown);
+      return true;
+    }
+  }
+
+  if (resolved.kind !== 'home' && shouldRewriteSpaRouteToIndex(request)) {
+    request.url = '/index.html';
+  }
+  return false;
 }
 
 export function handleDevSectionsRequest(
@@ -608,10 +757,7 @@ export default defineConfig({
       name: 'cso-api-origin-guard',
       configureServer(server) {
         server.middlewares.use((request, response, next) => {
-          if (shouldRewriteSpaRouteToIndex(request)) {
-            request.url = '/index.html';
-            return next();
-          }
+          if (handleDevSiteRequest(request, response)) return;
           if (!request.url?.startsWith('/api')) return next();
           const address = server.httpServer?.address();
           const expected =

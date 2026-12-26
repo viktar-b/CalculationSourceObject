@@ -1,5 +1,6 @@
 import { AsciiMathView } from '@cs-object/react';
 import { useCallback, useEffect, useState } from 'react';
+import { LIBRARY_ROUTE_INDEX } from '../lib/browser-route-index.ts';
 import { FormulaDiffView, renderInlineSubscripts } from './FormulaDiffView.tsx';
 import {
   type CalcHistoryPayload,
@@ -14,6 +15,24 @@ import {
 interface CalcChangesPageProps {
   readonly reportId: string;
   readonly onNavigate: (path: string) => void;
+}
+
+function isPlainLeftClick(event: {
+  readonly defaultPrevented: boolean;
+  readonly button: number;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+}): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
 }
 
 function StepPreviewStrip({
@@ -151,40 +170,58 @@ export function CalcChangesPage({
   }, []);
 
   const revisions = history?.commits ?? [];
+  const calculatorHref =
+    LIBRARY_ROUTE_INDEX.pathById.get(reportId) ??
+    `/#${encodeURIComponent(reportId)}`;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 font-sans text-sm">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
+            <a
+              href="/"
+              onClick={(event) => {
+                if (isPlainLeftClick(event)) {
+                  event.preventDefault();
+                  onNavigate('/');
+                }
+              }}
               className="font-semibold tracking-tight text-slate-900 hover:opacity-75"
             >
               CSO Library
-            </button>
+            </a>
             <span className="text-slate-300">/</span>
-            <button
-              type="button"
-              onClick={() => onNavigate('/changes')}
+            <a
+              href="/changes"
+              onClick={(event) => {
+                if (isPlainLeftClick(event)) {
+                  event.preventDefault();
+                  onNavigate('/changes');
+                }
+              }}
               className="text-slate-500 hover:text-slate-900"
             >
               Changes
-            </button>
+            </a>
             <span className="text-slate-300">/</span>
             <span className="truncate font-medium text-slate-800">
               {history?.title ?? reportId}
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate(`/#${encodeURIComponent(reportId)}`)}
+          <a
+            href={calculatorHref}
+            onClick={(event) => {
+              if (isPlainLeftClick(event)) {
+                event.preventDefault();
+                onNavigate(calculatorHref);
+              }
+            }}
             className="rounded-md border border-slate-200 bg-white px-3 py-1.5 font-sans text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900"
           >
             Open calculator
-          </button>
+          </a>
         </div>
       </header>
 

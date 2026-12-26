@@ -88,8 +88,12 @@ export function extractSheetOutline(
     const keyResultsNumber =
       keyResultsHeading?.getAttribute?.('data-section-number')?.trim() ||
       undefined;
+    const keyResultsId =
+      typeof keyResultsEl.getAttribute === 'function'
+        ? keyResultsEl.getAttribute('id')?.trim() || undefined
+        : undefined;
     entries.push({
-      id: KEY_RESULTS_OUTLINE_ID,
+      id: keyResultsId ?? KEY_RESULTS_OUTLINE_ID,
       kind: 'key-results',
       title: 'Key results',
       ...(keyResultsNumber !== undefined ? { number: keyResultsNumber } : {}),
@@ -101,8 +105,12 @@ export function extractSheetOutline(
 }
 
 export function findOutlineTarget(doc: Document, id: string): Element | null {
-  if (id === KEY_RESULTS_OUTLINE_ID) {
-    return doc.querySelector('.cso-key-results');
+  if (id === KEY_RESULTS_OUTLINE_ID || id === 'cso-key-results') {
+    return (
+      (typeof doc.getElementById === 'function'
+        ? doc.getElementById('cso-key-results')
+        : null) ?? doc.querySelector('.cso-key-results')
+    );
   }
   return doc.getElementById(id);
 }

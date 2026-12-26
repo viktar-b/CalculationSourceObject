@@ -2,13 +2,18 @@ import {
   type CalculationDefinition,
   CalculationDefinitionSchema,
 } from '@cs-object/core';
-import { reportHashHref } from '@cs-object/react/workspace';
+import {
+  diffInputValuesFromDefaults,
+  reportHashHref,
+} from '@cs-object/react/workspace';
 import {
   primarySectionDepthMm,
   projectPresetInputsForCalculation,
   type SectionCatalogEntryDto,
   type SectionSeriesId,
 } from '../catalog/api.ts';
+import { LIBRARY_ROUTE_INDEX } from '../lib/browser-route-index.ts';
+import { detectJurisdictionFromPath } from '../lib/routes.ts';
 import {
   type DesignBasisId,
   TABLE_MODES,
@@ -20,6 +25,7 @@ export const MAX_HOSTED_BATCH_ROWS = 100;
 const RESERVED_DRILLDOWN_URL_KEYS = new Set([
   'report',
   'inputs',
+  'basis',
   '__proto__',
   'constructor',
   'prototype',
@@ -739,23 +745,75 @@ export function readInputOverridesFromLocation(
   return overrides;
 }
 
+export interface BuildDrilldownHrefOptions {
+  readonly basis?: DesignBasisId;
+  readonly definitionInputs?: CalculationDefinition['inputs'];
+  readonly canonicalPath?: string;
+}
+
+function formatNumericForDiff(
+  value: number,
+  numericType: 'int' | 'float',
+): string {
+  if (Object.is(value, -0)) return numericType === 'int' ? '0' : '-0.0';
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
+    return value.toExponential();
+  }
+  const text = String(value);
+  return numericType === 'float' && !/[.eE]/u.test(text) ? `${text}.0` : text;
+}
+
 export function buildReportDrilldownHref(
   reportId: string,
   inputs?: Readonly<Record<string, number>>,
+  options?: BuildDrilldownHrefOptions,
 ): string {
-  const base = `/${reportHashHref(reportId)}`;
-  if (!inputs) return base;
+  const canonicalPath =
+    options?.canonicalPath ?? LIBRARY_ROUTE_INDEX.pathById.get(reportId);
+  const base = canonicalPath ?? `/${reportHashHref(reportId)}`;
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(inputs)) {
-    if (
-      RESERVED_DRILLDOWN_URL_KEYS.has(key) ||
-      typeof value !== 'number' ||
-      !Number.isFinite(value)
-    ) {
-      continue;
+
+  if (options?.basis && canonicalPath) {
+    const pathBasis = detectJurisdictionFromPath(canonicalPath);
+    if (options.basis !== pathBasis) {
+      params.set('basis', options.basis);
     }
-    params.set(key, Object.is(value, -0) ? '0' : String(value));
   }
+
+  if (inputs) {
+    if (options?.definitionInputs) {
+      const stringValues: Record<string, string> = {};
+      for (const field of options.definitionInputs) {
+        if (!Object.hasOwn(inputs, field.name)) continue;
+        const value = inputs[field.name];
+        if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+        stringValues[field.name] = formatNumericForDiff(
+          value,
+          field.numericType,
+        );
+      }
+      const diff = diffInputValuesFromDefaults(
+        options.definitionInputs,
+        stringValues,
+      );
+      for (const key of Object.keys(diff).sort()) {
+        params.set(key, diff[key]);
+      }
+    } else {
+      for (const key of Object.keys(inputs).sort()) {
+        const value = inputs[key];
+        if (
+          RESERVED_DRILLDOWN_URL_KEYS.has(key) ||
+          typeof value !== 'number' ||
+          !Number.isFinite(value)
+        ) {
+          continue;
+        }
+        params.set(key, Object.is(value, -0) ? '-0.0' : String(value));
+      }
+    }
+  }
+
   const query = params.toString();
   return query ? `${base}?${query}` : base;
 }
@@ -765,6 +823,7 @@ export function buildDrilldownHref(
   entry: Pick<SectionCatalogEntryDto, 'inputs'>,
   activeParams: Readonly<Record<string, number>>,
   declaredInputNames?: ReadonlySet<string>,
+  options?: BuildDrilldownHrefOptions,
 ): string {
   const projected = projectPresetInputsForCalculation(
     entry,
@@ -780,5 +839,5 @@ export function buildDrilldownHref(
       combined[key] = value;
     }
   }
-  return buildReportDrilldownHref(reportId, combined);
+  return buildReportDrilldownHref(reportId, combined, options);
 }
