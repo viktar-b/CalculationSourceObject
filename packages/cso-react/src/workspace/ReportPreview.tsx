@@ -13,6 +13,10 @@ import {
   setActivePageSearchMatch,
 } from './page-search.ts';
 import {
+  getCachedWorkspacePreviewHtml,
+  setCachedWorkspacePreviewHtml,
+} from './run-cache.ts';
+import {
   extractSheetOutline,
   findOutlineTarget,
   type OutlinePosition,
@@ -141,6 +145,8 @@ export function ReportPreview({
   const [error, setError] = useState<string>();
   const [frameReady, setFrameReady] = useState(false);
   const [frameHeight, setFrameHeight] = useState<number>();
+  const renderedHtmlRef = useRef<string | undefined>(undefined);
+  renderedHtmlRef.current = html;
   const internalIframeRef = useRef<HTMLIFrameElement>(null);
   const iframeRef = externalIframeRef ?? internalIframeRef;
   const matchesRef = useRef<Element[]>([]);
@@ -213,6 +219,21 @@ export function ReportPreview({
       publishActiveOutline(undefined);
       return;
     }
+    const cached = getCachedWorkspacePreviewHtml(htmlUrl);
+    if (cached !== undefined) {
+      setError(undefined);
+      if (renderedHtmlRef.current !== cached.html) {
+        setFrameReady(false);
+        setFrameHeight(undefined);
+      }
+      matchesRef.current = [];
+      onCountRef.current?.(0);
+      outlineRef.current = cached.outline;
+      onOutlineRef.current?.(cached.outline);
+      publishActiveOutline(cached.outline[0]?.id);
+      setHtml(cached.html);
+      return;
+    }
     const controller = new AbortController();
     setHtml(undefined);
     setError(undefined);
@@ -242,11 +263,16 @@ export function ReportPreview({
         const style = doc.createElement('style');
         style.textContent = searchHighlightStyles;
         doc.head.append(style);
+        const preparedHtml = `<!doctype html>${doc.documentElement.outerHTML}`;
+        setCachedWorkspacePreviewHtml(htmlUrl, {
+          html: preparedHtml,
+          outline: extracted,
+        });
         if (!controller.signal.aborted) {
           outlineRef.current = extracted;
           onOutlineRef.current?.(extracted);
           publishActiveOutline(extracted[0]?.id);
-          setHtml(`<!doctype html>${doc.documentElement.outerHTML}`);
+          setHtml(preparedHtml);
         }
       } catch (cause) {
         if (!controller.signal.aborted) {

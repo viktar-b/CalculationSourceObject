@@ -3,6 +3,7 @@ import {
   CalculationDefinitionSchema,
 } from '@cs-object/core';
 import {
+  createBoundedLruCache,
   diffInputValuesFromDefaults,
   reportHashHref,
 } from '@cs-object/react/workspace';
@@ -10,14 +11,18 @@ import {
   primarySectionDepthMm,
   projectPresetInputsForCalculation,
   type SectionCatalogEntryDto,
+  type SectionCatalogId,
   type SectionSeriesId,
+  type SectionShape,
 } from '../catalog/api.ts';
 import { LIBRARY_ROUTE_INDEX } from '../lib/browser-route-index.ts';
 import { detectJurisdictionFromPath } from '../lib/routes.ts';
 import {
   type DesignBasisId,
+  resolveEffectiveFixedInputs,
   TABLE_MODES,
   type TableModeId,
+  type TableParameterControl,
 } from './table-config.ts';
 
 export const MAX_HOSTED_BATCH_ROWS = 100;
@@ -142,12 +147,14 @@ export function buildBatchCacheKey(
   fixedParams: Readonly<Record<string, number>>,
   outputs?: readonly string[],
   basis: DesignBasisId = 'cen',
+  catalogId: SectionCatalogId = 'en',
 ): string {
   const sortedFixed = Object.keys(fixedParams)
     .sort()
     .map((key) => [key, fixedParams[key]]);
   const sortedOutputs = outputs ? [...outputs].sort() : [];
   return JSON.stringify([
+    catalogId,
     seriesId,
     basis,
     reportId,
@@ -156,9 +163,23 @@ export function buildBatchCacheKey(
   ]);
 }
 
+const MAX_CLIENT_TABLE_CACHE_ENTRIES = 64;
+const MAX_CLIENT_MASS_CACHE_ENTRIES = 32;
+
 const definitionCache = new Map<string, Promise<CalculationDefinition>>();
-const seriesBatchCache = new Map<string, MergedBatchResult>();
-const seriesMassCache = new Map<SectionSeriesId, ReadonlyMap<string, number>>();
+const seriesBatchCache = createBoundedLruCache<MergedBatchResult>(
+  MAX_CLIENT_TABLE_CACHE_ENTRIES,
+);
+const seriesMassCache = createBoundedLruCache<ReadonlyMap<string, number>>(
+  MAX_CLIENT_MASS_CACHE_ENTRIES,
+);
+
+function buildMassCacheKey(
+  seriesId: SectionSeriesId,
+  catalogId: SectionCatalogId = 'en',
+): string {
+  return `${catalogId}:${seriesId}`;
+}
 
 export function clearSeriesTablesCaches(): void {
   definitionCache.clear();
@@ -181,15 +202,17 @@ export function setCachedBatchResult(
 
 export function getCachedSeriesMass(
   seriesId: SectionSeriesId,
+  catalogId: SectionCatalogId = 'en',
 ): ReadonlyMap<string, number> | undefined {
-  return seriesMassCache.get(seriesId);
+  return seriesMassCache.get(buildMassCacheKey(seriesId, catalogId));
 }
 
 export function setCachedSeriesMass(
   seriesId: SectionSeriesId,
   massById: ReadonlyMap<string, number>,
+  catalogId: SectionCatalogId = 'en',
 ): void {
-  seriesMassCache.set(seriesId, massById);
+  seriesMassCache.set(buildMassCacheKey(seriesId, catalogId), massById);
 }
 
 export async function fetchReportDefinition(
@@ -229,11 +252,264 @@ export function prepareBatchInputRows(
   );
 }
 
+export interface SeriesTableApiResponseDto extends BatchResponseDto {
+  readonly catalog: SectionCatalogId;
+  readonly basis: DesignBasisId;
+  readonly reportId: string;
+  readonly sourceClosureHash: string;
+  readonly massBySectionId?: Readonly<Record<string, number>>;
+}
+
+export interface SeriesTableFetchResult {
+  readonly batchResult: MergedBatchResult;
+  readonly massBySectionId: ReadonlyMap<string, number>;
+}
+
+function formatTableParamToken(
+  value: number,
+  numericType: 'int' | 'float',
+): string {
+  if (numericType === 'int') {
+    return Object.is(value, -0) ? '0' : String(value);
+  }
+  if (Object.is(value, -0)) return '-0.0';
+  if (Number.isInteger(value)) {
+    return Number.isSafeInteger(value) ? `${value}.0` : value.toExponential();
+  }
+  return String(value);
+}
+
+export function buildSeriesTableGetUrl(options: {
+  readonly catalogId?: SectionCatalogId;
+  readonly seriesId: SectionSeriesId;
+  readonly mode: TableModeId;
+  readonly basis?: DesignBasisId;
+  readonly shape?: SectionShape;
+  readonly fixedParams?: Readonly<Record<string, number>>;
+  readonly controls?: readonly TableParameterControl[];
+  readonly userOverriddenKeys?: ReadonlySet<string>;
+  readonly definition?: CalculationDefinition;
+  readonly apiBaseUrl?: string;
+}): string {
+  const {
+    catalogId = 'en',
+    seriesId,
+    mode,
+    basis = 'cen',
+    fixedParams = {},
+    controls = [],
+    userOverriddenKeys,
+    definition,
+    apiBaseUrl = '',
+  } = options;
+  const base = apiBaseUrl.replace(/\/+$/, '');
+  const controlByName = new Map(controls.map((item) => [item.name, item]));
+  const paramByName = new Map(
+    (definition?.inputs ?? []).map((item) => [item.name, item]),
+  );
+
+  const controlDefaults: Record<string, number> = {};
+  for (const control of controls) {
+    controlDefaults[control.name] = control.defaultValue;
+  }
+  const basisDefaults: Readonly<Record<string, number>> = definition
+    ? resolveEffectiveFixedInputs({
+        basis,
+        definition,
+        params: controlDefaults,
+      })
+    : controlDefaults;
+
+  // Derive the effective auto-coupled k_c under the current fixedParams when the user
+  // did not explicitly override k_c, so the canonical URL omits redundant auto-coupled values.
+  const autoDerivedKc =
+    definition &&
+    !userOverriddenKeys?.has('moment_modification_kc') &&
+    Object.hasOwn(fixedParams, 'moment_modification_kc')
+      ? resolveEffectiveFixedInputs({
+          basis,
+          definition,
+          params: {
+            ...controlDefaults,
+            ...Object.fromEntries(
+              Object.entries(fixedParams).filter(
+                ([key]) => key !== 'moment_modification_kc',
+              ),
+            ),
+          },
+        }).moment_modification_kc
+      : undefined;
+
+  const params = new URLSearchParams();
+  if (basis !== 'cen') {
+    params.set('basis', basis);
+  }
+
+  for (const key of Object.keys(fixedParams).sort()) {
+    const value = fixedParams[key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    const control = controlByName.get(key);
+    const param = paramByName.get(key);
+    const numericType = param?.numericType ?? control?.numericType ?? 'float';
+    if (
+      key === 'moment_modification_kc' &&
+      autoDerivedKc !== undefined &&
+      Object.is(value, autoDerivedKc)
+    ) {
+      continue;
+    }
+    const defaultValue = Object.hasOwn(basisDefaults, key)
+      ? basisDefaults[key]
+      : control?.defaultValue;
+    if (defaultValue !== undefined && Object.is(value, defaultValue)) {
+      continue;
+    }
+    params.set(key, formatTableParamToken(value, numericType));
+  }
+
+  const query = params.toString();
+  const path = `${base}/api/v1/sections/${encodeURIComponent(catalogId)}/${encodeURIComponent(seriesId)}/tables/${encodeURIComponent(mode)}`;
+  return query ? `${path}?${query}` : path;
+}
+
+export async function fetchSeriesTable(options: {
+  readonly catalogId?: SectionCatalogId;
+  readonly seriesId: SectionSeriesId;
+  readonly mode: TableModeId;
+  readonly basis?: DesignBasisId;
+  readonly shape?: SectionShape;
+  readonly fixedParams?: Readonly<Record<string, number>>;
+  readonly controls?: readonly TableParameterControl[];
+  readonly userOverriddenKeys?: ReadonlySet<string>;
+  readonly definition?: CalculationDefinition;
+  readonly apiBaseUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly signal?: AbortSignal;
+}): Promise<SeriesTableFetchResult | undefined> {
+  const { fetchImpl = fetch, signal } = options;
+  const url = buildSeriesTableGetUrl(options);
+  const response = await fetchImpl(url, { signal });
+  if (response.status === 404 || response.status === 405) {
+    return undefined;
+  }
+  if (!response.ok) {
+    let detail = `Series table request failed (${response.status})`;
+    try {
+      const errBody = (await response.json()) as {
+        error?: string;
+        message?: string;
+        detail?: string;
+      };
+      if (typeof errBody.error === 'string' && errBody.error) {
+        detail = errBody.error;
+      } else if (typeof errBody.message === 'string' && errBody.message) {
+        detail = errBody.message;
+      } else if (typeof errBody.detail === 'string' && errBody.detail) {
+        detail = errBody.detail;
+      }
+    } catch {
+      // Keep status-based fallback message.
+    }
+    throw new Error(detail);
+  }
+
+  const body = (await response.json()) as SeriesTableApiResponseDto;
+  const outputsByRow: (Readonly<Record<string, number>> | undefined)[] =
+    new Array(body.rows.length);
+  const errorsByRow = new Map<number, string>();
+
+  for (const err of body.errors) {
+    const detail =
+      (typeof err.message === 'string' && err.message.trim()) ||
+      (typeof err.error === 'string' && err.error.trim()) ||
+      'Row calculation failed';
+    errorsByRow.set(err.row, detail);
+  }
+
+  for (let i = 0; i < body.rows.length; i += 1) {
+    const rowValues = body.rows[i];
+    if (!rowValues) continue;
+    const mapped: Record<string, number> = {};
+    for (let colIdx = 0; colIdx < body.columns.length; colIdx += 1) {
+      const val = rowValues[colIdx];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        mapped[body.columns[colIdx]] = val;
+      }
+    }
+    outputsByRow[i] = mapped;
+  }
+
+  const massBySectionId = new Map<string, number>();
+  if (body.massBySectionId) {
+    for (const [id, mass] of Object.entries(body.massBySectionId)) {
+      if (typeof mass === 'number' && Number.isFinite(mass)) {
+        massBySectionId.set(id, mass);
+      }
+    }
+  }
+
+  return {
+    batchResult: {
+      columns: body.columns,
+      outputsByRow,
+      errorsByRow,
+      succeeded: body.summary.succeeded,
+      failed: body.summary.failed,
+      verificationStatus: body.summary.verification.status,
+    },
+    massBySectionId,
+  };
+}
+
+function serializeBatchBody(
+  rows: readonly Readonly<Record<string, number>>[],
+  fixed: Readonly<Record<string, number>> | undefined,
+  outputs: readonly string[] | undefined,
+  definition: CalculationDefinition | undefined,
+): string {
+  if (!definition) {
+    const payload: Record<string, unknown> = {
+      rows,
+      onError: 'collect',
+    };
+    if (fixed && Object.keys(fixed).length > 0) {
+      payload.fixed = fixed;
+    }
+    if (outputs && outputs.length > 0) {
+      payload.outputs = outputs;
+    }
+    return JSON.stringify(payload);
+  }
+  const typeByName = new Map(
+    definition.inputs.map((input) => [input.name, input.numericType]),
+  );
+  const serializeRecord = (record: Readonly<Record<string, number>>): string =>
+    `{${Object.entries(record)
+      .map(([name, val]) => {
+        const numericType = typeByName.get(name) ?? 'float';
+        return `${JSON.stringify(name)}:${formatTableParamToken(val, numericType)}`;
+      })
+      .join(',')}}`;
+
+  const parts = [
+    `"rows":[${rows.map(serializeRecord).join(',')}]`,
+    '"onError":"collect"',
+  ];
+  if (fixed && Object.keys(fixed).length > 0) {
+    parts.push(`"fixed":${serializeRecord(fixed)}`);
+  }
+  if (outputs && outputs.length > 0) {
+    parts.push(`"outputs":${JSON.stringify(outputs)}`);
+  }
+  return `{${parts.join(',')}}`;
+}
+
 export async function executeChunkedBatch(options: {
   readonly reportId: string;
   readonly rows: readonly Readonly<Record<string, number>>[];
   readonly fixed?: Readonly<Record<string, number>>;
   readonly outputs?: readonly string[];
+  readonly definition?: CalculationDefinition;
   readonly chunkSize?: number;
   readonly apiBaseUrl?: string;
   readonly fetchImpl?: typeof fetch;
@@ -245,6 +521,7 @@ export async function executeChunkedBatch(options: {
     rows,
     fixed,
     outputs,
+    definition,
     chunkSize = MAX_HOSTED_BATCH_ROWS,
     apiBaseUrl = '',
     fetchImpl = fetch,
@@ -287,21 +564,12 @@ export async function executeChunkedBatch(options: {
       totalChunks: chunks.length,
     });
 
-    const payload: Record<string, unknown> = {
-      rows: chunk,
-      onError: 'collect',
-    };
-    if (fixed && Object.keys(fixed).length > 0) {
-      payload.fixed = fixed;
-    }
-    if (outputs && outputs.length > 0) {
-      payload.outputs = outputs;
-    }
+    const bodyText = serializeBatchBody(chunk, fixed, outputs, definition);
 
     const response = await fetchImpl(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: bodyText,
       signal,
     });
 

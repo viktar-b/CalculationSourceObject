@@ -23,8 +23,8 @@ import {
   loadReportManifest,
   startManifestDevServer,
 } from '../src/dev-manifest.ts';
-import { parseDevArgs, startDevServer } from '../src/dev-server.ts';
 import { createDevRuntime } from '../src/dev-runtime.ts';
+import { parseDevArgs, startDevServer } from '../src/dev-server.ts';
 import * as pdfRenderer from '../src/pdf-rendering.ts';
 import * as pythonProcess from '../src/python-process.ts';
 
@@ -523,6 +523,7 @@ describe('startManifestDevServer catalog, security, staticDir, and SSE reload', 
         calculate: '/api/reports/:id/calculate',
         calculateBatch: '/api/reports/:id/calculate/batch',
         runs: '/api/reports/:id/runs',
+        runsResolve: '/api/reports/:id/runs/resolve',
         run: '/api/reports/:id/runs/:runId',
         reportHtml: '/api/reports/:id/runs/:runId/report.html',
         reportPdf: '/api/reports/:id/runs/:runId/report.pdf',

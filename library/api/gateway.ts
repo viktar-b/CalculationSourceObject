@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
 import {
   buildApiDirectory,
   buildTargetLinks,
+  type CacheOutcome,
+  formatCacheStatusHeader,
   HttpError,
   parseDevBatchRequest,
   parseDevInputRequest,
+  parseDevQueryInputs,
   reportTargetBasePath,
   TARGET_ROUTE_SEGMENTS,
 } from '@cs-object/cli/server';
@@ -33,10 +35,12 @@ import {
   buildDefaultInputs,
   buildEvidencePayload,
   buildStepsPayload,
+  cacheWarmRun,
   decodeSignedInputs,
-  deterministicDefaultRunId,
-  executeAndVerify,
+  deterministicHostedRunId,
   executeBatchVerified,
+  executeOutputsVerified,
+  getWarmRun,
   HOSTED_BATCH_MAX_BODY_BYTES,
   HOSTED_BATCH_MAX_ROWS,
   type PreparedRunArtifacts,
@@ -62,49 +66,18 @@ import {
   searchHostedSeriesSectionList,
 } from './_lib/sections.ts';
 import {
+  isTableModeId,
+  resolveHostedSeriesTable,
+} from './_lib/series-tables.ts';
+import {
   API_VERSION,
   apiDiscoveryLinkHeader,
   resolveSiteOrigin,
 } from './_lib/site-config.ts';
 
-interface CachedRun {
-  readonly id: string;
-  readonly reportId: string;
-  readonly token: string;
-  readonly artifacts: PreparedRunArtifacts;
-  readonly expiresAt: number;
-}
-
-const MAX_CACHED_RUNS = 24;
-const CACHE_TTL_MS = 15 * 60_000;
 const DISCOVERY_CACHE_CONTROL =
   'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400';
 const SIGNED_ARTIFACT_CACHE_CONTROL = 'public, max-age=300, s-maxage=3600';
-const warmRunCache = new Map<string, CachedRun>();
-
-function cacheRun(run: CachedRun): void {
-  const now = Date.now();
-  for (const [key, entry] of warmRunCache) {
-    if (entry.expiresAt <= now) warmRunCache.delete(key);
-  }
-  while (warmRunCache.size >= MAX_CACHED_RUNS) {
-    const oldest = warmRunCache.keys().next().value;
-    if (oldest === undefined) break;
-    warmRunCache.delete(oldest);
-  }
-  warmRunCache.set(`${run.reportId}:${run.id}`, run);
-}
-
-function getCachedRun(reportId: string, runId: string): CachedRun | undefined {
-  const key = `${reportId}:${runId}`;
-  const entry = warmRunCache.get(key);
-  if (!entry) return undefined;
-  if (entry.expiresAt <= Date.now()) {
-    warmRunCache.delete(key);
-    return undefined;
-  }
-  return entry;
-}
 
 type ApiPrefix = '/api' | '/api/v1';
 
@@ -114,8 +87,10 @@ interface ResolvedApiRoute {
   readonly url: URL;
 }
 
+const VERCEL_REWRITE_PARAMS = new Set(['__prefix', '__route']);
+
 const SAFE_SUCCESSOR_ROUTE_PATTERN =
-  /^\/(?:events|sections(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+(?:\/[a-z0-9._-]+)?)?)?|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?)?))?)?)?$/i;
+  /^\/(?:events|sections(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+(?:\/(?:tables\/[a-z0-9_-]+|[a-z0-9._-]+))?)?)?|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/(?:resolve|[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?))?))?)?)?$/i;
 
 function targetBasePath(reportId: string, apiPrefix: ApiPrefix): string {
   if (apiPrefix === '/api') {
@@ -131,6 +106,7 @@ function buildVersionedApiDirectory(apiPrefix: ApiPrefix) {
     sectionCatalog: `${apiPrefix}/sections/:catalog`,
     sectionSeries: `${apiPrefix}/sections/:catalog/:series`,
     section: `${apiPrefix}/sections/:catalog/:series/:id`,
+    sectionTable: `${apiPrefix}/sections/:catalog/:series/tables/:mode`,
   };
   if (apiPrefix === '/api') {
     return {
@@ -287,8 +263,9 @@ async function resolveRunArtifacts(
   definition: CalculationDefinition,
   runId: string,
   token: string | null,
+  onCacheStatus?: (status: CacheOutcome) => void,
 ): Promise<PreparedRunArtifacts> {
-  const cached = getCachedRun(entry.id, runId);
+  const cached = getWarmRun(entry.id, runId);
   if (cached) {
     if (token) {
       verifyRunToken(
@@ -298,6 +275,7 @@ async function resolveRunArtifacts(
         definition.sourceClosureHash.slice(0, 16),
       );
     }
+    onCacheStatus?.('hit');
     return cached.artifacts;
   }
   if (!token) {
@@ -315,13 +293,13 @@ async function resolveRunArtifacts(
     definition,
     inputs,
     inputTokens,
+    onCacheStatus,
   );
-  cacheRun({
+  cacheWarmRun({
     id: runId,
     reportId: entry.id,
     token,
     artifacts,
-    expiresAt: Date.now() + CACHE_TTL_MS,
   });
   return artifacts;
 }
@@ -331,8 +309,9 @@ async function resolveRunDocument(
   definition: CalculationDefinition,
   runId: string,
   token: string | null,
+  onCacheStatus?: (status: CacheOutcome) => void,
 ): Promise<PreparedRunDocument> {
-  const cached = getCachedRun(entry.id, runId);
+  const cached = getWarmRun(entry.id, runId);
   if (cached) {
     if (token) {
       verifyRunToken(
@@ -342,6 +321,7 @@ async function resolveRunDocument(
         definition.sourceClosureHash.slice(0, 16),
       );
     }
+    onCacheStatus?.('hit');
     return cached.artifacts;
   }
   if (!token) {
@@ -354,7 +334,13 @@ async function resolveRunDocument(
     definition.sourceClosureHash.slice(0, 16),
   );
   const { inputs, inputTokens } = decodeSignedInputs(definition, signed.i);
-  return prepareRunDocument(entry, definition, inputs, inputTokens);
+  return prepareRunDocument(
+    entry,
+    definition,
+    inputs,
+    inputTokens,
+    onCacheStatus,
+  );
 }
 
 async function handleRequest(
@@ -409,7 +395,9 @@ async function handleRequest(
   const segments = route.split('/').filter((segment) => segment.length > 0);
 
   if (segments[0] === 'sections') {
-    if (segments.length > 4) {
+    const isSeriesTableRoute =
+      segments.length === 5 && segments[3] === 'tables';
+    if (segments.length > 4 && !isSeriesTableRoute) {
       throw new HttpError(404, 'Not found');
     }
     if (method === 'OPTIONS') {
@@ -556,6 +544,25 @@ async function handleRequest(
         404,
         `Unknown section series ${segments[2]} in catalog ${rawCatalog}`,
       );
+    }
+
+    if (isSeriesTableRoute) {
+      const rawMode = decodeSegment(segments[4]).trim().toLowerCase();
+      if (!isTableModeId(rawMode)) {
+        throw new HttpError(404, `Unknown series table mode ${segments[4]}`);
+      }
+      const { payload, cacheStatus } = await resolveHostedSeriesTable({
+        catalogId: rawCatalog,
+        seriesId: rawSeries,
+        mode: rawMode,
+        searchParams: url.searchParams,
+        ignoreParams: VERCEL_REWRITE_PARAMS,
+      });
+      const response = jsonResponse(payload, 200, {
+        'Cache-Control': DISCOVERY_CACHE_CONTROL,
+        'Cache-Status': formatCacheStatusHeader(cacheStatus),
+      });
+      return isHead ? toHeadResponse(response) : response;
     }
 
     if (segments.length === 3) {
@@ -713,29 +720,34 @@ async function handleRequest(
         `Report ${reportId} does not define default values for all inputs`,
       );
     }
+    let cacheStatus: CacheOutcome = 'miss';
     const artifacts = await prepareRunArtifacts(
       entry,
       definition,
       defaults.inputs,
       defaults.inputTokens,
+      (status) => {
+        cacheStatus = status;
+      },
     );
-    const runId = deterministicDefaultRunId(
+    const { runId, canonicalTokens } = deterministicHostedRunId(
       entry.id,
-      definition.sourceClosureHash,
+      definition,
+      defaults.inputs,
+      defaults.inputTokens,
     );
     const token = signRunToken({
       v: 1,
       r: entry.id,
       h: definition.sourceClosureHash.slice(0, 16),
       u: runId,
-      i: defaults.inputTokens,
+      i: canonicalTokens,
     });
-    cacheRun({
+    cacheWarmRun({
       id: runId,
       reportId: entry.id,
       token,
       artifacts,
-      expiresAt: Date.now() + CACHE_TTL_MS,
     });
     const response = jsonResponse(
       {
@@ -745,7 +757,66 @@ async function handleRequest(
         ...buildRunLinks(entry.id, runId, apiPrefix, token),
       },
       200,
-      { 'Cache-Control': DISCOVERY_CACHE_CONTROL },
+      {
+        'Cache-Control': DISCOVERY_CACHE_CONTROL,
+        'Cache-Status': formatCacheStatusHeader(cacheStatus),
+      },
+    );
+    return isHead ? toHeadResponse(response) : response;
+  }
+
+  if (subpath === TARGET_ROUTE_SEGMENTS.runsResolve) {
+    if (method === 'OPTIONS')
+      return optionsResponse(['GET', 'HEAD', 'OPTIONS']);
+    if (effectiveMethod !== 'GET') {
+      return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
+    }
+    const { inputs, inputTokens } = parseDevQueryInputs(
+      url.searchParams,
+      definition,
+      { ignoreParams: VERCEL_REWRITE_PARAMS },
+    );
+    let cacheStatus: CacheOutcome = 'miss';
+    const artifacts = await prepareRunArtifacts(
+      entry,
+      definition,
+      inputs,
+      inputTokens,
+      (status) => {
+        cacheStatus = status;
+      },
+    );
+    const { runId, canonicalTokens } = deterministicHostedRunId(
+      entry.id,
+      definition,
+      inputs,
+      inputTokens,
+    );
+    const token = signRunToken({
+      v: 1,
+      r: entry.id,
+      h: definition.sourceClosureHash.slice(0, 16),
+      u: runId,
+      i: canonicalTokens,
+    });
+    cacheWarmRun({
+      id: runId,
+      reportId: entry.id,
+      token,
+      artifacts,
+    });
+    const response = jsonResponse(
+      {
+        id: runId,
+        outputs: artifacts.outputs,
+        checks: artifacts.checks,
+        ...buildRunLinks(entry.id, runId, apiPrefix, token),
+      },
+      200,
+      {
+        'Cache-Control': DISCOVERY_CACHE_CONTROL,
+        'Cache-Status': formatCacheStatusHeader(cacheStatus),
+      },
     );
     return isHead ? toHeadResponse(response) : response;
   }
@@ -758,13 +829,19 @@ async function handleRequest(
     assertJsonContentType(request);
     const body = await readUtf8Body(request);
     const { inputs, inputTokens } = parseDevInputRequest(body, definition);
-    const verified = await executeAndVerify(
+    let cacheStatus: CacheOutcome = 'miss';
+    const outputs = await executeOutputsVerified(
       entry,
       definition,
       inputs,
       inputTokens,
+      (status) => {
+        cacheStatus = status;
+      },
     );
-    return jsonResponse(verified.outputs, 200);
+    return jsonResponse(outputs, 200, {
+      'Cache-Status': formatCacheStatusHeader(cacheStatus),
+    });
   }
 
   if (subpath === TARGET_ROUTE_SEGMENTS.calculateBatch) {
@@ -777,8 +854,18 @@ async function handleRequest(
     const parsedBatch = parseDevBatchRequest(body, definition, {
       maxRows: HOSTED_BATCH_MAX_ROWS,
     });
-    const result = await executeBatchVerified(entry, definition, parsedBatch);
-    return jsonResponse(result, 200);
+    let cacheStatus: CacheOutcome = 'miss';
+    const result = await executeBatchVerified(
+      entry,
+      definition,
+      parsedBatch,
+      (status) => {
+        cacheStatus = status;
+      },
+    );
+    return jsonResponse(result, 200, {
+      'Cache-Status': formatCacheStatusHeader(cacheStatus),
+    });
   }
 
   if (subpath === TARGET_ROUTE_SEGMENTS.runs) {
@@ -789,26 +876,34 @@ async function handleRequest(
     assertJsonContentType(request);
     const body = await readUtf8Body(request);
     const { inputs, inputTokens } = parseDevInputRequest(body, definition);
+    let cacheStatus: CacheOutcome = 'miss';
     const artifacts = await prepareRunArtifacts(
       entry,
       definition,
       inputs,
       inputTokens,
+      (status) => {
+        cacheStatus = status;
+      },
     );
-    const runId = randomUUID();
+    const { runId, canonicalTokens } = deterministicHostedRunId(
+      entry.id,
+      definition,
+      inputs,
+      inputTokens,
+    );
     const token = signRunToken({
       v: 1,
       r: entry.id,
       h: definition.sourceClosureHash.slice(0, 16),
       u: runId,
-      i: inputTokens,
+      i: canonicalTokens,
     });
-    cacheRun({
+    cacheWarmRun({
       id: runId,
       reportId: entry.id,
       token,
       artifacts,
-      expiresAt: Date.now() + CACHE_TTL_MS,
     });
     return jsonResponse(
       {
@@ -818,6 +913,7 @@ async function handleRequest(
         ...buildRunLinks(entry.id, runId, apiPrefix, token),
       },
       201,
+      { 'Cache-Status': formatCacheStatusHeader(cacheStatus) },
     );
   }
 
@@ -859,22 +955,30 @@ async function handleRequest(
     const token = url.searchParams.get('t');
 
     if (artifact === undefined && segments.length === 4) {
-      const cached = getCachedRun(entry.id, runId);
+      const cached = getWarmRun(entry.id, runId);
       if (cached) {
-        const response = jsonResponse({
-          id: runId,
-          outputs: cached.artifacts.outputs,
-          checks: cached.artifacts.checks,
-          ...buildRunLinks(entry.id, runId, apiPrefix, cached.token),
-        });
+        const response = jsonResponse(
+          {
+            id: runId,
+            outputs: cached.artifacts.outputs,
+            checks: cached.artifacts.checks,
+            ...buildRunLinks(entry.id, runId, apiPrefix, cached.token),
+          },
+          200,
+          { 'Cache-Status': formatCacheStatusHeader('hit') },
+        );
         return isHead ? toHeadResponse(response) : response;
       }
       if (token) {
+        let cacheStatus: CacheOutcome = 'miss';
         const artifacts = await resolveRunArtifacts(
           entry,
           definition,
           runId,
           token,
+          (status) => {
+            cacheStatus = status;
+          },
         );
         const response = jsonResponse(
           {
@@ -884,7 +988,10 @@ async function handleRequest(
             ...buildRunLinks(entry.id, runId, apiPrefix, token),
           },
           200,
-          { 'Cache-Control': SIGNED_ARTIFACT_CACHE_CONTROL },
+          {
+            'Cache-Control': SIGNED_ARTIFACT_CACHE_CONTROL,
+            'Cache-Status': formatCacheStatusHeader(cacheStatus),
+          },
         );
         return isHead ? toHeadResponse(response) : response;
       }
@@ -898,11 +1005,15 @@ async function handleRequest(
       segments.length === 5 &&
       artifact === TARGET_ROUTE_SEGMENTS.reportHtml
     ) {
+      let cacheStatus: CacheOutcome = 'miss';
       const artifacts = await resolveRunArtifacts(
         entry,
         definition,
         runId,
         token,
+        (status) => {
+          cacheStatus = status;
+        },
       );
       const response = new Response(new Uint8Array(artifacts.html), {
         status: 200,
@@ -911,6 +1022,7 @@ async function handleRequest(
           'Cache-Control': token
             ? SIGNED_ARTIFACT_CACHE_CONTROL
             : 'private, max-age=300',
+          'Cache-Status': formatCacheStatusHeader(cacheStatus),
           'X-Content-Type-Options': 'nosniff',
         },
       });
@@ -918,30 +1030,40 @@ async function handleRequest(
     }
 
     if (segments.length === 5 && artifact === TARGET_ROUTE_SEGMENTS.evidence) {
+      let cacheStatus: CacheOutcome = 'miss';
       const artifacts = await resolveRunArtifacts(
         entry,
         definition,
         runId,
         token,
+        (status) => {
+          cacheStatus = status;
+        },
       );
       const evidence = buildEvidencePayload(runId, artifacts);
       const response = jsonResponse(evidence, 200, {
         'Content-Disposition':
           'attachment; filename="calculation-evidence.json"',
         'Cache-Control': token ? SIGNED_ARTIFACT_CACHE_CONTROL : 'no-store',
+        'Cache-Status': formatCacheStatusHeader(cacheStatus),
       });
       return isHead ? toHeadResponse(response) : response;
     }
 
     if (segments.length === 5 && artifact === TARGET_ROUTE_SEGMENTS.steps) {
+      let cacheStatus: CacheOutcome = 'miss';
       const prepared = await resolveRunDocument(
         entry,
         definition,
         runId,
         token,
+        (status) => {
+          cacheStatus = status;
+        },
       );
       const response = jsonResponse(buildStepsPayload(runId, prepared), 200, {
         'Cache-Control': token ? SIGNED_ARTIFACT_CACHE_CONTROL : 'no-store',
+        'Cache-Status': formatCacheStatusHeader(cacheStatus),
       });
       return isHead ? toHeadResponse(response) : response;
     }

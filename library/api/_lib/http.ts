@@ -30,7 +30,7 @@ export function corsHeaders(
     'Access-Control-Allow-Methods': allowMethods,
     'Access-Control-Allow-Headers': 'Accept, Content-Type',
     'Access-Control-Expose-Headers':
-      'API-Version, Link, RateLimit, RateLimit-Policy, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After',
+      'API-Version, Cache-Status, Link, RateLimit, RateLimit-Policy, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After',
   };
 }
 

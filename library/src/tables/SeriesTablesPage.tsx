@@ -29,6 +29,7 @@ import {
   evaluateSizingRow,
   executeChunkedBatch,
   fetchReportDefinition,
+  fetchSeriesTable,
   filterAndSortTableRows,
   getCachedBatchResult,
   getCachedSeriesMass,
@@ -772,6 +773,7 @@ export function useSeriesTablesState({
       effectiveFixedInputs,
       outputKeys,
       designBasis,
+      activeSeries.catalog,
     );
     const propsReportId = getPropertiesReportIdForShape(activeSeries.shape);
     const needSeparateMass =
@@ -779,7 +781,7 @@ export function useSeriesTablesState({
       propsReportId !== activeReportId &&
       !outputKeys.includes('mass_per_metre');
     const cachedMassMap = needSeparateMass
-      ? getCachedSeriesMass(selectedSeriesId)
+      ? getCachedSeriesMass(selectedSeriesId, activeSeries.catalog)
       : undefined;
 
     const cachedMode = getCachedBatchResult(modeCacheKey);
@@ -800,6 +802,35 @@ export function useSeriesTablesState({
     setError(undefined);
 
     const run = async () => {
+      if (!cachedMode) {
+        const fetchedTable = await fetchSeriesTable({
+          catalogId: activeSeries.catalog,
+          seriesId: selectedSeriesId,
+          mode: selectedMode,
+          basis: designBasis,
+          shape: activeSeries.shape,
+          fixedParams: effectiveFixedInputs,
+          controls: parameterControls,
+          userOverriddenKeys: userOverriddenParams,
+          definition,
+          signal: controller.signal,
+        });
+        if (!live) return;
+        if (fetchedTable !== undefined) {
+          setCachedBatchResult(modeCacheKey, fetchedTable.batchResult);
+          if (fetchedTable.massBySectionId.size > 0) {
+            setCachedSeriesMass(
+              selectedSeriesId,
+              fetchedTable.massBySectionId,
+              activeSeries.catalog,
+            );
+          }
+          setMassBySectionId(fetchedTable.massBySectionId);
+          setBatchResult(fetchedTable.batchResult);
+          return;
+        }
+      }
+
       const modeInputRows = prepareBatchInputRows(sections, declaredInputNames);
 
       const modeRes = cachedMode
@@ -809,6 +840,7 @@ export function useSeriesTablesState({
             rows: modeInputRows,
             fixed: effectiveFixedInputs,
             outputs: outputKeys,
+            definition,
             signal: controller.signal,
             onProgress: (nextProgress) => {
               if (live) setProgress(nextProgress);
@@ -828,7 +860,7 @@ export function useSeriesTablesState({
           if (mass !== undefined) massMap.set(entry.id, mass);
         });
         if (massMap.size > 0) {
-          setCachedSeriesMass(selectedSeriesId, massMap);
+          setCachedSeriesMass(selectedSeriesId, massMap, activeSeries.catalog);
         }
         setMassBySectionId(massMap);
         setBatchResult(modeRes);
@@ -844,6 +876,7 @@ export function useSeriesTablesState({
           reportId: propsReportId,
           rows: propsRows,
           outputs: ['mass_per_metre'],
+          definition: propsDef,
           signal: controller.signal,
         });
         if (!live) return;
@@ -852,7 +885,7 @@ export function useSeriesTablesState({
           const mass = massRes.outputsByRow[idx]?.mass_per_metre;
           if (mass !== undefined) nextMass.set(entry.id, mass);
         });
-        setCachedSeriesMass(selectedSeriesId, nextMass);
+        setCachedSeriesMass(selectedSeriesId, nextMass, activeSeries.catalog);
         resolvedMassMap = nextMass;
       }
 
@@ -893,10 +926,12 @@ export function useSeriesTablesState({
     definition,
     designBasis,
     effectiveFixedInputs,
+    parameterControls,
     runRevision,
     sections,
     selectedMode,
     selectedSeriesId,
+    userOverriddenParams,
   ]);
 
   const allRows = useMemo<readonly SeriesTableRow[]>(() => {

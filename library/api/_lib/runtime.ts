@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import {
+  buildCanonicalExecutionKey,
   buildPreparedHtml,
+  type CacheOutcome,
   captureAssetsFromRoot,
+  createVerifiedRowCache,
   type DevBatchResponse,
+  deterministicRunId,
   executeDevBatch,
   HttpError,
   type ParsedDevBatchRequest,
   parseStrictJson,
+  resolveCanonicalInputs,
   sha256,
   validateJsonInputNumber,
 } from '@cs-object/cli/server';
@@ -25,11 +30,17 @@ import {
   type VerificationReport,
   verifyExecution,
 } from '@cs-object/core';
-import { getCompiledStyleCss, LIBRARY_ROOT } from './manifest.ts';
+import {
+  getCompiledStyleCss,
+  getHostedRuntimeVersion,
+  getPrecomputedSeriesProperties,
+  LIBRARY_ROOT,
+} from './manifest.ts';
 import {
   invokePythonBatchPayload,
   invokePythonExecute,
 } from './python-client.ts';
+import { getHostedSeriesSections, projectInputsForReport } from './sections.ts';
 
 export const HOSTED_BATCH_MAX_ROWS = 100;
 export const HOSTED_BATCH_MAX_BODY_BYTES = 256 * 1024;
@@ -38,6 +49,16 @@ const RUNTIME_CACHE_TTL_MS = 15 * 60_000;
 const MAX_VERIFIED_CACHE_ENTRIES = 256;
 const MAX_DOCUMENT_CACHE_ENTRIES = 64;
 const MAX_ARTIFACTS_CACHE_ENTRIES = 32;
+const MAX_VERIFIED_ROW_CACHE_ENTRIES = 4096;
+const MAX_WARM_RUN_CACHE_ENTRIES = 24;
+
+export interface CachedWarmRun {
+  readonly id: string;
+  readonly reportId: string;
+  readonly token: string;
+  readonly artifacts: PreparedRunArtifacts;
+  readonly expiresAt: number;
+}
 
 export interface VerifiedExecutionBundle {
   readonly execution: ExecutionPayload;
@@ -72,6 +93,48 @@ const preparedArtifactsCache = new Map<
   string,
   CacheEntry<PreparedRunArtifacts>
 >();
+const verifiedRowCache = createVerifiedRowCache({
+  maxEntries: MAX_VERIFIED_ROW_CACHE_ENTRIES,
+  ttlMs: RUNTIME_CACHE_TTL_MS,
+});
+const warmRunCache = new Map<string, CachedWarmRun>();
+const hydratedPrecomputedReports = new Set<string>();
+const precomputedRowKeys = new Set<string>();
+
+export function cacheWarmRun(run: Omit<CachedWarmRun, 'expiresAt'>): void {
+  const now = Date.now();
+  for (const [key, entry] of warmRunCache) {
+    if (entry.expiresAt <= now) warmRunCache.delete(key);
+  }
+  const cacheKey = `${run.reportId}:${run.id}`;
+  if (warmRunCache.has(cacheKey)) {
+    warmRunCache.delete(cacheKey);
+  } else {
+    while (warmRunCache.size >= MAX_WARM_RUN_CACHE_ENTRIES) {
+      const oldest = warmRunCache.keys().next().value;
+      if (oldest === undefined) break;
+      warmRunCache.delete(oldest);
+    }
+  }
+  warmRunCache.set(cacheKey, {
+    ...run,
+    expiresAt: now + RUNTIME_CACHE_TTL_MS,
+  });
+}
+
+export function getWarmRun(
+  reportId: string,
+  runId: string,
+): CachedWarmRun | undefined {
+  const key = `${reportId}:${runId}`;
+  const entry = warmRunCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    warmRunCache.delete(key);
+    return undefined;
+  }
+  return entry;
+}
 
 function readLru<T>(
   cache: Map<string, CacheEntry<T>>,
@@ -112,19 +175,101 @@ function writeLru<T>(
 
 function canonicalInputCacheKey(
   reportId: string,
-  sourceClosureHash: string,
+  definition: CalculationDefinition,
+  inputs: Readonly<Record<string, number>>,
   inputTokens: Readonly<Record<string, string>>,
-): string {
-  const sorted = Object.entries(inputTokens).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
+): {
+  readonly cacheKey: string;
+  readonly canonicalTokens: Readonly<Record<string, string>>;
+  readonly signature: string;
+} {
+  const resolved = resolveCanonicalInputs(definition, inputs, inputTokens);
+  return {
+    cacheKey: buildCanonicalExecutionKey({
+      scopeId: reportId,
+      sourceClosureHash: definition.sourceClosureHash,
+      runtimeVersion: getHostedRuntimeVersion(),
+      canonicalInputSignature: resolved.signature,
+    }),
+    canonicalTokens: resolved.canonicalTokens,
+    signature: resolved.signature,
+  };
+}
+
+export function hydratePrecomputedRowsForReport(
+  reportId: string,
+  definition: CalculationDefinition,
+): void {
+  const runtimeVersion = getHostedRuntimeVersion();
+  const hydrationKey = `${reportId}:${definition.sourceClosureHash}:${runtimeVersion}`;
+  if (hydratedPrecomputedReports.has(hydrationKey)) return;
+  hydratedPrecomputedReports.add(hydrationKey);
+
+  const precomputed = getPrecomputedSeriesProperties();
+  if (!precomputed || precomputed.runtimeVersion !== runtimeVersion) return;
+  const declaredInputNames = new Set(
+    definition.inputs.map((item) => item.name),
   );
-  return `${reportId}:${sourceClosureHash.slice(0, 16)}:${JSON.stringify(sorted)}`;
+
+  for (const entry of Object.values(precomputed.series)) {
+    if (!entry) continue;
+    if (
+      entry.reportId !== reportId ||
+      entry.sourceClosureHash !== definition.sourceClosureHash ||
+      entry.runtimeVersion !== runtimeVersion
+    ) {
+      continue;
+    }
+    const sections = getHostedSeriesSections(entry.catalog, entry.series);
+    if (sections.length !== entry.rows.length) continue;
+    for (let i = 0; i < sections.length; i += 1) {
+      const rowValues = entry.rows[i];
+      if (!rowValues) continue;
+      const filteredInputs = projectInputsForReport(
+        sections[i],
+        declaredInputNames,
+      );
+      const outputs: Record<string, number> = Object.create(null);
+      for (let colIdx = 0; colIdx < entry.columns.length; colIdx += 1) {
+        const value = rowValues[colIdx];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          outputs[entry.columns[colIdx]] = value;
+        }
+      }
+      try {
+        const resolved = resolveCanonicalInputs(definition, filteredInputs);
+        const key = buildCanonicalExecutionKey({
+          scopeId: reportId,
+          sourceClosureHash: definition.sourceClosureHash,
+          runtimeVersion,
+          canonicalInputSignature: resolved.signature,
+        });
+        verifiedRowCache.set(key, {
+          outputs,
+          matchedReference: false,
+          formulaConsistency: entry.summary.verification.formulaConsistency,
+          ...(entry.summary.verification.externalCoverage === undefined
+            ? {}
+            : {
+                externalCoverage: entry.summary.verification.externalCoverage,
+              }),
+        });
+        precomputedRowKeys.add(key);
+      } catch {
+        // Skip rows that cannot resolve canonically against the definition.
+      }
+    }
+  }
 }
 
 export function resetRuntimeCaches(): void {
   verifiedExecutionCache.clear();
   preparedDocumentCache.clear();
   preparedArtifactsCache.clear();
+  verifiedRowCache.clear();
+  warmRunCache.clear();
+  hydratedPrecomputedReports.clear();
+  precomputedRowKeys.clear();
 }
 
 export function deterministicDefaultRunId(
@@ -139,6 +284,27 @@ export function deterministicDefaultRunId(
   bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
   const hex = bytes.toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function deterministicHostedRunId(
+  reportId: string,
+  definition: CalculationDefinition,
+  inputs: Readonly<Record<string, number>>,
+  inputTokens: Readonly<Record<string, string>>,
+): {
+  readonly runId: string;
+  readonly canonicalTokens: Readonly<Record<string, string>>;
+} {
+  const resolved = resolveCanonicalInputs(definition, inputs, inputTokens);
+  return {
+    runId: deterministicRunId({
+      scopeId: reportId,
+      sourceClosureHash: definition.sourceClosureHash,
+      runtimeVersion: getHostedRuntimeVersion(),
+      canonicalInputSignature: resolved.signature,
+    }),
+    canonicalTokens: resolved.canonicalTokens,
+  };
 }
 
 export function buildDefaultInputs(definition: CalculationDefinition):
@@ -201,14 +367,19 @@ export async function executeAndVerify(
   definition: CalculationDefinition,
   inputs: Record<string, number>,
   inputTokens: Readonly<Record<string, string>>,
+  onCacheStatus?: (status: CacheOutcome) => void,
 ): Promise<VerifiedExecutionBundle> {
-  const cacheKey = canonicalInputCacheKey(
+  const { cacheKey } = canonicalInputCacheKey(
     entry.id,
-    definition.sourceClosureHash,
+    definition,
+    inputs,
     inputTokens,
   );
   const cached = readLru(verifiedExecutionCache, cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    onCacheStatus?.('hit');
+    return cached;
+  }
 
   const executionBytes = await invokePythonExecute(
     entry.id,
@@ -306,7 +477,51 @@ export async function executeAndVerify(
     bundle,
     MAX_VERIFIED_CACHE_ENTRIES,
   );
+  verifiedRowCache.set(cacheKey, {
+    outputs: { ...outputs },
+    matchedReference:
+      verification.checks.independentReferenceAgreement.status === 'passed',
+    formulaConsistency: verification.checks.formulaConsistency.status,
+    ...(verification.externalCoverage === undefined
+      ? {}
+      : { externalCoverage: verification.externalCoverage }),
+  });
+  onCacheStatus?.('miss');
   return bundle;
+}
+
+export async function executeOutputsVerified(
+  entry: ReportManifestEntry,
+  definition: CalculationDefinition,
+  inputs: Record<string, number>,
+  inputTokens: Readonly<Record<string, string>>,
+  onCacheStatus?: (status: CacheOutcome) => void,
+): Promise<Record<string, number>> {
+  hydratePrecomputedRowsForReport(entry.id, definition);
+  const { cacheKey } = canonicalInputCacheKey(
+    entry.id,
+    definition,
+    inputs,
+    inputTokens,
+  );
+  const cachedRow = verifiedRowCache.get(cacheKey);
+  if (
+    cachedRow !== undefined &&
+    definition.outputs.every((out) =>
+      Object.hasOwn(cachedRow.outputs, out.name),
+    )
+  ) {
+    onCacheStatus?.(precomputedRowKeys.has(cacheKey) ? 'precomputed' : 'hit');
+    return { ...cachedRow.outputs };
+  }
+  const verified = await executeAndVerify(
+    entry,
+    definition,
+    inputs,
+    inputTokens,
+    onCacheStatus,
+  );
+  return verified.outputs;
 }
 
 export async function prepareRunDocument(
@@ -314,20 +529,26 @@ export async function prepareRunDocument(
   definition: CalculationDefinition,
   inputs: Record<string, number>,
   inputTokens: Readonly<Record<string, string>>,
+  onCacheStatus?: (status: CacheOutcome) => void,
 ): Promise<PreparedRunDocument> {
-  const cacheKey = canonicalInputCacheKey(
+  const { cacheKey } = canonicalInputCacheKey(
     entry.id,
-    definition.sourceClosureHash,
+    definition,
+    inputs,
     inputTokens,
   );
   const cached = readLru(preparedDocumentCache, cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    onCacheStatus?.('hit');
+    return cached;
+  }
 
   const verified = await executeAndVerify(
     entry,
     definition,
     inputs,
     inputTokens,
+    onCacheStatus,
   );
   try {
     const assetRoot = resolve(
@@ -371,20 +592,26 @@ export async function prepareRunArtifacts(
   definition: CalculationDefinition,
   inputs: Record<string, number>,
   inputTokens: Readonly<Record<string, string>>,
+  onCacheStatus?: (status: CacheOutcome) => void,
 ): Promise<PreparedRunArtifacts> {
-  const cacheKey = canonicalInputCacheKey(
+  const { cacheKey } = canonicalInputCacheKey(
     entry.id,
-    definition.sourceClosureHash,
+    definition,
+    inputs,
     inputTokens,
   );
   const cached = readLru(preparedArtifactsCache, cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    onCacheStatus?.('hit');
+    return cached;
+  }
 
   const preparedDoc = await prepareRunDocument(
     entry,
     definition,
     inputs,
     inputTokens,
+    onCacheStatus,
   );
   const html = Buffer.from(
     buildPreparedHtml(preparedDoc.document, { css: getCompiledStyleCss() }),
@@ -407,7 +634,9 @@ export function executeBatchVerified(
   entry: ReportManifestEntry,
   definition: CalculationDefinition,
   request: ParsedDevBatchRequest,
+  onCacheStatus?: (status: CacheOutcome) => void,
 ): Promise<DevBatchResponse> {
+  hydratePrecomputedRowsForReport(entry.id, definition);
   return executeDevBatch({
     sourcePath: resolve(LIBRARY_ROOT, entry.source),
     functionName: entry.function,
@@ -416,6 +645,10 @@ export function executeBatchVerified(
       : {}),
     definition,
     request,
+    rowCache: verifiedRowCache,
+    cacheScopeId: entry.id,
+    runtimeVersion: getHostedRuntimeVersion(),
+    ...(onCacheStatus === undefined ? {} : { onCacheStatus }),
     spawnBatchWorker: async ({ stdinPayload, signal, onLine }) => {
       const ndjson = await invokePythonBatchPayload(
         entry.id,

@@ -52,6 +52,16 @@ import {
   type WorkspaceReportLocation,
   type WorkspaceRouter,
 } from './router.ts';
+import {
+  areWorkspaceInputsAllDefault,
+  buildWorkspaceResolveRunUrl,
+  buildWorkspaceRunCacheKey,
+  clearWorkspaceCaches,
+  getCachedWorkspaceDefinition,
+  getCachedWorkspaceRun,
+  setCachedWorkspaceDefinition,
+  setCachedWorkspaceRun,
+} from './run-cache.ts';
 import { SheetOutlineMenu, SheetOutlineRail } from './SheetOutline.tsx';
 import {
   KEY_RESULTS_OUTLINE_ID,
@@ -138,6 +148,8 @@ export interface CalculationAppProps {
   readonly liveReload?: boolean;
   /** Prefer CDN-cacheable `GET /api/reports/{id}/default-run` when loading default inputs before falling back to `POST /api/reports/{id}/runs`. Defaults to `false`. */
   readonly preferDefaultRun?: boolean;
+  /** Prefer CDN-cacheable `GET /api/reports/{id}/runs/resolve` for non-default inputs when URL length permits, falling back to `POST /api/reports/{id}/runs`. Defaults to `preferDefaultRun`. */
+  readonly preferCacheableGet?: boolean;
   /** Optional multi-discipline catalog taxonomy enabling the discipline rail + section tree sidebar. */
   readonly catalog?: WorkspaceCatalogConfig<CatalogReportSummary>;
   /** Optional className applied to the outer `<CalculationWorkspace>`. */
@@ -316,10 +328,12 @@ export function CalculationApp({
   apiBaseUrl = '',
   liveReload = true,
   preferDefaultRun = false,
+  preferCacheableGet,
   catalog,
   className,
 }: CalculationAppProps) {
   const base = apiBaseUrl.replace(/\/+$/, '');
+  const useCacheableGet = preferCacheableGet ?? preferDefaultRun;
   const hasExternalRouter = externalRouter !== undefined;
   const internalHashRouter = useHashWorkspaceRouter({
     defaultReportId: initialReportId,
@@ -793,21 +807,89 @@ export function CalculationApp({
     activeDefinition: CalculationDefinition,
     activeValues: Readonly<Record<string, string>>,
   ) {
+    const cacheKey = buildWorkspaceRunCacheKey(
+      base,
+      report.id,
+      activeDefinition,
+      activeValues,
+    );
+    if (cacheKey !== undefined) {
+      const cached = getCachedWorkspaceRun(cacheKey);
+      if (cached !== undefined) {
+        revision.current += 1;
+        setRun(cached);
+        setProblem(undefined);
+        setBusy(false);
+        setStatus('Report ready. Review its assumptions and results.');
+        return;
+      }
+    }
+
     const started = ++revision.current;
     setBusy(true);
     setRun(undefined);
     setStatus('Calculating…');
     setProblem(undefined);
     try {
-      const next = parseRun(
-        await readJson(
-          await fetch(reportApiPath(base, report.id, '/api/runs'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: buildCalculationRequestBody(activeDefinition, activeValues),
-          }),
-        ),
-      );
+      let next: Run | undefined;
+      if (
+        preferDefaultRun &&
+        areWorkspaceInputsAllDefault(activeDefinition, activeValues)
+      ) {
+        try {
+          const defaultResponse = await fetch(
+            reportApiPath(base, report.id, '/api/default-run'),
+          );
+          if (defaultResponse.ok) {
+            next = parseRun(await readJson(defaultResponse));
+          } else if (
+            defaultResponse.status !== 404 &&
+            defaultResponse.status !== 405
+          ) {
+            await readJson(defaultResponse);
+          }
+        } catch (error) {
+          if (error instanceof Error && error.message !== 'Failed to fetch') {
+            throw error;
+          }
+        }
+      }
+
+      if (next === undefined && useCacheableGet) {
+        const resolveUrl = buildWorkspaceResolveRunUrl(
+          base,
+          report.id,
+          activeDefinition,
+          activeValues,
+        );
+        if (resolveUrl !== undefined) {
+          const resolveResponse = await fetch(resolveUrl);
+          if (resolveResponse.ok) {
+            next = parseRun(await readJson(resolveResponse));
+          } else if (
+            resolveResponse.status !== 404 &&
+            resolveResponse.status !== 405
+          ) {
+            await readJson(resolveResponse);
+          }
+        }
+      }
+
+      if (next === undefined) {
+        next = parseRun(
+          await readJson(
+            await fetch(reportApiPath(base, report.id, '/api/runs'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: buildCalculationRequestBody(activeDefinition, activeValues),
+            }),
+          ),
+        );
+      }
+
+      if (cacheKey !== undefined) {
+        setCachedWorkspaceRun(cacheKey, next);
+      }
       if (started !== revision.current) return;
       setRun(next);
       setStatus('Report ready. Review its assumptions and results.');
@@ -956,6 +1038,23 @@ export function CalculationApp({
       lastAppliedAnchorRef.current = undefined;
       setOutlineScrollTarget(undefined);
     }
+    const cachedDefinition = getCachedWorkspaceDefinition(
+      base,
+      currentReport.id,
+    );
+    if (cachedDefinition) {
+      setLoadedDefinition({
+        reportId: currentReport.id,
+        definition: cachedDefinition,
+      });
+      setUrlParamIssues([]);
+      setWarningDismissed(false);
+      setProblem(undefined);
+      return () => {
+        active = false;
+        revision.current += 1;
+      };
+    }
     setLoadedDefinition(undefined);
     setValues({});
     setUrlParamIssues([]);
@@ -973,6 +1072,7 @@ export function CalculationApp({
             ),
           ),
         );
+        setCachedWorkspaceDefinition(base, currentReport.id, parsed);
         if (!active) return;
         setLoadedDefinition({ reportId: currentReport.id, definition: parsed });
       } catch (error) {
@@ -1011,7 +1111,6 @@ export function CalculationApp({
     const parsed = loadedDefinition.definition;
     const defaults = defaultInputValues(parsed.inputs);
     let initialValues = defaults;
-    let hasSeededOverrides = false;
     let nextIssues: readonly QueryInputOverrideIssue[] = [];
 
     const pendingSeed = pendingSeededInputsRef.current;
@@ -1023,7 +1122,6 @@ export function CalculationApp({
         pendingSeed.overrides,
       );
       initialValues = applied.values;
-      hasSeededOverrides = applied.appliedCount > 0;
     } else if (
       locationInputs &&
       Object.keys(locationInputs).length > 0 &&
@@ -1037,7 +1135,6 @@ export function CalculationApp({
         { reservedKeys: reservedKeySet },
       );
       initialValues = applied.values;
-      hasSeededOverrides = applied.appliedKeys.length > 0;
       nextIssues = applied.issues;
     }
 
@@ -1054,52 +1151,14 @@ export function CalculationApp({
       return;
     }
 
-    let active = true;
-    if (
-      !hasSeededOverrides &&
-      preferDefaultRun &&
-      parsed.inputs.every((input) => input.default !== undefined)
-    ) {
-      const started = ++revision.current;
-      setBusy(true);
-      setStatus('Loading report…');
-      void (async () => {
-        try {
-          const defaultResponse = await fetch(
-            reportApiPath(base, currentReport.id, '/api/default-run'),
-          );
-          if (defaultResponse.ok) {
-            const next = parseRun(await readJson(defaultResponse));
-            if (!active || started !== revision.current) return;
-            setRun(next);
-            setStatus('Report ready. Review its assumptions and results.');
-            setBusy(false);
-            return;
-          }
-        } catch {
-          // Fall back to POST /runs if default-run is unavailable.
-        }
-        if (!active || started !== revision.current) return;
-        void calculateRef.current(currentReport, parsed, initialValues);
-      })();
-      return () => {
-        active = false;
-      };
-    }
-
     void calculateRef.current(currentReport, parsed, initialValues);
-    return () => {
-      active = false;
-    };
   }, [
     activeSurface,
-    base,
     effectiveSelectedId,
     hasActiveImperativeSelection,
     loadedDefinition,
     locationInputs,
     locationInputsSignature,
-    preferDefaultRun,
     reservedKeySet,
     routerControlsSelection,
     seedNonce,
@@ -1109,6 +1168,7 @@ export function CalculationApp({
   const handleLiveReloadRef = useRef<() => Promise<void>>(async () => {});
   handleLiveReloadRef.current = async () => {
     try {
+      clearWorkspaceCaches(base);
       const catalog = CatalogReportListSchema.parse(
         await readJson(await fetch(`${base}/api/reports`)),
       );
@@ -1138,6 +1198,7 @@ export function CalculationApp({
           await fetch(reportApiPath(base, retained.id, '/api/definition')),
         ),
       );
+      setCachedWorkspaceDefinition(base, retained.id, parsed);
       if (selectedIdRef.current !== retained.id) return;
       const merged = mergeReloadedInputValues(parsed.inputs, valuesRef.current);
       lastExecutedInputKeyRef.current = `${retained.id}|${canonicalQuerySignature(locationInputsRef.current)}|${seedNonce}`;
@@ -1251,7 +1312,21 @@ export function CalculationApp({
         await fetch(reportApiPath(base, report.id, `/api/runs/${current.id}`)),
       );
       const checks = parseRunSummaryChecks(latest);
-      if (started === revision.current) setRun({ ...current, checks });
+      if (started === revision.current) {
+        const updated = { ...current, checks };
+        setRun(updated);
+        if (definition) {
+          const cacheKey = buildWorkspaceRunCacheKey(
+            base,
+            report.id,
+            definition,
+            valuesRef.current,
+          );
+          if (cacheKey !== undefined) {
+            setCachedWorkspaceRun(cacheKey, updated);
+          }
+        }
+      }
     };
     setBusy(true);
     setStatus('Preparing PDF…');

@@ -3163,9 +3163,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
       expect(await errorPage.locator('tbody a').count()).toBeGreaterThan(0);
 
-      // Intercept same-reportId batch call on basis switch cen -> de with HTTP 429
+      // Intercept same-reportId table call on basis switch cen -> de with HTTP 429
       await errorPage.route(
-        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
+        '**/api/v1/sections/en/ub/tables/beam-check*',
         async (route) => {
           await route.fulfill({
             status: 429,
@@ -3202,11 +3202,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
 
       // Intercept load update on same basis & reportId with HTTP 500
-      await errorPage.unroute(
-        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
-      );
+      await errorPage.unroute('**/api/v1/sections/en/ub/tables/beam-check*');
       await errorPage.route(
-        '**/api/v1/reports/en1993-hot-formed-i-beam-check/calculate/batch',
+        '**/api/v1/sections/en/ub/tables/beam-check*',
         async (route) => {
           await route.fulfill({
             status: 500,

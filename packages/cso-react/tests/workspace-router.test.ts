@@ -33,6 +33,7 @@ import type {
   ReportPreviewProps,
   ReportPreviewScrollTarget,
 } from '../src/workspace/ReportPreview.tsx';
+import { clearWorkspaceCaches as clearSourceWorkspaceCaches } from '../src/workspace/run-cache.ts';
 import type { SheetOutlineEntry } from '../src/workspace/sheet-outline.ts';
 
 interface CapturedPreviewRender {
@@ -318,7 +319,7 @@ describe('ADR-0005 strict URL query input parsing and default-diff serialization
       offset: '-0.0',
     });
 
-    // Safe integer float formats cleanly without trailing .0, unsafe integer float keeps exponent
+    // Preserves ADR-0005 float canonical spelling (460.0 stays 460.0; unsafe integer float keeps exponent; int literal 450 stays distinct from float default 450.0)
     expect(
       diffInputValuesFromDefaults(numericInputs, {
         depth: '460.0',
@@ -327,8 +328,19 @@ describe('ADR-0005 strict URL query input parsing and default-diff serialization
         count: '2',
       }),
     ).toEqual({
-      depth: '460',
+      depth: '460.0',
       offset: '1e+16',
+    });
+
+    expect(
+      diffInputValuesFromDefaults(numericInputs, {
+        depth: '450',
+        grade: '355',
+        offset: '0.0',
+        count: '2',
+      }),
+    ).toEqual({
+      depth: '450',
     });
   });
 });
@@ -1378,6 +1390,7 @@ async function createTestBrowserEnv(initialUrl: string) {
       await act(async () => {
         root.unmount();
       });
+      clearSourceWorkspaceCaches();
       for (const [key, val] of Object.entries(prevGlobals)) {
         if (val === undefined) {
           delete (globalThis as Record<string, unknown>)[key];
@@ -1538,6 +1551,7 @@ const testPathCodec: PathWorkspaceRouterCodec = {
 
 describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 & Polish 5)', () => {
   afterEach(() => {
+    clearSourceWorkspaceCaches();
     previewSpyState.renders = [];
     previewSpyState.latest = undefined;
     previewSpyState.autoOutline = [];
@@ -1693,7 +1707,8 @@ describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 
       expect(
         env.container.querySelector('.cso-workspace-title')?.textContent,
       ).toContain('Report Alpha');
-      expect(runCalls).toEqual(['report-a', 'report-b', 'report-a']);
+      // Restored from in-memory client LRU cache with zero repeat /runs fetch
+      expect(runCalls).toEqual(['report-a', 'report-b']);
       expect(previewSpyState.latest?.htmlUrl).toContain('/report-a/runs/');
     } finally {
       await env.cleanup();
@@ -1820,7 +1835,9 @@ describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 
       expect(
         env.container.querySelector('.cso-workspace-title')?.textContent,
       ).toContain('Report Alpha');
-      expect(runCalls).toEqual(['report-a', 'report-b', 'report-a']);
+      // Restored from in-memory client LRU cache with zero repeat /runs fetch
+      expect(runCalls).toEqual(['report-a', 'report-b']);
+      expect(previewSpyState.latest?.htmlUrl).toContain('/report-a/runs/');
     } finally {
       await env.cleanup();
     }
@@ -1986,8 +2003,8 @@ describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 
       await env.click(cleanUrlButton);
       await env.flush();
 
-      // Invalid param stripped, committed valid URL param + reserved param preserved, draft 999 NOT flushed!
-      expect(env.window.location.search).toBe('?basis=alt&depth=300');
+      // Invalid param stripped, committed valid URL param + reserved param preserved with ADR-0005 float spelling, draft 999 NOT flushed!
+      expect(env.window.location.search).toBe('?basis=alt&depth=300.0');
       expect(
         env.container.querySelector('[data-slot="url-param-warning"]'),
       ).toBeNull();
@@ -2362,10 +2379,10 @@ describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 
       expect(
         envPath.container.querySelector('.cso-workspace-title')?.textContent,
       ).toContain('Report Alpha');
+      expect(previewSpyState.latest?.htmlUrl).toContain('/report-a/runs/');
+      // Imperative switch back to report-b and sidebar click back to report-a hit client LRU cache (0 extra fetches)
       expect(pathRunCalls).toEqual([
         { reportId: 'report-a', body: { inputs: { depth: 300 } } },
-        { reportId: 'report-b', body: { inputs: { span: 6 } } },
-        { reportId: 'report-a', body: { inputs: { depth: 450 } } },
         { reportId: 'report-b', body: { inputs: { span: 6 } } },
         { reportId: 'report-a', body: { inputs: { depth: 450 } } },
       ]);
@@ -2432,7 +2449,8 @@ describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 
       expect(
         env.container.querySelector('.cso-workspace-title')?.textContent,
       ).toContain('Report Beta');
-      expect(runCalls).toEqual(['report-b', 'report-a', 'report-b']);
+      expect(previewSpyState.latest?.htmlUrl).toContain('/report-b/runs/');
+      expect(runCalls).toEqual(['report-b', 'report-a']);
 
       const alphaLink = env.container.querySelector('a[href="#report-a"]');
       if (!alphaLink) throw new Error('Expected alphaLink');
@@ -2443,12 +2461,8 @@ describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 
       expect(
         env.container.querySelector('.cso-workspace-title')?.textContent,
       ).toContain('Report Alpha');
-      expect(runCalls).toEqual([
-        'report-b',
-        'report-a',
-        'report-b',
-        'report-a',
-      ]);
+      expect(previewSpyState.latest?.htmlUrl).toContain('/report-a/runs/');
+      expect(runCalls).toEqual(['report-b', 'report-a']);
     } finally {
       await env.cleanup();
     }

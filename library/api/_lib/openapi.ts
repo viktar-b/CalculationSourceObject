@@ -7,6 +7,10 @@ import {
   UNIT_SYSTEMS,
 } from '../../catalog/schema.ts';
 import {
+  DESIGN_BASIS_IDS,
+  TABLE_MODE_ORDER,
+} from '../../src/tables/table-config.ts';
+import {
   DEFAULT_RATE_LIMIT_MAX,
   DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
   RATE_LIMIT_POLICY_NAME,
@@ -332,6 +336,52 @@ export function buildOpenApiSpec(
           },
         },
       },
+      '/api/v1/sections/{catalog}/{series}/tables/{mode}': {
+        get: {
+          operationId: 'getSectionSeriesTable',
+          tags: ['Sections', 'Execution'],
+          summary:
+            'Evaluate a CDN-cacheable verified resistance or property table for one standard section series',
+          description:
+            'Evaluates all nominal sections in one standard European (EN) steel section series for a supported table mode (properties, compression, bending-ltb, shear-web, tension, beam-check, beam-column-check) and design basis (cen, uk, or de) in a single @cs-object/core-verified request. Supply optional design parameter overrides as query parameters (omitted parameters use the mode and design-basis defaults, including UK National Annex overlays for I/H, PFC, and RHS LTB/beam/beam-column modes, UK NA.2.18 k_c coupling, and German DIN NA gamma_m1 = 1.1). Includes massBySectionId so non-properties modes do not need a second batch call. Cached at the edge for 24 hours; parameter-free properties tables are served directly from build-time verified artifacts.',
+          parameters: [
+            { $ref: '#/components/parameters/SectionCatalog' },
+            { $ref: '#/components/parameters/SectionSeries' },
+            { $ref: '#/components/parameters/TableMode' },
+            { $ref: '#/components/parameters/DesignBasis' },
+          ],
+          responses: {
+            '200': {
+              description:
+                'Verified columnar series table payload with per-section outputs and massBySectionId',
+              headers: {
+                'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+                'RateLimit-Policy': {
+                  $ref: '#/components/headers/RateLimitPolicy',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SeriesTableResponse',
+                  },
+                },
+              },
+            },
+            '400': errorResponseRef(
+              'Unsupported table mode for series, invalid basis, or invalid design parameter query override',
+            ),
+            '404': errorResponseRef(
+              'Unknown section catalog, section series, or table mode',
+            ),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '422': errorResponseRef('Series table verification failed'),
+            '429': rateLimitErrorResponseRef(),
+            '502': errorResponseRef('Python batch runtime failed'),
+          },
+        },
+      },
       '/api/v1/sections/{catalog}/{series}/{id}': {
         get: {
           operationId: 'getSection',
@@ -620,6 +670,45 @@ export function buildOpenApiSpec(
           },
         },
       },
+      '/api/v1/reports/{id}/runs/resolve': {
+        get: {
+          operationId: 'resolveReportRun',
+          tags: ['Runs & Artifacts'],
+          summary:
+            'Resolve a CDN-cacheable verified calculation run for canonical query inputs',
+          description:
+            'Evaluates and independently verifies a calculation for numeric input overrides supplied as query parameters (omitted defaulted inputs use declared defaults) and returns a deterministic UUIDv5 run ID, outputs, verification checks, and signed artifact links (html, evidence, steps). Identical resolved inputs always map to the same deterministic run ID and signed artifact URLs across GET /runs/resolve, GET /default-run, and POST /runs. Cached at the edge for 24 hours.',
+          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          responses: {
+            '200': {
+              description:
+                'Verified run summary with deterministic run ID and signed artifact links',
+              headers: {
+                'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+                'RateLimit-Policy': {
+                  $ref: '#/components/headers/RateLimitPolicy',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CreateRunResponse' },
+                },
+              },
+            },
+            '400': errorResponseRef(
+              'Unknown/duplicate/missing input query parameter, invalid numeric token, or failed precondition',
+            ),
+            '404': errorResponseRef('Unknown report ID'),
+            '405': errorResponseRef('HTTP method not allowed'),
+            '409': errorResponseRef('Source hash changed during request'),
+            '422': errorResponseRef(
+              'Calculation or document preparation failed',
+            ),
+            '429': rateLimitErrorResponseRef(),
+          },
+        },
+      },
       '/api/v1/reports/{id}/runs/{runId}': {
         get: {
           operationId: 'getReportRun',
@@ -743,6 +832,11 @@ export function buildOpenApiSpec(
           description: 'Active major REST API version serving this response.',
           schema: { type: 'string', example: API_VERSION },
         },
+        CacheStatus: {
+          description:
+            'RFC 9211 Cache-Status diagnostic header indicating whether the origin served a warm cache hit (cso; hit), build-time precomputed verified table (cso; hit; detail="precomputed"), partial row-cache reuse (cso; fwd=miss; detail="partial"), or fresh verified execution (cso; fwd=miss).',
+          schema: { type: 'string', example: 'cso; hit' },
+        },
         RateLimitPolicy: {
           description:
             'IETF draft-ietf-httpapi-ratelimit-headers policy descriptor.',
@@ -844,6 +938,31 @@ export function buildOpenApiSpec(
             type: 'string',
             enum: [...SECTION_SERIES_IDS],
             example: 'ipe',
+          },
+        },
+        TableMode: {
+          name: 'mode',
+          in: 'path',
+          required: true,
+          description:
+            'Series resistance or property table mode supported for the requested section series shape.',
+          schema: {
+            type: 'string',
+            enum: [...TABLE_MODE_ORDER],
+            example: 'properties',
+          },
+        },
+        DesignBasis: {
+          name: 'basis',
+          in: 'query',
+          required: false,
+          description:
+            'Eurocode 3 National Annex design basis ("cen" default, "uk" UK National Annex with LTB overlays and scalar NDPs, or "de" German DIN NA scalar NDPs).',
+          schema: {
+            type: 'string',
+            enum: [...DESIGN_BASIS_IDS],
+            default: 'cen',
+            example: 'cen',
           },
         },
         SectionId: {
@@ -1480,6 +1599,54 @@ export function buildOpenApiSpec(
             outputs: {
               type: 'array',
               items: { type: 'object', additionalProperties: true },
+            },
+          },
+        },
+        SeriesTableResponse: {
+          type: 'object',
+          required: [
+            'catalog',
+            'series',
+            'mode',
+            'basis',
+            'reportId',
+            'sourceClosureHash',
+            'fixedParams',
+            'columns',
+            'rows',
+            'errors',
+            'summary',
+            'massBySectionId',
+          ],
+          properties: {
+            catalog: { type: 'string', enum: [...SECTION_CATALOG_IDS] },
+            series: { $ref: '#/components/schemas/SectionSeriesSummary' },
+            mode: { type: 'string', enum: [...TABLE_MODE_ORDER] },
+            basis: { type: 'string', enum: [...DESIGN_BASIS_IDS] },
+            reportId: { type: 'string' },
+            sourceClosureHash: { type: 'string' },
+            fixedParams: {
+              type: 'object',
+              additionalProperties: { type: 'number' },
+            },
+            columns: { type: 'array', items: { type: 'string' } },
+            rows: {
+              type: 'array',
+              items: {
+                oneOf: [
+                  { type: 'array', items: { type: 'number' } },
+                  { type: 'null' },
+                ],
+              },
+            },
+            errors: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/BatchRowError' },
+            },
+            summary: { type: 'object', additionalProperties: true },
+            massBySectionId: {
+              type: 'object',
+              additionalProperties: { type: 'number' },
             },
           },
         },
