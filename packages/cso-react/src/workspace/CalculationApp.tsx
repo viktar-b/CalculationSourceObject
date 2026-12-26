@@ -392,6 +392,9 @@ export function CalculationApp({
   );
 
   const routerControlsSelection = hasExternalRouter || !onSelectReport;
+  const hasActiveImperativeSelection =
+    imperativeSelection !== undefined &&
+    imperativeSelection.atLocation === routerLocation;
   const defaultRootReportId =
     reports.length > 0
       ? ((initialReportId
@@ -399,14 +402,16 @@ export function CalculationApp({
           : undefined) ?? reports[0].id)
       : undefined;
   const locationReportMatch =
+    routerControlsSelection &&
+    !hasActiveImperativeSelection &&
     locationReportId !== undefined
       ? reports.find((report) => report.id === locationReportId)
       : undefined;
   const isRootReportLocation =
     routerControlsSelection &&
+    !hasActiveImperativeSelection &&
     routerLocation.kind === 'report' &&
-    locationReportId === undefined &&
-    (!imperativeSelection || imperativeSelection.atLocation !== routerLocation);
+    locationReportId === undefined;
   const effectiveSelectedId = activeSurface
     ? selectedId
     : locationReportMatch
@@ -467,19 +472,16 @@ export function CalculationApp({
     (navigation !== 'dropdown' && Boolean(activeSurface));
 
   useEffect(() => {
+    if (imperativeSelection !== undefined && !hasActiveImperativeSelection) {
+      setImperativeSelection(undefined);
+    }
     if (locationReportMatch) {
       if (locationReportMatch.id !== selectedId) {
         setSelectedId(locationReportMatch.id);
       }
-      if (imperativeSelection !== undefined) {
-        setImperativeSelection(undefined);
-      }
       return;
     }
     if (isRootReportLocation && defaultRootReportId !== undefined) {
-      if (imperativeSelection !== undefined) {
-        setImperativeSelection(undefined);
-      }
       if (selectedId !== defaultRootReportId) {
         pendingSeededInputsRef.current = undefined;
         setSelectedId(defaultRootReportId);
@@ -487,6 +489,7 @@ export function CalculationApp({
     }
   }, [
     defaultRootReportId,
+    hasActiveImperativeSelection,
     imperativeSelection,
     isRootReportLocation,
     locationReportMatch,
@@ -850,7 +853,13 @@ export function CalculationApp({
             };
           }
         }
-        if (initial && reportRequestRef.current?.reportId === initial.id) {
+        if (
+          initial &&
+          (reportRequestRef.current?.reportId === initial.id ||
+            (!hasExternalRouter &&
+              initialReportIdRef.current === initial.id &&
+              locationReportIdRef.current !== initial.id))
+        ) {
           setImperativeSelection({
             reportId: initial.id,
             atLocation: routerLocationRef.current,
@@ -1018,7 +1027,8 @@ export function CalculationApp({
     } else if (
       locationInputs &&
       Object.keys(locationInputs).length > 0 &&
-      (hasExternalRouter || !onSelectReport)
+      routerControlsSelection &&
+      !hasActiveImperativeSelection
     ) {
       const applied = applyQueryInputOverrides(
         parsed.inputs,
@@ -1085,13 +1095,13 @@ export function CalculationApp({
     activeSurface,
     base,
     effectiveSelectedId,
-    hasExternalRouter,
+    hasActiveImperativeSelection,
     loadedDefinition,
     locationInputs,
     locationInputsSignature,
-    onSelectReport,
     preferDefaultRun,
     reservedKeySet,
+    routerControlsSelection,
     seedNonce,
     sheetActivated,
   ]);

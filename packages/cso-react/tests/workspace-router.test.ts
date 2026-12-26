@@ -1998,4 +1998,459 @@ describe('CalculationApp workspace router runtime regressions (Blockers 1, 3, 4 
       await env.cleanup();
     }
   });
+
+  test('controlled onSelectReport without external router switches reports cleanly from initialReportId on / and from /#report-a', async () => {
+    // Case 1: initialReportId="report-a" + onSelectReport at /
+    const envRoot = await createTestBrowserEnv('/');
+    const rootSelected: string[] = [];
+    const rootRunCalls: string[] = [];
+    let runCounter = 0;
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/reports') return jsonResponse(sampleReports);
+      if (url === '/api/reports/report-a/definition')
+        return jsonResponse(defReportA);
+      if (url === '/api/reports/report-b/definition')
+        return jsonResponse(defReportB);
+      if (url.endsWith('/runs')) {
+        const reportId = url.includes('report-a') ? 'report-a' : 'report-b';
+        rootRunCalls.push(reportId);
+        runCounter += 1;
+        return jsonResponse(makeRunPayload(reportId, runCounter));
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    try {
+      await envRoot.render(
+        createElement(SourceCalculationApp, {
+          initialReportId: 'report-a',
+          onSelectReport: (report) => {
+            rootSelected.push(report.id);
+          },
+          navigation: 'sidebar',
+          liveReload: false,
+        }),
+      );
+      await envRoot.flush();
+
+      expect(
+        envRoot.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+      expect(rootRunCalls).toEqual(['report-a']);
+
+      const betaLink = envRoot.container.querySelector('a[href="#report-b"]');
+      if (!betaLink) throw new Error('Expected betaLink');
+      await envRoot.click(betaLink);
+      await envRoot.flush();
+
+      expect(rootSelected).toEqual(['report-b']);
+      expect(
+        envRoot.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+      expect(rootRunCalls).toEqual(['report-a', 'report-b']);
+    } finally {
+      await envRoot.cleanup();
+    }
+
+    // Case 2: onSelectReport at /#report-a
+    const envHash = await createTestBrowserEnv('/#report-a');
+    const hashSelected: string[] = [];
+    const hashRunCalls: string[] = [];
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/reports') return jsonResponse(sampleReports);
+      if (url === '/api/reports/report-a/definition')
+        return jsonResponse(defReportA);
+      if (url === '/api/reports/report-b/definition')
+        return jsonResponse(defReportB);
+      if (url.endsWith('/runs')) {
+        const reportId = url.includes('report-a') ? 'report-a' : 'report-b';
+        hashRunCalls.push(reportId);
+        runCounter += 1;
+        return jsonResponse(makeRunPayload(reportId, runCounter));
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    try {
+      await envHash.render(
+        createElement(SourceCalculationApp, {
+          onSelectReport: (report) => {
+            hashSelected.push(report.id);
+          },
+          navigation: 'sidebar',
+          liveReload: false,
+        }),
+      );
+      await envHash.flush();
+
+      expect(
+        envHash.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+      expect(hashRunCalls).toEqual(['report-a']);
+
+      const betaLink = envHash.container.querySelector('a[href="#report-b"]');
+      if (!betaLink) throw new Error('Expected betaLink');
+      await envHash.click(betaLink);
+      await envHash.flush();
+
+      expect(hashSelected).toEqual(['report-b']);
+      expect(
+        envHash.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+      expect(hashRunCalls).toEqual(['report-a', 'report-b']);
+    } finally {
+      await envHash.cleanup();
+    }
+  });
+
+  test('imperative reportRequest switches cleanly when initialReportId or URL matches another report and never leaks stale URL query params', async () => {
+    let runCounter = 0;
+
+    // Case 1: initialReportId="report-a" at / receiving reportRequest for report-b with span=12
+    const envInitial = await createTestBrowserEnv('/');
+    const initialRunCalls: {
+      reportId: string;
+      body: Record<string, unknown>;
+    }[] = [];
+
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url === '/api/reports') return jsonResponse(sampleReports);
+      if (url === '/api/reports/report-a/definition')
+        return jsonResponse(defReportA);
+      if (url === '/api/reports/report-b/definition')
+        return jsonResponse(defReportB);
+      if (url.endsWith('/runs')) {
+        const reportId = url.includes('report-a') ? 'report-a' : 'report-b';
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+          string,
+          unknown
+        >;
+        initialRunCalls.push({ reportId, body });
+        runCounter += 1;
+        return jsonResponse(makeRunPayload(reportId, runCounter));
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    try {
+      await envInitial.render(
+        createElement(SourceCalculationApp, {
+          initialReportId: 'report-a',
+          navigation: 'sidebar',
+          liveReload: false,
+        }),
+      );
+      await envInitial.flush();
+
+      expect(
+        envInitial.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+
+      await envInitial.render(
+        createElement(SourceCalculationApp, {
+          initialReportId: 'report-a',
+          navigation: 'sidebar',
+          liveReload: false,
+          reportRequest: {
+            reportId: 'report-b',
+            inputs: { span: 12 },
+            nonce: 1,
+          },
+        }),
+      );
+      await envInitial.flush();
+
+      expect(
+        envInitial.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+      expect(initialRunCalls).toEqual([
+        { reportId: 'report-a', body: { inputs: { depth: 450 } } },
+        { reportId: 'report-b', body: { inputs: { span: 12 } } },
+      ]);
+    } finally {
+      await envInitial.cleanup();
+    }
+
+    // Case 2: /#report-a receiving reportRequest for report-b (no inputs)
+    const envHash = await createTestBrowserEnv('/#report-a');
+    const hashRunCalls: {
+      reportId: string;
+      body: Record<string, unknown>;
+    }[] = [];
+
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url === '/api/reports') return jsonResponse(sampleReports);
+      if (url === '/api/reports/report-a/definition')
+        return jsonResponse(defReportA);
+      if (url === '/api/reports/report-b/definition')
+        return jsonResponse(defReportB);
+      if (url.endsWith('/runs')) {
+        const reportId = url.includes('report-a') ? 'report-a' : 'report-b';
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+          string,
+          unknown
+        >;
+        hashRunCalls.push({ reportId, body });
+        runCounter += 1;
+        return jsonResponse(makeRunPayload(reportId, runCounter));
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    try {
+      await envHash.render(
+        createElement(SourceCalculationApp, {
+          navigation: 'sidebar',
+          liveReload: false,
+        }),
+      );
+      await envHash.flush();
+
+      expect(
+        envHash.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+
+      await envHash.render(
+        createElement(SourceCalculationApp, {
+          navigation: 'sidebar',
+          liveReload: false,
+          reportRequest: {
+            reportId: 'report-b',
+            nonce: 1,
+          },
+        }),
+      );
+      await envHash.flush();
+
+      expect(
+        envHash.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+      expect(hashRunCalls).toEqual([
+        { reportId: 'report-a', body: { inputs: { depth: 450 } } },
+        { reportId: 'report-b', body: { inputs: { span: 6 } } },
+      ]);
+    } finally {
+      await envHash.cleanup();
+    }
+
+    // Case 3: external path router at /reports/report-a?depth=300 receiving reportRequest for report-b (no inputs)
+    const envPath = await createTestBrowserEnv('/reports/report-a?depth=300');
+    const pathRunCalls: {
+      reportId: string;
+      body: Record<string, unknown>;
+    }[] = [];
+
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = String(input);
+      if (url === '/api/reports') return jsonResponse(sampleReports);
+      if (url === '/api/reports/report-a/definition')
+        return jsonResponse(defReportA);
+      if (url === '/api/reports/report-b/definition')
+        return jsonResponse(defReportB);
+      if (url.endsWith('/runs')) {
+        const reportId = url.includes('report-a') ? 'report-a' : 'report-b';
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+          string,
+          unknown
+        >;
+        pathRunCalls.push({ reportId, body });
+        runCounter += 1;
+        return jsonResponse(makeRunPayload(reportId, runCounter));
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    function PathHarness({
+      reportRequest,
+    }: {
+      readonly reportRequest?: {
+        readonly reportId: string;
+        readonly inputs?: Readonly<Record<string, number>>;
+        readonly nonce: number;
+      };
+    }) {
+      const router = useSourcePathWorkspaceRouter(testPathCodec);
+      return createElement(SourceCalculationApp, {
+        router,
+        navigation: 'sidebar',
+        liveReload: false,
+        reportRequest,
+      });
+    }
+
+    try {
+      await envPath.render(createElement(PathHarness));
+      await envPath.flush();
+
+      expect(
+        envPath.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+      expect(pathRunCalls).toEqual([
+        { reportId: 'report-a', body: { inputs: { depth: 300 } } },
+      ]);
+
+      await envPath.render(
+        createElement(PathHarness, {
+          reportRequest: { reportId: 'report-b', nonce: 1 },
+        }),
+      );
+      await envPath.flush();
+
+      expect(
+        envPath.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+      expect(
+        envPath.container.querySelector('[data-slot="url-param-warning"]'),
+      ).toBeNull();
+      expect(pathRunCalls).toEqual([
+        { reportId: 'report-a', body: { inputs: { depth: 300 } } },
+        { reportId: 'report-b', body: { inputs: { span: 6 } } },
+      ]);
+
+      // Clicking report-a in the sidebar afterward returns cleanly to report-a
+      const alphaLink = envPath.container.querySelector(
+        'a[href="/reports/report-a"]',
+      );
+      if (!alphaLink) throw new Error('Expected alphaLink');
+      await envPath.click(alphaLink);
+      await envPath.flush();
+
+      expect(envPath.window.location.pathname).toBe('/reports/report-a');
+      expect(envPath.window.location.search).toBe('');
+      expect(
+        envPath.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+      expect(pathRunCalls).toEqual([
+        { reportId: 'report-a', body: { inputs: { depth: 300 } } },
+        { reportId: 'report-b', body: { inputs: { span: 6 } } },
+        { reportId: 'report-a', body: { inputs: { depth: 450 } } },
+      ]);
+
+      // Even when URL is already /reports/report-a (navigate URL no-op), imperative switch -> sidebar click back works cleanly
+      await envPath.render(
+        createElement(PathHarness, {
+          reportRequest: { reportId: 'report-b', nonce: 2 },
+        }),
+      );
+      await envPath.flush();
+      expect(
+        envPath.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+
+      const alphaLinkAgain = envPath.container.querySelector(
+        'a[href="/reports/report-a"]',
+      );
+      if (!alphaLinkAgain) throw new Error('Expected alphaLinkAgain');
+      await envPath.click(alphaLinkAgain);
+      await envPath.flush();
+
+      expect(
+        envPath.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+      expect(pathRunCalls).toEqual([
+        { reportId: 'report-a', body: { inputs: { depth: 300 } } },
+        { reportId: 'report-b', body: { inputs: { span: 6 } } },
+        { reportId: 'report-a', body: { inputs: { depth: 450 } } },
+        { reportId: 'report-b', body: { inputs: { span: 6 } } },
+        { reportId: 'report-a', body: { inputs: { depth: 450 } } },
+      ]);
+    } finally {
+      await envPath.cleanup();
+    }
+  });
+
+  test('initialReportId takes precedence over /#report-a without external router while preserving subsequent hashchange and sidebar navigation', async () => {
+    const env = await createTestBrowserEnv('/#report-a');
+    const runCalls: string[] = [];
+    let runCounter = 0;
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/reports') return jsonResponse(sampleReports);
+      if (url === '/api/reports/report-a/definition')
+        return jsonResponse(defReportA);
+      if (url === '/api/reports/report-b/definition')
+        return jsonResponse(defReportB);
+      if (url.endsWith('/runs')) {
+        const reportId = url.includes('report-a') ? 'report-a' : 'report-b';
+        runCalls.push(reportId);
+        runCounter += 1;
+        return jsonResponse(makeRunPayload(reportId, runCounter));
+      }
+      throw new Error(`Unexpected fetch ${url}`);
+    }) as typeof fetch;
+
+    try {
+      await env.render(
+        createElement(SourceCalculationApp, {
+          initialReportId: 'report-b',
+          navigation: 'sidebar',
+          liveReload: false,
+        }),
+      );
+      await env.flush();
+
+      expect(
+        env.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+      expect(runCalls).toEqual(['report-b']);
+
+      // Later hashchange navigation overrides initialReportId cleanly
+      await act(async () => {
+        env.window.location.hash = '#report-a';
+        env.window.dispatchEvent(new MockEvent('hashchange'));
+      });
+      await env.flush();
+
+      expect(
+        env.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+      expect(runCalls).toEqual(['report-b', 'report-a']);
+
+      // Sidebar navigation continues to work cleanly
+      const betaLink = env.container.querySelector('a[href="#report-b"]');
+      if (!betaLink) throw new Error('Expected betaLink');
+      await env.click(betaLink);
+      await env.flush();
+
+      expect(env.window.location.hash).toBe('#report-b');
+      expect(
+        env.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Beta');
+      expect(runCalls).toEqual(['report-b', 'report-a', 'report-b']);
+
+      const alphaLink = env.container.querySelector('a[href="#report-a"]');
+      if (!alphaLink) throw new Error('Expected alphaLink');
+      await env.click(alphaLink);
+      await env.flush();
+
+      expect(env.window.location.hash).toBe('#report-a');
+      expect(
+        env.container.querySelector('.cso-workspace-title')?.textContent,
+      ).toContain('Report Alpha');
+      expect(runCalls).toEqual([
+        'report-b',
+        'report-a',
+        'report-b',
+        'report-a',
+      ]);
+    } finally {
+      await env.cleanup();
+    }
+  });
 });
