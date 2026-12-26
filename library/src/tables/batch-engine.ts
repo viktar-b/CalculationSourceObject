@@ -298,7 +298,6 @@ export function buildSeriesTableGetUrl(options: {
     basis = 'cen',
     fixedParams = {},
     controls = [],
-    userOverriddenKeys,
     definition,
     apiBaseUrl = '',
   } = options;
@@ -320,12 +319,11 @@ export function buildSeriesTableGetUrl(options: {
       })
     : controlDefaults;
 
-  // Derive the effective auto-coupled k_c under the current fixedParams when the user
-  // did not explicitly override k_c, so the canonical URL omits redundant auto-coupled values.
+  // Always compute what the server will derive when moment_modification_kc is omitted
+  // for the current fixedParams, so explicit overrides (such as k_c = 1.0 under UK NA
+  // with C_1 > 1) are never dropped by comparing against static basisDefaults.
   const autoDerivedKc =
-    definition &&
-    !userOverriddenKeys?.has('moment_modification_kc') &&
-    Object.hasOwn(fixedParams, 'moment_modification_kc')
+    definition && Object.hasOwn(fixedParams, 'moment_modification_kc')
       ? resolveEffectiveFixedInputs({
           basis,
           definition,
@@ -351,11 +349,9 @@ export function buildSeriesTableGetUrl(options: {
     const control = controlByName.get(key);
     const param = paramByName.get(key);
     const numericType = param?.numericType ?? control?.numericType ?? 'float';
-    if (
-      key === 'moment_modification_kc' &&
-      autoDerivedKc !== undefined &&
-      Object.is(value, autoDerivedKc)
-    ) {
+    if (key === 'moment_modification_kc' && autoDerivedKc !== undefined) {
+      if (Object.is(value, autoDerivedKc)) continue;
+      params.set(key, formatTableParamToken(value, numericType));
       continue;
     }
     const defaultValue = Object.hasOwn(basisDefaults, key)

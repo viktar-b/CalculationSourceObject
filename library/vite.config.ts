@@ -239,6 +239,7 @@ async function fetchDevBatch(
 }
 
 async function handleDevSeriesTableRequest(
+  apiPrefix: '/api' | '/api/v1',
   rawCatalog: SectionCatalogId,
   rawSeries: SectionSeriesId,
   rawMode: string,
@@ -542,7 +543,13 @@ async function handleDevSeriesTableRequest(
       200,
       {
         catalog: rawCatalog,
-        series: seriesSummary,
+        series: {
+          ...seriesSummary,
+          links: {
+            self: `${apiPrefix}/sections/${rawCatalog}/${rawSeries}`,
+            catalog: `${apiPrefix}/sections/${rawCatalog}`,
+          },
+        },
         mode,
         basis,
         reportId,
@@ -1014,6 +1021,7 @@ export function handleDevSectionsRequest(
       return true;
     }
     void handleDevSeriesTableRequest(
+      apiPrefix,
       rawCatalog,
       rawSeries,
       rawMode,

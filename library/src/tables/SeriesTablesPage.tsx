@@ -825,7 +825,11 @@ export function useSeriesTablesState({
               activeSeries.catalog,
             );
           }
-          setMassBySectionId(fetchedTable.massBySectionId);
+          setMassBySectionId(
+            fetchedTable.massBySectionId.size > 0
+              ? fetchedTable.massBySectionId
+              : (cachedMassMap ?? new Map()),
+          );
           setBatchResult(fetchedTable.batchResult);
           return;
         }

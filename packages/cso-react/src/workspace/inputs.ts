@@ -151,11 +151,16 @@ export function canonicalWorkspaceInputToken(
 export function canonicalDefaultInputToken(
   input: Pick<
     DefaultableNumericInput,
-    'name' | 'numericType' | 'default' | 'defaultNumericKind' | 'choices'
+    'numericType' | 'default' | 'defaultNumericKind' | 'choices'
   >,
 ): string | undefined {
-  if (input.default === undefined) return undefined;
-  return canonicalWorkspaceInputToken(formatDefaultInputValue(input), input);
+  if (input.default === undefined || !Number.isFinite(input.default)) {
+    return undefined;
+  }
+  return formatNumericInputText(
+    input.default,
+    input.defaultNumericKind ?? input.numericType,
+  );
 }
 
 export function isPreservableInputValue(

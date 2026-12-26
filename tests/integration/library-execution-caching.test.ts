@@ -9,7 +9,7 @@ import {
   diffInputValuesFromDefaults,
 } from '@cs-object/react/workspace';
 import { chromium } from 'playwright';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   getCatalog,
   getDefinition,
@@ -17,7 +17,10 @@ import {
 } from '../../library/api/_lib/manifest.ts';
 import { buildOpenApiSpec } from '../../library/api/_lib/openapi.ts';
 import { resetRateLimiter } from '../../library/api/_lib/rate-limit.ts';
-import { resetRuntimeCaches } from '../../library/api/_lib/runtime.ts';
+import {
+  buildDefaultInputs,
+  resetRuntimeCaches,
+} from '../../library/api/_lib/runtime.ts';
 import { resetSeriesTableCache } from '../../library/api/_lib/series-tables.ts';
 import * as gateway from '../../library/api/gateway.ts';
 import {
@@ -227,6 +230,54 @@ describe('input-addressed execution caching contracts (discovery, OpenAPI, clien
     expect(spec.components.parameters.TableMode).toBeDefined();
     expect(spec.components.parameters.DesignBasis).toBeDefined();
     expect(spec.components.schemas.SeriesTableResponse).toBeDefined();
+
+    // Every route emitting Cache-Status in gateway.ts must advertise it in OpenAPI 3.1
+    const expectedCacheStatusHeader = {
+      $ref: '#/components/headers/CacheStatus',
+    };
+    expect(
+      spec.paths['/api/v1/sections/{catalog}/{series}/tables/{mode}'].get
+        .responses['200'].headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/default-run'].get.responses['200']
+        .headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs/resolve'].get.responses['200']
+        .headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/calculate'].post.responses['200']
+        .headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/calculate/batch'].post.responses['200']
+        .headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs'].post.responses['201'].headers[
+        'Cache-Status'
+      ],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs/{runId}'].get.responses['200']
+        .headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs/{runId}/report.html'].get.responses[
+        '200'
+      ].headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs/{runId}/evidence.json'].get
+        .responses['200'].headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs/{runId}/steps.json'].get.responses[
+        '200'
+      ].headers['Cache-Status'],
+    ).toEqual(expectedCacheStatusHeader);
   });
 
   test('buildSeriesTableGetUrl handles Option A path, basis isolation, auto-coupled UK k_c omission, sorted params, and 404 fallback', async () => {
@@ -278,6 +329,79 @@ describe('input-addressed execution caching contracts (discovery, OpenAPI, clien
       controls,
     });
     expect(urlDe).toBe('/api/v1/sections/en/ipe/tables/bending-ltb?basis=de');
+
+    // UK NA explicit moment_modification_kc = 1.0 override when C_1 = 1.5 MUST stay in URL
+    // (must NOT be silently dropped because 1.0 happens to match static basisDefaults)
+    const ukControls = [
+      ...controls,
+      {
+        name: 'moment_factor_c1',
+        label: 'C_1',
+        unit: '-',
+        numericType: 'float' as const,
+        defaultValue: 1.0,
+      },
+      {
+        name: 'ltb_method',
+        label: 'LTB Method',
+        unit: '-',
+        numericType: 'int' as const,
+        defaultValue: 1,
+      },
+      {
+        name: 'moment_modification_kc',
+        label: 'k_c',
+        unit: '-',
+        numericType: 'float' as const,
+        defaultValue: 1.0,
+      },
+    ];
+    const ukDef = {
+      inputs: [
+        { name: 'steel_grade', numericType: 'int', default: 355 },
+        { name: 'buckling_length_lt', numericType: 'float', default: 4000 },
+        { name: 'moment_factor_c1', numericType: 'float', default: 1.0 },
+        { name: 'ltb_method', numericType: 'int', default: 1 },
+        { name: 'moment_modification_kc', numericType: 'float', default: 1.0 },
+      ],
+    } as unknown as NonNullable<ReturnType<typeof getDefinition>>;
+    const urlUkAutoKc = buildSeriesTableGetUrl({
+      catalogId: 'en',
+      seriesId: 'pfc',
+      mode: 'bending-ltb',
+      basis: 'uk',
+      fixedParams: {
+        steel_grade: 355,
+        buckling_length_lt: 4000,
+        moment_factor_c1: 1.5,
+        ltb_method: 1,
+        moment_modification_kc: deriveUkMomentModificationKc(1.5),
+      },
+      controls: ukControls,
+      definition: ukDef,
+    });
+    expect(urlUkAutoKc).toBe(
+      '/api/v1/sections/en/pfc/tables/bending-ltb?basis=uk&moment_factor_c1=1.5',
+    );
+    const urlUkExplicitKcOne = buildSeriesTableGetUrl({
+      catalogId: 'en',
+      seriesId: 'pfc',
+      mode: 'bending-ltb',
+      basis: 'uk',
+      fixedParams: {
+        steel_grade: 355,
+        buckling_length_lt: 4000,
+        moment_factor_c1: 1.5,
+        ltb_method: 1,
+        moment_modification_kc: 1.0,
+      },
+      controls: ukControls,
+      userOverriddenKeys: new Set(['moment_modification_kc']),
+      definition: ukDef,
+    });
+    expect(urlUkExplicitKcOne).toBe(
+      '/api/v1/sections/en/pfc/tables/bending-ltb?basis=uk&moment_factor_c1=1.5&moment_modification_kc=1.0',
+    );
 
     // Client batch cache keys isolate cen / uk / de strictly
     const keyCen = buildBatchCacheKey(
@@ -492,7 +616,7 @@ describe.skipIf(!hasGeneratedArtifacts)(
         expect(nonDefaultPostRun.html).toBe(nonDefaultRun.html);
         expect(spy.calls).toHaveLength(2);
 
-        // 5. Fetching signed report.html hits warm cache
+        // 5. Fetching signed report.html hits warm cache, and GET /runs/{runId} verifies token + sets Cache-Control
         const htmlRes = await gateway.GET(
           new Request(`https://library.cs-object.com${nonDefaultRun.html}`, {
             headers: { 'x-forwarded-for': '203.0.113.15' },
@@ -501,6 +625,47 @@ describe.skipIf(!hasGeneratedArtifacts)(
         expect(htmlRes.status).toBe(200);
         expect(htmlRes.headers.get('cache-status')).toBe('cso; hit');
         expect(htmlRes.headers.get('cache-control')).toContain('s-maxage=3600');
+        expect(spy.calls).toHaveLength(2);
+
+        // Forged ?t= token on warm-cached GET /runs/{runId} MUST be rejected (not served from warm cache!)
+        const forgedRunRes = await gateway.GET(
+          new Request(
+            `https://library.cs-object.com/api/v1/reports/square-section-properties/runs/${nonDefaultRun.id}?t=forged`,
+            { headers: { 'x-forwarded-for': '203.0.113.15' } },
+          ),
+        );
+        expect(forgedRunRes.status).toBe(404);
+
+        // Valid signed ?t= token on warm-cached GET /runs/{runId} returns 200 with SIGNED_ARTIFACT_CACHE_CONTROL
+        const validToken = new URL(
+          `https://library.cs-object.com${nonDefaultRun.html}`,
+        ).searchParams.get('t');
+        expect(validToken).toBeTruthy();
+        const warmSignedRunRes = await gateway.GET(
+          new Request(
+            `https://library.cs-object.com/api/v1/reports/square-section-properties/runs/${nonDefaultRun.id}?t=${encodeURIComponent(validToken ?? '')}`,
+            { headers: { 'x-forwarded-for': '203.0.113.15' } },
+          ),
+        );
+        expect(warmSignedRunRes.status).toBe(200);
+        expect(warmSignedRunRes.headers.get('cache-status')).toBe('cso; hit');
+        expect(warmSignedRunRes.headers.get('cache-control')).toContain(
+          's-maxage=3600',
+        );
+        expect(warmSignedRunRes.headers.get('ratelimit-remaining')).toBeNull();
+
+        // Unsigned warm-cached GET /runs/{runId} returns 200 with Cache-Control: no-store
+        const warmUnsignedRunRes = await gateway.GET(
+          new Request(
+            `https://library.cs-object.com/api/v1/reports/square-section-properties/runs/${nonDefaultRun.id}`,
+            { headers: { 'x-forwarded-for': '203.0.113.15' } },
+          ),
+        );
+        expect(warmUnsignedRunRes.status).toBe(200);
+        expect(warmUnsignedRunRes.headers.get('cache-status')).toBe('cso; hit');
+        expect(warmUnsignedRunRes.headers.get('cache-control')).toBe(
+          'no-store',
+        );
         expect(spy.calls).toHaveLength(2);
 
         // 6. Partial-hit POST /calculate/batch and cross-endpoint sharing with POST /calculate
@@ -573,6 +738,90 @@ describe.skipIf(!hasGeneratedArtifacts)(
       }
     }, 60_000);
 
+    test('buildDefaultInputs preserves defaultNumericKind (ADR-0005) so GET /default-run, GET /runs/resolve, and POST /runs share one runId and warm cache on unequal-tapered-i-beam-section-properties', async () => {
+      const def = getDefinition('unequal-tapered-i-beam-section-properties');
+      if (!def) {
+        throw new Error(
+          'Expected unequal-tapered-i-beam-section-properties definition',
+        );
+      }
+      const intDefaultFloatParams = def.inputs.filter(
+        (param) =>
+          param.numericType === 'float' && param.defaultNumericKind === 'int',
+      );
+      expect(intDefaultFloatParams.length).toBeGreaterThan(0);
+
+      const defaults = buildDefaultInputs(def);
+      expect(defaults).toBeDefined();
+      for (const param of intDefaultFloatParams) {
+        expect(defaults?.inputTokens[param.name]).toBe(String(param.default));
+      }
+
+      const spy = await startSpyPythonServer();
+      const prevUrl = process.env.CSO_PYTHON_INTERNAL_URL;
+      const prevSecret = process.env.CSO_INTERNAL_SECRET;
+      process.env.CSO_PYTHON_INTERNAL_URL = spy.url;
+      process.env.CSO_INTERNAL_SECRET = spy.secret;
+      try {
+        const defaultRes = await gateway.GET(
+          new Request(
+            'https://library.cs-object.com/api/v1/reports/unequal-tapered-i-beam-section-properties/default-run',
+            { headers: { 'x-forwarded-for': '203.0.113.40' } },
+          ),
+        );
+        expect(defaultRes.status).toBe(200);
+        expect(defaultRes.headers.get('cache-status')).toBe('cso; fwd=miss');
+        const defaultRun = (await defaultRes.json()) as {
+          id: string;
+          html: string;
+          evidence: string;
+          steps: string;
+        };
+        expect(spy.calls).toHaveLength(1);
+
+        const resolveRes = await gateway.GET(
+          new Request(
+            'https://library.cs-object.com/api/v1/reports/unequal-tapered-i-beam-section-properties/runs/resolve',
+            { headers: { 'x-forwarded-for': '203.0.113.41' } },
+          ),
+        );
+        expect(resolveRes.status).toBe(200);
+        expect(resolveRes.headers.get('cache-status')).toBe('cso; hit');
+        const resolveRun = (await resolveRes.json()) as typeof defaultRun;
+        expect(resolveRun.id).toBe(defaultRun.id);
+        expect(resolveRun.html).toBe(defaultRun.html);
+        expect(resolveRun.evidence).toBe(defaultRun.evidence);
+        expect(resolveRun.steps).toBe(defaultRun.steps);
+        expect(spy.calls).toHaveLength(1);
+
+        const postRes = await gateway.POST(
+          new Request(
+            'https://library.cs-object.com/api/v1/reports/unequal-tapered-i-beam-section-properties/runs',
+            {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-forwarded-for': '203.0.113.42',
+              },
+              body: '{"inputs":{}}',
+            },
+          ),
+        );
+        expect(postRes.status).toBe(201);
+        expect(postRes.headers.get('cache-status')).toBe('cso; hit');
+        const postRun = (await postRes.json()) as typeof defaultRun;
+        expect(postRun.id).toBe(defaultRun.id);
+        expect(postRun.html).toBe(defaultRun.html);
+        expect(postRun.evidence).toBe(defaultRun.evidence);
+        expect(postRun.steps).toBe(defaultRun.steps);
+        expect(spy.calls).toHaveLength(1);
+      } finally {
+        process.env.CSO_PYTHON_INTERNAL_URL = prevUrl;
+        process.env.CSO_INTERNAL_SECRET = prevSecret;
+        await spy.close();
+      }
+    }, 60_000);
+
     test.skipIf(!hasPrecomputedProperties)(
       'serves all 20 precomputed EN properties tables (975 sections), enforces 2-axis CEN/UK/DE basis isolation with UK overlay + k_c + DE gamma_m1=1.1 parity, and validates errors',
       async () => {
@@ -615,18 +864,42 @@ describe.skipIf(!hasGeneratedArtifacts)(
             expect(propsRes.headers.get('ratelimit-remaining')).toBeNull();
             const propsBody = (await propsRes.json()) as {
               catalog: string;
+              series: {
+                id: string;
+                links: { self: string; catalog: string };
+              };
               basis: string;
               reportId: string;
               rows: number[][];
               massBySectionId: Record<string, number>;
             };
             expect(propsBody.catalog).toBe('en');
+            expect(propsBody.series.links).toEqual({
+              self: `/api/v1/sections/en/${seriesId}`,
+              catalog: '/api/v1/sections/en',
+            });
             expect(propsBody.basis).toBe('cen');
             expect(propsBody.rows.length).toBeGreaterThan(0);
             expect(Object.keys(propsBody.massBySectionId)).toHaveLength(
               propsBody.rows.length,
             );
           }
+          // Unversioned /api alias emits /api/sections/... links while sharing the warm cache
+          const compatPropsRes = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/sections/en/ub/tables/properties',
+              { headers: { 'x-forwarded-for': '203.0.113.20' } },
+            ),
+          );
+          expect(compatPropsRes.status).toBe(200);
+          expect(compatPropsRes.headers.get('cache-status')).toBe('cso; hit');
+          const compatPropsBody = (await compatPropsRes.json()) as {
+            series: { links: { self: string; catalog: string } };
+          };
+          expect(compatPropsBody.series.links).toEqual({
+            self: '/api/sections/en/ub',
+            catalog: '/api/sections/en',
+          });
           expect(spy.calls).toHaveLength(0);
 
           // 2. Cold Lambda POST /calculate for UB 457x191x82 gross properties -> 0 Python calls (hydrated from precomputed!)
@@ -665,6 +938,33 @@ describe.skipIf(!hasGeneratedArtifacts)(
             'cso; hit; detail="precomputed"',
           );
           expect(spy.calls).toHaveLength(0);
+
+          // 2b. hydratedPrecomputedReports expires after the 15-minute TTL and cleanly re-hydrates
+          const nowSpy = vi
+            .spyOn(Date, 'now')
+            .mockReturnValue(Date.now() + 15 * 60_000 + 1000);
+          try {
+            const calcRehydratedRes = await gateway.POST(
+              new Request(
+                'https://library.cs-object.com/api/v1/reports/en1993-hot-formed-i-section/calculate',
+                {
+                  method: 'POST',
+                  headers: {
+                    'content-type': 'application/json',
+                    'x-forwarded-for': '203.0.113.21',
+                  },
+                  body: `{"inputs":{${floatFormattedInputs}}}`,
+                },
+              ),
+            );
+            expect(calcRehydratedRes.status).toBe(200);
+            expect(calcRehydratedRes.headers.get('cache-status')).toBe(
+              'cso; hit; detail="precomputed"',
+            );
+            expect(spy.calls).toHaveLength(0);
+          } finally {
+            nowSpy.mockRestore();
+          }
 
           // 3. 2-Axis Design Basis (CEN / UK / DE) isolation & parity on PFC bending-ltb
           const pfcCenDef = getDefinition('en1993-pfc-bending-ltb');
@@ -815,7 +1115,73 @@ describe.skipIf(!hasGeneratedArtifacts)(
           expect(ukOverrideBody.fixedParams.moment_modification_kc).toBe(0.9);
           expect(spy.calls).toHaveLength(4);
 
-          // 3d. Repeat CEN, DE, and UK requests all hit their isolated warm cache entries (0 new Python calls!)
+          // Explicit k_c = 1.0 override on UK basis with C_1 = 1.5 MUST stay in buildSeriesTableGetUrl,
+          // return strictly lower conservative M_b,Rd than auto-coupled k_c = 0.816497, and avoid cache collision
+          const ukEffectiveKcOne = resolveEffectiveFixedInputs({
+            basis: 'uk',
+            definition: pfcUkDef,
+            params: {
+              steel_grade: 355,
+              buckling_length_lt: 4000,
+              moment_factor_c1: 1.5,
+              ltb_method: 1,
+              moment_modification_kc: 1.0,
+            },
+            userOverriddenKeys: new Set(['moment_modification_kc']),
+          });
+          expect(ukEffectiveKcOne.moment_modification_kc).toBe(1.0);
+          const ukKcOneUrl = buildSeriesTableGetUrl({
+            catalogId: 'en',
+            seriesId: 'pfc',
+            mode: 'bending-ltb',
+            basis: 'uk',
+            shape: 'pfc',
+            fixedParams: ukEffectiveKcOne,
+            controls: pfcUkControls,
+            userOverriddenKeys: new Set(['moment_modification_kc']),
+            definition: pfcUkDef,
+          });
+          expect(ukKcOneUrl).toBe(
+            '/api/v1/sections/en/pfc/tables/bending-ltb?basis=uk&moment_factor_c1=1.5&moment_modification_kc=1.0',
+          );
+
+          const ukKcOneRes = await gateway.GET(
+            new Request(`https://library.cs-object.com${ukKcOneUrl}`, {
+              headers: { 'x-forwarded-for': '203.0.113.26' },
+            }),
+          );
+          expect(ukKcOneRes.status).toBe(200);
+          expect(ukKcOneRes.headers.get('cache-status')).toBe('cso; fwd=miss');
+          const ukKcOneBody = (await ukKcOneRes.json()) as typeof cenBody & {
+            series: { links: { self: string; catalog: string } };
+          };
+          expect(ukKcOneBody.series.links).toEqual({
+            self: '/api/v1/sections/en/pfc',
+            catalog: '/api/v1/sections/en',
+          });
+          expect(ukKcOneBody.fixedParams.moment_modification_kc).toBe(1.0);
+          expect(spy.calls).toHaveLength(5);
+
+          const mbUkAutoIdx = ukBody.columns.indexOf(
+            'buckling_moment_resistance',
+          );
+          const mbUkOneIdx = ukKcOneBody.columns.indexOf(
+            'buckling_moment_resistance',
+          );
+          expect(mbUkAutoIdx).toBeGreaterThanOrEqual(0);
+          expect(mbUkOneIdx).toBeGreaterThanOrEqual(0);
+          let strictlyLowerCount = 0;
+          for (let i = 0; i < ukBody.rows.length; i += 1) {
+            const mbAuto = ukBody.rows[i]?.[mbUkAutoIdx];
+            const mbOne = ukKcOneBody.rows[i]?.[mbUkOneIdx];
+            if (mbAuto !== undefined && mbOne !== undefined) {
+              expect(mbOne).toBeLessThanOrEqual(mbAuto + 1e-9);
+              if (mbOne < mbAuto - 1e-3) strictlyLowerCount += 1;
+            }
+          }
+          expect(strictlyLowerCount).toBeGreaterThan(0);
+
+          // 3d. Repeat CEN, DE, UK auto-k_c, and UK explicit k_c=1.0 requests all hit isolated warm cache entries (0 new Python calls!)
           const cenHit = await gateway.GET(
             new Request(
               'https://library.cs-object.com/api/v1/sections/en/pfc/tables/bending-ltb?basis=cen',
@@ -833,15 +1199,25 @@ describe.skipIf(!hasGeneratedArtifacts)(
               headers: { 'x-forwarded-for': '203.0.113.29' },
             }),
           );
+          const ukKcOneHit = await gateway.GET(
+            new Request(`https://library.cs-object.com${ukKcOneUrl}`, {
+              headers: { 'x-forwarded-for': '203.0.113.29' },
+            }),
+          );
           expect(cenHit.headers.get('cache-status')).toBe('cso; hit');
           expect(deHit.headers.get('cache-status')).toBe('cso; hit');
           expect(ukHit.headers.get('cache-status')).toBe('cso; hit');
+          expect(ukKcOneHit.headers.get('cache-status')).toBe('cso; hit');
           expect(((await cenHit.json()) as typeof cenBody).basis).toBe('cen');
           expect(((await deHit.json()) as typeof cenBody).basis).toBe('de');
-          expect(((await ukHit.json()) as typeof cenBody).reportId).toBe(
-            'uk-en1993-pfc-bending-ltb',
+          const ukHitBody = (await ukHit.json()) as typeof cenBody;
+          const ukKcOneHitBody = (await ukKcOneHit.json()) as typeof cenBody;
+          expect(ukHitBody.reportId).toBe('uk-en1993-pfc-bending-ltb');
+          expect(ukHitBody.fixedParams.moment_modification_kc).toBe(
+            deriveUkMomentModificationKc(1.5),
           );
-          expect(spy.calls).toHaveLength(4);
+          expect(ukKcOneHitBody.fixedParams.moment_modification_kc).toBe(1.0);
+          expect(spy.calls).toHaveLength(5);
 
           // 4. fetchSeriesTable parses the response cleanly into MergedBatchResult + massBySectionId Map
           const fetched = await fetchSeriesTable({
@@ -871,7 +1247,7 @@ describe.skipIf(!hasGeneratedArtifacts)(
             cenBody.rows.length,
           );
           expect(fetched.massBySectionId.size).toBe(cenBody.rows.length);
-          expect(spy.calls).toHaveLength(4);
+          expect(spy.calls).toHaveLength(5);
 
           // 5. Error validation on /sections/{catalog}/{series}/tables/{mode}
           const badCatalog = await gateway.GET(
@@ -1115,6 +1491,31 @@ describe('live browser caching across sheets and Option A Series Tables (Playwri
       await page.waitForTimeout(250);
       expect(apiRequests).toEqual([]);
       expect(pageErrors).toEqual([]);
+
+      // 7. Dev server Option A table endpoints emit series.links matching the requested prefix (/api/v1 vs /api)
+      const devV1TableRes = await fetch(
+        `${server.origin}/api/v1/sections/en/ipe/tables/properties`,
+      );
+      expect(devV1TableRes.status).toBe(200);
+      const devV1TableBody = (await devV1TableRes.json()) as {
+        series: { links: { self: string; catalog: string } };
+      };
+      expect(devV1TableBody.series.links).toEqual({
+        self: '/api/v1/sections/en/ipe',
+        catalog: '/api/v1/sections/en',
+      });
+
+      const devCompatTableRes = await fetch(
+        `${server.origin}/api/sections/en/ipe/tables/properties`,
+      );
+      expect(devCompatTableRes.status).toBe(200);
+      const devCompatTableBody = (await devCompatTableRes.json()) as {
+        series: { links: { self: string; catalog: string } };
+      };
+      expect(devCompatTableBody.series.links).toEqual({
+        self: '/api/sections/en/ipe',
+        catalog: '/api/sections/en',
+      });
     } finally {
       await browser.close();
       await server.stop();

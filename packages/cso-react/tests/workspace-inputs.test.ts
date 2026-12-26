@@ -5,6 +5,7 @@ import { WorkspaceInputs } from '../src/workspace/CalculationWorkspace.tsx';
 import {
   applyNumericInputOverrides,
   canCalculateInputValues,
+  canonicalDefaultInputToken,
   defaultInputValues,
   formatBoundsHint,
   formatDefaultInputValue,
@@ -85,6 +86,28 @@ describe('shared workspace input helpers', () => {
         choices: [{ value: 2 }],
       }),
     ).toBe('2.0');
+    expect(
+      canonicalDefaultInputToken({
+        numericType: 'float',
+        default: 2,
+        defaultNumericKind: 'int',
+        choices: [{ value: 2 }],
+      }),
+    ).toBe('2');
+    expect(
+      canonicalDefaultInputToken({
+        numericType: 'float',
+        default: -0,
+        defaultNumericKind: 'float',
+      }),
+    ).toBe('-0.0');
+    expect(
+      canonicalDefaultInputToken({
+        numericType: 'float',
+        default: 1e21,
+        defaultNumericKind: 'float',
+      }),
+    ).toBe('1e+21');
     expect(formatDefaultInputValue({ numericType: 'float' })).toBe('');
 
     const inputs = [

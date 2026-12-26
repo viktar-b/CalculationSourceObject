@@ -558,10 +558,23 @@ async function handleRequest(
         searchParams: url.searchParams,
         ignoreParams: VERCEL_REWRITE_PARAMS,
       });
-      const response = jsonResponse(payload, 200, {
-        'Cache-Control': DISCOVERY_CACHE_CONTROL,
-        'Cache-Status': formatCacheStatusHeader(cacheStatus),
-      });
+      const response = jsonResponse(
+        {
+          ...payload,
+          series: {
+            ...payload.series,
+            links: {
+              self: `${apiPrefix}/sections/${rawCatalog}/${rawSeries}`,
+              catalog: `${apiPrefix}/sections/${rawCatalog}`,
+            },
+          },
+        },
+        200,
+        {
+          'Cache-Control': DISCOVERY_CACHE_CONTROL,
+          'Cache-Status': formatCacheStatusHeader(cacheStatus),
+        },
+      );
       return isHead ? toHeadResponse(response) : response;
     }
 
@@ -957,15 +970,26 @@ async function handleRequest(
     if (artifact === undefined && segments.length === 4) {
       const cached = getWarmRun(entry.id, runId);
       if (cached) {
+        if (token) {
+          verifyRunToken(
+            token,
+            entry.id,
+            runId,
+            definition.sourceClosureHash.slice(0, 16),
+          );
+        }
         const response = jsonResponse(
           {
             id: runId,
             outputs: cached.artifacts.outputs,
             checks: cached.artifacts.checks,
-            ...buildRunLinks(entry.id, runId, apiPrefix, cached.token),
+            ...buildRunLinks(entry.id, runId, apiPrefix, token ?? cached.token),
           },
           200,
-          { 'Cache-Status': formatCacheStatusHeader('hit') },
+          {
+            'Cache-Control': token ? SIGNED_ARTIFACT_CACHE_CONTROL : 'no-store',
+            'Cache-Status': formatCacheStatusHeader('hit'),
+          },
         );
         return isHead ? toHeadResponse(response) : response;
       }

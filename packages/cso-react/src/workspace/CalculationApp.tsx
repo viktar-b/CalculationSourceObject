@@ -59,6 +59,7 @@ import {
   clearWorkspaceCaches,
   getCachedWorkspaceDefinition,
   getCachedWorkspaceRun,
+  getWorkspaceCacheEpoch,
   setCachedWorkspaceDefinition,
   setCachedWorkspaceRun,
 } from './run-cache.ts';
@@ -826,6 +827,7 @@ export function CalculationApp({
     }
 
     const started = ++revision.current;
+    const cacheEpoch = getWorkspaceCacheEpoch(base);
     setBusy(true);
     setRun(undefined);
     setStatus('Calculating…');
@@ -887,10 +889,13 @@ export function CalculationApp({
         );
       }
 
-      if (cacheKey !== undefined) {
+      if (started !== revision.current) return;
+      if (
+        cacheKey !== undefined &&
+        getWorkspaceCacheEpoch(base) === cacheEpoch
+      ) {
         setCachedWorkspaceRun(cacheKey, next);
       }
-      if (started !== revision.current) return;
       setRun(next);
       setStatus('Report ready. Review its assumptions and results.');
     } catch (error) {
@@ -1032,7 +1037,7 @@ export function CalculationApp({
     if (!currentReport) return;
 
     let active = true;
-    revision.current += 1;
+    const started = ++revision.current;
     lastExecutedInputKeyRef.current = undefined;
     if (!locationAnchorRef.current) {
       lastAppliedAnchorRef.current = undefined;
@@ -1063,6 +1068,7 @@ export function CalculationApp({
     setBusy(false);
     setStatus(`Loading ${currentReport.title}…`);
     setProblem(undefined);
+    const cacheEpoch = getWorkspaceCacheEpoch(base);
     void (async () => {
       try {
         const parsed = CalculationDefinitionSchema.parse(
@@ -1072,11 +1078,13 @@ export function CalculationApp({
             ),
           ),
         );
-        setCachedWorkspaceDefinition(base, currentReport.id, parsed);
-        if (!active) return;
+        if (!active || started !== revision.current) return;
+        if (getWorkspaceCacheEpoch(base) === cacheEpoch) {
+          setCachedWorkspaceDefinition(base, currentReport.id, parsed);
+        }
         setLoadedDefinition({ reportId: currentReport.id, definition: parsed });
       } catch (error) {
-        if (active) {
+        if (active && started === revision.current) {
           const message =
             error instanceof Error ? error.message : 'Cannot load calculation';
           setStatus(message);
@@ -1168,10 +1176,13 @@ export function CalculationApp({
   const handleLiveReloadRef = useRef<() => Promise<void>>(async () => {});
   handleLiveReloadRef.current = async () => {
     try {
+      revision.current += 1;
       clearWorkspaceCaches(base);
+      const cacheEpoch = getWorkspaceCacheEpoch(base);
       const catalog = CatalogReportListSchema.parse(
         await readJson(await fetch(`${base}/api/reports`)),
       );
+      if (getWorkspaceCacheEpoch(base) !== cacheEpoch) return;
       setReports(catalog);
       if (catalog.length === 0) {
         revision.current += 1;
@@ -1198,8 +1209,13 @@ export function CalculationApp({
           await fetch(reportApiPath(base, retained.id, '/api/definition')),
         ),
       );
+      if (
+        selectedIdRef.current !== retained.id ||
+        getWorkspaceCacheEpoch(base) !== cacheEpoch
+      ) {
+        return;
+      }
       setCachedWorkspaceDefinition(base, retained.id, parsed);
-      if (selectedIdRef.current !== retained.id) return;
       const merged = mergeReloadedInputValues(parsed.inputs, valuesRef.current);
       lastExecutedInputKeyRef.current = `${retained.id}|${canonicalQuerySignature(locationInputsRef.current)}|${seedNonce}`;
       setLoadedDefinition({ reportId: retained.id, definition: parsed });
@@ -1307,6 +1323,7 @@ export function CalculationApp({
     const current = run;
     const report = selected;
     const started = revision.current;
+    const cacheEpoch = getWorkspaceCacheEpoch(base);
     const refreshChecks = async () => {
       const latest = await readJson(
         await fetch(reportApiPath(base, report.id, `/api/runs/${current.id}`)),
@@ -1315,7 +1332,7 @@ export function CalculationApp({
       if (started === revision.current) {
         const updated = { ...current, checks };
         setRun(updated);
-        if (definition) {
+        if (definition && getWorkspaceCacheEpoch(base) === cacheEpoch) {
           const cacheKey = buildWorkspaceRunCacheKey(
             base,
             report.id,

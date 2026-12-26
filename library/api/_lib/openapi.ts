@@ -513,7 +513,9 @@ export function buildOpenApiSpec(
             '200': {
               description:
                 'Verified named public output values (units are declared in GET /api/v1/reports/{id}/definition)',
-              headers: standardResponseHeaders(),
+              headers: standardResponseHeaders({
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+              }),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/CalculateResponse' },
@@ -550,6 +552,7 @@ export function buildOpenApiSpec(
                 'Verified default run summary with signed artifact links',
               headers: {
                 'API-Version': { $ref: '#/components/headers/ApiVersion' },
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
                 'RateLimit-Policy': {
                   $ref: '#/components/headers/RateLimitPolicy',
                 },
@@ -607,7 +610,9 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Columnar verified batch response',
-              headers: standardResponseHeaders(),
+              headers: standardResponseHeaders({
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+              }),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/BatchResponse' },
@@ -651,7 +656,9 @@ export function buildOpenApiSpec(
           responses: {
             '201': {
               description: 'Verified run created with signed artifact links',
-              headers: standardResponseHeaders(),
+              headers: standardResponseHeaders({
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+              }),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/CreateRunResponse' },
@@ -724,7 +731,9 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Run summary',
-              headers: standardResponseHeaders(),
+              headers: standardResponseHeaders({
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+              }),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/CreateRunResponse' },
@@ -756,7 +765,9 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Structured calculation steps JSON',
-              headers: standardResponseHeaders(),
+              headers: standardResponseHeaders({
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+              }),
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/RunSteps' },
@@ -784,7 +795,9 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Complete calculation evidence JSON',
-              headers: standardResponseHeaders(),
+              headers: standardResponseHeaders({
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+              }),
               content: {
                 'application/json': {
                   schema: { type: 'object', additionalProperties: true },
@@ -812,7 +825,9 @@ export function buildOpenApiSpec(
           responses: {
             '200': {
               description: 'Standalone HTML report',
-              headers: standardResponseHeaders(),
+              headers: standardResponseHeaders({
+                'Cache-Status': { $ref: '#/components/headers/CacheStatus' },
+              }),
               content: {
                 'text/html': {
                   schema: { type: 'string' },

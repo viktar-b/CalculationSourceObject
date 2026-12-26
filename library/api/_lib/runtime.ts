@@ -4,6 +4,7 @@ import {
   buildCanonicalExecutionKey,
   buildPreparedHtml,
   type CacheOutcome,
+  canonicalizeNumericToken,
   captureAssetsFromRoot,
   createVerifiedRowCache,
   type DevBatchResponse,
@@ -98,7 +99,7 @@ const verifiedRowCache = createVerifiedRowCache({
   ttlMs: RUNTIME_CACHE_TTL_MS,
 });
 const warmRunCache = new Map<string, CachedWarmRun>();
-const hydratedPrecomputedReports = new Set<string>();
+const hydratedPrecomputedReports = new Map<string, number>();
 const precomputedRowKeys = new Set<string>();
 
 export function cacheWarmRun(run: Omit<CachedWarmRun, 'expiresAt'>): void {
@@ -202,8 +203,10 @@ export function hydratePrecomputedRowsForReport(
 ): void {
   const runtimeVersion = getHostedRuntimeVersion();
   const hydrationKey = `${reportId}:${definition.sourceClosureHash}:${runtimeVersion}`;
-  if (hydratedPrecomputedReports.has(hydrationKey)) return;
-  hydratedPrecomputedReports.add(hydrationKey);
+  const now = Date.now();
+  const expiresAt = hydratedPrecomputedReports.get(hydrationKey);
+  if (expiresAt !== undefined && expiresAt > now) return;
+  hydratedPrecomputedReports.set(hydrationKey, now + RUNTIME_CACHE_TTL_MS);
 
   const precomputed = getPrecomputedSeriesProperties();
   if (!precomputed || precomputed.runtimeVersion !== runtimeVersion) return;
@@ -316,11 +319,14 @@ export function buildDefaultInputs(definition: CalculationDefinition):
   const inputs: Record<string, number> = {};
   const inputTokens: Record<string, string> = {};
   for (const param of definition.inputs) {
-    if (param.default === undefined) return undefined;
-    const rawToken =
-      param.numericType === 'float' && Number.isInteger(param.default)
-        ? `${param.default}.0`
-        : String(param.default);
+    if (param.default === undefined || !Number.isFinite(param.default)) {
+      return undefined;
+    }
+    const numericKind = param.defaultNumericKind ?? param.numericType;
+    if (numericKind === 'int' && !Number.isSafeInteger(param.default)) {
+      return undefined;
+    }
+    const rawToken = canonicalizeNumericToken(param.default, numericKind);
     const checked = validateJsonInputNumber(
       param.name,
       param.default,

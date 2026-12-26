@@ -166,6 +166,28 @@ const definitionLru = createBoundedLruCache<CalculationDefinition>(64);
 const runLru = createBoundedLruCache<WorkspaceCachedRun>(64);
 const previewHtmlLru = createBoundedLruCache<WorkspaceCachedPreviewHtml>(32);
 
+let globalCacheEpoch = 0;
+let previewGlobalCacheEpoch = 0;
+const baseCacheEpochs = new Map<string, number>();
+
+export function getWorkspaceCacheEpoch(baseUrl?: string): number {
+  if (baseUrl === undefined) {
+    return globalCacheEpoch;
+  }
+  const normalized = baseUrl.replace(/\/+$/, '');
+  return globalCacheEpoch + (baseCacheEpochs.get(normalized) ?? 0);
+}
+
+export function getWorkspacePreviewCacheEpoch(htmlUrl: string): number {
+  let epoch = previewGlobalCacheEpoch;
+  for (const [base, count] of baseCacheEpochs) {
+    if (base && htmlUrl.startsWith(base)) {
+      epoch += count;
+    }
+  }
+  return epoch;
+}
+
 export function getCachedWorkspaceDefinition(
   baseUrl: string,
   reportId: string,
@@ -212,17 +234,21 @@ export function setCachedWorkspacePreviewHtml(
 
 export function clearWorkspaceCaches(baseUrl?: string): void {
   if (baseUrl === undefined) {
+    globalCacheEpoch += 1;
+    previewGlobalCacheEpoch += 1;
     definitionLru.clear();
     runLru.clear();
     previewHtmlLru.clear();
     return;
   }
   const normalized = baseUrl.replace(/\/+$/, '');
+  baseCacheEpochs.set(normalized, (baseCacheEpochs.get(normalized) ?? 0) + 1);
   definitionLru.deleteByPrefix(`${normalized}::def::`);
   runLru.deleteByPrefix(`${normalized}::run::`);
   if (normalized) {
     previewHtmlLru.deleteByPrefix(normalized);
   } else {
+    previewGlobalCacheEpoch += 1;
     previewHtmlLru.clear();
   }
 }

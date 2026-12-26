@@ -14,6 +14,7 @@ import {
 } from './page-search.ts';
 import {
   getCachedWorkspacePreviewHtml,
+  getWorkspacePreviewCacheEpoch,
   setCachedWorkspacePreviewHtml,
 } from './run-cache.ts';
 import {
@@ -225,9 +226,9 @@ export function ReportPreview({
       if (renderedHtmlRef.current !== cached.html) {
         setFrameReady(false);
         setFrameHeight(undefined);
+        matchesRef.current = [];
+        onCountRef.current?.(0);
       }
-      matchesRef.current = [];
-      onCountRef.current?.(0);
       outlineRef.current = cached.outline;
       onOutlineRef.current?.(cached.outline);
       publishActiveOutline(cached.outline[0]?.id);
@@ -235,6 +236,7 @@ export function ReportPreview({
       return;
     }
     const controller = new AbortController();
+    const cacheEpoch = getWorkspacePreviewCacheEpoch(htmlUrl);
     setHtml(undefined);
     setError(undefined);
     setFrameReady(false);
@@ -264,16 +266,17 @@ export function ReportPreview({
         style.textContent = searchHighlightStyles;
         doc.head.append(style);
         const preparedHtml = `<!doctype html>${doc.documentElement.outerHTML}`;
-        setCachedWorkspacePreviewHtml(htmlUrl, {
-          html: preparedHtml,
-          outline: extracted,
-        });
-        if (!controller.signal.aborted) {
-          outlineRef.current = extracted;
-          onOutlineRef.current?.(extracted);
-          publishActiveOutline(extracted[0]?.id);
-          setHtml(preparedHtml);
+        if (controller.signal.aborted) return;
+        if (getWorkspacePreviewCacheEpoch(htmlUrl) === cacheEpoch) {
+          setCachedWorkspacePreviewHtml(htmlUrl, {
+            html: preparedHtml,
+            outline: extracted,
+          });
         }
+        outlineRef.current = extracted;
+        onOutlineRef.current?.(extracted);
+        publishActiveOutline(extracted[0]?.id);
+        setHtml(preparedHtml);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setError(cause instanceof Error ? cause.message : 'Preview failed');
