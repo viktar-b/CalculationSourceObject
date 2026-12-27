@@ -21,7 +21,10 @@ import {
 import { SectionPresetPicker } from './catalog/SectionPresetPicker.tsx';
 import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
-import { LIBRARY_ROUTE_INDEX } from './lib/browser-route-index.ts';
+import {
+  LIBRARY_REPORT_META_BY_ID,
+  LIBRARY_ROUTE_INDEX,
+} from './lib/browser-route-index.ts';
 import {
   buildLibraryNavSections,
   extractStickyInputsForProfile,
@@ -64,6 +67,7 @@ import {
   REGION_ONLY_CLAUSE_JURISDICTION,
   resolveReportIdForRegion,
   resolveScalarNdpsForReport,
+  resolveTableModeMeta,
   type TableModeId,
 } from './tables/table-config.ts';
 
@@ -1165,6 +1169,46 @@ export default function App() {
       ? (location.reportId ?? DEFAULT_ROOT_REPORT_ID)
       : undefined;
 
+  // Keep browser document.title synced across SPA navigations (sheets, tables, and changes).
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isChangesIndex) {
+      document.title = 'Calculation Changes — CSO Library';
+      return;
+    }
+    if (calcChangesReportId) {
+      const meta = LIBRARY_REPORT_META_BY_ID.get(calcChangesReportId);
+      document.title = meta
+        ? `${meta.title} — Changes | CSO Library`
+        : 'Calculation Changes — CSO Library';
+      return;
+    }
+    if (isTablesActive) {
+      const seriesName =
+        tablesState.activeSeries?.name ??
+        tablesState.selectedSeriesId.toUpperCase();
+      document.title = `${seriesName} — ${tablesState.activeModeMeta.label} | CSO Library`;
+      return;
+    }
+    if (location.kind === 'report') {
+      if (!location.reportId) {
+        document.title =
+          'CSO Calculation Library — Verifiable Eurocode 3 & Section Properties API';
+        return;
+      }
+      const meta = LIBRARY_REPORT_META_BY_ID.get(location.reportId);
+      document.title = meta ? `${meta.title} — CSO Library` : 'CSO Library';
+    }
+  }, [
+    calcChangesReportId,
+    isChangesIndex,
+    isTablesActive,
+    location,
+    tablesState.activeModeMeta.label,
+    tablesState.activeSeries?.name,
+    tablesState.selectedSeriesId,
+  ]);
+
   const buildNavSections = useCallback(
     (reports: readonly CatalogReportSummary[]) =>
       buildLibraryNavSections({
@@ -1189,7 +1233,9 @@ export default function App() {
           href: tablesState.currentTableHref,
           count: tablesState.seriesList.length || TOTAL_SECTION_SERIES_COUNT,
           breadcrumb: 'Steel / Series Tables',
-          title: tablesState.activeSeries?.name ?? 'Series Tables',
+          title: tablesState.activeSeries
+            ? `${tablesState.activeSeries.name} · ${tablesState.activeModeMeta.isSizing ? `${tablesState.activeModeMeta.shortLabel} Sizer` : tablesState.activeModeMeta.shortLabel}`
+            : 'Series Tables',
           headerActions: <SeriesTablesHeaderActions state={tablesState} />,
           renderSidebar: (ctx) => (
             <SeriesTablesSidebar
@@ -1294,23 +1340,33 @@ export default function App() {
               : undefined;
             return (
               <div className="flex flex-wrap items-center gap-2">
-                {lastTableReturn && (
-                  <a
-                    href={lastTableReturn.href}
-                    data-slot="back-to-table-link"
-                    onClick={(event) => {
-                      if (isPlainLeftClick(event)) {
-                        event.preventDefault();
-                        const targetHref = lastTableReturn.href;
-                        setLastTableReturn(undefined);
-                        navigateHref(targetHref);
-                      }
-                    }}
-                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-                  >
-                    ← Back to {lastTableReturn.seriesShortLabel} Table
-                  </a>
-                )}
+                {lastTableReturn && (() => {
+                  const returnModeMeta = resolveTableModeMeta(
+                    lastTableReturn.mode,
+                    getSeriesShape(lastTableReturn.seriesId),
+                  );
+                  const returnModeLabel = returnModeMeta.isSizing
+                    ? `${returnModeMeta.shortLabel} Sizer`
+                    : returnModeMeta.shortLabel;
+                  return (
+                    <a
+                      href={lastTableReturn.href}
+                      data-slot="back-to-table-link"
+                      onClick={(event) => {
+                        if (isPlainLeftClick(event)) {
+                          event.preventDefault();
+                          const targetHref = lastTableReturn.href;
+                          setLastTableReturn(undefined);
+                          navigateHref(targetHref);
+                        }
+                      }}
+                      className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+                    >
+                      ← Back to {lastTableReturn.seriesShortLabel}{' '}
+                      {returnModeLabel} Table
+                    </a>
+                  );
+                })()}
                 {showSticky && stickySection && (
                   <span
                     data-slot="sticky-section-chip"

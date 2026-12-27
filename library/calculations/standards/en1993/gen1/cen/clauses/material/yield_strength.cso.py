@@ -18,7 +18,7 @@ from .grades import En10025Part, SteelGrade, StrengthBasis
 
 @calculation(
     id="en1993-yield-strength",
-    title="EN 10025-2/-3/-4 and EN 1993-1-1 Table 3.1 nominal strength",
+    title="EN 10025-2/-3/-4 & EN 1993-1-1 Table 3.1 yield and ultimate strength",
     metadata={
         "standard": "EN 1993-1-1:2005+AC:2009 Cl. 3.2.1 & Table 3.1 / EN 10025-2/-3/-4:2019",
         "keyOutputs": ["yield_strength", "ultimate_strength"],

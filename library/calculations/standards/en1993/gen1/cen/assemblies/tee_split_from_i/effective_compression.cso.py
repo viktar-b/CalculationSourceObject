@@ -33,7 +33,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-tee-split-from-i-effective-compression",
-    title="EN 1993: Tee split from I-section effective properties (pure compression)",
+    title="EN 1993: Tee split from I- or H-section effective properties (pure compression)",
     metadata={
         "standard": "EN 1993-1-1 / EN 1993-1-5",
         "keyOutputs": [

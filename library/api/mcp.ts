@@ -93,7 +93,7 @@ const MCP_TOOLS = [
         query: {
           type: 'string',
           description:
-            'Space-separated search terms matched against ID, title, group, description, standards, and tags.',
+            'Space-separated search terms matched against ID, title, shortTitle, group, description, standards, and tags.',
         },
         group: {
           type: 'string',
@@ -551,6 +551,7 @@ function searchCatalog(
       const haystack = [
         item.id,
         item.title,
+        item.shortTitle ?? '',
         item.group ?? '',
         item.description ?? '',
         ...(item.standards ?? []),
@@ -569,6 +570,7 @@ function searchCatalog(
   const sliced = matched.slice(0, limit).map((item) => ({
     id: item.id,
     title: item.title,
+    ...(item.shortTitle !== undefined ? { shortTitle: item.shortTitle } : {}),
     group: item.group,
     kind: item.kind ?? 'report',
     description: item.description,

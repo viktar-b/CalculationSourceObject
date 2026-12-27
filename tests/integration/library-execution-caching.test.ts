@@ -1606,7 +1606,7 @@ describe('live browser caching across sheets and Option A Series Tables (Playwri
       apiRequests.length = 0;
       await page
         .locator('[data-slot="back-to-table-link"]', {
-          hasText: '← Back to IPE Table',
+          hasText: '← Back to IPE Properties Table',
         })
         .click();
       await page.getByRole('link', { name: /IPE 300/ }).waitFor({

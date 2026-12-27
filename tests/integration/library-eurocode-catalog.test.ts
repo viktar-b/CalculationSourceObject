@@ -68,7 +68,7 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
     // Every profile accordion label is strictly under 17 characters
     expect(STEEL_PROFILES).toHaveLength(12);
     expect(STEEL_PROFILES.map((p) => p.label)).toEqual([
-      'Hot-rolled I',
+      'Hot-rolled I & H',
       'Welded I',
       'Channel (PFC)',
       'SHS (square)',
@@ -79,7 +79,7 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
       'Unequal angle',
       'Double equal L',
       'Double unequal L',
-      'Tee (from I)',
+      'Tee (from I/H)',
     ]);
     for (const profile of STEEL_PROFILES) {
       expect(profile.label.length, profile.label).toBeLessThan(17);
@@ -133,7 +133,7 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
     expect(connections).toHaveLength(4);
     expect(clauseGroups.map((g) => [g.label, g.items.length])).toEqual([
       ['Materials', 3],
-      ['Rolling Tolerances', 5],
+      ['Product tolerances', 5],
       ['EN 1993-1-1 · Members', 10],
       ['EN 1993-1-5 · Plates & Webs', 3],
       ['EN 1993-1-2 · Fire', 3],
@@ -171,13 +171,39 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
       }
     }
 
-    // Yield strength summary lives inside Hot-rolled I (no orphan Summaries bucket)
+    // Section & material summary lives in trailing reference slot inside Hot-rolled I & H (not between Gross properties & Effective area)
     const hotRolledI = members.find((g) => g.id === 'member:hot-rolled-i');
+    expect(hotRolledI?.items.map((i) => [i.label, i.subGroup, i.separatorBefore])).toEqual([
+      ['Gross properties', 'Section', undefined],
+      ['Effective area (compression)', 'Section', undefined],
+      ['Effective modulus (bending)', 'Section', undefined],
+      ['Compression & buckling', 'Resistances', undefined],
+      ['Bending & LTB', 'Resistances', undefined],
+      ['Shear & web transverse force', 'Resistances', undefined],
+      ['Axial tension', 'Resistances', undefined],
+      ['Compression & biaxial bending', 'Resistances', undefined],
+      ['ULS beam check', 'Design Checks', undefined],
+      ['ULS beam-column check', 'Design Checks', undefined],
+      ['Detailing & fire', undefined, true],
+      ['Section & material summary', undefined, true],
+    ]);
+
+    // CHS/SHS bending & hollow shear render accurate non-LTB / non-web labels
+    const chs = members.find((g) => g.id === 'member:chs');
     expect(
-      hotRolledI?.items.some(
-        (i) => i.report.id === 'en1993-hot-formed-i-summary',
-      ),
-    ).toBe(true);
+      chs?.items.find((i) => i.report.id === 'en1993-chs-bending-ltb')?.label,
+    ).toBe('Bending resistance');
+    expect(
+      chs?.items.find((i) => i.report.id === 'en1993-chs-shear')?.label,
+    ).toBe('Shear resistance');
+    const shs = members.find((g) => g.id === 'member:shs');
+    expect(
+      shs?.items.find((i) => i.report.id === 'en1993-shs-bending-ltb')?.label,
+    ).toBe('Bending resistance');
+    const ehs = members.find((g) => g.id === 'member:ehs');
+    expect(
+      ehs?.items.find((i) => i.report.id === 'en1993-ehs-bending')?.label,
+    ).toBe('Cross-section bending');
 
     // Every single report in reports.json is accounted for across CEN + UK + DE trees
     const ukSections = buildSectionsForRegion(reports, 'uk');
@@ -294,9 +320,30 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
     const otherGroup = naHits.find((g) => g.id === 'search-other-regions');
     expect(otherGroup).toBeDefined();
     expect(otherGroup?.label).toBe('Other Regions (switches region)');
-    expect(
-      otherGroup?.items.some((i) => i.id === 'other:uk-en1993-ltb-curves'),
-    ).toBe(true);
+    const ukLtbHit = otherGroup?.items.find(
+      (i) => i.id === 'other:uk-en1993-ltb-curves',
+    );
+    expect(ukLtbHit).toBeDefined();
+    expect(ukLtbHit?.label).toBe('LTB curves (NA.2.17)');
+    expect(ukLtbHit?.title).toBe(
+      'UK NA to BS EN 1993: Lateral-torsional buckling curve parameters (NA.2.17)',
+    );
+    expect(ukLtbHit?.subtext).toBe('National Annex · UK · NA to BS EN 1993-1-1');
+    expect(ukLtbHit?.subtext).not.toContain('uk-en1993-ltb-curves');
+
+    // Unified search matches shortTitle terms and uses clean Scope · Jurisdiction · Standard subtext (no raw IDs)
+    const beamHits = steel.search?.('ULS beam check') ?? [];
+    const matchingSheets = beamHits.find((g) => g.id === 'search-sheets');
+    const hotRolledBeamHit = matchingSheets?.items.find(
+      (i) => i.id === 'sheet:en1993-hot-formed-i-beam-check',
+    );
+    expect(hotRolledBeamHit?.label).toBe('ULS beam check');
+    expect(hotRolledBeamHit?.subtext).toBe(
+      'Hot-rolled I & H · CEN · EN 1993-1-1',
+    );
+    expect(hotRolledBeamHit?.subtext).not.toContain(
+      'en1993-hot-formed-i-beam-check',
+    );
 
     // Searching "IPE" surfaces Series Tables group AND matching sheets
     const ipeHits = steel.search?.('IPE') ?? [];

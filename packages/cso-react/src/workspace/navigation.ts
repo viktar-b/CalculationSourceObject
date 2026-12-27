@@ -1,6 +1,7 @@
 export interface WorkspaceReportItem {
   readonly id: string;
   readonly title: string;
+  readonly shortTitle?: string;
   readonly source?: string;
   readonly group?: string;
   readonly description?: string;
@@ -84,6 +85,7 @@ export function formatGroupLabel(group: string): string {
 
 export function reportSearchableText(report: WorkspaceReportItem): string {
   const parts: string[] = [report.title, report.id];
+  if (report.shortTitle) parts.push(report.shortTitle);
   if (report.group) {
     parts.push(report.group, formatGroupLabel(report.group));
   }

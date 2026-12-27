@@ -20,6 +20,7 @@ import {
   type SectionSeriesId,
   type SectionSeriesSummaryDto,
 } from '../catalog/api.ts';
+import { LIBRARY_REPORT_META_BY_ID } from '../lib/browser-route-index.ts';
 import { buildCanonicalTableHref, getSeriesShape } from '../lib/routes.ts';
 import {
   type BatchProgress,
@@ -66,8 +67,8 @@ import {
   resolveModeForReportId,
   resolveParameterControls,
   resolveTableColumns,
+  resolveTableModeMeta,
   SERIES_GROUPS,
-  TABLE_MODES,
   type TableColumnSpec,
   type TableModeId,
   type TableModeMeta,
@@ -141,6 +142,7 @@ export interface SeriesTablesState {
   readonly supportedModes: readonly TableModeMeta[];
   readonly activeModeMeta: TableModeMeta;
   readonly activeReportId: string | undefined;
+  readonly activeReportTitle: string | undefined;
   readonly activeNdpSummary: readonly {
     readonly key: string;
     readonly label: string;
@@ -587,9 +589,15 @@ export function useSeriesTablesState({
     () => (activeSeries ? getSupportedModesForShape(activeSeries.shape) : []),
     [activeSeries],
   );
-  const activeModeMeta = TABLE_MODES[selectedMode];
+  const activeModeMeta = useMemo(
+    () => resolveTableModeMeta(selectedMode, activeSeries?.shape),
+    [activeSeries?.shape, selectedMode],
+  );
   const activeReportId = activeSeries
     ? getReportIdForShapeMode(activeSeries.shape, selectedMode, designBasis)
+    : undefined;
+  const activeReportTitle = activeReportId
+    ? LIBRARY_REPORT_META_BY_ID.get(activeReportId)?.title
     : undefined;
 
   useEffect(() => {
@@ -643,7 +651,7 @@ export function useSeriesTablesState({
         setDraftParams(draft);
         if (!isSameSeriesAndMode) {
           setSort(
-            TABLE_MODES[selectedMode].isSizing
+            resolveTableModeMeta(selectedMode, activeSeries.shape).isSizing
               ? { column: 'mass', direction: 'asc' }
               : { column: 'designation', direction: 'asc' },
           );
@@ -1248,6 +1256,7 @@ export function useSeriesTablesState({
         designBasis,
         designBasisLabel: DESIGN_BASES[designBasis].label,
         reportId: activeReportId,
+        ...(activeReportTitle ? { reportTitle: activeReportTitle } : {}),
         parameters: [...controlParams, ...ndpParams],
         includeStatus: Boolean(activeModeMeta.isSizing),
         utilizationKey: activeModeMeta.utilizationKey,
@@ -1261,6 +1270,7 @@ export function useSeriesTablesState({
     activeModeMeta.utilizationKey,
     activeNdpSummary,
     activeReportId,
+    activeReportTitle,
     activeSeries,
     batchResult,
     columns,
@@ -1312,6 +1322,7 @@ export function useSeriesTablesState({
       supportedModes,
       activeModeMeta,
       activeReportId,
+      activeReportTitle,
       activeNdpSummary,
       parameterControls,
       columns,
@@ -1355,6 +1366,7 @@ export function useSeriesTablesState({
       activeModeMeta,
       activeNdpSummary,
       activeReportId,
+      activeReportTitle,
       activeSeries,
       allRows,
       applyTableQuery,
@@ -1787,6 +1799,7 @@ export function SeriesTablesWorkspaceView({
     supportedModes,
     activeModeMeta,
     activeReportId,
+    activeReportTitle,
     activeNdpSummary,
     parameterControls,
     columns,
@@ -1834,7 +1847,7 @@ export function SeriesTablesWorkspaceView({
             </h1>
             <p className="text-xs text-muted-foreground">
               {activeSeries
-                ? `${activeSeries.standard} · ${activeSeries.count} nominal designations · ${basisMeta.label}${activeReportId ? ` · ${activeReportId}` : ''}`
+                ? `${activeSeries.standard} · ${activeSeries.count} nominal designations · ${basisMeta.label}${activeReportTitle ? ` · ${activeReportTitle}` : activeReportId ? ` · ${activeReportId}` : ''}`
                 : 'Loading standard steel section catalog…'}
             </p>
           </div>

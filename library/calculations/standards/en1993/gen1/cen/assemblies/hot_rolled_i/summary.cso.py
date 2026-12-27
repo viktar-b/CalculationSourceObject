@@ -31,7 +31,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-hot-formed-i-summary",
-    title="EN 1993: Hot-rolled I-section and yield strength summary",
+    title="EN 1993: Hot-rolled I-section gross properties, stepped yield strength, and gross plastic axial resistance",
     metadata={
         "standard": "EN 1993-1-1 / EN 10025-2/-3/-4:2019",
         "keyOutputs": [
@@ -84,9 +84,10 @@ def calculate(
     text(
         id="scope",
         content=(
-            "- Steps web and flange yield strengths separately at t_w and t_f.\n"
-            "- Evaluates gross plastic axial resistance N_pl,Rd on gross area A_sec with minimum f_y,sec.\n"
-            "- Excludes cross-section classification, Class 4 effective areas, and member buckling."
+            "- Steps web and flange yield strengths separately at t_w and t_f per EN 10025-2/-3/-4.\n"
+            "- Evaluates unclassified gross plastic axial resistance N_pl,Rd = A_sec * f_y,sec / γ_M0 "
+            "(Cl. 6.2.3 Eq. (6.6) tension yielding; Cl. 6.2.4 Eq. (6.10) compression for Class 1–3 only).\n"
+            "- Excludes cross-section classification, Class 4 effective areas, net-section fracture, and member buckling."
         ),
     )
     profile = section_properties(
@@ -126,7 +127,7 @@ def calculate(
             symbol(
                 id="N_plRd",
                 glyph="N_{pl,Rd}",
-                description="Gross plastic axial resistance (Cl. 6.2.4 Eq. (6.10))",
+                description="Unclassified gross plastic axial resistance (Cl. 6.2.3 Eq. (6.6); Class 1–3 Cl. 6.2.4 Eq. (6.10))",
                 unit="kN",
             ),
         ] = (

@@ -8,7 +8,7 @@ from cso_python import CalculationResults, bounds, calculation, section, symbol,
 
 @calculation(
     id="en1993-perry-robertson-buckling",
-    title="EN 1993-1-1 Perry-Robertson buckling reduction",
+    title="EN 1993-1-1 buckling curve reduction factor (Cl. 6.3.1.2)",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.3.1.2 / Cl. 6.3.1.4 / Table 6.1",
         "keyOutputs": ["reduction_factor"],

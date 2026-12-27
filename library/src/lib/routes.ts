@@ -81,6 +81,7 @@ export interface CanonicalReportRouteEntry {
 export interface LibraryRouteIndex {
   readonly pathById: ReadonlyMap<string, string>;
   readonly idByPath: ReadonlyMap<string, string>;
+  readonly sourceById: ReadonlyMap<string, string>;
   readonly changesPathById: ReadonlyMap<string, string>;
   readonly idByChangesPath: ReadonlyMap<string, string>;
   readonly entries: readonly CanonicalReportRouteEntry[];
@@ -122,14 +123,10 @@ export type ResolvedLibraryRoute =
     }
   | { readonly kind: 'not-found' };
 
-const STANDARDS_ASSEMBLY_SOURCE_RE =
-  /^calculations\/standards\/([^/]+)\/([^/]+)\/([^/]+)\/assemblies\/([^/]+)\/([^/]+)\.cso\.py$/u;
-const STANDARDS_CLAUSE_SOURCE_RE =
-  /^calculations\/standards\/([^/]+)\/([^/]+)\/([^/]+)\/clauses\/(?:([^/]+)\/)?([^/]+)\.cso\.py$/u;
-const CORE_SECTION_SOURCE_RE =
-  /^calculations\/core\/geometry\/sections\/([^/]+)\/calculate\.cso\.py$/u;
-const CORE_PRIMITIVE_SOURCE_RE =
-  /^calculations\/core\/geometry\/primitives\/([^/]+)\.cso\.py$/u;
+import {
+  parseLibrarySource,
+  toKebabTaxonomySlug,
+} from './taxonomy.ts';
 
 const STANDARDS_ASSEMBLY_PATH_RE =
   /^\/standards\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/u;
@@ -140,7 +137,7 @@ const LEGACY_CALC_RE = /^\/calc\/([^/]+)$/u;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function toKebabSlug(segment: string): string {
-  return segment.replaceAll('_', '-').toLowerCase();
+  return toKebabTaxonomySlug(segment);
 }
 
 export function normalizePathname(pathname: string): string {
@@ -159,28 +156,22 @@ function safeDecodeSegment(raw: string): string | undefined {
 }
 
 export function deriveCanonicalCalcPath(source: string): string | undefined {
-  const normalized = source.replaceAll('\\', '/').trim();
-
-  const assembly = STANDARDS_ASSEMBLY_SOURCE_RE.exec(normalized);
-  if (assembly) {
-    return `/standards/${toKebabSlug(assembly[1])}/${toKebabSlug(assembly[2])}/${toKebabSlug(assembly[3])}/${toKebabSlug(assembly[4])}/${toKebabSlug(assembly[5])}`;
+  const parsed = parseLibrarySource(source);
+  if (parsed.kind === 'standards') {
+    const std = toKebabSlug(parsed.standard);
+    const edition = toKebabSlug(parsed.edition);
+    const jur = toKebabSlug(parsed.jurisdiction);
+    if (parsed.layer === 'assemblies') {
+      return `/standards/${std}/${edition}/${jur}/${toKebabSlug(parsed.profileDir)}/${parsed.slug}`;
+    }
+    return `/standards/${std}/${edition}/${jur}/clauses/${parsed.slug}`;
   }
-
-  const clause = STANDARDS_CLAUSE_SOURCE_RE.exec(normalized);
-  if (clause) {
-    return `/standards/${toKebabSlug(clause[1])}/${toKebabSlug(clause[2])}/${toKebabSlug(clause[3])}/clauses/${toKebabSlug(clause[5])}`;
+  if (parsed.kind === 'core') {
+    if (parsed.category === 'sections') {
+      return `/geometry/sections/${parsed.slug}`;
+    }
+    return `/geometry/primitives/${parsed.slug}`;
   }
-
-  const section = CORE_SECTION_SOURCE_RE.exec(normalized);
-  if (section) {
-    return `/geometry/sections/${toKebabSlug(section[1])}`;
-  }
-
-  const primitive = CORE_PRIMITIVE_SOURCE_RE.exec(normalized);
-  if (primitive) {
-    return `/geometry/primitives/${toKebabSlug(primitive[1])}`;
-  }
-
   return undefined;
 }
 
@@ -215,6 +206,7 @@ export function buildLibraryRouteIndex(
 ): LibraryRouteIndex {
   const pathById = new Map<string, string>();
   const idByPath = new Map<string, string>();
+  const sourceById = new Map<string, string>();
   const changesPathById = new Map<string, string>();
   const idByChangesPath = new Map<string, string>();
   const entries: CanonicalReportRouteEntry[] = [];
@@ -248,6 +240,7 @@ export function buildLibraryRouteIndex(
     const changesPath = `${canonicalPath}/changes`;
     pathById.set(report.id, canonicalPath);
     idByPath.set(canonicalPath, report.id);
+    sourceById.set(report.id, report.source);
     changesPathById.set(report.id, changesPath);
     idByChangesPath.set(changesPath, report.id);
     entries.push({
@@ -261,6 +254,7 @@ export function buildLibraryRouteIndex(
   return {
     pathById,
     idByPath,
+    sourceById,
     changesPathById,
     idByChangesPath,
     entries,
@@ -277,6 +271,7 @@ export function buildLibraryRouteIndexFromCanonical(
 ): LibraryRouteIndex {
   const pathById = new Map<string, string>();
   const idByPath = new Map<string, string>();
+  const sourceById = new Map<string, string>();
   const changesPathById = new Map<string, string>();
   const idByChangesPath = new Map<string, string>();
   const entries: CanonicalReportRouteEntry[] = [];
@@ -298,6 +293,9 @@ export function buildLibraryRouteIndexFromCanonical(
     const changesPath = `${canonicalPath}/changes`;
     pathById.set(item.id, canonicalPath);
     idByPath.set(canonicalPath, item.id);
+    if (item.source) {
+      sourceById.set(item.id, item.source);
+    }
     changesPathById.set(item.id, changesPath);
     idByChangesPath.set(changesPath, item.id);
     entries.push({
@@ -311,6 +309,7 @@ export function buildLibraryRouteIndexFromCanonical(
   return {
     pathById,
     idByPath,
+    sourceById,
     changesPathById,
     idByChangesPath,
     entries,

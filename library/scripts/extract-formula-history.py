@@ -1701,9 +1701,17 @@ def _build_formula_history_with_reader(
 
         latest_revision = commit_entries[0] if commit_entries else None
 
+        short_title = report.get("shortTitle")
+        short_title_field = (
+            {"shortTitle": short_title}
+            if isinstance(short_title, str) and short_title.strip()
+            else {}
+        )
+
         by_id[rid] = {
             "id": rid,
             "title": report["title"],
+            **short_title_field,
             "group": report.get("group", "Calculations"),
             "source": repo_source,
             "headSha": head_sha,
@@ -1718,6 +1726,7 @@ def _build_formula_history_with_reader(
             {
                 "id": rid,
                 "title": report["title"],
+                **short_title_field,
                 "group": report.get("group", "Calculations"),
                 "source": repo_source,
                 "revisionCount": len(commit_entries),

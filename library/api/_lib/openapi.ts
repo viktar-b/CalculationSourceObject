@@ -203,7 +203,7 @@ export function buildOpenApiSpec(
           operationId: 'listReports',
           tags: ['Discovery'],
           summary: 'List all available calculations',
-          description: `Returns the full catalog of ${reportCount} calculations with IDs, titles, groups, descriptions, governing standards, tags, and kind ("report" or "shared").`,
+          description: `Returns the full catalog of ${reportCount} calculations with IDs, titles, concise shortTitle labels, groups, descriptions, governing standards, tags, and kind ("report" or "shared").`,
           responses: {
             '200': {
               description: 'Array of catalog report summaries',
@@ -1064,6 +1064,11 @@ export function buildOpenApiSpec(
           properties: {
             id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
             title: { type: 'string' },
+            shortTitle: {
+              type: 'string',
+              description:
+                'Optional concise display label used in navigation trees, search rows, and workspace top bars.',
+            },
             source: { type: 'string' },
             group: { type: 'string' },
             description: { type: 'string' },
@@ -1625,6 +1630,7 @@ export function buildOpenApiSpec(
             'mode',
             'basis',
             'reportId',
+            'reportTitle',
             'sourceClosureHash',
             'fixedParams',
             'columns',
@@ -1639,6 +1645,7 @@ export function buildOpenApiSpec(
             mode: { type: 'string', enum: [...TABLE_MODE_ORDER] },
             basis: { type: 'string', enum: [...DESIGN_BASIS_IDS] },
             reportId: { type: 'string' },
+            reportTitle: { type: 'string' },
             sourceClosureHash: { type: 'string' },
             fixedParams: {
               type: 'object',

@@ -28,6 +28,7 @@ export function uniqueReportIds(
 export const ReportManifestEntrySchema = z.strictObject({
   id: ReportIdSchema,
   title: NonemptyStringSchema,
+  shortTitle: NonemptyStringSchema.optional(),
   source: z
     .string()
     .refine(
@@ -65,6 +66,7 @@ export type ReportManifest = z.infer<typeof ReportManifestSchema>;
 export const CatalogReportSummarySchema = z.strictObject({
   id: ReportIdSchema,
   title: NonemptyStringSchema,
+  shortTitle: NonemptyStringSchema.optional(),
   source: NonemptyStringSchema.optional(),
   group: NonemptyStringSchema.optional(),
   description: NonemptyStringSchema.optional(),
@@ -85,6 +87,7 @@ export function toCatalogReportSummary(
   return {
     id: entry.id,
     title: entry.title,
+    ...(entry.shortTitle !== undefined ? { shortTitle: entry.shortTitle } : {}),
     source: entry.source,
     ...(entry.group !== undefined ? { group: entry.group } : {}),
     ...(entry.description !== undefined

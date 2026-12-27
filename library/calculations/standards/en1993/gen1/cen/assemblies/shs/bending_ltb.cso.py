@@ -1,4 +1,4 @@
-"""Bending and lateral-torsional buckling resistance for square hollow sections (SHS)."""
+"""Bending resistance for square hollow sections (SHS) — not susceptible to LTB per EN 1993-1-1 Cl. 6.3.2.1(2)."""
 
 from typing import Annotated, Final
 
@@ -31,7 +31,7 @@ from .inputs import SectionDepth, WallThickness
 
 @calculation(
     id="en1993-shs-bending-ltb",
-    title="EN 1993: Square hollow section bending and LTB resistance",
+    title="EN 1993: Square hollow section bending resistance",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2.1 / EN 1993-1-5",
         "keyOutputs": [
@@ -44,7 +44,7 @@ from .inputs import SectionDepth, WallThickness
 )
 @section(
     id="bending-ltb",
-    title="Bending and lateral-torsional buckling resistance",
+    title="Bending resistance",
     root=True,
 )
 def calculate(

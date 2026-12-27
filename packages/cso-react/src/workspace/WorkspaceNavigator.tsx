@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Fragment,
   memo,
   type ReactNode,
   type RefObject,
@@ -42,8 +43,12 @@ export interface WorkspaceNavItem<
   Report extends WorkspaceReportItem = WorkspaceReportItem,
 > {
   readonly report: Report;
-  /** Clean de-noised label displayed inside its group or section. Defaults to `report.title`. */
+  /** Clean de-noised label displayed inside its group or section. Defaults to `report.shortTitle ?? report.title`. */
   readonly label?: string;
+  /** Optional non-collapsible uppercase micro-label rendered above the first item of each contiguous run. */
+  readonly subGroup?: string;
+  /** Render a subtle hairline divider before this item when not already preceded by a subGroup header. */
+  readonly separatorBefore?: boolean;
   /** Optional compact right-aligned badge (e.g. an active regional override marker). */
   readonly badge?: string;
   /** Visual emphasis for `badge`: `'accent'` highlights active overrides, `'muted'` stays quiet. */
@@ -850,7 +855,7 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
         if (isKindFiltered && effectiveReportKind(item.report) !== kindFilter) {
           return;
         }
-        const label = item.label ?? item.report.title;
+        const label = item.label ?? item.report.shortTitle ?? item.report.title;
         const haystack = [
           reportSearchableText(item.report),
           label,
@@ -993,6 +998,62 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
     });
   }
 
+  function renderNavItems(
+    items: readonly WorkspaceNavItem<Report>[],
+    listClassName: string,
+  ) {
+    let previousSubGroup: string | undefined;
+    return (
+      <ul className={listClassName}>
+        {items.map((item, index) => {
+          const nextSubGroup = item.subGroup?.trim() || undefined;
+          const showSubGroupHeader =
+            nextSubGroup !== undefined && nextSubGroup !== previousSubGroup;
+          previousSubGroup = nextSubGroup;
+          const showSeparator =
+            Boolean(item.separatorBefore) && index > 0 && !showSubGroupHeader;
+          return (
+            <Fragment key={item.report.id}>
+              {showSubGroupHeader && (
+                <li
+                  role="presentation"
+                  data-slot="nav-subgroup-label"
+                  className={cn(
+                    'min-w-0 truncate pl-2 pr-1.5 font-mono text-[9.5px] font-semibold tracking-wider text-muted-foreground/75 uppercase select-none',
+                    index > 0
+                      ? 'mt-1.5 border-t border-sidebar-border/60 pt-1.5 pb-0.5'
+                      : 'pt-0.5 pb-0.5',
+                  )}
+                >
+                  {nextSubGroup}
+                </li>
+              )}
+              {showSeparator && (
+                <li
+                  role="presentation"
+                  aria-hidden="true"
+                  data-slot="nav-item-separator"
+                  className="my-1 ml-2 mr-1.5 list-none"
+                >
+                  <hr className="border-0 border-t border-sidebar-border/75" />
+                </li>
+              )}
+              <NavRow
+                href={item.href ?? buildReportHref(item.report)}
+                label={item.label ?? item.report.shortTitle ?? item.report.title}
+                title={reportTooltip(item.report)}
+                badge={item.badge}
+                badgeTone={item.badgeTone}
+                active={!activeSurface && item.report.id === selected?.id}
+                onActivate={() => activateReportItem(item)}
+              />
+            </Fragment>
+          );
+        })}
+      </ul>
+    );
+  }
+
   function renderGroupAccordion(
     groups: readonly WorkspaceNavGroup<Report>[],
     className?: string,
@@ -1095,20 +1156,10 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
                 </AccordionTrigger>
               </AccordionHeader>
               <AccordionPanel>
-                <ul className="mb-1 ml-2.5 min-w-0 border-l border-sidebar-border/90 py-0.5 pr-1.5">
-                  {group.items.map((item) => (
-                    <NavRow
-                      key={item.report.id}
-                      href={item.href ?? buildReportHref(item.report)}
-                      label={item.label ?? item.report.title}
-                      title={reportTooltip(item.report)}
-                      badge={item.badge}
-                      badgeTone={item.badgeTone}
-                      active={!activeSurface && item.report.id === selected?.id}
-                      onActivate={() => activateReportItem(item)}
-                    />
-                  ))}
-                </ul>
+                {renderNavItems(
+                  group.items,
+                  'mb-1 ml-2.5 min-w-0 border-l border-sidebar-border/90 py-0.5 pr-1.5',
+                )}
               </AccordionPanel>
             </AccordionItem>
           );
@@ -1381,27 +1432,12 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
                             {tree.groups &&
                               tree.groups.length > 0 &&
                               renderGroupAccordion(tree.groups)}
-                            {tree.items && tree.items.length > 0 && (
-                              <ul className="mb-1 ml-2.5 min-w-0 border-l border-sidebar-border/90 py-0.5 pr-1">
-                                {tree.items.map((item) => (
-                                  <NavRow
-                                    key={item.report.id}
-                                    href={
-                                      item.href ?? buildReportHref(item.report)
-                                    }
-                                    label={item.label ?? item.report.title}
-                                    title={reportTooltip(item.report)}
-                                    badge={item.badge}
-                                    badgeTone={item.badgeTone}
-                                    active={
-                                      !activeSurface &&
-                                      item.report.id === selected?.id
-                                    }
-                                    onActivate={() => activateReportItem(item)}
-                                  />
-                                ))}
-                              </ul>
-                            )}
+                            {tree.items &&
+                              tree.items.length > 0 &&
+                              renderNavItems(
+                                tree.items,
+                                'mb-1 ml-2.5 min-w-0 border-l border-sidebar-border/90 py-0.5 pr-1',
+                              )}
                           </div>
                         )}
                       </div>

@@ -2470,7 +2470,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       const backToChsLink = page.locator('[data-slot="back-to-table-link"]', {
-        hasText: '← Back to CHS (HF) Table',
+        hasText: '← Back to CHS (HF) Properties Table',
       });
       await backToChsLink.waitFor({ state: 'visible' });
       await backToChsLink.click();
@@ -2524,7 +2524,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         await page
           .locator('[data-slot="series-tables-workspace"]')
           .textContent(),
-      ).toContain('uk-en1993-hot-rolled-i-beam-check');
+      ).toContain(
+        'UK NA to BS EN 1993: Hot-rolled I-section ULS beam design check',
+      );
 
       // 4b. Switch to Beam-Column Sizer on UB and verify Class 4 UB row errors render N/A with tooltip
       await page.getByRole('tab', { name: /Beam-Column Sizer/i }).click();
@@ -2569,7 +2571,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       const csvContent = readFileSync(csvPath as string, 'utf8');
       expect(csvContent).toContain('457x191x82 UB');
       expect(csvContent).toContain('Design Basis: EN 1993 · UK NA (uk)');
-      expect(csvContent).toContain('Report: uk-en1993-hot-rolled-i-beam-check');
+      expect(csvContent).toContain(
+        'Report: UK NA to BS EN 1993: Hot-rolled I-section ULS beam design check',
+      );
       expect(csvContent).toContain('Designation,Mass,Depth');
 
       const [xlsxDownload] = await Promise.all([
@@ -2602,7 +2606,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await steelRailBtn.getAttribute('aria-pressed')).toBe('true');
       expect(await tablesRailLink.getAttribute('aria-current')).toBeNull();
       const backToTableLink = page.locator('[data-slot="back-to-table-link"]', {
-        hasText: '← Back to UB Table',
+        hasText: '← Back to UB Beam Sizer Table',
       });
       await backToTableLink.waitFor({ state: 'visible' });
       await page
@@ -3009,7 +3013,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       );
       await page
         .locator('[data-slot="series-tables-workspace"]')
-        .filter({ hasText: 'en1993-hot-formed-i-bending-ltb' })
+        .filter({
+          hasText: 'EN 1993: Hot-rolled I-section bending and LTB resistance',
+        })
         .waitFor({ timeout: 30_000 });
       await page.getByText('Verified', { exact: true }).waitFor({
         timeout: 30_000,
@@ -4001,13 +4007,36 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           expect(box?.width).toBeLessThanOrEqual(297);
         }
 
-        // Expand longest steel groups: Channel (PFC) + Clauses & Data -> EN 1993-1-5 · Plates & Webs
+        // Expand Hot-rolled I & H (verifying stage micro-labels, trailing dividers, and UK overlay badge fit),
+        // plus Channel (PFC) and Clauses & Data -> EN 1993-1-5 · Plates & Webs
+        await scope
+          .getByRole('button', { name: /Hot-rolled I & H/ })
+          .click();
+        const subGroupLabels = await scope
+          .locator('[data-slot="nav-subgroup-label"]:visible')
+          .allTextContents();
+        expect(subGroupLabels.map((s) => s.trim())).toEqual([
+          'Section',
+          'Resistances',
+          'Design Checks',
+        ]);
+        expect(
+          await scope
+            .locator('[data-slot="nav-item-separator"]:visible')
+            .count(),
+        ).toBe(2);
         await scope.getByRole('button', { name: /Channel \(PFC\)/ }).click();
         await scope.getByRole('button', { name: /Clauses & Data/ }).click();
         await scope
           .getByRole('button', { name: /EN 1993-1-5 · Plates & Webs/ })
           .click();
         await assertSidebarZeroOverflow(`${width}x${height}:sheets-longest`);
+
+        // Switch Region to UK so longest UK-badged rows ("Compression & biaxial bending" + UK badge) are overflow-tested
+        const regionPicker = scope.locator('[data-slot="region-select"]');
+        await regionPicker.selectOption('uk');
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-uk-badges`);
+        await regionPicker.selectOption('cen');
 
         // Search "1993"
         const searchBox = scope.getByRole('searchbox', {
@@ -4047,6 +4076,54 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       await checkOverflowAcrossViews(1440, 900, false);
       await checkOverflowAcrossViews(1024, 768, false);
       await checkOverflowAcrossViews(375, 812, true);
+
+      // 13f. Verify compact top-bar shortTitle + iframe full title + SPA document.title + shape-accurate CHS tabs
+      await redesignPage.setViewportSize({ width: 1440, height: 900 });
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await redesignPage.title()).toBe(
+        'EN 1993: Hot-rolled I-section ULS beam design check — CSO Library',
+      );
+      const topBarTitleEl = redesignPage.locator(
+        'header span[title="EN 1993: Hot-rolled I-section ULS beam design check"]',
+      );
+      await topBarTitleEl.waitFor({ state: 'visible' });
+      expect((await topBarTitleEl.textContent())?.trim()).toBe(
+        'ULS beam check',
+      );
+      expect(
+        await redesignPage.locator('iframe').first().getAttribute('title'),
+      ).toBe('EN 1993: Hot-rolled I-section ULS beam design check');
+
+      await redesignPage.goto(
+        `${server.origin}/tables/en/chs-hf/bending-ltb?basis=cen`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .locator('[data-slot="series-tables-workspace"]')
+        .waitFor({ state: 'visible' });
+      await redesignPage.waitForFunction(() =>
+        document.title.includes('Bending Resistance'),
+      );
+      expect(
+        await redesignPage
+          .getByRole('tab', { name: 'Bending', exact: true })
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await redesignPage
+          .getByRole('tab', { name: 'Shear', exact: true })
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await redesignPage.getByRole('tab', { name: /Bending & LTB/ }).count(),
+      ).toBe(0);
 
       expect(redesignErrors).toEqual([]);
       await redesignPage.close();

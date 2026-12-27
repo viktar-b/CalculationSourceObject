@@ -37,7 +37,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-tee-split-from-i-capacity-compression",
-    title="EN 1993: Tee split from I-section compression capacity",
+    title="EN 1993: Tee split from I- or H-section compression resistance",
     metadata={
         "standard": "EN 1993-1-1 / EN 1993-1-5",
         "keyOutputs": [

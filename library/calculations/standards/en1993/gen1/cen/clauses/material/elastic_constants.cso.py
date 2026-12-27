@@ -14,7 +14,7 @@ from .constants import (
 
 @calculation(
     id="en1993-elastic-constants",
-    title="EN 1993-1-1 structural steel elastic constants",
+    title="EN 1993-1-1 structural steel elastic and physical constants",
     metadata={
         "standard": "EN 1993-1-1 Cl. 3.2.6 / EN 1991-1-1 Table A.4",
         "keyOutputs": ["shear_modulus"],

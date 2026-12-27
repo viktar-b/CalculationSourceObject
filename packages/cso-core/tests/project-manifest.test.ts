@@ -25,6 +25,7 @@ const minimalEntry: ReportManifestEntry = {
 const richEntry: ReportManifestEntry = {
   id: 'column-buckling',
   title: 'Column buckling verification',
+  shortTitle: 'Compression & buckling',
   source: 'calculations/structural/column_buckling.cso.py',
   function: 'column_buckling_check',
   projectRoot: 'calculations',
@@ -81,6 +82,7 @@ describe('project manifest contracts', () => {
       {
         id: richEntry.id,
         title: richEntry.title,
+        shortTitle: richEntry.shortTitle,
         source: richEntry.source,
         group: richEntry.group,
         description: richEntry.description,
@@ -115,6 +117,7 @@ describe('project manifest contracts', () => {
   test('omits explicitly undefined optional fields in toCatalogReportSummary', () => {
     const entryWithUndefined: ReportManifestEntry = {
       ...minimalEntry,
+      shortTitle: undefined,
       group: undefined,
       description: undefined,
       standards: undefined,
@@ -195,6 +198,7 @@ describe('project manifest contracts', () => {
     expect(ArtifactManifestSchema.safeParse([]).success).toBe(false);
 
     const invalidEntries = [
+      { ...minimalEntry, shortTitle: '' },
       { ...minimalEntry, standards: [] },
       { ...minimalEntry, standards: [''] },
       { ...minimalEntry, tags: [] },
@@ -212,6 +216,7 @@ describe('project manifest contracts', () => {
     }
 
     const invalidSummaries = [
+      { id: 'beam-bending', title: 'Beam', shortTitle: '' },
       { id: 'beam-bending', title: 'Beam', standards: [] },
       { id: 'beam-bending', title: 'Beam', tags: [] },
       { id: 'beam-bending', title: 'Beam', kind: 'invalid' },

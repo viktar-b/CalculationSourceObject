@@ -38,7 +38,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-pfc-compression-web-connected",
-    title="EN 1993: Parallel flange channel web-connected compression capacity",
+    title="EN 1993: Parallel flange channel web-connected compression resistance",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.2.4, 6.2.5, 6.3.1 & 6.3.3 Annex B / EN 1993-1-5",
         "keyOutputs": [
