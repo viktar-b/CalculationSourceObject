@@ -21,7 +21,9 @@ import {
   methodNotAllowedResponse,
   optionsResponse,
   readUtf8Body,
+  stripVercelRewriteParams,
   toHeadResponse,
+  VERCEL_REWRITE_PARAMS,
 } from './_lib/http.ts';
 import {
   getCatalog,
@@ -86,8 +88,6 @@ interface ResolvedApiRoute {
   readonly route: string;
   readonly url: URL;
 }
-
-const VERCEL_REWRITE_PARAMS = new Set(['__prefix', '__route']);
 
 const SAFE_SUCCESSOR_ROUTE_PATTERN =
   /^\/(?:events|sections(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+(?:\/(?:tables\/[a-z0-9_-]+|[a-z0-9._-]+))?)?)?|reports(?:\/[a-z0-9-]+(?:\/(?:definition|default-run|calculate(?:\/batch)?|runs(?:\/(?:resolve|[0-9a-f-]{36}(?:\/(?:report\.html|report\.pdf|evidence\.json|steps\.json))?))?))?)?)?$/i;
@@ -555,7 +555,7 @@ async function handleRequest(
         catalogId: rawCatalog,
         seriesId: rawSeries,
         mode: rawMode,
-        searchParams: url.searchParams,
+        searchParams: stripVercelRewriteParams(url, route),
         ignoreParams: VERCEL_REWRITE_PARAMS,
       });
       const response = jsonResponse(
@@ -785,7 +785,7 @@ async function handleRequest(
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
     const { inputs, inputTokens } = parseDevQueryInputs(
-      url.searchParams,
+      stripVercelRewriteParams(url, route),
       definition,
       { ignoreParams: VERCEL_REWRITE_PARAMS },
     );

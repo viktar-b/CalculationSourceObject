@@ -342,3 +342,66 @@ export function toHeadResponse(response: Response): Response {
     headers: new Headers(response.headers),
   });
 }
+
+export const VERCEL_REWRITE_PARAMS: ReadonlySet<string> = new Set([
+  '__prefix',
+  '__route',
+]);
+
+function normalizeRouteToken(raw: string): string {
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    // Keep raw token when already decoded or containing literal '%'.
+  }
+  return decoded.replace(/^\/+|\/+$/g, '');
+}
+
+/**
+ * Strip synthetic query parameters appended by Vercel's `vercel.json` rewrites
+ * (`__prefix`, `__route`, and the named `:path*` capture that Vercel injects as
+ * `path=<matched>` or repeated `path=<seg>` params) while preserving any genuine
+ * user-supplied query parameters (including bogus `?path=...` values).
+ */
+export function stripVercelRewriteParams(
+  url: URL,
+  route: string,
+): URLSearchParams {
+  const rewrittenRoute = url.searchParams.get('__route');
+  const cleaned = new URLSearchParams();
+  if (rewrittenRoute === null) {
+    for (const [key, value] of url.searchParams.entries()) {
+      if (VERCEL_REWRITE_PARAMS.has(key)) continue;
+      cleaned.append(key, value);
+    }
+    return cleaned;
+  }
+
+  const expectedTargets = new Set<string>([
+    normalizeRouteToken(rewrittenRoute),
+    normalizeRouteToken(route),
+  ]);
+  const pathValues = url.searchParams.getAll('path');
+  const matchesSegmentedSyntheticPath =
+    pathValues.length > 1 &&
+    expectedTargets.has(normalizeRouteToken(pathValues.join('/')));
+
+  let skippedSingleSyntheticPath = false;
+  for (const [key, value] of url.searchParams.entries()) {
+    if (VERCEL_REWRITE_PARAMS.has(key)) continue;
+    if (key === 'path') {
+      if (matchesSegmentedSyntheticPath) continue;
+      if (
+        !skippedSingleSyntheticPath &&
+        (expectedTargets.has(normalizeRouteToken(value)) ||
+          expectedTargets.has(normalizeRouteToken(value.replaceAll(',', '/'))))
+      ) {
+        skippedSingleSyntheticPath = true;
+        continue;
+      }
+    }
+    cleaned.append(key, value);
+  }
+  return cleaned;
+}

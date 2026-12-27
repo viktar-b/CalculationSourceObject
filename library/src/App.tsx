@@ -58,12 +58,12 @@ import {
   writeStoredDesignBasis,
 } from './tables/SeriesTablesPage.tsx';
 import {
-  DESIGN_BASES,
   type DesignBasisId,
   getSupportedModesForShape,
   isDesignBasisId,
   REGION_ONLY_CLAUSE_JURISDICTION,
   resolveReportIdForRegion,
+  resolveScalarNdpsForReport,
   type TableModeId,
 } from './tables/table-config.ts';
 
@@ -1150,7 +1150,7 @@ export default function App() {
       const basis: DesignBasisId =
         rawBasis && isDesignBasisId(rawBasis) ? rawBasis : 'cen';
       if (basis === 'cen') return undefined;
-      return DESIGN_BASES[basis].scalarNdps;
+      return resolveScalarNdpsForReport(report.id, basis);
     },
     [],
   );

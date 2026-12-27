@@ -10,6 +10,7 @@ import {
 } from '@cs-object/react/workspace';
 import { chromium } from 'playwright';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { stripVercelRewriteParams } from '../../library/api/_lib/http.ts';
 import {
   getCatalog,
   getDefinition,
@@ -278,6 +279,62 @@ describe('input-addressed execution caching contracts (discovery, OpenAPI, clien
         '200'
       ].headers['Cache-Status'],
     ).toEqual(expectedCacheStatusHeader);
+  });
+
+  test('stripVercelRewriteParams strips __prefix, __route, and synthetic :path* captures while preserving user inputs and bogus path params', () => {
+    // Single slash-joined synthetic path (standard Vercel :path* capture)
+    const single = stripVercelRewriteParams(
+      new URL(
+        'https://library.cs-object.com/api/gateway?__prefix=/api&__route=/reports/en1993-welded-i-shear-web/runs/resolve&gamma_m1=1.1&path=reports/en1993-welded-i-shear-web/runs/resolve',
+      ),
+      '/reports/en1993-welded-i-shear-web/runs/resolve',
+    );
+    expect([...single.entries()]).toEqual([['gamma_m1', '1.1']]);
+
+    // Percent-encoded synthetic path
+    const encoded = stripVercelRewriteParams(
+      new URL(
+        'https://library.cs-object.com/api/gateway?__prefix=/api/v1&__route=/sections/en/rhs-hf/tables/properties&basis=cen&path=sections%2Fen%2Frhs-hf%2Ftables%2Fproperties',
+      ),
+      '/sections/en/rhs-hf/tables/properties',
+    );
+    expect([...encoded.entries()]).toEqual([['basis', 'cen']]);
+
+    // Multi-segment repeated synthetic path
+    const segmented = stripVercelRewriteParams(
+      new URL(
+        'https://library.cs-object.com/api/gateway?__prefix=/api/v1&__route=/sections/en/rhs-hf/tables/properties&basis=de&path=sections&path=en&path=rhs-hf&path=tables&path=properties',
+      ),
+      '/sections/en/rhs-hf/tables/properties',
+    );
+    expect([...segmented.entries()]).toEqual([['basis', 'de']]);
+
+    // Comma-joined synthetic path
+    const comma = stripVercelRewriteParams(
+      new URL(
+        'https://library.cs-object.com/api/gateway?__prefix=/api&__route=/reports/square/runs/resolve&width=100&path=reports,square,runs,resolve',
+      ),
+      '/reports/square/runs/resolve',
+    );
+    expect([...comma.entries()]).toEqual([['width', '100']]);
+
+    // Direct request (no __route) MUST NOT strip user-supplied ?path=...
+    const directBogus = stripVercelRewriteParams(
+      new URL(
+        'https://library.cs-object.com/api/reports/square/runs/resolve?path=123',
+      ),
+      '/reports/square/runs/resolve',
+    );
+    expect([...directBogus.entries()]).toEqual([['path', '123']]);
+
+    // Rewritten request with BOTH user bogus ?path=123 and synthetic path retains bogus ?path=123
+    const mixedBogus = stripVercelRewriteParams(
+      new URL(
+        'https://library.cs-object.com/api/gateway?__prefix=/api&__route=/reports/square/runs/resolve&path=123&path=reports/square/runs/resolve',
+      ),
+      '/reports/square/runs/resolve',
+    );
+    expect([...mixedBogus.entries()]).toEqual([['path', '123']]);
   });
 
   test('buildSeriesTableGetUrl handles Option A path, basis isolation, auto-coupled UK k_c omission, sorted params, and 404 fallback', async () => {
@@ -1291,6 +1348,78 @@ describe.skipIf(!hasGeneratedArtifacts)(
             ),
           );
           expect(geometryOverride.status).toBe(400);
+
+          // 6. Vercel `:path*` rewrite parameter injection regression:
+          //    Vercel appends `&path=<matched>` (or repeated `&path=<seg>`) alongside `__prefix` & `__route`.
+          //    Both `/reports/:id/runs/resolve` and `/sections/:catalog/:series/tables/:mode` must succeed,
+          //    while genuine bogus `?path=...` values must still return 400 Unknown input path.
+          const rewrittenTableSinglePath = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/gateway?__prefix=/api/v1&__route=/sections/en/rhs-hf/tables/properties&basis=cen&path=sections/en/rhs-hf/tables/properties',
+              { headers: { 'x-forwarded-for': '203.0.113.31' } },
+            ),
+          );
+          expect(rewrittenTableSinglePath.status).toBe(200);
+          const rewrittenTableBody = (await rewrittenTableSinglePath.json()) as {
+            reportId: string;
+            rows: unknown[];
+          };
+          expect(rewrittenTableBody.reportId).toBe('en1993-rhs');
+          expect(rewrittenTableBody.rows.length).toBeGreaterThan(0);
+
+          const rewrittenTableSegmentedPath = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/gateway?__prefix=/api/v1&__route=/sections/en/rhs-hf/tables/properties&basis=de&path=sections&path=en&path=rhs-hf&path=tables&path=properties',
+              { headers: { 'x-forwarded-for': '203.0.113.32' } },
+            ),
+          );
+          expect(rewrittenTableSegmentedPath.status).toBe(200);
+
+          const rewrittenResolveDe = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/gateway?__prefix=/api&__route=/reports/en1993-welded-i-shear-web/runs/resolve&gamma_m1=1.1&path=reports/en1993-welded-i-shear-web/runs/resolve',
+              { headers: { 'x-forwarded-for': '203.0.113.33' } },
+            ),
+          );
+          expect(rewrittenResolveDe.status).toBe(200);
+          const rewrittenResolveDeBody = (await rewrittenResolveDe.json()) as {
+            outputs: Record<string, number>;
+          };
+          expect(
+            rewrittenResolveDeBody.outputs.transverse_force_resistance,
+          ).toBeGreaterThan(0);
+
+          const rewrittenResolveSegmented = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/gateway?__prefix=/api&__route=/reports/en1993-welded-i-shear-web/runs/resolve&eta=1.0&path=reports&path=en1993-welded-i-shear-web&path=runs&path=resolve',
+              { headers: { 'x-forwarded-for': '203.0.113.34' } },
+            ),
+          );
+          expect(rewrittenResolveSegmented.status).toBe(200);
+
+          const bogusDirectPath = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/reports/en1993-welded-i-shear-web/runs/resolve?path=999',
+              { headers: { 'x-forwarded-for': '203.0.113.35' } },
+            ),
+          );
+          expect(bogusDirectPath.status).toBe(400);
+
+          const bogusRewrittenPath = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/gateway?__prefix=/api&__route=/reports/en1993-welded-i-shear-web/runs/resolve&path=999&path=reports/en1993-welded-i-shear-web/runs/resolve',
+              { headers: { 'x-forwarded-for': '203.0.113.36' } },
+            ),
+          );
+          expect(bogusRewrittenPath.status).toBe(400);
+
+          const bogusTablePath = await gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/gateway?__prefix=/api/v1&__route=/sections/en/rhs-hf/tables/properties&path=999',
+              { headers: { 'x-forwarded-for': '203.0.113.37' } },
+            ),
+          );
+          expect(bogusTablePath.status).toBe(400);
         } finally {
           process.env.CSO_PYTHON_INTERNAL_URL = prevUrl;
           process.env.CSO_INTERNAL_SECRET = prevSecret;
