@@ -10,14 +10,11 @@ import {
   formatGroupLabel,
   hasMixedReportKinds,
   matchesReportQuery,
-  organizeWorkspaceCatalog,
   ReportPreview,
   readReportIdFromHash,
   reportHashHref,
   resolveNavigationMode,
-  type WorkspaceCatalogConfig,
-  type WorkspaceCatalogDiscipline,
-  type WorkspaceCustomSurface,
+  type WorkspaceNavSection,
   type WorkspaceReportItem,
   WorkspaceSidebar,
 } from '@cs-object/react/workspace';
@@ -27,29 +24,29 @@ import { describe, expect, test } from 'vitest';
 
 const sampleCatalog: readonly WorkspaceReportItem[] = [
   {
-    id: 'en1993-yield-strength',
-    title: 'EN 10025-2/-3/-4 nominal yield strength',
-    group: 'shared/en1993/material',
-    standards: ['BS EN 10025-2', 'BS EN 10025-3', 'BS EN 1993-1-1'],
-    tags: ['steel', 'material', 'S355'],
-    description: 'Thickness-stepped nominal minimum yield strength R_eH.',
+    id: 'material-yield-strength',
+    title: 'Standard 10025 nominal yield strength',
+    group: 'shared/thermal/material',
+    standards: ['ISO 10025-2', 'ISO 10025-3'],
+    tags: ['material', 'grade-355'],
+    description: 'Thickness-stepped nominal minimum yield strength.',
     kind: 'shared',
   },
   {
-    id: 'en1993-internal-plate-reduction',
-    title: 'EN 1993-1-5 internal compression element reduction',
-    group: 'shared/en1993/plates',
-    standards: ['BS EN 1993-1-5'],
-    tags: ['plate', 'buckling', 'EC3'],
+    id: 'plate-buckling-reduction',
+    title: 'Part 1-5 internal compression element reduction',
+    group: 'shared/thermal/plates',
+    standards: ['ISO 1993-1-5'],
+    tags: ['plate', 'buckling'],
     description:
       'Effective width and reduction factor rho for internal plates.',
     kind: 'shared',
   },
   {
-    id: 'en1993-hot-formed-i-summary',
-    title: 'EN 1993: Hot-formed I-section summary',
-    group: 'steel/hot_rolled',
-    standards: ['BS EN 1993-1-1', 'BS EN 10025-2'],
+    id: 'profile-summary',
+    title: 'Primary profile section summary',
+    group: 'structural/rolled',
+    standards: ['ISO 1993-1-1', 'ISO 10025-2'],
     tags: ['section', 'i-beam', 'composed'],
     description: 'Gross properties combined with thickness-dependent yield.',
     kind: 'report',
@@ -63,18 +60,18 @@ const sampleCatalog: readonly WorkspaceReportItem[] = [
 ];
 
 describe('@cs-object/react/workspace exports', () => {
-  test('exposes the full workspace framework API without leaking into root entry', () => {
+  test('exposes the full workspace framework API without leaking into root entry or retaining removed catalog helpers', () => {
     expect(typeof workspace.CalculationApp).toBe('function');
     expect(typeof workspace.CalculationWorkspace).toBe('function');
     expect(typeof workspace.WorkspaceReportMenu).toBe('function');
     expect(typeof workspace.WorkspaceSidebar).toBe('function');
     expect('WorkspaceCommandPalette' in workspace).toBe(false);
+    expect('organizeWorkspaceCatalog' in workspace).toBe(false);
     expect(typeof workspace.WorkspaceInputs).toBe('function');
     expect(typeof workspace.WorkspaceEmpty).toBe('function');
     expect(typeof workspace.ReportPreview).toBe('function');
     expect(typeof workspace.resolveNavigationMode).toBe('function');
     expect(typeof workspace.filterAndGroupReports).toBe('function');
-    expect(typeof workspace.organizeWorkspaceCatalog).toBe('function');
 
     expect('CalculationApp' in rootEntry).toBe(false);
     expect('CalculationWorkspace' in rootEntry).toBe(false);
@@ -132,7 +129,7 @@ describe('adaptive navigation mode selection', () => {
     expect(resolveNavigationMode(ungrouped(6), 'auto')).toBe('sidebar');
     expect(
       resolveNavigationMode(
-        [{ id: 'single-grouped', title: 'Single', group: 'steel/hot_rolled' }],
+        [{ id: 'single-grouped', title: 'Single', group: 'structural/rolled' }],
         'auto',
       ),
     ).toBe('sidebar');
@@ -147,14 +144,17 @@ describe('adaptive navigation mode selection', () => {
 });
 
 describe('grouping, multi-field search, and URL hash helpers', () => {
-  test('formats path-like group slugs while preserving human-authored labels', () => {
+  test('formats path-like group slugs domain-agnostically while preserving human-authored labels', () => {
+    expect(formatGroupLabel('shared/thermal/plates')).toBe(
+      'Shared / Thermal / Plates',
+    );
     expect(formatGroupLabel('shared/en1993/plates')).toBe(
-      'Shared / EN1993 / Plates',
+      'Shared / En1993 / Plates',
     );
-    expect(formatGroupLabel('steel/hot_rolled')).toBe('Steel / Hot Rolled');
-    expect(formatGroupLabel('Eurocode 3 — Buckling')).toBe(
-      'Eurocode 3 — Buckling',
+    expect(formatGroupLabel('structural/hot_rolled')).toBe(
+      'Structural / Hot Rolled',
     );
+    expect(formatGroupLabel('Part 1 — Buckling')).toBe('Part 1 — Buckling');
   });
 
   test('detects mixed report and shared kinds accurately', () => {
@@ -174,12 +174,12 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     const plate = sampleCatalog[1];
     expect(matchesReportQuery(plate, '')).toBe(true);
     expect(matchesReportQuery(plate, 'internal compression')).toBe(true);
-    expect(matchesReportQuery(plate, 'en1993-internal-plate')).toBe(true);
-    expect(matchesReportQuery(plate, 'shared/en1993/plates')).toBe(true);
-    expect(matchesReportQuery(plate, 'BS EN 1993-1-5')).toBe(true);
-    expect(matchesReportQuery(plate, 'EC3 buckling')).toBe(true);
+    expect(matchesReportQuery(plate, 'plate-buckling')).toBe(true);
+    expect(matchesReportQuery(plate, 'shared/thermal/plates')).toBe(true);
+    expect(matchesReportQuery(plate, 'ISO 1993-1-5')).toBe(true);
+    expect(matchesReportQuery(plate, 'plate buckling')).toBe(true);
     expect(matchesReportQuery(plate, 'Effective width rho')).toBe(true);
-    expect(matchesReportQuery(plate, 'EC3 concrete')).toBe(false);
+    expect(matchesReportQuery(plate, 'plate concrete')).toBe(false);
   });
 
   test('filters by query and kind and groups preserving catalog order', () => {
@@ -188,16 +188,16 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
       { id: 'ungrouped-report', title: 'Ungrouped check' },
     ]);
     expect(allGroups.map((group) => group.value)).toEqual([
-      'shared/en1993/material',
-      'shared/en1993/plates',
-      'steel/hot_rolled',
+      'shared/thermal/material',
+      'shared/thermal/plates',
+      'structural/rolled',
       'shared/geometry/sections',
       DEFAULT_GROUP_ID,
     ]);
 
     const sharedOnly = filterAndGroupReports(sampleCatalog, { kind: 'shared' });
     expect(sharedOnly.flatMap((group) => group.items.map((r) => r.id))).toEqual(
-      ['en1993-yield-strength', 'en1993-internal-plate-reduction'],
+      ['material-yield-strength', 'plate-buckling-reduction'],
     );
 
     const reportsOnly = filterAndGroupReports(sampleCatalog, {
@@ -205,28 +205,22 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     });
     expect(
       reportsOnly.flatMap((group) => group.items.map((r) => r.id)),
-    ).toEqual(['en1993-hot-formed-i-summary', 'square-section-properties']);
+    ).toEqual(['profile-summary', 'square-section-properties']);
 
     const standardSearch = filterAndGroupReports(sampleCatalog, {
       query: '10025-2',
     });
     expect(
       standardSearch.flatMap((group) => group.items.map((r) => r.id)),
-    ).toEqual(['en1993-yield-strength', 'en1993-hot-formed-i-summary']);
+    ).toEqual(['material-yield-strength', 'profile-summary']);
   });
 
   test('round-trips URL hashes and strips optional hash query suffixes safely', () => {
-    expect(reportHashHref('en1993-hot-formed-i-summary')).toBe(
-      '#en1993-hot-formed-i-summary',
+    expect(reportHashHref('profile-summary')).toBe('#profile-summary');
+    expect(readReportIdFromHash('#profile-summary')).toBe('profile-summary');
+    expect(readReportIdFromHash('#profile-summary?width=191.3&grade=355')).toBe(
+      'profile-summary',
     );
-    expect(readReportIdFromHash('#en1993-hot-formed-i-summary')).toBe(
-      'en1993-hot-formed-i-summary',
-    );
-    expect(
-      readReportIdFromHash(
-        '#en1993-hot-formed-i-summary?width=191.3&grade=355',
-      ),
-    ).toBe('en1993-hot-formed-i-summary');
     expect(readReportIdFromHash('')).toBeUndefined();
     expect(readReportIdFromHash('#')).toBeUndefined();
     expect(readReportIdFromHash('#%E0%A4%A')).toBe('%E0%A4%A');
@@ -234,7 +228,7 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
 });
 
 describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and CalculationApp', () => {
-  test('renders CalculationWorkspace with custom brand and WorkspaceSidebar without throwing', () => {
+  test('renders zero-config CalculationWorkspace and WorkspaceSidebar cleanly without a rail or Base UI scroll-area', () => {
     const html = renderToStaticMarkup(
       createElement(CalculationWorkspace, {
         brand: createElement(
@@ -258,217 +252,88 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(html).toContain('ACME Structural');
     expect(html).not.toContain('>CSO<');
     expect(html).toContain('cso-workspace-sidebar');
+    expect(html).toContain('data-slot="sidebar-scroller"');
+    expect(html).not.toContain('data-slot="workspace-rail"');
+    expect(html).not.toContain('data-slot="scroll-area"');
     expect(html).toContain('Filter calculations...');
-    expect(html).toContain('Steel / Hot Rolled');
-    expect(html).toContain('href="#en1993-hot-formed-i-summary"');
+    expect(html).toContain('Structural / Rolled');
+    expect(html).toContain('href="#profile-summary"');
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain('BS EN 1993-1-1');
+    expect(html).toContain('ISO 1993-1-1');
     expect(html).toContain('Governing standards');
     expect(html).toContain('Reports');
     expect(html).toContain('Shared');
     expect(html).toContain('Calculate to preview the report.');
   });
 
-  test('organizes multi-discipline catalogs into sections, topics, clauses, and pinned disciplines', () => {
-    const disciplines: readonly WorkspaceCatalogDiscipline[] = [
+  test('renders unified WorkspaceNavSection rail with collapsible tree sections, headerSlot, grouped surfaces, and pinned bottom section', () => {
+    const sections: readonly WorkspaceNavSection<WorkspaceReportItem>[] = [
       {
-        id: 'steel',
-        label: 'Steel',
-        shortLabel: 'Steel',
-        railCode: 'EC3',
-        code: 'EN 1993',
-      },
-      {
-        id: 'concrete',
-        label: 'Concrete',
-        shortLabel: 'Conc',
-        railCode: 'EC2',
-        code: 'EN 1992',
-      },
-      {
-        id: 'geometry',
-        label: 'Geometry',
-        shortLabel: 'Geom',
-        railCode: '2D',
-        code: 'Shared 2D',
-        pinnedBottom: true,
-      },
-    ];
-
-    const catalog: WorkspaceCatalogConfig<WorkspaceReportItem> = {
-      disciplines,
-      classify: (report) => {
-        if (report.id === 'square-section-properties') {
-          return {
-            report,
-            disciplineId: 'geometry',
-            layer: 'primary',
-            sectionKey: 'solid',
-            sectionLabel: 'Solid Shapes',
-            shortLabel: 'Square',
-          };
-        }
-        if (report.kind === 'shared') {
-          return {
-            report,
-            disciplineId: 'steel',
-            layer: 'reference',
-            sectionKey: 'clauses',
-            sectionLabel: 'EN 1993 Clauses',
-            shortLabel: report.title,
-            badge: '1-1',
-          };
-        }
-        return {
-          report,
-          disciplineId: 'steel',
-          layer: 'primary',
-          sectionKey: 'i-section',
-          sectionLabel: 'Hot-rolled I-section',
-          sectionIcon: 'i-beam',
-          topicKey: 'summaries',
-          topicLabel: 'Summaries',
-          shortLabel: 'Yield strength summary',
-          topicItemLabel: 'Hot-rolled I-section',
-        };
-      },
-      renderIcon: (key) =>
-        createElement('span', { 'data-icon': key, 'aria-hidden': 'true' }),
-      railGrowthHint: 'Additional disciplines appear here',
-    };
-
-    const organized = organizeWorkspaceCatalog(sampleCatalog, catalog);
-    // Concrete has no items yet so only Steel + Geometry appear in canonical order
-    expect(organized.disciplines.map((d) => d.discipline.id)).toEqual([
-      'steel',
-      'geometry',
-    ]);
-
-    const steel = organized.byDisciplineId.get('steel');
-    expect(steel?.totalCount).toBe(3);
-    expect(steel?.hasSections).toBe(true);
-    expect(steel?.hasTopics).toBe(true);
-    expect(steel?.hasClauses).toBe(true);
-    expect(steel?.sections[0]?.label).toBe('Hot-rolled I-section');
-    expect(steel?.clauses[0]?.items.map((item) => item.report.id)).toEqual([
-      'en1993-yield-strength',
-      'en1993-internal-plate-reduction',
-    ]);
-
-    const geometry = organized.byDisciplineId.get('geometry');
-    expect(geometry?.totalCount).toBe(1);
-    expect(geometry?.hasSections).toBe(true);
-    expect(geometry?.hasClauses).toBe(false);
-    expect(geometry?.hasTopics).toBe(false);
-
-    const steelHtml = renderToStaticMarkup(
-      createElement(WorkspaceSidebar, {
-        reports: sampleCatalog,
-        selected: sampleCatalog[2],
-        onSelect: () => {},
-        catalog,
-      }),
-    );
-    expect(steelHtml).toContain('aria-label="Engineering disciplines"');
-    expect(steelHtml).toContain('EC3');
-    expect(steelHtml).toContain('2D');
-    expect(steelHtml).toContain('EN 1993');
-    expect(steelHtml).toContain('Sections');
-    expect(steelHtml).toContain('Topics');
-    expect(steelHtml).toContain('Clauses');
-    expect(steelHtml).toContain('Hot-rolled I-section');
-    expect(steelHtml).toContain('Yield strength summary');
-    expect(steelHtml).toContain('data-icon="i-beam"');
-    expect(steelHtml).toContain('aria-current="page"');
-    expect(steelHtml).not.toContain('Concrete');
-
-    // Single-layer discipline omits redundant Sections/Topics/Clauses tablist
-    const geometryHtml = renderToStaticMarkup(
-      createElement(WorkspaceSidebar, {
-        reports: sampleCatalog,
-        selected: sampleCatalog[3],
-        onSelect: () => {},
-        catalog,
-      }),
-    );
-    expect(geometryHtml).toContain('Solid Shapes');
-    expect(geometryHtml).toContain('Square');
-    expect(geometryHtml).not.toContain('role="tablist"');
-  });
-
-  test('renders CalculationApp safely during SSR', () => {
-    const appHtml = renderToStaticMarkup(
-      createElement(CalculationApp, {
-        brand: 'Structural Library',
-        navigation: 'sidebar',
-        liveReload: false,
-        preferDefaultRun: true,
-        checksActions: createElement('a', { href: '/changes' }, 'See Changes'),
-      }),
-    );
-    expect(appHtml).toContain('Structural Library');
-    expect(appHtml).toContain('cso-workspace-sidebar');
-    expect(appHtml).not.toContain('Search…');
-    expect(appHtml).toContain('data-slot="page-search"');
-    expect(appHtml).toContain('id="page-search"');
-    expect(appHtml).toContain('id="pdf"');
-    expect(appHtml).toContain('id="checks"');
-    expect(appHtml).toContain('Source-to-document');
-    expect(appHtml).toContain('See Changes');
-    expect(appHtml).not.toContain('Independent reference');
-    expect(appHtml).not.toContain('PDF layout');
-    expect(appHtml).not.toContain('Human inspection');
-    expect(appHtml).not.toContain('WIP');
-    expect(appHtml).not.toContain('review pending');
-  });
-
-  test('renders custom workspace surfaces grouped under parent disciplines and inside persistent CalculationApp chrome', () => {
-    const disciplines: readonly WorkspaceCatalogDiscipline[] = [
-      {
+        kind: 'reports',
         id: 'primary-disc',
         label: 'Primary',
-        shortLabel: 'Prim',
+        shortLabel: 'Sheets',
         railCode: 'D1',
         code: 'Standard 1',
+        headerSlot: createElement(
+          'div',
+          { 'data-testid': 'region-header-slot' },
+          'Region Picker',
+        ),
+        searchPlaceholder: 'Search sheets or tables…',
+        treeSections: [
+          {
+            id: 'members',
+            label: 'Members',
+            defaultOpen: true,
+            groups: [
+              {
+                id: 'profile-a',
+                label: 'Profile A',
+                icon: createElement('span', {
+                  'data-icon': 'i-beam',
+                  'aria-hidden': 'true',
+                }),
+                badge: 'ALT',
+                badgeTone: 'accent',
+                items: [
+                  {
+                    report: sampleCatalog[2],
+                    label: 'Yield strength summary',
+                    badge: 'ALT',
+                    badgeTone: 'accent',
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'clauses',
+            label: 'Clauses & Data',
+            defaultOpen: false,
+            items: [
+              { report: sampleCatalog[0], label: 'Nominal yield strength' },
+              { report: sampleCatalog[1], label: 'Plate buckling reduction' },
+            ],
+          },
+        ],
       },
       {
-        id: 'shared-disc',
-        label: 'Shared',
-        shortLabel: 'Shrd',
-        railCode: '2D',
-        pinnedBottom: true,
-      },
-    ];
-
-    const buildCatalog = <
-      Report extends WorkspaceReportItem,
-    >(): WorkspaceCatalogConfig<Report> => ({
-      disciplines,
-      classify: (report) => ({
-        report,
-        disciplineId:
-          report.id === 'square-section-properties'
-            ? 'shared-disc'
-            : 'primary-disc',
-        layer: report.kind === 'shared' ? 'reference' : 'primary',
-        sectionKey: 'group-a',
-        sectionLabel: 'Group A',
-        shortLabel: report.title,
-      }),
-    });
-    const catalog = buildCatalog<WorkspaceReportItem>();
-
-    const surfaces: readonly WorkspaceCustomSurface[] = [
-      {
+        kind: 'surface',
         id: 'matrix',
         label: 'Catalog Matrix',
         shortLabel: 'Matrix',
         railCode: '⊞',
         code: 'Standard 1',
-        parentDisciplineId: 'primary-disc',
-        count: 19,
+        parentId: 'primary-disc',
+        count: 20,
         breadcrumb: 'Primary / Catalog Matrix',
         title: 'Series Alpha',
+        headerSlot: createElement(
+          'div',
+          { 'data-testid': 'region-header-slot' },
+          'Region Picker',
+        ),
         headerActions: createElement(
           'button',
           { type: 'button', id: 'surface-export' },
@@ -488,13 +353,19 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
           ),
       },
       {
-        id: 'utilities',
-        label: 'Utilities',
-        shortLabel: 'Util',
-        railCode: 'UT',
+        kind: 'reports',
+        id: 'shared-disc',
+        label: 'Shared Geometry',
+        shortLabel: 'Geom',
+        railCode: '2D',
         pinnedBottom: true,
-        renderSidebar: () => createElement('div', null, 'Utilities Sidebar'),
-        renderMain: () => createElement('div', null, 'Utilities Canvas'),
+        groups: [
+          {
+            id: 'solid',
+            label: 'Solid Shapes',
+            items: [{ report: sampleCatalog[3], label: 'Square' }],
+          },
+        ],
       },
     ];
 
@@ -503,53 +374,57 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
         reports: sampleCatalog,
         selected: sampleCatalog[2],
         onSelect: () => {},
-        catalog,
-        surfaces,
+        sections,
       }),
     );
-    expect(inactiveHtml).toContain('data-slot="rail-discipline-group"');
-    expect(inactiveHtml).toContain('data-discipline-id="primary-disc"');
-    expect(inactiveHtml).toContain('data-slot="rail-surface-button"');
-    expect(inactiveHtml).toContain('data-surface-id="matrix"');
-    expect(inactiveHtml).toContain('data-surface-id="utilities"');
+    expect(inactiveHtml).toContain('aria-label="Workspace sections"');
+    expect(inactiveHtml).toContain('w-[296px]');
+    expect(inactiveHtml).toContain('w-[46px]');
+    expect(inactiveHtml).toContain('data-slot="rail-section-group"');
+    expect(inactiveHtml).toContain('data-section-id="primary-disc"');
+    expect(inactiveHtml).toContain('data-section-id="matrix"');
+    expect(inactiveHtml).toContain('data-section-id="shared-disc"');
     expect(inactiveHtml).toContain(
-      'aria-label="Catalog Matrix (Standard 1) (19)"',
+      'aria-label="Catalog Matrix (Standard 1) (20)"',
     );
+    expect(inactiveHtml).toContain('data-testid="region-header-slot"');
+    expect(inactiveHtml).toContain('Members');
+    expect(inactiveHtml).toContain('Clauses &amp; Data');
+    expect(inactiveHtml).toContain('Profile A');
+    expect(inactiveHtml).toContain('Yield strength summary');
+    expect(inactiveHtml).toContain('data-icon="i-beam"');
+    expect(inactiveHtml).toContain('aria-current="page"');
+    expect(inactiveHtml).not.toContain('role="tablist"');
+    expect(inactiveHtml).not.toContain('-left-1');
     expect(inactiveHtml).not.toContain('Matrix Sidebar Items');
+    // Collapsed tree section does not render its items initially
+    expect(inactiveHtml).not.toContain('Nominal yield strength');
 
     const activeSidebarHtml = renderToStaticMarkup(
       createElement(WorkspaceSidebar, {
         reports: sampleCatalog,
         selected: sampleCatalog[2],
         onSelect: () => {},
-        catalog,
-        surfaces,
+        sections,
         activeSurfaceId: 'matrix',
       }),
     );
     expect(activeSidebarHtml).toContain('Matrix Sidebar Items');
-    expect(activeSidebarHtml).not.toContain('Filter Primary / all…');
+    expect(activeSidebarHtml).toContain('data-testid="region-header-slot"');
 
-    const appCatalog: NonNullable<CalculationAppProps['catalog']> = {
-      disciplines,
-      classify: (report) => ({
-        report,
-        disciplineId:
-          report.id === 'square-section-properties'
-            ? 'shared-disc'
-            : 'primary-disc',
-        layer: report.kind === 'shared' ? 'reference' : 'primary',
-        sectionKey: 'group-a',
-        sectionLabel: 'Group A',
-        shortLabel: report.title,
-      }),
-    };
+    const buildNavSections: NonNullable<
+      CalculationAppProps['buildNavSections']
+    > = () =>
+      sections as unknown as WorkspaceNavSection<
+        Parameters<
+          NonNullable<CalculationAppProps['buildNavSections']>
+        >[0][number]
+      >[];
 
     const activeAppHtml = renderToStaticMarkup(
       createElement(CalculationApp, {
         brand: 'Workspace Brand',
-        catalog: appCatalog,
-        surfaces,
+        buildNavSections,
         activeSurfaceId: 'matrix',
         liveReload: false,
       }),
@@ -569,6 +444,26 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(activeAppHtml).not.toContain('id="pdf"');
     expect(activeAppHtml).not.toContain('id="checks"');
     expect(activeAppHtml).not.toContain('id="page-search"');
+
+    const bannerAppHtml = renderToStaticMarkup(
+      createElement(CalculationApp, {
+        brand: 'Structural Library',
+        navigation: 'sidebar',
+        liveReload: false,
+        preferDefaultRun: true,
+        banner: createElement(
+          'div',
+          { 'data-slot': 'custom-banner' },
+          'Custom notice',
+        ),
+        checksActions: createElement('a', { href: '/changes' }, 'See Changes'),
+      }),
+    );
+    expect(bannerAppHtml).toContain('Structural Library');
+    expect(bannerAppHtml).toContain('data-slot="custom-banner"');
+    expect(bannerAppHtml).toContain('Custom notice');
+    expect(bannerAppHtml).toContain('See Changes');
+    expect(bannerAppHtml).toContain('data-slot="page-search"');
 
     const hiddenInputsWorkspaceHtml = renderToStaticMarkup(
       createElement(CalculationWorkspace, {

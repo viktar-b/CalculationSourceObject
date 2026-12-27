@@ -19,7 +19,7 @@ export const DESIGN_BASES: Readonly<Record<DesignBasisId, DesignBasisMeta>> = {
   cen: {
     id: 'cen',
     label: 'EN 1993 · CEN',
-    selectLabel: 'EN 1993 · CEN (Recommended)',
+    selectLabel: 'CEN · Recommended',
     shortLabel: 'CEN',
     description:
       'CEN recommended Nationally Determined Parameters (γ_M0 = 1.0, γ_M1 = 1.0, γ_M2 = 1.25, η = 1.2).',
@@ -33,10 +33,10 @@ export const DESIGN_BASES: Readonly<Record<DesignBasisId, DesignBasisMeta>> = {
   uk: {
     id: 'uk',
     label: 'EN 1993 · UK NA',
-    selectLabel: 'EN 1993 · UK NA',
+    selectLabel: 'UK · BS EN 1993 NA',
     shortLabel: 'UK NA',
     description:
-      'UK National Annex LTB overlays for hot-rolled I/H, PFC, and RHS (NA.2.17/NA.2.18) and UK scalar NDPs (γ_M0 = 1.0, γ_M1 = 1.0, γ_M2 = 1.1, η = 1.0).',
+      'UK National Annex LTB overlays for hot-rolled I/H, welded I, PFC, and RHS (NA.2.17/NA.2.18) and UK scalar NDPs (γ_M0 = 1.0, γ_M1 = 1.0, γ_M2 = 1.1, η = 1.0).',
     scalarNdps: {
       gamma_m0: 1.0,
       gamma_m1: 1.0,
@@ -47,7 +47,7 @@ export const DESIGN_BASES: Readonly<Record<DesignBasisId, DesignBasisMeta>> = {
   de: {
     id: 'de',
     label: 'EN 1993 · Germany (DIN NA)',
-    selectLabel: 'EN 1993 · Germany (DIN NA)',
+    selectLabel: 'DE · DIN EN 1993 NA',
     shortLabel: 'DE (DIN NA)',
     description:
       'German DIN National Annex scalar NDPs on CEN modules (γ_M0 = 1.0, γ_M1 = 1.1, γ_M2 = 1.25, η = 1.2).',
@@ -240,25 +240,201 @@ export const SHAPE_MODE_REPORTS: Readonly<
   },
 };
 
+export type UkOverlayProfileKey = 'hot-rolled-i' | 'welded-i' | 'pfc' | 'rhs';
+export type UkOverlayCalcSlug =
+  'bending-ltb' | 'interaction' | 'beam-check' | 'beam-column-check';
+
+export interface Class3UkOverlayPair {
+  readonly profileKey: UkOverlayProfileKey;
+  readonly calcSlug: UkOverlayCalcSlug;
+  readonly cenReportId: string;
+  readonly ukReportId: string;
+}
+
+/** Complete 16-entry Class 3 UK National Annex overlay map covering all 4 LTB-affected profiles × 4 checks. */
+export const UK_CLASS3_OVERLAY_PAIRS: readonly Class3UkOverlayPair[] = [
+  {
+    profileKey: 'hot-rolled-i',
+    calcSlug: 'bending-ltb',
+    cenReportId: 'en1993-hot-formed-i-bending-ltb',
+    ukReportId: 'uk-en1993-hot-rolled-i-bending-ltb',
+  },
+  {
+    profileKey: 'hot-rolled-i',
+    calcSlug: 'interaction',
+    cenReportId: 'en1993-hot-formed-i-interaction',
+    ukReportId: 'uk-en1993-hot-rolled-i-interaction',
+  },
+  {
+    profileKey: 'hot-rolled-i',
+    calcSlug: 'beam-check',
+    cenReportId: 'en1993-hot-formed-i-beam-check',
+    ukReportId: 'uk-en1993-hot-rolled-i-beam-check',
+  },
+  {
+    profileKey: 'hot-rolled-i',
+    calcSlug: 'beam-column-check',
+    cenReportId: 'en1993-hot-formed-i-beam-column-check',
+    ukReportId: 'uk-en1993-hot-rolled-i-beam-column-check',
+  },
+  {
+    profileKey: 'welded-i',
+    calcSlug: 'bending-ltb',
+    cenReportId: 'en1993-welded-i-bending-ltb',
+    ukReportId: 'uk-en1993-welded-i-bending-ltb',
+  },
+  {
+    profileKey: 'welded-i',
+    calcSlug: 'interaction',
+    cenReportId: 'en1993-welded-i-interaction',
+    ukReportId: 'uk-en1993-welded-i-interaction',
+  },
+  {
+    profileKey: 'welded-i',
+    calcSlug: 'beam-check',
+    cenReportId: 'en1993-welded-i-beam-check',
+    ukReportId: 'uk-en1993-welded-i-beam-check',
+  },
+  {
+    profileKey: 'welded-i',
+    calcSlug: 'beam-column-check',
+    cenReportId: 'en1993-welded-i-beam-column-check',
+    ukReportId: 'uk-en1993-welded-i-beam-column-check',
+  },
+  {
+    profileKey: 'pfc',
+    calcSlug: 'bending-ltb',
+    cenReportId: 'en1993-pfc-bending-ltb',
+    ukReportId: 'uk-en1993-pfc-bending-ltb',
+  },
+  {
+    profileKey: 'pfc',
+    calcSlug: 'interaction',
+    cenReportId: 'en1993-pfc-interaction',
+    ukReportId: 'uk-en1993-pfc-interaction',
+  },
+  {
+    profileKey: 'pfc',
+    calcSlug: 'beam-check',
+    cenReportId: 'en1993-pfc-beam-check',
+    ukReportId: 'uk-en1993-pfc-beam-check',
+  },
+  {
+    profileKey: 'pfc',
+    calcSlug: 'beam-column-check',
+    cenReportId: 'en1993-pfc-beam-column-check',
+    ukReportId: 'uk-en1993-pfc-beam-column-check',
+  },
+  {
+    profileKey: 'rhs',
+    calcSlug: 'bending-ltb',
+    cenReportId: 'en1993-rhs-bending-ltb',
+    ukReportId: 'uk-en1993-rhs-bending-ltb',
+  },
+  {
+    profileKey: 'rhs',
+    calcSlug: 'interaction',
+    cenReportId: 'en1993-rhs-interaction',
+    ukReportId: 'uk-en1993-rhs-interaction',
+  },
+  {
+    profileKey: 'rhs',
+    calcSlug: 'beam-check',
+    cenReportId: 'en1993-rhs-beam-check',
+    ukReportId: 'uk-en1993-rhs-beam-check',
+  },
+  {
+    profileKey: 'rhs',
+    calcSlug: 'beam-column-check',
+    cenReportId: 'en1993-rhs-beam-column-check',
+    ukReportId: 'uk-en1993-rhs-beam-column-check',
+  },
+];
+
+export const UK_CLASS3_OVERLAY_BY_PROFILE_SLUG: ReadonlyMap<
+  string,
+  Class3UkOverlayPair
+> = new Map(
+  UK_CLASS3_OVERLAY_PAIRS.map((pair) => [
+    `${pair.profileKey}:${pair.calcSlug}`,
+    pair,
+  ]),
+);
+
+export const UK_CLASS3_OVERLAY_BY_CEN_ID: ReadonlyMap<
+  string,
+  Class3UkOverlayPair
+> = new Map(UK_CLASS3_OVERLAY_PAIRS.map((pair) => [pair.cenReportId, pair]));
+
+export const UK_CLASS3_OVERLAY_BY_UK_ID: ReadonlyMap<
+  string,
+  Class3UkOverlayPair
+> = new Map(UK_CLASS3_OVERLAY_PAIRS.map((pair) => [pair.ukReportId, pair]));
+
+export const REGION_ONLY_CLAUSE_JURISDICTION: Readonly<
+  Record<string, DesignBasisId>
+> = {
+  'uk-en1993-national-annex': 'uk',
+  'uk-en1993-ltb-curves': 'uk',
+  'de-en1993-national-annex': 'de',
+};
+
+export function getUkOverlayByProfileSlug(
+  profileKey: string,
+  calcSlug: string,
+): Class3UkOverlayPair | undefined {
+  return UK_CLASS3_OVERLAY_BY_PROFILE_SLUG.get(`${profileKey}:${calcSlug}`);
+}
+
+export function getUkOverlayForCenReport(
+  cenReportId: string,
+): string | undefined {
+  return UK_CLASS3_OVERLAY_BY_CEN_ID.get(cenReportId)?.ukReportId;
+}
+
+export function getCenPeerForUkReport(ukReportId: string): string | undefined {
+  return UK_CLASS3_OVERLAY_BY_UK_ID.get(ukReportId)?.cenReportId;
+}
+
+export function resolveReportIdForRegion(
+  reportId: string,
+  region: DesignBasisId,
+): string {
+  if (region === 'uk') {
+    return UK_CLASS3_OVERLAY_BY_CEN_ID.get(reportId)?.ukReportId ?? reportId;
+  }
+  return UK_CLASS3_OVERLAY_BY_UK_ID.get(reportId)?.cenReportId ?? reportId;
+}
+
+const SHAPE_TO_UK_PROFILE_KEY: Readonly<
+  Partial<Record<SectionShape, UkOverlayProfileKey>>
+> = {
+  hot_rolled_i: 'hot-rolled-i',
+  pfc: 'pfc',
+  rhs: 'rhs',
+};
+
 export const UK_OVERLAY_SHAPE_MODE_REPORTS: Readonly<
   Partial<Record<SectionShape, Readonly<Partial<Record<TableModeId, string>>>>>
-> = {
-  hot_rolled_i: {
-    'bending-ltb': 'uk-en1993-hot-rolled-i-bending-ltb',
-    'beam-check': 'uk-en1993-hot-rolled-i-beam-check',
-    'beam-column-check': 'uk-en1993-hot-rolled-i-beam-column-check',
-  },
-  pfc: {
-    'bending-ltb': 'uk-en1993-pfc-bending-ltb',
-    'beam-check': 'uk-en1993-pfc-beam-check',
-    'beam-column-check': 'uk-en1993-pfc-beam-column-check',
-  },
-  rhs: {
-    'bending-ltb': 'uk-en1993-rhs-bending-ltb',
-    'beam-check': 'uk-en1993-rhs-beam-check',
-    'beam-column-check': 'uk-en1993-rhs-beam-column-check',
-  },
-};
+> = Object.fromEntries(
+  (
+    Object.entries(SHAPE_TO_UK_PROFILE_KEY) as [
+      SectionShape,
+      UkOverlayProfileKey,
+    ][]
+  ).map(([shape, profileKey]) => [
+    shape,
+    Object.fromEntries(
+      (['bending-ltb', 'beam-check', 'beam-column-check'] as const)
+        .map((mode) => [
+          mode,
+          UK_CLASS3_OVERLAY_BY_PROFILE_SLUG.get(`${profileKey}:${mode}`)
+            ?.ukReportId,
+        ])
+        .filter((entry): entry is [TableModeId, string] => Boolean(entry[1])),
+    ),
+  ]),
+);
 
 export interface SeriesGroupMeta {
   readonly label: string;
@@ -267,20 +443,20 @@ export interface SeriesGroupMeta {
 
 export const SERIES_GROUPS: readonly SeriesGroupMeta[] = [
   {
-    label: 'European EN 10365',
+    label: 'European I & H',
     ids: ['ipe', 'hea', 'heb', 'hem', 'upe'],
   },
   {
-    label: 'UK EN 10365',
-    ids: ['ub', 'uc', 'ubp', 'pfc', 'tee-ub', 'tee-uc'],
+    label: 'UK Open Sections',
+    ids: ['ub', 'uc', 'ubp', 'pfc'],
   },
   {
     label: 'Hollow Sections',
-    ids: ['chs-hf', 'shs-hf', 'rhs-hf', 'ehs-hf', 'chs-cf', 'shs-cf', 'rhs-cf'],
+    ids: ['shs-hf', 'shs-cf', 'rhs-hf', 'rhs-cf', 'chs-hf', 'chs-cf', 'ehs-hf'],
   },
   {
-    label: 'Angles',
-    ids: ['equal-angle', 'unequal-angle'],
+    label: 'Angles & Tees',
+    ids: ['equal-angle', 'unequal-angle', 'tee-ub', 'tee-uc'],
   },
 ];
 

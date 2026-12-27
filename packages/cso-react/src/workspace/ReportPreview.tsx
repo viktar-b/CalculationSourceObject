@@ -225,7 +225,6 @@ export function ReportPreview({
       setError(undefined);
       if (renderedHtmlRef.current !== cached.html) {
         setFrameReady(false);
-        setFrameHeight(undefined);
         matchesRef.current = [];
         onCountRef.current?.(0);
       }
@@ -237,15 +236,16 @@ export function ReportPreview({
     }
     const controller = new AbortController();
     const cacheEpoch = getWorkspacePreviewCacheEpoch(htmlUrl);
-    setHtml(undefined);
     setError(undefined);
-    setFrameReady(false);
-    setFrameHeight(undefined);
-    matchesRef.current = [];
-    outlineRef.current = [];
-    onCountRef.current?.(0);
-    onOutlineRef.current?.([]);
-    publishActiveOutline(undefined);
+    if (renderedHtmlRef.current === undefined) {
+      setFrameReady(false);
+      setFrameHeight(undefined);
+      matchesRef.current = [];
+      outlineRef.current = [];
+      onCountRef.current?.(0);
+      onOutlineRef.current?.([]);
+      publishActiveOutline(undefined);
+    }
     void (async () => {
       try {
         const response = await fetch(htmlUrl, { signal: controller.signal });
@@ -273,12 +273,25 @@ export function ReportPreview({
             outline: extracted,
           });
         }
+        if (renderedHtmlRef.current !== preparedHtml) {
+          setFrameReady(false);
+          matchesRef.current = [];
+          onCountRef.current?.(0);
+        }
         outlineRef.current = extracted;
         onOutlineRef.current?.(extracted);
         publishActiveOutline(extracted[0]?.id);
         setHtml(preparedHtml);
       } catch (cause) {
         if (!controller.signal.aborted) {
+          setHtml(undefined);
+          setFrameReady(false);
+          setFrameHeight(undefined);
+          matchesRef.current = [];
+          outlineRef.current = [];
+          onCountRef.current?.(0);
+          onOutlineRef.current?.([]);
+          publishActiveOutline(undefined);
           setError(cause instanceof Error ? cause.message : 'Preview failed');
         }
       }

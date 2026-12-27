@@ -22,7 +22,6 @@ const workspaceControlImports = new Set([
   '@base-ui/react/drawer',
   '@base-ui/react/input',
   '@base-ui/react/menu',
-  '@base-ui/react/scroll-area',
   'class-variance-authority',
   'cn',
 ]);

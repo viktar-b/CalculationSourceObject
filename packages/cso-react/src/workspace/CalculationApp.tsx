@@ -80,9 +80,9 @@ import {
 } from './ui/icons.tsx';
 import { Input } from './ui/input.tsx';
 import {
-  type WorkspaceCatalogConfig,
-  type WorkspaceCustomSurface,
+  type WorkspaceNavSection,
   WorkspaceSidebar,
+  type WorkspaceSurfaceNavSection,
 } from './WorkspaceNavigator.tsx';
 
 export interface CalculationAppReportRequest {
@@ -104,6 +104,21 @@ export interface CalculationAppInputToolbarContext {
   ) => void;
 }
 
+export interface CalculationAppDefaultInputContext {
+  readonly report: CatalogReportSummary;
+  readonly definition: CalculationDefinition;
+  readonly locationInputs?: Readonly<Record<string, string>>;
+}
+
+export interface CalculationAppCommittedInputsContext {
+  readonly report: CatalogReportSummary;
+  readonly definition: CalculationDefinition;
+  /** Full committed input values for every declared input (schema defaults + contextual defaults + user edits). */
+  readonly values: Readonly<Record<string, string>>;
+  /** Whether the commit came from form submission or programmatic input toolbar apply. */
+  readonly source: 'submit' | 'apply';
+}
+
 export interface CalculationAppProps {
   /** Custom brand content displayed on the left side of the header. Defaults to "CSO". */
   readonly brand?: ReactNode;
@@ -113,10 +128,25 @@ export interface CalculationAppProps {
   readonly checksActions?:
     | ReactNode
     | ((report: CatalogReportSummary | undefined) => ReactNode);
+  /** Optional non-destructive banner rendered above the formula sheet preview (e.g. context notices). */
+  readonly banner?:
+    | ReactNode
+    | ((report: CatalogReportSummary | undefined) => ReactNode);
   /** Optional domain-agnostic toolbar rendered above the inputs form inside the Inputs drawer. */
   readonly renderInputToolbar?: (
     context: CalculationAppInputToolbarContext,
   ) => ReactNode;
+  /**
+   * Optional host resolver supplying contextual numeric default overrides (e.g. from reserved query parameters)
+   * layered above schema defaults and below explicit URL query overrides.
+   */
+  readonly resolveDefaultInputOverrides?: (
+    context: CalculationAppDefaultInputContext,
+  ) => Readonly<Record<string, number>> | undefined;
+  /** Optional callback fired whenever valid inputs are explicitly committed (form submit or calculated toolbar apply). */
+  readonly onInputsCommitted?: (
+    context: CalculationAppCommittedInputsContext,
+  ) => void;
   /** Optional single-writer workspace router. Defaults to a zero-config hash router when omitted. */
   readonly router?: WorkspaceRouter;
   /** Query parameter keys owned by the host application that should not trigger unknown-input warnings. */
@@ -129,8 +159,10 @@ export interface CalculationAppProps {
   readonly reportRequest?: CalculationAppReportRequest;
   /** Optional callback invoked when the user switches reports in the workspace navigator. */
   readonly onSelectReport?: (report: CatalogReportSummary) => void;
-  /** Optional custom workspace surfaces rendered inside the persistent workspace shell and discipline rail. */
-  readonly surfaces?: readonly WorkspaceCustomSurface[];
+  /** Optional declarative builder for workspace navigation sections (reports trees and custom surfaces). Omit for zero-config auto-grouping. */
+  readonly buildNavSections?: (
+    reports: readonly CatalogReportSummary[],
+  ) => readonly WorkspaceNavSection<CatalogReportSummary>[];
   /** Active custom surface ID, or undefined when viewing calculation sheets. */
   readonly activeSurfaceId?: string;
   /** Callback invoked when activating a custom surface or returning to calculation sheets (`undefined`). */
@@ -151,8 +183,6 @@ export interface CalculationAppProps {
   readonly preferDefaultRun?: boolean;
   /** Prefer CDN-cacheable `GET /api/reports/{id}/runs/resolve` for non-default inputs when URL length permits, falling back to `POST /api/reports/{id}/runs`. Defaults to `preferDefaultRun`. */
   readonly preferCacheableGet?: boolean;
-  /** Optional multi-discipline catalog taxonomy enabling the discipline rail + section tree sidebar. */
-  readonly catalog?: WorkspaceCatalogConfig<CatalogReportSummary>;
   /** Optional className applied to the outer `<CalculationWorkspace>`. */
   readonly className?: string;
 }
@@ -311,18 +341,99 @@ function formatIssueReason(reason: QueryInputOverrideIssue['reason']): string {
   }
 }
 
+function canonicalNumericRecordSignature(
+  overrides: Readonly<Record<string, number>> | undefined,
+): string {
+  if (!overrides) return '';
+  const keys = Object.keys(overrides).sort();
+  if (keys.length === 0) return '';
+  return JSON.stringify(keys.map((key) => [key, overrides[key]]));
+}
+
+function withContextualDefaults(
+  inputs: CalculationDefinition['inputs'],
+  overrides: Readonly<Record<string, number>> | undefined,
+): CalculationDefinition['inputs'] {
+  if (!overrides || Object.keys(overrides).length === 0) return inputs;
+  const schemaDefaults = defaultInputValues(inputs);
+  const validated = applyNumericInputOverrides(
+    inputs,
+    schemaDefaults,
+    overrides,
+  );
+  if (validated.appliedCount === 0) return inputs;
+  return inputs.map((input) => {
+    if (!Object.hasOwn(overrides, input.name)) return input;
+    const appliedRaw = validated.values[input.name];
+    if (appliedRaw === undefined || appliedRaw === schemaDefaults[input.name]) {
+      return input;
+    }
+    const numeric = Number(appliedRaw);
+    if (!Number.isFinite(numeric)) return input;
+    return {
+      ...input,
+      default: numeric,
+      defaultNumericKind: input.numericType,
+    };
+  });
+}
+
+function findReportBreadcrumb(
+  sections: readonly WorkspaceNavSection<Report>[] | undefined,
+  report: Report | undefined,
+): string | undefined {
+  if (!report) return undefined;
+  if (sections) {
+    for (const section of sections) {
+      if (section.kind !== 'reports') continue;
+      if (section.getReportBreadcrumb && section.ownsReport?.(report)) {
+        const custom = section.getReportBreadcrumb(report);
+        if (custom) return custom;
+      }
+      for (const tree of section.treeSections ?? []) {
+        for (const group of tree.groups ?? []) {
+          if (group.items.some((item) => item.report.id === report.id)) {
+            return section.getReportBreadcrumb
+              ? (section.getReportBreadcrumb(report) ??
+                  `${section.label} / ${group.label}`)
+              : `${section.label} / ${group.label}`;
+          }
+        }
+        if (tree.items?.some((item) => item.report.id === report.id)) {
+          return section.getReportBreadcrumb
+            ? (section.getReportBreadcrumb(report) ??
+                `${section.label} / ${tree.label}`)
+            : `${section.label} / ${tree.label}`;
+        }
+      }
+      for (const group of section.groups ?? []) {
+        if (group.items.some((item) => item.report.id === report.id)) {
+          return section.getReportBreadcrumb
+            ? (section.getReportBreadcrumb(report) ??
+                `${section.label} / ${group.label}`)
+            : `${section.label} / ${group.label}`;
+        }
+      }
+    }
+  }
+  return report.group ? formatGroupLabel(report.group) : undefined;
+}
+
 export function CalculationApp({
   brand,
   headerActions,
   checksActions,
+  banner,
   renderInputToolbar,
+  resolveDefaultInputOverrides,
+  onInputsCommitted,
   router: externalRouter,
   reservedQueryParams,
   initialReportId,
   initialInputs,
   reportRequest,
   onSelectReport,
-  surfaces,
+  buildNavSections,
   activeSurfaceId,
   onSelectSurface,
   navigation = 'auto',
@@ -330,7 +441,6 @@ export function CalculationApp({
   liveReload = true,
   preferDefaultRun = false,
   preferCacheableGet,
-  catalog,
   className,
 }: CalculationAppProps) {
   const base = apiBaseUrl.replace(/\/+$/, '');
@@ -343,19 +453,30 @@ export function CalculationApp({
   const activeRouter = externalRouter ?? internalHashRouter;
   const routerLocation = activeRouter.location;
 
-  const effectiveSurfaceId =
-    activeSurfaceId ??
-    (routerLocation.kind === 'surface' ? routerLocation.surfaceId : undefined);
-  const activeSurface = effectiveSurfaceId
-    ? surfaces?.find((surface) => surface.id === effectiveSurfaceId)
-    : undefined;
-
   const reservedKeySet = useMemo(
     () => new Set<string>(reservedQueryParams ?? []),
     [reservedQueryParams],
   );
 
   const [reports, setReports] = useState<Report[]>([]);
+  const navSections = useMemo(
+    () => (buildNavSections ? buildNavSections(reports) : undefined),
+    [buildNavSections, reports],
+  );
+  const surfaceSections = useMemo(
+    () =>
+      navSections?.filter(
+        (section): section is WorkspaceSurfaceNavSection =>
+          section.kind === 'surface',
+      ),
+    [navSections],
+  );
+  const effectiveSurfaceId =
+    activeSurfaceId ??
+    (routerLocation.kind === 'surface' ? routerLocation.surfaceId : undefined);
+  const activeSurface = effectiveSurfaceId
+    ? surfaceSections?.find((surface) => surface.id === effectiveSurfaceId)
+    : undefined;
   const [selectedId, setSelectedId] = useState<string>();
   const [imperativeSelection, setImperativeSelection] = useState<{
     readonly reportId: string;
@@ -484,7 +605,9 @@ export function CalculationApp({
   const resolvedNav = resolveNavigationMode(reports, navigation);
   const isSidebarMode =
     resolvedNav === 'sidebar' ||
-    (navigation !== 'dropdown' && Boolean(activeSurface));
+    (navigation !== 'dropdown' &&
+      (Boolean(activeSurface) ||
+        Boolean(navSections && navSections.length > 1)));
 
   useEffect(() => {
     if (imperativeSelection !== undefined && !hasActiveImperativeSelection) {
@@ -578,7 +701,7 @@ export function CalculationApp({
     const preview = previewRef.current;
     if (!preview) return;
     const syncWidth = () => {
-      setPreviewFitsRail(preview.clientWidth >= 1096);
+      setPreviewFitsRail(preview.clientWidth >= 1070);
     };
     syncWidth();
     if (typeof ResizeObserver === 'undefined') return;
@@ -628,14 +751,31 @@ export function CalculationApp({
     [activeRouter, locationInputs, selected?.id, supportsUrlAnchors],
   );
 
+  const resolveDefaultInputOverridesRef = useRef(resolveDefaultInputOverrides);
+  resolveDefaultInputOverridesRef.current = resolveDefaultInputOverrides;
+
   const syncReportUrlInputs = useCallback(
     (
       reportId: string,
       activeDefinition: CalculationDefinition,
       activeValues: Readonly<Record<string, string>>,
     ) => {
-      const diff = diffInputValuesFromDefaults(
+      const targetReport = reportsRef.current.find(
+        (report) => report.id === reportId,
+      );
+      const contextualOverrides = targetReport
+        ? resolveDefaultInputOverridesRef.current?.({
+            report: targetReport,
+            definition: activeDefinition,
+            locationInputs: locationInputsRef.current,
+          })
+        : undefined;
+      const effectiveDefaultInputs = withContextualDefaults(
         activeDefinition.inputs,
+        contextualOverrides,
+      );
+      const diff = diffInputValuesFromDefaults(
+        effectiveDefaultInputs,
         activeValues,
       );
       const nextInputs: Record<string, string> = {};
@@ -650,7 +790,9 @@ export function CalculationApp({
         nextInputs[key] = value;
       }
       const nextSignature = canonicalQuerySignature(nextInputs);
-      lastExecutedInputKeyRef.current = `${reportId}|${nextSignature}|${seedNonce}`;
+      const nextContextualSignature =
+        canonicalNumericRecordSignature(contextualOverrides);
+      lastExecutedInputKeyRef.current = `${reportId}|${nextSignature}|${nextContextualSignature}|${seedNonce}`;
       setUrlParamIssues([]);
       setWarningDismissed(false);
 
@@ -711,7 +853,7 @@ export function CalculationApp({
       return;
     }
     if (surfaceId !== undefined) {
-      const surface = surfaces?.find((item) => item.id === surfaceId);
+      const surface = surfaceSections?.find((item) => item.id === surfaceId);
       activeRouter.navigate({
         kind: 'surface',
         surfaceId,
@@ -776,9 +918,23 @@ export function CalculationApp({
       setWarningDismissed(false);
       return;
     }
+    const schemaDefaults = defaultInputValues(definition.inputs);
+    const contextualOverrides = resolveDefaultInputOverridesRef.current?.({
+      report: selected,
+      definition,
+      locationInputs: locationInputsRef.current,
+    });
+    const baseValues =
+      contextualOverrides && Object.keys(contextualOverrides).length > 0
+        ? applyNumericInputOverrides(
+            definition.inputs,
+            schemaDefaults,
+            contextualOverrides,
+          ).values
+        : schemaDefaults;
     const applied = applyQueryInputOverrides(
       definition.inputs,
-      defaultInputValues(definition.inputs),
+      baseValues,
       locationInputsRef.current ?? {},
       { reservedKeys: reservedKeySet },
     );
@@ -829,7 +985,6 @@ export function CalculationApp({
     const started = ++revision.current;
     const cacheEpoch = getWorkspaceCacheEpoch(base);
     setBusy(true);
-    setRun(undefined);
     setStatus('Calculating…');
     setProblem(undefined);
     try {
@@ -902,6 +1057,7 @@ export function CalculationApp({
       if (started === revision.current) {
         const message =
           error instanceof Error ? error.message : 'Calculation failed';
+        setRun(undefined);
         setStatus(message);
         setProblem(message);
       }
@@ -1064,8 +1220,7 @@ export function CalculationApp({
     setValues({});
     setUrlParamIssues([]);
     setWarningDismissed(false);
-    setRun(undefined);
-    setBusy(false);
+    setBusy(true);
     setStatus(`Loading ${currentReport.title}…`);
     setProblem(undefined);
     const cacheEpoch = getWorkspaceCacheEpoch(base);
@@ -1087,6 +1242,8 @@ export function CalculationApp({
         if (active && started === revision.current) {
           const message =
             error instanceof Error ? error.message : 'Cannot load calculation';
+          setRun(undefined);
+          setBusy(false);
           setStatus(message);
           setProblem(message);
         }
@@ -1112,13 +1269,28 @@ export function CalculationApp({
     );
     if (!currentReport) return;
 
-    const executionKey = `${loadedDefinition.reportId}|${locationInputsSignature}|${seedNonce}`;
+    const parsed = loadedDefinition.definition;
+    const contextualOverrides = resolveDefaultInputOverrides?.({
+      report: currentReport,
+      definition: parsed,
+      locationInputs,
+    });
+    const contextualSignature =
+      canonicalNumericRecordSignature(contextualOverrides);
+    const executionKey = `${loadedDefinition.reportId}|${locationInputsSignature}|${contextualSignature}|${seedNonce}`;
     if (lastExecutedInputKeyRef.current === executionKey) return;
     lastExecutedInputKeyRef.current = executionKey;
 
-    const parsed = loadedDefinition.definition;
-    const defaults = defaultInputValues(parsed.inputs);
-    let initialValues = defaults;
+    const schemaDefaults = defaultInputValues(parsed.inputs);
+    const baseValues =
+      contextualOverrides && Object.keys(contextualOverrides).length > 0
+        ? applyNumericInputOverrides(
+            parsed.inputs,
+            schemaDefaults,
+            contextualOverrides,
+          ).values
+        : schemaDefaults;
+    let initialValues = baseValues;
     let nextIssues: readonly QueryInputOverrideIssue[] = [];
 
     const pendingSeed = pendingSeededInputsRef.current;
@@ -1126,7 +1298,7 @@ export function CalculationApp({
       pendingSeededInputsRef.current = undefined;
       const applied = applyNumericInputOverrides(
         parsed.inputs,
-        defaults,
+        baseValues,
         pendingSeed.overrides,
       );
       initialValues = applied.values;
@@ -1138,7 +1310,7 @@ export function CalculationApp({
     ) {
       const applied = applyQueryInputOverrides(
         parsed.inputs,
-        defaults,
+        baseValues,
         locationInputs,
         { reservedKeys: reservedKeySet },
       );
@@ -1168,6 +1340,7 @@ export function CalculationApp({
     locationInputs,
     locationInputsSignature,
     reservedKeySet,
+    resolveDefaultInputOverrides,
     routerControlsSelection,
     seedNonce,
     sheetActivated,
@@ -1217,7 +1390,12 @@ export function CalculationApp({
       }
       setCachedWorkspaceDefinition(base, retained.id, parsed);
       const merged = mergeReloadedInputValues(parsed.inputs, valuesRef.current);
-      lastExecutedInputKeyRef.current = `${retained.id}|${canonicalQuerySignature(locationInputsRef.current)}|${seedNonce}`;
+      const reloadedContextual = resolveDefaultInputOverridesRef.current?.({
+        report: retained,
+        definition: parsed,
+        locationInputs: locationInputsRef.current,
+      });
+      lastExecutedInputKeyRef.current = `${retained.id}|${canonicalQuerySignature(locationInputsRef.current)}|${canonicalNumericRecordSignature(reloadedContextual)}|${seedNonce}`;
       setLoadedDefinition({ reportId: retained.id, definition: parsed });
       setValues(merged);
       setProblem(undefined);
@@ -1260,6 +1438,12 @@ export function CalculationApp({
     if (!definition || !selected) return;
     if (canCalculateInputValues(definition.inputs, values)) {
       syncReportUrlInputs(selected.id, definition, values);
+      onInputsCommitted?.({
+        report: selected,
+        definition,
+        values,
+        source: 'submit',
+      });
     }
     void calculate(selected, definition, values);
   }
@@ -1292,6 +1476,12 @@ export function CalculationApp({
       canCalculateInputValues(definition.inputs, nextValues)
     ) {
       syncReportUrlInputs(selected.id, definition, nextValues);
+      onInputsCommitted?.({
+        report: selected,
+        definition,
+        values: nextValues,
+        source: 'apply',
+      });
       void calculate(selected, definition, nextValues);
     } else {
       setRun(undefined);
@@ -1414,20 +1604,10 @@ export function CalculationApp({
     </>
   ) : undefined;
 
-  const selectedCatalogItem =
-    selected && catalog ? catalog.classify(selected) : undefined;
-  const selectedDiscipline = selectedCatalogItem
-    ? catalog?.disciplines.find(
-        (discipline) => discipline.id === selectedCatalogItem.disciplineId,
-      )
-    : undefined;
-  const breadcrumbText = selectedCatalogItem
-    ? [selectedDiscipline?.label, selectedCatalogItem.sectionLabel]
-        .filter(Boolean)
-        .join(' / ')
-    : selected?.group
-      ? formatGroupLabel(selected.group)
-      : undefined;
+  const breadcrumbText = useMemo(
+    () => findReportBreadcrumb(navSections, selected),
+    [navSections, selected],
+  );
 
   const reportTitle = activeSurface ? (
     <div className="cso-workspace-title flex min-w-0 flex-1 items-center gap-2 overflow-hidden px-1">
@@ -1466,8 +1646,7 @@ export function CalculationApp({
       selected={selected}
       onSelect={selectReport}
       buildReportHref={buildReportHref}
-      catalog={catalog}
-      surfaces={surfaces}
+      sections={navSections}
       activeSurfaceId={activeSurface?.id}
       onSelectSurface={handleSelectSurface}
       open={sidebarOpen}
@@ -1476,6 +1655,60 @@ export function CalculationApp({
       searchInputRef={sidebarSearchRef}
     />
   ) : undefined;
+
+  const customBanner = !activeSurface
+    ? typeof banner === 'function'
+      ? banner(selected)
+      : banner
+    : undefined;
+  const urlWarningBanner =
+    !activeSurface && !warningDismissed && urlParamIssues.length > 0 ? (
+      <div
+        role="status"
+        aria-live="polite"
+        data-slot="url-param-warning"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-100 sm:px-6"
+      >
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="font-medium">
+            Ignored {urlParamIssues.length}{' '}
+            {urlParamIssues.length === 1 ? 'URL parameter' : 'URL parameters'}{' '}
+            (defaults used instead):
+          </p>
+          <ul className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-amber-900/90 dark:text-amber-200/90">
+            {urlParamIssues.map((issue) => (
+              <li
+                key={`${issue.key}:${issue.reason}`}
+                data-param-key={issue.key}
+                data-param-reason={issue.reason}
+                title={issue.message}
+              >
+                <code>{issue.key}</code> ({formatIssueReason(issue.reason)})
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={clearInvalidUrlParams}
+          >
+            Clean URL
+          </Button>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Dismiss URL parameter warning"
+            onClick={() => setWarningDismissed(true)}
+          >
+            <CloseIcon className="size-3.5" />
+          </Button>
+        </div>
+      </div>
+    ) : undefined;
 
   const hasPageSearch = pageSearchQuery.trim().length > 0;
   const displayMatchNumber =
@@ -1551,54 +1784,11 @@ export function CalculationApp({
       status={activeSurface ? undefined : status}
       problem={activeSurface ? undefined : problem}
       banner={
-        !activeSurface && !warningDismissed && urlParamIssues.length > 0 ? (
-          <div
-            role="status"
-            aria-live="polite"
-            data-slot="url-param-warning"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-100 sm:px-6"
-          >
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="font-medium">
-                Ignored {urlParamIssues.length}{' '}
-                {urlParamIssues.length === 1
-                  ? 'URL parameter'
-                  : 'URL parameters'}{' '}
-                (defaults used instead):
-              </p>
-              <ul className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-amber-900/90 dark:text-amber-200/90">
-                {urlParamIssues.map((issue) => (
-                  <li
-                    key={`${issue.key}:${issue.reason}`}
-                    data-param-key={issue.key}
-                    data-param-reason={issue.reason}
-                    title={issue.message}
-                  >
-                    <code>{issue.key}</code> ({formatIssueReason(issue.reason)})
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={clearInvalidUrlParams}
-              >
-                Clean URL
-              </Button>
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                aria-label="Dismiss URL parameter warning"
-                onClick={() => setWarningDismissed(true)}
-              >
-                <CloseIcon className="size-3.5" />
-              </Button>
-            </div>
-          </div>
+        customBanner || urlWarningBanner ? (
+          <>
+            {customBanner}
+            {urlWarningBanner}
+          </>
         ) : undefined
       }
       checks={
@@ -1861,6 +2051,7 @@ export function CalculationApp({
                       id="evidence"
                       hidden={
                         !run ||
+                        busy ||
                         (run.pdf !== undefined &&
                           run.checks.rendering.status === 'not_applicable')
                       }

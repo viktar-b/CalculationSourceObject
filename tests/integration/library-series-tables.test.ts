@@ -299,10 +299,10 @@ describe('3. Series table config, 20 series, Design Basis routing, UK NA.2.18 k_
     const knownIds = new Set(reports.map((r) => r.id));
 
     expect(SERIES_GROUPS.map((g) => g.label)).toEqual([
-      'European EN 10365',
-      'UK EN 10365',
+      'European I & H',
+      'UK Open Sections',
       'Hollow Sections',
-      'Angles',
+      'Angles & Tees',
     ]);
     const groupedIds = SERIES_GROUPS.flatMap((g) => g.ids);
     expect(groupedIds).toHaveLength(20);
@@ -2301,7 +2301,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       const sidebar = page.locator('.cso-workspace-sidebar');
       await sidebar.waitFor({ state: 'visible' });
       const steelGroup = sidebar.locator(
-        '[data-slot="rail-discipline-group"][data-discipline-id="steel"]',
+        '[data-slot="rail-section-group"][data-section-id="steel"]',
       );
       await steelGroup.waitFor({ state: 'visible' });
       const steelRailBtn = steelGroup.getByRole('button', {
@@ -2316,9 +2316,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         '/tables/en/ipe/properties?basis=cen',
       );
       expect(await steelGroup.locator('.rounded-full').count()).toBe(0);
+      expect(await sidebar.getByRole('tablist').count()).toBe(0);
 
       // Verify sidebar report items render real canonical <a href> links and do NOT hijack modifier-clicks
-      await sidebar.getByRole('tab', { name: 'Sections' }).click();
       const hotRolledBeamLink = sidebar.locator(
         'a[href="/standards/en1993/gen1/cen/hot-rolled-i/beam-check"]',
       );
@@ -2430,10 +2430,10 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       ).toBe('/tables/en/ub/properties?basis=cen');
       const sidebarText = (await seriesSidebar.textContent()) ?? '';
       for (const groupName of [
-        'European EN 10365',
-        'UK EN 10365',
+        'European I & H',
+        'UK Open Sections',
         'Hollow Sections',
-        'Angles',
+        'Angles & Tees',
       ]) {
         expect(sidebarText).toContain(groupName);
       }
@@ -2441,8 +2441,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(sidebarText).toContain('HEM');
       expect(sidebarText).toContain('UPE');
 
-      // Cold visit defaults to IPE + EN 1993 · CEN
-      const basisSelect = page.locator('#design-basis');
+      // Duplicate #design-basis inside SeriesTablesPage is gone; shared sidebar [data-slot="region-select"] controls basis
+      expect(await page.locator('#design-basis').count()).toBe(0);
+      const basisSelect = sidebar.locator('[data-slot="region-select"]');
       expect(await basisSelect.inputValue()).toBe('cen');
       await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
       await page.getByText('Verified', { exact: true }).waitFor();
@@ -2478,16 +2479,16 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       );
       await page.getByText('168.3x6.3 CHS').waitFor({ timeout: 30_000 });
 
-      const seriesFilter = seriesSidebar.getByRole('searchbox', {
-        name: 'Filter series',
+      const unifiedSearch = sidebar.getByRole('searchbox', {
+        name: 'Filter calculations',
       });
-      await seriesFilter.fill('SHS');
-      await seriesSidebar.locator('[data-series-id="shs-hf"]').click();
+      await unifiedSearch.fill('SHS');
+      await sidebar.locator('a[href^="/tables/en/shs-hf/"]').first().click();
       await page.waitForFunction(
         () => window.location.pathname === '/tables/en/shs-hf/properties',
       );
       await page.getByText('200x200x10 SHS').waitFor({ timeout: 30_000 });
-      await seriesFilter.fill('');
+      await unifiedSearch.fill('');
 
       // 4. Switch to UB in sidebar, enter Beam Sizer mode, switch Design Basis to UK NA
       await seriesSidebar.locator('[data-series-id="ub"]').click();
@@ -2697,24 +2698,49 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('link', { name: /457x191x82 UB/ })
         .waitFor({ state: 'visible' });
 
-      // 6b. Drill down again, switch to another report in sidebar -> verify ← Back to Table clears,
-      //     Browser Back & Forward work across report switches, and See Changes -> Open calculator stays canonical.
+      // 6b. Drill down again -> sibling hop on same profile PRESERVES ← Back to UB Table + sticky section geometry,
+      //     while Reset or cross-profile navigation clears both; Browser Back/Forward and See Changes stay canonical.
       await page.getByRole('link', { name: /457x191x82 UB/ }).click();
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       await backToTableLink.waitFor({ state: 'visible' });
+      const stickyChip = page.locator('[data-slot="sticky-section-chip"]');
+      await stickyChip.waitFor({ state: 'visible' });
+      expect((await stickyChip.textContent()) ?? '').toContain('457x191x82 UB');
 
-      await sidebar.getByRole('tab', { name: 'Sections' }).click();
       const hotRolledPropsLink = sidebar.locator(
-        'a[href="/standards/en1993/gen1/cen/hot-rolled-i/properties"]',
+        'a[href^="/standards/en1993/gen1/cen/hot-rolled-i/properties"]',
       );
       await hotRolledPropsLink.click();
       await page.waitForFunction(
         () =>
           window.location.pathname ===
-          '/standards/en1993/gen1/cen/hot-rolled-i/properties',
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          Number(
+            new URLSearchParams(window.location.search).get('section_depth'),
+          ) === 460 &&
+          new URLSearchParams(window.location.search).get('basis') === 'uk',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      // Same-profile sibling hop preserves ← Back to UB Table and sticky section chip
+      await backToTableLink.waitFor({ state: 'visible' });
+      await stickyChip.waitFor({ state: 'visible' });
+      expect(
+        await page.locator('[data-slot="url-param-warning"]').count(),
+      ).toBe(0);
+
+      // Clicking Reset clears sticky section chip, ← Back to Table, and geometry overrides while keeping ?basis=uk
+      await page.locator('[data-slot="reset-sticky-section"]').click();
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          window.location.search === '?basis=uk',
       );
       await page
         .getByRole('status')
@@ -2723,6 +2749,22 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(
         await page.locator('[data-slot="back-to-table-link"]').count(),
       ).toBe(0);
+      expect(
+        await page.locator('[data-slot="sticky-section-chip"]').count(),
+      ).toBe(0);
+
+      // Switch Region back to CEN so subsequent Back/Forward + See Changes test runs on CEN
+      await basisSelect.selectOption('cen');
+      await page.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          window.location.search === '',
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
 
       // Switch to a second report in sidebar, then verify Browser Back & Forward work cleanly
       await hotRolledBeamLink.click();
@@ -2806,7 +2848,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       await page
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 30_000 });
-      expect(await page.locator('#design-basis').inputValue()).toBe('de');
+      expect(await basisSelect.inputValue()).toBe('de');
       expect(
         await page
           .locator(
@@ -2874,7 +2916,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       await page
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 30_000 });
-      expect(await page.locator('#design-basis').inputValue()).toBe('cen');
+      expect(await basisSelect.inputValue()).toBe('cen');
       expect(
         await page
           .locator(
@@ -2960,7 +3002,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(
         await page.locator('#param-moment_modification_kc').inputValue(),
       ).toBe('0.816497');
-      await page.locator('#design-basis').selectOption('cen');
+      await basisSelect.selectOption('cen');
       await page.waitForFunction(
         () =>
           new URLSearchParams(window.location.search).get('basis') === 'cen',
@@ -2999,8 +3041,8 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         () => window.location.pathname === '/tables/en/ub/properties',
       );
       await page.getByText('457x191x82 UB').waitFor({ timeout: 30_000 });
-      if ((await page.locator('#design-basis').inputValue()) !== 'cen') {
-        await page.locator('#design-basis').selectOption('cen');
+      if ((await basisSelect.inputValue()) !== 'cen') {
+        await basisSelect.selectOption('cen');
       }
       await page.getByRole('tab', { name: /Beam Sizer/i }).click();
       await page.waitForFunction(
@@ -3089,7 +3131,8 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         })
         .waitFor({ state: 'visible' });
 
-      // 11c. Real <a href> outline links (both subbar menu and docked right rail) & #fragment anchor alignment after doc.fonts.ready
+      // 11c. Real <a href> outline links (docked right rail visible at 1366px WITH 296px sidebar open!)
+      await page.setViewportSize({ width: 1366, height: 900 });
       await page.goto(
         `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check`,
         { waitUntil: 'domcontentloaded' },
@@ -3098,10 +3141,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
-      // Collapse sidebar so preview width >= 1096px mounts the docked #sheet-outline-rail
-      await page
-        .getByRole('button', { name: 'Hide calculations sidebar' })
-        .click();
+      // At 1366px with 296px sidebar open (1366 - 296 = 1070px), #sheet-outline-rail mounts without collapsing sidebar!
       const outlineRailLinks = page.locator(
         '#sheet-outline-rail a[href^="/standards/en1993/gen1/cen/hot-rolled-i/beam-check#"]',
       );
@@ -3252,7 +3292,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           });
         },
       );
-      await errorPage.locator('#design-basis').selectOption('de');
+      await errorPage
+        .locator('.cso-workspace-sidebar [data-slot="region-select"]')
+        .selectOption('de');
       await errorPage
         .getByRole('alert')
         .filter({ hasText: 'Rate limit exceeded' })
@@ -3270,7 +3312,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(true);
 
       // Switching back to cached cen recovers cleanly and clears the error banner
-      await errorPage.locator('#design-basis').selectOption('cen');
+      await errorPage
+        .locator('.cso-workspace-sidebar [data-slot="region-select"]')
+        .selectOption('cen');
       await errorPage
         .locator('[data-slot="lightest-passing-banner"]')
         .waitFor({ timeout: 15_000 });
@@ -3311,6 +3355,701 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
 
       expect(errorPageUncaught).toEqual([]);
       await errorPage.close();
+
+      // 13. Sidebar redesign gates: Class 1 ?basis= NDP execution, Class 3 cached mid-sheet swap (zero blank flash),
+      //     region-only clause non-destructive mismatch banner, cross-region search, Beam Sizer shortcut,
+      //     and zero horizontal overflow at 375x812, 1024x768, and 1440x900 across Sheets, Tables, Geometry, & search "1993".
+      const redesignPage = await context.newPage();
+      const redesignErrors: string[] = [];
+      redesignPage.on('pageerror', (err) => redesignErrors.push(err.message));
+
+      const assertSidebarZeroOverflow = async (label: string) => {
+        const result = await redesignPage.evaluate(() => {
+          const isDesktop = window.innerWidth >= 1024;
+          const container = isDesktop
+            ? document.querySelector<HTMLElement>('.cso-workspace-sidebar')
+            : document.querySelector<HTMLElement>('[data-slot="drawer-popup"]');
+          if (!container) {
+            return { missing: true, violations: [] as string[] };
+          }
+          const containerRect = container.getBoundingClientRect();
+          const violations: string[] = [];
+          if (container.scrollWidth > container.clientWidth + 1) {
+            violations.push(
+              `container:${container.scrollWidth}>${container.clientWidth}`,
+            );
+          }
+          const scroller = container.querySelector<HTMLElement>(
+            '[data-slot="sidebar-scroller"]',
+          );
+          if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) {
+            violations.push(
+              `scroller:${scroller.scrollWidth}>${scroller.clientWidth}`,
+            );
+          }
+          for (const el of container.querySelectorAll<HTMLElement>(
+            'a, button, select, input, [data-slot="tree-section"], [data-slot="region-picker"], [data-slot="series-sidebar-item"]',
+          )) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) continue;
+            if (el.scrollWidth > el.clientWidth + 1) {
+              const tag = el.tagName.toLowerCase();
+              const text = (el.textContent ?? '').trim().slice(0, 28);
+              violations.push(
+                `${tag}-scroll[${text}]:${el.scrollWidth}>${el.clientWidth}`,
+              );
+            }
+            if (rect.right > containerRect.right + 1) {
+              const tag = el.tagName.toLowerCase();
+              const text = (el.textContent ?? '').trim().slice(0, 28);
+              violations.push(
+                `${tag}-right[${text}]:${Math.round(rect.right)}>${Math.round(containerRect.right)}`,
+              );
+            }
+          }
+          return { missing: false, violations };
+        });
+        expect(result, `Overflow gate failed for ${label}`).toEqual({
+          missing: false,
+          violations: [],
+        });
+      };
+
+      // 13a. Class 1 ?basis={region} NDP execution + explicit URL override precedence
+      await redesignPage.setViewportSize({ width: 1440, height: 900 });
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      const redesignSidebar = redesignPage.locator('.cso-workspace-sidebar');
+      const regionSelect = redesignSidebar.locator(
+        '[data-slot="region-select"]',
+      );
+      expect(await regionSelect.inputValue()).toBe('cen');
+
+      // Switch to UK on Class 1 CEN sheet -> URL gains ?basis=uk, Inputs shows eta = 1.0, FormulaSheet runs with eta = 1.0
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/shear-web' &&
+          window.location.search === '?basis=uk',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      expect(
+        Number(await redesignPage.locator('#input-eta').inputValue()),
+      ).toBe(1);
+      // Switch to DE -> URL becomes ?basis=de, gamma_m1 = 1.1, eta reverts to CEN 1.2
+      await regionSelect.selectOption('de');
+      await redesignPage.waitForFunction(
+        () => window.location.search === '?basis=de',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(
+        Number(await redesignPage.locator('#input-gamma_m1').inputValue()),
+      ).toBe(1.1);
+      expect(
+        Number(await redesignPage.locator('#input-eta').inputValue()),
+      ).toBe(1.2);
+
+      // Explicit URL override ?basis=uk&eta=1.15 overrides UK contextual default eta = 1.0
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web?basis=uk&eta=1.15`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await regionSelect.inputValue()).toBe('uk');
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      expect(
+        Number(await redesignPage.locator('#input-eta').inputValue()),
+      ).toBeCloseTo(1.15, 6);
+
+      // 13b. Class 3 mid-sheet region switch + zero blank flash + PR #320 zero-network cache hit
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check?section_depth=454.6&applied_moment_y=210`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/uk/hot-rolled-i/beam-check' &&
+          new URLSearchParams(window.location.search).get('section_depth') ===
+            '454.6' &&
+          new URLSearchParams(window.location.search).get(
+            'applied_moment_y',
+          ) === '210' &&
+          !new URLSearchParams(window.location.search).has('basis'),
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(
+        await redesignPage.locator('[data-slot="url-param-warning"]').count(),
+      ).toBe(0);
+
+      // Switching back to CEN hits PR #320 cache (0 network requests) and NEVER flashes blank empty state
+      const cachedApiHits: string[] = [];
+      const trackApi = (req: { url: () => string }) => {
+        const u = new URL(req.url());
+        if (u.pathname.startsWith('/api/')) cachedApiHits.push(u.pathname);
+      };
+      redesignPage.on('request', trackApi);
+      await redesignPage.evaluate(() => {
+        (
+          window as unknown as { __csoBlankFlashed?: boolean }
+        ).__csoBlankFlashed = false;
+        const preview = document.querySelector('.cso-workspace-preview');
+        if (!preview) return;
+        const obs = new MutationObserver(() => {
+          if (preview.querySelector('.cso-workspace-empty')) {
+            (
+              window as unknown as { __csoBlankFlashed?: boolean }
+            ).__csoBlankFlashed = true;
+          }
+        });
+        obs.observe(preview, { childList: true, subtree: true });
+        (
+          window as unknown as { __csoBlankObs?: MutationObserver }
+        ).__csoBlankObs = obs;
+      });
+
+      await regionSelect.selectOption('cen');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 10_000 });
+      await redesignPage.waitForTimeout(200);
+      redesignPage.off('request', trackApi);
+      const blankFlashed = await redesignPage.evaluate(() => {
+        const w = window as unknown as {
+          __csoBlankFlashed?: boolean;
+          __csoBlankObs?: MutationObserver;
+        };
+        w.__csoBlankObs?.disconnect();
+        return Boolean(w.__csoBlankFlashed);
+      });
+      expect(cachedApiHits).toEqual([]);
+      expect(blankFlashed).toBe(false);
+
+      // 13c. Region-only clause URL overrides localStorage, stays open with non-destructive mismatch banner
+      await redesignPage.evaluate(() => {
+        window.localStorage.setItem('cso-library-design-basis', 'de');
+      });
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/uk/clauses/national-annex`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await regionSelect.inputValue()).toBe('uk');
+      expect(
+        await redesignPage
+          .locator('[data-slot="region-mismatch-banner"]')
+          .count(),
+      ).toBe(0);
+      await regionSelect.selectOption('de');
+      expect(await redesignPage.evaluate(() => window.location.pathname)).toBe(
+        '/standards/en1993/gen1/uk/clauses/national-annex',
+      );
+      const mismatchBanner = redesignPage.locator(
+        '[data-slot="region-mismatch-banner"]',
+      );
+      await mismatchBanner.waitFor({ state: 'visible' });
+      await mismatchBanner
+        .getByRole('button', { name: 'Switch region to UK' })
+        .click();
+      expect(await regionSelect.inputValue()).toBe('uk');
+      expect(await mismatchBanner.count()).toBe(0);
+
+      // 13d. Cross-region discovery in unified search + Beam Sizer shortcut + Region hidden on 2D Geom
+      await regionSelect.selectOption('cen');
+      await redesignPage.goto(`${server.origin}/`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      const redesignSearch = redesignSidebar.getByRole('searchbox', {
+        name: 'Filter calculations',
+      });
+      await redesignSearch.fill('NA.2.17');
+      expect((await redesignSidebar.textContent()) ?? '').toContain(
+        'Other Regions (switches region)',
+      );
+      await redesignSidebar
+        .locator('a[href="/standards/en1993/gen1/uk/clauses/ltb-curves"]')
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/uk/clauses/ltb-curves',
+      );
+      expect(await regionSelect.inputValue()).toBe('uk');
+      await redesignSearch.fill('');
+
+      // Beam Sizer shortcut in Tables sidebar switches an unsupported shape (equal-angle) to UB beam-check under UK
+      await redesignSidebar
+        .getByRole('link', { name: /Series Tables \(EN 1993\)/ })
+        .click();
+      await redesignPage.waitForFunction(() =>
+        window.location.pathname.startsWith('/tables/'),
+      );
+      await redesignSidebar
+        .locator('[data-series-id="equal-angle"]')
+        .waitFor({ state: 'visible' });
+      await redesignSidebar.locator('[data-series-id="equal-angle"]').click();
+      await redesignPage.waitForFunction(
+        () => window.location.pathname === '/tables/en/equal-angle/properties',
+      );
+      await redesignSidebar
+        .locator('[data-slot="beam-sizer-shortcut"]')
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname === '/tables/en/ub/beam-check' &&
+          new URLSearchParams(window.location.search).get('basis') === 'uk',
+      );
+
+      // Switching to 2D Geom from Tables AFTER changing Region must stay on 2D Geom (never snapping back to EC3 Sheets!)
+      await regionSelect.selectOption('cen');
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignSidebar
+        .getByRole('link', { name: /Series Tables \(EN 1993\)/ })
+        .click();
+      await redesignPage.waitForFunction(() =>
+        window.location.pathname.startsWith('/tables/'),
+      );
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () => new URLSearchParams(window.location.search).get('basis') === 'uk',
+      );
+      const geomRailBtn = redesignSidebar.getByRole('button', {
+        name: /Geometry \(Shared 2D\)/,
+      });
+      await geomRailBtn.click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/uk/hot-rolled-i/beam-check',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await geomRailBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        await redesignSidebar.locator('[data-slot="region-select"]').count(),
+      ).toBe(0);
+
+      // 13d2. Sticky section regressions: partial default revert drops stale dimension & label,
+      //       full revert clears chip, and cross-region search hop clears stale sticky section.
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check?section_depth=460&section_width=191.3`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      const redesignStickyChip = redesignPage.locator(
+        '[data-slot="sticky-section-chip"]',
+      );
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      // Revert section_depth back to beam-check default 450.0 while keeping section_width=191.3
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      await redesignPage.locator('#input-section_depth').fill('450.0');
+      await redesignPage.getByRole('button', { name: 'Calculate' }).click();
+      await redesignPage.waitForFunction(
+        () =>
+          !new URLSearchParams(window.location.search).has('section_depth') &&
+          new URLSearchParams(window.location.search).get('section_width') ===
+            '191.3',
+      );
+      // Hopping to sibling properties must NOT resurrect stale section_depth=460
+      await redesignSidebar
+        .locator(
+          'a[href^="/standards/en1993/gen1/cen/hot-rolled-i/properties"]',
+        )
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          !new URLSearchParams(window.location.search).has('section_depth') &&
+          new URLSearchParams(window.location.search).get('section_width') ===
+            '191.3',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+
+      // Reverting remaining section_width back to properties default 314.0 clears sticky chip completely
+      if ((await redesignPage.locator('#input-section_width').count()) === 0) {
+        await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      }
+      await redesignPage.locator('#input-section_width').fill('314.0');
+      await redesignPage.getByRole('button', { name: 'Calculate' }).click();
+      await redesignPage.waitForFunction(() => window.location.search === '');
+      expect(await redesignStickyChip.count()).toBe(0);
+
+      // Cross-region search hop on same profile clears stale sticky section
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/beam-check?section_depth=460`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      await redesignSearch.fill('uk-en1993-hot-rolled-i-beam-check');
+      await redesignSidebar
+        .locator('a[href="/standards/en1993/gen1/uk/hot-rolled-i/beam-check"]')
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/uk/hot-rolled-i/beam-check' &&
+          window.location.search === '',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await redesignStickyChip.count()).toBe(0);
+      await redesignSearch.fill('');
+
+      // 13d3. Sticky catalog geometry preservation when dims match sheet defaults (IPE 450 on beam-check,
+      //       300x90x41 PFC on bending-ltb) + unchecked Auto-calculate preset behavior.
+      // Repro A: Drill down IPE 450 (h=450, b=190 match beam-check defaults) -> edit load + switch Region ->
+      //          hop to Section properties must carry full 450x190x9.4x14.6x21.0 (NOT default 1056x314!).
+      await redesignPage.goto(
+        `${server.origin}/tables/en/ipe/beam-check?basis=cen`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      await redesignPage
+        .locator('tbody')
+        .getByRole('link', { name: /IPE 450\b/ })
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+      // Edit applied_moment_y and Calculate -> IPE 450 chip + default-matching dims MUST stay intact
+      if (
+        (await redesignPage.locator('#input-applied_moment_y').count()) === 0
+      ) {
+        await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      }
+      await redesignPage.locator('#input-applied_moment_y').fill('250');
+      await redesignPage.getByRole('button', { name: 'Calculate' }).click();
+      await redesignPage.waitForFunction(
+        () =>
+          new URLSearchParams(window.location.search).get(
+            'applied_moment_y',
+          ) === '250',
+      );
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+      // Switch Region CEN -> UK -> IPE 450 chip MUST stay intact
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/uk/hot-rolled-i/beam-check',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+      // Hop to sibling Section properties -> URL MUST carry section_depth=450 & section_width=190
+      await redesignSidebar
+        .locator(
+          'a[href^="/standards/en1993/gen1/cen/hot-rolled-i/properties"]',
+        )
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          Number(
+            new URLSearchParams(window.location.search).get('section_depth'),
+          ) === 450 &&
+          Number(
+            new URLSearchParams(window.location.search).get('section_width'),
+          ) === 190,
+      );
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+
+      // Repro C: Fully default-matching 300x90x41 PFC on bending-ltb survives CEN -> UK Region switch
+      //          and carries full geometry + S355 to sibling Compression capacity.
+      await redesignPage.goto(
+        `${server.origin}/tables/en/pfc/bending-ltb?basis=cen`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .locator('tbody')
+        .getByRole('link', { name: /300x90x41 PFC\b/ })
+        .first()
+        .waitFor({ timeout: 30_000 });
+      await redesignPage
+        .locator('tbody')
+        .getByRole('link', { name: /300x90x41 PFC\b/ })
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/pfc/bending-ltb',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '300x90x41 PFC',
+      );
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/uk/pfc/bending-ltb',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '300x90x41 PFC',
+      );
+      await redesignSidebar
+        .locator('a[href^="/standards/en1993/gen1/cen/pfc/compression"]')
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/pfc/compression' &&
+          Number(
+            new URLSearchParams(window.location.search).get('section_depth'),
+          ) === 300 &&
+          new URLSearchParams(window.location.search).get('steel_grade') ===
+            '355',
+      );
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '300x90x41 PFC',
+      );
+
+      // Blocker 2 regression: unchecked Auto-calculate preset must NOT falsely activate on Region switch,
+      // and default-matching unchecked preset (168.3x6.3 CHS on chs/properties) activates on explicit Calculate.
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      const shearPicker = redesignPage.locator(
+        '[data-slot="section-preset-picker"]',
+      );
+      await shearPicker.waitFor();
+      await shearPicker.getByLabel('Auto-calculate').uncheck();
+      await shearPicker
+        .getByLabel('Search standard section presets')
+        .fill('457x191x82 UB');
+      await shearPicker.getByRole('option', { name: /457x191x82 UB/ }).click();
+      expect(await redesignStickyChip.count()).toBe(0);
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/shear-web' &&
+          window.location.search === '?basis=uk',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await redesignStickyChip.count()).toBe(0);
+
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/chs/properties`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      const chsPresetPicker = redesignPage.locator(
+        '[data-slot="section-preset-picker"]',
+      );
+      await chsPresetPicker.waitFor();
+      await chsPresetPicker.getByLabel('Auto-calculate').uncheck();
+      await chsPresetPicker
+        .getByLabel('Search standard section presets')
+        .fill('168.3x6.3');
+      await chsPresetPicker
+        .getByRole('option', { name: /168\.3x6\.3/ })
+        .first()
+        .click();
+      expect(await redesignStickyChip.count()).toBe(0);
+      await redesignPage.getByRole('button', { name: 'Calculate' }).click();
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '168.3x6.3 CHS',
+      );
+
+      // 13e. Zero horizontal overflow gate at 1440x900, 1024x768, and 375x812 across Sheets, Tables, Geometry, & search "1993"
+      const checkOverflowAcrossViews = async (
+        width: number,
+        height: number,
+        mobile: boolean,
+      ) => {
+        await redesignPage.setViewportSize({ width, height });
+        await redesignPage.goto(`${server.origin}/`, {
+          waitUntil: 'domcontentloaded',
+        });
+        await redesignPage
+          .getByRole('status')
+          .filter({ hasText: 'Report ready' })
+          .waitFor({ timeout: 30_000 });
+
+        const scope = mobile
+          ? redesignPage.locator('[data-slot="drawer-popup"]')
+          : redesignPage.locator('.cso-workspace-sidebar');
+
+        if (mobile) {
+          await redesignPage
+            .getByRole('button', { name: 'Open calculations menu' })
+            .click();
+          await scope.waitFor({ state: 'visible' });
+          // Verify desktop + mobile Region <select> elements have unique DOM IDs (no duplicate id collision)
+          const regionIds = await redesignPage.evaluate(() =>
+            Array.from(
+              document.querySelectorAll<HTMLSelectElement>(
+                '[data-slot="region-select"]',
+              ),
+            ).map((el) => el.id),
+          );
+          expect(regionIds.length).toBe(2);
+          expect(new Set(regionIds).size).toBe(2);
+        } else {
+          await scope.waitFor({ state: 'visible' });
+          const box = await scope.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(295);
+          expect(box?.width).toBeLessThanOrEqual(297);
+        }
+
+        // Expand longest steel groups: Channel (PFC) + Clauses & Data -> EN 1993-1-5 · Plates & Webs
+        await scope.getByRole('button', { name: /Channel \(PFC\)/ }).click();
+        await scope.getByRole('button', { name: /Clauses & Data/ }).click();
+        await scope
+          .getByRole('button', { name: /EN 1993-1-5 · Plates & Webs/ })
+          .click();
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-longest`);
+
+        // Search "1993"
+        const searchBox = scope.getByRole('searchbox', {
+          name: 'Filter calculations',
+        });
+        await searchBox.fill('1993');
+        await assertSidebarZeroOverflow(`${width}x${height}:search-1993`);
+        await searchBox.fill('');
+
+        // Geometry -> expand Geometry Helpers
+        await scope
+          .getByRole('button', { name: /Geometry \(Shared 2D\)/ })
+          .click();
+        await scope.getByRole('button', { name: /Geometry Helpers/ }).click();
+        await assertSidebarZeroOverflow(`${width}x${height}:geometry-helpers`);
+
+        // Tables view
+        await scope
+          .getByRole('link', { name: /Series Tables \(EN 1993\)/ })
+          .click();
+        await redesignPage.waitForFunction(() =>
+          window.location.pathname.startsWith('/tables/'),
+        );
+        if (mobile && (await scope.count()) === 0) {
+          await redesignPage
+            .getByRole('button', { name: 'Open calculations menu' })
+            .click();
+          await scope.waitFor({ state: 'visible' });
+        }
+        await scope
+          .locator('[data-slot="series-sidebar-item"]')
+          .first()
+          .waitFor({ state: 'visible', timeout: 30_000 });
+        await assertSidebarZeroOverflow(`${width}x${height}:tables`);
+      };
+
+      await checkOverflowAcrossViews(1440, 900, false);
+      await checkOverflowAcrossViews(1024, 768, false);
+      await checkOverflowAcrossViews(375, 812, true);
+
+      expect(redesignErrors).toEqual([]);
+      await redesignPage.close();
     } finally {
       await browser.close();
       await server.stop();

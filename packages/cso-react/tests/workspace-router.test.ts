@@ -14,8 +14,8 @@ import {
   SheetOutlineRail,
   useHashWorkspaceRouter,
   usePathWorkspaceRouter,
-  type WorkspaceCustomSurface,
   type WorkspaceLocation,
+  type WorkspaceNavSection,
   type WorkspaceReportItem,
   WorkspaceSidebar,
 } from '@cs-object/react/workspace';
@@ -158,17 +158,6 @@ vi.mock('../src/workspace/ui/accordion.tsx', () => ({
     createElement('button', { type: 'button' }, children),
   AccordionPanel: ({ children }: { children?: ReactNode }) =>
     createElement('div', null, children),
-}));
-
-vi.mock('../src/workspace/ui/scroll-area.tsx', () => ({
-  ScrollArea: ({ children }: { children?: ReactNode }) =>
-    createElement('div', null, children),
-  ScrollAreaViewport: ({ children }: { children?: ReactNode }) =>
-    createElement('div', null, children),
-  ScrollAreaContent: ({ children }: { children?: ReactNode }) =>
-    createElement('div', null, children),
-  ScrollAreaScrollbar: () => null,
-  ScrollAreaThumb: () => null,
 }));
 
 import { CalculationApp as SourceCalculationApp } from '../src/workspace/CalculationApp.tsx';
@@ -497,14 +486,29 @@ describe('WorkspaceRouter hash & path codecs and native <a href> rendering', () 
       { id: 'alpha', title: 'Alpha Report', group: 'Primary' },
       { id: 'beta', title: 'Beta Report', group: 'Primary' },
     ];
-    const surfaces: readonly WorkspaceCustomSurface[] = [
+    const sections: readonly WorkspaceNavSection<WorkspaceReportItem>[] = [
       {
+        kind: 'reports',
+        id: 'primary',
+        label: 'Primary',
+        shortLabel: 'Prim',
+        railCode: 'P1',
+        groups: [
+          {
+            id: 'grp',
+            label: 'Group',
+            items: reports.map((report) => ({ report })),
+          },
+        ],
+      },
+      {
+        kind: 'surface',
         id: 'matrix',
         label: 'Matrix View',
         shortLabel: 'Matrix',
         railCode: 'MX',
         href: '/surfaces/matrix',
-        parentDisciplineId: 'primary',
+        parentId: 'primary',
         renderSidebar: () => createElement('div', null, 'Matrix Sidebar'),
         renderMain: () => createElement('div', null, 'Matrix Main'),
       },
@@ -515,31 +519,15 @@ describe('WorkspaceRouter hash & path codecs and native <a href> rendering', () 
         selected: reports[0],
         onSelect: () => {},
         buildReportHref: (report) => `/reports/${report.id}`,
-        catalog: {
-          disciplines: [
-            {
-              id: 'primary',
-              label: 'Primary',
-              shortLabel: 'Prim',
-              railCode: 'P1',
-            },
-          ],
-          classify: (report) => ({
-            report,
-            disciplineId: 'primary',
-            layer: 'primary',
-            sectionKey: 'grp',
-            sectionLabel: 'Group',
-          }),
-        },
-        surfaces,
+        sections,
       }),
     );
 
     expect(html).toContain('href="/reports/alpha"');
     expect(html).toContain('href="/reports/beta"');
     expect(html).toContain('<a href="/surfaces/matrix"');
-    expect(html).toContain('data-slot="rail-surface-button"');
+    expect(html).toContain('data-slot="rail-section-button"');
+    expect(html).toContain('data-section-id="matrix"');
 
     const outlineEntries = [
       {

@@ -90,17 +90,6 @@ vi.mock('../src/workspace/ui/accordion.tsx', () => ({
     createElement('div', null, children),
 }));
 
-vi.mock('../src/workspace/ui/scroll-area.tsx', () => ({
-  ScrollArea: ({ children }: { children?: ReactNode }) =>
-    createElement('div', null, children),
-  ScrollAreaViewport: ({ children }: { children?: ReactNode }) =>
-    createElement('div', null, children),
-  ScrollAreaContent: ({ children }: { children?: ReactNode }) =>
-    createElement('div', null, children),
-  ScrollAreaScrollbar: () => null,
-  ScrollAreaThumb: () => null,
-}));
-
 import { CalculationApp } from '../src/workspace/CalculationApp.tsx';
 import {
   applyQueryInputOverrides,
@@ -1605,6 +1594,232 @@ describe('stale in-flight cache invalidation and preview search highlight guards
       );
       await env.flush();
       expect(counts).toContain(0);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test('ReportPreview keeps previous painted sheet mounted while an uncached htmlUrl loads (zero blank flash)', async () => {
+    const env = await createCacheTestDomEnv();
+    try {
+      const slowFetch = createDeferred<Response>();
+      const url1 = '/api/reports/alpha/runs/r1/report.html';
+      const url2 = '/api/reports/alpha/runs/r2/report.html';
+      const html1 = '<!doctype html><html><body><p>Sheet One</p></body></html>';
+      const html2 = '<!doctype html><html><body><p>Sheet Two</p></body></html>';
+
+      setCachedWorkspacePreviewHtml(url1, { html: html1, outline: [] });
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === url2) return slowFetch.promise;
+        throw new Error(`Unexpected preview URL: ${String(input)}`);
+      }) as typeof fetch;
+
+      await env.render(createElement(ReportPreview, { htmlUrl: url1 }));
+      await env.flush();
+
+      const iframeBefore = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeBefore).not.toBeNull();
+      expect(iframeBefore?.getAttribute('srcdoc')).toBe(html1);
+
+      // Switch to uncached url2 while fetch is still pending: iframe MUST stay painted with html1
+      await env.render(createElement(ReportPreview, { htmlUrl: url2 }));
+      await env.flush();
+
+      const iframeDuring = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeDuring).not.toBeNull();
+      expect(iframeDuring?.getAttribute('srcdoc')).toBe(html1);
+
+      // Once fetch settles, iframe updates cleanly to html2
+      slowFetch.resolve(new Response(html2, { status: 200 }));
+      await env.flush();
+
+      const iframeAfter = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeAfter?.getAttribute('srcdoc')).toContain('Sheet Two');
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test('CalculationApp applies resolveDefaultInputOverrides below explicit URL inputs and sends schema-diffed overrides to /runs/resolve', async () => {
+    const env = await createCacheTestDomEnv();
+    try {
+      const def = makeGenericDefinition('beam_check', 'a');
+      const resolveUrls: string[] = [];
+      const runId1 = '11111111-1111-4111-8111-111111111111';
+      const runId2 = '22222222-2222-4222-8222-222222222222';
+      let runSeq = 0;
+
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/reports') {
+          return makeJsonResponse([
+            { id: 'alpha', title: 'Alpha Check', kind: 'report' },
+          ]);
+        }
+        if (url === '/api/reports/alpha/definition') {
+          return makeJsonResponse(def);
+        }
+        if (url.startsWith('/api/reports/alpha/runs/resolve')) {
+          resolveUrls.push(url);
+          runSeq += 1;
+          return makeJsonResponse(
+            makeRunPayload(
+              'alpha',
+              runSeq === 1 ? runId1 : runId2,
+              runSeq * 10,
+            ),
+          );
+        }
+        if (url.endsWith('/report.html')) {
+          return new Response('<!doctype html><html><body>ok</body></html>', {
+            status: 200,
+          });
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      }) as typeof fetch;
+
+      const navigateCalls: unknown[] = [];
+      const makeRouter = (inputs?: Record<string, string>) => ({
+        location: {
+          kind: 'report' as const,
+          reportId: 'alpha',
+          ...(inputs ? { inputs } : {}),
+        },
+        buildHref: () => '/alpha',
+        navigate: (next: unknown) => {
+          navigateCalls.push(next);
+        },
+      });
+
+      const resolveDefaults = ({
+        locationInputs,
+      }: {
+        readonly locationInputs?: Readonly<Record<string, string>>;
+      }) => (locationInputs?.basis === 'alt' ? { x: 25 } : undefined);
+
+      // 1. Contextual override applies when ?basis=alt has no explicit x in URL
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferCacheableGet: true,
+          reservedQueryParams: ['basis'],
+          router: makeRouter({ basis: 'alt' }),
+          resolveDefaultInputOverrides: resolveDefaults,
+        }),
+      );
+      await env.flush();
+
+      expect(resolveUrls).toEqual(['/api/reports/alpha/runs/resolve?x=25.0']);
+      expect(navigateCalls).toEqual([]);
+
+      // 2. Explicit URL x=42 overrides contextual default x=25
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferCacheableGet: true,
+          reservedQueryParams: ['basis'],
+          router: makeRouter({ basis: 'alt', x: '42' }),
+          resolveDefaultInputOverrides: resolveDefaults,
+        }),
+      );
+      await env.flush();
+
+      expect(resolveUrls).toEqual([
+        '/api/reports/alpha/runs/resolve?x=25.0',
+        '/api/reports/alpha/runs/resolve?x=42.0',
+      ]);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test('CalculationApp fires onInputsCommitted only on valid committed calculations (apply with calculate:true and submit)', async () => {
+    const env = await createCacheTestDomEnv();
+    try {
+      const def = makeGenericDefinition('beam_check', 'a');
+      const runId1 = '33333333-3333-4333-8333-333333333333';
+      const runId2 = '44444444-4444-4444-8444-444444444444';
+      let seq = 0;
+
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/reports') {
+          return makeJsonResponse([
+            { id: 'alpha', title: 'Alpha Check', kind: 'report' },
+          ]);
+        }
+        if (url === '/api/reports/alpha/definition') {
+          return makeJsonResponse(def);
+        }
+        if (url.startsWith('/api/reports/alpha/runs/resolve')) {
+          seq += 1;
+          return makeJsonResponse(
+            makeRunPayload('alpha', seq === 1 ? runId1 : runId2, seq * 10),
+          );
+        }
+        if (url.endsWith('/report.html')) {
+          return new Response('<!doctype html><html><body>ok</body></html>', {
+            status: 200,
+          });
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      }) as typeof fetch;
+
+      const commits: { source: string; x: string | undefined }[] = [];
+      let applyFn:
+        | ((
+            overrides: Readonly<Record<string, number>>,
+            options?: { readonly calculate?: boolean },
+          ) => void)
+        | undefined;
+
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferCacheableGet: true,
+          onInputsCommitted: ({ source, values }) => {
+            commits.push({ source, x: values.x });
+          },
+          renderInputToolbar: ({ applyInputs }) => {
+            applyFn = applyInputs;
+            return null;
+          },
+        }),
+      );
+      await env.flush();
+
+      // Open Inputs sheet so renderInputToolbar mounts and exposes applyInputs
+      const inputsBtn = Array.from(
+        env.container.querySelectorAll('button'),
+      ).find((el) => el.textContent.includes('Inputs'));
+      expect(inputsBtn).toBeDefined();
+      await act(async () => {
+        inputsBtn?.dispatchEvent(
+          new MockEvent('click', { bubbles: true, cancelable: true }),
+        );
+      });
+      await env.flush();
+      expect(applyFn).toBeDefined();
+
+      // applyInputs with calculate:false MUST NOT fire onInputsCommitted
+      await act(async () => {
+        applyFn?.({ x: 15 }, { calculate: false });
+      });
+      await env.flush();
+      expect(commits).toEqual([]);
+
+      // applyInputs with calculate:true fires onInputsCommitted with full committed values
+      await act(async () => {
+        applyFn?.({ x: 25 }, { calculate: true });
+      });
+      await env.flush();
+      expect(commits).toEqual([{ source: 'apply', x: '25.0' }]);
     } finally {
       await env.cleanup();
     }

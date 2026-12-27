@@ -52,7 +52,6 @@ import {
 } from './export.ts';
 import {
   DESIGN_BASES,
-  DESIGN_BASIS_ORDER,
   DESIGN_BASIS_STORAGE_KEY,
   type DesignBasisId,
   deriveUkMomentModificationKc,
@@ -89,6 +88,8 @@ export interface SeriesTableQuery {
 
 export interface SeriesTableDrilldownPayload {
   readonly reportId: string;
+  readonly designation: string;
+  readonly sectionInputs: Readonly<Record<string, number>>;
   readonly inputs: Readonly<Record<string, number>>;
   readonly href: string;
   readonly seriesId: SectionSeriesId;
@@ -108,6 +109,10 @@ export interface UseSeriesTablesStateOptions {
   readonly active: boolean;
   readonly initialQuery?: SeriesTableQuery;
   readonly routeTarget?: SeriesTableRouteTarget;
+  /** Optional controlled design basis owned by the host app (synced with the shared Region dropdown). */
+  readonly designBasis?: DesignBasisId;
+  /** Optional callback invoked when the table state updates design basis. */
+  readonly onDesignBasisChange?: (basis: DesignBasisId) => void;
   readonly onRouteChange?: (
     target: {
       readonly seriesId: SectionSeriesId;
@@ -126,6 +131,10 @@ export interface SeriesTablesState {
   readonly setSelectedSeriesId: (seriesId: SectionSeriesId) => void;
   readonly selectedMode: TableModeId;
   readonly setSelectedMode: (mode: TableModeId) => void;
+  readonly selectSeriesAndMode: (
+    seriesId: SectionSeriesId,
+    mode: TableModeId,
+  ) => void;
   readonly designBasis: DesignBasisId;
   readonly setDesignBasis: (basis: DesignBasisId) => void;
   readonly activeSeries: SectionSeriesSummaryDto | undefined;
@@ -303,6 +312,8 @@ export function useSeriesTablesState({
   active,
   initialQuery,
   routeTarget,
+  designBasis: controlledBasis,
+  onDesignBasisChange,
   onRouteChange,
   onDrilldown,
 }: UseSeriesTablesStateOptions): SeriesTablesState {
@@ -315,9 +326,14 @@ export function useSeriesTablesState({
   const [selectedMode, setSelectedModeState] = useState<TableModeId>(
     () => routeTarget?.mode ?? 'properties',
   );
-  const [designBasis, setDesignBasisState] = useState<DesignBasisId>(
-    () => routeTarget?.basis ?? resolveInitialDesignBasis(initialQuery),
-  );
+  const [uncontrolledBasis, setUncontrolledBasisState] =
+    useState<DesignBasisId>(
+      () =>
+        controlledBasis ??
+        routeTarget?.basis ??
+        resolveInitialDesignBasis(initialQuery),
+    );
+  const designBasis = controlledBasis ?? uncontrolledBasis;
   const [loadedContext, setLoadedContext] = useState<{
     readonly seriesId: SectionSeriesId;
     readonly reportId: string;
@@ -375,39 +391,53 @@ export function useSeriesTablesState({
   const routeTargetRef = useRef(routeTarget);
   routeTargetRef.current = routeTarget;
 
-  const setSelectedSeriesId = useCallback((nextSeries: SectionSeriesId) => {
-    const shape = getSeriesShape(nextSeries);
-    const supported = getSupportedModesForShape(shape);
-    const nextMode = supported.some((m) => m.id === selectedModeRef.current)
-      ? selectedModeRef.current
-      : (supported[0]?.id ?? 'properties');
-    setSelectedSeriesIdState(nextSeries);
-    setSelectedModeState(nextMode);
-    onRouteChangeRef.current?.(
-      {
-        seriesId: nextSeries,
-        mode: nextMode,
-        basis: designBasisRef.current,
-      },
-      { replace: false },
-    );
-  }, []);
+  const selectSeriesAndMode = useCallback(
+    (nextSeries: SectionSeriesId, requestedMode: TableModeId) => {
+      const shape = getSeriesShape(nextSeries);
+      const supported = getSupportedModesForShape(shape);
+      const nextMode = supported.some((m) => m.id === requestedMode)
+        ? requestedMode
+        : (supported[0]?.id ?? 'properties');
+      selectedSeriesIdRef.current = nextSeries;
+      selectedModeRef.current = nextMode;
+      setSelectedSeriesIdState(nextSeries);
+      setSelectedModeState(nextMode);
+      onRouteChangeRef.current?.(
+        {
+          seriesId: nextSeries,
+          mode: nextMode,
+          basis: designBasisRef.current,
+        },
+        { replace: false },
+      );
+    },
+    [],
+  );
 
-  const setSelectedMode = useCallback((nextMode: TableModeId) => {
-    setSelectedModeState(nextMode);
-    onRouteChangeRef.current?.(
-      {
-        seriesId: selectedSeriesIdRef.current,
-        mode: nextMode,
-        basis: designBasisRef.current,
-      },
-      { replace: false },
-    );
-  }, []);
+  const setSelectedSeriesId = useCallback(
+    (nextSeries: SectionSeriesId) => {
+      selectSeriesAndMode(nextSeries, selectedModeRef.current);
+    },
+    [selectSeriesAndMode],
+  );
+
+  const setSelectedMode = useCallback(
+    (nextMode: TableModeId) => {
+      selectSeriesAndMode(selectedSeriesIdRef.current, nextMode);
+    },
+    [selectSeriesAndMode],
+  );
+
+  const onDesignBasisChangeRef = useRef(onDesignBasisChange);
+  onDesignBasisChangeRef.current = onDesignBasisChange;
 
   const setDesignBasis = useCallback((nextBasis: DesignBasisId) => {
+    if (onDesignBasisChangeRef.current) {
+      onDesignBasisChangeRef.current(nextBasis);
+      return;
+    }
     writeStoredDesignBasis(nextBasis);
-    setDesignBasisState(nextBasis);
+    setUncontrolledBasisState(nextBasis);
     onRouteChangeRef.current?.(
       {
         seriesId: selectedSeriesIdRef.current,
@@ -431,13 +461,21 @@ export function useSeriesTablesState({
       : (supported[0]?.id ?? 'properties');
     setSelectedSeriesIdState(routeTarget.seriesId);
     setSelectedModeState(validMode);
-    if (routeTarget.basis) {
-      setDesignBasisState(routeTarget.basis);
-    } else {
-      setDesignBasisState(readStoredDesignBasis());
+    if (controlledBasis === undefined) {
+      if (routeTarget.basis) {
+        setUncontrolledBasisState(routeTarget.basis);
+      } else {
+        setUncontrolledBasisState(readStoredDesignBasis());
+      }
     }
     initializedFromCatalogRef.current = true;
-  }, [active, routeTarget?.basis, routeTarget?.mode, routeTarget?.seriesId]);
+  }, [
+    active,
+    controlledBasis,
+    routeTarget?.basis,
+    routeTarget?.mode,
+    routeTarget?.seriesId,
+  ]);
 
   const applyQueryAgainstList = useCallback(
     (list: readonly SectionSeriesSummaryDto[], query?: SeriesTableQuery) => {
@@ -446,12 +484,14 @@ export function useSeriesTablesState({
         initializedFromCatalogRef.current = true;
         return;
       }
-      if (query?.basis) {
-        setDesignBasisState(query.basis);
-      } else if (query?.report?.startsWith('uk-')) {
-        setDesignBasisState('uk');
-      } else if (query?.report?.startsWith('de-')) {
-        setDesignBasisState('de');
+      if (controlledBasis === undefined) {
+        if (query?.basis) {
+          setUncontrolledBasisState(query.basis);
+        } else if (query?.report?.startsWith('uk-')) {
+          setUncontrolledBasisState('uk');
+        } else if (query?.report?.startsWith('de-')) {
+          setUncontrolledBasisState('de');
+        }
       }
 
       const requestedSeries = resolveRequestedSeries(list, query?.series);
@@ -481,7 +521,7 @@ export function useSeriesTablesState({
       }
       initializedFromCatalogRef.current = true;
     },
-    [],
+    [controlledBasis],
   );
 
   const applyTableQuery = useCallback(
@@ -495,15 +535,17 @@ export function useSeriesTablesState({
         pendingQueryRef.current = undefined;
         applyQueryAgainstList(seriesListRef.current, query);
       } else {
-        if (query.basis) {
-          setDesignBasisState(query.basis);
-        } else if (query.report?.startsWith('uk-')) {
-          setDesignBasisState('uk');
+        if (controlledBasis === undefined) {
+          if (query.basis) {
+            setUncontrolledBasisState(query.basis);
+          } else if (query.report?.startsWith('uk-')) {
+            setUncontrolledBasisState('uk');
+          }
         }
         pendingQueryRef.current = query;
       }
     },
-    [applyQueryAgainstList],
+    [applyQueryAgainstList, controlledBasis],
   );
 
   useEffect(() => {
@@ -1146,6 +1188,8 @@ export function useSeriesTablesState({
       );
       onDrilldownRef.current({
         reportId: activeReportId,
+        designation: entry.designation,
+        sectionInputs: entry.inputs,
         inputs,
         href,
         seriesId: selectedSeriesId,
@@ -1261,6 +1305,7 @@ export function useSeriesTablesState({
       setSelectedSeriesId,
       selectedMode,
       setSelectedMode,
+      selectSeriesAndMode,
       designBasis,
       setDesignBasis,
       activeSeries,
@@ -1346,6 +1391,7 @@ export function useSeriesTablesState({
       seriesById,
       seriesList,
       setDesignBasis,
+      selectSeriesAndMode,
       setSelectedMode,
       setSelectedSeriesId,
       sidebarQuery,
@@ -1392,10 +1438,13 @@ export function SeriesTablesSidebar({
   state,
   searchInputRef,
   onAfterSelect,
+  standalone = false,
 }: {
   readonly state: SeriesTablesState;
   readonly searchInputRef?: RefObject<HTMLInputElement | null>;
   readonly onAfterSelect?: () => void;
+  /** When true (standalone SeriesTablesPage), renders its own header and filter input. */
+  readonly standalone?: boolean;
 }) {
   const searchId = useId();
   const {
@@ -1403,6 +1452,9 @@ export function SeriesTablesSidebar({
     seriesById,
     selectedSeriesId,
     setSelectedSeriesId,
+    selectedMode,
+    selectSeriesAndMode,
+    designBasis,
     loadingCatalog,
     sidebarQuery,
     setSidebarQuery,
@@ -1410,12 +1462,14 @@ export function SeriesTablesSidebar({
 
   const queryTokens = useMemo(
     () =>
-      sidebarQuery
-        .trim()
-        .toLowerCase()
-        .split(/\s+/)
-        .filter((token) => token.length > 0),
-    [sidebarQuery],
+      standalone
+        ? sidebarQuery
+            .trim()
+            .toLowerCase()
+            .split(/\s+/)
+            .filter((token) => token.length > 0)
+        : [],
+    [sidebarQuery, standalone],
   );
   const isSearching = queryTokens.length > 0;
 
@@ -1462,15 +1516,165 @@ export function SeriesTablesSidebar({
     onAfterSelect?.();
   }
 
+  function handleBeamSizerShortcut() {
+    const currentShape = getSeriesShape(selectedSeriesId);
+    const supportsBeamCheck = getSupportedModesForShape(currentShape).some(
+      (mode) => mode.id === 'beam-check',
+    );
+    const targetSeries: SectionSeriesId = supportsBeamCheck
+      ? selectedSeriesId
+      : designBasis === 'uk'
+        ? 'ub'
+        : 'ipe';
+    selectSeriesAndMode(targetSeries, 'beam-check');
+    onAfterSelect?.();
+  }
+
+  const isBeamSizerActive = selectedMode === 'beam-check';
+
+  const listContent = (
+    <div className="min-w-0 px-2 py-2">
+      {!isSearching && (
+        <button
+          type="button"
+          data-slot="beam-sizer-shortcut"
+          aria-pressed={isBeamSizerActive}
+          onClick={handleBeamSizerShortcut}
+          className={`mb-2 flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-[11px] font-semibold transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 ${
+            isBeamSizerActive
+              ? 'border-sidebar-primary bg-sidebar-primary/15 text-sidebar-primary'
+              : 'border-sidebar-primary/45 bg-sidebar-primary/8 text-sidebar-primary hover:bg-sidebar-primary/15'
+          }`}
+        >
+          <span className="min-w-0 truncate">Beam Sizer</span>
+          <span className="shrink-0 font-mono text-[10px] font-medium opacity-85">
+            ULS
+          </span>
+        </button>
+      )}
+
+      {loadingCatalog && seriesList.length === 0 ? (
+        <p className="px-2 py-8 text-center text-xs text-muted-foreground">
+          Loading {TOTAL_SECTION_SERIES_COUNT} standard series…
+        </p>
+      ) : filteredGroups.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
+          <p className="text-xs text-muted-foreground">
+            No matching section series.
+          </p>
+          {isSearching && (
+            <button
+              type="button"
+              onClick={() => setSidebarQuery('')}
+              className="cursor-pointer rounded border border-sidebar-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-sidebar-accent"
+            >
+              Clear filter
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="min-w-0 space-y-2 pb-2">
+          {filteredGroups.map((group) => (
+            <section
+              key={group.label}
+              aria-label={group.label}
+              className="min-w-0"
+            >
+              <div className="flex min-w-0 items-center justify-between gap-2 px-1 pt-1 pb-1">
+                <span className="min-w-0 truncate font-mono text-[9.5px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
+                  {group.label}
+                </span>
+                <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70 tabular-nums">
+                  {group.items.length}
+                </span>
+              </div>
+              <ul className="min-w-0 space-y-0.5">
+                {group.items.map((summary) => {
+                  const isActive = selectedSeriesId === summary.id;
+                  const shortLabel = SERIES_SHORT_LABELS[summary.id];
+                  const supported = getSupportedModesForShape(summary.shape);
+                  const targetMode = supported.some(
+                    (m) => m.id === state.selectedMode,
+                  )
+                    ? state.selectedMode
+                    : (supported[0]?.id ?? 'properties');
+                  const seriesHref = buildTableHref(
+                    summary.id,
+                    targetMode,
+                    state.designBasis,
+                  );
+                  return (
+                    <li key={summary.id} className="min-w-0">
+                      <a
+                        href={seriesHref}
+                        data-slot="series-sidebar-item"
+                        data-series-id={summary.id}
+                        aria-current={isActive ? 'true' : undefined}
+                        title={`${summary.name} — ${summary.standard} (${summary.count})`}
+                        onClick={(event) => {
+                          if (isPlainLeftClick(event)) {
+                            event.preventDefault();
+                            handleSelect(summary.id);
+                          }
+                        }}
+                        className={`flex w-full min-w-0 cursor-pointer flex-col rounded-r-md border-l-2 py-1 pl-2 pr-1.5 text-left transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset ${
+                          isActive
+                            ? 'border-sidebar-primary bg-sidebar-primary/10 text-sidebar-foreground'
+                            : 'border-transparent text-muted-foreground hover:border-sidebar-border hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
+                        }`}
+                      >
+                        <span className="flex w-full min-w-0 items-start justify-between gap-1.5">
+                          <span
+                            className={`min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere] line-clamp-2 text-xs leading-snug ${
+                              isActive
+                                ? 'font-semibold text-sidebar-foreground'
+                                : 'font-medium text-sidebar-foreground/90'
+                            }`}
+                          >
+                            {shortLabel}
+                          </span>
+                          <span
+                            className={`mt-0.5 shrink-0 font-mono text-[10px] leading-none tabular-nums ${
+                              isActive
+                                ? 'font-medium text-sidebar-primary'
+                                : 'text-muted-foreground/75'
+                            }`}
+                          >
+                            {summary.count}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block w-full min-w-0 max-w-full truncate text-[10px] leading-tight text-muted-foreground/85">
+                          {summary.name}
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  if (!standalone) {
+    return (
+      <div data-slot="series-tables-sidebar" className="min-w-0 font-sans">
+        {listContent}
+      </div>
+    );
+  }
+
   return (
     <div
       data-slot="series-tables-sidebar"
-      className="flex min-h-0 flex-1 flex-col font-sans"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden font-sans"
     >
-      <div className="shrink-0 border-b border-sidebar-border">
-        <div className="flex items-baseline justify-between gap-2 px-3 pt-2.5 pb-1.5">
+      <div className="min-w-0 shrink-0 border-b border-sidebar-border">
+        <div className="flex min-w-0 items-baseline justify-between gap-2 px-3 pt-2.5 pb-1.5">
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-[13px] font-semibold tracking-tight text-sidebar-foreground">
+            <span className="min-w-0 truncate text-[13px] font-semibold tracking-tight text-sidebar-foreground">
               Series Tables
             </span>
             <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
@@ -1482,8 +1686,8 @@ export function SeriesTablesSidebar({
           </span>
         </div>
 
-        <div className="px-2.5 pb-2">
-          <div className="relative">
+        <div className="min-w-0 px-2.5 pb-2">
+          <div className="relative min-w-0">
             <svg
               aria-hidden="true"
               viewBox="0 0 16 16"
@@ -1515,7 +1719,7 @@ export function SeriesTablesSidebar({
               }}
               placeholder="Filter series…"
               aria-label="Filter series"
-              className="h-7 w-full rounded-md border border-sidebar-border/90 bg-background pl-7 pr-7 font-sans text-xs outline-none placeholder:text-muted-foreground/75 focus-visible:border-sidebar-primary/70 focus-visible:ring-1 focus-visible:ring-sidebar-primary/30 [&::-webkit-search-cancel-button]:hidden"
+              className="h-7 w-full min-w-0 rounded-md border border-sidebar-border/90 bg-background pl-7 pr-7 font-sans text-xs outline-none placeholder:text-muted-foreground/75 focus-visible:border-sidebar-primary/70 focus-visible:ring-1 focus-visible:ring-sidebar-primary/30 [&::-webkit-search-cancel-button]:hidden"
             />
             {sidebarQuery ? (
               <button
@@ -1547,14 +1751,14 @@ export function SeriesTablesSidebar({
         </div>
 
         {isSearching && (
-          <div className="flex items-center justify-between gap-2 border-t border-sidebar-border/60 bg-sidebar-accent/35 px-3 py-1 font-mono text-[10.5px] text-muted-foreground tabular-nums">
-            <span>
+          <div className="flex min-w-0 items-center justify-between gap-2 border-t border-sidebar-border/60 bg-sidebar-accent/35 px-3 py-1 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+            <span className="min-w-0 truncate">
               {totalMatches} of {seriesList.length} series
             </span>
             <button
               type="button"
               onClick={() => setSidebarQuery('')}
-              className="cursor-pointer font-sans text-[11px] font-medium text-sidebar-primary hover:underline"
+              className="shrink-0 cursor-pointer font-sans text-[11px] font-medium text-sidebar-primary hover:underline"
             >
               Clear
             </button>
@@ -1562,105 +1766,8 @@ export function SeriesTablesSidebar({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
-        {loadingCatalog && seriesList.length === 0 ? (
-          <p className="px-3 py-8 text-center text-xs text-muted-foreground">
-            Loading {TOTAL_SECTION_SERIES_COUNT} standard series…
-          </p>
-        ) : filteredGroups.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <p className="text-xs text-muted-foreground">
-              No matching section series.
-            </p>
-            {isSearching && (
-              <button
-                type="button"
-                onClick={() => setSidebarQuery('')}
-                className="cursor-pointer rounded border border-sidebar-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-sidebar-accent"
-              >
-                Clear filter
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-2.5 pb-2">
-            {filteredGroups.map((group) => (
-              <section key={group.label} aria-label={group.label}>
-                <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-1">
-                  <span className="font-mono text-[9.5px] font-semibold tracking-wider text-muted-foreground/80 uppercase">
-                    {group.label}
-                  </span>
-                  <span className="font-mono text-[10px] text-muted-foreground/70 tabular-nums">
-                    {group.items.length}
-                  </span>
-                </div>
-                <ul className="space-y-0.5 px-1.5">
-                  {group.items.map((summary) => {
-                    const isActive = selectedSeriesId === summary.id;
-                    const shortLabel = SERIES_SHORT_LABELS[summary.id];
-                    const supported = getSupportedModesForShape(summary.shape);
-                    const targetMode = supported.some(
-                      (m) => m.id === state.selectedMode,
-                    )
-                      ? state.selectedMode
-                      : (supported[0]?.id ?? 'properties');
-                    const seriesHref = buildTableHref(
-                      summary.id,
-                      targetMode,
-                      state.designBasis,
-                    );
-                    return (
-                      <li key={summary.id}>
-                        <a
-                          href={seriesHref}
-                          data-slot="series-sidebar-item"
-                          data-series-id={summary.id}
-                          aria-current={isActive ? 'true' : undefined}
-                          title={`${summary.name} — ${summary.standard} (${summary.count})`}
-                          onClick={(event) => {
-                            if (isPlainLeftClick(event)) {
-                              event.preventDefault();
-                              handleSelect(summary.id);
-                            }
-                          }}
-                          className={`flex w-full cursor-pointer flex-col rounded-r-md border-l-2 py-1.5 pl-2.5 pr-2 text-left transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset ${
-                            isActive
-                              ? 'border-sidebar-primary bg-sidebar-primary/10 text-sidebar-foreground'
-                              : 'border-transparent text-muted-foreground hover:border-sidebar-border hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
-                          }`}
-                        >
-                          <span className="flex min-w-0 items-center justify-between gap-2">
-                            <span
-                              className={`min-w-0 truncate text-xs leading-snug ${
-                                isActive
-                                  ? 'font-semibold text-sidebar-foreground'
-                                  : 'font-medium text-sidebar-foreground/90'
-                              }`}
-                            >
-                              {shortLabel}
-                            </span>
-                            <span
-                              className={`shrink-0 font-mono text-[10px] leading-none tabular-nums ${
-                                isActive
-                                  ? 'font-medium text-sidebar-primary'
-                                  : 'text-muted-foreground/75'
-                              }`}
-                            >
-                              {summary.count}
-                            </span>
-                          </span>
-                          <span className="mt-0.5 truncate text-[10.5px] leading-tight text-muted-foreground/85">
-                            {summary.name}
-                          </span>
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable]">
+        {listContent}
       </div>
     </div>
   );
@@ -1676,7 +1783,6 @@ export function SeriesTablesWorkspaceView({
     selectedMode,
     setSelectedMode,
     designBasis,
-    setDesignBasis,
     activeSeries,
     supportedModes,
     activeModeMeta,
@@ -1731,33 +1837,6 @@ export function SeriesTablesWorkspaceView({
                 ? `${activeSeries.standard} · ${activeSeries.count} nominal designations · ${basisMeta.label}${activeReportId ? ` · ${activeReportId}` : ''}`
                 : 'Loading standard steel section catalog…'}
             </p>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="design-basis"
-              className="text-[11px] text-muted-foreground"
-            >
-              Design Basis
-            </label>
-            <select
-              id="design-basis"
-              data-slot="design-basis-select"
-              value={designBasis}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                if (isDesignBasisId(value)) {
-                  setDesignBasis(value);
-                }
-              }}
-              className="h-8 min-w-52 border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
-            >
-              {DESIGN_BASIS_ORDER.map((basisId) => (
-                <option key={basisId} value={basisId}>
-                  {DESIGN_BASES[basisId].selectLabel}
-                </option>
-              ))}
-            </select>
           </div>
         </div>
 
@@ -2309,7 +2388,7 @@ export function SeriesTablesPage({ onNavigate }: SeriesTablesPageProps) {
       </header>
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:flex lg:flex-col">
-          <SeriesTablesSidebar state={state} />
+          <SeriesTablesSidebar state={state} standalone />
         </aside>
         <main className="min-w-0 flex-1 overflow-x-auto px-4 py-5 sm:px-6">
           <SeriesTablesWorkspaceView state={state} />
