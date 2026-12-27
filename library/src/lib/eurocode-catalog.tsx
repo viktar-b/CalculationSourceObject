@@ -21,10 +21,12 @@ import {
   DESIGN_BASES,
   DESIGN_BASIS_ORDER,
   type DesignBasisId,
+  EN1993_CONNECTION_REPORT_IDS,
   getSupportedModesForShape,
   getUkOverlayForCenReport,
   isDesignBasisId,
   REGION_ONLY_CLAUSE_JURISDICTION,
+  resolveScalarNdpsForReport,
   SERIES_GROUPS,
   type TableModeId,
   UK_CLASS3_OVERLAY_BY_CEN_ID,
@@ -209,12 +211,7 @@ export const STEEL_PROFILE_BY_KEY: ReadonlyMap<
   SteelProfileSpec
 > = new Map(STEEL_PROFILES.map((profile) => [profile.key, profile]));
 
-const CONNECTION_CLAUSE_IDS = new Set([
-  'en1993-weld-correlation',
-  'en1993-bolt-nonpreloaded',
-  'en1993-bolt-preloaded',
-  'en1993-fillet-weld',
-]);
+const CONNECTION_CLAUSE_IDS = EN1993_CONNECTION_REPORT_IDS;
 
 const CEN_ONLY_OVERLAY_KEYS = new Set([
   'gamma_m0',
@@ -499,7 +496,7 @@ export function filterPreservedInputsForRegionSwitch(options: {
     targetDefinition,
   } = options;
   const next: Record<string, string> = {};
-  const prevNdps = DESIGN_BASES[fromRegion].scalarNdps;
+  const prevNdps = resolveScalarNdpsForReport(fromReportId, fromRegion);
   const targetDeclared = targetDefinition
     ? new Set(targetDefinition.inputs.map((input) => input.name))
     : undefined;

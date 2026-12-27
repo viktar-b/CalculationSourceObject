@@ -14,6 +14,7 @@ import {
 import {
   type DesignBasisId,
   resolveReportIdForRegion,
+  resolveScalarNdpsForReport,
   UK_CLASS3_OVERLAY_PAIRS,
 } from '../../library/src/tables/table-config.ts';
 
@@ -444,5 +445,56 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
       manufacturing_process: '1',
       steel_grade: '355',
     });
+  });
+
+  test('resolveScalarNdpsForReport preserves UK NA Table NA.1 gamma_m2 = 1.25 on EN 1993-1-8 connections while applying NA.2.15 gamma_m2 = 1.1 to EN 1993-1-1 tension', () => {
+    expect(
+      resolveScalarNdpsForReport('en1993-bolt-nonpreloaded', 'uk').gamma_m2,
+    ).toBe(1.25);
+    expect(
+      resolveScalarNdpsForReport('en1993-fillet-weld', 'uk').gamma_m2,
+    ).toBe(1.25);
+    expect(
+      resolveScalarNdpsForReport('en1993-hot-formed-i-tension', 'uk').gamma_m2,
+    ).toBe(1.1);
+    expect(
+      resolveScalarNdpsForReport('en1993-tension-resistance', 'uk').gamma_m2,
+    ).toBe(1.1);
+    expect(
+      resolveScalarNdpsForReport('en1993-welded-i-shear-web', 'uk').eta,
+    ).toBe(1.0);
+    expect(
+      resolveScalarNdpsForReport('en1993-welded-i-shear-web', 'de').gamma_m1,
+    ).toBe(1.1);
+
+    // Switching UK -> CEN on a connection sheet preserves a custom gamma_m2 = 1.1 override (not treated as UK default)
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-bolt-nonpreloaded',
+        toReportId: 'en1993-bolt-nonpreloaded',
+        fromRegion: 'uk',
+        toRegion: 'cen',
+        currentInputs: {
+          basis: 'uk',
+          gamma_m2: '1.1',
+        },
+      }),
+    ).toEqual({
+      gamma_m2: '1.1',
+    });
+
+    // Switching UK -> CEN on a connection sheet strips untouched UK Table NA.1 default gamma_m2 = 1.25
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-fillet-weld',
+        toReportId: 'en1993-fillet-weld',
+        fromRegion: 'uk',
+        toRegion: 'cen',
+        currentInputs: {
+          basis: 'uk',
+          gamma_m2: '1.25',
+        },
+      }),
+    ).toEqual({});
   });
 });

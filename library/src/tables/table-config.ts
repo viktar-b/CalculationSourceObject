@@ -66,6 +66,29 @@ export function isDesignBasisId(value: string): value is DesignBasisId {
   return value === 'cen' || value === 'uk' || value === 'de';
 }
 
+export const EN1993_CONNECTION_REPORT_IDS: ReadonlySet<string> = new Set([
+  'en1993-weld-correlation',
+  'en1993-bolt-nonpreloaded',
+  'en1993-bolt-preloaded',
+  'en1993-fillet-weld',
+]);
+
+/**
+ * Resolve Class 1 scalar NDPs for a specific EN 1993 report under the active basis.
+ * UK NA to BS EN 1993-1-8 Table NA.1 retains γ_M2,conn = 1.25 for bolts and welds,
+ * distinct from BS EN 1993-1-1 NA.2.15 cross-section tension γ_M2 = 1.1.
+ */
+export function resolveScalarNdpsForReport(
+  reportId: string,
+  basis: DesignBasisId,
+): Readonly<Record<string, number>> {
+  const base = DESIGN_BASES[basis].scalarNdps;
+  if (basis === 'uk' && EN1993_CONNECTION_REPORT_IDS.has(reportId)) {
+    return { ...base, gamma_m2: 1.25 };
+  }
+  return base;
+}
+
 export type TableModeId =
   | 'properties'
   | 'compression'
