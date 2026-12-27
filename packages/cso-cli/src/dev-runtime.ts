@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
-  CalculationDefinitionResponseSchema,
-  DocumentPreparationError,
-  prepareExecutionDocument,
   type CalculationDefinition,
+  CalculationDefinitionResponseSchema,
   type CommandReport,
+  DocumentPreparationError,
   type PreparedDocument,
+  prepareExecutionDocument,
   projectRunSteps,
 } from '@cs-object/core';
 import { captureAssets, sha256 } from './assets.ts';
@@ -17,7 +17,14 @@ import {
 import { HttpError } from './dev-errors.ts';
 import type { ParsedDevBatchRequest } from './dev-http.ts';
 import { jsonBytes, type PresentationMapping } from './evidence.ts';
-import { renderPreparedPdf, LayoutInspectionError } from './pdf-rendering.ts';
+import {
+  buildCanonicalExecutionKey,
+  type CacheOutcome,
+  createVerifiedRowCache,
+  deterministicRunId,
+  resolveCanonicalInputs,
+} from './execution-cache.ts';
+import { LayoutInspectionError, renderPreparedPdf } from './pdf-rendering.ts';
 import { buildPreparedHtml } from './prepared-html.ts';
 import { runPythonProcessAsync } from './python-process.ts';
 import { parseStrictJson } from './strict-json.ts';
@@ -36,11 +43,13 @@ type Invocation = {
   definition: CalculationDefinition;
   inputs: Record<string, number>;
   inputTokens?: Readonly<Record<string, string>>;
+  onCacheStatus?: (status: CacheOutcome) => void;
 };
 export type BatchInvocation = {
   readonly definition: CalculationDefinition;
   readonly request: ParsedDevBatchRequest;
   readonly signal?: AbortSignal;
+  readonly onCacheStatus?: (status: CacheOutcome) => void;
 };
 export type DevLimits = {
   maximumRuns: number;
@@ -81,6 +90,7 @@ type PdfState =
   | { kind: 'failed'; error: HttpError };
 type Run = {
   id: string;
+  canonicalKey?: string;
   outputs: Record<string, number>;
   checks: CommandReport['checks'];
   capture: VerifiedCapture;
@@ -148,11 +158,43 @@ export function createDevRuntime(
       : Boolean(hooks?.cacheDefinition);
   let cachedDefinition: CalculationDefinition | undefined;
   let definitionVersion = 0;
+  const cacheScopeId = `${options.sourcePath}:${options.functionName}`;
+  const verifiedRowCache = createVerifiedRowCache({
+    maxEntries: 2048,
+    ttlMs: limits.maximumAgeMs,
+  });
+  const runIdByCanonicalKey = new Map<string, string>();
+  function computeReferenceHash(): string | undefined | null {
+    if (options.referencePath === undefined) return undefined;
+    try {
+      return sha256(readFileSync(options.referencePath));
+    } catch {
+      return null;
+    }
+  }
+  let lastSourceClosureHash: string | undefined;
   function clearCachedDefinition() {
     definitionVersion += 1;
     cachedDefinition = undefined;
   }
+  function noteDefinitionHash(hash: string) {
+    if (lastSourceClosureHash !== undefined && lastSourceClosureHash !== hash) {
+      verifiedRowCache.clear();
+      runIdByCanonicalKey.clear();
+    }
+    lastSourceClosureHash = hash;
+  }
   const runs = new Map<string, Run>();
+  function deleteRun(id: string): void {
+    const existing = runs.get(id);
+    if (
+      existing?.canonicalKey !== undefined &&
+      runIdByCanonicalKey.get(existing.canonicalKey) === id
+    ) {
+      runIdByCanonicalKey.delete(existing.canonicalKey);
+    }
+    runs.delete(id);
+  }
   const shutdown = new AbortController();
   const activeProcesses = new Set<Promise<unknown>>();
   let activePdf:
@@ -191,14 +233,14 @@ export function createDevRuntime(
       );
     for (const [id, run] of runs)
       if (run.expires <= Date.now() && run !== activePdf?.run && run !== keep)
-        runs.delete(id);
+        deleteRun(id);
     for (const [id, run] of runs) {
       if (
         retainedBytes() + extraBytes <= limits.maximumBytes &&
         runs.size + extraRuns <= limits.maximumRuns
       )
         break;
-      if (run !== activePdf?.run && run !== keep) runs.delete(id);
+      if (run !== activePdf?.run && run !== keep) deleteRun(id);
     }
     if (
       retainedBytes() + extraBytes > limits.maximumBytes ||
@@ -208,6 +250,60 @@ export function createDevRuntime(
         413,
         'The retained report exceeds the local session limit',
       );
+  }
+  function pruneForRun(bytes: number, replace?: Run) {
+    if (
+      bytes > limits.maximumBytes ||
+      limits.maximumRuns < 1 ||
+      (replace !== undefined && replace === activePdf?.run)
+    ) {
+      throw new HttpError(
+        413,
+        'The retained report exceeds the local session limit',
+      );
+    }
+    const protectedRun =
+      activePdf && runs.has(activePdf.run.id) ? activePdf.run : undefined;
+    if (
+      (protectedRun?.bytes ?? 0) + bytes > limits.maximumBytes ||
+      (protectedRun ? 1 : 0) + 1 > limits.maximumRuns
+    ) {
+      throw new HttpError(
+        413,
+        'The retained report exceeds the local session limit',
+      );
+    }
+    for (const [id, run] of runs) {
+      if (
+        run.expires <= Date.now() &&
+        run !== protectedRun &&
+        run !== replace
+      ) {
+        deleteRun(id);
+      }
+    }
+    const extraBytes = bytes - (replace?.bytes ?? 0);
+    const extraRuns = replace ? 0 : 1;
+    for (const [id, run] of runs) {
+      if (
+        retainedBytes() + extraBytes <= limits.maximumBytes &&
+        runs.size + extraRuns <= limits.maximumRuns
+      ) {
+        break;
+      }
+      if (run !== protectedRun && run !== replace) {
+        deleteRun(id);
+      }
+    }
+    if (
+      retainedBytes() + extraBytes > limits.maximumBytes ||
+      runs.size + extraRuns > limits.maximumRuns
+    ) {
+      throw new HttpError(
+        413,
+        'The retained report exceeds the local session limit',
+      );
+    }
   }
   async function renderPdf(run: Run): Promise<Buffer> {
     if (run.pdf.kind === 'ready') return run.pdf.bytes;
@@ -358,8 +454,73 @@ export function createDevRuntime(
     });
   }
   async function createRun(invocation: Invocation) {
+    assertOpen();
+    prune();
+    const referenceHash = computeReferenceHash();
+    const resolved = resolveCanonicalInputs(
+      invocation.definition,
+      invocation.inputs,
+      invocation.inputTokens,
+    );
+    const canonicalKey =
+      referenceHash !== null
+        ? buildCanonicalExecutionKey({
+            scopeId: cacheScopeId,
+            sourceClosureHash: invocation.definition.sourceClosureHash,
+            canonicalInputSignature: resolved.signature,
+            ...(referenceHash === undefined ? {} : { referenceHash }),
+          })
+        : undefined;
+    if (canonicalKey !== undefined) {
+      const existingId = runIdByCanonicalKey.get(canonicalKey);
+      const existing = existingId ? runs.get(existingId) : undefined;
+      if (
+        existing &&
+        existing.expires > Date.now() &&
+        existing.pdf.kind !== 'failed'
+      ) {
+        existing.expires = Date.now() + limits.maximumAgeMs;
+        runs.delete(existing.id);
+        runs.set(existing.id, existing);
+        invocation.onCacheStatus?.('hit');
+        return summary(existing);
+      }
+    }
+
     const { verified, execution, outputs } = await execute(invocation);
     assertOpen();
+    const capturedReferenceHash =
+      verified.capture.referenceBytes !== undefined
+        ? sha256(verified.capture.referenceBytes)
+        : typeof referenceHash === 'string'
+          ? referenceHash
+          : undefined;
+    const effectiveCanonicalKey =
+      verified.capture.referenceBytes !== undefined
+        ? buildCanonicalExecutionKey({
+            scopeId: cacheScopeId,
+            sourceClosureHash: invocation.definition.sourceClosureHash,
+            canonicalInputSignature: resolved.signature,
+            ...(capturedReferenceHash === undefined
+              ? {}
+              : { referenceHash: capturedReferenceHash }),
+          })
+        : canonicalKey;
+    if (effectiveCanonicalKey !== undefined) {
+      verifiedRowCache.set(effectiveCanonicalKey, {
+        outputs: { ...outputs },
+        matchedReference:
+          verified.capture.verification.checks.independentReferenceAgreement
+            .status === 'passed',
+        formulaConsistency:
+          verified.capture.verification.checks.formulaConsistency.status,
+        ...(verified.capture.verification.externalCoverage === undefined
+          ? {}
+          : {
+              externalCoverage: verified.capture.verification.externalCoverage,
+            }),
+      });
+    }
     try {
       const document = prepareExecutionDocument({
         ...(execution.externalCalls
@@ -379,9 +540,24 @@ export function createDevRuntime(
         verified.capture.executionBytes.length +
         (verified.capture.referenceBytes?.length ?? 0) +
         jsonBytes(verified.capture.verification).length;
-      prune(bytes, 1);
+      const runId = deterministicRunId({
+        scopeId: cacheScopeId,
+        sourceClosureHash: invocation.definition.sourceClosureHash,
+        canonicalInputSignature: resolved.signature,
+        ...(capturedReferenceHash
+          ? { referenceHash: capturedReferenceHash }
+          : {}),
+      });
+      const existingSameId = runs.get(runId);
+      pruneForRun(bytes, existingSameId);
+      if (existingSameId) {
+        deleteRun(existingSameId.id);
+      }
       const run: Run = {
-        id: randomUUID(),
+        id: runId,
+        ...(effectiveCanonicalKey === undefined
+          ? {}
+          : { canonicalKey: effectiveCanonicalKey }),
         outputs,
         checks: {
           ...verified.report.checks,
@@ -396,6 +572,10 @@ export function createDevRuntime(
         pdf: { kind: 'pending' },
       };
       runs.set(run.id, run);
+      if (effectiveCanonicalKey !== undefined) {
+        runIdByCanonicalKey.set(effectiveCanonicalKey, run.id);
+      }
+      invocation.onCacheStatus?.('miss');
       return summary(run);
     } catch (error) {
       if (error instanceof DocumentPreparationError)
@@ -421,23 +601,67 @@ export function createDevRuntime(
         if (shouldCacheDefinition() && definitionVersion === version) {
           cachedDefinition = loaded;
         }
+        noteDefinitionHash(loaded.sourceClosureHash);
         return structuredClone(loaded);
       }
       clearCachedDefinition();
       const loaded = await trackProcess(describe(options, shutdown.signal));
       assertOpen();
+      noteDefinitionHash(loaded.sourceClosureHash);
       return loaded;
     },
     invalidateDefinition() {
       clearCachedDefinition();
+      verifiedRowCache.clear();
+      runIdByCanonicalKey.clear();
     },
     async calculate(invocation: Invocation) {
-      return (await execute(invocation)).outputs;
+      assertOpen();
+      const referenceHash = computeReferenceHash();
+      let canonicalKey: string | undefined;
+      if (referenceHash !== null) {
+        const resolved = resolveCanonicalInputs(
+          invocation.definition,
+          invocation.inputs,
+          invocation.inputTokens,
+        );
+        canonicalKey = buildCanonicalExecutionKey({
+          scopeId: cacheScopeId,
+          sourceClosureHash: invocation.definition.sourceClosureHash,
+          canonicalInputSignature: resolved.signature,
+          ...(referenceHash === undefined ? {} : { referenceHash }),
+        });
+        const cached = verifiedRowCache.get(canonicalKey);
+        if (cached !== undefined) {
+          invocation.onCacheStatus?.('hit');
+          return { ...cached.outputs };
+        }
+      }
+      const { verified, outputs } = await execute(invocation);
+      if (canonicalKey !== undefined) {
+        verifiedRowCache.set(canonicalKey, {
+          outputs: { ...outputs },
+          matchedReference:
+            verified.capture.verification.checks.independentReferenceAgreement
+              .status === 'passed',
+          formulaConsistency:
+            verified.capture.verification.checks.formulaConsistency.status,
+          ...(verified.capture.verification.externalCoverage === undefined
+            ? {}
+            : {
+                externalCoverage:
+                  verified.capture.verification.externalCoverage,
+              }),
+        });
+      }
+      invocation.onCacheStatus?.('miss');
+      return outputs;
     },
     async calculateBatch({
       definition,
       request,
       signal,
+      onCacheStatus,
     }: BatchInvocation): Promise<DevBatchResponse> {
       assertOpen();
       if (retiring) {
@@ -494,6 +718,9 @@ export function createDevRuntime(
             request,
             signal: abort.signal,
             onClearCachedDefinition: clearCachedDefinition,
+            rowCache: verifiedRowCache,
+            cacheScopeId,
+            ...(onCacheStatus === undefined ? {} : { onCacheStatus }),
             ...(hooks?.spawnBatchWorker === undefined
               ? {}
               : { spawnBatchWorker: hooks.spawnBatchWorker }),
@@ -594,6 +821,8 @@ export function createDevRuntime(
         }
         closed = true;
         runs.clear();
+        verifiedRowCache.clear();
+        runIdByCanonicalKey.clear();
       })();
       return retirePromise;
     },
@@ -613,6 +842,8 @@ export function createDevRuntime(
         ...activeProcesses,
       ]);
       runs.clear();
+      verifiedRowCache.clear();
+      runIdByCanonicalKey.clear();
     },
   };
 }

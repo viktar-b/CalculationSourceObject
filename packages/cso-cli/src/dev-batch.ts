@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   type BatchRowDelta,
   type CalculationDefinition,
@@ -7,13 +8,14 @@ import {
   type InputBinding,
   NUMERIC_POLICY_ID,
   type PackedBatchRowDelta,
-  parseExecutionResponse,
   type PreparedExecutionVerifier,
+  parseExecutionResponse,
   prepareExecutionVerifier,
   type ReferenceCase,
   type VerificationReport,
 } from '@cs-object/core';
 import { z } from 'zod';
+import { sha256 } from './assets.ts';
 import { HttpError } from './dev-errors.ts';
 import type {
   BatchOnError,
@@ -21,6 +23,13 @@ import type {
   BatchRowInput,
   ParsedDevBatchRequest,
 } from './dev-http.ts';
+import {
+  buildCanonicalExecutionKey,
+  type CachedVerifiedRow,
+  type CacheOutcome,
+  resolveCanonicalInputs,
+  type VerifiedRowCache,
+} from './execution-cache.ts';
 import { floatTokenPattern, stringifyInputJson } from './json.ts';
 import {
   DEFAULT_BATCH_TIMEOUT_MS,
@@ -90,6 +99,10 @@ export interface ExecuteDevBatchOptions {
   readonly signal?: AbortSignal;
   readonly onClearCachedDefinition?: () => void;
   readonly spawnBatchWorker?: BatchWorkerSpawner;
+  readonly rowCache?: VerifiedRowCache;
+  readonly cacheScopeId?: string;
+  readonly runtimeVersion?: string;
+  readonly onCacheStatus?: (status: CacheOutcome) => void;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -193,7 +206,9 @@ function verifyDispatchedRootInputs({
       return `Returned root resolvedInputs omitted parameter ${name}`;
     }
     const isSupplied = Object.hasOwn(dispatchedRow.inputs, name);
-    const expectedValue = isSupplied ? dispatchedRow.inputs[name] : defInput.default;
+    const expectedValue = isSupplied
+      ? dispatchedRow.inputs[name]
+      : defInput.default;
     if (
       expectedValue === undefined ||
       !Object.is(resolvedInputs[name], expectedValue)
@@ -224,7 +239,9 @@ function verifyDispatchedRootInputs({
       if (!binding) {
         return `Returned root inputBindings omitted parameter ${name}`;
       }
-      const expectedBindingKind = isSupplied ? 'entrySupplied' : 'parsedDefault';
+      const expectedBindingKind = isSupplied
+        ? 'entrySupplied'
+        : 'parsedDefault';
       if (binding.kind !== expectedBindingKind) {
         return `Returned root inputBindings[${name}] kind does not match dispatched row`;
       }
@@ -294,7 +311,9 @@ function verifyDispatchedPackedRootInputs({
     const spec = rootSpecs[i];
     const { name, pos } = spec;
     const isSupplied = Object.hasOwn(dispatchedRow.inputs, name);
-    const expectedValue = isSupplied ? dispatchedRow.inputs[name] : spec.defaultVal;
+    const expectedValue = isSupplied
+      ? dispatchedRow.inputs[name]
+      : spec.defaultVal;
     if (
       expectedValue === undefined ||
       !Object.is(rootValues[pos], expectedValue)
@@ -323,7 +342,9 @@ function verifyDispatchedPackedRootInputs({
       if (!binding) {
         return `Returned root inputBindings omitted parameter ${name}`;
       }
-      const expectedBindingKind = isSupplied ? 'entrySupplied' : 'parsedDefault';
+      const expectedBindingKind = isSupplied
+        ? 'entrySupplied'
+        : 'parsedDefault';
       if (binding.kind !== expectedBindingKind) {
         return `Returned root inputBindings[${name}] kind does not match dispatched row`;
       }
@@ -358,6 +379,30 @@ function extractRequestedOutputs(
   return values;
 }
 
+function extractAllRootOutputs(
+  outputs: readonly { invocationId: string; name: string; value: number }[],
+  rootInvocationId: string,
+): Record<string, number> {
+  const byName: Record<string, number> = Object.create(null);
+  for (const output of outputs) {
+    if (output.invocationId === rootInvocationId) {
+      byName[output.name] = output.value;
+    }
+  }
+  return byName;
+}
+
+function computeReferenceHash(
+  referencePath: string | undefined,
+): string | undefined | null {
+  if (referencePath === undefined) return undefined;
+  try {
+    return sha256(readFileSync(referencePath));
+  } catch {
+    return null;
+  }
+}
+
 export async function executeDevBatch(
   options: ExecuteDevBatchOptions,
 ): Promise<DevBatchResponse> {
@@ -388,10 +433,6 @@ export async function executeDevBatch(
     };
   }
 
-  const dispatchedByRow = new Map<number, BatchRowInput>(
-    request.validRows.map((item) => [item.row, item]),
-  );
-  const receivedRows = new Set<number>();
   const outputRows: (number[] | null)[] = Array.from(
     { length: request.totalRows },
     () => null,
@@ -399,6 +440,137 @@ export async function executeDevBatch(
   const errorsByRow = new Map<number, BatchRowError>(
     request.prevalidationErrors.map((item) => [item.row, item]),
   );
+
+  let baseExternalCoverage: VerificationReport['externalCoverage'];
+  let baseFormulaConsistencyStatus:
+    | VerificationReport['checks']['formulaConsistency']['status']
+    | undefined;
+  let referenceMatchedCount = 0;
+  let succeededCount = 0;
+  let cachedHitCount = 0;
+
+  let rowsToDispatch: readonly BatchRowInput[] = request.validRows;
+  let groupByRepresentativeRow:
+    | Map<number, { readonly rowIndices: number[]; readonly cacheKey: string }>
+    | undefined;
+  let pendingVerifiedCacheEntries: Map<string, CachedVerifiedRow> | undefined;
+
+  if (options.rowCache !== undefined) {
+    const referenceHash = computeReferenceHash(options.referencePath);
+    if (referenceHash !== null) {
+      const scopeId =
+        options.cacheScopeId ?? `${options.sourcePath}:${options.functionName}`;
+      const missGroups = new Map<
+        string,
+        {
+          readonly representative: BatchRowInput;
+          readonly rowIndices: number[];
+          readonly cacheKey: string;
+        }
+      >();
+      groupByRepresentativeRow = new Map();
+      pendingVerifiedCacheEntries = new Map();
+
+      for (const row of request.validRows) {
+        const resolved = resolveCanonicalInputs(
+          definition,
+          row.inputs,
+          row.inputTokens,
+        );
+        const cacheKey = buildCanonicalExecutionKey({
+          scopeId,
+          sourceClosureHash: definition.sourceClosureHash,
+          runtimeVersion: options.runtimeVersion,
+          canonicalInputSignature: resolved.signature,
+          ...(referenceHash === undefined ? {} : { referenceHash }),
+        });
+        const cached = options.rowCache.get(cacheKey);
+        if (
+          cached !== undefined &&
+          request.outputColumns.every((column) =>
+            Object.hasOwn(cached.outputs, column),
+          )
+        ) {
+          outputRows[row.row] = request.outputColumns.map(
+            (column) => cached.outputs[column],
+          );
+          succeededCount += 1;
+          cachedHitCount += 1;
+          if (cached.matchedReference) {
+            referenceMatchedCount += 1;
+          }
+          if (
+            cached.externalCoverage !== undefined &&
+            baseExternalCoverage === undefined
+          ) {
+            baseExternalCoverage = cached.externalCoverage;
+          }
+          if (
+            cached.formulaConsistency !== undefined &&
+            baseFormulaConsistencyStatus === undefined
+          ) {
+            baseFormulaConsistencyStatus = cached.formulaConsistency;
+          }
+          continue;
+        }
+        const existingGroup = missGroups.get(cacheKey);
+        if (existingGroup !== undefined) {
+          existingGroup.rowIndices.push(row.row);
+        } else {
+          const group = {
+            representative: row,
+            rowIndices: [row.row],
+            cacheKey,
+          };
+          missGroups.set(cacheKey, group);
+          groupByRepresentativeRow.set(row.row, group);
+        }
+      }
+
+      rowsToDispatch = [...missGroups.values()].map(
+        (group) => group.representative,
+      );
+
+      if (rowsToDispatch.length === 0) {
+        options.onCacheStatus?.('hit');
+        const errors = [...errorsByRow.values()].sort(
+          (left, right) => left.row - right.row,
+        );
+        return {
+          columns: [...request.outputColumns],
+          rows: outputRows,
+          errors,
+          summary: {
+            total: request.totalRows,
+            succeeded: succeededCount,
+            failed: errors.length,
+            sourceClosureHash: definition.sourceClosureHash,
+            verification: {
+              status: succeededCount > 0 ? 'passed' : 'not_applicable',
+              numericPolicy: NUMERIC_POLICY_ID,
+              ...(baseExternalCoverage === undefined
+                ? {}
+                : {
+                    ...(baseFormulaConsistencyStatus === undefined
+                      ? {}
+                      : { formulaConsistency: baseFormulaConsistencyStatus }),
+                    externalCoverage: baseExternalCoverage,
+                  }),
+            },
+            independentReferenceAgreement: {
+              status: referenceMatchedCount > 0 ? 'passed' : 'not_applicable',
+              matched: referenceMatchedCount,
+            },
+          },
+        };
+      }
+    }
+  }
+
+  const dispatchedByRow = new Map<number, BatchRowInput>(
+    rowsToDispatch.map((item) => [item.row, item]),
+  );
+  const receivedRows = new Set<number>();
 
   let headerSeen = false;
   let doneSeen = false;
@@ -409,13 +581,44 @@ export async function executeDevBatch(
   let baseRootInvIndex = -1;
   let packedRootInputSpecs: readonly PackedRootInputSpec[] | undefined;
   let packedOutputIndices: Int32Array | undefined;
-  let baseExternalCoverage: VerificationReport['externalCoverage'];
-  let baseFormulaConsistencyStatus:
-    | VerificationReport['checks']['formulaConsistency']['status']
+  let packedAllRootOutputs:
+    | readonly { readonly name: string; readonly idx: number }[]
     | undefined;
-  let referenceMatchedCount = 0;
-  let succeededCount = 0;
   let protocolError: HttpError | undefined;
+
+  const recordVerifiedRow = (
+    rowIndex: number,
+    rowValues: number[],
+    allRootOutputs: Record<string, number> | undefined,
+    report: VerificationReport,
+  ): void => {
+    const group = groupByRepresentativeRow?.get(rowIndex);
+    const targetIndices = group ? group.rowIndices : [rowIndex];
+    const matchedRef =
+      report.checks.independentReferenceAgreement.status === 'passed';
+    for (const targetIndex of targetIndices) {
+      outputRows[targetIndex] =
+        targetIndex === rowIndex ? rowValues : [...rowValues];
+      succeededCount += 1;
+      if (matchedRef) {
+        referenceMatchedCount += 1;
+      }
+    }
+    if (
+      group !== undefined &&
+      pendingVerifiedCacheEntries !== undefined &&
+      allRootOutputs !== undefined
+    ) {
+      pendingVerifiedCacheEntries.set(group.cacheKey, {
+        outputs: allRootOutputs,
+        matchedReference: matchedRef,
+        formulaConsistency: report.checks.formulaConsistency.status,
+        ...(report.externalCoverage === undefined
+          ? {}
+          : { externalCoverage: report.externalCoverage }),
+      });
+    }
+  };
 
   const workerAbort = new AbortController();
   const failWorker = (error: HttpError) => {
@@ -699,10 +902,15 @@ export async function executeDevBatch(
           }),
         );
         const outIdxByName = new Map<string, number>();
+        const allRootOutputsSpec: {
+          readonly name: string;
+          readonly idx: number;
+        }[] = [];
         for (let i = 0; i < execution.authoring.outputs.length; i += 1) {
           const out = execution.authoring.outputs[i];
           if (out.invocationId === execution.entry.invocationId) {
             outIdxByName.set(out.name, i);
+            allRootOutputsSpec.push({ name: out.name, idx: i });
           }
         }
         const outputIndices = new Int32Array(request.outputColumns.length);
@@ -716,13 +924,20 @@ export async function executeDevBatch(
         baseRootInvIndex = rootIndex;
         packedRootInputSpecs = rootSpecs;
         packedOutputIndices = outputIndices;
+        packedAllRootOutputs = allRootOutputsSpec;
         baseExternalCoverage = report.externalCoverage;
         baseFormulaConsistencyStatus = report.checks.formulaConsistency.status;
-        outputRows[rowIndex] = rowValues;
-        succeededCount += 1;
-        if (report.checks.independentReferenceAgreement.status === 'passed') {
-          referenceMatchedCount += 1;
-        }
+        recordVerifiedRow(
+          rowIndex,
+          rowValues,
+          pendingVerifiedCacheEntries
+            ? extractAllRootOutputs(
+                execution.authoring.outputs,
+                execution.entry.invocationId,
+              )
+            : undefined,
+          report,
+        );
         return;
       }
 
@@ -801,16 +1016,28 @@ export async function executeDevBatch(
           }
           rowValues[i] = uv[outIdx];
         }
-        outputRows[rowIndex] = rowValues;
-        succeededCount += 1;
-        if (report.checks.independentReferenceAgreement.status === 'passed') {
-          referenceMatchedCount += 1;
+        let allRootOutputs: Record<string, number> | undefined;
+        if (
+          pendingVerifiedCacheEntries !== undefined &&
+          packedAllRootOutputs !== undefined
+        ) {
+          allRootOutputs = Object.create(null) as Record<string, number>;
+          for (const spec of packedAllRootOutputs) {
+            if (spec.idx >= 0 && spec.idx < uv.length) {
+              allRootOutputs[spec.name] = uv[spec.idx];
+            }
+          }
         }
+        recordVerifiedRow(rowIndex, rowValues, allRootOutputs, report);
         return;
       }
 
       case 'delta': {
-        if (!headerSeen || verifier === undefined || baseExecution === undefined) {
+        if (
+          !headerSeen ||
+          verifier === undefined ||
+          baseExecution === undefined
+        ) {
           failWorker(
             new HttpError(422, 'Batch delta frame received before base row'),
           );
@@ -872,11 +1099,18 @@ export async function executeDevBatch(
           );
           return;
         }
-        outputRows[rowIndex] = rowValues;
-        succeededCount += 1;
-        if (report.checks.independentReferenceAgreement.status === 'passed') {
-          referenceMatchedCount += 1;
-        }
+        recordVerifiedRow(
+          rowIndex,
+          rowValues,
+          pendingVerifiedCacheEntries !== undefined &&
+            deltaOutputs !== undefined
+            ? extractAllRootOutputs(
+                deltaOutputs,
+                baseExecution.entry.invocationId,
+              )
+            : undefined,
+          report,
+        );
         return;
       }
 
@@ -943,14 +1177,18 @@ export async function executeDevBatch(
           );
           return;
         }
-        outputRows[rowIndex] = null;
-        errorsByRow.set(rowIndex, {
-          row: rowIndex,
-          stage: primary.stage,
-          code: primary.code,
-          message: primary.message,
-          diagnostics,
-        });
+        const group = groupByRepresentativeRow?.get(rowIndex);
+        const targetIndices = group ? group.rowIndices : [rowIndex];
+        for (const targetIndex of targetIndices) {
+          outputRows[targetIndex] = null;
+          errorsByRow.set(targetIndex, {
+            row: targetIndex,
+            stage: primary.stage,
+            code: primary.code,
+            message: primary.message,
+            diagnostics,
+          });
+        }
         return;
       }
 
@@ -1010,7 +1248,7 @@ export async function executeDevBatch(
       }
     }
     const stdinPayload = serializeBatchStdinPayload(
-      request.validRows,
+      rowsToDispatch,
       request.onError,
     );
     result = await spawner({
@@ -1085,6 +1323,22 @@ export async function executeDevBatch(
       422,
       'Python batch worker omitted one or more dispatched rows',
     );
+  }
+
+  if (
+    options.rowCache !== undefined &&
+    pendingVerifiedCacheEntries !== undefined
+  ) {
+    for (const [key, entry] of pendingVerifiedCacheEntries) {
+      options.rowCache.set(key, entry);
+    }
+    options.onCacheStatus?.(
+      cachedHitCount > 0 || rowsToDispatch.length < request.validRows.length
+        ? 'partial'
+        : 'miss',
+    );
+  } else {
+    options.onCacheStatus?.('miss');
   }
 
   const errors = [...errorsByRow.values()].sort(

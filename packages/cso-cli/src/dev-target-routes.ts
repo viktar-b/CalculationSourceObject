@@ -10,6 +10,11 @@ import {
 } from './dev-http.ts';
 import type { DevRuntime } from './dev-runtime.ts';
 import { jsonBytes } from './evidence.ts';
+import {
+  type CacheOutcome,
+  formatCacheStatusHeader,
+  parseDevQueryInputs,
+} from './execution-cache.ts';
 
 export const DEV_API_VERSION = 1 as const;
 
@@ -20,6 +25,7 @@ export const TARGET_ROUTE_SEGMENTS = {
   calculate: 'calculate',
   calculateBatch: 'calculate/batch',
   runs: 'runs',
+  runsResolve: 'runs/resolve',
   reportHtml: 'report.html',
   reportPdf: 'report.pdf',
   evidence: 'evidence.json',
@@ -34,6 +40,7 @@ export interface TargetLinks {
 }
 
 export interface TargetRouteTemplates extends TargetLinks {
+  readonly runsResolve: string;
   readonly run: string;
   readonly reportHtml: string;
   readonly reportPdf: string;
@@ -105,6 +112,7 @@ export function buildTargetRouteTemplates(
   const runBase = `${basePath}/${TARGET_ROUTE_SEGMENTS.runs}/:runId`;
   return {
     ...buildTargetLinks(basePath),
+    runsResolve: `${basePath}/${TARGET_ROUTE_SEGMENTS.runsResolve}`,
     run: runBase,
     reportHtml: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportHtml}`,
     reportPdf: `${runBase}/${TARGET_ROUTE_SEGMENTS.reportPdf}`,
@@ -197,18 +205,57 @@ export async function handleDevTargetRoute(
       const definition = await runtime.definition();
       if (clientAbort.signal.aborted) return true;
       const batchRequest = parseDevBatchRequest(body, definition);
+      let cacheStatus: CacheOutcome | undefined;
       const result = await runtime.calculateBatch({
         definition,
         request: batchRequest,
         signal: clientAbort.signal,
+        onCacheStatus: (status) => {
+          cacheStatus = status;
+        },
       });
       if (!response.destroyed && !response.writableEnded) {
+        if (cacheStatus !== undefined) {
+          response.setHeader(
+            'Cache-Status',
+            formatCacheStatusHeader(cacheStatus),
+          );
+        }
         send(response, 200, jsonBytes(result), 'application/json');
       }
       return true;
     } finally {
       response.off('close', onResponseClose);
     }
+  }
+
+  if (
+    request.method === 'GET' &&
+    subpath === TARGET_ROUTE_SEGMENTS.runsResolve
+  ) {
+    const runtime = target.getRuntime();
+    const definition = await runtime.definition();
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    const parsed = parseDevQueryInputs(url.searchParams, definition);
+    let cacheStatus: CacheOutcome | undefined;
+    const summary = await runtime.createRun({
+      definition,
+      ...parsed,
+      onCacheStatus: (status) => {
+        cacheStatus = status;
+      },
+    });
+    target.afterMutate?.();
+    if (cacheStatus !== undefined) {
+      response.setHeader('Cache-Status', formatCacheStatusHeader(cacheStatus));
+    }
+    send(
+      response,
+      200,
+      jsonBytes(withRunLinks(target.basePath, summary)),
+      'application/json',
+    );
+    return true;
   }
 
   if (
@@ -220,21 +267,30 @@ export async function handleDevTargetRoute(
     const body = await readBody(request);
     const runtime = target.getRuntime();
     const definition = await runtime.definition();
+    let cacheStatus: CacheOutcome | undefined;
     const invocation = {
       definition,
       ...parseDevInputRequest(body, definition),
+      onCacheStatus: (status: CacheOutcome) => {
+        cacheStatus = status;
+      },
     };
     if (subpath === TARGET_ROUTE_SEGMENTS.calculate) {
-      send(
-        response,
-        200,
-        jsonBytes(await runtime.calculate(invocation)),
-        'application/json',
-      );
+      const outputs = await runtime.calculate(invocation);
+      if (cacheStatus !== undefined) {
+        response.setHeader(
+          'Cache-Status',
+          formatCacheStatusHeader(cacheStatus),
+        );
+      }
+      send(response, 200, jsonBytes(outputs), 'application/json');
       return true;
     }
     const summary = await runtime.createRun(invocation);
     target.afterMutate?.();
+    if (cacheStatus !== undefined) {
+      response.setHeader('Cache-Status', formatCacheStatusHeader(cacheStatus));
+    }
     send(
       response,
       201,

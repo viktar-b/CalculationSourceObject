@@ -134,6 +134,35 @@ export function parseInputJsonToken(
     : formatNumericInputText(value, hasFloatSyntax ? 'float' : 'int');
 }
 
+export function canonicalWorkspaceInputToken(
+  rawValue: string,
+  input: Pick<DefaultableNumericInput, 'name' | 'numericType'>,
+): string {
+  const parsedToken = parseInputJsonToken(
+    rawValue,
+    input.name,
+    input.numericType,
+  );
+  const numericValue = Number(parsedToken);
+  const hasFloatSyntax = /[.eE]/.test(parsedToken);
+  return formatNumericInputText(numericValue, hasFloatSyntax ? 'float' : 'int');
+}
+
+export function canonicalDefaultInputToken(
+  input: Pick<
+    DefaultableNumericInput,
+    'numericType' | 'default' | 'defaultNumericKind' | 'choices'
+  >,
+): string | undefined {
+  if (input.default === undefined || !Number.isFinite(input.default)) {
+    return undefined;
+  }
+  return formatNumericInputText(
+    input.default,
+    input.defaultNumericKind ?? input.numericType,
+  );
+}
+
 export function isPreservableInputValue(
   raw: string,
   input: Pick<
@@ -251,14 +280,6 @@ function collectRawParamMap(
   return collected;
 }
 
-function formatQueryNumericToken(value: number, kind: NumericKind): string {
-  if (Object.is(value, -0)) return kind === 'int' ? '0' : '-0.0';
-  if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
-    return value.toExponential();
-  }
-  return String(value);
-}
-
 export function applyQueryInputOverrides(
   inputs: readonly DefaultableNumericInput[],
   baseValues: Readonly<Record<string, string>>,
@@ -349,12 +370,15 @@ export function diffInputValuesFromDefaults(
   values: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const diff: Record<string, string> = {};
-  for (const input of inputs) {
+  const sortedInputs = [...inputs].sort((left, right) =>
+    left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+  );
+  for (const input of sortedInputs) {
     const raw = readInputValue(values, input.name).trim();
     if (!raw) continue;
     let canonicalToken: string;
     try {
-      canonicalToken = parseInputJsonToken(raw, input.name, input.numericType);
+      canonicalToken = canonicalWorkspaceInputToken(raw, input);
     } catch {
       continue;
     }
@@ -369,10 +393,11 @@ export function diffInputValuesFromDefaults(
     if (input.bounds && !matchesInputBounds(numeric, input.bounds)) {
       continue;
     }
-    if (input.default !== undefined && Object.is(numeric, input.default)) {
+    const defaultToken = canonicalDefaultInputToken(input);
+    if (defaultToken !== undefined && canonicalToken === defaultToken) {
       continue;
     }
-    diff[input.name] = formatQueryNumericToken(numeric, input.numericType);
+    diff[input.name] = canonicalToken;
   }
   return diff;
 }

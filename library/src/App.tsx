@@ -457,6 +457,7 @@ export default function App() {
             (import.meta as { readonly env?: { readonly PROD?: boolean } }).env
               ?.PROD,
           )}
+          preferCacheableGet={true}
           onSelectReport={() => {
             setLastTableReturn(undefined);
           }}

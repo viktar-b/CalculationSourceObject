@@ -249,9 +249,22 @@ async function main() {
   );
   const routeIndex = assertLibraryRouteIndexComplete(manifest);
 
+  const corePkgJson = JSON.parse(
+    readFileSync(join(repoDir, 'packages', 'cso-core', 'package.json'), 'utf8'),
+  );
+  const coreVersion =
+    typeof corePkgJson.version === 'string' ? corePkgJson.version : '0.0.0';
+  const runtimeVersion = `py-${csoPythonVersion}+core-${coreVersion}`;
+
   const generatedDir = join(libraryDir, 'api', '_generated');
   rmSync(generatedDir, { recursive: true, force: true });
   mkdirSync(generatedDir, { recursive: true });
+
+  writeFileSync(
+    join(generatedDir, 'runtime-meta.json'),
+    JSON.stringify({ csoPythonVersion, coreVersion, runtimeVersion }),
+    'utf8',
+  );
 
   const routeMeta = manifest.map((entry) => {
     const def = validatedDefinitions[entry.id];
@@ -304,35 +317,10 @@ async function main() {
   const styleCssPath = require.resolve('@cs-object/react/style.css');
   copyFileSync(styleCssPath, join(generatedDir, 'style.css'));
 
-  process.stdout.write(
-    '[build:vercel] Building Vite frontend (@cs-object/library)...\n',
-  );
-  runOrThrow(npmCommand, ['run', 'build'], { cwd: libraryDir });
-
-  const { writeLibraryHistory } = await import('./build-history.mjs');
-  const historySummary = writeLibraryHistory(
-    libraryDir,
-    join(libraryDir, 'dist', 'history'),
-    { python },
-  );
-  process.stdout.write(
-    `[build:vercel] Generated static git history for ${historySummary.reportCount} reports${historySummary.shallow ? ' (shallow clone; set VERCEL_DEEP_CLONE=1 for full history)' : ''}.\n`,
-  );
-
-  const builtIndexPath = join(libraryDir, 'dist', 'index.html');
-  if (!existsSync(builtIndexPath)) {
-    throw new Error(`Missing built Vite index at ${builtIndexPath}`);
-  }
-  const {
-    HEAD_END_MARKER,
-    HEAD_START_MARKER,
-    injectPrerenderIntoHtml,
-    PRERENDER_END_MARKER,
-    PRERENDER_START_MARKER,
-  } = await import('../api/_lib/site-content.ts');
   const {
     getAllSectionListEntries,
     getAllSections,
+    getSeriesSections,
     listSectionCatalogs,
     listSectionSeries,
     projectInputsForReport,
@@ -398,6 +386,190 @@ async function main() {
       }
     }
   }
+
+  const { getPropertiesReportIdForShape } = await import(
+    '../src/tables/table-config.ts'
+  );
+  const { canonicalizeNumericToken, executeDevBatch } = await import(
+    '@cs-object/cli/server'
+  );
+  const manifestById = new Map(manifest.map((item) => [item.id, item]));
+  const precomputedSeries = {};
+  let precomputedRowCount = 0;
+
+  process.stdout.write(
+    `[build:vercel] Pre-generating and verifying ${sectionSeries.length} parameter-free series properties tables...\n`,
+  );
+  for (const seriesSummary of sectionSeries) {
+    const reportId = getPropertiesReportIdForShape(seriesSummary.shape);
+    if (!reportId) {
+      throw new Error(
+        `Missing properties report mapping for series ${seriesSummary.catalog}/${seriesSummary.id} (shape ${seriesSummary.shape})`,
+      );
+    }
+    const manifestEntry = manifestById.get(reportId);
+    const definition = validatedDefinitions[reportId];
+    if (!manifestEntry || !definition) {
+      throw new Error(
+        `Missing manifest or definition for properties report "${reportId}"`,
+      );
+    }
+
+    const sections = getSeriesSections(
+      seriesSummary.catalog,
+      seriesSummary.id,
+      catalog,
+    );
+    const parameters = new Map(
+      definition.inputs.map((input) => [input.name, input]),
+    );
+    const declaredInputNames = new Set(parameters.keys());
+    const validRows = sections.map((section, rowIndex) => {
+      const projected = projectInputsForReport(section, declaredInputNames);
+      const inputs = Object.create(null);
+      const inputTokens = Object.create(null);
+      for (const [name, value] of Object.entries(projected)) {
+        const param = parameters.get(name);
+        if (!param) continue;
+        inputs[name] = value;
+        inputTokens[name] = canonicalizeNumericToken(value, param.numericType);
+      }
+      return { row: rowIndex, inputs, inputTokens };
+    });
+
+    const allOutputColumns = definition.outputs.map((out) => out.name);
+    const batchResult = await executeDevBatch({
+      sourcePath: resolve(libraryDir, manifestEntry.source),
+      functionName: manifestEntry.function,
+      ...(manifestEntry.projectRoot
+        ? { projectRoot: resolve(libraryDir, manifestEntry.projectRoot) }
+        : {}),
+      definition,
+      request: {
+        totalRows: sections.length,
+        outputColumns: allOutputColumns,
+        onError: 'collect',
+        validRows,
+        prevalidationErrors: [],
+      },
+      spawnBatchWorker: async ({
+        sourcePath,
+        functionName,
+        projectRoot,
+        stdinPayload,
+        onLine,
+      }) => {
+        const args = [
+          '-s',
+          '-m',
+          'cso_python',
+          'execute-batch',
+          sourcePath,
+          '--function',
+          functionName,
+          ...(projectRoot ? ['--project-root', projectRoot] : []),
+          '--supported-execution-protocol',
+          '4',
+          '--supported-execution-protocol',
+          '5',
+          '--delta-format',
+          'packed',
+        ];
+        const run = spawnSync(python, args, {
+          cwd: libraryDir,
+          env: pythonEnv,
+          input: stdinPayload,
+          encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
+          shell: false,
+        });
+        if (run.stdout) {
+          for (const line of run.stdout.split('\n')) {
+            const trimmed = line.trim();
+            if (trimmed.length > 0) onLine(trimmed);
+          }
+        }
+        return {
+          pid: 0,
+          stderr: Buffer.from(run.stderr ?? '', 'utf8'),
+          status: run.status,
+          signal: run.signal,
+          ...(run.error ? { error: run.error } : {}),
+        };
+      },
+    });
+
+    if (batchResult.errors.length > 0) {
+      throw new Error(
+        `Pre-generating series properties for "${seriesSummary.catalog}/${seriesSummary.id}" failed on ${batchResult.errors.length} row(s): ${batchResult.errors[0]?.message ?? 'unknown error'}`,
+      );
+    }
+
+    const massBySectionId = {};
+    const massColIdx = batchResult.columns.indexOf('mass_per_metre');
+    if (massColIdx >= 0) {
+      for (let i = 0; i < sections.length; i += 1) {
+        const val = batchResult.rows[i]?.[massColIdx];
+        if (typeof val === 'number' && Number.isFinite(val)) {
+          massBySectionId[sections[i].id] = val;
+        }
+      }
+    }
+
+    precomputedSeries[seriesSummary.id] = {
+      catalog: seriesSummary.catalog,
+      series: seriesSummary.id,
+      reportId,
+      sourceClosureHash: definition.sourceClosureHash,
+      runtimeVersion,
+      columns: batchResult.columns,
+      rows: batchResult.rows,
+      errors: batchResult.errors,
+      summary: batchResult.summary,
+      massBySectionId,
+    };
+    precomputedRowCount += sections.length;
+  }
+
+  writeFileSync(
+    join(generatedDir, 'series-properties.json'),
+    JSON.stringify({
+      version: 1,
+      runtimeVersion,
+      series: precomputedSeries,
+    }),
+    'utf8',
+  );
+  process.stdout.write(
+    `[build:vercel] Pre-generated ${Object.keys(precomputedSeries).length} verified series properties tables (${precomputedRowCount} sections).\n`,
+  );
+
+  process.stdout.write(
+    '[build:vercel] Building Vite frontend (@cs-object/library)...\n',
+  );
+  runOrThrow(npmCommand, ['run', 'build'], { cwd: libraryDir });
+
+  const { writeLibraryHistory } = await import('./build-history.mjs');
+  const historySummary = writeLibraryHistory(
+    libraryDir,
+    join(libraryDir, 'dist', 'history'),
+    { python },
+  );
+  process.stdout.write(
+    `[build:vercel] Generated static git history for ${historySummary.reportCount} reports${historySummary.shallow ? ' (shallow clone; set VERCEL_DEEP_CLONE=1 for full history)' : ''}.\n`,
+  );
+
+  const builtIndexPath = join(libraryDir, 'dist', 'index.html');
+  if (!existsSync(builtIndexPath)) {
+    throw new Error(`Missing built Vite index at ${builtIndexPath}`);
+  }
+  const {
+    HEAD_END_MARKER,
+    HEAD_START_MARKER,
+    injectPrerenderIntoHtml,
+    PRERENDER_END_MARKER,
+    PRERENDER_START_MARKER,
+  } = await import('../api/_lib/site-content.ts');
   const builtIndexHtml = readFileSync(builtIndexPath, 'utf8');
   const requiredMarkers = [
     HEAD_START_MARKER,

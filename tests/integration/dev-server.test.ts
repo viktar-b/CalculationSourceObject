@@ -80,6 +80,7 @@ test('serves a static definition, API discovery directory, and output-only verif
       calculate: '/api/calculate',
       calculateBatch: '/api/calculate/batch',
       runs: '/api/runs',
+      runsResolve: '/api/runs/resolve',
       run: '/api/runs/:runId',
       reportHtml: '/api/runs/:runId/report.html',
       reportPdf: '/api/runs/:runId/report.pdf',
@@ -221,19 +222,29 @@ test('expires and evicts retained runs, and enforces retained byte limits', asyn
     { sourcePath: source, functionName: 'calculate', port: 0 },
     { maximumRuns: 1, maximumBytes: 128 * 1024 * 1024, maximumAgeMs: 1000 },
   );
-  const create = async () =>
-    runSchema.parse(
-      await (
-        await fetch(`${bounded.origin}/api/runs`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{"inputs":{}}',
-        })
-      ).json(),
-    );
+  const create = async (inputs: Record<string, number> = {}) => {
+    const response = await fetch(`${bounded.origin}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inputs }),
+    });
+    expect(response.status).toBe(201);
+    return {
+      cacheStatus: response.headers.get('cache-status'),
+      run: runSchema.parse(await response.json()),
+    };
+  };
   try {
-    const first = await create();
-    const second = await create();
+    const { run: first, cacheStatus: firstStatus } = await create();
+    expect(firstStatus).toBe('cso; fwd=miss');
+    const { run: repeated, cacheStatus: repeatedStatus } = await create();
+    expect(repeatedStatus).toBe('cso; hit');
+    expect(repeated.html).toBe(first.html);
+    expect(repeated.steps).toBe(first.steps);
+    const { run: second, cacheStatus: secondStatus } = await create({
+      width: 4,
+    });
+    expect(secondStatus).toBe('cso; fwd=miss');
     expect((await fetch(bounded.origin + first.html)).status).toBe(404);
     expect((await fetch(bounded.origin + first.steps)).status).toBe(404);
     expect((await fetch(bounded.origin + second.html)).status).toBe(200);

@@ -3,6 +3,7 @@ import {
   getSectionCatalogMetadata,
   getSectionEntry,
   getSectionSeriesSummary,
+  getSeriesSections,
   getTotalSectionCount,
   isSectionCatalogId,
   isSectionRegion,
@@ -62,6 +63,13 @@ export function getHostedSectionSeriesSummary(
   seriesId: SectionSeriesId,
 ): SectionSeriesSummary | undefined {
   return getSectionSeriesSummary(catalogId, seriesId, getCatalog());
+}
+
+export function getHostedSeriesSections(
+  catalogId: SectionCatalogId,
+  seriesId: SectionSeriesId,
+): readonly SectionCatalogEntry[] {
+  return getSeriesSections(catalogId, seriesId, getCatalog());
 }
 
 export function getHostedReportDeclaredInputNames(
