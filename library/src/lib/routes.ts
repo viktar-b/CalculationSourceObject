@@ -8,6 +8,10 @@ import {
   TABLE_MODE_ORDER,
   type TableModeId,
 } from '../tables/table-config.ts';
+import {
+  parseLibrarySource,
+  toKebabTaxonomySlug,
+} from './taxonomy.ts';
 
 export const CANONICAL_SERIES_SHAPES: Readonly<
   Record<SectionSeriesId, SectionShape>
@@ -122,11 +126,6 @@ export type ResolvedLibraryRoute =
       readonly location: string;
     }
   | { readonly kind: 'not-found' };
-
-import {
-  parseLibrarySource,
-  toKebabTaxonomySlug,
-} from './taxonomy.ts';
 
 const STANDARDS_ASSEMBLY_PATH_RE =
   /^\/standards\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)$/u;

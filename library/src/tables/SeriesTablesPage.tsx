@@ -590,8 +590,12 @@ export function useSeriesTablesState({
     [activeSeries],
   );
   const activeModeMeta = useMemo(
-    () => resolveTableModeMeta(selectedMode, activeSeries?.shape),
-    [activeSeries?.shape, selectedMode],
+    () =>
+      resolveTableModeMeta(
+        selectedMode,
+        activeSeries?.shape ?? getSeriesShape(selectedSeriesId),
+      ),
+    [activeSeries?.shape, selectedMode, selectedSeriesId],
   );
   const activeReportId = activeSeries
     ? getReportIdForShapeMode(activeSeries.shape, selectedMode, designBasis)

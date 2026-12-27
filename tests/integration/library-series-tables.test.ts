@@ -4088,7 +4088,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       expect(await redesignPage.title()).toBe(
-        'EN 1993: Hot-rolled I-section ULS beam design check — CSO Library',
+        'EN 1993: Hot-rolled I-section ULS beam design check — CSO Calculation Library',
       );
       const topBarTitleEl = redesignPage.locator(
         'header span[title="EN 1993: Hot-rolled I-section ULS beam design check"]',

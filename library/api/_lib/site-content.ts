@@ -651,7 +651,7 @@ export function renderTablesMarkdown(
     '- Switchable Design Basis: CEN recommended parameters (`cen`, default), UK National Annex overlays & scalar NDPs (`uk`), and German DIN National Annex scalar NDPs (`de`).',
     '- Automatic lightest-passing-section selection based on verified mass per metre (`kg/m`) and governing utilization (`<= 1.0`).',
     '- One-click drilldown from any table row into the verified symbolic FormulaSheet with pre-populated section geometry and active design parameters.',
-    '- CSV and Excel (`.xlsx`) export with Design Basis, report ID, parameter metadata, and engineering units.',
+    '- CSV and Excel (`.xlsx`) export with Design Basis, calculation title, parameter metadata, and engineering units.',
     '',
     `## Standard steel series (${series.length} series, ${totalSections} sections)`,
     '',

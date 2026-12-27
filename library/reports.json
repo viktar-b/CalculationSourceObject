@@ -835,7 +835,7 @@
     "function": "calculate",
     "group": "Shared · Geometry",
     "kind": "shared",
-    "description": "Area, perimeter, centroid, and major-axis (x-x) second moment, radius of gyration, and elastic/plastic section moduli for a sharp-cornered tee with a flat flange and linearly tapered web (excludes weak-axis y-y properties).",
+    "description": "Area, perimeter, centroid, major-axis (x-x) second moment, radius of gyration, elastic and plastic section moduli, and minor-axis plastic modulus for a sharp-cornered tee with a flat flange and linearly tapered web (excludes weak-axis elastic properties I_y, I_y1, i_y, W_el,y).",
     "tags": [
       "section-properties",
       "geometry",
@@ -4060,7 +4060,7 @@
   {
     "id": "de-en1993-national-annex",
     "title": "DIN EN 1993/NA (Germany): National Annex parameters",
-    "shortTitle": "Partial factors & NDPs (DIN /NA)",
+    "shortTitle": "Partial factors & NDPs (EN 1993/NA)",
     "source": "calculations/standards/en1993/gen1/de/clauses/national_annex.cso.py",
     "function": "calculate",
     "projectRoot": "calculations",

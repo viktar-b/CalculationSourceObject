@@ -294,9 +294,68 @@ function extractStringLiteralsConcat(expr) {
   return foundLiteral ? out : undefined;
 }
 
-function extractCalculationDecoratorTitle(source) {
+function extractStrictPythonStringLiteral(expr) {
+  let out = '';
+  let foundLiteral = false;
+  let index = 0;
+  let parenDepth = 0;
+  while (index < expr.length) {
+    const ch = expr[index];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      index += 1;
+      continue;
+    }
+    if (ch === '#') {
+      const nl = expr.indexOf('\n', index);
+      index = nl === -1 ? expr.length : nl + 1;
+      continue;
+    }
+    if (ch === '(') {
+      parenDepth += 1;
+      index += 1;
+      continue;
+    }
+    if (ch === ')') {
+      if (parenDepth === 0) return undefined;
+      parenDepth -= 1;
+      index += 1;
+      continue;
+    }
+    if (ch === '\\' && (expr[index + 1] === '\n' || (expr[index + 1] === '\r' && expr[index + 2] === '\n'))) {
+      index += expr[index + 1] === '\r' ? 3 : 2;
+      continue;
+    }
+    let quoteIdx = index;
+    while (quoteIdx < expr.length && /[rRuUbBfF]/u.test(expr[quoteIdx] ?? '')) {
+      quoteIdx += 1;
+    }
+    const prefix = expr.slice(index, quoteIdx);
+    const quoteChar = expr[quoteIdx];
+    if (
+      (quoteChar === '"' || quoteChar === "'") &&
+      !/[fFbB]/u.test(prefix) &&
+      prefix.length <= 2
+    ) {
+      const { value, nextIndex } = decodePythonStringLiteral(
+        expr,
+        quoteIdx,
+        /[rR]/u.test(prefix),
+      );
+      foundLiteral = true;
+      out += value;
+      index = nextIndex;
+      continue;
+    }
+    return undefined;
+  }
+  return foundLiteral && parenDepth === 0 ? out : undefined;
+}
+
+function extractCalculationDecoratorTitle(source, functionName) {
   let index = 0;
   let atLineStart = true;
+  let pendingCalcTitle;
+
   while (index < source.length) {
     const ch = source[index];
     if (ch === '#') {
@@ -311,43 +370,73 @@ function extractCalculationDecoratorTitle(source) {
       atLineStart = false;
       continue;
     }
-    if (atLineStart && ch === '@') {
-      const decMatch = /^@[ \t]*(?:[A-Za-z_][A-Za-z0-9_]*\.)*calculation[ \t]*\(/u.exec(
-        source.slice(index),
-      );
-      if (decMatch) {
-        let cursor = index + decMatch[0].length;
-        const argsStart = cursor;
-        let depth = 1;
-        while (cursor < source.length && depth > 0) {
-          const cur = source[cursor];
-          if (cur === '#') {
-            const nl = source.indexOf('\n', cursor);
-            cursor = nl === -1 ? source.length : nl + 1;
+    if (atLineStart) {
+      if (ch === '@') {
+        const anyDecMatch =
+          /^@[ \t]*([A-Za-z_][A-Za-z0-9_.]*)[ \t]*(\()?/u.exec(
+            source.slice(index),
+          );
+        if (anyDecMatch) {
+          const isCalcDec = /(?:^|\.)calculation$/u.test(anyDecMatch[1] ?? '');
+          if (anyDecMatch[2] === '(') {
+            let cursor = index + anyDecMatch[0].length;
+            const argsStart = cursor;
+            let depth = 1;
+            while (cursor < source.length && depth > 0) {
+              const cur = source[cursor];
+              if (cur === '#') {
+                const nl = source.indexOf('\n', cursor);
+                cursor = nl === -1 ? source.length : nl + 1;
+                continue;
+              }
+              if (cur === '"' || cur === "'") {
+                cursor = skipQuotedString(source, cursor);
+                continue;
+              }
+              if (cur === '(') depth += 1;
+              else if (cur === ')') {
+                depth -= 1;
+                if (depth === 0) break;
+              }
+              cursor += 1;
+            }
+            if (depth === 0) {
+              if (isCalcDec) {
+                const args = splitTopLevelCallArgs(
+                  source.slice(argsStart, cursor),
+                ).map((arg) => arg.replace(/^(?:\s|#[^\n]*\n?)*/gu, ''));
+                const titleArg = args.find((arg) => /^title\s*=/u.test(arg));
+                pendingCalcTitle = titleArg
+                  ? extractStrictPythonStringLiteral(
+                      titleArg.replace(/^title\s*=/u, ''),
+                    )
+                  : undefined;
+                if (!functionName && pendingCalcTitle !== undefined) {
+                  return pendingCalcTitle;
+                }
+              }
+              index = cursor + 1;
+              atLineStart = false;
+              continue;
+            }
+          } else {
+            index += anyDecMatch[0].length;
+            atLineStart = false;
             continue;
           }
-          if (cur === '"' || cur === "'") {
-            cursor = skipQuotedString(source, cursor);
-            continue;
-          }
-          if (cur === '(') depth += 1;
-          else if (cur === ')') {
-            depth -= 1;
-            if (depth === 0) break;
-          }
-          cursor += 1;
         }
-        if (depth === 0) {
-          const args = splitTopLevelCallArgs(
-            source.slice(argsStart, cursor),
-          ).map((arg) => arg.replace(/^(?:\s|#[^\n]*\n?)*/gu, ''));
-          const titleArg = args.find((arg) => /^title\s*=/u.test(arg));
-          if (titleArg) {
-            return extractStringLiteralsConcat(
-              titleArg.replace(/^title\s*=/u, ''),
-            );
+      } else if (ch === 'd') {
+        const defMatch = /^def[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(/u.exec(
+          source.slice(index),
+        );
+        if (defMatch) {
+          if (!functionName || defMatch[1] === functionName) {
+            return pendingCalcTitle;
           }
+          pendingCalcTitle = undefined;
         }
+      } else if (ch !== '\n' && ch !== '\r' && ch !== ' ' && ch !== '\t') {
+        pendingCalcTitle = undefined;
       }
     }
     atLineStart = ch === '\n';
@@ -1244,12 +1333,19 @@ export function checkArchitectureContract(libraryDir, reports) {
 
     if (typeof report.source === 'string' && report.source) {
       const sourcePath = join(libraryDir, report.source);
-      if (existsSync(sourcePath)) {
+      if (!existsSync(sourcePath)) {
+        findings.push(
+          `reports.json (${report.id}): referenced calculation source "${report.source}" does not exist on disk`,
+        );
+      } else {
         const pySource = readFileSync(sourcePath, 'utf8');
-        const pyTitle = extractCalculationDecoratorTitle(pySource);
+        const pyTitle = extractCalculationDecoratorTitle(
+          pySource,
+          typeof report.function === 'string' ? report.function : undefined,
+        );
         if (pyTitle === undefined) {
           findings.push(
-            `${report.source} (${report.id}): could not extract string literal @calculation(title=...) for manifest parity check`,
+            `${report.source} (${report.id}): could not extract string literal @calculation(title=...) for function "${report.function ?? 'calculate'}"`,
           );
         } else if (report.title !== pyTitle) {
           findings.push(

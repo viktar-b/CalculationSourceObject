@@ -1173,21 +1173,21 @@ export default function App() {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     if (isChangesIndex) {
-      document.title = 'Calculation Changes — CSO Library';
+      document.title = 'Calculation Changes — CSO Calculation Library';
       return;
     }
     if (calcChangesReportId) {
       const meta = LIBRARY_REPORT_META_BY_ID.get(calcChangesReportId);
       document.title = meta
-        ? `${meta.title} — Changes | CSO Library`
-        : 'Calculation Changes — CSO Library';
+        ? `${meta.title} — Changes | CSO Calculation Library`
+        : 'Calculation Changes — CSO Calculation Library';
       return;
     }
     if (isTablesActive) {
       const seriesName =
         tablesState.activeSeries?.name ??
         tablesState.selectedSeriesId.toUpperCase();
-      document.title = `${seriesName} — ${tablesState.activeModeMeta.label} | CSO Library`;
+      document.title = `${seriesName} — ${tablesState.activeModeMeta.label} | CSO Calculation Library`;
       return;
     }
     if (location.kind === 'report') {
@@ -1197,7 +1197,9 @@ export default function App() {
         return;
       }
       const meta = LIBRARY_REPORT_META_BY_ID.get(location.reportId);
-      document.title = meta ? `${meta.title} — CSO Library` : 'CSO Library';
+      document.title = meta
+        ? `${meta.title} — CSO Calculation Library`
+        : 'CSO Calculation Library';
     }
   }, [
     calcChangesReportId,

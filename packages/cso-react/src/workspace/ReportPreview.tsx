@@ -144,7 +144,9 @@ export function ReportPreview({
   onAnchorSelect,
   scrollTarget,
 }: ReportPreviewProps) {
-  const [html, setHtml] = useState<string>();
+  const [html, setHtml] = useState<string | undefined>(() =>
+    htmlUrl ? getCachedWorkspacePreviewHtml(htmlUrl)?.html : undefined,
+  );
   const [error, setError] = useState<string>();
   const [frameReady, setFrameReady] = useState(false);
   const [frameHeight, setFrameHeight] = useState<number>();

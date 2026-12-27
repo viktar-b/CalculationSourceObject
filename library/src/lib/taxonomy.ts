@@ -131,13 +131,13 @@ export type ParsedLibrarySource =
     };
 
 const STANDARDS_ASSEMBLY_RE =
-  /^(?:library\/)?(?:calculations\/)?standards\/([^/]+)\/([^/]+)\/([^/]+)\/assemblies\/([^/]+)\/([^/]+)\.cso\.py$/u;
+  /^(?:(?:library\/)?calculations\/)?standards\/([^/]+)\/([^/]+)\/([^/]+)\/assemblies\/([^/]+)\/([^/]+)\.cso\.py$/u;
 const STANDARDS_CLAUSE_RE =
-  /^(?:library\/)?(?:calculations\/)?standards\/([^/]+)\/([^/]+)\/([^/]+)\/clauses\/(?:([^/]+)\/)?([^/]+)\.cso\.py$/u;
+  /^(?:(?:library\/)?calculations\/)?standards\/([^/]+)\/([^/]+)\/([^/]+)\/clauses\/(?:([^/]+)\/)?([^/]+)\.cso\.py$/u;
 const CORE_SECTION_RE =
-  /^(?:library\/)?(?:calculations\/)?core\/geometry\/sections\/([^/]+)\/([^/]+)\.cso\.py$/u;
+  /^(?:(?:library\/)?calculations\/)?core\/geometry\/sections\/([^/]+)\/([^/]+)\.cso\.py$/u;
 const CORE_PRIMITIVE_RE =
-  /^(?:library\/)?(?:calculations\/)?core\/geometry\/primitives\/([^/]+)\.cso\.py$/u;
+  /^(?:(?:library\/)?calculations\/)?core\/geometry\/primitives\/([^/]+)\.cso\.py$/u;
 
 export function toKebabTaxonomySlug(segment: string): string {
   return segment.replaceAll('_', '-').toLowerCase();
@@ -708,10 +708,13 @@ export function formatReportScopePath(report: {
   }
   const parsed = parseLibrarySource(report.source);
   if (parsed.kind === 'core') {
-    const cat = resolveGeometryCategory(parsed);
-    const catLabel =
-      cat.key === 'geo-helpers' ? 'Helpers' : cat.label;
-    return `2D Geometry · ${catLabel}`;
+    try {
+      const cat = resolveGeometryCategory(parsed);
+      const catLabel = cat.key === 'geo-helpers' ? 'Helpers' : cat.label;
+      return `2D Geometry · ${catLabel}`;
+    } catch {
+      return report.group ?? '2D Geometry';
+    }
   }
   if (parsed.kind === 'standards') {
     const jurCode = parsed.jurisdiction.replace(/_na$/u, '').toUpperCase();
@@ -724,20 +727,24 @@ export function formatReportScopePath(report: {
       const scope = profile?.label ?? toKebabTaxonomySlug(parsed.profileDir);
       return `${scope} · ${jurCode} · ${primaryStandard}`;
     }
-    const bucket = resolveClauseBucket(parsed, report.standards);
-    const scope =
-      bucket.key === 'ec3-1-8'
-        ? 'Connections'
-        : bucket.key === 'ec3-1-1'
-          ? 'Members'
-          : bucket.key === 'ec3-1-5'
-            ? 'Plates & Webs'
-            : bucket.key === 'ec3-1-2'
-              ? 'Fire'
-              : bucket.key.startsWith('na-')
-                ? 'National Annex'
-                : bucket.label;
-    return `${scope} · ${jurCode} · ${primaryStandard}`;
+    try {
+      const bucket = resolveClauseBucket(parsed, report.standards);
+      const scope =
+        bucket.key === 'ec3-1-8'
+          ? 'Connections'
+          : bucket.key === 'ec3-1-1'
+            ? 'Members'
+            : bucket.key === 'ec3-1-5'
+              ? 'Plates & Webs'
+              : bucket.key === 'ec3-1-2'
+                ? 'Fire'
+                : bucket.key.startsWith('na-')
+                  ? 'National Annex'
+                  : bucket.label;
+      return `${scope} · ${jurCode} · ${primaryStandard}`;
+    } catch {
+      return report.group ?? `${jurCode} · ${primaryStandard}`;
+    }
   }
   return report.group ?? 'Calculations';
 }

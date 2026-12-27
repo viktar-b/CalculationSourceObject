@@ -256,6 +256,7 @@ export interface SeriesTableApiResponseDto extends BatchResponseDto {
   readonly catalog: SectionCatalogId;
   readonly basis: DesignBasisId;
   readonly reportId: string;
+  readonly reportTitle?: string;
   readonly sourceClosureHash: string;
   readonly massBySectionId?: Readonly<Record<string, number>>;
 }

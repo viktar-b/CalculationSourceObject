@@ -21,6 +21,11 @@ import {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
+import { ReportPreview as InternalReportPreview } from '../src/workspace/ReportPreview.tsx';
+import {
+  clearWorkspaceCaches,
+  setCachedWorkspacePreviewHtml,
+} from '../src/workspace/run-cache.ts';
 
 const sampleCatalog: readonly WorkspaceReportItem[] = [
   {
@@ -549,5 +554,31 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     expect(html).toContain('Detailing &amp; fire');
     // Keeps full report.title in tooltip attribute
     expect(html).toContain('title="Standard: Profile gross properties"');
+
+    // ReportPreview iframe uses full report title and falls back to "Formula sheet"
+    const cachedHtmlUrl = '/api/runs/test-preview-title/report.html';
+    setCachedWorkspacePreviewHtml(cachedHtmlUrl, {
+      html: '<article>ok</article>',
+      outline: [],
+    });
+    try {
+      const titledPreviewHtml = renderToStaticMarkup(
+        createElement(InternalReportPreview, {
+          htmlUrl: cachedHtmlUrl,
+          title: 'Standard: Profile gross properties',
+        }),
+      );
+      expect(titledPreviewHtml).toContain(
+        'title="Standard: Profile gross properties"',
+      );
+      const defaultPreviewHtml = renderToStaticMarkup(
+        createElement(InternalReportPreview, {
+          htmlUrl: cachedHtmlUrl,
+        }),
+      );
+      expect(defaultPreviewHtml).toContain('title="Formula sheet"');
+    } finally {
+      clearWorkspaceCaches();
+    }
   });
 });

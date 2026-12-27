@@ -1242,6 +1242,69 @@ describe('parallel library verification and multi-branch test runner', () => {
         },
       ]),
     ).toThrow(/unregistered clause topic "mysteries"/u);
+
+    // Non-literal / f-string @calculation(title=...) rejected and multi-function files bind by report.function
+    const nonLiteralDir = makeTempDir('cso-arch-nonliteral-title-');
+    const nonLiteralRel =
+      'calculations/standards/en1993/gen1/cen/clauses/material/sample.cso.py';
+    writePy(
+      nonLiteralDir,
+      nonLiteralRel,
+      minimalCalc().replace('title="Sample"', 'title=f"Sample"'),
+    );
+    expect(() =>
+      checkArchitectureContract(nonLiteralDir, [
+        {
+          id: 'en1993-sample',
+          title: 'Sample',
+          shortTitle: 'Sample clause',
+          source: nonLiteralRel,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/could not extract string literal @calculation\(title=\.\.\.\)/u);
+
+    const multiFnDir = makeTempDir('cso-arch-multifn-title-');
+    const multiFnRel =
+      'calculations/standards/en1993/gen1/cen/clauses/material/multi.cso.py';
+    writePy(
+      multiFnDir,
+      multiFnRel,
+      [
+        'from typing import Annotated',
+        'from cso_python import CalculationResults, calculation, section, symbol',
+        '',
+        '@calculation(id="en1993-first", title="First title")',
+        '@section(id="first", title="First", root=True)',
+        'def calc_first(',
+        '    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm")] = 1.0,',
+        ') -> CalculationResults:',
+        '    return {"x": x}',
+        '',
+        '@calculation(id="en1993-second", title="Second title")',
+        '@section(id="second", title="Second", root=True)',
+        'def calc_second(',
+        '    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm")] = 1.0,',
+        ') -> CalculationResults:',
+        '    return {"x": x}',
+        '',
+      ].join('\n'),
+    );
+    expect(() =>
+      checkArchitectureContract(multiFnDir, [
+        {
+          id: 'en1993-second',
+          title: 'First title',
+          shortTitle: 'Second clause',
+          source: multiFnRel,
+          function: 'calc_second',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/does not match @calculation\(title="Second title"\)/u);
   });
 
   test('extract-formula-history tracks branchDiff across move + heavy edit, deleted helpers, and deleted commits', () => {
