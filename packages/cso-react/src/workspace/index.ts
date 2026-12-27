@@ -11,6 +11,7 @@ export {
 } from './api-snippets.ts';
 export {
   CalculationApp,
+  type CalculationAppCommittedInputsContext,
   type CalculationAppDefaultInputContext,
   type CalculationAppInputToolbarContext,
   type CalculationAppProps,

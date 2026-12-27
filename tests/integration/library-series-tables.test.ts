@@ -3757,6 +3757,209 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await redesignStickyChip.count()).toBe(0);
       await redesignSearch.fill('');
 
+      // 13d3. Sticky catalog geometry preservation when dims match sheet defaults (IPE 450 on beam-check,
+      //       300x90x41 PFC on bending-ltb) + unchecked Auto-calculate preset behavior.
+      // Repro A: Drill down IPE 450 (h=450, b=190 match beam-check defaults) -> edit load + switch Region ->
+      //          hop to Section properties must carry full 450x190x9.4x14.6x21.0 (NOT default 1056x314!).
+      await redesignPage.goto(
+        `${server.origin}/tables/en/ipe/beam-check?basis=cen`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .locator('[data-slot="lightest-passing-banner"]')
+        .waitFor({ timeout: 30_000 });
+      await redesignPage
+        .locator('tbody')
+        .getByRole('link', { name: /IPE 450\b/ })
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/hot-rolled-i/beam-check',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+      // Edit applied_moment_y and Calculate -> IPE 450 chip + default-matching dims MUST stay intact
+      if (
+        (await redesignPage.locator('#input-applied_moment_y').count()) === 0
+      ) {
+        await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      }
+      await redesignPage.locator('#input-applied_moment_y').fill('250');
+      await redesignPage.getByRole('button', { name: 'Calculate' }).click();
+      await redesignPage.waitForFunction(
+        () =>
+          new URLSearchParams(window.location.search).get(
+            'applied_moment_y',
+          ) === '250',
+      );
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+      // Switch Region CEN -> UK -> IPE 450 chip MUST stay intact
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/uk/hot-rolled-i/beam-check',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+      // Hop to sibling Section properties -> URL MUST carry section_depth=450 & section_width=190
+      await redesignSidebar
+        .locator(
+          'a[href^="/standards/en1993/gen1/cen/hot-rolled-i/properties"]',
+        )
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          Number(
+            new URLSearchParams(window.location.search).get('section_depth'),
+          ) === 450 &&
+          Number(
+            new URLSearchParams(window.location.search).get('section_width'),
+          ) === 190,
+      );
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        'IPE 450',
+      );
+
+      // Repro C: Fully default-matching 300x90x41 PFC on bending-ltb survives CEN -> UK Region switch
+      //          and carries full geometry + S355 to sibling Compression capacity.
+      await redesignPage.goto(
+        `${server.origin}/tables/en/pfc/bending-ltb?basis=cen`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .locator('tbody')
+        .getByRole('link', { name: /300x90x41 PFC\b/ })
+        .first()
+        .waitFor({ timeout: 30_000 });
+      await redesignPage
+        .locator('tbody')
+        .getByRole('link', { name: /300x90x41 PFC\b/ })
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/cen/pfc/bending-ltb',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '300x90x41 PFC',
+      );
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+          '/standards/en1993/gen1/uk/pfc/bending-ltb',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '300x90x41 PFC',
+      );
+      await redesignSidebar
+        .locator('a[href^="/standards/en1993/gen1/cen/pfc/compression"]')
+        .first()
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/pfc/compression' &&
+          Number(
+            new URLSearchParams(window.location.search).get('section_depth'),
+          ) === 300 &&
+          new URLSearchParams(window.location.search).get('steel_grade') ===
+            '355',
+      );
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '300x90x41 PFC',
+      );
+
+      // Blocker 2 regression: unchecked Auto-calculate preset must NOT falsely activate on Region switch,
+      // and default-matching unchecked preset (168.3x6.3 CHS on chs/properties) activates on explicit Calculate.
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      const shearPicker = redesignPage.locator(
+        '[data-slot="section-preset-picker"]',
+      );
+      await shearPicker.waitFor();
+      await shearPicker.getByLabel('Auto-calculate').uncheck();
+      await shearPicker
+        .getByLabel('Search standard section presets')
+        .fill('457x191x82 UB');
+      await shearPicker.getByRole('option', { name: /457x191x82 UB/ }).click();
+      expect(await redesignStickyChip.count()).toBe(0);
+      await regionSelect.selectOption('uk');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/shear-web' &&
+          window.location.search === '?basis=uk',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await redesignStickyChip.count()).toBe(0);
+
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/chs/properties`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      const chsPresetPicker = redesignPage.locator(
+        '[data-slot="section-preset-picker"]',
+      );
+      await chsPresetPicker.waitFor();
+      await chsPresetPicker.getByLabel('Auto-calculate').uncheck();
+      await chsPresetPicker
+        .getByLabel('Search standard section presets')
+        .fill('168.3x6.3');
+      await chsPresetPicker
+        .getByRole('option', { name: /168\.3x6\.3/ })
+        .first()
+        .click();
+      expect(await redesignStickyChip.count()).toBe(0);
+      await redesignPage.getByRole('button', { name: 'Calculate' }).click();
+      await redesignStickyChip.waitFor({ state: 'visible' });
+      expect((await redesignStickyChip.textContent()) ?? '').toContain(
+        '168.3x6.3 CHS',
+      );
+
       // 13e. Zero horizontal overflow gate at 1440x900, 1024x768, and 375x812 across Sheets, Tables, Geometry, & search "1993"
       const checkOverflowAcrossViews = async (
         width: number,

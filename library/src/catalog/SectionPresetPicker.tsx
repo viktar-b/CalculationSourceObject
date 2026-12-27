@@ -33,10 +33,7 @@ export interface SectionPresetPickerProps {
   readonly context: CalculationAppInputToolbarContext;
   readonly activeBasis?: DesignBasisId;
   readonly onOpenTables?: (href: string) => void;
-  readonly onPresetApplied?: (
-    entry: SectionCatalogEntryDto,
-    options: { readonly calculated: boolean },
-  ) => void;
+  readonly onPresetApplied?: (entry: SectionCatalogEntryDto) => void;
 }
 
 export function SectionPresetPicker({
@@ -193,8 +190,8 @@ export function SectionPresetPicker({
       entry,
       declaredInputNames,
     );
+    onPresetApplied?.(entry);
     applyInputs(projected, { calculate: autoCalculate });
-    onPresetApplied?.(entry, { calculated: autoCalculate });
     setAppliedPreset({
       key: presetEntryKey(entry),
       label:

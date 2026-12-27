@@ -1738,4 +1738,90 @@ describe('stale in-flight cache invalidation and preview search highlight guards
       await env.cleanup();
     }
   });
+
+  test('CalculationApp fires onInputsCommitted only on valid committed calculations (apply with calculate:true and submit)', async () => {
+    const env = await createCacheTestDomEnv();
+    try {
+      const def = makeGenericDefinition('beam_check', 'a');
+      const runId1 = '33333333-3333-4333-8333-333333333333';
+      const runId2 = '44444444-4444-4444-8444-444444444444';
+      let seq = 0;
+
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/reports') {
+          return makeJsonResponse([
+            { id: 'alpha', title: 'Alpha Check', kind: 'report' },
+          ]);
+        }
+        if (url === '/api/reports/alpha/definition') {
+          return makeJsonResponse(def);
+        }
+        if (url.startsWith('/api/reports/alpha/runs/resolve')) {
+          seq += 1;
+          return makeJsonResponse(
+            makeRunPayload('alpha', seq === 1 ? runId1 : runId2, seq * 10),
+          );
+        }
+        if (url.endsWith('/report.html')) {
+          return new Response('<!doctype html><html><body>ok</body></html>', {
+            status: 200,
+          });
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      }) as typeof fetch;
+
+      const commits: { source: string; x: string | undefined }[] = [];
+      let applyFn:
+        | ((
+            overrides: Readonly<Record<string, number>>,
+            options?: { readonly calculate?: boolean },
+          ) => void)
+        | undefined;
+
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferCacheableGet: true,
+          onInputsCommitted: ({ source, values }) => {
+            commits.push({ source, x: values.x });
+          },
+          renderInputToolbar: ({ applyInputs }) => {
+            applyFn = applyInputs;
+            return null;
+          },
+        }),
+      );
+      await env.flush();
+
+      // Open Inputs sheet so renderInputToolbar mounts and exposes applyInputs
+      const inputsBtn = Array.from(
+        env.container.querySelectorAll('button'),
+      ).find((el) => el.textContent.includes('Inputs'));
+      expect(inputsBtn).toBeDefined();
+      await act(async () => {
+        inputsBtn?.dispatchEvent(
+          new MockEvent('click', { bubbles: true, cancelable: true }),
+        );
+      });
+      await env.flush();
+      expect(applyFn).toBeDefined();
+
+      // applyInputs with calculate:false MUST NOT fire onInputsCommitted
+      await act(async () => {
+        applyFn?.({ x: 15 }, { calculate: false });
+      });
+      await env.flush();
+      expect(commits).toEqual([]);
+
+      // applyInputs with calculate:true fires onInputsCommitted with full committed values
+      await act(async () => {
+        applyFn?.({ x: 25 }, { calculate: true });
+      });
+      await env.flush();
+      expect(commits).toEqual([{ source: 'apply', x: '25.0' }]);
+    } finally {
+      await env.cleanup();
+    }
+  });
 });

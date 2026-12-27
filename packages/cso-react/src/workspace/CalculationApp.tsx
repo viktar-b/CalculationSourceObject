@@ -110,6 +110,15 @@ export interface CalculationAppDefaultInputContext {
   readonly locationInputs?: Readonly<Record<string, string>>;
 }
 
+export interface CalculationAppCommittedInputsContext {
+  readonly report: CatalogReportSummary;
+  readonly definition: CalculationDefinition;
+  /** Full committed input values for every declared input (schema defaults + contextual defaults + user edits). */
+  readonly values: Readonly<Record<string, string>>;
+  /** Whether the commit came from form submission or programmatic input toolbar apply. */
+  readonly source: 'submit' | 'apply';
+}
+
 export interface CalculationAppProps {
   /** Custom brand content displayed on the left side of the header. Defaults to "CSO". */
   readonly brand?: ReactNode;
@@ -134,6 +143,10 @@ export interface CalculationAppProps {
   readonly resolveDefaultInputOverrides?: (
     context: CalculationAppDefaultInputContext,
   ) => Readonly<Record<string, number>> | undefined;
+  /** Optional callback fired whenever valid inputs are explicitly committed (form submit or calculated toolbar apply). */
+  readonly onInputsCommitted?: (
+    context: CalculationAppCommittedInputsContext,
+  ) => void;
   /** Optional single-writer workspace router. Defaults to a zero-config hash router when omitted. */
   readonly router?: WorkspaceRouter;
   /** Query parameter keys owned by the host application that should not trigger unknown-input warnings. */
@@ -413,6 +426,7 @@ export function CalculationApp({
   banner,
   renderInputToolbar,
   resolveDefaultInputOverrides,
+  onInputsCommitted,
   router: externalRouter,
   reservedQueryParams,
   initialReportId,
@@ -1424,6 +1438,12 @@ export function CalculationApp({
     if (!definition || !selected) return;
     if (canCalculateInputValues(definition.inputs, values)) {
       syncReportUrlInputs(selected.id, definition, values);
+      onInputsCommitted?.({
+        report: selected,
+        definition,
+        values,
+        source: 'submit',
+      });
     }
     void calculate(selected, definition, values);
   }
@@ -1456,6 +1476,12 @@ export function CalculationApp({
       canCalculateInputValues(definition.inputs, nextValues)
     ) {
       syncReportUrlInputs(selected.id, definition, nextValues);
+      onInputsCommitted?.({
+        report: selected,
+        definition,
+        values: nextValues,
+        source: 'apply',
+      });
       void calculate(selected, definition, nextValues);
     } else {
       setRun(undefined);
