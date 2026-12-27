@@ -736,6 +736,7 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
   const owningReportSectionRef = useRef(owningReportSection);
   owningReportSectionRef.current = owningReportSection;
   const owningReportSectionId = owningReportSection?.id;
+  const explicitRailSectionRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const prevId = previousSelectedIdRef.current;
@@ -746,7 +747,11 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
 
     const isReportChanged = prevId !== nextId;
     if (isReportChanged) {
-      setActiveReportSectionId(section.id);
+      if (explicitRailSectionRef.current !== undefined) {
+        explicitRailSectionRef.current = undefined;
+      } else {
+        setActiveReportSectionId(section.id);
+      }
     }
 
     const loc = findContainingLocation(section, nextId);
@@ -794,6 +799,13 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
       }
     }
   }, [owningReportSectionId, selected?.id]);
+
+  // Clear any pending surface-exit rail override once the surface closes so later report selections sync normally.
+  useEffect(() => {
+    if (!activeSurface) {
+      explicitRailSectionRef.current = undefined;
+    }
+  }, [activeSurface?.id]);
 
   const queryTokens = useMemo(
     () =>
@@ -946,10 +958,12 @@ function NavigatorPane<Report extends WorkspaceReportItem>({
 
   function handleSelectSection(section: WorkspaceNavSection<Report>) {
     if (section.kind === 'surface') {
+      explicitRailSectionRef.current = undefined;
       onSelectSurface?.(section.id);
       return;
     }
     if (activeSurface) {
+      explicitRailSectionRef.current = section.id;
       onSelectSurface?.(undefined);
     }
     setActiveReportSectionId(section.id);

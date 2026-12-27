@@ -521,7 +521,7 @@ export function useSeriesTablesState({
       }
       initializedFromCatalogRef.current = true;
     },
-    [],
+    [controlledBasis],
   );
 
   const applyTableQuery = useCallback(

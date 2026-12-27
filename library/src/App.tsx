@@ -25,6 +25,8 @@ import {
   extractStickyInputsForProfile,
   filterPreservedInputsForRegionSwitch,
   getSteelProfileKeyByReportId,
+  isReportManufacturingProcessSupported,
+  isReportSteelGradeSupported,
   projectStickyInputsForReport,
   STEEL_PROFILE_BY_KEY,
   type SteelProfileKey,
@@ -313,6 +315,22 @@ function locationSyncKey(location: WorkspaceLocation): string {
   return `report:${location.reportId ?? ''}:${location.inputs?.basis ?? ''}`;
 }
 
+function locationFullKey(location: WorkspaceLocation): string {
+  if (location.kind === 'surface') {
+    return `surface:${location.surfaceId}:${location.path ?? ''}:${formatQueryRecord(location.query)}`;
+  }
+  return `report:${location.reportId ?? ''}:${formatQueryRecord(location.inputs)}`;
+}
+
+function stickyRecordsMatch(
+  a: Readonly<Record<string, number>>,
+  b: Readonly<Record<string, number>>,
+): boolean {
+  const keysA = Object.keys(a);
+  if (keysA.length !== Object.keys(b).length) return false;
+  return keysA.every((key) => b[key] === a[key]);
+}
+
 function formatStickySectionSummary(sticky: StickyProfileSection): string {
   const grade = sticky.inputs.steel_grade;
   const gradeText =
@@ -355,7 +373,28 @@ export default function App() {
   }
   const activeRegionRef = useRef(activeRegion);
   activeRegionRef.current = activeRegion;
+  const stickySectionRef = useRef(stickySection);
+  stickySectionRef.current = stickySection;
+  const lastTableReturnRef = useRef(lastTableReturn);
+  lastTableReturnRef.current = lastTableReturn;
   const lastSyncedLocKeyRef = useRef<string>(locationSyncKey(location));
+  const lastStickySyncLocKeyRef = useRef<string>('');
+  const pendingExplicitStickyRef = useRef<
+    | {
+        readonly reportId: string;
+        readonly profileKey: SteelProfileKey;
+        readonly sticky: StickyProfileSection;
+      }
+    | undefined
+  >(undefined);
+  const pendingPresetDraftRef = useRef<
+    | {
+        readonly reportId: string;
+        readonly profileKey: SteelProfileKey;
+        readonly sticky: StickyProfileSection;
+      }
+    | undefined
+  >(undefined);
 
   // Best-effort preload of the 20-series catalog so unified search works on frame 1 in Sheets view.
   useEffect(() => {
@@ -482,11 +521,18 @@ export default function App() {
             : {}),
         });
         if (Object.keys(stickyInputs).length > 0) {
-          setStickySection({
+          const nextSticky: StickyProfileSection = {
             profileKey,
             label: payload.designation,
             inputs: stickyInputs,
-          });
+          };
+          pendingExplicitStickyRef.current = {
+            reportId: payload.reportId,
+            profileKey,
+            sticky: nextSticky,
+          };
+          pendingPresetDraftRef.current = undefined;
+          setStickySection(nextSticky);
         }
       }
 
@@ -592,9 +638,18 @@ export default function App() {
     onDrilldown: handleTableDrilldown,
   });
 
-  // Keep sticky section geometry & steel grade in sync with URL edits and clear on cross-profile / clean Back hops.
+  // Keep sticky section geometry & steel grade in sync with URL transitions only (never fighting drafts or reverting edits).
   useEffect(() => {
-    if (location.kind !== 'report') return;
+    const fullKey = locationFullKey(location);
+    if (fullKey === lastStickySyncLocKeyRef.current) return;
+    lastStickySyncLocKeyRef.current = fullKey;
+
+    if (location.kind !== 'report') {
+      pendingExplicitStickyRef.current = undefined;
+      pendingPresetDraftRef.current = undefined;
+      return;
+    }
+
     const currentReportId = location.reportId;
     const currentProfile = getSteelProfileKeyByReportId(currentReportId);
     const hasNonReservedInputs = Boolean(
@@ -604,30 +659,33 @@ export default function App() {
         ),
     );
 
-    if (lastTableReturn) {
+    const prevReturn = lastTableReturnRef.current;
+    if (prevReturn) {
       const sameProfile =
-        Boolean(lastTableReturn.profileKey) &&
-        currentProfile === lastTableReturn.profileKey;
-      const sameReport = currentReportId === lastTableReturn.reportId;
+        Boolean(prevReturn.profileKey) &&
+        currentProfile === prevReturn.profileKey;
+      const sameReport = currentReportId === prevReturn.reportId;
       if (!sameProfile && !sameReport) {
         setLastTableReturn(undefined);
       } else if (
-        lastTableReturn.drilldownHadNonReservedInputs &&
+        prevReturn.drilldownHadNonReservedInputs &&
         !hasNonReservedInputs
       ) {
         setLastTableReturn(undefined);
       } else if (
-        !lastTableReturn.drilldownHadNonReservedInputs &&
+        !prevReturn.drilldownHadNonReservedInputs &&
         sameReport &&
-        location.inputs?.basis !== lastTableReturn.drilldownBasis &&
+        location.inputs?.basis !== prevReturn.drilldownBasis &&
         !sameProfile
       ) {
         setLastTableReturn(undefined);
       }
     }
 
-    if (!currentProfile) {
-      if (stickySection) setStickySection(undefined);
+    if (!currentProfile || !currentReportId) {
+      pendingExplicitStickyRef.current = undefined;
+      pendingPresetDraftRef.current = undefined;
+      if (stickySectionRef.current) setStickySection(undefined);
       return;
     }
 
@@ -637,42 +695,100 @@ export default function App() {
     );
     const extractedKeys = Object.keys(extracted);
 
-    if (extractedKeys.length > 0) {
-      setStickySection((prev) => {
-        if (prev && prev.profileKey === currentProfile) {
-          const merged = { ...prev.inputs, ...extracted };
-          const spec = STEEL_PROFILE_BY_KEY.get(currentProfile);
-          const geometryChanged = spec?.geometryInputKeys.some(
-            (key) =>
-              Object.hasOwn(extracted, key) &&
-              prev.inputs[key] !== extracted[key],
-          );
-          const unchanged =
-            Object.keys(merged).length === Object.keys(prev.inputs).length &&
-            Object.entries(merged).every(([k, v]) => prev.inputs[k] === v);
-          if (unchanged) return prev;
-          return {
-            profileKey: currentProfile,
-            label: geometryChanged ? undefined : prev.label,
-            inputs: merged,
-          };
-        }
-        return {
-          profileKey: currentProfile,
-          inputs: extracted,
-        };
-      });
-    } else if (stickySection && stickySection.profileKey !== currentProfile) {
-      setStickySection(undefined);
-    } else if (
-      stickySection &&
-      stickySection.profileKey === currentProfile &&
-      !hasNonReservedInputs &&
-      lastTableReturn?.drilldownHadNonReservedInputs
-    ) {
-      setStickySection(undefined);
+    // Preserve explicit table drilldown / auto-calculated preset (including default-matching sections like 168.3x6.3 CHS or IPE 300).
+    const pendingExplicit = pendingExplicitStickyRef.current;
+    if (pendingExplicit) {
+      pendingExplicitStickyRef.current = undefined;
+      if (
+        pendingExplicit.profileKey === currentProfile &&
+        pendingExplicit.reportId === currentReportId &&
+        extractedKeys.every(
+          (key) =>
+            pendingExplicit.sticky.inputs[key] !== undefined &&
+            Math.abs(pendingExplicit.sticky.inputs[key] - extracted[key]) <=
+              1e-9,
+        )
+      ) {
+        setStickySection(pendingExplicit.sticky);
+        return;
+      }
     }
-  }, [lastTableReturn, location, stickySection]);
+
+    // Adopt a queued manual preset draft once the user clicks Calculate and commits matching geometry to the URL.
+    const pendingDraft = pendingPresetDraftRef.current;
+    if (pendingDraft) {
+      pendingPresetDraftRef.current = undefined;
+      if (
+        pendingDraft.profileKey === currentProfile &&
+        pendingDraft.reportId === currentReportId &&
+        extractedKeys.every(
+          (key) =>
+            pendingDraft.sticky.inputs[key] !== undefined &&
+            Math.abs(pendingDraft.sticky.inputs[key] - extracted[key]) <= 1e-9,
+        )
+      ) {
+        setStickySection(pendingDraft.sticky);
+        return;
+      }
+    }
+
+    const prev = stickySectionRef.current;
+    if (extractedKeys.length === 0) {
+      if (prev) setStickySection(undefined);
+      return;
+    }
+
+    const spec = STEEL_PROFILE_BY_KEY.get(currentProfile);
+    if (prev && prev.profileKey === currentProfile && spec) {
+      const reportDeclaresKey = (key: string): boolean => {
+        if (spec.geometryInputKeys.includes(key)) return true;
+        if (key === 'steel_grade') {
+          return isReportSteelGradeSupported(currentReportId);
+        }
+        if (key === 'manufacturing_process') {
+          return isReportManufacturingProcessSupported(currentReportId);
+        }
+        return true;
+      };
+
+      // Only carry over prior keys that this sheet does NOT declare (e.g., steel_grade on properties/detailing-fire);
+      // declared keys omitted from the URL were reset back to sheet defaults and must NOT be resurrected.
+      const nextInputs: Record<string, number> = {};
+      for (const [key, value] of Object.entries(prev.inputs)) {
+        if (!reportDeclaresKey(key)) {
+          nextInputs[key] = value;
+        }
+      }
+      for (const [key, value] of Object.entries(extracted)) {
+        nextInputs[key] = value;
+      }
+
+      const geometryChanged = spec.geometryInputKeys.some((key) => {
+        const prevVal = prev.inputs[key];
+        const nextVal = nextInputs[key];
+        if (prevVal === undefined && nextVal === undefined) return false;
+        return prevVal !== nextVal;
+      });
+      const nextLabel = geometryChanged ? undefined : prev.label;
+      if (
+        nextLabel === prev.label &&
+        stickyRecordsMatch(nextInputs, prev.inputs)
+      ) {
+        return;
+      }
+      setStickySection({
+        profileKey: currentProfile,
+        label: nextLabel,
+        inputs: nextInputs,
+      });
+      return;
+    }
+
+    setStickySection({
+      profileKey: currentProfile,
+      inputs: extracted,
+    });
+  }, [location]);
 
   const handleSelectSurface = useCallback(
     (surfaceId: string | undefined) => {
@@ -798,14 +914,20 @@ export default function App() {
       const targetProfile = getSteelProfileKeyByReportId(report.id);
       if (
         lastTableReturn &&
-        (!targetProfile || targetProfile !== lastTableReturn.profileKey)
+        (options?.syncRegion ||
+          !targetProfile ||
+          targetProfile !== lastTableReturn.profileKey)
       ) {
         setLastTableReturn(undefined);
       }
       if (
         stickySection &&
-        (!targetProfile || targetProfile !== stickySection.profileKey)
+        (options?.syncRegion ||
+          !targetProfile ||
+          targetProfile !== stickySection.profileKey)
       ) {
+        pendingExplicitStickyRef.current = undefined;
+        pendingPresetDraftRef.current = undefined;
         setStickySection(undefined);
       }
       const nextLocation = buildSidebarReportLocation(report, options);
@@ -838,37 +960,59 @@ export default function App() {
   );
 
   const handlePresetApplied = useCallback(
-    (entry: SectionCatalogEntryDto) => {
+    (
+      entry: SectionCatalogEntryDto,
+      options: { readonly calculated: boolean },
+    ) => {
       const currentReportId =
         location.kind === 'report'
           ? (location.reportId ?? DEFAULT_ROOT_REPORT_ID)
           : undefined;
       const profileKey = getSteelProfileKeyByReportId(currentReportId);
-      if (!profileKey) return;
+      if (!profileKey || !currentReportId) return;
       const currentGrade =
         location.kind === 'report' && location.inputs?.steel_grade
           ? Number(location.inputs.steel_grade)
           : undefined;
+      const prevSticky = stickySectionRef.current;
       const nextInputs = extractStickyInputsForProfile(profileKey, {
         ...entry.inputs,
         ...(currentGrade !== undefined && Number.isFinite(currentGrade)
           ? { steel_grade: currentGrade }
-          : stickySection?.profileKey === profileKey &&
-              stickySection.inputs.steel_grade !== undefined
-            ? { steel_grade: stickySection.inputs.steel_grade }
+          : prevSticky?.profileKey === profileKey &&
+              prevSticky.inputs.steel_grade !== undefined
+            ? { steel_grade: prevSticky.inputs.steel_grade }
             : {}),
       });
-      setStickySection({
+      const nextSticky: StickyProfileSection = {
         profileKey,
         label: entry.designation,
         inputs: nextInputs,
-      });
+      };
+      if (options.calculated) {
+        pendingPresetDraftRef.current = undefined;
+        pendingExplicitStickyRef.current = {
+          reportId: currentReportId,
+          profileKey,
+          sticky: nextSticky,
+        };
+        setStickySection(nextSticky);
+      } else {
+        pendingExplicitStickyRef.current = undefined;
+        pendingPresetDraftRef.current = {
+          reportId: currentReportId,
+          profileKey,
+          sticky: nextSticky,
+        };
+      }
     },
-    [location, stickySection],
+    [location],
   );
 
   const handleResetStickySection = useCallback(() => {
     const profileKey = stickySection?.profileKey;
+    pendingExplicitStickyRef.current = undefined;
+    pendingPresetDraftRef.current = undefined;
     setStickySection(undefined);
     setLastTableReturn(undefined);
     if (location.kind !== 'report') return;
@@ -896,6 +1040,7 @@ export default function App() {
         kind: 'report',
         ...(location.reportId ? { reportId: location.reportId } : {}),
         ...(Object.keys(nextInputs).length > 0 ? { inputs: nextInputs } : {}),
+        ...(location.anchor ? { anchor: location.anchor } : {}),
       },
       { replace: false },
     );

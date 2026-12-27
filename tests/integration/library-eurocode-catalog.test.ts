@@ -303,10 +303,16 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
     expect(seriesGroup).toBeDefined();
     expect(seriesGroup?.items.some((i) => i.id === 'series:ipe')).toBe(true);
 
-    // Searching "EN" returns all 20 series in Series Tables
-    const enHits = steel.search?.('EN 10365') ?? [];
+    // Searching "EN" returns all 20 series in Series Tables with accurate fallback product standards
+    const enHits = steel.search?.('EN') ?? [];
     const enSeriesGroup = enHits.find((g) => g.id === 'search-series');
-    expect(enSeriesGroup?.items.length).toBeGreaterThanOrEqual(20);
+    expect(enSeriesGroup?.items).toHaveLength(20);
+    expect(
+      enSeriesGroup?.items.find((i) => i.id === 'series:chs-hf')?.subtext,
+    ).toContain('EN 10210-2');
+    expect(
+      enSeriesGroup?.items.find((i) => i.id === 'series:equal-angle')?.subtext,
+    ).toContain('EN 10056-1');
   });
 
   test('filterPreservedInputsForRegionSwitch strips untouched NDPs and pair-specific keys while preserving shared inputs', () => {

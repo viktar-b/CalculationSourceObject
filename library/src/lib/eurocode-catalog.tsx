@@ -11,7 +11,7 @@ import type {
   WorkspaceNavTreeSection,
   WorkspaceSurfaceNavSection,
 } from '@cs-object/react/workspace';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import {
   SERIES_SHORT_LABELS,
   type SectionSeriesId,
@@ -471,7 +471,8 @@ export function projectStickyInputsForReport(
     if (
       numType === 'int' ||
       key === 'steel_grade' ||
-      key === 'manufacturing_process'
+      key === 'manufacturing_process' ||
+      key === 'angle_orientation'
     ) {
       out[key] = String(Math.round(value));
     } else {
@@ -979,20 +980,21 @@ export function RegionSelector({
   readonly region: DesignBasisId;
   readonly onChange: (nextRegion: DesignBasisId) => void;
 }) {
+  const selectId = useId();
   return (
     <div
       className="flex min-w-0 items-center gap-1.5"
       data-slot="region-picker"
     >
       <label
-        htmlFor="library-region-select"
+        htmlFor={selectId}
         className="shrink-0 font-mono text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
       >
         Region
       </label>
       <div className="relative flex min-w-0 flex-1 items-center">
         <select
-          id="library-region-select"
+          id={selectId}
           data-slot="region-select"
           aria-label="Design region and National Annex"
           value={region}
@@ -1291,13 +1293,22 @@ export function buildLibraryNavSections(
       .filter((token) => token.length > 0);
     if (tokens.length === 0) return [];
 
+    const fallbackSeriesStandard = (seriesId: SectionSeriesId): string => {
+      if (seriesId.endsWith('-hf')) return 'EN 10210-2';
+      if (seriesId.endsWith('-cf')) return 'EN 10219-2';
+      if (seriesId === 'equal-angle' || seriesId === 'unequal-angle') {
+        return 'EN 10056-1';
+      }
+      return 'EN 10365';
+    };
+
     const matchedSeries: WorkspaceNavSearchResult[] = [];
     for (const group of SERIES_GROUPS) {
       for (const seriesId of group.ids) {
         const summary = seriesById.get(seriesId);
         const shortLabel = SERIES_SHORT_LABELS[seriesId];
         const name = summary?.name ?? shortLabel;
-        const standard = summary?.standard ?? 'EN 10365';
+        const standard = summary?.standard ?? fallbackSeriesStandard(seriesId);
         const haystack = [shortLabel, name, seriesId, standard, group.label]
           .join(' ')
           .toLowerCase();

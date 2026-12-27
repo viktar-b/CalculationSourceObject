@@ -341,16 +341,25 @@ function withContextualDefaults(
   inputs: CalculationDefinition['inputs'],
   overrides: Readonly<Record<string, number>> | undefined,
 ): CalculationDefinition['inputs'] {
-  if (!overrides) return inputs;
+  if (!overrides || Object.keys(overrides).length === 0) return inputs;
+  const schemaDefaults = defaultInputValues(inputs);
+  const validated = applyNumericInputOverrides(
+    inputs,
+    schemaDefaults,
+    overrides,
+  );
+  if (validated.appliedCount === 0) return inputs;
   return inputs.map((input) => {
     if (!Object.hasOwn(overrides, input.name)) return input;
-    const override = overrides[input.name];
-    if (typeof override !== 'number' || !Number.isFinite(override)) {
+    const appliedRaw = validated.values[input.name];
+    if (appliedRaw === undefined || appliedRaw === schemaDefaults[input.name]) {
       return input;
     }
+    const numeric = Number(appliedRaw);
+    if (!Number.isFinite(numeric)) return input;
     return {
       ...input,
-      default: override,
+      default: numeric,
       defaultNumericKind: input.numericType,
     };
   });
