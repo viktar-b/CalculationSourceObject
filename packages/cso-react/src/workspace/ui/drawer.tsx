@@ -63,7 +63,7 @@ function DrawerPopup({
         <DrawerPrimitive.Popup
           data-slot="drawer-popup"
           className={cn(
-            'relative flex h-full w-[min(86vw,20rem)] max-w-full flex-col border-r border-sidebar-border bg-sidebar font-mono text-sidebar-foreground shadow-xl transition-transform duration-200 ease-out outline-none data-ending-style:-translate-x-full data-starting-style:-translate-x-full data-swiping:duration-0',
+            'relative flex h-full w-[min(88vw,20rem)] min-w-0 max-w-full flex-col overflow-hidden border-r border-sidebar-border bg-sidebar font-mono text-sidebar-foreground shadow-xl transition-transform duration-200 ease-out outline-none data-ending-style:-translate-x-full data-starting-style:-translate-x-full data-swiping:duration-0',
             className,
           )}
           {...props}
@@ -95,7 +95,10 @@ function DrawerContent({ className, ...props }: DrawerPrimitive.Content.Props) {
   return (
     <DrawerPrimitive.Content
       data-slot="drawer-content"
-      className={cn('flex min-h-0 flex-1 flex-col', className)}
+      className={cn(
+        'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+        className,
+      )}
       {...props}
     />
   );

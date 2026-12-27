@@ -2,351 +2,441 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CatalogReportSummary } from '@cs-object/core';
-import {
-  organizeWorkspaceCatalog,
-  type WorkspaceCatalogGroup,
-} from '@cs-object/react/workspace';
+import type { WorkspaceReportsNavSection } from '@cs-object/react/workspace';
 import { describe, expect, test } from 'vitest';
 import {
-  classifyEurocodeReport,
-  eurocodeCatalog,
+  buildLibraryNavSections,
+  extractStickyInputsForProfile,
+  filterPreservedInputsForRegionSwitch,
+  projectStickyInputsForReport,
+  STEEL_PROFILES,
 } from '../../library/src/lib/eurocode-catalog.tsx';
+import {
+  type DesignBasisId,
+  resolveReportIdForRegion,
+  UK_CLASS3_OVERLAY_PAIRS,
+} from '../../library/src/tables/table-config.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
 function loadLibraryCatalog(): CatalogReportSummary[] {
-  const raw = JSON.parse(
+  return JSON.parse(
     readFileSync(join(root, 'library/reports.json'), 'utf8'),
   ) as CatalogReportSummary[];
-  return raw;
 }
 
-describe('library multi-Eurocode sidebar taxonomy', () => {
-  test('classifies every calculation in library/reports.json with zero drops or collisions', () => {
-    const reports = loadLibraryCatalog();
-    const organized = organizeWorkspaceCatalog(reports, eurocodeCatalog);
+function buildSectionsForRegion(
+  reports: readonly CatalogReportSummary[],
+  region: DesignBasisId,
+  explicitRouteReportId?: string,
+) {
+  return buildLibraryNavSections({
+    reports,
+    region,
+    onRegionChange: () => {},
+    activeReportId: explicitRouteReportId ?? reports[0]?.id,
+    explicitRouteReportId,
+    isTablesActive: false,
+    activeSeriesId: 'ipe',
+    activeTableMode: 'properties',
+    seriesList: [],
+    buildReportHref: (report, options) =>
+      options?.syncRegion
+        ? `/${report.id}?sync=${options.syncRegion}`
+        : `/${report.id}`,
+    onSelectReport: () => {},
+    onSelectSeries: () => {},
+    tablesSurface: {
+      label: 'Series Tables',
+      shortLabel: 'Tables',
+      railCode: '⊞',
+      code: 'EN 1993',
+      href: `/tables/en/ipe/properties?basis=${region}`,
+      count: 20,
+      renderSidebar: () => null,
+      renderMain: () => null,
+    },
+  });
+}
 
-    expect(organized.entries).toHaveLength(reports.length);
-    expect(organized.disciplines.map((d) => d.discipline.id)).toEqual([
+describe('library sidebar taxonomy, regional overlays, sticky inputs, and unified search', () => {
+  test('accounts for all 174 library/reports.json sheets with three uniform EC3 tree sections and zero duplicate clause badges', () => {
+    const reports = loadLibraryCatalog();
+    expect(reports).toHaveLength(174);
+
+    // Every profile accordion label is strictly under 17 characters
+    expect(STEEL_PROFILES).toHaveLength(12);
+    expect(STEEL_PROFILES.map((p) => p.label)).toEqual([
+      'Hot-rolled I',
+      'Welded I',
+      'Channel (PFC)',
+      'SHS (square)',
+      'RHS (rect.)',
+      'CHS (circular)',
+      'EHS (elliptical)',
+      'Equal angle',
+      'Unequal angle',
+      'Double equal L',
+      'Double unequal L',
+      'Tee (from I)',
+    ]);
+    for (const profile of STEEL_PROFILES) {
+      expect(profile.label.length, profile.label).toBeLessThan(17);
+    }
+
+    const cenSections = buildSectionsForRegion(reports, 'cen');
+    expect(cenSections.map((s) => s.id)).toEqual([
       'steel',
+      'tables',
       'geometry',
     ]);
 
-    const steel = organized.byDisciplineId.get('steel');
-    const geometry = organized.byDisciplineId.get('geometry');
-    expect(steel).toBeDefined();
-    expect(geometry).toBeDefined();
-    if (!steel || !geometry) return;
+    const steel =
+      cenSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    const tables = cenSections[1];
+    const geometry =
+      cenSections[2] as WorkspaceReportsNavSection<CatalogReportSummary>;
 
-    const isNationalOverlay = (r: CatalogReportSummary) =>
-      /^calculations\/standards\/en1993\/gen1\/(?!cen\/)/i.test(r.source ?? '');
-    expect(steel.primaryCount).toBe(
-      reports.filter((r) => r.kind !== 'shared' && !isNationalOverlay(r))
-        .length,
-    );
-    expect(steel.referenceCount).toBe(
-      reports.filter(
-        (r) =>
-          (r.kind === 'shared' && r.group?.includes('EN 1993')) ||
-          isNationalOverlay(r),
-      ).length,
-    );
-    expect(geometry.totalCount).toBe(
-      reports.filter(
-        (r) => r.kind === 'shared' && r.group?.includes('Geometry'),
-      ).length,
-    );
-    expect(steel.totalCount + geometry.totalCount).toBe(reports.length);
+    expect(steel.kind).toBe('reports');
+    expect(steel.railCode).toBe('EC3');
+    expect(steel.shortLabel).toBe('Sheets');
+    expect(steel.headerSlot).toBeDefined();
 
-    // Sections and Topics remain 100% pure CEN (zero uk-* or de-* overlays)
-    for (const group of [...steel.sections, ...steel.topics]) {
+    expect(tables?.kind).toBe('surface');
+    expect(tables?.parentId).toBe('steel');
+    expect(tables?.railCode).toBe('⊞');
+    expect(tables?.headerSlot).toBeDefined();
+
+    expect(geometry.kind).toBe('reports');
+    expect(geometry.railCode).toBe('2D');
+    expect(geometry.pinnedBottom).toBe(true);
+
+    // Three uniform collapsible tree sections inside EC3 Sheets
+    expect(steel.treeSections?.map((t) => t.label)).toEqual([
+      'Members',
+      'Connections · 1-8',
+      'Clauses & Data',
+    ]);
+    expect(steel.treeSections?.[0]?.defaultOpen).toBe(true);
+    expect(steel.treeSections?.[1]?.defaultOpen).toBe(false);
+    expect(steel.treeSections?.[2]?.defaultOpen).toBe(false);
+
+    const members = steel.treeSections?.[0]?.groups ?? [];
+    const connections = steel.treeSections?.[1]?.items ?? [];
+    const clauseGroups = steel.treeSections?.[2]?.groups ?? [];
+    const geoGroups = geometry.groups ?? [];
+
+    expect(members).toHaveLength(12);
+    const memberItems = members.flatMap((g) => g.items);
+    expect(memberItems).toHaveLength(106);
+    expect(connections).toHaveLength(4);
+    expect(clauseGroups.map((g) => [g.label, g.items.length])).toEqual([
+      ['Materials', 3],
+      ['Rolling Tolerances', 5],
+      ['EN 1993-1-1 · Members', 10],
+      ['EN 1993-1-5 · Plates & Webs', 3],
+      ['EN 1993-1-2 · Fire', 3],
+    ]);
+    expect(geoGroups.map((g) => [g.label, g.items.length])).toEqual([
+      ['Solid Shapes', 4],
+      ['Hollow Sections', 4],
+      ['Open Profiles', 11],
+      ['Geometry Helpers', 2],
+    ]);
+
+    // Zero duplicate per-row clause badges in CEN tree (no 1-1, 1-5, 1-8, 1-2, Mat, Tol, UK, DE)
+    for (const item of [
+      ...memberItems,
+      ...connections,
+      ...clauseGroups.flatMap((g) => g.items),
+      ...geoGroups.flatMap((g) => g.items),
+    ]) {
+      expect(item.badge, item.report.id).toBeUndefined();
+    }
+
+    // Zero blank or duplicate item labels inside any group
+    for (const group of [...members, ...clauseGroups, ...geoGroups]) {
+      const seen = new Set<string>();
       for (const item of group.items) {
-        expect(item.report.id).not.toMatch(/^(?:uk|de)-/);
+        const label = (item.label ?? '').trim();
+        expect(
+          label.length,
+          `${group.label} / ${item.report.id}`,
+        ).toBeGreaterThan(0);
+        expect(seen.has(label), `Duplicate "${label}" in ${group.label}`).toBe(
+          false,
+        );
+        seen.add(label);
       }
     }
 
-    // UK and DE overlays route cleanly under Clauses view into dedicated per-jurisdiction sections
-    const ukGroup = steel.clauses.find(
-      (g) => g.value === 'steel:cls:ec3-national-annex-uk',
-    );
-    expect(ukGroup).toBeDefined();
-    expect(ukGroup?.label).toBe('National Annex · UK');
-    expect(ukGroup?.order).toBe(70);
-    expect(ukGroup?.items).toHaveLength(18);
-    for (const item of ukGroup?.items ?? []) {
-      expect(item.badge).toBe('UK');
-      expect(item.report.id.startsWith('uk-')).toBe(true);
-    }
+    // Yield strength summary lives inside Hot-rolled I (no orphan Summaries bucket)
+    const hotRolledI = members.find((g) => g.id === 'member:hot-rolled-i');
+    expect(
+      hotRolledI?.items.some(
+        (i) => i.report.id === 'en1993-hot-formed-i-summary',
+      ),
+    ).toBe(true);
 
-    const deGroup = steel.clauses.find(
-      (g) => g.value === 'steel:cls:ec3-national-annex-de',
-    );
-    expect(deGroup).toBeDefined();
-    expect(deGroup?.label).toBe('National Annex · DE');
-    expect(deGroup?.order).toBe(75);
-    expect(deGroup?.items.map((item) => item.report.id)).toEqual([
-      'de-en1993-national-annex',
-    ]);
-    expect(deGroup?.items[0]?.badge).toBe('DE');
-
-    // All UK and DE shortLabels are compact (<= 28 chars) and distinct within their first 26 chars
-    const seenNaPrefixes = new Set<string>();
-    for (const item of [...(ukGroup?.items ?? []), ...(deGroup?.items ?? [])]) {
-      const label = (item.shortLabel ?? '').trim();
-      expect(label.length, item.report.id).toBeGreaterThan(0);
-      expect(label.length, `${item.report.id}: "${label}"`).toBeLessThanOrEqual(
-        28,
-      );
-      const prefix26 = label.slice(0, 26);
-      expect(
-        seenNaPrefixes.has(prefix26),
-        `Ambiguous 26-char prefix "${prefix26}" for ${item.report.id} ("${label}")`,
-      ).toBe(false);
-      seenNaPrefixes.add(prefix26);
-    }
-
-    // Stripping optional `source` from every report preserves UK/DE Clauses classification with zero leak
-    const withoutSource = reports.map(({ source: _source, ...rest }) => rest);
-    const organizedNoSource = organizeWorkspaceCatalog(
-      withoutSource,
-      eurocodeCatalog,
-    );
-    const steelNoSource = organizedNoSource.byDisciplineId.get('steel');
-    expect(steelNoSource).toBeDefined();
-    if (steelNoSource) {
-      for (const group of [
-        ...steelNoSource.sections,
-        ...steelNoSource.topics,
-      ]) {
-        for (const item of group.items) {
-          expect(item.report.id).not.toMatch(/^(?:uk|de)-/);
-        }
-      }
-      const ukNoSource = steelNoSource.clauses.find(
-        (g) => g.value === 'steel:cls:ec3-national-annex-uk',
-      );
-      const deNoSource = steelNoSource.clauses.find(
-        (g) => g.value === 'steel:cls:ec3-national-annex-de',
-      );
-      expect(ukNoSource?.items).toHaveLength(18);
-      expect(deNoSource?.items).toHaveLength(1);
-      expect(ukNoSource?.items.map((i) => i.shortLabel)).toEqual(
-        ukGroup?.items.map((i) => i.shortLabel),
-      );
-      expect(deNoSource?.items.map((i) => i.shortLabel)).toEqual(
-        deGroup?.items.map((i) => i.shortLabel),
-      );
-    }
-
-    // Future non-Eurocode US standard (aisc360/ed2022/us/) is NOT misclassified as a National Annex
-    const usBeam = classifyEurocodeReport({
-      id: 'aisc360-w-shape-flexure',
-      title: 'AISC 360: W-shape flexure resistance',
-      source:
-        'calculations/standards/aisc360/ed2022/us/assemblies/w_shape/flexure.cso.py',
-      group: 'AISC 360 · Flexure',
-      kind: 'report',
-      standards: ['AISC 360-22'],
-    });
-    expect(usBeam.sectionKey).not.toContain('national-annex');
-    expect(usBeam.badge).not.toBe('US');
-
-    // Every steel report maps to a known profile (never the "other" fallback)
-    expect(steel.sections.some((g) => g.value.endsWith(':other'))).toBe(false);
-    expect(steel.hasSections).toBe(true);
-    expect(steel.hasTopics).toBe(true);
-    expect(steel.hasClauses).toBe(true);
-    expect(geometry.hasClauses).toBe(false);
-    expect(geometry.hasTopics).toBe(false);
-
-    // Zero blank or duplicate display labels within any group across Sections, Topics, and Clauses
-    const assertUniqueLabels = (
-      groups: readonly WorkspaceCatalogGroup<CatalogReportSummary>[],
-      labelOf: (
-        item: WorkspaceCatalogGroup<CatalogReportSummary>['items'][number],
-      ) => string,
+    // Every single report in reports.json is accounted for across CEN + UK + DE trees
+    const ukSections = buildSectionsForRegion(reports, 'uk');
+    const deSections = buildSectionsForRegion(reports, 'de');
+    const collectIds = (
+      sections: ReturnType<typeof buildSectionsForRegion>,
     ) => {
-      for (const group of groups) {
-        const seen = new Set<string>();
-        for (const item of group.items) {
-          const label = labelOf(item).trim();
-          expect(
-            label.length,
-            `${group.label} / ${item.report.id}`,
-          ).toBeGreaterThan(0);
-          expect(
-            seen.has(label),
-            `Duplicate label "${label}" in ${group.label}`,
-          ).toBe(false);
-          seen.add(label);
+      const ids = new Set<string>();
+      for (const s of sections) {
+        if (s.kind !== 'reports') continue;
+        for (const t of s.treeSections ?? []) {
+          for (const g of t.groups ?? []) {
+            for (const item of g.items) ids.add(item.report.id);
+          }
+          for (const item of t.items ?? []) ids.add(item.report.id);
+        }
+        for (const g of s.groups ?? []) {
+          for (const item of g.items) ids.add(item.report.id);
         }
       }
+      return ids;
     };
-
-    assertUniqueLabels(steel.sections, (i) => i.shortLabel ?? i.report.title);
-    assertUniqueLabels(
-      steel.topics,
-      (i) => i.topicItemLabel ?? i.shortLabel ?? i.report.title,
-    );
-    assertUniqueLabels(steel.clauses, (i) => i.shortLabel ?? i.report.title);
-    assertUniqueLabels(
-      geometry.sections,
-      (i) => i.shortLabel ?? i.report.title,
-    );
-
-    const tolerancesGroup = steel.clauses.find(
-      (g) => g.value === 'steel:cls:ec3-tolerances',
-    );
-    expect(tolerancesGroup).toBeDefined();
-    expect(tolerancesGroup?.label).toBe('Rolling Tolerances');
-    expect(tolerancesGroup?.order).toBe(60);
-    expect(tolerancesGroup?.items.map((item) => item.report.id)).toEqual([
-      'en1993-tolerances-en10034-ih',
-      'en1993-tolerances-en10279-channels',
-      'en1993-tolerances-en10056-angles',
-      'en1993-tolerances-en10210-hollow',
-      'en1993-tolerances-en10219-hollow',
+    const allReachableIds = new Set([
+      ...collectIds(cenSections),
+      ...collectIds(ukSections),
+      ...collectIds(deSections),
     ]);
-    for (const item of tolerancesGroup?.items ?? []) {
-      expect(item.badge).toBe('Tol');
-      expect(item.shortLabel).toBeDefined();
-      expect(item.shortLabel).not.toMatch(/^[\s:·\-–—]/);
-    }
-
-    const detailingFireTopic = steel.topics.find(
-      (g) => g.value === 'steel:top:detailing-fire',
-    );
-    expect(detailingFireTopic).toBeDefined();
-    expect(detailingFireTopic?.label).toBe('Detailing & Fire');
-    expect(detailingFireTopic?.order).toBe(95);
-    expect(detailingFireTopic?.items).toHaveLength(12);
-    for (const item of detailingFireTopic?.items ?? []) {
-      expect(item.shortLabel).toBe('Detailing & fire');
-      expect(item.order).toBe(95);
-      expect(item.topicItemLabel).toBe(item.sectionLabel);
-    }
-    for (const section of steel.sections) {
-      const detailingItem = section.items.find((item) =>
-        item.report.id.includes('detailing-fire'),
-      );
-      expect(
-        detailingItem,
-        `${section.label} missing detailing-fire`,
-      ).toBeDefined();
-      expect(detailingItem?.shortLabel).toBe('Detailing & fire');
-      expect(detailingItem?.order).toBe(95);
-    }
-
-    const fireClauseGroup = steel.clauses.find(
-      (g) => g.value === 'steel:cls:ec3-1-2',
-    );
-    expect(fireClauseGroup).toBeDefined();
-    expect(fireClauseGroup?.label).toBe('EN 1993-1-2 · Fire');
-    expect(fireClauseGroup?.order).toBe(50);
-    expect(fireClauseGroup?.items.map((item) => item.report.id)).toEqual([
-      'en1993-fire-section-factor',
-      'en1993-fire-temperature-reduction',
-      'en1993-fire-critical-temperature',
-    ]);
-    for (const item of fireClauseGroup?.items ?? []) {
-      expect(item.badge).toBe('1-2');
-      expect(item.shortLabel).toBeDefined();
-      expect(item.shortLabel).not.toMatch(/^[\s:·\-–—]/);
+    expect(allReachableIds.size).toBe(reports.length);
+    for (const report of reports) {
+      expect(allReachableIds.has(report.id), `Missing ${report.id}`).toBe(true);
     }
   });
 
-  test('activates additional Eurocode disciplines automatically in canonical rail order', () => {
+  test('swaps all 16 UK Class 3 overlays in place inside Members and exposes active region National Annex clauses', () => {
     const reports = loadLibraryCatalog();
-    const extended: CatalogReportSummary[] = [
-      ...reports,
-      {
-        id: 'en1992-rect-beam-flexure',
-        title: 'EN 1992-1-1: Rectangular RC beam bending resistance',
-        source:
-          'calculations/standards/en1992/gen1/cen/assemblies/rect_beam/flexure.cso.py',
-        group: 'EN 1992 · Flexure',
-        kind: 'report',
-        standards: ['EN 1992-1-1'],
-        tags: ['ec2', 'concrete', 'beam'],
-      },
-      {
-        id: 'en1992-concrete-grades',
-        title: 'EN 1992-1-1 concrete strength classes',
-        source:
-          'calculations/standards/en1992/gen1/cen/clauses/material/grades.cso.py',
-        group: 'Shared · EN 1992',
-        kind: 'shared',
-        standards: ['EN 1992-1-1'],
-        tags: ['ec2', 'concrete', 'material'],
-      },
-      {
-        id: 'en1995-glulam-bending',
-        title: 'EN 1995-1-1: Glulam beam bending resistance',
-        source:
-          'calculations/standards/en1995/gen1/cen/assemblies/glulam/bending.cso.py',
-        group: 'EN 1995 · Bending',
-        kind: 'report',
-        standards: ['EN 1995-1-1'],
-        tags: ['ec5', 'timber', 'glulam'],
-      },
-      {
-        id: 'en1990-uls-combinations',
-        title: 'EN 1990: ULS STR/GEO load combinations',
-        source:
-          'calculations/standards/en1990/gen1/cen/assemblies/combinations/uls.cso.py',
-        group: 'EN 1990 · Load Combinations',
-        kind: 'report',
-        standards: ['EN 1990'],
-        tags: ['ec0', 'actions'],
-      },
-    ];
+    expect(UK_CLASS3_OVERLAY_PAIRS).toHaveLength(16);
 
-    const sampleConcreteBeam = extended[reports.length];
-    expect(sampleConcreteBeam).toBeDefined();
-    if (!sampleConcreteBeam) return;
-    const concreteBeam = classifyEurocodeReport(sampleConcreteBeam);
-    expect(concreteBeam.disciplineId).toBe('concrete');
-    expect(concreteBeam.sectionLabel).toBe('Rect Beam');
-    expect(concreteBeam.layer).toBe('primary');
+    const ukSections = buildSectionsForRegion(reports, 'uk');
+    const ukSteel =
+      ukSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    const ukMembers = ukSteel.treeSections?.[0]?.groups ?? [];
+    const ukClauses = ukSteel.treeSections?.[2]?.groups ?? [];
 
-    const organized = organizeWorkspaceCatalog(extended, eurocodeCatalog);
-    expect(organized.disciplines.map((d) => d.discipline.id)).toEqual([
-      'steel',
-      'concrete',
-      'timber',
-      'actions',
-      'geometry',
+    // Member total remains 106 (16 overlays swapped in place, never duplicated)
+    const ukMemberItems = ukMembers.flatMap((g) => g.items);
+    expect(ukMemberItems).toHaveLength(106);
+
+    const ukSwappedItems = ukMemberItems.filter((item) =>
+      item.report.id.startsWith('uk-'),
+    );
+    expect(ukSwappedItems).toHaveLength(16);
+    for (const item of ukSwappedItems) {
+      expect(item.badge).toBe('UK');
+      expect(item.badgeTone).toBe('accent');
+    }
+
+    // Only the 4 profiles with Class 3 overlays get the group UK badge
+    expect(ukMembers.filter((g) => g.badge === 'UK').map((g) => g.id)).toEqual([
+      'member:hot-rolled-i',
+      'member:welded-i',
+      'member:pfc',
+      'member:rhs',
     ]);
-    expect(organized.byDisciplineId.get('concrete')?.hasClauses).toBe(true);
+
+    // UK National Annex (2) appears at top of Clauses & Data under UK
+    expect(ukClauses[0]?.label).toBe('UK National Annex');
+    expect(ukClauses[0]?.items.map((i) => i.report.id)).toEqual([
+      'uk-en1993-national-annex',
+      'uk-en1993-ltb-curves',
+    ]);
+    expect(ukClauses.some((g) => g.label.includes('DE National Annex'))).toBe(
+      false,
+    );
+
+    // DE National Annex (1) appears at top of Clauses & Data under DE
+    const deSections = buildSectionsForRegion(reports, 'de');
+    const deSteel =
+      deSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    const deClauses = deSteel.treeSections?.[2]?.groups ?? [];
+    expect(deClauses[0]?.label).toBe('DE National Annex');
+    expect(deClauses[0]?.items.map((i) => i.report.id)).toEqual([
+      'de-en1993-national-annex',
+    ]);
+    expect(deClauses.some((g) => g.label.includes('UK National Annex'))).toBe(
+      false,
+    );
+
+    // Round-trip resolution for every single one of the 16 Class 3 pairs
+    for (const pair of UK_CLASS3_OVERLAY_PAIRS) {
+      expect(resolveReportIdForRegion(pair.cenReportId, 'uk')).toBe(
+        pair.ukReportId,
+      );
+      expect(resolveReportIdForRegion(pair.ukReportId, 'cen')).toBe(
+        pair.cenReportId,
+      );
+      expect(resolveReportIdForRegion(pair.ukReportId, 'de')).toBe(
+        pair.cenReportId,
+      );
+      expect(resolveReportIdForRegion(pair.cenReportId, 'de')).toBe(
+        pair.cenReportId,
+      );
+    }
+  });
+
+  test('unified search spans all 174 sheets and all 20 series with cross-region discovery', () => {
+    const reports = loadLibraryCatalog();
+    const cenSections = buildSectionsForRegion(reports, 'cen');
+    const steel =
+      cenSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    expect(steel.search).toBeDefined();
+
+    // Searching "NA.2.17" under CEN surfaces UK sheets under Other Regions (switches region)
+    const naHits = steel.search?.('NA.2.17') ?? [];
+    const otherGroup = naHits.find((g) => g.id === 'search-other-regions');
+    expect(otherGroup).toBeDefined();
+    expect(otherGroup?.label).toBe('Other Regions (switches region)');
     expect(
-      organized.byDisciplineId.get('geometry')?.discipline.pinnedBottom,
+      otherGroup?.items.some((i) => i.id === 'other:uk-en1993-ltb-curves'),
     ).toBe(true);
 
-    const ukAnnex = classifyEurocodeReport({
-      id: 'uk-en1993-national-annex',
-      title: 'UK NA to BS EN 1993: National Annex parameters',
-      source:
-        'calculations/standards/en1993/gen1/uk/clauses/national_annex.cso.py',
-      group: 'National Annexes · UK',
-      kind: 'shared',
-      standards: ['NA to BS EN 1993-1-1'],
-    });
-    expect(ukAnnex.disciplineId).toBe('steel');
-    expect(ukAnnex.layer).toBe('reference');
-    expect(ukAnnex.sectionLabel).toBe('National Annex · UK');
-    expect(ukAnnex.badge).toBe('UK');
+    // Searching "IPE" surfaces Series Tables group AND matching sheets
+    const ipeHits = steel.search?.('IPE') ?? [];
+    const seriesGroup = ipeHits.find((g) => g.id === 'search-series');
+    expect(seriesGroup).toBeDefined();
+    expect(seriesGroup?.items.some((i) => i.id === 'series:ipe')).toBe(true);
 
-    const icelandAnnex = classifyEurocodeReport({
-      id: 'is-en1993-national-annex',
-      title: 'EN 1993 Iceland National Annex parameters',
-      source:
-        'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
-      group: 'National Annexes · IS',
-      kind: 'shared',
+    // Searching "EN" returns all 20 series in Series Tables
+    const enHits = steel.search?.('EN 10365') ?? [];
+    const enSeriesGroup = enHits.find((g) => g.id === 'search-series');
+    expect(enSeriesGroup?.items.length).toBeGreaterThanOrEqual(20);
+  });
+
+  test('filterPreservedInputsForRegionSwitch strips untouched NDPs and pair-specific keys while preserving shared inputs', () => {
+    // CEN -> UK on hot-rolled-i strips CEN-only beta_lt/lambda_lt_0/gamma_m1 and omits ?basis=uk
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-beam-check',
+        toReportId: 'uk-en1993-hot-rolled-i-beam-check',
+        fromRegion: 'cen',
+        toRegion: 'uk',
+        currentInputs: {
+          section_depth: '454.6',
+          applied_moment_y: '250',
+          gamma_m1: '1.0',
+          beta_lt: '0.75',
+          lambda_lt_0: '0.4',
+        },
+      }),
+    ).toEqual({
+      section_depth: '454.6',
+      applied_moment_y: '250',
     });
-    expect(icelandAnnex.disciplineId).toBe('steel');
-    expect(icelandAnnex.layer).toBe('reference');
-    expect(icelandAnnex.sectionLabel).toBe('National Annex · IS');
-    expect(icelandAnnex.badge).toBe('IS');
+
+    // UK -> CEN on PFC strips UK-only ltb_method & moment_modification_kc
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'uk-en1993-pfc-beam-check',
+        toReportId: 'en1993-pfc-beam-check',
+        fromRegion: 'uk',
+        toRegion: 'cen',
+        currentInputs: {
+          section_depth: '300',
+          ltb_method: '1',
+          moment_modification_kc: '0.86',
+          applied_moment_y: '80',
+        },
+      }),
+    ).toEqual({
+      section_depth: '300',
+      applied_moment_y: '80',
+    });
+
+    // DE -> CEN on Class 1 sheet strips untouched gamma_m1=1.1, preserves custom eta=1.15 & loads
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-shear-web',
+        toReportId: 'en1993-hot-formed-i-shear-web',
+        fromRegion: 'de',
+        toRegion: 'cen',
+        currentInputs: {
+          basis: 'de',
+          gamma_m1: '1.1',
+          eta: '1.15',
+          applied_shear: '180',
+        },
+      }),
+    ).toEqual({
+      eta: '1.15',
+      applied_shear: '180',
+    });
+
+    // CEN -> UK on Class 1 sheet sets basis=uk
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-shear-web',
+        toReportId: 'en1993-hot-formed-i-shear-web',
+        fromRegion: 'cen',
+        toRegion: 'uk',
+        currentInputs: {
+          section_depth: '300',
+        },
+      }),
+    ).toEqual({
+      basis: 'uk',
+      section_depth: '300',
+    });
+  });
+
+  test('projectStickyInputsForReport omits steel_grade on properties/detailing-fire and manufacturing_process on CHS/EHS properties', () => {
+    const hotRolledSticky = extractStickyInputsForProfile('hot-rolled-i', {
+      section_depth: 454.6,
+      section_width: 191.3,
+      web_thickness: 9.9,
+      flange_thickness: 16.0,
+      root_radius: 10.2,
+      steel_grade: 355,
+      applied_moment_y: 250,
+    });
+    expect(hotRolledSticky).not.toHaveProperty('applied_moment_y');
+    expect(hotRolledSticky.steel_grade).toBe(355);
+
+    expect(
+      projectStickyInputsForReport(
+        'en1993-hot-formed-i-section',
+        hotRolledSticky,
+      ),
+    ).not.toHaveProperty('steel_grade');
+    expect(
+      projectStickyInputsForReport(
+        'en1993-hot-formed-i-detailing-fire',
+        hotRolledSticky,
+      ),
+    ).not.toHaveProperty('steel_grade');
+    expect(
+      projectStickyInputsForReport(
+        'uk-en1993-hot-rolled-i-bending-ltb',
+        hotRolledSticky,
+      ).steel_grade,
+    ).toBe('355');
+
+    const chsSticky = extractStickyInputsForProfile('chs', {
+      outside_diameter: 168.3,
+      wall_thickness: 6.3,
+      manufacturing_process: 1,
+      steel_grade: 355,
+    });
+    expect(projectStickyInputsForReport('en1993-chs', chsSticky)).toEqual({
+      outside_diameter: '168.3',
+      wall_thickness: '6.3',
+    });
+    expect(
+      projectStickyInputsForReport(
+        'en1993-chs-capacity-compression',
+        chsSticky,
+      ),
+    ).toEqual({
+      outside_diameter: '168.3',
+      wall_thickness: '6.3',
+      manufacturing_process: '1',
+      steel_grade: '355',
+    });
   });
 });

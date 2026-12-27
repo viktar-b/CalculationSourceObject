@@ -22,138 +22,171 @@ function buildSidebarHarnessBundle(): string {
           {
             id: 'steel-i-beam-uls',
             title: 'EN 1993: Hot-rolled I-section ULS beam check',
-            group: 'EN 1993 · Member Design Checks',
-            standards: ['BS EN 1993-1-1', 'BS EN 1993-1-5'],
+            group: 'Members',
+            standards: ['EN 1993-1-1', 'EN 1993-1-5'],
             kind: 'report',
           },
           {
-            id: 'steel-shs-comp',
-            title: 'EN 1993: Square hollow section compression capacity',
-            group: 'EN 1993 · Compression Capacity',
-            standards: ['BS EN 1993-1-1'],
+            id: 'steel-pfc-shear',
+            title: 'EN 1993: Parallel flange channel shear & web transverse force resistance',
+            group: 'Members',
+            standards: ['EN 1993-1-1', 'EN 1993-1-5'],
             kind: 'report',
           },
           {
             id: 'steel-fillet-weld',
             title: 'EN 1993-1-8 fillet weld resistance',
-            group: 'Shared · EN 1993',
-            standards: ['BS EN 1993-1-8'],
+            group: 'Connections',
+            standards: ['EN 1993-1-8'],
             kind: 'shared',
           },
           {
-            id: 'rc-slab-punching',
-            title: 'EN 1992-1-1: Flat slab punching shear',
-            group: 'EN 1992 · Slabs',
-            standards: ['BS EN 1992-1-1'],
-            kind: 'report',
+            id: 'steel-plate-buckling',
+            title: 'EN 1993-1-5 plate buckling reduction factor for slender webs and flanges',
+            group: 'Clauses',
+            standards: ['EN 1993-1-5'],
+            kind: 'shared',
           },
           {
             id: 'geo-square',
             title: 'Square section properties',
-            group: 'Shared · Geometry',
+            group: 'Solid Shapes',
             kind: 'shared',
-          },
-        ];
-
-        const catalog = {
-          disciplines: [
-            { id: 'steel', label: 'Steel', shortLabel: 'Steel', railCode: 'EC3', code: 'EN 1993' },
-            { id: 'concrete', label: 'Concrete', shortLabel: 'Conc', railCode: 'EC2', code: 'EN 1992' },
-            { id: 'geometry', label: 'Geometry', shortLabel: 'Geom', railCode: '2D', code: 'Shared 2D', pinnedBottom: true },
-          ],
-          classify(report) {
-            if (report.id === 'steel-i-beam-uls') {
-              return {
-                report,
-                disciplineId: 'steel',
-                layer: 'primary',
-                sectionKey: 'hot-rolled-i',
-                sectionLabel: 'Hot-rolled I-section',
-                topicKey: 'member-checks',
-                topicLabel: 'Member Design Checks',
-                shortLabel: 'ULS beam check',
-                topicItemLabel: 'Hot-rolled I-section · Beam',
-              };
-            }
-            if (report.id === 'steel-shs-comp') {
-              return {
-                report,
-                disciplineId: 'steel',
-                layer: 'primary',
-                sectionKey: 'shs',
-                sectionLabel: 'Square hollow (SHS)',
-                topicKey: 'compression',
-                topicLabel: 'Compression Capacity',
-                shortLabel: 'Compression capacity',
-                topicItemLabel: 'Square hollow (SHS)',
-              };
-            }
-            if (report.id === 'steel-fillet-weld') {
-              return {
-                report,
-                disciplineId: 'steel',
-                layer: 'reference',
-                sectionKey: 'ec3-1-8',
-                sectionLabel: 'EN 1993-1-8 · Connections',
-                shortLabel: 'Fillet weld resistance',
-                badge: '1-8',
-              };
-            }
-            if (report.id === 'rc-slab-punching') {
-              return {
-                report,
-                disciplineId: 'concrete',
-                layer: 'primary',
-                sectionKey: 'rc-slab',
-                sectionLabel: 'Flat & two-way slab',
-                topicKey: 'slabs',
-                topicLabel: 'Slabs',
-                shortLabel: 'Punching shear',
-                topicItemLabel: 'Flat slab · Punching',
-              };
-            }
-            return {
-              report,
-              disciplineId: 'geometry',
-              layer: 'primary',
-              sectionKey: 'solid',
-              sectionLabel: 'Solid Shapes',
-              shortLabel: 'Square',
-            };
-          },
-        };
-
-        const surfaces = [
-          {
-            id: 'tables',
-            label: 'Series Tables',
-            shortLabel: 'Tables',
-            railCode: '⊞',
-            code: 'EN 1993',
-            parentDisciplineId: 'steel',
-            count: 19,
-            renderSidebar: () =>
-              createElement(
-                'div',
-                { id: 'custom-surface-sidebar' },
-                'Custom Surface Sidebar',
-              ),
-            renderMain: () => createElement('div', null, 'Custom Surface Main'),
           },
         ];
 
         function Harness() {
           const [selected, setSelected] = useState(reports[0]);
           const [activeSurfaceId, setActiveSurfaceId] = useState(undefined);
+          const [region, setRegion] = useState('cen');
+
+          const headerSlot = createElement(
+            'div',
+            { 'data-slot': 'test-region-picker', className: 'flex min-w-0 items-center gap-1.5' },
+            createElement('span', { className: 'shrink-0 text-[10px] uppercase' }, 'Region'),
+            createElement(
+              'select',
+              {
+                id: 'harness-region',
+                value: region,
+                onChange: (e) => setRegion(e.target.value),
+                className: 'min-w-0 flex-1 rounded border px-1.5 py-0.5 text-xs',
+              },
+              createElement('option', { value: 'cen' }, 'CEN · Recommended'),
+              createElement('option', { value: 'uk' }, 'UK · BS EN 1993 NA'),
+            ),
+          );
+
+          const sections = [
+            {
+              kind: 'reports',
+              id: 'steel',
+              label: 'Steel',
+              shortLabel: 'Sheets',
+              railCode: 'EC3',
+              code: 'EN 1993',
+              headerSlot,
+              treeSections: [
+                {
+                  id: 'members',
+                  label: 'Members',
+                  defaultOpen: true,
+                  groups: [
+                    {
+                      id: 'hot-rolled-i',
+                      label: 'Hot-rolled I',
+                      items: [
+                        { report: reports[0], label: 'ULS beam check' },
+                      ],
+                    },
+                    {
+                      id: 'pfc',
+                      label: 'Channel (PFC)',
+                      items: [
+                        {
+                          report: reports[1],
+                          label: 'Shear & web transverse force resistance',
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  id: 'connections',
+                  label: 'Connections · 1-8',
+                  defaultOpen: false,
+                  items: [
+                    { report: reports[2], label: 'Fillet weld resistance' },
+                  ],
+                },
+                {
+                  id: 'clauses',
+                  label: 'Clauses & Data',
+                  defaultOpen: false,
+                  groups: [
+                    {
+                      id: 'ec3-1-5',
+                      label: 'EN 1993-1-5 · Plates & Webs',
+                      items: [
+                        {
+                          report: reports[3],
+                          label: 'Plate buckling reduction factor for slender webs and flanges',
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+              ownsReport: (r) => r.id.startsWith('steel-'),
+            },
+            {
+              kind: 'surface',
+              id: 'tables',
+              parentId: 'steel',
+              label: 'Series Tables',
+              shortLabel: 'Tables',
+              railCode: '⊞',
+              code: 'EN 1993',
+              count: 20,
+              headerSlot,
+              renderSidebar: () =>
+                createElement(
+                  'div',
+                  { id: 'custom-surface-sidebar', className: 'min-w-0 p-2 text-xs' },
+                  'Custom Surface Sidebar',
+                ),
+              renderMain: () => createElement('div', null, 'Custom Surface Main'),
+            },
+            {
+              kind: 'reports',
+              id: 'geometry',
+              label: 'Geometry',
+              shortLabel: 'Geom',
+              railCode: '2D',
+              code: 'Shared 2D',
+              pinnedBottom: true,
+              groups: [
+                {
+                  id: 'geo-solid',
+                  label: 'Solid Shapes',
+                  items: [{ report: reports[4], label: 'Square' }],
+                },
+              ],
+              ownsReport: (r) => r.id.startsWith('geo-'),
+            },
+          ];
+
           return createElement(
             'div',
             { style: { display: 'flex', height: '720px', width: '100%' } },
             createElement(WorkspaceSidebar, {
               reports,
               selected,
-              onSelect: setSelected,
-              catalog,
-              surfaces,
+              onSelect: (r) => {
+                setActiveSurfaceId(undefined);
+                setSelected(r);
+              },
+              sections,
               activeSurfaceId,
               onSelectSurface: setActiveSurfaceId,
             }),
@@ -163,6 +196,7 @@ function buildSidebarHarnessBundle(): string {
               { id: 'active-surface-id' },
               activeSurfaceId ?? 'none',
             ),
+            createElement('div', { id: 'active-region' }, region),
           );
         }
 
@@ -184,7 +218,7 @@ function buildSidebarHarnessBundle(): string {
   return text;
 }
 
-describe('WorkspaceSidebar discipline rail browser interaction', () => {
+describe('WorkspaceSidebar unified rail and zero-overflow browser interaction', () => {
   let browser: Browser;
 
   beforeAll(async () => {
@@ -195,7 +229,7 @@ describe('WorkspaceSidebar discipline rail browser interaction', () => {
     await browser.close();
   });
 
-  test('switches disciplines, pivots Sections/Topics/Clauses, and jumps disciplines via cross-discipline search', async () => {
+  test('renders 296px desktop rail+panel with collapsible tree sections, grouped surface pill, cross-section search, and zero horizontal overflow', async () => {
     const css = readFileSync(
       new URL(import.meta.resolve('@cs-object/react/workspace.css')),
       'utf8',
@@ -213,13 +247,29 @@ describe('WorkspaceSidebar discipline rail browser interaction', () => {
       const sidebar = page.locator('.cso-workspace-sidebar');
       await sidebar.waitFor({ state: 'visible' });
 
+      // Desktop sidebar is 296px = 46px rail + 250px panel
       const sidebarBox = await sidebar.boundingBox();
-      expect(sidebarBox?.width).toBeGreaterThanOrEqual(290);
-      expect(sidebarBox?.width).toBeLessThanOrEqual(320);
+      expect(sidebarBox?.width).toBeGreaterThanOrEqual(295);
+      expect(sidebarBox?.width).toBeLessThanOrEqual(297);
+      const railBox = await sidebar
+        .locator('[data-slot="workspace-rail"]')
+        .boundingBox();
+      expect(railBox?.width).toBeGreaterThanOrEqual(45);
+      expect(railBox?.width).toBeLessThanOrEqual(47);
 
-      // Starts on Steel -> Sections with active ULS beam check
+      // No tablist, no dead "+" placeholder, no clipped -left-1 bar
+      expect(await sidebar.getByRole('tablist').count()).toBe(0);
       expect(
-        await sidebar
+        await sidebar.locator('[aria-hidden="true"]', { hasText: '+' }).count(),
+      ).toBe(0);
+
+      // Starts on Steel with Members open, Connections & Clauses collapsed
+      const steelGroup = sidebar.locator(
+        '[data-slot="rail-section-group"][data-section-id="steel"]',
+      );
+      await steelGroup.waitFor({ state: 'visible' });
+      expect(
+        await steelGroup
           .getByRole('button', { name: /Steel \(EN 1993\)/ })
           .getAttribute('aria-pressed'),
       ).toBe('true');
@@ -228,92 +278,107 @@ describe('WorkspaceSidebar discipline rail browser interaction', () => {
           .getByRole('link', { name: 'ULS beam check' })
           .getAttribute('aria-current'),
       ).toBe('page');
+      expect(
+        await sidebar.getByRole('link', { name: /Fillet weld/ }).count(),
+      ).toBe(0);
 
-      // Switch to Clauses tab -> displays EN 1993-1-8 group with quiet "1-8" badge and no [SHARED] pill
-      await sidebar.getByRole('tab', { name: 'Clauses' }).click();
-      const weldLink = sidebar.getByRole('link', {
-        name: /Fillet weld resistance/,
+      // Expand Connections · 1-8 and Clauses & Data -> EN 1993-1-5 · Plates & Webs
+      await sidebar.getByRole('button', { name: /Connections · 1-8/ }).click();
+      await sidebar
+        .getByRole('link', { name: /Fillet weld resistance/ })
+        .waitFor({ state: 'visible' });
+
+      await sidebar.getByRole('button', { name: /Clauses & Data/ }).click();
+      await sidebar
+        .getByRole('button', { name: /EN 1993-1-5 · Plates & Webs/ })
+        .click();
+      await sidebar
+        .getByRole('link', { name: /Plate buckling reduction factor/ })
+        .waitFor({ state: 'visible' });
+
+      // Zero horizontal overflow with longest wrapped items expanded
+      const overflowReport = await page.evaluate(() => {
+        const aside = document.querySelector<HTMLElement>(
+          '.cso-workspace-sidebar',
+        );
+        const scroller = aside?.querySelector<HTMLElement>(
+          '[data-slot="sidebar-scroller"]',
+        );
+        if (!aside || !scroller)
+          return { missing: true, violations: [] as string[] };
+        const asideRect = aside.getBoundingClientRect();
+        const violations: string[] = [];
+        if (aside.scrollWidth > aside.clientWidth + 1) {
+          violations.push(`aside:${aside.scrollWidth}>${aside.clientWidth}`);
+        }
+        if (scroller.scrollWidth > scroller.clientWidth + 1) {
+          violations.push(
+            `scroller:${scroller.scrollWidth}>${scroller.clientWidth}`,
+          );
+        }
+        for (const el of aside.querySelectorAll<HTMLElement>('a, button')) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          if (el.scrollWidth > el.clientWidth + 1) {
+            violations.push(
+              `el-scroll:${el.textContent?.trim().slice(0, 24)}:${el.scrollWidth}>${el.clientWidth}`,
+            );
+          }
+          if (rect.right > asideRect.right + 1) {
+            violations.push(
+              `el-right:${el.textContent?.trim().slice(0, 24)}:${rect.right}>${asideRect.right}`,
+            );
+          }
+        }
+        return { missing: false, violations };
       });
-      await weldLink.waitFor({ state: 'visible' });
-      const clausesText = (await sidebar.textContent()) ?? '';
-      expect(clausesText).toContain('1-8');
-      expect(clausesText).not.toContain('SHARED');
+      expect(overflowReport).toEqual({ missing: false, violations: [] });
 
-      // Switch to pinned-bottom Geometry rail button -> single-layer discipline omits redundant tablist
+      // Switch to pinned-bottom Geometry section -> Region headerSlot is absent
       await sidebar
         .getByRole('button', { name: /Geometry \(Shared 2D\)/ })
         .click();
-      expect(await sidebar.getByRole('tablist').count()).toBe(0);
+      expect(await sidebar.locator('#harness-region').count()).toBe(0);
       await sidebar.getByRole('link', { name: 'Square' }).waitFor({
         state: 'visible',
       });
 
-      // Cross-discipline search from Geometry finds Concrete punching shear under "Other disciplines"
+      // Cross-section search from Geometry finds Steel fillet weld under "Other sections"
       const filterInput = sidebar.getByRole('searchbox', {
         name: 'Filter calculations',
       });
-      await filterInput.fill('punching');
-      const searchText = (await sidebar.textContent()) ?? '';
-      expect(searchText).toContain('Other disciplines');
-      await sidebar.getByRole('link', { name: /Punching shear/ }).click();
-
-      // Selecting cross-discipline search hit updates selected calculation and switches rail to Concrete (EC2)
+      await filterInput.fill('fillet');
+      expect((await sidebar.textContent()) ?? '').toContain('Other sections');
+      await sidebar
+        .getByRole('link', { name: /Fillet weld resistance/ })
+        .click();
       expect(await page.locator('#selected-id').textContent()).toBe(
-        'rc-slab-punching',
+        'steel-fillet-weld',
       );
       await filterInput.fill('');
-      expect(
-        await sidebar
-          .getByRole('button', { name: /Concrete \(EN 1992\)/ })
-          .getAttribute('aria-pressed'),
-      ).toBe('true');
 
-      // Custom rail surface is grouped under Steel (EC3) inside a rail capsule
-      const steelGroup = sidebar.locator(
-        '[data-slot="rail-discipline-group"][data-discipline-id="steel"]',
-      );
-      await steelGroup.waitFor({ state: 'visible' });
+      // Grouped surface pill activates Tables while preserving shared headerSlot
       const tablesButton = steelGroup.getByRole('button', {
-        name: /Series Tables \(EN 1993\) \(19\)/,
+        name: /Series Tables \(EN 1993\) \(20\)/,
       });
-      await tablesButton.waitFor({ state: 'visible' });
-      expect(await tablesButton.getAttribute('aria-pressed')).toBe('false');
-
-      // Clicking the custom surface button activates its sidebar and updates aria-pressed
       await tablesButton.click();
       expect(await page.locator('#active-surface-id').textContent()).toBe(
         'tables',
       );
       expect(await tablesButton.getAttribute('aria-pressed')).toBe('true');
-      expect(
-        await steelGroup
-          .getByRole('button', { name: /Steel \(EN 1993\)/ })
-          .getAttribute('aria-pressed'),
-      ).toBe('false');
+      await sidebar.locator('#harness-region').waitFor({ state: 'visible' });
       await sidebar
         .locator('#custom-surface-sidebar')
         .waitFor({ state: 'visible' });
 
-      // Clicking a discipline button returns from the custom surface to that discipline in 1 click
+      // Returning to Steel Sheets works in 1 click
       await steelGroup
         .getByRole('button', { name: /Steel \(EN 1993\)/ })
         .click();
       expect(await page.locator('#active-surface-id').textContent()).toBe(
         'none',
       );
-      expect(
-        await steelGroup
-          .getByRole('button', { name: /Steel \(EN 1993\)/ })
-          .getAttribute('aria-pressed'),
-      ).toBe('true');
       expect(await tablesButton.getAttribute('aria-pressed')).toBe('false');
-      await sidebar
-        .getByRole('link', { name: /Fillet weld resistance/ })
-        .waitFor({ state: 'visible' });
-      await sidebar.getByRole('tab', { name: 'Sections' }).click();
-      await sidebar
-        .getByRole('link', { name: 'ULS beam check' })
-        .waitFor({ state: 'visible' });
     } finally {
       await page.close();
     }

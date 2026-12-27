@@ -11,6 +11,7 @@ export {
 } from './api-snippets.ts';
 export {
   CalculationApp,
+  type CalculationAppDefaultInputContext,
   type CalculationAppInputToolbarContext,
   type CalculationAppProps,
   type CalculationAppReportRequest,
@@ -41,9 +42,6 @@ export {
   formatGroupLabel,
   hasMixedReportKinds,
   matchesReportQuery,
-  type OrganizedWorkspaceCatalog,
-  type OrganizedWorkspaceDiscipline,
-  organizeWorkspaceCatalog,
   type ReportGroup,
   type ReportKindFilter,
   type ResolvedNavigationMode,
@@ -52,12 +50,6 @@ export {
   reportSearchableText,
   resolveNavigationMode,
   SIDEBAR_REPORT_THRESHOLD,
-  type WorkspaceCatalogDiscipline,
-  type WorkspaceCatalogGroup,
-  type WorkspaceCatalogItem,
-  type WorkspaceCatalogLayer,
-  type WorkspaceCatalogView,
-  type WorkspaceCatalogViewLabels,
   type WorkspaceNavigationMode,
   type WorkspaceReportItem,
 } from './navigation.ts';
@@ -115,9 +107,15 @@ export {
   type SheetOutlineEntry,
 } from './sheet-outline.ts';
 export {
-  type WorkspaceCatalogConfig,
-  type WorkspaceCustomSurface,
+  type WorkspaceNavGroup,
+  type WorkspaceNavItem,
+  type WorkspaceNavSearchGroup,
+  type WorkspaceNavSearchResult,
+  type WorkspaceNavSection,
+  type WorkspaceNavTreeSection,
+  type WorkspaceReportsNavSection,
   WorkspaceSidebar,
   type WorkspaceSidebarProps,
+  type WorkspaceSurfaceNavSection,
   type WorkspaceSurfaceSidebarContext,
 } from './WorkspaceNavigator.tsx';

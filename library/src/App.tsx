@@ -1,24 +1,41 @@
+import type { CatalogReportSummary } from '@cs-object/core';
 import {
   CalculationApp,
+  type CalculationAppDefaultInputContext,
   type PathWorkspaceRouterCodec,
   usePathWorkspaceRouter,
-  type WorkspaceCustomSurface,
   type WorkspaceLocation,
   type WorkspaceReportLocation,
   type WorkspaceUrlParts,
 } from '@cs-object/react/workspace';
 import { Analytics } from '@vercel/analytics/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SectionSeriesId } from './catalog/api.ts';
+import {
+  fetchSectionSeriesList,
+  type SectionCatalogEntryDto,
+  type SectionSeriesId,
+  type SectionSeriesSummaryDto,
+} from './catalog/api.ts';
 import { SectionPresetPicker } from './catalog/SectionPresetPicker.tsx';
 import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
 import { LIBRARY_ROUTE_INDEX } from './lib/browser-route-index.ts';
-import { eurocodeCatalog } from './lib/eurocode-catalog.tsx';
+import {
+  buildLibraryNavSections,
+  extractStickyInputsForProfile,
+  filterPreservedInputsForRegionSwitch,
+  getSteelProfileKeyByReportId,
+  projectStickyInputsForReport,
+  STEEL_PROFILE_BY_KEY,
+  type SteelProfileKey,
+} from './lib/eurocode-catalog.tsx';
 import {
   buildCanonicalTablePath,
   DEFAULT_TABLE_MODE,
   DEFAULT_TABLE_SERIES,
+  detectJurisdictionFromPath,
+  detectJurisdictionFromReportId,
+  getSeriesShape,
   type LibraryRouteIndex,
   parseTablePathname,
   resolveLegacyTablesTarget,
@@ -26,6 +43,7 @@ import {
   upgradeLegacyClientUrl,
 } from './lib/routes.ts';
 import {
+  readStoredDesignBasis,
   type SeriesTableDrilldownPayload,
   type SeriesTableRouteTarget,
   SeriesTablesHeaderActions,
@@ -33,11 +51,21 @@ import {
   SeriesTablesWorkspaceView,
   TOTAL_SECTION_SERIES_COUNT,
   useSeriesTablesState,
+  writeStoredDesignBasis,
 } from './tables/SeriesTablesPage.tsx';
-import { isDesignBasisId, type TableModeId } from './tables/table-config.ts';
+import {
+  DESIGN_BASES,
+  type DesignBasisId,
+  getSupportedModesForShape,
+  isDesignBasisId,
+  REGION_ONLY_CLAUSE_JURISDICTION,
+  resolveReportIdForRegion,
+  type TableModeId,
+} from './tables/table-config.ts';
 
 interface TableReturnContext {
   readonly reportId: string;
+  readonly profileKey?: SteelProfileKey;
   readonly seriesId: SectionSeriesId;
   readonly seriesShortLabel: string;
   readonly mode: TableModeId;
@@ -46,9 +74,17 @@ interface TableReturnContext {
   readonly drilldownBasis?: string;
 }
 
+interface StickyProfileSection {
+  readonly profileKey: SteelProfileKey;
+  readonly label?: string;
+  readonly inputs: Readonly<Record<string, number>>;
+}
+
 const RESERVED_REPORT_QUERY_PARAMS = ['basis'] as const;
 const RESERVED_REPORT_QUERY_SET = new Set<string>(RESERVED_REPORT_QUERY_PARAMS);
 const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const DEFAULT_ROOT_REPORT_ID =
+  LIBRARY_ROUTE_INDEX.entries[0]?.id ?? 'en1993-elastic-constants';
 
 function decodeHashAnchor(hash: string): string | undefined {
   if (!hash || hash.length <= 1) return undefined;
@@ -232,16 +268,121 @@ function isPlainLeftClick(event: {
   );
 }
 
+/**
+ * Derive an explicit steel jurisdiction from the current URL when present.
+ * Returns `undefined` for jurisdiction-agnostic URLs (`/`, `/geometry/...`,
+ * `/tables/...` without `?basis=`, `/changes`) so callers can fall back to
+ * persisted `localStorage` or the current active region.
+ */
+function resolveUrlExplicitRegion(
+  location: WorkspaceLocation,
+  index: LibraryRouteIndex = LIBRARY_ROUTE_INDEX,
+): DesignBasisId | undefined {
+  if (location.kind === 'surface') {
+    if (location.surfaceId !== 'tables') return undefined;
+    const rawBasis = location.query?.basis?.trim().toLowerCase();
+    return rawBasis && isDesignBasisId(rawBasis) ? rawBasis : undefined;
+  }
+
+  const rawBasis = location.inputs?.basis?.trim().toLowerCase();
+  const explicitQueryBasis =
+    rawBasis && isDesignBasisId(rawBasis) ? rawBasis : undefined;
+
+  if (!location.reportId) {
+    return explicitQueryBasis;
+  }
+
+  const canonicalPath = index.pathById.get(location.reportId);
+  if (canonicalPath?.startsWith('/geometry/')) {
+    return undefined;
+  }
+
+  const pathJur = canonicalPath
+    ? detectJurisdictionFromPath(canonicalPath)
+    : detectJurisdictionFromReportId(location.reportId);
+  if (pathJur !== 'cen') {
+    return pathJur;
+  }
+  return explicitQueryBasis ?? 'cen';
+}
+
+function locationSyncKey(location: WorkspaceLocation): string {
+  if (location.kind === 'surface') {
+    return `surface:${location.surfaceId}:${location.path ?? ''}:${location.query?.basis ?? ''}`;
+  }
+  return `report:${location.reportId ?? ''}:${location.inputs?.basis ?? ''}`;
+}
+
+function formatStickySectionSummary(sticky: StickyProfileSection): string {
+  const grade = sticky.inputs.steel_grade;
+  const gradeText =
+    typeof grade === 'number' && Number.isFinite(grade)
+      ? `S${Math.round(grade)}`
+      : undefined;
+  if (sticky.label) {
+    return gradeText ? `${sticky.label} · ${gradeText}` : sticky.label;
+  }
+  const spec = STEEL_PROFILE_BY_KEY.get(sticky.profileKey);
+  const firstDim = spec?.geometryInputKeys
+    .map((key) => sticky.inputs[key])
+    .filter((value): value is number => typeof value === 'number')
+    .slice(0, 2)
+    .join('×');
+  const base = firstDim
+    ? `${spec?.label ?? sticky.profileKey} ${firstDim}`
+    : (spec?.label ?? sticky.profileKey);
+  return gradeText ? `${base} · ${gradeText}` : base;
+}
+
 export default function App() {
   const router = usePathWorkspaceRouter(libraryRouterCodec);
   const location = router.location;
+
+  const [activeRegion, setActiveRegion] = useState<DesignBasisId>(
+    () => resolveUrlExplicitRegion(location) ?? readStoredDesignBasis(),
+  );
   const [lastTableReturn, setLastTableReturn] = useState<TableReturnContext>();
+  const [stickySection, setStickySection] = useState<StickyProfileSection>();
+  const [cachedSeriesList, setCachedSeriesList] = useState<
+    readonly SectionSeriesSummaryDto[]
+  >([]);
+
   const lastReportLocationRef = useRef<WorkspaceReportLocation | undefined>(
     location.kind === 'report' ? location : undefined,
   );
   if (location.kind === 'report') {
     lastReportLocationRef.current = location;
   }
+  const activeRegionRef = useRef(activeRegion);
+  activeRegionRef.current = activeRegion;
+  const lastSyncedLocKeyRef = useRef<string>(locationSyncKey(location));
+
+  // Best-effort preload of the 20-series catalog so unified search works on frame 1 in Sheets view.
+  useEffect(() => {
+    let live = true;
+    void fetchSectionSeriesList()
+      .then((list) => {
+        if (live) setCachedSeriesList(list);
+      })
+      .catch(() => {
+        // Static SERIES_GROUPS fallback remains available if offline.
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Sync activeRegion when the URL changes (initial load, Back/Forward, direct links).
+  // Does NOT overwrite a user's manual Region switch while viewing a region-only clause.
+  useEffect(() => {
+    const nextKey = locationSyncKey(location);
+    if (nextKey === lastSyncedLocKeyRef.current) return;
+    lastSyncedLocKeyRef.current = nextKey;
+    const explicit = resolveUrlExplicitRegion(location);
+    if (explicit && explicit !== activeRegionRef.current) {
+      setActiveRegion(explicit);
+    }
+  }, [location]);
 
   const isTablesActive =
     location.kind === 'surface' && location.surfaceId === 'tables';
@@ -277,6 +418,10 @@ export default function App() {
       const nextLocation = libraryRouterCodec.parse(
         upgraded ? parseHrefToUrlParts(upgraded) : parts,
       );
+      const explicit = resolveUrlExplicitRegion(nextLocation);
+      if (explicit) {
+        setActiveRegion(explicit);
+      }
       if (nextLocation.kind === 'report') {
         const hasNonReservedInputs = Boolean(
           nextLocation.inputs &&
@@ -286,6 +431,7 @@ export default function App() {
         );
         if (!hasNonReservedInputs) {
           setLastTableReturn(undefined);
+          setStickySection(undefined);
         }
       }
       router.navigate(nextLocation, options);
@@ -306,6 +452,7 @@ export default function App() {
       const nextLocation = libraryRouterCodec.parse(
         parseHrefToUrlParts(payload.href),
       );
+      const profileKey = getSteelProfileKeyByReportId(payload.reportId);
       const drilldownHadNonReservedInputs = Boolean(
         nextLocation.kind === 'report' &&
           nextLocation.inputs &&
@@ -315,8 +462,10 @@ export default function App() {
       );
       const drilldownBasis =
         nextLocation.kind === 'report' ? nextLocation.inputs?.basis : undefined;
+
       setLastTableReturn({
         reportId: payload.reportId,
+        profileKey,
         seriesId: payload.seriesId,
         seriesShortLabel: payload.seriesShortLabel,
         mode: payload.mode,
@@ -324,6 +473,23 @@ export default function App() {
         drilldownHadNonReservedInputs,
         drilldownBasis,
       });
+
+      if (profileKey) {
+        const stickyInputs = extractStickyInputsForProfile(profileKey, {
+          ...payload.sectionInputs,
+          ...(typeof payload.inputs.steel_grade === 'number'
+            ? { steel_grade: payload.inputs.steel_grade }
+            : {}),
+        });
+        if (Object.keys(stickyInputs).length > 0) {
+          setStickySection({
+            profileKey,
+            label: payload.designation,
+            inputs: stickyInputs,
+          });
+        }
+      }
+
       router.navigate(nextLocation, { replace: false });
     },
     [router],
@@ -334,7 +500,7 @@ export default function App() {
       next: {
         readonly seriesId: SectionSeriesId;
         readonly mode: TableModeId;
-        readonly basis: 'cen' | 'uk' | 'de';
+        readonly basis: DesignBasisId;
       },
       options?: { readonly replace?: boolean },
     ) => {
@@ -351,39 +517,162 @@ export default function App() {
     [router],
   );
 
+  const handleRegionChange = useCallback(
+    (nextRegion: DesignBasisId) => {
+      const prevRegion = activeRegionRef.current;
+      writeStoredDesignBasis(nextRegion);
+      setActiveRegion(nextRegion);
+
+      if (isTablesActive && location.kind === 'surface') {
+        const parsed = location.path
+          ? parseTablePathname(location.path)
+          : undefined;
+        router.navigate(
+          {
+            kind: 'surface',
+            surfaceId: 'tables',
+            path: buildCanonicalTablePath(
+              parsed?.series ?? DEFAULT_TABLE_SERIES,
+              parsed?.mode ?? DEFAULT_TABLE_MODE,
+            ),
+            query: {
+              ...(location.query ?? {}),
+              basis: nextRegion,
+            },
+          },
+          { replace: true },
+        );
+        return;
+      }
+
+      if (location.kind !== 'report') return;
+
+      const currentReportId = location.reportId ?? DEFAULT_ROOT_REPORT_ID;
+      const currentPath = LIBRARY_ROUTE_INDEX.pathById.get(currentReportId);
+      if (currentPath?.startsWith('/geometry/')) return;
+
+      // Region-only clauses stay open with a non-destructive mismatch banner instead of redirecting.
+      if (Object.hasOwn(REGION_ONLY_CLAUSE_JURISDICTION, currentReportId)) {
+        return;
+      }
+
+      const targetReportId = resolveReportIdForRegion(
+        currentReportId,
+        nextRegion,
+      );
+      const nextInputs = filterPreservedInputsForRegionSwitch({
+        fromReportId: currentReportId,
+        toReportId: targetReportId,
+        fromRegion: prevRegion,
+        toRegion: nextRegion,
+        currentInputs: location.inputs,
+      });
+
+      const nextLocation: WorkspaceReportLocation = {
+        kind: 'report',
+        ...(location.reportId !== undefined ||
+        targetReportId !== currentReportId
+          ? { reportId: targetReportId }
+          : {}),
+        ...(Object.keys(nextInputs).length > 0 ? { inputs: nextInputs } : {}),
+        ...(location.anchor ? { anchor: location.anchor } : {}),
+      };
+      lastSyncedLocKeyRef.current = locationSyncKey(nextLocation);
+      router.navigate(nextLocation, { replace: false });
+    },
+    [isTablesActive, location, router],
+  );
+
   const tablesState = useSeriesTablesState({
     active: isTablesActive,
     routeTarget: activeTableRouteTarget,
+    designBasis: activeRegion,
+    onDesignBasisChange: handleRegionChange,
     onRouteChange: handleTableRouteChange,
     onDrilldown: handleTableDrilldown,
   });
 
+  // Keep sticky section geometry & steel grade in sync with URL edits and clear on cross-profile / clean Back hops.
   useEffect(() => {
-    if (location.kind !== 'report' || !lastTableReturn) return;
-    if (location.reportId !== lastTableReturn.reportId) {
-      setLastTableReturn(undefined);
-      return;
-    }
+    if (location.kind !== 'report') return;
+    const currentReportId = location.reportId;
+    const currentProfile = getSteelProfileKeyByReportId(currentReportId);
     const hasNonReservedInputs = Boolean(
       location.inputs &&
         Object.keys(location.inputs).some(
           (key) => !RESERVED_REPORT_QUERY_SET.has(key),
         ),
     );
-    if (
-      lastTableReturn.drilldownHadNonReservedInputs &&
-      !hasNonReservedInputs
-    ) {
-      setLastTableReturn(undefined);
+
+    if (lastTableReturn) {
+      const sameProfile =
+        Boolean(lastTableReturn.profileKey) &&
+        currentProfile === lastTableReturn.profileKey;
+      const sameReport = currentReportId === lastTableReturn.reportId;
+      if (!sameProfile && !sameReport) {
+        setLastTableReturn(undefined);
+      } else if (
+        lastTableReturn.drilldownHadNonReservedInputs &&
+        !hasNonReservedInputs
+      ) {
+        setLastTableReturn(undefined);
+      } else if (
+        !lastTableReturn.drilldownHadNonReservedInputs &&
+        sameReport &&
+        location.inputs?.basis !== lastTableReturn.drilldownBasis &&
+        !sameProfile
+      ) {
+        setLastTableReturn(undefined);
+      }
+    }
+
+    if (!currentProfile) {
+      if (stickySection) setStickySection(undefined);
       return;
     }
-    if (
-      !lastTableReturn.drilldownHadNonReservedInputs &&
-      location.inputs?.basis !== lastTableReturn.drilldownBasis
+
+    const extracted = extractStickyInputsForProfile(
+      currentProfile,
+      location.inputs,
+    );
+    const extractedKeys = Object.keys(extracted);
+
+    if (extractedKeys.length > 0) {
+      setStickySection((prev) => {
+        if (prev && prev.profileKey === currentProfile) {
+          const merged = { ...prev.inputs, ...extracted };
+          const spec = STEEL_PROFILE_BY_KEY.get(currentProfile);
+          const geometryChanged = spec?.geometryInputKeys.some(
+            (key) =>
+              Object.hasOwn(extracted, key) &&
+              prev.inputs[key] !== extracted[key],
+          );
+          const unchanged =
+            Object.keys(merged).length === Object.keys(prev.inputs).length &&
+            Object.entries(merged).every(([k, v]) => prev.inputs[k] === v);
+          if (unchanged) return prev;
+          return {
+            profileKey: currentProfile,
+            label: geometryChanged ? undefined : prev.label,
+            inputs: merged,
+          };
+        }
+        return {
+          profileKey: currentProfile,
+          inputs: extracted,
+        };
+      });
+    } else if (stickySection && stickySection.profileKey !== currentProfile) {
+      setStickySection(undefined);
+    } else if (
+      stickySection &&
+      stickySection.profileKey === currentProfile &&
+      !hasNonReservedInputs &&
+      lastTableReturn?.drilldownHadNonReservedInputs
     ) {
-      setLastTableReturn(undefined);
+      setStickySection(undefined);
     }
-  }, [lastTableReturn, location]);
+  }, [lastTableReturn, location, stickySection]);
 
   const handleSelectSurface = useCallback(
     (surfaceId: string | undefined) => {
@@ -394,45 +683,319 @@ export default function App() {
         router.navigate(nextLocation, { replace: false });
         return;
       }
-      router.navigate(lastReportLocationRef.current ?? { kind: 'report' }, {
-        replace: false,
-      });
+      const prev = lastReportLocationRef.current ?? { kind: 'report' as const };
+      const region = activeRegionRef.current;
+      const prevReportId = prev.reportId ?? DEFAULT_ROOT_REPORT_ID;
+      const prevPath = LIBRARY_ROUTE_INDEX.pathById.get(prevReportId);
+
+      if (prevPath?.startsWith('/geometry/')) {
+        router.navigate(prev, { replace: false });
+        return;
+      }
+
+      if (Object.hasOwn(REGION_ONLY_CLAUSE_JURISDICTION, prevReportId)) {
+        lastSyncedLocKeyRef.current = locationSyncKey(prev);
+        router.navigate(prev, { replace: false });
+        return;
+      }
+
+      const prevJur = detectJurisdictionFromReportId(prevReportId);
+      const rawPrevBasis = prev.inputs?.basis?.trim().toLowerCase();
+      const prevRegion: DesignBasisId =
+        prevJur !== 'cen'
+          ? prevJur
+          : rawPrevBasis && isDesignBasisId(rawPrevBasis)
+            ? rawPrevBasis
+            : 'cen';
+      const targetReportId = resolveReportIdForRegion(prevReportId, region);
+
+      if (targetReportId !== prevReportId || prevRegion !== region) {
+        const nextInputs = filterPreservedInputsForRegionSwitch({
+          fromReportId: prevReportId,
+          toReportId: targetReportId,
+          fromRegion: prevRegion,
+          toRegion: region,
+          currentInputs: prev.inputs,
+        });
+        const nextLocation: WorkspaceReportLocation = {
+          kind: 'report',
+          ...(prev.reportId !== undefined || targetReportId !== prevReportId
+            ? { reportId: targetReportId }
+            : {}),
+          ...(Object.keys(nextInputs).length > 0 ? { inputs: nextInputs } : {}),
+          ...(prev.anchor ? { anchor: prev.anchor } : {}),
+        };
+        lastSyncedLocKeyRef.current = locationSyncKey(nextLocation);
+        router.navigate(nextLocation, { replace: false });
+        return;
+      }
+
+      router.navigate(prev, { replace: false });
     },
     [router, tablesState.currentTableHref],
   );
 
-  const activeReportBasis = useMemo(() => {
+  const buildSidebarReportLocation = useCallback(
+    (
+      report: CatalogReportSummary,
+      options?: { readonly syncRegion?: DesignBasisId },
+    ): WorkspaceReportLocation => {
+      const targetRegion = options?.syncRegion ?? activeRegion;
+      const canonicalPath = LIBRARY_ROUTE_INDEX.pathById.get(report.id);
+      const isGeo = Boolean(canonicalPath?.startsWith('/geometry/'));
+      const reportJur = isGeo
+        ? 'core'
+        : detectJurisdictionFromReportId(report.id);
+      const inputs: Record<string, string> = {};
+
+      if (!isGeo && reportJur === 'cen' && targetRegion !== 'cen') {
+        inputs.basis = targetRegion;
+      }
+
+      // Carry sticky section geometry and steel grade across sibling checks on the same profile.
+      const targetProfile = getSteelProfileKeyByReportId(report.id);
+      if (
+        !options?.syncRegion &&
+        stickySection &&
+        targetProfile &&
+        stickySection.profileKey === targetProfile
+      ) {
+        const carried = projectStickyInputsForReport(
+          report.id,
+          stickySection.inputs,
+        );
+        for (const [key, value] of Object.entries(carried)) {
+          inputs[key] = value;
+        }
+      }
+
+      return {
+        kind: 'report',
+        reportId: report.id,
+        ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
+      };
+    },
+    [activeRegion, stickySection],
+  );
+
+  const buildSidebarReportHref = useCallback(
+    (
+      report: CatalogReportSummary,
+      options?: { readonly syncRegion?: DesignBasisId },
+    ) => router.buildHref(buildSidebarReportLocation(report, options)),
+    [buildSidebarReportLocation, router],
+  );
+
+  const handleSidebarReportSelect = useCallback(
+    (
+      report: CatalogReportSummary,
+      options?: { readonly syncRegion?: DesignBasisId },
+    ) => {
+      if (options?.syncRegion) {
+        writeStoredDesignBasis(options.syncRegion);
+        setActiveRegion(options.syncRegion);
+      }
+      const targetProfile = getSteelProfileKeyByReportId(report.id);
+      if (
+        lastTableReturn &&
+        (!targetProfile || targetProfile !== lastTableReturn.profileKey)
+      ) {
+        setLastTableReturn(undefined);
+      }
+      if (
+        stickySection &&
+        (!targetProfile || targetProfile !== stickySection.profileKey)
+      ) {
+        setStickySection(undefined);
+      }
+      const nextLocation = buildSidebarReportLocation(report, options);
+      lastSyncedLocKeyRef.current = locationSyncKey(nextLocation);
+      router.navigate(nextLocation, { replace: false });
+    },
+    [buildSidebarReportLocation, lastTableReturn, router, stickySection],
+  );
+
+  const handleSidebarSeriesSelect = useCallback(
+    (seriesId: SectionSeriesId) => {
+      const supported = getSupportedModesForShape(getSeriesShape(seriesId));
+      const targetMode = supported.some(
+        (mode) => mode.id === tablesState.selectedMode,
+      )
+        ? tablesState.selectedMode
+        : (supported[0]?.id ?? 'properties');
+      const nextPath = buildCanonicalTablePath(seriesId, targetMode);
+      router.navigate(
+        {
+          kind: 'surface',
+          surfaceId: 'tables',
+          path: nextPath,
+          query: { basis: activeRegion },
+        },
+        { replace: false },
+      );
+    },
+    [activeRegion, router, tablesState.selectedMode],
+  );
+
+  const handlePresetApplied = useCallback(
+    (entry: SectionCatalogEntryDto) => {
+      const currentReportId =
+        location.kind === 'report'
+          ? (location.reportId ?? DEFAULT_ROOT_REPORT_ID)
+          : undefined;
+      const profileKey = getSteelProfileKeyByReportId(currentReportId);
+      if (!profileKey) return;
+      const currentGrade =
+        location.kind === 'report' && location.inputs?.steel_grade
+          ? Number(location.inputs.steel_grade)
+          : undefined;
+      const nextInputs = extractStickyInputsForProfile(profileKey, {
+        ...entry.inputs,
+        ...(currentGrade !== undefined && Number.isFinite(currentGrade)
+          ? { steel_grade: currentGrade }
+          : stickySection?.profileKey === profileKey &&
+              stickySection.inputs.steel_grade !== undefined
+            ? { steel_grade: stickySection.inputs.steel_grade }
+            : {}),
+      });
+      setStickySection({
+        profileKey,
+        label: entry.designation,
+        inputs: nextInputs,
+      });
+    },
+    [location, stickySection],
+  );
+
+  const handleResetStickySection = useCallback(() => {
+    const profileKey = stickySection?.profileKey;
+    setStickySection(undefined);
+    setLastTableReturn(undefined);
+    if (location.kind !== 'report') return;
+    const currentReportId = location.reportId ?? DEFAULT_ROOT_REPORT_ID;
+    const reportJur = detectJurisdictionFromReportId(currentReportId);
+    const spec = profileKey ? STEEL_PROFILE_BY_KEY.get(profileKey) : undefined;
+    const stickyKeys = new Set<string>([
+      ...(spec?.geometryInputKeys ?? []),
+      'steel_grade',
+      'manufacturing_process',
+    ]);
+    const nextInputs: Record<string, string> = {};
+    if (location.inputs) {
+      for (const [key, value] of Object.entries(location.inputs)) {
+        if (!stickyKeys.has(key)) {
+          nextInputs[key] = value;
+        }
+      }
+    }
+    if (reportJur === 'cen' && activeRegion !== 'cen') {
+      nextInputs.basis = activeRegion;
+    }
+    router.navigate(
+      {
+        kind: 'report',
+        ...(location.reportId ? { reportId: location.reportId } : {}),
+        ...(Object.keys(nextInputs).length > 0 ? { inputs: nextInputs } : {}),
+      },
+      { replace: false },
+    );
+  }, [activeRegion, location, router, stickySection?.profileKey]);
+
+  // Apply Class 1 scalar NDPs for `?basis={region}` on CEN sheets BELOW explicit URL input overrides.
+  const resolveDefaultInputOverrides = useCallback(
+    ({
+      report,
+      locationInputs,
+    }: CalculationAppDefaultInputContext):
+      | Readonly<Record<string, number>>
+      | undefined => {
+      const canonicalPath = LIBRARY_ROUTE_INDEX.pathById.get(report.id);
+      if (canonicalPath?.startsWith('/geometry/')) return undefined;
+      const pathJur = canonicalPath
+        ? detectJurisdictionFromPath(canonicalPath)
+        : detectJurisdictionFromReportId(report.id);
+      if (pathJur !== 'cen') return undefined;
+
+      const rawBasis = locationInputs?.basis?.trim().toLowerCase();
+      const basis: DesignBasisId =
+        rawBasis && isDesignBasisId(rawBasis) ? rawBasis : 'cen';
+      if (basis === 'cen') return undefined;
+      return DESIGN_BASES[basis].scalarNdps;
+    },
+    [],
+  );
+
+  const effectiveSeriesList =
+    tablesState.seriesList.length > 0
+      ? tablesState.seriesList
+      : cachedSeriesList;
+
+  const activeReportId =
+    location.kind === 'report'
+      ? (location.reportId ?? DEFAULT_ROOT_REPORT_ID)
+      : undefined;
+
+  const buildNavSections = useCallback(
+    (reports: readonly CatalogReportSummary[]) =>
+      buildLibraryNavSections({
+        reports,
+        region: activeRegion,
+        onRegionChange: handleRegionChange,
+        activeReportId,
+        explicitRouteReportId:
+          location.kind === 'report' ? location.reportId : undefined,
+        isTablesActive,
+        activeSeriesId: tablesState.selectedSeriesId,
+        activeTableMode: tablesState.selectedMode,
+        seriesList: effectiveSeriesList,
+        buildReportHref: buildSidebarReportHref,
+        onSelectReport: handleSidebarReportSelect,
+        onSelectSeries: handleSidebarSeriesSelect,
+        tablesSurface: {
+          label: 'Series Tables',
+          shortLabel: 'Tables',
+          railCode: '⊞',
+          code: 'EN 1993',
+          href: tablesState.currentTableHref,
+          count: tablesState.seriesList.length || TOTAL_SECTION_SERIES_COUNT,
+          breadcrumb: 'Steel / Series Tables',
+          title: tablesState.activeSeries?.name ?? 'Series Tables',
+          headerActions: <SeriesTablesHeaderActions state={tablesState} />,
+          renderSidebar: (ctx) => (
+            <SeriesTablesSidebar
+              state={tablesState}
+              searchInputRef={ctx.searchInputRef}
+              onAfterSelect={ctx.closeMobileNav}
+            />
+          ),
+          renderMain: () => <SeriesTablesWorkspaceView state={tablesState} />,
+        },
+      }),
+    [
+      activeRegion,
+      activeReportId,
+      buildSidebarReportHref,
+      effectiveSeriesList,
+      handleRegionChange,
+      handleSidebarReportSelect,
+      handleSidebarSeriesSelect,
+      isTablesActive,
+      location,
+      tablesState,
+    ],
+  );
+
+  const activeReportBasis = useMemo<DesignBasisId | undefined>(() => {
     if (location.kind !== 'report') return undefined;
     const raw = location.inputs?.basis?.trim().toLowerCase();
-    return raw && isDesignBasisId(raw) ? raw : undefined;
-  }, [location]);
-
-  const workspaceSurfaces = useMemo<readonly WorkspaceCustomSurface[]>(
-    () => [
-      {
-        id: 'tables',
-        label: 'Series Tables',
-        shortLabel: 'Tables',
-        railCode: '⊞',
-        code: 'EN 1993',
-        href: tablesState.currentTableHref,
-        parentDisciplineId: 'steel',
-        count: tablesState.seriesList.length || TOTAL_SECTION_SERIES_COUNT,
-        breadcrumb: 'Steel / Series Tables',
-        title: tablesState.activeSeries?.name ?? 'Series Tables',
-        headerActions: <SeriesTablesHeaderActions state={tablesState} />,
-        renderSidebar: (ctx) => (
-          <SeriesTablesSidebar
-            state={tablesState}
-            searchInputRef={ctx?.searchInputRef}
-            onAfterSelect={ctx?.closeMobileNav}
-          />
-        ),
-        renderMain: () => <SeriesTablesWorkspaceView state={tablesState} />,
-      },
-    ],
-    [tablesState],
-  );
+    if (raw && isDesignBasisId(raw)) return raw;
+    if (location.reportId) {
+      const jur = detectJurisdictionFromReportId(location.reportId);
+      if (jur !== 'cen') return jur;
+      return 'cen';
+    }
+    return activeRegion;
+  }, [activeRegion, location]);
 
   return (
     <>
@@ -448,8 +1011,8 @@ export default function App() {
           brand="CSO Library"
           router={router}
           reservedQueryParams={RESERVED_REPORT_QUERY_PARAMS}
-          catalog={eurocodeCatalog}
-          surfaces={workspaceSurfaces}
+          resolveDefaultInputOverrides={resolveDefaultInputOverrides}
+          buildNavSections={buildNavSections}
           activeSurfaceId={isTablesActive ? 'tables' : undefined}
           onSelectSurface={handleSelectSurface}
           liveReload={false}
@@ -458,11 +1021,42 @@ export default function App() {
               ?.PROD,
           )}
           preferCacheableGet={true}
-          onSelectReport={() => {
-            setLastTableReturn(undefined);
+          banner={(report) => {
+            if (!report) return null;
+            const clauseRegion = REGION_ONLY_CLAUSE_JURISDICTION[report.id];
+            if (!clauseRegion || clauseRegion === activeRegion) return null;
+            const clauseCode = clauseRegion.toUpperCase();
+            const activeCode = activeRegion.toUpperCase();
+            return (
+              <div
+                role="status"
+                aria-live="polite"
+                data-slot="region-mismatch-banner"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs text-amber-950 dark:text-amber-100 sm:px-6"
+              >
+                <p className="min-w-0 flex-1">
+                  Viewing a <strong>{clauseCode}-only</strong> National Annex
+                  clause while sidebar region is <strong>{activeCode}</strong>.
+                  This sheet stays open without redirecting.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleRegionChange(clauseRegion)}
+                  className="shrink-0 cursor-pointer border border-amber-600/40 bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  Switch region to {clauseCode}
+                </button>
+              </div>
+            );
           }}
           checksActions={(report) => {
-            if (!report && !lastTableReturn) return null;
+            const reportProfile = getSteelProfileKeyByReportId(report?.id);
+            const showSticky = Boolean(
+              stickySection &&
+                reportProfile &&
+                stickySection.profileKey === reportProfile,
+            );
+            if (!report && !lastTableReturn && !showSticky) return null;
             const changesHref = report
               ? (LIBRARY_ROUTE_INDEX.changesPathById.get(report.id) ??
                 `/calc/${encodeURIComponent(report.id)}/changes`)
@@ -486,6 +1080,24 @@ export default function App() {
                     ← Back to {lastTableReturn.seriesShortLabel} Table
                   </a>
                 )}
+                {showSticky && stickySection && (
+                  <span
+                    data-slot="sticky-section-chip"
+                    className="inline-flex h-7 items-center gap-1.5 rounded-none border border-border bg-muted/50 px-2 font-mono text-[11px] text-foreground"
+                  >
+                    <span className="truncate max-w-44">
+                      {formatStickySectionSummary(stickySection)}
+                    </span>
+                    <button
+                      type="button"
+                      data-slot="reset-sticky-section"
+                      onClick={handleResetStickySection}
+                      className="cursor-pointer border-l border-border pl-1.5 font-sans text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      Reset
+                    </button>
+                  </span>
+                )}
                 {changesHref && (
                   <a
                     href={changesHref}
@@ -508,6 +1120,7 @@ export default function App() {
               context={context}
               activeBasis={activeReportBasis}
               onOpenTables={navigateHref}
+              onPresetApplied={handlePresetApplied}
             />
           )}
         />

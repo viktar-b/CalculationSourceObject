@@ -1,360 +1,308 @@
-import type { CatalogReportSummary } from '@cs-object/core';
 import type {
-  WorkspaceCatalogConfig,
-  WorkspaceCatalogDiscipline,
-  WorkspaceCatalogItem,
+  CalculationDefinition,
+  CatalogReportSummary,
+} from '@cs-object/core';
+import type {
+  WorkspaceNavGroup,
+  WorkspaceNavItem,
+  WorkspaceNavSearchGroup,
+  WorkspaceNavSearchResult,
+  WorkspaceNavSection,
+  WorkspaceNavTreeSection,
+  WorkspaceSurfaceNavSection,
 } from '@cs-object/react/workspace';
 import type { ReactNode } from 'react';
+import {
+  SERIES_SHORT_LABELS,
+  type SectionSeriesId,
+  type SectionSeriesSummaryDto,
+} from '../catalog/api.ts';
+import {
+  DESIGN_BASES,
+  DESIGN_BASIS_ORDER,
+  type DesignBasisId,
+  getSupportedModesForShape,
+  getUkOverlayForCenReport,
+  isDesignBasisId,
+  REGION_ONLY_CLAUSE_JURISDICTION,
+  SERIES_GROUPS,
+  type TableModeId,
+  UK_CLASS3_OVERLAY_BY_CEN_ID,
+  UK_CLASS3_OVERLAY_BY_UK_ID,
+} from '../tables/table-config.ts';
+import { LIBRARY_ROUTE_INDEX } from './browser-route-index.ts';
+import {
+  buildCanonicalTableHref,
+  detectJurisdictionFromReportId,
+  getSeriesShape,
+} from './routes.ts';
 
-export const EUROCODE_DISCIPLINES: readonly WorkspaceCatalogDiscipline[] = [
-  {
-    id: 'steel',
-    label: 'Steel',
-    shortLabel: 'Steel',
-    railCode: 'EC3',
-    code: 'EN 1993',
-  },
-  {
-    id: 'concrete',
-    label: 'Concrete',
-    shortLabel: 'Conc',
-    railCode: 'EC2',
-    code: 'EN 1992',
-  },
-  {
-    id: 'composite',
-    label: 'Composite',
-    shortLabel: 'Comp',
-    railCode: 'EC4',
-    code: 'EN 1994',
-  },
-  {
-    id: 'timber',
-    label: 'Timber',
-    shortLabel: 'Timb',
-    railCode: 'EC5',
-    code: 'EN 1995',
-  },
-  {
-    id: 'masonry',
-    label: 'Masonry',
-    shortLabel: 'Mas',
-    railCode: 'EC6',
-    code: 'EN 1996',
-  },
-  {
-    id: 'geotech',
-    label: 'Geotech',
-    shortLabel: 'Geo',
-    railCode: 'EC7',
-    code: 'EN 1997',
-  },
-  {
-    id: 'actions',
-    label: 'Actions',
-    shortLabel: 'Act',
-    railCode: 'EC1',
-    code: 'EN 1990/91',
-  },
-  {
-    id: 'seismic',
-    label: 'Seismic',
-    shortLabel: 'Seis',
-    railCode: 'EC8',
-    code: 'EN 1998',
-  },
-  {
-    id: 'aluminium',
-    label: 'Aluminium',
-    shortLabel: 'Alu',
-    railCode: 'EC9',
-    code: 'EN 1999',
-  },
-  {
-    id: 'geometry',
-    label: 'Geometry',
-    shortLabel: 'Geom',
-    railCode: '2D',
-    code: 'Shared 2D',
-    pinnedBottom: true,
-  },
-];
+export type SteelProfileKey =
+  | 'hot-rolled-i'
+  | 'welded-i'
+  | 'pfc'
+  | 'shs'
+  | 'rhs'
+  | 'chs'
+  | 'ehs'
+  | 'equal-angle'
+  | 'unequal-angle'
+  | 'b2b-equal-angle'
+  | 'b2b-unequal-angle'
+  | 'tee-from-i';
 
-interface SteelProfileSpec {
-  readonly key: string;
+export interface SteelProfileSpec {
+  readonly key: SteelProfileKey;
   readonly label: string;
+  readonly fullLabel: string;
   readonly order: number;
+  readonly geometryInputKeys: readonly string[];
+  readonly hasManufacturingProcess?: boolean;
 }
 
-const STEEL_PROFILES: readonly SteelProfileSpec[] = [
-  { key: 'hot-rolled-i', label: 'Hot-rolled I-section', order: 10 },
-  { key: 'welded-i', label: 'Welded I-section', order: 20 },
-  { key: 'pfc', label: 'Parallel flange channel (PFC)', order: 30 },
-  { key: 'shs', label: 'Square hollow (SHS)', order: 40 },
-  { key: 'rhs', label: 'Rectangular hollow (RHS)', order: 50 },
-  { key: 'chs', label: 'Circular hollow (CHS)', order: 60 },
-  { key: 'ehs', label: 'Elliptical hollow (EHS)', order: 70 },
-  { key: 'equal-angle', label: 'Equal leg angle', order: 80 },
-  { key: 'unequal-angle', label: 'Unequal leg angle', order: 90 },
-  { key: 'b2b-equal-angle', label: 'Back-to-back equal angles', order: 100 },
+export const STEEL_PROFILES: readonly SteelProfileSpec[] = [
+  {
+    key: 'hot-rolled-i',
+    label: 'Hot-rolled I',
+    fullLabel: 'Hot-rolled I-section',
+    order: 10,
+    geometryInputKeys: [
+      'section_depth',
+      'section_width',
+      'web_thickness',
+      'flange_thickness',
+      'root_radius',
+    ],
+  },
+  {
+    key: 'welded-i',
+    label: 'Welded I',
+    fullLabel: 'Welded I-section',
+    order: 20,
+    geometryInputKeys: [
+      'section_depth',
+      'section_width',
+      'web_thickness',
+      'flange_thickness',
+      'weld_throat',
+    ],
+  },
+  {
+    key: 'pfc',
+    label: 'Channel (PFC)',
+    fullLabel: 'Parallel flange channel (PFC)',
+    order: 30,
+    geometryInputKeys: [
+      'section_depth',
+      'section_width',
+      'web_thickness',
+      'flange_thickness',
+      'root_radius',
+    ],
+  },
+  {
+    key: 'shs',
+    label: 'SHS (square)',
+    fullLabel: 'Square hollow (SHS)',
+    order: 40,
+    geometryInputKeys: ['section_depth', 'wall_thickness'],
+    hasManufacturingProcess: true,
+  },
+  {
+    key: 'rhs',
+    label: 'RHS (rect.)',
+    fullLabel: 'Rectangular hollow (RHS)',
+    order: 50,
+    geometryInputKeys: ['section_depth', 'section_width', 'wall_thickness'],
+    hasManufacturingProcess: true,
+  },
+  {
+    key: 'chs',
+    label: 'CHS (circular)',
+    fullLabel: 'Circular hollow (CHS)',
+    order: 60,
+    geometryInputKeys: ['outside_diameter', 'wall_thickness'],
+    hasManufacturingProcess: true,
+  },
+  {
+    key: 'ehs',
+    label: 'EHS (elliptical)',
+    fullLabel: 'Elliptical hollow (EHS)',
+    order: 70,
+    geometryInputKeys: [
+      'major_outer_diameter',
+      'minor_outer_diameter',
+      'wall_thickness',
+    ],
+    hasManufacturingProcess: true,
+  },
+  {
+    key: 'equal-angle',
+    label: 'Equal angle',
+    fullLabel: 'Equal leg angle',
+    order: 80,
+    geometryInputKeys: [
+      'side_length',
+      'thickness',
+      'root_radius',
+      'toe_radius',
+    ],
+  },
+  {
+    key: 'unequal-angle',
+    label: 'Unequal angle',
+    fullLabel: 'Unequal leg angle',
+    order: 90,
+    geometryInputKeys: [
+      'long_leg',
+      'short_leg',
+      'thickness',
+      'root_radius',
+      'toe_radius',
+    ],
+  },
+  {
+    key: 'b2b-equal-angle',
+    label: 'Double equal L',
+    fullLabel: 'Back-to-back equal angles',
+    order: 100,
+    geometryInputKeys: [
+      'side_length',
+      'thickness',
+      'root_radius',
+      'toe_radius',
+      'angle_spacing',
+    ],
+  },
   {
     key: 'b2b-unequal-angle',
-    label: 'Back-to-back unequal angles',
+    label: 'Double unequal L',
+    fullLabel: 'Back-to-back unequal angles',
     order: 110,
+    geometryInputKeys: [
+      'long_leg',
+      'short_leg',
+      'thickness',
+      'root_radius',
+      'toe_radius',
+      'angle_spacing',
+      'angle_orientation',
+    ],
   },
-  { key: 'tee-from-i', label: 'Tee split from I-section', order: 120 },
+  {
+    key: 'tee-from-i',
+    label: 'Tee (from I)',
+    fullLabel: 'Tee split from I-section',
+    order: 120,
+    geometryInputKeys: [
+      'section_breadth',
+      'section_depth',
+      'web_thickness',
+      'flange_thickness',
+      'root_radius',
+    ],
+  },
 ];
 
-const STEEL_PROFILE_BY_KEY = new Map(
-  STEEL_PROFILES.map((profile) => [profile.key, profile]),
-);
+export const STEEL_PROFILE_BY_KEY: ReadonlyMap<
+  SteelProfileKey,
+  SteelProfileSpec
+> = new Map(STEEL_PROFILES.map((profile) => [profile.key, profile]));
 
-const STEEL_TOPIC_ORDER = new Map<string, number>([
-  ['Sections', 10],
-  ['Summaries', 15],
-  ['Effective Compression', 20],
-  ['Compression Capacity', 30],
-  ['Effective Bending', 40],
-  ['Bending & LTB', 50],
-  ['Shear & Web Force', 60],
-  ['Tension Capacity', 70],
-  ['Combined Interaction', 80],
-  ['Member Design Checks', 90],
-  ['Detailing & Fire', 95],
+const CONNECTION_CLAUSE_IDS = new Set([
+  'en1993-weld-correlation',
+  'en1993-bolt-nonpreloaded',
+  'en1993-bolt-preloaded',
+  'en1993-fillet-weld',
+]);
+
+const CEN_ONLY_OVERLAY_KEYS = new Set([
+  'gamma_m0',
+  'gamma_m1',
+  'gamma_m2',
+  'eta',
+  'beta_lt',
+  'lambda_lt_0',
+]);
+
+const UK_ONLY_PFC_RHS_KEYS = new Set(['ltb_method', 'moment_modification_kc']);
+
+const NO_GRADE_PROPERTIES_IDS = new Set([
+  'en1993-hot-formed-i-section',
+  'en1993-welded-i-properties',
+  'en1993-pfc',
+  'en1993-shs',
+  'en1993-rhs',
+  'en1993-chs',
+  'en1993-ehs',
+  'en1993-equal-leg-angle',
+  'en1993-unequal-leg-angle',
+  'en1993-back-to-back-equal-angles',
+  'en1993-back-to-back-unequal-angles',
+  'en1993-tee-split-from-i',
 ]);
 
 function capitalizeFirst(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
-function slugToTitle(slug: string): string {
-  return slug
-    .split(/[-_]+/)
-    .filter(Boolean)
-    .map((word) =>
-      /^en\d+$/i.test(word) ? word.toUpperCase() : capitalizeFirst(word),
-    )
-    .join(' ');
-}
-
-const STANDARD_TO_DISCIPLINE: Record<string, string> = {
-  en1990: 'actions',
-  en1991: 'actions',
-  en1992: 'concrete',
-  en1993: 'steel',
-  en1994: 'composite',
-  en1995: 'timber',
-  en1996: 'masonry',
-  en1997: 'geotech',
-  en1998: 'seismic',
-  en1999: 'aluminium',
-};
-
-type ParsedCalculationSource =
-  | {
-      readonly kind: 'core';
-      readonly domain: string;
-      readonly rest: readonly string[];
-    }
-  | {
-      readonly kind: 'standard';
-      readonly standard: string;
-      readonly edition: string;
-      readonly jurisdiction: string;
-      readonly layer: string;
-      readonly rest: readonly string[];
-    };
-
-function parseCalculationSource(
-  source: string | undefined,
-): ParsedCalculationSource | null {
-  if (!source) return null;
-  const normalized = source.replace(/^calculations\//i, '').toLowerCase();
-  const parts = normalized.split('/').filter(Boolean);
-  if (parts[0] === 'core' && parts.length >= 2) {
-    return {
-      kind: 'core',
-      domain: parts[1] ?? '',
-      rest: parts.slice(2),
-    };
-  }
-  if (parts[0] === 'standards' && parts.length >= 5) {
-    return {
-      kind: 'standard',
-      standard: parts[1] ?? '',
-      edition: parts[2] ?? '',
-      jurisdiction: parts[3] ?? '',
-      layer: parts[4] ?? '',
-      rest: parts.slice(5),
-    };
-  }
-  return null;
-}
-
-function formatJurisdictionBadge(jurisdiction: string): string {
-  return jurisdiction.replace(/_na$/i, '').toUpperCase();
-}
-
-const NATIONAL_ANNEX_ID_RE =
-  /^(uk|de|fr|nl|es|it|pl|se|no|dk|fi|at|ch|be|ie|pt|cz|sk|hu|ro|bg|hr|si|gr|is|in|is_na|in_na)-en199\d-/i;
-const NATIONAL_ANNEX_GROUP_RE = /^National\s+Annexes\s*·\s*([A-Za-z_]+)/i;
-
-function detectNationalAnnexJurisdiction(
-  report: CatalogReportSummary,
-  parsedSource: ParsedCalculationSource | null,
-): string | null {
-  if (parsedSource?.kind === 'standard') {
-    if (
-      parsedSource.standard.startsWith('en199') &&
-      parsedSource.jurisdiction !== 'cen'
-    ) {
-      return parsedSource.jurisdiction;
-    }
-    return null;
-  }
-  const idMatch = NATIONAL_ANNEX_ID_RE.exec(report.id);
-  if (idMatch?.[1]) {
-    return idMatch[1].toLowerCase();
-  }
-  const groupMatch = NATIONAL_ANNEX_GROUP_RE.exec((report.group ?? '').trim());
-  if (groupMatch?.[1]) {
-    return groupMatch[1].toLowerCase();
-  }
-  return null;
-}
-
-function detectDisciplineId(
-  report: CatalogReportSummary,
-  parsedSource: ParsedCalculationSource | null,
-): string {
-  if (parsedSource?.kind === 'core') {
-    return 'geometry';
-  }
-  if (parsedSource?.kind === 'standard') {
-    const mapped = STANDARD_TO_DISCIPLINE[parsedSource.standard];
-    if (mapped) return mapped;
-  }
-
+function isGeometryReport(
+  report: Pick<CatalogReportSummary, 'id' | 'source' | 'group' | 'tags'>,
+): boolean {
   const source = (report.source ?? '').toLowerCase();
   const group = (report.group ?? '').toLowerCase();
-  const standards = (report.standards ?? []).map((s) => s.toLowerCase());
-  const tags = new Set((report.tags ?? []).map((t) => t.toLowerCase()));
-
-  if (
-    source.includes('/core/geometry/') ||
-    source.startsWith('calculations/core/geometry/') ||
-    source.includes('/shared/geometry/') ||
-    source.startsWith('calculations/shared/geometry/') ||
-    group.includes('geometry')
-  ) {
-    return 'geometry';
+  const path = LIBRARY_ROUTE_INDEX.pathById.get(report.id) ?? '';
+  if (path.startsWith('/geometry/')) return true;
+  if (source.includes('/core/geometry/') || group.includes('geometry')) {
+    return true;
   }
-  if (
-    source.includes('/steel/') ||
-    source.includes('/en1993/') ||
-    group.includes('en 1993') ||
-    group.includes('steel')
-  ) {
-    return 'steel';
-  }
-  if (
-    source.includes('/concrete/') ||
-    source.includes('/en1992/') ||
-    group.includes('en 1992') ||
-    group.includes('concrete')
-  ) {
-    return 'concrete';
-  }
-  if (
-    source.includes('/composite/') ||
-    source.includes('/en1994/') ||
-    group.includes('en 1994') ||
-    group.includes('composite')
-  ) {
-    return 'composite';
-  }
-  if (
-    source.includes('/timber/') ||
-    source.includes('/en1995/') ||
-    group.includes('en 1995') ||
-    group.includes('timber')
-  ) {
-    return 'timber';
-  }
-  if (
-    source.includes('/masonry/') ||
-    source.includes('/en1996/') ||
-    group.includes('en 1996') ||
-    group.includes('masonry')
-  ) {
-    return 'masonry';
-  }
-  if (
-    source.includes('/geotech/') ||
-    source.includes('/en1997/') ||
-    group.includes('en 1997') ||
-    group.includes('geotech')
-  ) {
-    return 'geotech';
-  }
-  if (
-    source.includes('/seismic/') ||
-    source.includes('/en1998/') ||
-    group.includes('en 1998') ||
-    group.includes('seismic')
-  ) {
-    return 'seismic';
-  }
-  if (
-    source.includes('/aluminium/') ||
-    source.includes('/en1999/') ||
-    group.includes('en 1999') ||
-    group.includes('aluminium')
-  ) {
-    return 'aluminium';
-  }
-  if (
-    source.includes('/actions/') ||
-    source.includes('/en1990/') ||
-    source.includes('/en1991/') ||
-    group.includes('en 1990') ||
-    group.includes('en 1991') ||
-    group.includes('actions')
-  ) {
-    return 'actions';
-  }
-
-  if (standards.some((s) => s.includes('1993')) || tags.has('ec3'))
-    return 'steel';
-  if (standards.some((s) => s.includes('1992')) || tags.has('ec2'))
-    return 'concrete';
-  if (standards.some((s) => s.includes('1994')) || tags.has('ec4'))
-    return 'composite';
-  if (standards.some((s) => s.includes('1995')) || tags.has('ec5'))
-    return 'timber';
-  if (standards.some((s) => s.includes('1996')) || tags.has('ec6'))
-    return 'masonry';
-  if (standards.some((s) => s.includes('1997')) || tags.has('ec7'))
-    return 'geotech';
-  if (standards.some((s) => s.includes('1998')) || tags.has('ec8'))
-    return 'seismic';
-  if (standards.some((s) => s.includes('1999')) || tags.has('ec9'))
-    return 'aluminium';
-  if (
-    standards.some((s) => s.includes('1990') || s.includes('1991')) ||
-    tags.has('ec0') ||
-    tags.has('ec1')
-  ) {
-    return 'actions';
-  }
-
-  return tags.has('geometry') ? 'geometry' : 'steel';
+  return Boolean(report.tags?.some((tag) => tag.toLowerCase() === 'geometry'));
 }
 
-function detectSteelProfileKey(report: CatalogReportSummary): string {
+export function isSteelMemberReport(
+  report: Pick<CatalogReportSummary, 'id' | 'source' | 'kind'>,
+): boolean {
+  if (UK_CLASS3_OVERLAY_BY_UK_ID.has(report.id)) return true;
+  const path = LIBRARY_ROUTE_INDEX.pathById.get(report.id);
+  if (path) {
+    return path.startsWith('/standards/en1993/') && !path.includes('/clauses/');
+  }
+  const source = (report.source ?? '').toLowerCase();
+  if (source.includes('/en1993/') && source.includes('/assemblies/')) {
+    return true;
+  }
+  return report.kind !== 'shared' && !isGeometryReport(report);
+}
+
+export function detectSteelProfileKey(
+  report: Pick<CatalogReportSummary, 'id' | 'title' | 'tags' | 'source'>,
+): SteelProfileKey | undefined {
+  const ukPair = UK_CLASS3_OVERLAY_BY_UK_ID.get(report.id);
+  if (ukPair) return ukPair.profileKey;
+  const cenPair = UK_CLASS3_OVERLAY_BY_CEN_ID.get(report.id);
+  if (cenPair) return cenPair.profileKey;
+
+  const path = LIBRARY_ROUTE_INDEX.pathById.get(report.id) ?? '';
+  const pathMatch = /^\/standards\/en1993\/[^/]+\/[^/]+\/([^/]+)\//u.exec(path);
+  if (pathMatch?.[1] && pathMatch[1] !== 'clauses') {
+    const slug = pathMatch[1];
+    if (slug === 'hot-rolled-i') return 'hot-rolled-i';
+    if (slug === 'welded-i') return 'welded-i';
+    if (slug === 'pfc') return 'pfc';
+    if (slug === 'shs') return 'shs';
+    if (slug === 'rhs') return 'rhs';
+    if (slug === 'chs') return 'chs';
+    if (slug === 'ehs') return 'ehs';
+    if (slug === 'equal-leg-angle') return 'equal-angle';
+    if (slug === 'unequal-angle') return 'unequal-angle';
+    if (slug === 'back-to-back-equal-angles') return 'b2b-equal-angle';
+    if (slug === 'back-to-back-unequal-angles') return 'b2b-unequal-angle';
+    if (slug === 'tee-split-from-i') return 'tee-from-i';
+  }
+
   const tags = new Set((report.tags ?? []).map((t) => t.toLowerCase()));
   const id = report.id.toLowerCase();
-  const title = report.title.toLowerCase();
+  const title = (report.title ?? '').toLowerCase();
 
   if (
     tags.has('welded-i') ||
@@ -366,6 +314,7 @@ function detectSteelProfileKey(report: CatalogReportSummary): string {
   if (
     tags.has('i-section') ||
     id.includes('hot-formed-i') ||
+    id.includes('hot-rolled-i') ||
     title.includes('hot-rolled i-section')
   ) {
     return 'hot-rolled-i';
@@ -433,7 +382,163 @@ function detectSteelProfileKey(report: CatalogReportSummary): string {
   if (tags.has('tee') || id.includes('-tee-') || title.includes('tee split')) {
     return 'tee-from-i';
   }
-  return 'other';
+  return undefined;
+}
+
+export function getSteelProfileKeyByReportId(
+  reportId: string | undefined,
+): SteelProfileKey | undefined {
+  if (!reportId) return undefined;
+  return detectSteelProfileKey({ id: reportId, title: '' });
+}
+
+export function isReportSteelGradeSupported(reportId: string): boolean {
+  if (NO_GRADE_PROPERTIES_IDS.has(reportId)) return false;
+  if (reportId.endsWith('-detailing-fire')) return false;
+  return getSteelProfileKeyByReportId(reportId) !== undefined;
+}
+
+export function isReportManufacturingProcessSupported(
+  reportId: string,
+): boolean {
+  const profileKey = getSteelProfileKeyByReportId(reportId);
+  if (!profileKey) return false;
+  if (profileKey === 'shs' || profileKey === 'rhs') return true;
+  if (profileKey === 'chs' || profileKey === 'ehs') {
+    return (
+      !NO_GRADE_PROPERTIES_IDS.has(reportId) &&
+      !reportId.endsWith('-detailing-fire')
+    );
+  }
+  return false;
+}
+
+export function extractStickyInputsForProfile(
+  profileKey: SteelProfileKey,
+  inputs: Readonly<Record<string, string | number>> | undefined,
+): Record<string, number> {
+  if (!inputs) return {};
+  const spec = STEEL_PROFILE_BY_KEY.get(profileKey);
+  if (!spec) return {};
+  const allowed = new Set<string>([
+    ...spec.geometryInputKeys,
+    'steel_grade',
+    ...(spec.hasManufacturingProcess ? ['manufacturing_process'] : []),
+  ]);
+  const extracted: Record<string, number> = {};
+  for (const [key, raw] of Object.entries(inputs)) {
+    if (!allowed.has(key)) continue;
+    const numeric = typeof raw === 'number' ? raw : Number(raw.trim());
+    if (Number.isFinite(numeric)) {
+      extracted[key] = numeric;
+    }
+  }
+  return extracted;
+}
+
+export function projectStickyInputsForReport(
+  targetReportId: string,
+  stickyInputs: Readonly<Record<string, number>>,
+  targetDefinition?: Pick<CalculationDefinition, 'inputs'>,
+): Record<string, string> {
+  const profileKey = getSteelProfileKeyByReportId(targetReportId);
+  if (!profileKey) return {};
+  const spec = STEEL_PROFILE_BY_KEY.get(profileKey);
+  if (!spec) return {};
+
+  const declared = targetDefinition
+    ? new Set(targetDefinition.inputs.map((input) => input.name))
+    : undefined;
+  const numericTypes = targetDefinition
+    ? new Map(
+        targetDefinition.inputs.map((input) => [input.name, input.numericType]),
+      )
+    : undefined;
+
+  const allowed = new Set<string>(spec.geometryInputKeys);
+  if (isReportSteelGradeSupported(targetReportId)) {
+    allowed.add('steel_grade');
+  }
+  if (isReportManufacturingProcessSupported(targetReportId)) {
+    allowed.add('manufacturing_process');
+  }
+
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(stickyInputs)) {
+    if (!Number.isFinite(value)) continue;
+    if (declared ? !declared.has(key) : !allowed.has(key)) continue;
+    const numType = numericTypes?.get(key);
+    if (
+      numType === 'int' ||
+      key === 'steel_grade' ||
+      key === 'manufacturing_process'
+    ) {
+      out[key] = String(Math.round(value));
+    } else {
+      out[key] = String(value);
+    }
+  }
+  return out;
+}
+
+export function filterPreservedInputsForRegionSwitch(options: {
+  readonly fromReportId: string;
+  readonly toReportId: string;
+  readonly fromRegion: DesignBasisId;
+  readonly toRegion: DesignBasisId;
+  readonly currentInputs: Readonly<Record<string, string>> | undefined;
+  readonly targetDefinition?: Pick<CalculationDefinition, 'inputs'>;
+}): Record<string, string> {
+  const {
+    fromReportId,
+    toReportId,
+    fromRegion,
+    toRegion,
+    currentInputs,
+    targetDefinition,
+  } = options;
+  const next: Record<string, string> = {};
+  const prevNdps = DESIGN_BASES[fromRegion].scalarNdps;
+  const targetDeclared = targetDefinition
+    ? new Set(targetDefinition.inputs.map((input) => input.name))
+    : undefined;
+  const isSwappingToUkOverlay = UK_CLASS3_OVERLAY_BY_UK_ID.has(toReportId);
+  const fromUkPair = UK_CLASS3_OVERLAY_BY_UK_ID.get(fromReportId);
+  const isSwappingFromPfcOrRhsUkToCen =
+    Boolean(fromUkPair) &&
+    !isSwappingToUkOverlay &&
+    (fromUkPair?.profileKey === 'pfc' || fromUkPair?.profileKey === 'rhs');
+
+  if (currentInputs) {
+    for (const [key, value] of Object.entries(currentInputs)) {
+      if (key === 'basis') continue;
+      if (targetDeclared && !targetDeclared.has(key)) continue;
+
+      if (isSwappingToUkOverlay && CEN_ONLY_OVERLAY_KEYS.has(key)) {
+        continue;
+      }
+      if (isSwappingFromPfcOrRhsUkToCen && UK_ONLY_PFC_RHS_KEYS.has(key)) {
+        continue;
+      }
+      if (Object.hasOwn(prevNdps, key)) {
+        const numeric = Number(value.trim());
+        if (
+          Number.isFinite(numeric) &&
+          Math.abs(numeric - prevNdps[key]) <= 1e-9
+        ) {
+          continue;
+        }
+      }
+      next[key] = value;
+    }
+  }
+
+  const targetJurisdiction = detectJurisdictionFromReportId(toReportId);
+  if (targetJurisdiction === 'cen' && toRegion !== 'cen') {
+    next.basis = toRegion;
+  }
+
+  return next;
 }
 
 function detectSteelStep(report: CatalogReportSummary): {
@@ -510,35 +615,76 @@ function detectSteelStep(report: CatalogReportSummary): {
   };
 }
 
-function classifySteelClause(
-  report: CatalogReportSummary,
-): WorkspaceCatalogItem<CatalogReportSummary> {
+function classifyClauseCategory(report: CatalogReportSummary): {
+  readonly key: string;
+  readonly label: string;
+  readonly order: number;
+  readonly shortLabel: string;
+  readonly isConnection: boolean;
+} {
   const id = report.id.toLowerCase();
   const title = report.title;
   const standards = report.standards ?? [];
   const stripEc3 = (text: string) =>
     capitalizeFirst(text.replace(/^EN\s*1993(?:-\d-\d)?\s+/i, '').trim());
 
+  if (id === 'uk-en1993-national-annex') {
+    return {
+      key: 'na-uk',
+      label: 'UK National Annex',
+      order: 5,
+      shortLabel: 'UK NDPs (NA.2.15 / NA.2.17)',
+      isConnection: false,
+    };
+  }
+  if (id === 'uk-en1993-ltb-curves') {
+    return {
+      key: 'na-uk',
+      label: 'UK National Annex',
+      order: 5,
+      shortLabel: 'UK LTB curves (NA.2.17)',
+      isConnection: false,
+    };
+  }
+  if (id === 'de-en1993-national-annex') {
+    return {
+      key: 'na-de',
+      label: 'DE National Annex',
+      order: 5,
+      shortLabel: 'German NDPs (DIN /NA)',
+      isConnection: false,
+    };
+  }
+
+  if (
+    CONNECTION_CLAUSE_IDS.has(id) ||
+    standards.some((s) => s.includes('1993-1-8'))
+  ) {
+    return {
+      key: 'ec3-1-8',
+      label: 'Connections · 1-8',
+      order: 10,
+      shortLabel: stripEc3(title),
+      isConnection: true,
+    };
+  }
+
   if (
     id.includes('elastic-constants') ||
     id.includes('yield-strength') ||
     id.includes('hollow-section-strength')
   ) {
-    const badge = id.includes('elastic') ? '1-1' : 'Mat';
     const shortLabel = id.includes('yield-strength')
       ? 'EN 10025 / Table 3.1 yield & ultimate'
       : id.includes('hollow-section-strength')
         ? 'EN 10210 / 10219 hollow strength'
         : stripEc3(title);
     return {
-      report,
-      disciplineId: 'steel',
-      layer: 'reference',
-      sectionKey: 'ec3-materials',
-      sectionLabel: 'Materials',
-      sectionOrder: 10,
+      key: 'ec3-materials',
+      label: 'Materials',
+      order: 10,
       shortLabel,
-      badge,
+      isConnection: false,
     };
   }
 
@@ -547,44 +693,21 @@ function classifySteelClause(
       .replace(/\s+(?:rolling\s+)?tolerances$/i, '')
       .trim();
     return {
-      report,
-      disciplineId: 'steel',
-      layer: 'reference',
-      sectionKey: 'ec3-tolerances',
-      sectionLabel: 'Rolling Tolerances',
-      sectionOrder: 60,
+      key: 'ec3-tolerances',
+      label: 'Rolling Tolerances',
+      order: 15,
       shortLabel: cleaned || stripEc3(title),
-      badge: 'Tol',
-    };
-  }
-
-  if (
-    standards.some((s) => s.includes('1993-1-8')) ||
-    id.includes('weld') ||
-    id.includes('bolt')
-  ) {
-    return {
-      report,
-      disciplineId: 'steel',
-      layer: 'reference',
-      sectionKey: 'ec3-1-8',
-      sectionLabel: 'EN 1993-1-8 · Connections',
-      sectionOrder: 40,
-      shortLabel: stripEc3(title),
-      badge: '1-8',
+      isConnection: false,
     };
   }
 
   if (standards.some((s) => s.includes('1993-1-2')) || id.includes('fire')) {
     return {
-      report,
-      disciplineId: 'steel',
-      layer: 'reference',
-      sectionKey: 'ec3-1-2',
-      sectionLabel: 'EN 1993-1-2 · Fire',
-      sectionOrder: 50,
+      key: 'ec3-1-2',
+      label: 'EN 1993-1-2 · Fire',
+      order: 40,
       shortLabel: stripEc3(title),
-      badge: '1-2',
+      isConnection: false,
     };
   }
 
@@ -596,45 +719,40 @@ function classifySteelClause(
     (standards.length === 1 && standards[0]?.includes('1993-1-5'))
   ) {
     return {
-      report,
-      disciplineId: 'steel',
-      layer: 'reference',
-      sectionKey: 'ec3-1-5',
-      sectionLabel: 'EN 1993-1-5 · Plates & Webs',
-      sectionOrder: 30,
+      key: 'ec3-1-5',
+      label: 'EN 1993-1-5 · Plates & Webs',
+      order: 30,
       shortLabel: stripEc3(title),
-      badge: '1-5',
+      isConnection: false,
     };
   }
 
   return {
-    report,
-    disciplineId: 'steel',
-    layer: 'reference',
-    sectionKey: 'ec3-1-1',
-    sectionLabel: 'EN 1993-1-1 · Members',
-    sectionOrder: 20,
+    key: 'ec3-1-1',
+    label: 'EN 1993-1-1 · Members',
+    order: 20,
     shortLabel: stripEc3(title),
-    badge: '1-1',
+    isConnection: false,
   };
 }
 
-function classifyGeometryReport(
-  report: CatalogReportSummary,
-): WorkspaceCatalogItem<CatalogReportSummary> {
+function classifyGeometryCategory(report: CatalogReportSummary): {
+  readonly key: string;
+  readonly label: string;
+  readonly icon: string;
+  readonly order: number;
+  readonly shortLabel: string;
+} {
   const id = report.id.toLowerCase();
   const cleanTitle = (value: string) =>
     value.replace(/\s+section properties$/i, '').trim() || value;
 
   if (id.includes('fillet') || id.includes('toe-strip')) {
     return {
-      report,
-      disciplineId: 'geometry',
-      layer: 'primary',
-      sectionKey: 'geo-helpers',
-      sectionLabel: 'Geometry Helpers',
-      sectionIcon: 'clause',
-      sectionOrder: 40,
+      key: 'geo-helpers',
+      label: 'Geometry Helpers',
+      icon: 'clause',
+      order: 40,
       shortLabel: report.title,
     };
   }
@@ -647,257 +765,34 @@ function classifyGeometryReport(
           ? 'shs'
           : 'rhs';
     return {
-      report,
-      disciplineId: 'geometry',
-      layer: 'primary',
-      sectionKey: 'geo-hollow',
-      sectionLabel: 'Hollow Sections',
-      sectionIcon: icon,
-      sectionOrder: 20,
+      key: 'geo-hollow',
+      label: 'Hollow Sections',
+      icon,
+      order: 20,
       shortLabel: cleanTitle(report.title),
     };
   }
   if (
-    id.startsWith('square-') ||
-    id.startsWith('rectangle-') ||
-    id.startsWith('circle-') ||
-    id.startsWith('ellipse-')
+    id === 'square-section-properties' ||
+    id === 'rectangle-section-properties' ||
+    id === 'circle-section-properties' ||
+    id === 'ellipse-section-properties'
   ) {
     return {
-      report,
-      disciplineId: 'geometry',
-      layer: 'primary',
-      sectionKey: 'geo-solid',
-      sectionLabel: 'Solid Shapes',
-      sectionIcon: 'solid',
-      sectionOrder: 10,
+      key: 'geo-solid',
+      label: 'Solid Shapes',
+      icon: 'solid',
+      order: 10,
       shortLabel: cleanTitle(report.title),
     };
   }
   return {
-    report,
-    disciplineId: 'geometry',
-    layer: 'primary',
-    sectionKey: 'geo-open',
-    sectionLabel: 'Open Profiles',
-    sectionIcon: 'hot-rolled-i',
-    sectionOrder: 30,
+    key: 'geo-open',
+    label: 'Open Profiles',
+    icon: 'hot-rolled-i',
+    order: 30,
     shortLabel: cleanTitle(report.title),
   };
-}
-
-function classifyNationalAnnexReport(
-  report: CatalogReportSummary,
-  disciplineId: string,
-  jurisdiction: string,
-): WorkspaceCatalogItem<CatalogReportSummary> {
-  const badge = formatJurisdictionBadge(jurisdiction);
-  const jurKey = badge.toLowerCase();
-  const sectionOrder = jurKey === 'uk' ? 70 : jurKey === 'de' ? 75 : 80;
-  const isClause = report.kind === 'shared';
-  const id = report.id.toLowerCase();
-
-  let shortLabel: string | undefined;
-  let order = isClause ? 10 : 20;
-
-  if (id === 'uk-en1993-national-annex') {
-    shortLabel = 'UK NDPs (NA.2.15 / NA.2.17)';
-    order = 10;
-  } else if (id === 'uk-en1993-ltb-curves') {
-    shortLabel = 'UK LTB curves (NA.2.17)';
-    order = 12;
-  } else if (id === 'de-en1993-national-annex') {
-    shortLabel = 'German NDPs (DIN /NA)';
-    order = 10;
-  } else if (!isClause) {
-    const profileMeta: readonly [string, number] | null =
-      id.includes('hot-rolled-i') || id.includes('hot-formed-i')
-        ? ['I-section', 20]
-        : id.includes('welded-i')
-          ? ['Welded I', 30]
-          : id.includes('-pfc-')
-            ? ['PFC', 40]
-            : id.includes('-rhs-')
-              ? ['RHS', 50]
-              : null;
-    const stepMeta: readonly [string, number] | null = id.endsWith(
-      '-bending-ltb',
-    )
-      ? ['Bending & LTB', 0]
-      : id.endsWith('-beam-column-check')
-        ? ['ULS beam-column', 3]
-        : id.endsWith('-beam-check')
-          ? ['ULS beam', 1]
-          : id.endsWith('-interaction')
-            ? ['Interaction', 2]
-            : null;
-    if (profileMeta && stepMeta) {
-      shortLabel = `${profileMeta[0]}: ${stepMeta[0]}`;
-      order = profileMeta[1] + stepMeta[1];
-    }
-  }
-
-  if (!shortLabel) {
-    const cleanedTitle = report.title
-      .replace(/^UK\s+NA\s+to\s+BS\s+EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
-      .replace(/^UK\s+NA\.2\.\d+\s*[:·-]?\s*/i, '')
-      .replace(
-        /^DIN\s+EN\s*199\d(?:-\d-\d)?\/NA(?:\s*\([^)]*\))?\s*[:·-]?\s*/i,
-        '',
-      )
-      .replace(/^EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '')
-      .trim();
-    shortLabel = capitalizeFirst(cleanedTitle) || report.title;
-  }
-
-  return {
-    report,
-    disciplineId,
-    layer: 'reference',
-    sectionKey:
-      disciplineId === 'steel'
-        ? `ec3-national-annex-${jurKey}`
-        : `${disciplineId}-national-annex-${jurKey}`,
-    sectionLabel: `National Annex · ${badge}`,
-    sectionOrder,
-    shortLabel,
-    badge,
-    order,
-  };
-}
-
-function classifyFutureEurocodeReport(
-  report: CatalogReportSummary,
-  disciplineId: string,
-  parsedSource: ParsedCalculationSource | null,
-): WorkspaceCatalogItem<CatalogReportSummary> {
-  const isShared =
-    report.kind === 'shared' ||
-    (parsedSource?.kind === 'standard' && parsedSource.layer === 'clauses');
-  const rawGroup = (report.group ?? '').trim();
-  const cleanedGroup =
-    rawGroup
-      .replace(/^(?:Shared|EN\s*199\d(?:\/\d+)?)\s*[·:/]\s*/i, '')
-      .trim() || 'General';
-
-  // Prefer profile/element folder when source follows Layout A
-  // calculations/standards/<std>/<ed>/<jur>/assemblies/<element>/<file>.cso.py
-  // (with legacy calculations/<material>/en199X/<element>/<file>.cso.py fallback).
-  let elementSlug: string | undefined;
-  if (
-    parsedSource?.kind === 'standard' &&
-    parsedSource.layer === 'assemblies' &&
-    parsedSource.rest.length >= 2
-  ) {
-    elementSlug = parsedSource.rest[0];
-  } else {
-    const sourceParts = (report.source ?? '').split('/').filter(Boolean);
-    if (
-      sourceParts.length >= 5 &&
-      !isShared &&
-      sourceParts[1] !== 'standards'
-    ) {
-      elementSlug = sourceParts[3];
-    }
-  }
-  const sectionLabel = elementSlug ? slugToTitle(elementSlug) : cleanedGroup;
-  const sectionKey = sectionLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const shortLabel =
-    capitalizeFirst(
-      report.title.replace(/^EN\s*199\d(?:-\d-\d)?\s*[:·-]?\s*/i, '').trim(),
-    ) || report.title;
-
-  const firstStd = report.standards?.[0] ?? '';
-  const partMatch = /199\d-(\d-\d)/.exec(firstStd);
-
-  return {
-    report,
-    disciplineId,
-    layer: isShared ? 'reference' : 'primary',
-    sectionKey,
-    sectionLabel,
-    topicKey: cleanedGroup.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-    topicLabel: cleanedGroup,
-    shortLabel,
-    topicItemLabel: shortLabel,
-    ...(isShared && partMatch?.[1] ? { badge: partMatch[1] } : {}),
-  };
-}
-
-export function classifyEurocodeReport(
-  report: CatalogReportSummary,
-): WorkspaceCatalogItem<CatalogReportSummary> {
-  const parsedSource = parseCalculationSource(report.source);
-  const disciplineId = detectDisciplineId(report, parsedSource);
-
-  if (disciplineId === 'geometry') {
-    return classifyGeometryReport(report);
-  }
-
-  const nationalAnnexJurisdiction = detectNationalAnnexJurisdiction(
-    report,
-    parsedSource,
-  );
-  if (nationalAnnexJurisdiction) {
-    return classifyNationalAnnexReport(
-      report,
-      disciplineId,
-      nationalAnnexJurisdiction,
-    );
-  }
-
-  if (disciplineId === 'steel') {
-    if (
-      report.kind === 'shared' ||
-      (parsedSource?.kind === 'standard' && parsedSource.layer === 'clauses')
-    ) {
-      return classifySteelClause(report);
-    }
-    const profileKey = detectSteelProfileKey(report);
-    const profile = STEEL_PROFILE_BY_KEY.get(profileKey) ?? {
-      key: 'other',
-      label: 'Other sections',
-      order: 999,
-    };
-    const step = detectSteelStep(report);
-    const topicLabel =
-      (report.group ?? 'General').replace(/^EN\s*1993\s*[·:]\s*/i, '').trim() ||
-      'General';
-    let topicItemLabel = profile.label;
-    if (step.label.includes('web-connected')) {
-      topicItemLabel += ' (web-conn.)';
-    } else if (step.label.includes('BB.1.2')) {
-      topicItemLabel += ' (1-leg, BB.1.2)';
-    } else if (step.label === 'Single-leg tension') {
-      topicItemLabel += ' (1-leg)';
-    } else if (step.label === 'ULS beam check') {
-      topicItemLabel += ' · Beam';
-    } else if (step.label === 'ULS beam-column check') {
-      topicItemLabel += ' · Beam-col';
-    } else if (step.label === 'Shear & web force') {
-      topicItemLabel += ' · shear + web';
-    } else if (step.label === 'Bending resistance') {
-      topicItemLabel += ' (bending)';
-    }
-
-    return {
-      report,
-      disciplineId: 'steel',
-      layer: 'primary',
-      sectionKey: profile.key,
-      sectionLabel: profile.label,
-      sectionOrder: profile.order,
-      sectionIcon: profile.key,
-      topicKey: topicLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-      topicLabel,
-      topicOrder: STEEL_TOPIC_ORDER.get(topicLabel) ?? 500,
-      shortLabel: step.label,
-      topicItemLabel,
-      order: step.order,
-    };
-  }
-
-  return classifyFutureEurocodeReport(report, disciplineId, parsedSource);
 }
 
 export function renderEurocodeSectionIcon(iconKey: string): ReactNode {
@@ -1077,14 +972,528 @@ export function renderEurocodeSectionIcon(iconKey: string): ReactNode {
   }
 }
 
-export const eurocodeCatalog: WorkspaceCatalogConfig<CatalogReportSummary> = {
-  disciplines: EUROCODE_DISCIPLINES,
-  classify: classifyEurocodeReport,
-  renderIcon: renderEurocodeSectionIcon,
-  viewLabels: {
-    sections: 'Sections',
-    topics: 'Topics',
-    clauses: 'Clauses',
-  },
-  railGrowthHint: 'EN 1990–1999 disciplines appear here as modules are added',
-};
+export function RegionSelector({
+  region,
+  onChange,
+}: {
+  readonly region: DesignBasisId;
+  readonly onChange: (nextRegion: DesignBasisId) => void;
+}) {
+  return (
+    <div
+      className="flex min-w-0 items-center gap-1.5"
+      data-slot="region-picker"
+    >
+      <label
+        htmlFor="library-region-select"
+        className="shrink-0 font-mono text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
+      >
+        Region
+      </label>
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <select
+          id="library-region-select"
+          data-slot="region-select"
+          aria-label="Design region and National Annex"
+          value={region}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            if (isDesignBasisId(value)) {
+              onChange(value);
+            }
+          }}
+          className="h-7 w-full min-w-0 cursor-pointer appearance-none truncate rounded-md border border-sidebar-border/90 bg-secondary/70 py-1 pr-6 pl-2 font-sans text-[11.5px] font-semibold text-sidebar-foreground transition-colors outline-none focus-visible:border-sidebar-primary/70 focus-visible:ring-1 focus-visible:ring-sidebar-primary/30"
+        >
+          {DESIGN_BASIS_ORDER.map((basisId) => (
+            <option key={basisId} value={basisId}>
+              {DESIGN_BASES[basisId].selectLabel}
+            </option>
+          ))}
+        </select>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-2 text-[10px] text-muted-foreground"
+        >
+          ▾
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export interface BuildLibraryNavSectionsOptions {
+  readonly reports: readonly CatalogReportSummary[];
+  readonly region: DesignBasisId;
+  readonly onRegionChange: (nextRegion: DesignBasisId) => void;
+  readonly activeReportId?: string;
+  readonly explicitRouteReportId?: string;
+  readonly isTablesActive: boolean;
+  readonly activeSeriesId: SectionSeriesId;
+  readonly activeTableMode?: TableModeId;
+  readonly seriesList: readonly SectionSeriesSummaryDto[];
+  readonly buildReportHref: (
+    report: CatalogReportSummary,
+    options?: { readonly syncRegion?: DesignBasisId },
+  ) => string;
+  readonly onSelectReport: (
+    report: CatalogReportSummary,
+    options?: { readonly syncRegion?: DesignBasisId },
+  ) => void;
+  readonly onSelectSeries: (seriesId: SectionSeriesId) => void;
+  readonly tablesSurface: Omit<
+    WorkspaceSurfaceNavSection,
+    'kind' | 'id' | 'parentId' | 'headerSlot' | 'search' | 'searchPlaceholder'
+  >;
+}
+
+export function buildLibraryNavSections(
+  options: BuildLibraryNavSectionsOptions,
+): readonly WorkspaceNavSection<CatalogReportSummary>[] {
+  const {
+    reports,
+    region,
+    onRegionChange,
+    activeReportId,
+    explicitRouteReportId,
+    isTablesActive,
+    activeSeriesId,
+    activeTableMode = 'properties',
+    seriesList,
+    buildReportHref,
+    onSelectReport,
+    onSelectSeries,
+    tablesSurface,
+  } = options;
+
+  const reportsById = new Map(reports.map((report) => [report.id, report]));
+  const seriesById = new Map(seriesList.map((series) => [series.id, series]));
+
+  // Partition reports cleanly into geometry, CEN steel assemblies, connections, and clauses
+  const geometryReports: CatalogReportSummary[] = [];
+  const cenAssembliesByProfile = new Map<
+    SteelProfileKey,
+    { report: CatalogReportSummary; stepOrder: number; stepLabel: string }[]
+  >();
+  const connectionReports: {
+    report: CatalogReportSummary;
+    label: string;
+  }[] = [];
+  const clauseBuckets = new Map<
+    string,
+    {
+      label: string;
+      order: number;
+      items: { report: CatalogReportSummary; label: string }[];
+    }
+  >();
+
+  for (const report of reports) {
+    if (isGeometryReport(report)) {
+      geometryReports.push(report);
+      continue;
+    }
+
+    // UK Class 3 assembly overlays swap in place inside Members under UK
+    if (UK_CLASS3_OVERLAY_BY_UK_ID.has(report.id)) {
+      continue;
+    }
+
+    const regionOnlyJur = REGION_ONLY_CLAUSE_JURISDICTION[report.id];
+    if (regionOnlyJur) {
+      if (regionOnlyJur === region) {
+        const cat = classifyClauseCategory(report);
+        let bucket = clauseBuckets.get(cat.key);
+        if (!bucket) {
+          bucket = { label: cat.label, order: cat.order, items: [] };
+          clauseBuckets.set(cat.key, bucket);
+        }
+        bucket.items.push({ report, label: cat.shortLabel });
+      }
+      continue;
+    }
+
+    if (isSteelMemberReport(report)) {
+      const profileKey = detectSteelProfileKey(report);
+      if (profileKey) {
+        const step = detectSteelStep(report);
+        let bucket = cenAssembliesByProfile.get(profileKey);
+        if (!bucket) {
+          bucket = [];
+          cenAssembliesByProfile.set(profileKey, bucket);
+        }
+        bucket.push({
+          report,
+          stepOrder: step.order,
+          stepLabel: step.label,
+        });
+        continue;
+      }
+    }
+
+    const cat = classifyClauseCategory(report);
+    if (cat.isConnection) {
+      connectionReports.push({ report, label: cat.shortLabel });
+    } else {
+      let bucket = clauseBuckets.get(cat.key);
+      if (!bucket) {
+        bucket = { label: cat.label, order: cat.order, items: [] };
+        clauseBuckets.set(cat.key, bucket);
+      }
+      bucket.items.push({ report, label: cat.shortLabel });
+    }
+  }
+
+  // Build 12 Member profile accordions (swapping UK Class 3 overlays in place when region === 'uk')
+  const memberGroups: WorkspaceNavGroup<CatalogReportSummary>[] = [];
+  for (const profile of STEEL_PROFILES) {
+    const entries = cenAssembliesByProfile.get(profile.key);
+    if (!entries || entries.length === 0) continue;
+    entries.sort((a, b) => a.stepOrder - b.stepOrder);
+    let hasUkOverlay = false;
+    const items: WorkspaceNavItem<CatalogReportSummary>[] = entries.map(
+      (entry) => {
+        if (region === 'uk') {
+          const ukId = getUkOverlayForCenReport(entry.report.id);
+          const ukReport = ukId ? reportsById.get(ukId) : undefined;
+          if (ukReport) {
+            hasUkOverlay = true;
+            return {
+              report: ukReport,
+              label: entry.stepLabel,
+              badge: 'UK',
+              badgeTone: 'accent',
+              href: buildReportHref(ukReport),
+              onSelect: () => onSelectReport(ukReport),
+            };
+          }
+        }
+        return {
+          report: entry.report,
+          label: entry.stepLabel,
+          href: buildReportHref(entry.report),
+          onSelect: () => onSelectReport(entry.report),
+        };
+      },
+    );
+    memberGroups.push({
+      id: `member:${profile.key}`,
+      label: profile.label,
+      icon: renderEurocodeSectionIcon(profile.key),
+      ...(hasUkOverlay ? { badge: 'UK', badgeTone: 'accent' as const } : {}),
+      items,
+    });
+  }
+
+  const connectionItems: WorkspaceNavItem<CatalogReportSummary>[] =
+    connectionReports.map(({ report, label }) => ({
+      report,
+      label,
+      href: buildReportHref(report),
+      onSelect: () => onSelectReport(report),
+    }));
+
+  const clauseGroups: WorkspaceNavGroup<CatalogReportSummary>[] = [
+    ...clauseBuckets.entries(),
+  ]
+    .sort((a, b) => a[1].order - b[1].order)
+    .map(([key, bucket]) => ({
+      id: `clause:${key}`,
+      label: bucket.label,
+      items: bucket.items.map(({ report, label }) => ({
+        report,
+        label,
+        href: buildReportHref(report),
+        onSelect: () => onSelectReport(report),
+      })),
+    }));
+
+  const explicitInConnections = Boolean(
+    explicitRouteReportId &&
+      connectionItems.some((item) => item.report.id === explicitRouteReportId),
+  );
+  const explicitInClauses = Boolean(
+    explicitRouteReportId &&
+      clauseGroups.some((group) =>
+        group.items.some((item) => item.report.id === explicitRouteReportId),
+      ),
+  );
+
+  const ec3TreeSections: readonly WorkspaceNavTreeSection<CatalogReportSummary>[] =
+    [
+      {
+        id: 'ec3-members',
+        label: 'Members',
+        defaultOpen: true,
+        groups: memberGroups,
+      },
+      {
+        id: 'ec3-connections',
+        label: 'Connections · 1-8',
+        defaultOpen: explicitInConnections,
+        items: connectionItems,
+      },
+      {
+        id: 'ec3-clauses',
+        label: 'Clauses & Data',
+        defaultOpen: explicitInClauses,
+        groups: clauseGroups,
+      },
+    ];
+
+  // Build Geometry groups (Solid, Hollow, Open, Helpers)
+  const geoBuckets = new Map<
+    string,
+    {
+      label: string;
+      icon: string;
+      order: number;
+      items: WorkspaceNavItem<CatalogReportSummary>[];
+    }
+  >();
+  for (const report of geometryReports) {
+    const cat = classifyGeometryCategory(report);
+    let bucket = geoBuckets.get(cat.key);
+    if (!bucket) {
+      bucket = {
+        label: cat.label,
+        icon: cat.icon,
+        order: cat.order,
+        items: [],
+      };
+      geoBuckets.set(cat.key, bucket);
+    }
+    bucket.items.push({
+      report,
+      label: cat.shortLabel,
+      href: buildReportHref(report),
+      onSelect: () => onSelectReport(report),
+    });
+  }
+  const geometryGroups: WorkspaceNavGroup<CatalogReportSummary>[] = [
+    ...geoBuckets.entries(),
+  ]
+    .sort((a, b) => a[1].order - b[1].order)
+    .map(([key, bucket]) => ({
+      id: `geo:${key}`,
+      label: bucket.label,
+      icon: renderEurocodeSectionIcon(bucket.icon),
+      items: bucket.items,
+    }));
+
+  // Unified search spanning ALL 174 reports + ALL 20 EN series with cross-region discovery
+  const unifiedSearch = (
+    rawQuery: string,
+  ): readonly WorkspaceNavSearchGroup[] => {
+    const tokens = rawQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((token) => token.length > 0);
+    if (tokens.length === 0) return [];
+
+    const matchedSeries: WorkspaceNavSearchResult[] = [];
+    for (const group of SERIES_GROUPS) {
+      for (const seriesId of group.ids) {
+        const summary = seriesById.get(seriesId);
+        const shortLabel = SERIES_SHORT_LABELS[seriesId];
+        const name = summary?.name ?? shortLabel;
+        const standard = summary?.standard ?? 'EN 10365';
+        const haystack = [shortLabel, name, seriesId, standard, group.label]
+          .join(' ')
+          .toLowerCase();
+        if (!tokens.every((token) => haystack.includes(token))) continue;
+        const supported = getSupportedModesForShape(getSeriesShape(seriesId));
+        const targetMode = supported.some((m) => m.id === activeTableMode)
+          ? activeTableMode
+          : (supported[0]?.id ?? 'properties');
+        matchedSeries.push({
+          id: `series:${seriesId}`,
+          label: `${shortLabel} · ${group.label}`,
+          href: buildCanonicalTableHref(seriesId, targetMode, region),
+          badge: summary ? String(summary.count) : undefined,
+          badgeTone: 'muted',
+          subtext: `${name} · ${standard}`,
+          active: isTablesActive && activeSeriesId === seriesId,
+          title: `${name} — ${standard}`,
+          onSelect: () => onSelectSeries(seriesId),
+        });
+      }
+    }
+
+    const primarySheets: WorkspaceNavSearchResult[] = [];
+    const otherRegionSheets: WorkspaceNavSearchResult[] = [];
+
+    for (const report of reports) {
+      const isGeo = isGeometryReport(report);
+      const reportJur = isGeo
+        ? 'core'
+        : detectJurisdictionFromReportId(report.id);
+      const profileKey = !isGeo ? detectSteelProfileKey(report) : undefined;
+      const profileSpec = profileKey
+        ? STEEL_PROFILE_BY_KEY.get(profileKey)
+        : undefined;
+      const clauseCat =
+        !isGeo && !isSteelMemberReport(report)
+          ? classifyClauseCategory(report)
+          : undefined;
+      const geoCat = isGeo ? classifyGeometryCategory(report) : undefined;
+
+      const haystack = [
+        report.title,
+        report.id,
+        report.group,
+        report.description,
+        ...(report.standards ?? []),
+        ...(report.tags ?? []),
+        profileSpec?.label,
+        profileSpec?.fullLabel,
+        clauseCat?.label,
+        clauseCat?.shortLabel,
+        geoCat?.label,
+        geoCat?.shortLabel,
+        reportJur !== 'core' ? reportJur : 'geometry 2d',
+        reportJur === 'uk' ? 'bs na.2.17 na.2.18' : '',
+        reportJur === 'de' ? 'din germany' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      if (!tokens.every((token) => haystack.includes(token))) continue;
+
+      const subtext = isGeo
+        ? `Geometry · ${geoCat?.label ?? '2D'}`
+        : profileSpec
+          ? `${profileSpec.label} · ${reportJur.toUpperCase()} · ${report.id}`
+          : `${clauseCat?.label ?? 'EN 1993'} · ${report.id}`;
+
+      const isOverlaidCenUnderUk =
+        region === 'uk' &&
+        reportJur === 'cen' &&
+        UK_CLASS3_OVERLAY_BY_CEN_ID.has(report.id);
+      const isNonActiveRegional =
+        !isGeo && reportJur !== 'cen' && reportJur !== region;
+
+      if (isNonActiveRegional || isOverlaidCenUnderUk) {
+        const targetRegion: DesignBasisId =
+          reportJur === 'uk' || reportJur === 'de' ? reportJur : 'cen';
+        otherRegionSheets.push({
+          id: `other:${report.id}`,
+          label: report.title,
+          href: buildReportHref(report, { syncRegion: targetRegion }),
+          badge: targetRegion.toUpperCase(),
+          badgeTone: 'accent',
+          subtext,
+          active: !isTablesActive && activeReportId === report.id,
+          title: report.title,
+          onSelect: () => onSelectReport(report, { syncRegion: targetRegion }),
+        });
+      } else {
+        primarySheets.push({
+          id: `sheet:${report.id}`,
+          label: report.title,
+          href: buildReportHref(report),
+          badge:
+            reportJur === 'uk' ? 'UK' : reportJur === 'de' ? 'DE' : undefined,
+          badgeTone:
+            reportJur === 'uk' || reportJur === 'de' ? 'accent' : 'muted',
+          subtext,
+          active: !isTablesActive && activeReportId === report.id,
+          title: report.title,
+          onSelect: () => onSelectReport(report),
+        });
+      }
+    }
+
+    const resultGroups: WorkspaceNavSearchGroup[] = [];
+    if (matchedSeries.length > 0) {
+      resultGroups.push({
+        id: 'search-series',
+        label: 'Series Tables',
+        items: matchedSeries,
+      });
+    }
+    if (primarySheets.length > 0) {
+      resultGroups.push({
+        id: 'search-sheets',
+        label: 'Matching Sheets',
+        items: primarySheets,
+      });
+    }
+    if (otherRegionSheets.length > 0) {
+      resultGroups.push({
+        id: 'search-other-regions',
+        label: 'Other Regions (switches region)',
+        items: otherRegionSheets,
+      });
+    }
+    return resultGroups;
+  };
+
+  const regionHeader = (
+    <RegionSelector region={region} onChange={onRegionChange} />
+  );
+
+  const ec3Section: WorkspaceNavSection<CatalogReportSummary> = {
+    kind: 'reports',
+    id: 'steel',
+    label: 'Steel',
+    shortLabel: 'Sheets',
+    railCode: 'EC3',
+    code: 'EN 1993',
+    headerSlot: regionHeader,
+    searchPlaceholder: 'Search sheets, clauses, series…',
+    search: unifiedSearch,
+    treeSections: ec3TreeSections,
+    ownsReport: (report) => !isGeometryReport(report),
+    getReportBreadcrumb: (report) => {
+      const profileKey = detectSteelProfileKey(report);
+      if (profileKey) {
+        const spec = STEEL_PROFILE_BY_KEY.get(profileKey);
+        if (spec) return `Steel / ${spec.label}`;
+      }
+      const cat = classifyClauseCategory(report);
+      return `Steel / ${cat.label}`;
+    },
+  };
+
+  const tablesSection: WorkspaceNavSection<CatalogReportSummary> = {
+    kind: 'surface',
+    id: 'tables',
+    parentId: 'steel',
+    ...tablesSurface,
+    headerSlot: regionHeader,
+    searchPlaceholder: 'Filter 20 series or all sheets…',
+    search: unifiedSearch,
+  };
+
+  const geometrySection: WorkspaceNavSection<CatalogReportSummary> = {
+    kind: 'reports',
+    id: 'geometry',
+    label: 'Geometry',
+    shortLabel: 'Geom',
+    railCode: '2D',
+    code: 'Shared 2D',
+    pinnedBottom: true,
+    headerSlot: (
+      <div className="flex min-w-0 items-baseline justify-between gap-2 py-0.5">
+        <span className="min-w-0 truncate text-xs font-semibold text-sidebar-foreground">
+          Geometry · 2D
+        </span>
+        <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+          {geometryReports.length}
+        </span>
+      </div>
+    ),
+    searchPlaceholder: 'Search geometry or all sheets…',
+    search: unifiedSearch,
+    groups: geometryGroups,
+    ownsReport: (report) => isGeometryReport(report),
+    getReportBreadcrumb: (report) => {
+      const cat = classifyGeometryCategory(report);
+      return `Geometry / ${cat.label}`;
+    },
+  };
+
+  return [ec3Section, tablesSection, geometrySection];
+}
