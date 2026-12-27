@@ -2083,17 +2083,22 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     expect(beamSummary?.shortTitle).toBe('ULS beam check');
     expect(reportsList.every((item) => Boolean(item.shortTitle))).toBe(true);
 
-    const ipeTablePayload = (await (
-      await gateway.GET(
+    if (existsSync(join(libraryDir, 'api', '_generated', 'definitions.json'))) {
+      const ipeTableRes = await gateway.GET(
         new Request(
           'https://library.cs-object.com/api/v1/sections/en/ipe/tables/properties',
         ),
-      )
-    ).json()) as { reportId: string; reportTitle?: string };
-    expect(ipeTablePayload.reportId).toBe('en1993-hot-formed-i-section');
-    expect(ipeTablePayload.reportTitle).toBe(
-      'EN 1993: Hot-rolled I-section properties',
-    );
+      );
+      expect(ipeTableRes.status).toBe(200);
+      const ipeTablePayload = (await ipeTableRes.json()) as {
+        reportId: string;
+        reportTitle?: string;
+      };
+      expect(ipeTablePayload.reportId).toBe('en1993-hot-formed-i-section');
+      expect(ipeTablePayload.reportTitle).toBe(
+        'EN 1993: Hot-rolled I-section properties',
+      );
+    }
 
     // Incompatible (series, mode) or unknown series/catalog MUST 404
     expect(

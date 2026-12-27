@@ -2216,6 +2216,19 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(dotPayload.section.id).toBe('168.3x6.3');
       expect(dotPayload.section.designation).toBe('168.3x6.3 CHS');
 
+      const ipePropsApiResp = await fetch(
+        `${server.origin}/api/v1/sections/en/ipe/tables/properties`,
+      );
+      expect(ipePropsApiResp.status).toBe(200);
+      const ipePropsApiPayload = (await ipePropsApiResp.json()) as {
+        reportId: string;
+        reportTitle?: string;
+      };
+      expect(ipePropsApiPayload.reportId).toBe('en1993-hot-formed-i-section');
+      expect(ipePropsApiPayload.reportTitle).toBe(
+        'EN 1993: Hot-rolled I-section properties',
+      );
+
       const tablesSpaResp = await fetch(
         `${server.origin}/tables?series=chs-hf&mode=properties`,
         { headers: { Accept: 'text/html' } },
