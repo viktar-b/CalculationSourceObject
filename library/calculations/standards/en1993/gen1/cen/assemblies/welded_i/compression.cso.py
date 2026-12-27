@@ -37,7 +37,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-welded-i-compression",
-    title="EN 1993: Welded I-section compression capacity",
+    title="EN 1993: Welded I-section compression resistance",
     metadata={
         "standard": "EN 1993-1-1 / EN 1993-1-5",
         "keyOutputs": [

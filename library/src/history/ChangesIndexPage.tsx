@@ -1,6 +1,10 @@
 import { AsciiMathView } from '@cs-object/react';
 import { useEffect, useMemo, useState } from 'react';
-import { LIBRARY_ROUTE_INDEX } from '../lib/browser-route-index.ts';
+import {
+  LIBRARY_REPORT_META_BY_ID,
+  LIBRARY_ROUTE_INDEX,
+} from '../lib/browser-route-index.ts';
+import { formatReportScopePath } from '../lib/taxonomy.ts';
 import {
   cleanCommitSubject,
   formatCategorySummary,
@@ -82,10 +86,18 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
           return false;
         }
         if (tokens.length === 0) return true;
+        const meta = LIBRARY_REPORT_META_BY_ID.get(item.id);
+        const scopePath = formatReportScopePath({
+          source: item.source,
+          standards: meta?.standards,
+          group: item.group,
+        });
         const haystack = [
           item.id,
           item.title,
+          item.shortTitle ?? '',
           item.group,
+          scopePath,
           item.latestCommit?.subject ?? '',
         ]
           .join(' ')
@@ -247,7 +259,12 @@ export function ChangesIndexPage({ onNavigate }: ChangesIndexPageProps) {
                             ) : null}
                           </div>
                           <div className="mt-0.5 text-[11px] text-slate-500">
-                            {item.group}
+                            {formatReportScopePath({
+                              source: item.source,
+                              standards: LIBRARY_REPORT_META_BY_ID.get(item.id)
+                                ?.standards,
+                              group: item.group,
+                            })}
                           </div>
                         </a>
                       </td>

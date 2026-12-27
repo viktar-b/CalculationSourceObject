@@ -3,6 +3,16 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLibraryRouteIndex } from '../src/lib/routes.ts';
 import {
+  ASSEMBLY_STEM_REGISTRY,
+  CLAUSE_TOPIC_REGISTRY,
+  GEOMETRY_SECTION_CATEGORY_BY_DIR,
+  parseLibrarySource,
+  resolveClauseBucket,
+  resolveGeometryCategory,
+  STANDARD_TAXONOMY,
+  STEEL_PROFILE_BY_DIR,
+} from '../src/lib/taxonomy.ts';
+import {
   collectCalculationFiles,
   collectFiles,
   toPosixRelPath,
@@ -176,6 +186,9 @@ const EN1993_CEN_NDP_TYPES_RE =
   /^standards\/en1993\/[^/]+\/cen\/clauses\/ndp_types\.py$/u;
 const UNBRACED_NON_ASCII_SUBSCRIPT_RE =
   /([A-Za-z\u0370-\u03FF]\u0304?)_(?!\{)([^\sA-Za-z0-9\u0370-\u03FF_\\–—'"`“”‘’.,;:()[\]{}])/gu;
+const REDUNDANT_SHORT_TITLE_PREFIX_RE =
+  /^(?:EN\s*199\d(?:-\d-\d)?\b|BS\s*EN\s*199\d\b|DIN\s*EN\s*199\d\b|UK\s*NA\b|UK\s+National\s+Annex\b|DE\s*NA\b|German\s+)/iu;
+const RAW_MATH_UNDERSCORE_RE = /\b[A-Za-z]_[A-Za-z0-9]/u;
 
 function decodePythonStringLiteral(source, quoteIndex, isRaw) {
   const quote = source[quoteIndex];
@@ -245,6 +258,7 @@ function splitTopLevelCallArgs(argsSlice) {
 
 function extractStringLiteralsConcat(expr) {
   let out = '';
+  let foundLiteral = false;
   let index = 0;
   while (index < expr.length) {
     const ch = expr[index];
@@ -270,13 +284,165 @@ function extractStringLiteralsConcat(expr) {
         index,
         /[rR]/u.test(prefix),
       );
+      foundLiteral = true;
       out += value;
       index = nextIndex;
       continue;
     }
     index += 1;
   }
-  return out;
+  return foundLiteral ? out : undefined;
+}
+
+function extractStrictPythonStringLiteral(expr) {
+  let out = '';
+  let foundLiteral = false;
+  let index = 0;
+  let parenDepth = 0;
+  while (index < expr.length) {
+    const ch = expr[index];
+    if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') {
+      index += 1;
+      continue;
+    }
+    if (ch === '#') {
+      const nl = expr.indexOf('\n', index);
+      index = nl === -1 ? expr.length : nl + 1;
+      continue;
+    }
+    if (ch === '(') {
+      parenDepth += 1;
+      index += 1;
+      continue;
+    }
+    if (ch === ')') {
+      if (parenDepth === 0) return undefined;
+      parenDepth -= 1;
+      index += 1;
+      continue;
+    }
+    if (ch === '\\' && (expr[index + 1] === '\n' || (expr[index + 1] === '\r' && expr[index + 2] === '\n'))) {
+      index += expr[index + 1] === '\r' ? 3 : 2;
+      continue;
+    }
+    let quoteIdx = index;
+    while (quoteIdx < expr.length && /[rRuUbBfF]/u.test(expr[quoteIdx] ?? '')) {
+      quoteIdx += 1;
+    }
+    const prefix = expr.slice(index, quoteIdx);
+    const quoteChar = expr[quoteIdx];
+    if (
+      (quoteChar === '"' || quoteChar === "'") &&
+      !/[fFbB]/u.test(prefix) &&
+      prefix.length <= 2
+    ) {
+      const { value, nextIndex } = decodePythonStringLiteral(
+        expr,
+        quoteIdx,
+        /[rR]/u.test(prefix),
+      );
+      foundLiteral = true;
+      out += value;
+      index = nextIndex;
+      continue;
+    }
+    return undefined;
+  }
+  return foundLiteral && parenDepth === 0 ? out : undefined;
+}
+
+function extractCalculationDecoratorTitle(source, functionName) {
+  let index = 0;
+  let atLineStart = true;
+  let pendingCalcTitle;
+
+  while (index < source.length) {
+    const ch = source[index];
+    if (ch === '#') {
+      const nl = source.indexOf('\n', index);
+      if (nl === -1) return undefined;
+      index = nl + 1;
+      atLineStart = true;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      index = skipQuotedString(source, index);
+      atLineStart = false;
+      continue;
+    }
+    if (atLineStart) {
+      if (ch === '@') {
+        const anyDecMatch =
+          /^@[ \t]*([A-Za-z_][A-Za-z0-9_.]*)[ \t]*(\()?/u.exec(
+            source.slice(index),
+          );
+        if (anyDecMatch) {
+          const isCalcDec = /(?:^|\.)calculation$/u.test(anyDecMatch[1] ?? '');
+          if (anyDecMatch[2] === '(') {
+            let cursor = index + anyDecMatch[0].length;
+            const argsStart = cursor;
+            let depth = 1;
+            while (cursor < source.length && depth > 0) {
+              const cur = source[cursor];
+              if (cur === '#') {
+                const nl = source.indexOf('\n', cursor);
+                cursor = nl === -1 ? source.length : nl + 1;
+                continue;
+              }
+              if (cur === '"' || cur === "'") {
+                cursor = skipQuotedString(source, cursor);
+                continue;
+              }
+              if (cur === '(') depth += 1;
+              else if (cur === ')') {
+                depth -= 1;
+                if (depth === 0) break;
+              }
+              cursor += 1;
+            }
+            if (depth === 0) {
+              if (isCalcDec) {
+                const args = splitTopLevelCallArgs(
+                  source.slice(argsStart, cursor),
+                ).map((arg) => arg.replace(/^(?:\s|#[^\n]*\n?)*/gu, ''));
+                const titleArg = args.find((arg) => /^title\s*=/u.test(arg));
+                pendingCalcTitle = titleArg
+                  ? extractStrictPythonStringLiteral(
+                      titleArg.replace(/^title\s*=/u, ''),
+                    )
+                  : undefined;
+                if (!functionName && pendingCalcTitle !== undefined) {
+                  return pendingCalcTitle;
+                }
+              }
+              index = cursor + 1;
+              atLineStart = false;
+              continue;
+            }
+          } else {
+            index += anyDecMatch[0].length;
+            atLineStart = false;
+            continue;
+          }
+        }
+      } else if (ch === 'd') {
+        const defMatch = /^def[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]*\(/u.exec(
+          source.slice(index),
+        );
+        if (defMatch) {
+          if (!functionName || defMatch[1] === functionName) {
+            return pendingCalcTitle;
+          }
+          pendingCalcTitle = undefined;
+        }
+      } else if (ch !== '\n' && ch !== '\r' && ch !== ' ' && ch !== '\t') {
+        pendingCalcTitle = undefined;
+      }
+    }
+    atLineStart = ch === '\n';
+    index += 1;
+  }
+  return undefined;
 }
 
 function extractTextCallContents(source) {
@@ -1039,6 +1205,7 @@ export function checkArchitectureContract(libraryDir, reports) {
     const fieldsToCheck = [
       ['id', report.id],
       ['title', report.title],
+      ['shortTitle', report.shortTitle],
       ['description', report.description],
       ['group', report.group],
       ...(report.standards ?? []).map((std, idx) => [`standards[${idx}]`, std]),
@@ -1060,6 +1227,131 @@ export function checkArchitectureContract(libraryDir, reports) {
         findings.push(
           `reports.json (${report.id}.${fieldName}): national standard prefix/reference "${prefixMatch[0]}" is disallowed on CEN/core entries (use plain CEN "EN ..." citations)`,
         );
+      }
+    }
+  }
+
+  // 2c. Declarative shortTitle, Layout A taxonomy completeness, sibling uniqueness,
+  // and verbatim manifest.title === @calculation(title) parity across all reports.
+  const siblingShortTitles = new Map();
+  for (const report of reports) {
+    const shortTitle =
+      typeof report.shortTitle === 'string' ? report.shortTitle.trim() : '';
+    if (!shortTitle) {
+      findings.push(
+        `reports.json (${report.id}): missing required non-empty "shortTitle"`,
+      );
+    } else {
+      const redundantPrefix = REDUNDANT_SHORT_TITLE_PREFIX_RE.exec(shortTitle);
+      if (redundantPrefix) {
+        findings.push(
+          `reports.json (${report.id}.shortTitle): redundant standard/jurisdiction prefix "${redundantPrefix[0]}" in "${shortTitle}"`,
+        );
+      }
+      const rawMath = RAW_MATH_UNDERSCORE_RE.exec(shortTitle);
+      if (rawMath) {
+        findings.push(
+          `reports.json (${report.id}.shortTitle): raw math subscript syntax "${rawMath[0]}" is disallowed in "${shortTitle}"`,
+        );
+      }
+    }
+
+    const parsed = parseLibrarySource(report.source ?? '');
+    let siblingBucket;
+    if (parsed.kind === 'invalid') {
+      findings.push(
+        `reports.json (${report.id}): source "${report.source ?? ''}" does not match Layout A taxonomy`,
+      );
+    } else if (parsed.kind === 'standards' && parsed.layer === 'assemblies') {
+      if (
+        parsed.standard === 'en1993' &&
+        !STEEL_PROFILE_BY_DIR.has(parsed.profileDir)
+      ) {
+        findings.push(
+          `reports.json (${report.id}): unregistered EN 1993 assembly profile directory "${parsed.profileDir}" (register it in STEEL_PROFILES in library/src/lib/taxonomy.ts)`,
+        );
+      }
+      if (!Object.hasOwn(ASSEMBLY_STEM_REGISTRY, parsed.stem)) {
+        findings.push(
+          `reports.json (${report.id}): unregistered assembly stem "${parsed.stem}" (register it in ASSEMBLY_STEM_REGISTRY in library/src/lib/taxonomy.ts)`,
+        );
+      }
+      siblingBucket = `assembly:${parsed.standard}:${parsed.edition}:${parsed.jurisdiction}:${parsed.profileDir}`;
+    } else if (parsed.kind === 'standards' && parsed.layer === 'clauses') {
+      const baseJur =
+        STANDARD_TAXONOMY[parsed.standard]?.baseJurisdiction ?? 'cen';
+      if (parsed.jurisdiction === baseJur) {
+        if (!parsed.topic || !Object.hasOwn(CLAUSE_TOPIC_REGISTRY, parsed.topic)) {
+          findings.push(
+            `reports.json (${report.id}): unregistered clause topic "${parsed.topic ?? '(root)'}" (register it in CLAUSE_TOPIC_REGISTRY in library/src/lib/taxonomy.ts)`,
+          );
+        }
+      }
+      try {
+        const bucket = resolveClauseBucket(parsed, report.standards);
+        siblingBucket = `clause:${parsed.standard}:${parsed.edition}:${parsed.jurisdiction}:${bucket.key}`;
+      } catch (err) {
+        findings.push(
+          `reports.json (${report.id}): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    } else if (parsed.kind === 'core') {
+      if (
+        parsed.category === 'sections' &&
+        !Object.hasOwn(GEOMETRY_SECTION_CATEGORY_BY_DIR, parsed.shapeDir)
+      ) {
+        findings.push(
+          `reports.json (${report.id}): unregistered geometry section directory "${parsed.shapeDir}" (register it in GEOMETRY_SECTION_CATEGORY_BY_DIR in library/src/lib/taxonomy.ts)`,
+        );
+      }
+      try {
+        const cat = resolveGeometryCategory(parsed);
+        siblingBucket = `geometry:${cat.key}`;
+      } catch (err) {
+        findings.push(
+          `reports.json (${report.id}): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    if (shortTitle && siblingBucket) {
+      const normalizedKey = shortTitle.toLowerCase();
+      let seenInBucket = siblingShortTitles.get(siblingBucket);
+      if (!seenInBucket) {
+        seenInBucket = new Map();
+        siblingShortTitles.set(siblingBucket, seenInBucket);
+      }
+      const existingId = seenInBucket.get(normalizedKey);
+      if (existingId && existingId !== report.id) {
+        findings.push(
+          `reports.json (${report.id}.shortTitle): duplicate sibling shortTitle "${shortTitle}" in ${siblingBucket} (already used by "${existingId}")`,
+        );
+      } else {
+        seenInBucket.set(normalizedKey, report.id);
+      }
+    }
+
+    if (typeof report.source === 'string' && report.source) {
+      const sourcePath = join(libraryDir, report.source);
+      if (!existsSync(sourcePath)) {
+        findings.push(
+          `reports.json (${report.id}): referenced calculation source "${report.source}" does not exist on disk`,
+        );
+      } else {
+        const pySource = readFileSync(sourcePath, 'utf8');
+        const pyTitle = extractCalculationDecoratorTitle(
+          pySource,
+          typeof report.function === 'string' ? report.function : undefined,
+        );
+        if (pyTitle === undefined) {
+          findings.push(
+            `${report.source} (${report.id}): could not extract string literal @calculation(title=...) for function "${report.function ?? 'calculate'}"`,
+          );
+        } else if (report.title !== pyTitle) {
+          findings.push(
+            `reports.json (${report.id}.title): manifest title ${JSON.stringify(report.title)} does not match @calculation(title=${JSON.stringify(pyTitle)}) in ${report.source}`,
+          );
+        }
       }
     }
   }

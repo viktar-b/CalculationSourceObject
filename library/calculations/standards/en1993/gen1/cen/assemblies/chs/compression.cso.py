@@ -44,7 +44,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-chs-capacity-compression",
-    title="EN 1993: Circular hollow section compression capacity",
+    title="EN 1993: Circular hollow section compression resistance",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.2.4 & 6.3.1 / EN 1993-1-6:2007 / EN 10210 / EN 10219",
         "keyOutputs": [

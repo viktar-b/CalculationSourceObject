@@ -34,7 +34,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-tee-split-from-i-effective-bending",
-    title="EN 1993: Tee split from I-section effective properties (pure bending)",
+    title="EN 1993: Tee split from I- or H-section effective properties (pure bending)",
     metadata={
         "standard": "EN 1993-1-1 / EN 1993-1-5",
         "keyOutputs": [

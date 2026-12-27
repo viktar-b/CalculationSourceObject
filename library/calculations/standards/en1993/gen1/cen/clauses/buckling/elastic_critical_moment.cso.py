@@ -15,7 +15,7 @@ from .ltb_types import LtbBucklingLength, MomentFactorC1
 
 @calculation(
     id="en1993-elastic-critical-moment",
-    title="EN 1993-1-1 elastic critical moment M_cr",
+    title="EN 1993-1-1 / NCCI SN003a elastic critical moment",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.3.2 / NCCI SN003a",
         "keyOutputs": [

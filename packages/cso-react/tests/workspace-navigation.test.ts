@@ -21,6 +21,11 @@ import {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
+import { ReportPreview as InternalReportPreview } from '../src/workspace/ReportPreview.tsx';
+import {
+  clearWorkspaceCaches,
+  setCachedWorkspacePreviewHtml,
+} from '../src/workspace/run-cache.ts';
 
 const sampleCatalog: readonly WorkspaceReportItem[] = [
   {
@@ -45,6 +50,7 @@ const sampleCatalog: readonly WorkspaceReportItem[] = [
   {
     id: 'profile-summary',
     title: 'Primary profile section summary',
+    shortTitle: 'Section & material summary',
     group: 'structural/rolled',
     standards: ['ISO 1993-1-1', 'ISO 10025-2'],
     tags: ['section', 'i-beam', 'composed'],
@@ -180,6 +186,7 @@ describe('grouping, multi-field search, and URL hash helpers', () => {
     expect(matchesReportQuery(plate, 'plate buckling')).toBe(true);
     expect(matchesReportQuery(plate, 'Effective width rho')).toBe(true);
     expect(matchesReportQuery(plate, 'plate concrete')).toBe(false);
+    expect(matchesReportQuery(sampleCatalog[2], 'material summary')).toBe(true);
   });
 
   test('filters by query and kind and groups preserving catalog order', () => {
@@ -477,5 +484,101 @@ describe('SSR rendering of CalculationWorkspace, WorkspaceSidebar, and Calculati
     );
     expect(hiddenInputsWorkspaceHtml).toContain('Custom');
     expect(hiddenInputsWorkspaceHtml).not.toContain('>Inputs<');
+  });
+
+  test('renders WorkspaceNavItem subGroup micro-labels, separatorBefore dividers, shortTitle defaults, and ReportPreview title', () => {
+    const reports: readonly WorkspaceReportItem[] = [
+      {
+        id: 'calc-props',
+        title: 'Standard: Profile gross properties',
+        shortTitle: 'Gross properties',
+      },
+      {
+        id: 'calc-eff',
+        title: 'Standard: Profile effective compression',
+        shortTitle: 'Effective area (compression)',
+      },
+      {
+        id: 'calc-comp',
+        title: 'Standard: Profile compression resistance',
+        shortTitle: 'Compression & buckling',
+      },
+      {
+        id: 'calc-fire',
+        title: 'Standard: Profile detailing and fire properties',
+        shortTitle: 'Detailing & fire',
+      },
+    ];
+    const sections: readonly WorkspaceNavSection<WorkspaceReportItem>[] = [
+      {
+        kind: 'reports',
+        id: 'primary',
+        label: 'Primary',
+        shortLabel: 'Sheets',
+        railCode: 'P1',
+        groups: [
+          {
+            id: 'group-1',
+            label: 'Profile',
+            items: [
+              { report: reports[0], subGroup: 'Section' },
+              { report: reports[1], subGroup: 'Section' },
+              { report: reports[2], subGroup: 'Resistances' },
+              { report: reports[3], separatorBefore: true },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const html = renderToStaticMarkup(
+      createElement(WorkspaceSidebar, {
+        reports,
+        selected: reports[0],
+        onSelect: () => {},
+        sections,
+      }),
+    );
+
+    // Renders contiguous subGroup micro-labels once per run, not per item
+    expect(html.match(/data-slot="nav-subgroup-label"/g)).toHaveLength(2);
+    expect(html).toContain('>Section<');
+    expect(html).toContain('>Resistances<');
+    // Renders hairline separator before trailing item
+    expect(html.match(/data-slot="nav-item-separator"/g)).toHaveLength(1);
+    expect(html).toContain('<hr');
+    // Defaults item label to report.shortTitle when item.label is omitted
+    expect(html).toContain('Gross properties');
+    expect(html).toContain('Effective area (compression)');
+    expect(html).toContain('Compression &amp; buckling');
+    expect(html).toContain('Detailing &amp; fire');
+    // Keeps full report.title in tooltip attribute
+    expect(html).toContain('title="Standard: Profile gross properties"');
+
+    // ReportPreview iframe uses full report title and falls back to "Formula sheet"
+    const cachedHtmlUrl = '/api/runs/test-preview-title/report.html';
+    setCachedWorkspacePreviewHtml(cachedHtmlUrl, {
+      html: '<article>ok</article>',
+      outline: [],
+    });
+    try {
+      const titledPreviewHtml = renderToStaticMarkup(
+        createElement(InternalReportPreview, {
+          htmlUrl: cachedHtmlUrl,
+          title: 'Standard: Profile gross properties',
+        }),
+      );
+      expect(titledPreviewHtml).toContain(
+        'title="Standard: Profile gross properties"',
+      );
+      const defaultPreviewHtml = renderToStaticMarkup(
+        createElement(InternalReportPreview, {
+          htmlUrl: cachedHtmlUrl,
+        }),
+      );
+      expect(defaultPreviewHtml).toContain('title="Formula sheet"');
+    } finally {
+      clearWorkspaceCaches();
+    }
   });
 });

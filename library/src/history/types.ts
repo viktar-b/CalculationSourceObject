@@ -123,6 +123,7 @@ export interface BranchFormulaDiff {
 export interface CalcHistoryPayload {
   readonly id: string;
   readonly title: string;
+  readonly shortTitle?: string;
   readonly group: string;
   readonly source: string;
   readonly headSha: string;
@@ -136,6 +137,7 @@ export interface CalcHistoryPayload {
 export interface HistoryIndexReport {
   readonly id: string;
   readonly title: string;
+  readonly shortTitle?: string;
   readonly group: string;
   readonly source: string;
   readonly revisionCount: number;

@@ -61,6 +61,7 @@ export interface RouteMetaEntry {
   readonly id: string;
   readonly canonicalPath: string;
   readonly title: string;
+  readonly shortTitle?: string;
   readonly description?: string;
   readonly group?: string;
   readonly kind?: 'report' | 'shared';
@@ -323,6 +324,7 @@ export function getRouteMeta(): readonly RouteMetaEntry[] {
       routeIndex.pathById.get(item.id) ??
       `/calc/${encodeURIComponent(item.id)}`,
     title: item.title,
+    ...(item.shortTitle !== undefined ? { shortTitle: item.shortTitle } : {}),
     ...(item.description !== undefined
       ? { description: item.description }
       : {}),

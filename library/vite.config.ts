@@ -17,6 +17,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import {
   getCatalog,
+  getCatalogEntry,
   getReportDeclaredInputNames,
   getRouteIndex,
   getRouteMetaEntry,
@@ -553,6 +554,7 @@ async function handleDevSeriesTableRequest(
         mode,
         basis,
         reportId,
+        reportTitle: getCatalogEntry(reportId)?.title ?? reportId,
         sourceClosureHash: definition.sourceClosureHash,
         fixedParams,
         columns: batchBody.columns,

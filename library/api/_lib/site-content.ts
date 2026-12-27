@@ -14,7 +14,7 @@ import {
 import {
   getReportIdForShapeMode,
   getSupportedModesForShape,
-  TABLE_MODES,
+  resolveTableModeMeta,
   type TableModeId,
 } from '../../src/tables/table-config.ts';
 import type { RouteMetaEntry } from './manifest.ts';
@@ -468,7 +468,7 @@ export function getTableDetailMetadata(
   catalog: readonly CatalogReportSummary[],
 ): SpaRouteDocumentMetadata {
   const series = getSectionSeriesSummary('en', seriesId, catalog);
-  const modeMeta = TABLE_MODES[mode];
+  const modeMeta = resolveTableModeMeta(mode, series?.shape);
   const seriesLabel = series?.name ?? seriesId.toUpperCase();
   const countText = series ? `${series.count} nominal sections` : 'EN sections';
   const standardText = series?.standard ?? 'EN 10365';
@@ -488,8 +488,9 @@ export function renderTableDetailFallbackMarkup(
 ): string {
   const base = origin.replace(/\/+$/, '');
   const index = routeIndex ?? buildLibraryRouteIndex(catalog);
+  const catalogById = new Map(catalog.map((item) => [item.id, item]));
   const series = getSectionSeriesSummary('en', seriesId, catalog);
-  const modeMeta = TABLE_MODES[mode];
+  const modeMeta = resolveTableModeMeta(mode, series?.shape);
   const seriesName = series?.name ?? seriesId.toUpperCase();
   const supportedModes = series ? getSupportedModesForShape(series.shape) : [];
   const cenReportId = series
@@ -497,6 +498,12 @@ export function renderTableDetailFallbackMarkup(
     : undefined;
   const ukReportId = series
     ? getReportIdForShapeMode(series.shape, mode, 'uk')
+    : undefined;
+  const cenReportTitle = cenReportId
+    ? (catalogById.get(cenReportId)?.title ?? cenReportId)
+    : undefined;
+  const ukReportTitle = ukReportId
+    ? (catalogById.get(ukReportId)?.title ?? ukReportId)
     : undefined;
   const cenPath = cenReportId ? index.pathById.get(cenReportId) : undefined;
   const ukPath =
@@ -524,12 +531,12 @@ export function renderTableDetailFallbackMarkup(
     '      <ul>',
     ...(cenReportId && cenPath
       ? [
-          `        <li>CEN (Recommended): <a href="${escapeHtml(cenPath)}"><code>${escapeHtml(cenReportId)}</code></a></li>`,
+          `        <li>CEN (Recommended): <a href="${escapeHtml(cenPath)}">${escapeHtml(cenReportTitle ?? cenReportId)}</a> (<code>${escapeHtml(cenReportId)}</code>)</li>`,
         ]
       : []),
     ...(ukReportId && ukPath
       ? [
-          `        <li>UK National Annex overlay: <a href="${escapeHtml(ukPath)}"><code>${escapeHtml(ukReportId)}</code></a></li>`,
+          `        <li>UK National Annex overlay: <a href="${escapeHtml(ukPath)}">${escapeHtml(ukReportTitle ?? ukReportId)}</a> (<code>${escapeHtml(ukReportId)}</code>)</li>`,
         ]
       : []),
     `        <li>Section catalog API: <code>GET ${escapeHtml(base)}/api/v1/sections/en/${escapeHtml(seriesId)}</code></li>`,
@@ -559,8 +566,9 @@ export function renderTableDetailMarkdown(
 ): string {
   const base = origin.replace(/\/+$/, '');
   const index = routeIndex ?? buildLibraryRouteIndex(catalog);
+  const catalogById = new Map(catalog.map((item) => [item.id, item]));
   const series = getSectionSeriesSummary('en', seriesId, catalog);
-  const modeMeta = TABLE_MODES[mode];
+  const modeMeta = resolveTableModeMeta(mode, series?.shape);
   const seriesName = series?.name ?? seriesId.toUpperCase();
   const canonicalPath = buildCanonicalTablePath(seriesId, mode);
   const supportedModes = series ? getSupportedModesForShape(series.shape) : [];
@@ -569,6 +577,12 @@ export function renderTableDetailMarkdown(
     : undefined;
   const ukReportId = series
     ? getReportIdForShapeMode(series.shape, mode, 'uk')
+    : undefined;
+  const cenReportTitle = cenReportId
+    ? (catalogById.get(cenReportId)?.title ?? cenReportId)
+    : undefined;
+  const ukReportTitle = ukReportId
+    ? (catalogById.get(ukReportId)?.title ?? ukReportId)
     : undefined;
   const cenPath = cenReportId ? index.pathById.get(cenReportId) : undefined;
   const ukPath =
@@ -590,12 +604,12 @@ export function renderTableDetailMarkdown(
     `- **Section Catalog API**: \`GET ${base}/api/v1/sections/en/${seriesId}\``,
     ...(cenReportId && cenPath
       ? [
-          `- **CEN Calculation**: \`${cenReportId}\` (${base}${cenPath}) — \`POST ${base}/api/v1/reports/${encodeURIComponent(cenReportId)}/calculate/batch\``,
+          `- **CEN Calculation**: [${cenReportTitle ?? cenReportId}](${base}${cenPath}) (\`${cenReportId}\`) — \`POST ${base}/api/v1/reports/${encodeURIComponent(cenReportId)}/calculate/batch\``,
         ]
       : []),
     ...(ukReportId && ukPath
       ? [
-          `- **UK NA Overlay**: \`${ukReportId}\` (${base}${ukPath}) — \`POST ${base}/api/v1/reports/${encodeURIComponent(ukReportId)}/calculate/batch\``,
+          `- **UK NA Overlay**: [${ukReportTitle ?? ukReportId}](${base}${ukPath}) (\`${ukReportId}\`) — \`POST ${base}/api/v1/reports/${encodeURIComponent(ukReportId)}/calculate/batch\``,
         ]
       : []),
     '- **Design Bases**: `?basis=cen` (CEN recommended, default), `?basis=uk` (UK National Annex), `?basis=de` (German DIN National Annex)',
@@ -637,7 +651,7 @@ export function renderTablesMarkdown(
     '- Switchable Design Basis: CEN recommended parameters (`cen`, default), UK National Annex overlays & scalar NDPs (`uk`), and German DIN National Annex scalar NDPs (`de`).',
     '- Automatic lightest-passing-section selection based on verified mass per metre (`kg/m`) and governing utilization (`<= 1.0`).',
     '- One-click drilldown from any table row into the verified symbolic FormulaSheet with pre-populated section geometry and active design parameters.',
-    '- CSV and Excel (`.xlsx`) export with Design Basis, report ID, parameter metadata, and engineering units.',
+    '- CSV and Excel (`.xlsx`) export with Design Basis, calculation title, parameter metadata, and engineering units.',
     '',
     `## Standard steel series (${series.length} series, ${totalSections} sections)`,
     '',

@@ -38,7 +38,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-shs-capacity-compression",
-    title="EN 1993: Square hollow section compression capacity",
+    title="EN 1993: Square hollow section compression resistance",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.2.4 & 6.3.1 / EN 1993-1-5 / EN 10210 / EN 10219",
         "keyOutputs": [

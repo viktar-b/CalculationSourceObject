@@ -57,6 +57,7 @@ export interface HostedSeriesTablePayload {
   readonly mode: TableModeId;
   readonly basis: DesignBasisId;
   readonly reportId: string;
+  readonly reportTitle: string;
   readonly sourceClosureHash: string;
   readonly fixedParams: Readonly<Record<string, number>>;
   readonly columns: readonly string[];
@@ -459,6 +460,7 @@ export async function resolveHostedSeriesTable(options: {
           mode,
           basis,
           reportId,
+          reportTitle: entry.title,
           sourceClosureHash: definition.sourceClosureHash,
           fixedParams,
           columns: outputKeys,
@@ -552,6 +554,7 @@ export async function resolveHostedSeriesTable(options: {
     mode,
     basis,
     reportId,
+    reportTitle: entry.title,
     sourceClosureHash: definition.sourceClosureHash,
     fixedParams,
     columns: batchResult.columns,

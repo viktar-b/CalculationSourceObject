@@ -1,6 +1,10 @@
 import { AsciiMathView } from '@cs-object/react';
 import { useCallback, useEffect, useState } from 'react';
-import { LIBRARY_ROUTE_INDEX } from '../lib/browser-route-index.ts';
+import {
+  LIBRARY_REPORT_META_BY_ID,
+  LIBRARY_ROUTE_INDEX,
+} from '../lib/browser-route-index.ts';
+import { formatReportScopePath } from '../lib/taxonomy.ts';
 import { FormulaDiffView, renderInlineSubscripts } from './FormulaDiffView.tsx';
 import {
   type CalcHistoryPayload,
@@ -247,7 +251,12 @@ export function CalcChangesPage({
           <div className="space-y-6">
             <section className="space-y-1.5 border-b border-slate-200 pb-5">
               <div className="font-sans text-xs font-medium uppercase tracking-wider text-slate-500">
-                {history.group}
+                {formatReportScopePath({
+                  source: history.source,
+                  standards: LIBRARY_REPORT_META_BY_ID.get(history.id)
+                    ?.standards,
+                  group: history.group,
+                })}
               </div>
               <h1 className="font-sans text-2xl font-semibold tracking-tight text-slate-900">
                 {history.title}

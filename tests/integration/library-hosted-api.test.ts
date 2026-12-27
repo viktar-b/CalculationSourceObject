@@ -2023,6 +2023,12 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
     );
     expect(tableHtml).not.toContain('applied_moment_y=250');
     expect(tableHtml).toContain('Universal Beams (UB)');
+    expect(tableHtml).toContain(
+      'EN 1993: Hot-rolled I-section ULS beam design check',
+    );
+    expect(tableHtml).toContain(
+      'UK NA to BS EN 1993: Hot-rolled I-section ULS beam design check',
+    );
 
     const tableMdRes = site.GET(
       new Request(
@@ -2040,8 +2046,59 @@ describe('8. REST API versioning (/api/v1), RFC 9745 Link headers, and per-IP ra
       'https://library.cs-object.com/tables/en/ub/beam-check',
     );
     expect(tableMd).toContain(
-      '/standards/en1993/gen1/uk/hot-rolled-i/beam-check',
+      '[EN 1993: Hot-rolled I-section ULS beam design check](https://library.cs-object.com/standards/en1993/gen1/cen/hot-rolled-i/beam-check)',
     );
+    expect(tableMd).toContain(
+      '[UK NA to BS EN 1993: Hot-rolled I-section ULS beam design check](https://library.cs-object.com/standards/en1993/gen1/uk/hot-rolled-i/beam-check)',
+    );
+
+    // Shape-accurate table titles on CHS (no false LTB or web transverse force)
+    const chsBendingHtml = await site
+      .GET(
+        new Request(
+          'https://library.cs-object.com/tables/en/chs-hf/bending-ltb',
+          { headers: { Accept: 'text/html' } },
+        ),
+      )
+      .text();
+    expect(chsBendingHtml).toContain('Bending Resistance');
+    expect(chsBendingHtml).not.toContain('Bending &amp; LTB');
+    expect(chsBendingHtml).toContain(
+      'EN 1993: Circular hollow section bending resistance',
+    );
+
+    // REST /api/v1/reports & series table payload propagate shortTitle and reportTitle
+    const reportsList = (await (
+      await gateway.GET(
+        new Request('https://library.cs-object.com/api/v1/reports'),
+      )
+    ).json()) as Array<{
+      id: string;
+      title: string;
+      shortTitle?: string;
+    }>;
+    const beamSummary = reportsList.find(
+      (item) => item.id === 'en1993-hot-formed-i-beam-check',
+    );
+    expect(beamSummary?.shortTitle).toBe('ULS beam check');
+    expect(reportsList.every((item) => Boolean(item.shortTitle))).toBe(true);
+
+    if (existsSync(join(libraryDir, 'api', '_generated', 'definitions.json'))) {
+      const ipeTableRes = await gateway.GET(
+        new Request(
+          'https://library.cs-object.com/api/v1/sections/en/ipe/tables/properties',
+        ),
+      );
+      expect(ipeTableRes.status).toBe(200);
+      const ipeTablePayload = (await ipeTableRes.json()) as {
+        reportId: string;
+        reportTitle?: string;
+      };
+      expect(ipeTablePayload.reportId).toBe('en1993-hot-formed-i-section');
+      expect(ipeTablePayload.reportTitle).toBe(
+        'EN 1993: Hot-rolled I-section properties',
+      );
+    }
 
     // Incompatible (series, mode) or unknown series/catalog MUST 404
     expect(

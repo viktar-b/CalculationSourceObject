@@ -37,7 +37,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-hot-formed-i-capacity-compression",
-    title="EN 1993: Hot-rolled I-section compression capacity",
+    title="EN 1993: Hot-rolled I-section compression resistance",
     metadata={
         "standard": "EN 1993-1-1 / EN 1993-1-5",
         "keyOutputs": [

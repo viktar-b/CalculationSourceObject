@@ -26,7 +26,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-back-to-back-equal-angles",
-    title="EN 1993: Back-to-back equal angle properties",
+    title="EN 1993: Back-to-back equal angles properties",
     metadata={
         "standard": "EN 1993-1-1 / EN 10056-1",
         "keyOutputs": [

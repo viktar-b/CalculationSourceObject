@@ -1,4 +1,4 @@
-"""Bending and lateral-torsional buckling resistance for circular hollow sections (CHS)."""
+"""Bending resistance for circular hollow sections (CHS) — not susceptible to LTB per EN 1993-1-1 Cl. 6.3.2.1(2)."""
 
 from typing import Annotated, Final
 
@@ -37,7 +37,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-chs-bending-ltb",
-    title="EN 1993: Circular hollow section bending and LTB resistance",
+    title="EN 1993: Circular hollow section bending resistance",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.2.5, 6.2.8 & 6.3.2.1 / EN 1993-1-6:2007",
         "keyOutputs": [
@@ -50,7 +50,7 @@ from .inputs import (
 )
 @section(
     id="bending-ltb",
-    title="Bending and lateral-torsional buckling resistance",
+    title="Bending resistance",
     root=True,
 )
 def calculate(

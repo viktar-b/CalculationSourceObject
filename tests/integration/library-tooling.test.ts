@@ -380,7 +380,8 @@ describe('parallel library verification and multi-branch test runner', () => {
     ) => {
       const dir = makeTempDir('cso-arch-subscript-');
       const relDir =
-        options?.relDir ?? 'calculations/standards/en1993/gen1/cen/clauses';
+        options?.relDir ??
+        'calculations/standards/en1993/gen1/cen/clauses/material';
       const targetDir = join(dir, relDir);
       mkdirSync(targetDir, { recursive: true });
       writeFileSync(
@@ -407,6 +408,7 @@ describe('parallel library verification and multi-branch test runner', () => {
               {
                 id: 'en1993-sample',
                 title: 'Sample',
+                shortTitle: 'Sample clause',
                 source: `${relDir}/sample.cso.py`,
                 function: 'calculate',
                 kind: 'shared',
@@ -507,13 +509,17 @@ describe('parallel library verification and multi-branch test runner', () => {
     writePy(
       kwGood,
       'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
-      minimalCalc(),
+      minimalCalc().replace(
+        'title="Sample"',
+        'title="Iceland National Annex parameters"',
+      ),
     );
     expect(
       checkArchitectureContract(kwGood, [
         {
           id: 'is-en1993-national-annex',
           title: 'Iceland National Annex parameters',
+          shortTitle: 'Partial factors & NDPs',
           source:
             'calculations/standards/en1993/gen1/is_na/clauses/national_annex.cso.py',
           function: 'calculate',
@@ -853,19 +859,20 @@ describe('parallel library verification and multi-branch test runner', () => {
 
     const nonEn1993MissingRoot = makeTempDir('cso-arch-en1992-root-');
     const en1992Rel =
-      'calculations/standards/en1992/gen1/cen/clauses/beam.cso.py';
+      'calculations/standards/en1992/gen1/cen/clauses/resistance/beam.cso.py';
     writePy(
       nonEn1993MissingRoot,
       en1992Rel,
       minimalCalc([
         'from _cso_bindings.core.geometry.sections.rectangle.calculate import calculate as rect',
-      ]),
+      ]).replace('title="Sample"', 'title="Beam"'),
     );
     expect(() =>
       checkArchitectureContract(nonEn1993MissingRoot, [
         {
           id: 'en1992-beam',
           title: 'Beam',
+          shortTitle: 'Beam resistance',
           source: en1992Rel,
           function: 'calculate',
         },
@@ -879,13 +886,14 @@ describe('parallel library verification and multi-branch test runner', () => {
       en1992Rel,
       minimalCalc([
         '# from _cso_bindings.core.geometry.sections.rectangle.calculate import calculate',
-      ]),
+      ]).replace('title="Sample"', 'title="Beam"'),
     );
     expect(
       checkArchitectureContract(commentOnlyRoot, [
         {
           id: 'en1992-beam',
           title: 'Beam',
+          shortTitle: 'Beam resistance',
           source: en1992Rel,
           function: 'calculate',
         },
@@ -1064,6 +1072,7 @@ describe('parallel library verification and multi-branch test runner', () => {
         {
           id: 'uk-en1993-hot-rolled-i-beam-check',
           title: 'UK NA beam check',
+          shortTitle: 'ULS beam check',
           source: ukAsmRel,
           function: 'calculate',
           projectRoot: 'calculations',
@@ -1073,6 +1082,229 @@ describe('parallel library verification and multi-branch test runner', () => {
     ).toThrow(
       /national overlay assembly module must not set "kind": "shared"/u,
     );
+
+    // Naming guardrails: missing shortTitle, redundant prefixes, BS 5950 / CEN prefixes,
+    // raw math underscores, sibling duplicates, unregistered stems/topics, and title drift
+    const namingDir = makeTempDir('cso-arch-naming-guardrails-');
+    const matRel =
+      'calculations/standards/en1993/gen1/cen/clauses/material/elastic_constants.cso.py';
+    const matRel2 =
+      'calculations/standards/en1993/gen1/cen/clauses/material/yield_strength.cso.py';
+    writePy(
+      namingDir,
+      matRel,
+      minimalCalc().replace('title="Sample"', 'title="Elastic constants"'),
+    );
+    writePy(
+      namingDir,
+      matRel2,
+      minimalCalc().replace('title="Sample"', 'title="Yield strength"'),
+    );
+
+    // Missing shortTitle rejected
+    expect(() =>
+      checkArchitectureContract(namingDir, [
+        {
+          id: 'en1993-elastic-constants',
+          title: 'Elastic constants',
+          source: matRel,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+        {
+          id: 'en1993-yield-strength',
+          title: 'Yield strength',
+          shortTitle: 'Yield strength',
+          source: matRel2,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/missing required non-empty "shortTitle"/u);
+
+    // Redundant EN 1993 prefix and raw math underscore in shortTitle rejected
+    expect(() =>
+      checkArchitectureContract(namingDir, [
+        {
+          id: 'en1993-elastic-constants',
+          title: 'Elastic constants',
+          shortTitle: 'EN 1993: Elastic M_cr',
+          source: matRel,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+        {
+          id: 'en1993-yield-strength',
+          title: 'Yield strength',
+          shortTitle: 'Yield strength',
+          source: matRel2,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/redundant standard\/jurisdiction prefix.*raw math subscript/su);
+
+    // Duplicate sibling shortTitle rejected
+    expect(() =>
+      checkArchitectureContract(namingDir, [
+        {
+          id: 'en1993-elastic-constants',
+          title: 'Elastic constants',
+          shortTitle: 'Steel properties',
+          source: matRel,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+        {
+          id: 'en1993-yield-strength',
+          title: 'Yield strength',
+          shortTitle: 'Steel properties',
+          source: matRel2,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/duplicate sibling shortTitle/u);
+
+    // Manifest vs Python @calculation(title) drift rejected
+    expect(() =>
+      checkArchitectureContract(namingDir, [
+        {
+          id: 'en1993-elastic-constants',
+          title: 'Drifted manifest title',
+          shortTitle: 'Elastic constants',
+          source: matRel,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+        {
+          id: 'en1993-yield-strength',
+          title: 'Yield strength',
+          shortTitle: 'Yield strength',
+          source: matRel2,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/does not match @calculation\(title="Elastic constants"\)/u);
+
+    // Unregistered assembly stem rejected
+    const badStemDir = makeTempDir('cso-arch-bad-stem-');
+    const badStemRel =
+      'calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/unknown_check.cso.py';
+    writePy(
+      badStemDir,
+      'calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/diagram.svg',
+      '<svg/>',
+    );
+    writePy(
+      badStemDir,
+      'calculations/standards/en1993/gen1/cen/assemblies/hot_rolled_i/inputs.py',
+      'X = 1\n',
+    );
+    writePy(badStemDir, badStemRel, minimalCalc());
+    expect(() =>
+      checkArchitectureContract(badStemDir, [
+        {
+          id: 'en1993-hot-rolled-i-unknown',
+          title: 'Sample',
+          shortTitle: 'Unknown check',
+          source: badStemRel,
+          function: 'calculate',
+          kind: 'report',
+        },
+      ]),
+    ).toThrow(/unregistered assembly stem "unknown_check"/u);
+
+    // Unregistered clause topic rejected
+    const badTopicDir = makeTempDir('cso-arch-bad-topic-');
+    const badTopicRel =
+      'calculations/standards/en1993/gen1/cen/clauses/mysteries/sample.cso.py';
+    writePy(badTopicDir, badTopicRel, minimalCalc());
+    expect(() =>
+      checkArchitectureContract(badTopicDir, [
+        {
+          id: 'en1993-mystery',
+          title: 'Sample',
+          shortTitle: 'Mystery clause',
+          source: badTopicRel,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/unregistered clause topic "mysteries"/u);
+
+    // Non-literal / f-string @calculation(title=...) rejected and multi-function files bind by report.function
+    const nonLiteralDir = makeTempDir('cso-arch-nonliteral-title-');
+    const nonLiteralRel =
+      'calculations/standards/en1993/gen1/cen/clauses/material/sample.cso.py';
+    writePy(
+      nonLiteralDir,
+      nonLiteralRel,
+      minimalCalc().replace('title="Sample"', 'title=f"Sample"'),
+    );
+    expect(() =>
+      checkArchitectureContract(nonLiteralDir, [
+        {
+          id: 'en1993-sample',
+          title: 'Sample',
+          shortTitle: 'Sample clause',
+          source: nonLiteralRel,
+          function: 'calculate',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/could not extract string literal @calculation\(title=\.\.\.\)/u);
+
+    const multiFnDir = makeTempDir('cso-arch-multifn-title-');
+    const multiFnRel =
+      'calculations/standards/en1993/gen1/cen/clauses/material/multi.cso.py';
+    writePy(
+      multiFnDir,
+      multiFnRel,
+      [
+        'from typing import Annotated',
+        'from cso_python import CalculationResults, calculation, section, symbol',
+        '',
+        '@calculation(id="en1993-first", title="First title")',
+        '@section(id="first", title="First", root=True)',
+        'def calc_first(',
+        '    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm")] = 1.0,',
+        ') -> CalculationResults:',
+        '    return {"x": x}',
+        '',
+        '@calculation(id="en1993-second", title="Second title")',
+        '@section(id="second", title="Second", root=True)',
+        'def calc_second(',
+        '    x: Annotated[float, symbol(glyph="x_{in}", description="Input", unit="mm")] = 1.0,',
+        ') -> CalculationResults:',
+        '    return {"x": x}',
+        '',
+      ].join('\n'),
+    );
+    expect(() =>
+      checkArchitectureContract(multiFnDir, [
+        {
+          id: 'en1993-second',
+          title: 'First title',
+          shortTitle: 'Second clause',
+          source: multiFnRel,
+          function: 'calc_second',
+          kind: 'shared',
+          group: 'Shared · EN 1993',
+        },
+      ]),
+    ).toThrow(/does not match @calculation\(title="Second title"\)/u);
   });
 
   test('extract-formula-history tracks branchDiff across move + heavy edit, deleted helpers, and deleted commits', () => {

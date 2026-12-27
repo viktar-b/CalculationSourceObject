@@ -36,7 +36,7 @@ export const DESIGN_BASES: Readonly<Record<DesignBasisId, DesignBasisMeta>> = {
     selectLabel: 'UK · BS EN 1993 NA',
     shortLabel: 'UK NA',
     description:
-      'UK National Annex LTB overlays for hot-rolled I/H, welded I, PFC, and RHS (NA.2.17/NA.2.18) and UK scalar NDPs (γ_M0 = 1.0, γ_M1 = 1.0, γ_M2 = 1.1, η = 1.0).',
+      'UK National Annex LTB overlays for hot-rolled I/H, welded I, PFC, and RHS (NA.2.15 / NA.2.17) and UK scalar NDPs (γ_M0 = 1.0, γ_M1 = 1.0, γ_M2 = 1.1, η = 1.0).',
     scalarNdps: {
       gamma_m0: 1.0,
       gamma_m1: 1.0,
@@ -112,43 +112,43 @@ export interface TableModeMeta {
 export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
   properties: {
     id: 'properties',
-    label: 'Gross Section Properties',
+    label: 'Gross Properties',
     shortLabel: 'Properties',
     description:
       'Nominal area, mass per metre, second moments of area, radii of gyration, section moduli, and torsional constants.',
   },
   compression: {
     id: 'compression',
-    label: 'Axial Compression Buckling',
+    label: 'Compression & Buckling',
     shortLabel: 'Compression',
     description:
       'EN 1993-1-1 section classification, effective area, and flexural/torsional buckling resistance N_b,Rd.',
   },
   'bending-ltb': {
     id: 'bending-ltb',
-    label: 'Bending & LTB Resistance',
+    label: 'Bending & LTB',
     shortLabel: 'Bending & LTB',
     description:
       'Cross-section bending resistance M_c,Rd and lateral-torsional buckling resistance M_b,Rd.',
   },
   'shear-web': {
     id: 'shear-web',
-    label: 'Shear & Web Force',
+    label: 'Shear & Web Transverse Force',
     shortLabel: 'Shear & Web',
     description:
       'Plastic shear resistance V_pl,Rd, shear utilization, high-shear factor, and web transverse force resistance F_Rd.',
   },
   tension: {
     id: 'tension',
-    label: 'Axial Tension Resistance',
+    label: 'Axial Tension',
     shortLabel: 'Tension',
     description:
       'Gross plastic yielding N_pl,Rd and net-section ultimate fracture N_u,Rd tension resistance.',
   },
   'beam-check': {
     id: 'beam-check',
-    label: 'Beam Sizing (ULS)',
-    shortLabel: 'Beam Sizer',
+    label: 'ULS Beam Check',
+    shortLabel: 'Beam',
     description:
       'Size every section in the series against applied moment, shear, and transverse force with automatic lightest-section selection.',
     isSizing: true,
@@ -162,8 +162,8 @@ export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
   },
   'beam-column-check': {
     id: 'beam-column-check',
-    label: 'Beam-Column Sizing (ULS)',
-    shortLabel: 'Beam-Column Sizer',
+    label: 'ULS Beam-Column Check',
+    shortLabel: 'Beam-Column',
     description:
       'Size every section in the series under combined axial compression, biaxial bending, and shear per EN 1993-1-1 Cl. 6.3.3.',
     isSizing: true,
@@ -177,6 +177,46 @@ export const TABLE_MODES: Readonly<Record<TableModeId, TableModeMeta>> = {
     ],
   },
 };
+
+export function resolveTableModeMeta(
+  mode: TableModeId,
+  shape?: SectionShape,
+): TableModeMeta {
+  const base = TABLE_MODES[mode];
+  if (mode === 'bending-ltb') {
+    if (shape === 'chs' || shape === 'shs') {
+      return {
+        ...base,
+        label: 'Bending Resistance',
+        shortLabel: 'Bending',
+        description:
+          'Cross-section bending resistance M_c,Rd (closed circular and square hollow sections are not susceptible to LTB per Cl. 6.3.2.1(2)).',
+      };
+    }
+    if (shape === 'ehs') {
+      return {
+        ...base,
+        label: 'Bending Resistance',
+        shortLabel: 'Bending',
+        description:
+          'Cross-section bending resistance M_c,Rd (excludes lateral-torsional buckling).',
+      };
+    }
+  }
+  if (
+    mode === 'shear-web' &&
+    (shape === 'chs' || shape === 'shs' || shape === 'rhs')
+  ) {
+    return {
+      ...base,
+      label: 'Shear Resistance',
+      shortLabel: 'Shear',
+      description:
+        'Plastic shear resistance V_pl,Rd, shear utilization, and high-shear reduction factor ρ_V.',
+    };
+  }
+  return base;
+}
 
 export const TABLE_MODE_ORDER: readonly TableModeId[] = [
   'properties',
@@ -1032,8 +1072,8 @@ export function getSupportedModesForShape(
   shape: SectionShape,
 ): readonly TableModeMeta[] {
   const mapping = SHAPE_MODE_REPORTS[shape];
-  return TABLE_MODE_ORDER.filter((mode) => Boolean(mapping[mode])).map(
-    (mode) => TABLE_MODES[mode],
+  return TABLE_MODE_ORDER.filter((mode) => Boolean(mapping[mode])).map((mode) =>
+    resolveTableModeMeta(mode, shape),
   );
 }
 

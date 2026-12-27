@@ -1,4 +1,4 @@
-"""Preloaded HSFG bolt preload and slip resistance (Categories B and C) per EN 1993-1-8 Cl. 3.9."""
+"""Preloaded high-strength bolt preload and slip resistance (Categories B and C) per EN 1993-1-8 Cl. 3.9."""
 
 from typing import Annotated
 
@@ -17,7 +17,7 @@ from .types import HoleType, PreloadedBoltClass, SlipCategory
 
 @calculation(
     id="en1993-bolt-preloaded",
-    title="EN 1993-1-8 preloaded HSFG bolt slip resistance",
+    title="EN 1993-1-8 preloaded high-strength bolt slip resistance",
     metadata={
         "standard": "EN 1993-1-8 Cl. 3.9 Tables 3.1, 3.6 & 3.7",
         "keyOutputs": [
@@ -28,7 +28,7 @@ from .types import HoleType, PreloadedBoltClass, SlipCategory
         ],
     },
 )
-@section(id="bolt-preloaded", title="Preloaded HSFG bolt slip resistance", root=True)
+@section(id="bolt-preloaded", title="Preloaded high-strength bolt slip resistance", root=True)
 def calculate(
     bolt_class: PreloadedBoltClass = 88,
     slip_category: SlipCategory = 2,

@@ -35,7 +35,7 @@ from .inputs import (
 
 @calculation(
     id="en1993-tee-split-from-i-tension",
-    title="EN 1993: Tee split from I-section tension resistance",
+    title="EN 1993: Tee split from I- or H-section tension resistance",
     metadata={
         "standard": "EN 1993-1-1 Cl. 6.2.3 / EN 10025-2/-3/-4:2019",
         "keyOutputs": [

@@ -16,6 +16,7 @@ export interface TableExportMetadata {
   readonly designBasis?: DesignBasisId;
   readonly designBasisLabel?: string;
   readonly reportId: string;
+  readonly reportTitle?: string;
   readonly parameters: readonly {
     readonly label: string;
     readonly value: string;
@@ -109,7 +110,7 @@ export function buildCsvExport(
       `${metadata.seriesName} (${metadata.standard})`,
       metadata.modeLabel,
       ...(basisMeta ? [basisMeta] : []),
-      `Report: ${metadata.reportId}`,
+      `Report: ${metadata.reportTitle ?? metadata.reportId}`,
     ]
       .map(escapeCsvCell)
       .join(','),
@@ -337,7 +338,7 @@ export function buildXlsxExport(payload: TableExportPayload): Uint8Array {
     { kind: 'text', value: `${metadata.seriesName} (${metadata.standard})` },
     { kind: 'text', value: metadata.modeLabel },
     ...(basisMeta ? [{ kind: 'text', value: basisMeta } as const] : []),
-    { kind: 'text', value: `Report: ${metadata.reportId}` },
+    { kind: 'text', value: `Report: ${metadata.reportTitle ?? metadata.reportId}` },
   ]);
 
   if (metadata.parameters.length > 0) {

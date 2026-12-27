@@ -23,7 +23,7 @@ PreloadedBoltClass: TypeAlias = Annotated[
     Literal[88, 109],
     symbol(
         glyph="c_{bp}",
-        description="Preloaded HSFG bolt property class (EN 1993-1-8 Cl. 3.1.2)",
+        description="Preloaded high-strength bolt property class (EN 1993-1-8 Cl. 3.1.2)",
         unit="",
         labels={
             88: "Class 8.8",

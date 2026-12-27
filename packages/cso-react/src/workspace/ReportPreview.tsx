@@ -33,6 +33,7 @@ export interface ReportPreviewScrollTarget {
 
 export interface ReportPreviewProps {
   readonly htmlUrl?: string;
+  readonly title?: string;
   readonly iframeRef?: RefObject<HTMLIFrameElement | null>;
   readonly searchQuery?: string;
   readonly activeMatchIndex?: number;
@@ -133,6 +134,7 @@ function scrollElementIntoPreview(
 
 export function ReportPreview({
   htmlUrl,
+  title,
   iframeRef: externalIframeRef,
   searchQuery = '',
   activeMatchIndex = 0,
@@ -142,7 +144,9 @@ export function ReportPreview({
   onAnchorSelect,
   scrollTarget,
 }: ReportPreviewProps) {
-  const [html, setHtml] = useState<string>();
+  const [html, setHtml] = useState<string | undefined>(() =>
+    htmlUrl ? getCachedWorkspacePreviewHtml(htmlUrl)?.html : undefined,
+  );
   const [error, setError] = useState<string>();
   const [frameReady, setFrameReady] = useState(false);
   const [frameHeight, setFrameHeight] = useState<number>();
@@ -520,7 +524,7 @@ export function ReportPreview({
     <iframe
       ref={iframeRef}
       id="report"
-      title="Formula sheet"
+      title={title || 'Formula sheet'}
       sandbox="allow-same-origin allow-modals"
       scrolling="no"
       data-report-src={htmlUrl}

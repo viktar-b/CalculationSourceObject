@@ -16,7 +16,7 @@ from .ndp import (
 
 @calculation(
     id="uk-en1993-ltb-curves",
-    title="UK NA.2.17: Lateral-torsional buckling curve parameters",
+    title="UK NA to BS EN 1993: Lateral-torsional buckling curve parameters (NA.2.17)",
     metadata={
         "standard": "NA to BS EN 1993-1-1 Cl. NA.2.17 / EN 1993-1-1 Tables 6.3–6.4",
         "keyOutputs": [

@@ -276,6 +276,9 @@ async function main() {
       id: entry.id,
       canonicalPath,
       title: entry.title,
+      ...(entry.shortTitle !== undefined
+        ? { shortTitle: entry.shortTitle }
+        : {}),
       ...(entry.description !== undefined
         ? { description: entry.description }
         : {}),

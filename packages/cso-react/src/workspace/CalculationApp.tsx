@@ -1627,8 +1627,11 @@ export function CalculationApp({
           {breadcrumbText} /
         </span>
       )}
-      <span className="min-w-0 truncate text-xs font-medium text-foreground">
-        {selected?.title ?? 'Select calculation'}
+      <span
+        className="min-w-0 truncate text-xs font-medium text-foreground"
+        title={selected?.title}
+      >
+        {selected?.shortTitle ?? selected?.title ?? 'Select calculation'}
       </span>
     </div>
   ) : (
@@ -2075,6 +2078,7 @@ export function CalculationApp({
       ) : (
         <ReportPreview
           htmlUrl={run ? resolveApiAsset(base, run.html) : undefined}
+          title={selected?.title}
           iframeRef={previewIframeRef}
           searchQuery={pageSearchQuery}
           activeMatchIndex={pageSearchActiveIndex}

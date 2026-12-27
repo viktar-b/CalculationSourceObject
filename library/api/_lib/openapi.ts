@@ -203,7 +203,7 @@ export function buildOpenApiSpec(
           operationId: 'listReports',
           tags: ['Discovery'],
           summary: 'List all available calculations',
-          description: `Returns the full catalog of ${reportCount} calculations with IDs, titles, groups, descriptions, governing standards, tags, and kind ("report" or "shared").`,
+          description: `Returns the full catalog of ${reportCount} calculations with IDs, titles, concise shortTitle labels, groups, descriptions, governing standards, tags, and kind ("report" or "shared").`,
           responses: {
             '200': {
               description: 'Array of catalog report summaries',
@@ -343,7 +343,7 @@ export function buildOpenApiSpec(
           summary:
             'Evaluate a CDN-cacheable verified resistance or property table for one standard section series',
           description:
-            'Evaluates all nominal sections in one standard European (EN) steel section series for a supported table mode (properties, compression, bending-ltb, shear-web, tension, beam-check, beam-column-check) and design basis (cen, uk, or de) in a single @cs-object/core-verified request. Supply optional design parameter overrides as query parameters (omitted parameters use the mode and design-basis defaults, including UK National Annex overlays for I/H, PFC, and RHS LTB/beam/beam-column modes, UK NA.2.18 k_c coupling, and German DIN NA gamma_m1 = 1.1). Includes massBySectionId so non-properties modes do not need a second batch call. Cached at the edge for 24 hours; parameter-free properties tables are served directly from build-time verified artifacts.',
+            'Evaluates all nominal sections in one standard European (EN) steel section series for a supported table mode (properties, compression, bending-ltb, shear-web, tension, beam-check, beam-column-check) and design basis (cen, uk, or de) in a single @cs-object/core-verified request. Supply optional design parameter overrides as query parameters (omitted parameters use the mode and design-basis defaults, including UK National Annex overlays for I/H, PFC, and RHS LTB/beam/beam-column modes, EN 1993-1-1 Table 6.6 / UK NA.2.17 k_c coupling, and German DIN NA gamma_m1 = 1.1). Includes massBySectionId so non-properties modes do not need a second batch call. Cached at the edge for 24 hours; parameter-free properties tables are served directly from build-time verified artifacts.',
           parameters: [
             { $ref: '#/components/parameters/SectionCatalog' },
             { $ref: '#/components/parameters/SectionSeries' },
@@ -1064,6 +1064,11 @@ export function buildOpenApiSpec(
           properties: {
             id: { type: 'string', pattern: '^[a-z][a-z0-9-]*$' },
             title: { type: 'string' },
+            shortTitle: {
+              type: 'string',
+              description:
+                'Optional concise display label used in navigation trees, search rows, and workspace top bars.',
+            },
             source: { type: 'string' },
             group: { type: 'string' },
             description: { type: 'string' },
@@ -1625,6 +1630,7 @@ export function buildOpenApiSpec(
             'mode',
             'basis',
             'reportId',
+            'reportTitle',
             'sourceClosureHash',
             'fixedParams',
             'columns',
@@ -1639,6 +1645,7 @@ export function buildOpenApiSpec(
             mode: { type: 'string', enum: [...TABLE_MODE_ORDER] },
             basis: { type: 'string', enum: [...DESIGN_BASIS_IDS] },
             reportId: { type: 'string' },
+            reportTitle: { type: 'string' },
             sourceClosureHash: { type: 'string' },
             fixedParams: {
               type: 'object',
