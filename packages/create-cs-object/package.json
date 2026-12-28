@@ -27,8 +27,8 @@
     "lint": "biome lint src tests template/scripts"
   },
   "devDependencies": {
-    "@base-ui/react": "^1.9.0",
-    "@biomejs/biome": "2.6.11",
+    "@base-ui/react": "^1.10.0",
+    "@biomejs/biome": "2.6.12",
     "@cs-object/cli": "1.2.0",
     "@cs-object/core": "1.2.0",
     "@cs-object/python-source": "file:../cso-python",
@@ -41,9 +41,9 @@
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tsdown": "^0.23.11",
+    "tsdown": "^0.23.12",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "zod": "^4.6.7"
   },
   "repository": {

@@ -75,8 +75,8 @@
     "pretest": "npm run build"
   },
   "devDependencies": {
-    "@base-ui/react": "^1.9.0",
-    "@biomejs/biome": "2.6.11",
+    "@base-ui/react": "^1.10.0",
+    "@biomejs/biome": "2.6.12",
     "@tailwindcss/cli": "^4.3.5",
     "@types/node": "^26",
     "@types/react": "^19",
@@ -86,7 +86,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
-    "tsdown": "^0.23.11",
+    "tsdown": "^0.23.12",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },

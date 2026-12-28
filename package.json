@@ -38,7 +38,7 @@
     "test:ci": "node --test scripts/check-ci.test.ts scripts/check-windows-powershell-docs.test.ts scripts/check-authoring-guidance.test.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@types/node": "^26",
     "@types/react": "^19",
     "@types/react-dom": "^19",
