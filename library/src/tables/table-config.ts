@@ -1,5 +1,9 @@
 import type { CalculationDefinition } from '@cs-object/core';
-import type { SectionSeriesId, SectionShape } from '../catalog/api.ts';
+import type {
+  SectionRegion,
+  SectionSeriesId,
+  SectionShape,
+} from '../catalog/api.ts';
 
 export const DESIGN_BASIS_IDS = ['cen', 'uk', 'de'] as const;
 export type DesignBasisId = (typeof DESIGN_BASIS_IDS)[number];
@@ -74,6 +78,84 @@ export const EN1993_CONNECTION_REPORT_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Scalar NDP parameters that vary across supported National Annexes (CEN / UK / DE).
+ * `gamma_m0` is 1.0 across CEN, UK NA, and DE DIN NA, so only `gamma_m1`, `gamma_m2`,
+ * and `eta` can produce a Class 1 regional numerical difference.
+ */
+export const SCALAR_NDP_TRACKED_KEYS = ['gamma_m1', 'gamma_m2', 'eta'] as const;
+export type ScalarNdpKey = (typeof SCALAR_NDP_TRACKED_KEYS)[number];
+
+/**
+ * Exact set of tracked scalar NDP inputs declared by each CEN report's Python signature.
+ * Verified against all `.cso.py` sources by the catalog contract test to prevent drift.
+ */
+export const CEN_REPORT_SCALAR_NDP_KEYS: Readonly<
+  Record<string, readonly ScalarNdpKey[]>
+> = {
+  'en1993-back-to-back-equal-angles-capacity-compression': ['gamma_m1'],
+  'en1993-back-to-back-equal-angles-tension': ['gamma_m2'],
+  'en1993-back-to-back-unequal-angles-capacity-compression': ['gamma_m1'],
+  'en1993-back-to-back-unequal-angles-tension': ['gamma_m2'],
+  'en1993-bolt-nonpreloaded': ['gamma_m2'],
+  'en1993-chs-beam-column-check': ['gamma_m1'],
+  'en1993-chs-capacity-compression': ['gamma_m1'],
+  'en1993-chs-interaction': ['gamma_m1'],
+  'en1993-chs-tension': ['gamma_m2'],
+  'en1993-ehs-capacity-compression': ['gamma_m1'],
+  'en1993-ehs-tension': ['gamma_m2'],
+  'en1993-equal-leg-angle-capacity-compression': ['gamma_m1'],
+  'en1993-equal-leg-angle-compression-one-leg': ['gamma_m1'],
+  'en1993-equal-leg-angle-tension': ['gamma_m2'],
+  'en1993-fillet-weld': ['gamma_m2'],
+  'en1993-flexural-buckling-member': ['gamma_m1'],
+  'en1993-hot-formed-i-beam-check': ['gamma_m1', 'eta'],
+  'en1993-hot-formed-i-beam-column-check': ['gamma_m1', 'eta'],
+  'en1993-hot-formed-i-bending-ltb': ['gamma_m1'],
+  'en1993-hot-formed-i-capacity-compression': ['gamma_m1'],
+  'en1993-hot-formed-i-interaction': ['gamma_m1'],
+  'en1993-hot-formed-i-shear-web': ['gamma_m1', 'eta'],
+  'en1993-hot-formed-i-tension': ['gamma_m2'],
+  'en1993-lateral-torsional-buckling': ['gamma_m1'],
+  'en1993-pfc-beam-check': ['gamma_m1', 'eta'],
+  'en1993-pfc-beam-column-check': ['gamma_m1', 'eta'],
+  'en1993-pfc-bending-ltb': ['gamma_m1'],
+  'en1993-pfc-capacity-compression': ['gamma_m1'],
+  'en1993-pfc-compression-web-connected': ['gamma_m1'],
+  'en1993-pfc-interaction': ['gamma_m1'],
+  'en1993-pfc-shear-web': ['gamma_m1', 'eta'],
+  'en1993-pfc-tension': ['gamma_m2'],
+  'en1993-rhs-beam-check': ['gamma_m1', 'eta'],
+  'en1993-rhs-beam-column-check': ['gamma_m1', 'eta'],
+  'en1993-rhs-bending-ltb': ['gamma_m1'],
+  'en1993-rhs-capacity-compression': ['gamma_m1'],
+  'en1993-rhs-interaction': ['gamma_m1'],
+  'en1993-rhs-shear': ['eta'],
+  'en1993-rhs-tension': ['gamma_m2'],
+  'en1993-shear-resistance': ['eta'],
+  'en1993-shs-beam-check': ['eta'],
+  'en1993-shs-beam-column-check': ['gamma_m1', 'eta'],
+  'en1993-shs-capacity-compression': ['gamma_m1'],
+  'en1993-shs-interaction': ['gamma_m1'],
+  'en1993-shs-shear': ['eta'],
+  'en1993-shs-tension': ['gamma_m2'],
+  'en1993-tee-split-from-i-capacity-compression': ['gamma_m1'],
+  'en1993-tee-split-from-i-tension': ['gamma_m2'],
+  'en1993-tension-resistance': ['gamma_m2'],
+  'en1993-torsional-flexural-buckling': ['gamma_m1'],
+  'en1993-unequal-leg-angle-capacity-compression': ['gamma_m1'],
+  'en1993-unequal-leg-angle-compression-one-leg': ['gamma_m1'],
+  'en1993-unequal-leg-angle-tension': ['gamma_m2'],
+  'en1993-web-transverse-force': ['gamma_m1'],
+  'en1993-welded-i-beam-check': ['gamma_m1', 'eta'],
+  'en1993-welded-i-beam-column-check': ['gamma_m1', 'eta'],
+  'en1993-welded-i-bending-ltb': ['gamma_m1'],
+  'en1993-welded-i-compression': ['gamma_m1'],
+  'en1993-welded-i-interaction': ['gamma_m1'],
+  'en1993-welded-i-shear-web': ['gamma_m1', 'eta'],
+  'en1993-welded-i-tension': ['gamma_m2'],
+};
+
+/**
  * Resolve Class 1 scalar NDPs for a specific EN 1993 report under the active basis.
  * UK NA to BS EN 1993-1-8 Table NA.1 retains γ_M2,conn = 1.25 for bolts and welds,
  * distinct from BS EN 1993-1-1 NA.2.15 cross-section tension γ_M2 = 1.1.
@@ -87,6 +169,120 @@ export function resolveScalarNdpsForReport(
     return { ...base, gamma_m2: 1.25 };
   }
   return base;
+}
+
+/**
+ * Return only the Class 1 scalar NDPs that are declared by `reportId` AND differ
+ * numerically from CEN recommended values under `basis`.
+ * Returns `{}` for `cen`, non-CEN reports (`uk-*`, `de-*`), geometry reports, and
+ * unaffected CEN reports (e.g. properties, connections, fire, tolerances).
+ */
+export function resolveDifferingScalarNdpsForReport(
+  reportId: string,
+  basis: DesignBasisId,
+): Readonly<Record<string, number>> {
+  if (basis === 'cen') return {};
+  const declaredKeys = CEN_REPORT_SCALAR_NDP_KEYS[reportId];
+  if (!declaredKeys || declaredKeys.length === 0) return {};
+  const cenNdps = resolveScalarNdpsForReport(reportId, 'cen');
+  const targetNdps = resolveScalarNdpsForReport(reportId, basis);
+  const diff: Record<string, number> = {};
+  for (const key of declaredKeys) {
+    const targetVal = targetNdps[key];
+    const cenVal = cenNdps[key];
+    if (
+      targetVal !== undefined &&
+      cenVal !== undefined &&
+      Math.abs(targetVal - cenVal) > 1e-9
+    ) {
+      diff[key] = targetVal;
+    }
+  }
+  return diff;
+}
+
+export function hasDifferingScalarNdpsForReport(
+  reportId: string,
+  basis: DesignBasisId,
+): boolean {
+  return (
+    Object.keys(resolveDifferingScalarNdpsForReport(reportId, basis)).length > 0
+  );
+}
+
+/**
+ * True when a CEN report has either a Class 3 regional overlay or at least one
+ * differing Class 1 scalar NDP under any non-CEN basis (`uk` or `de`).
+ */
+export function isCenReportAffectedByAnyBasis(reportId: string): boolean {
+  if (UK_CLASS3_OVERLAY_BY_CEN_ID.has(reportId)) return true;
+  return DESIGN_BASIS_ORDER.some(
+    (basis) =>
+      basis !== 'cen' && hasDifferingScalarNdpsForReport(reportId, basis),
+  );
+}
+
+export type ReportRegionalStatus =
+  | 'class3-overlay'
+  | 'region-clause'
+  | 'scalar-ndp'
+  | 'none';
+
+export function classifyReportRegionalStatus(
+  reportId: string,
+  basis: DesignBasisId,
+): ReportRegionalStatus {
+  if (basis === 'cen') return 'none';
+  if (basis === 'uk' && UK_CLASS3_OVERLAY_BY_UK_ID.has(reportId)) {
+    return 'class3-overlay';
+  }
+  if (REGION_ONLY_CLAUSE_JURISDICTION[reportId] === basis) {
+    return 'region-clause';
+  }
+  if (hasDifferingScalarNdpsForReport(reportId, basis)) {
+    return 'scalar-ndp';
+  }
+  return 'none';
+}
+
+export interface ActiveBasisNdpChip {
+  readonly key: ScalarNdpKey;
+  readonly label: string;
+  readonly value: string;
+  readonly custom: boolean;
+}
+
+export function formatBasisNdpChips(
+  reportId: string,
+  basis: DesignBasisId,
+  explicitInputs?: Readonly<Record<string, string>>,
+): readonly ActiveBasisNdpChip[] {
+  const differing = resolveDifferingScalarNdpsForReport(reportId, basis);
+  const out: ActiveBasisNdpChip[] = [];
+  for (const key of SCALAR_NDP_TRACKED_KEYS) {
+    const basisVal = differing[key];
+    if (basisVal === undefined) continue;
+    const rawOverride = explicitInputs?.[key]?.trim();
+    const parsedOverride =
+      rawOverride !== undefined && rawOverride !== ''
+        ? Number(rawOverride)
+        : undefined;
+    const hasCustomOverride =
+      parsedOverride !== undefined &&
+      Number.isFinite(parsedOverride) &&
+      Math.abs(parsedOverride - basisVal) > 1e-9;
+    const resolvedNum = hasCustomOverride ? parsedOverride : basisVal;
+    const formattedValue = Number.isInteger(resolvedNum)
+      ? resolvedNum.toFixed(1)
+      : String(resolvedNum);
+    out.push({
+      key,
+      label: PARAMETER_FRIENDLY_LABELS[key] ?? key,
+      value: formattedValue,
+      custom: hasCustomOverride,
+    });
+  }
+  return out;
 }
 
 export type TableModeId =
@@ -522,6 +718,81 @@ export const SERIES_GROUPS: readonly SeriesGroupMeta[] = [
     ids: ['equal-angle', 'unequal-angle', 'tee-ub', 'tee-uc'],
   },
 ];
+
+const SERIES_GROUP_ORDER_BY_BASIS: Readonly<
+  Record<DesignBasisId, readonly string[]>
+> = {
+  cen: [
+    'European I & H',
+    'UK Open Sections',
+    'Hollow Sections',
+    'Angles & Tees',
+  ],
+  uk: [
+    'UK Open Sections',
+    'Hollow Sections',
+    'Angles & Tees',
+    'European I & H',
+  ],
+  de: [
+    'European I & H',
+    'Hollow Sections',
+    'Angles & Tees',
+    'UK Open Sections',
+  ],
+};
+
+export function orderSeriesGroupsForBasis(
+  basis: DesignBasisId,
+): readonly SeriesGroupMeta[] {
+  const order = SERIES_GROUP_ORDER_BY_BASIS[basis];
+  const byLabel = new Map(SERIES_GROUPS.map((group) => [group.label, group]));
+  const ordered: SeriesGroupMeta[] = [];
+  for (const label of order) {
+    const group = byLabel.get(label);
+    if (group) ordered.push(group);
+  }
+  for (const group of SERIES_GROUPS) {
+    if (!ordered.includes(group)) ordered.push(group);
+  }
+  return ordered;
+}
+
+/**
+ * Whether a standard steel section series belongs to the primary regional catalog
+ * for `basis`:
+ * - `cen`: all 20 EN series
+ * - `uk`: 15 UK-available series (`regions` includes `'uk'`, excluding continental-only IPE/HEA/HEB/HEM/UPE)
+ * - `de`: 14 continental EU/DIN-primary series (`regions[0] === 'eu'`, excluding UK-primary UB/UC/UBP/PFC/UB-UC Tees)
+ */
+export function isSeriesPrimaryForBasis(
+  series: { readonly regions: readonly SectionRegion[] },
+  basis: DesignBasisId,
+): boolean {
+  if (basis === 'uk') return series.regions.includes('uk');
+  if (basis === 'de') return series.regions[0] === 'eu';
+  return true;
+}
+
+/**
+ * Order compatible section series so the active design basis's primary profiles
+ * appear first (e.g. UB/UC/UBP before IPE/HEA/HEB/HEM and PFC before UPE under UK NA).
+ */
+export function orderCompatibleSeriesForBasis<
+  T extends { readonly regions: readonly SectionRegion[] },
+>(series: readonly T[], basis: DesignBasisId): readonly T[] {
+  if (basis !== 'uk') return series;
+  const ukPrimary: T[] = [];
+  const rest: T[] = [];
+  for (const item of series) {
+    if (item.regions[0] === 'uk') {
+      ukPrimary.push(item);
+    } else {
+      rest.push(item);
+    }
+  }
+  return [...ukPrimary, ...rest];
+}
 
 export const QUICK_SERIES_IDS: readonly SectionSeriesId[] = [
   'ipe',

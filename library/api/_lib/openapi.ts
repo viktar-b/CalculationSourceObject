@@ -480,8 +480,11 @@ export function buildOpenApiSpec(
           tags: ['Execution'],
           summary: 'Execute a calculation and return verified outputs',
           description:
-            'Executes the calculation once, independently verifies every formula against Python observations, and returns a map of named public output values. Omitted parameters fall back to their declared defaults. Use POST /api/v1/reports/{id}/runs followed by GET .../steps.json when you also need engineering check pass/fail outcomes, applicability qualifications, units, or formula traces.',
-          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+            'Executes the calculation once, independently verifies every formula against Python observations, and returns a map of named public output values. Omitted parameters fall back to their declared defaults (or Class 1 scalar NDPs when ?basis=cen|uk|de is supplied). Use POST /api/v1/reports/{id}/runs followed by GET .../steps.json when you also need engineering check pass/fail outcomes, applicability qualifications, units, or formula traces.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/DesignBasis' },
+          ],
           requestBody: {
             required: true,
             description:
@@ -544,8 +547,11 @@ export function buildOpenApiSpec(
           summary:
             'Retrieve the CDN-cacheable verified default run for a calculation',
           description:
-            'Evaluates the calculation using its declared default inputs and returns outputs, verification checks, and deterministic signed artifact links (html, evidence, steps). Cached at the edge for 24 hours.',
-          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+            'Evaluates the calculation using its declared default inputs (optionally overlaid with Class 1 scalar NDPs for ?basis=cen|uk|de) and returns outputs, verification checks, and deterministic signed artifact links (html, evidence, steps). Cached at the edge for 24 hours.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/DesignBasis' },
+          ],
           responses: {
             '200': {
               description:
@@ -576,8 +582,11 @@ export function buildOpenApiSpec(
           operationId: 'calculateReportBatch',
           tags: ['Execution'],
           summary: `Evaluate up to ${HOSTED_BATCH_MAX_ROWS} verified input rows in one hosted request`,
-          description: `Compiles the calculation once and verifies up to ${HOSTED_BATCH_MAX_ROWS} rows in a single stateless hosted request (${HOSTED_BATCH_MAX_BODY_BYTES / 1024} KiB max body size; run @cs-object/cli locally for up to 10,000 rows / 4 MiB). Supply either columnar arrays ("columns" + array "rows") or object rows ("rows" without "columns"), plus optional "fixed" inputs, "outputs" projection, and "onError" ("collect" default or "fail-fast").`,
-          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+          description: `Compiles the calculation once and verifies up to ${HOSTED_BATCH_MAX_ROWS} rows in a single stateless hosted request (${HOSTED_BATCH_MAX_BODY_BYTES / 1024} KiB max body size; run @cs-object/cli locally for up to 10,000 rows / 4 MiB). Supply either columnar arrays ("columns" + array "rows") or object rows ("rows" without "columns"), plus optional "fixed" inputs, "outputs" projection, and "onError" ("collect" default or "fail-fast"). Optional ?basis=cen|uk|de applies Class 1 scalar NDPs below fixed and row inputs.`,
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/DesignBasis' },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -642,8 +651,11 @@ export function buildOpenApiSpec(
           summary:
             'Create a verified calculation run with report artifact URLs',
           description:
-            'Executes and verifies the calculation, prepares the full FormulaSheet document, and returns outputs, verification checks, and signed artifact URLs (html, evidence, steps) containing the "?t=" run token needed across serverless invocations. Render PDF locally from evidence.json (@cs-object/react <PreparedFormulaSheet />) or report.html.',
-          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+            'Executes and verifies the calculation, prepares the full FormulaSheet document, and returns outputs, verification checks, and signed artifact URLs (html, evidence, steps) containing the "?t=" run token needed across serverless invocations. Optional ?basis=cen|uk|de applies Class 1 scalar NDPs below explicit inputs. Render PDF locally from evidence.json (@cs-object/react <PreparedFormulaSheet />) or report.html.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/DesignBasis' },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -684,8 +696,11 @@ export function buildOpenApiSpec(
           summary:
             'Resolve a CDN-cacheable verified calculation run for canonical query inputs',
           description:
-            'Evaluates and independently verifies a calculation for numeric input overrides supplied as query parameters (omitted defaulted inputs use declared defaults) and returns a deterministic UUIDv5 run ID, outputs, verification checks, and signed artifact links (html, evidence, steps). Identical resolved inputs always map to the same deterministic run ID and signed artifact URLs across GET /runs/resolve, GET /default-run, and POST /runs. Cached at the edge for 24 hours.',
-          parameters: [{ $ref: '#/components/parameters/ReportId' }],
+            'Evaluates and independently verifies a calculation for numeric input overrides supplied as query parameters (omitted defaulted inputs use declared defaults, optionally overlaid with Class 1 scalar NDPs for ?basis=cen|uk|de) and returns a deterministic UUIDv5 run ID, outputs, verification checks, and signed artifact links (html, evidence, steps). Identical resolved inputs always map to the same deterministic run ID and signed artifact URLs across GET /runs/resolve, GET /default-run, and POST /runs. Cached at the edge for 24 hours.',
+          parameters: [
+            { $ref: '#/components/parameters/ReportId' },
+            { $ref: '#/components/parameters/DesignBasis' },
+          ],
           responses: {
             '200': {
               description:

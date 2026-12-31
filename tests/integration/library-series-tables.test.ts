@@ -17,8 +17,8 @@ import {
   CalculationDefinitionSchema,
 } from '@cs-object/core';
 import { readReportIdFromHash } from '@cs-object/react/workspace';
-import { chromium } from 'playwright';
-import { describe, expect, test } from 'vitest';
+import { type Browser, chromium } from 'playwright';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
   getTablesIndexMetadata,
   renderSpaRouteHtml,
@@ -68,6 +68,7 @@ import {
   buildExportFilename,
   buildXlsxExport,
 } from '../../library/src/tables/export.ts';
+import { resolveInitialDesignBasis } from '../../library/src/tables/SeriesTablesPage.tsx';
 import {
   DESIGN_BASIS_IDS,
   DESIGN_BASIS_STORAGE_KEY,
@@ -867,6 +868,32 @@ describe('3. Series table config, 20 series, Design Basis routing, UK NA.2.18 k_
     expect(readReportIdFromHash('#en1993-hot-formed-i-beam-check?a=1')).toBe(
       'en1993-hot-formed-i-beam-check',
     );
+
+    // Unaffected CEN sheet omits noisy ?basis=de / ?basis=uk in drilldown hrefs
+    const propsDeHref = buildReportDrilldownHref(
+      'en1993-hot-formed-i-section',
+      { section_depth: 300 },
+      { basis: 'de' },
+    );
+    expect(
+      new URL(propsDeHref, 'https://library.cs-object.com').searchParams.has(
+        'basis',
+      ),
+    ).toBe(false);
+
+    // resolveInitialDesignBasis handles both uk- and de- report prefixes
+    expect(
+      resolveInitialDesignBasis({ report: 'uk-en1993-hot-rolled-i-beam-check' }),
+    ).toBe('uk');
+    expect(
+      resolveInitialDesignBasis({ report: 'de-en1993-national-annex' }),
+    ).toBe('de');
+    expect(
+      resolveInitialDesignBasis({
+        report: 'uk-en1993-hot-rolled-i-beam-check',
+        basis: 'de',
+      }),
+    ).toBe('de');
   });
 });
 
@@ -2186,11 +2213,13 @@ function startDevServer(): Promise<{
 }
 
 describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Design Basis, sizer, export, navigation state, and preset picker', () => {
-  test('navigates between calculations and EC3 rail Tables, switches CEN/UK/DE bases, persists state, clears stale drilldowns, and applies presets', {
-    timeout: 180_000,
-  }, async () => {
-    const bindingsDir = join(libraryDir, 'calculations', '_cso_bindings');
-    const hadBindings = existsSync(bindingsDir);
+  const bindingsDir = join(libraryDir, 'calculations', '_cso_bindings');
+  let hadBindings = false;
+  let server: Awaited<ReturnType<typeof startDevServer>>;
+  let browser: Browser;
+
+  beforeAll(async () => {
+    hadBindings = existsSync(bindingsDir);
     if (!hadBindings) {
       const python = resolvePython(libraryDir);
       const res = spawnSync(
@@ -2200,9 +2229,21 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       );
       expect(res.status, res.stderr || res.stdout).toBe(0);
     }
+    server = await startDevServer();
+    browser = await chromium.launch();
+  }, 60_000);
 
-    const server = await startDevServer();
-    const browser = await chromium.launch();
+  afterAll(async () => {
+    await browser?.close();
+    await server?.stop();
+    if (!hadBindings) {
+      rmSync(bindingsDir, { recursive: true, force: true });
+    }
+  });
+
+  test('navigates between calculations and EC3 rail Tables, switches CEN/UK/DE bases, persists state, clears stale drilldowns, and applies presets', {
+    timeout: 240_000,
+  }, async () => {
     try {
       // 0. Verify dev middleware HTTP parity: dot-containing section IDs, canonical tables,
       //    308 legacy /calc redirect, 302 Class 1 fallback, 404 invalid routes, and Markdown negotiation.
@@ -2738,31 +2779,37 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           Number(
             new URLSearchParams(window.location.search).get('section_depth'),
           ) === 460 &&
-          new URLSearchParams(window.location.search).get('basis') === 'uk',
+          !new URLSearchParams(window.location.search).has('basis'),
       );
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
-      // Same-profile sibling hop preserves ← Back to UB Table and sticky section chip
+      // Same-profile sibling hop preserves ← Back to UB Table, sticky section chip, and active UK region
       await backToTableLink.waitFor({ state: 'visible' });
       await stickyChip.waitFor({ state: 'visible' });
+      expect(await basisSelect.inputValue()).toBe('uk');
+      expect(
+        (await page.locator('[data-slot="active-basis-chip"]').textContent()) ??
+          '',
+      ).toContain('UK · CEN identical');
       expect(
         await page.locator('[data-slot="url-param-warning"]').count(),
       ).toBe(0);
 
-      // Clicking Reset clears sticky section chip, ← Back to Table, and geometry overrides while keeping ?basis=uk
+      // Clicking Reset clears sticky section chip, ← Back to Table, and geometry overrides (URL stays clean on unaffected properties)
       await page.locator('[data-slot="reset-sticky-section"]').click();
       await page.waitForFunction(
         () =>
           window.location.pathname ===
             '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
-          window.location.search === '?basis=uk',
+          window.location.search === '',
       );
       await page
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
+      expect(await basisSelect.inputValue()).toBe('uk');
       expect(
         await page.locator('[data-slot="back-to-table-link"]').count(),
       ).toBe(0);
@@ -2776,12 +2823,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         () =>
           window.location.pathname ===
             '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
-          window.location.search === '',
+          window.location.search === '' &&
+          document.querySelector('[data-slot="active-basis-chip"]')?.getAttribute('data-basis') === 'cen',
       );
-      await page
-        .getByRole('status')
-        .filter({ hasText: 'Report ready' })
-        .waitFor({ timeout: 30_000 });
 
       // Switch to a second report in sidebar, then verify Browser Back & Forward work cleanly
       await hotRolledBeamLink.click();
@@ -2879,8 +2923,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .getAttribute('aria-selected'),
       ).toBe('true');
 
-      // 8. Legacy root-only /#<validReportId>?k=v upgrades via replaceState to canonical path,
-      //    AND "Open tables ↗" on a CEN sheet passes ?basis=cen (never silently flipping to localStorage 'de'!)
+      // 8. Legacy root-only /#<validReportId>?k=v upgrades via replaceState to canonical path;
+      //    unaffected CHS beam-check preserves active localStorage region ('cen' here),
+      //    and NDP-affected CEN sheet without ?basis= ALWAYS stays deterministic CEN even when localStorage is 'de'!
       await page.goto(
         `${server.origin}/#en1993-chs-beam-check?outside_diameter=48.3&wall_thickness=5&manufacturing_process=1`,
         {
@@ -2941,6 +2986,33 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           )
           .getAttribute('aria-current'),
       ).toBe('true');
+
+      // Direct load of an NDP-affected CEN sheet without ?basis= overrides persisted localStorage='de' back to deterministic CEN
+      await page.evaluate(
+        (key) => window.localStorage.setItem(key, 'de'),
+        DESIGN_BASIS_STORAGE_KEY,
+      );
+      await page.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/compression`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await page
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await basisSelect.inputValue()).toBe('cen');
+      expect(
+        await page
+          .locator('[data-slot="active-basis-chip"]')
+          .getAttribute('data-basis'),
+      ).toBe('cen');
+      await page.getByRole('button', { name: 'Inputs' }).click();
+      expect(
+        await page
+          .locator('[data-slot="section-preset-picker"]')
+          .getByRole('link', { name: /Open tables/i })
+          .getAttribute('href'),
+      ).toBe('/tables/en/ipe/compression?basis=cen');
 
       // 9. Verify ← Back to <Series> Table restores exact canonical /tables/en/ub/beam-check?basis=uk
       //    even after browsing another series via the rail
@@ -4045,10 +4117,20 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .click();
         await assertSidebarZeroOverflow(`${width}x${height}:sheets-longest`);
 
-        // Switch Region to UK so longest UK-badged rows ("Compression & biaxial bending" + UK badge) are overflow-tested
+        // Switch Region to UK and DE (both All and regional-diffs filter) so all badges & filter pills are overflow-tested
         const regionPicker = scope.locator('[data-slot="region-select"]');
         await regionPicker.selectOption('uk');
-        await assertSidebarZeroOverflow(`${width}x${height}:sheets-uk-badges`);
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-uk-all`);
+        await scope
+          .locator('[data-slot="region-scope-filter"] [data-filter="regional"]')
+          .click();
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-uk-diffs`);
+        await regionPicker.selectOption('de');
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-de-diffs`);
+        await scope
+          .locator('[data-slot="region-scope-filter"] [data-filter="all"]')
+          .click();
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-de-all`);
         await regionPicker.selectOption('cen');
 
         // Search "1993"
@@ -4141,11 +4223,270 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(redesignErrors).toEqual([]);
       await redesignPage.close();
     } finally {
-      await browser.close();
-      await server.stop();
-      if (!hadBindings) {
-        rmSync(bindingsDir, { recursive: true, force: true });
-      }
+      // Shared browser and dev server are closed in afterAll.
+    }
+  });
+
+  test('surfaces DE/UK active-basis chips, filters sidebar sheets and series tables by region, and prioritizes region presets (issue #351)', {
+    timeout: 120_000,
+  }, async () => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+    });
+    const redesignPage = await context.newPage();
+    const redesignErrors: string[] = [];
+    redesignPage.on('pageerror', (err) => redesignErrors.push(err.message));
+    redesignPage.on('console', (msg) => {
+      if (msg.type() === 'error') redesignErrors.push(msg.text());
+    });
+
+    try {
+      const redesignSidebar = redesignPage.locator('.cso-workspace-sidebar');
+      const regionSelect = redesignSidebar.locator(
+        '[data-slot="region-select"]',
+      );
+
+      // 1. DE · DIN EN 1993 NA active-basis chip, sidebar badges, and DE diffs filter
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/compression`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      const activeBasisChip = redesignPage.locator(
+        '[data-slot="active-basis-chip"]',
+      );
+      await activeBasisChip.waitFor({ state: 'visible' });
+      expect((await activeBasisChip.textContent())?.trim()).toBe('CEN');
+      expect(
+        await redesignSidebar.locator('[data-slot="region-scope-filter"]').count(),
+      ).toBe(0);
+
+      // Switch CEN -> DE on compression: chip surfaces DE (DIN NA) · γ_M1 = 1.1, sidebar shows DE badges & filter toggle
+      await regionSelect.selectOption('de');
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/compression' &&
+          window.location.search === '?basis=de',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await activeBasisChip.getAttribute('data-basis-mode')).toBe(
+        'scalar-ndp',
+      );
+      expect((await activeBasisChip.textContent())?.trim()).toBe(
+        'DE (DIN NA) · γ_M1 = 1.1',
+      );
+      const regionSummary = redesignSidebar.locator(
+        '[data-slot="region-basis-summary"]',
+      );
+      await regionSummary.waitFor({ state: 'visible' });
+      expect((await regionSummary.textContent())?.trim()).toContain(
+        'γ_M1 = 1.1',
+      );
+
+      // Click DE diffs (43) filter: Hot-rolled I & H hides unaffected Gross properties, Connections hides, Clauses auto-opens with DE National Annex
+      const sheetsFilterBar = redesignSidebar.locator(
+        '[data-slot="region-scope-filter"]',
+      );
+      await sheetsFilterBar.locator('[data-filter="regional"]').click();
+      expect(
+        await redesignSidebar
+          .locator('a[href^="/standards/en1993/gen1/cen/hot-rolled-i/properties"]')
+          .count(),
+      ).toBe(0);
+      expect(
+        await redesignSidebar
+          .getByRole('button', { name: /Connections · 1-8/ })
+          .count(),
+      ).toBe(0);
+      await redesignSidebar
+        .getByRole('button', { name: /DE National Annex/ })
+        .waitFor({ state: 'visible' });
+
+      // Restore All (135) and open unaffected Gross properties: URL stays clean (no ?basis=de), Region stays DE, chip says DE · CEN identical
+      await sheetsFilterBar.locator('[data-filter="all"]').click();
+      await redesignSidebar
+        .locator('a[href="/standards/en1993/gen1/cen/hot-rolled-i/properties"]')
+        .click();
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname ===
+            '/standards/en1993/gen1/cen/hot-rolled-i/properties' &&
+          window.location.search === '',
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await regionSelect.inputValue()).toBe('de');
+      expect(await activeBasisChip.getAttribute('data-basis-mode')).toBe(
+        'cen-identical',
+      );
+      expect((await activeBasisChip.textContent())?.trim()).toBe(
+        'DE · CEN identical',
+      );
+
+      // Reloading unaffected properties preserves DE from localStorage
+      await redesignPage.reload({ waitUntil: 'domcontentloaded' });
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await regionSelect.inputValue()).toBe('de');
+      expect((await activeBasisChip.textContent())?.trim()).toBe(
+        'DE · CEN identical',
+      );
+
+      // 2. UK Class 1 scalar NDP chip (default η = 1.0 and custom override η = 1.15) + unaffected bolt connection
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web?basis=uk`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect((await activeBasisChip.textContent())?.trim()).toBe(
+        'UK NA · η = 1.0',
+      );
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web?basis=uk&eta=1.15`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect((await activeBasisChip.textContent())?.trim()).toBe(
+        'UK NA · η = 1.15 (custom)',
+      );
+
+      // 3. UK Class 3 overlay chip + Preset Picker UK ordering & quick-filter + Open tables -> UB (not IPE!)
+      await redesignPage.goto(
+        `${server.origin}/standards/en1993/gen1/uk/hot-rolled-i/beam-check`,
+        { waitUntil: 'domcontentloaded' },
+      );
+      await redesignPage
+        .getByRole('status')
+        .filter({ hasText: 'Report ready' })
+        .waitFor({ timeout: 30_000 });
+      expect(await activeBasisChip.getAttribute('data-basis-mode')).toBe(
+        'dedicated',
+      );
+      expect((await activeBasisChip.textContent())?.trim()).toBe(
+        'UK NA · BS EN 1993',
+      );
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      const ukPresetPicker = redesignPage.locator(
+        '[data-slot="section-preset-picker"]',
+      );
+      await ukPresetPicker.waitFor({ state: 'visible' });
+      expect(
+        await ukPresetPicker
+          .getByRole('link', { name: /Open tables/i })
+          .getAttribute('href'),
+      ).toBe('/tables/en/ub/beam-check?basis=uk');
+      const firstUkPresetText =
+        (await ukPresetPicker.getByRole('option').first().textContent()) ?? '';
+      expect(firstUkPresetText).toContain('UB');
+      const ukPresetRegionBtn = ukPresetPicker.locator(
+        '[data-slot="preset-region-filter"]',
+      );
+      await ukPresetRegionBtn.waitFor({ state: 'visible' });
+      expect((await ukPresetRegionBtn.textContent()) ?? '').toContain('UK');
+      await ukPresetRegionBtn.click();
+      await ukPresetPicker
+        .getByLabel('Search standard section presets')
+        .fill('IPE 300');
+      expect(await ukPresetPicker.getByRole('option').count()).toBe(0);
+
+      // 4. Series Tables regional group ordering and UK (15) / EU-DIN (14) filtering
+      await redesignSidebar
+        .getByRole('link', { name: /Series Tables \(EN 1993\)/ })
+        .click();
+      await redesignPage.waitForFunction(() =>
+        window.location.pathname.startsWith('/tables/'),
+      );
+      await redesignSidebar
+        .locator('[data-slot="series-sidebar-item"]')
+        .first()
+        .waitFor({ state: 'visible', timeout: 30_000 });
+
+      // Under UK: UK Open Sections is first group and UK series (15) hides IPE/HEA/HEB/HEM/UPE
+      expect(
+        await redesignSidebar
+          .locator('[data-slot="series-tables-sidebar"] section')
+          .first()
+          .getAttribute('aria-label'),
+      ).toBe('UK Open Sections');
+      expect(
+        await redesignSidebar
+          .locator('[data-slot="series-sidebar-item"]')
+          .count(),
+      ).toBe(20);
+      await redesignSidebar
+        .locator('[data-slot="region-scope-filter"] [data-filter="regional"]')
+        .click();
+      expect(
+        await redesignSidebar
+          .locator('[data-slot="series-sidebar-item"]')
+          .count(),
+      ).toBe(15);
+      expect(
+        await redesignSidebar.locator('[data-series-id="ipe"]').count(),
+      ).toBe(0);
+      expect(
+        await redesignSidebar.locator('[data-series-id="ub"]').count(),
+      ).toBe(1);
+
+      // Under DE: European I & H is first group, UK Open Sections moves to last, and EU / DIN (14) hides UB/UC/UBP/PFC/Tees
+      await regionSelect.selectOption('de');
+      await redesignPage.waitForFunction(
+        () => new URLSearchParams(window.location.search).get('basis') === 'de',
+      );
+      expect(
+        await redesignSidebar
+          .locator('[data-slot="series-tables-sidebar"] section')
+          .first()
+          .getAttribute('aria-label'),
+      ).toBe('European I & H');
+      expect(
+        await redesignSidebar
+          .locator('[data-slot="series-sidebar-item"]')
+          .count(),
+      ).toBe(14);
+      expect(
+        await redesignSidebar.locator('[data-series-id="ub"]').count(),
+      ).toBe(0);
+      expect(
+        await redesignSidebar.locator('[data-series-id="ipe"]').count(),
+      ).toBe(1);
+
+      // Switching back to All (20) shows UK Open Sections at the bottom under DE
+      await redesignSidebar
+        .locator('[data-slot="region-scope-filter"] [data-filter="all"]')
+        .click();
+      expect(
+        await redesignSidebar
+          .locator('[data-slot="series-sidebar-item"]')
+          .count(),
+      ).toBe(20);
+      expect(
+        await redesignSidebar
+          .locator('[data-slot="series-tables-sidebar"] section')
+          .last()
+          .getAttribute('aria-label'),
+      ).toBe('UK Open Sections');
+
+      expect(redesignErrors).toEqual([]);
+    } finally {
+      await context.close();
     }
   });
 });

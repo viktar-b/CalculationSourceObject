@@ -34,6 +34,7 @@ import {
   isReportManufacturingProcessSupported,
   isReportSteelGradeSupported,
   projectStickyInputsForReport,
+  type RegionScopeFilter,
   STEEL_PROFILE_BY_KEY,
   type SteelProfileKey,
 } from './lib/eurocode-catalog.tsx';
@@ -62,12 +63,16 @@ import {
   writeStoredDesignBasis,
 } from './tables/SeriesTablesPage.tsx';
 import {
+  DESIGN_BASES,
   type DesignBasisId,
+  formatBasisNdpChips,
   getSupportedModesForShape,
+  hasDifferingScalarNdpsForReport,
+  isCenReportAffectedByAnyBasis,
   isDesignBasisId,
   REGION_ONLY_CLAUSE_JURISDICTION,
+  resolveDifferingScalarNdpsForReport,
   resolveReportIdForRegion,
-  resolveScalarNdpsForReport,
   resolveTableModeMeta,
   type TableModeId,
 } from './tables/table-config.ts';
@@ -312,7 +317,10 @@ function resolveUrlExplicitRegion(
   if (pathJur !== 'cen') {
     return pathJur;
   }
-  return explicitQueryBasis ?? 'cen';
+  if (explicitQueryBasis) {
+    return explicitQueryBasis;
+  }
+  return isCenReportAffectedByAnyBasis(location.reportId) ? 'cen' : undefined;
 }
 
 function locationSyncKey(location: WorkspaceLocation): string {
@@ -366,6 +374,10 @@ export default function App() {
   const [activeRegion, setActiveRegion] = useState<DesignBasisId>(
     () => resolveUrlExplicitRegion(location) ?? readStoredDesignBasis(),
   );
+  const [sheetsRegionFilter, setSheetsRegionFilter] =
+    useState<RegionScopeFilter>('all');
+  const [seriesRegionFilter, setSeriesRegionFilter] =
+    useState<RegionScopeFilter>('all');
   const [lastTableReturn, setLastTableReturn] = useState<TableReturnContext>();
   const [stickySection, setStickySection] = useState<StickyProfileSection>();
   const [cachedSeriesList, setCachedSeriesList] = useState<
@@ -418,6 +430,14 @@ export default function App() {
       live = false;
     };
   }, []);
+
+  // Reset regional scope filters whenever returning to the CEN base standard.
+  useEffect(() => {
+    if (activeRegion === 'cen') {
+      setSheetsRegionFilter('all');
+      setSeriesRegionFilter('all');
+    }
+  }, [activeRegion]);
 
   // Sync activeRegion when the URL changes (initial load, Back/Forward, direct links).
   // Does NOT overwrite a user's manual Region switch while viewing a region-only clause.
@@ -649,7 +669,9 @@ export default function App() {
         preserveStickyOnNextLocationRef.current = undefined;
       }
       lastSyncedLocKeyRef.current = locationSyncKey(nextLocation);
-      router.navigate(nextLocation, { replace: false });
+      if (locationFullKey(nextLocation) !== locationFullKey(location)) {
+        router.navigate(nextLocation, { replace: false });
+      }
     },
     [isTablesActive, location, router],
   );
@@ -962,7 +984,12 @@ export default function App() {
         : detectJurisdictionFromReportId(report.id);
       const inputs: Record<string, string> = {};
 
-      if (!isGeo && reportJur === 'cen' && targetRegion !== 'cen') {
+      if (
+        !isGeo &&
+        reportJur === 'cen' &&
+        targetRegion !== 'cen' &&
+        hasDifferingScalarNdpsForReport(report.id, targetRegion)
+      ) {
         inputs.basis = targetRegion;
       }
 
@@ -1122,7 +1149,11 @@ export default function App() {
         }
       }
     }
-    if (reportJur === 'cen' && activeRegion !== 'cen') {
+    if (
+      reportJur === 'cen' &&
+      activeRegion !== 'cen' &&
+      hasDifferingScalarNdpsForReport(currentReportId, activeRegion)
+    ) {
       nextInputs.basis = activeRegion;
     }
     router.navigate(
@@ -1137,6 +1168,8 @@ export default function App() {
   }, [activeRegion, location, router, stickySection?.profileKey]);
 
   // Apply Class 1 scalar NDPs for `?basis={region}` on CEN sheets BELOW explicit URL input overrides.
+  const isRootReportRoute =
+    location.kind === 'report' && location.reportId === undefined;
   const resolveDefaultInputOverrides = useCallback(
     ({
       report,
@@ -1153,11 +1186,16 @@ export default function App() {
 
       const rawBasis = locationInputs?.basis?.trim().toLowerCase();
       const basis: DesignBasisId =
-        rawBasis && isDesignBasisId(rawBasis) ? rawBasis : 'cen';
+        rawBasis && isDesignBasisId(rawBasis)
+          ? rawBasis
+          : isRootReportRoute
+            ? activeRegion
+            : 'cen';
       if (basis === 'cen') return undefined;
-      return resolveScalarNdpsForReport(report.id, basis);
+      const differing = resolveDifferingScalarNdpsForReport(report.id, basis);
+      return Object.keys(differing).length > 0 ? differing : undefined;
     },
-    [],
+    [activeRegion, isRootReportRoute],
   );
 
   const effectiveSeriesList =
@@ -1218,6 +1256,10 @@ export default function App() {
         reports,
         region: activeRegion,
         onRegionChange: handleRegionChange,
+        sheetsRegionFilter,
+        onSheetsRegionFilterChange: setSheetsRegionFilter,
+        seriesRegionFilter,
+        onSeriesRegionFilterChange: setSeriesRegionFilter,
         activeReportId,
         explicitRouteReportId:
           location.kind === 'report' ? location.reportId : undefined,
@@ -1245,6 +1287,7 @@ export default function App() {
               state={tablesState}
               searchInputRef={ctx.searchInputRef}
               onAfterSelect={ctx.closeMobileNav}
+              regionFilter={seriesRegionFilter}
             />
           ),
           renderMain: () => <SeriesTablesWorkspaceView state={tablesState} />,
@@ -1260,6 +1303,8 @@ export default function App() {
       handleSidebarSeriesSelect,
       isTablesActive,
       location,
+      seriesRegionFilter,
+      sheetsRegionFilter,
       tablesState,
     ],
   );
@@ -1285,7 +1330,9 @@ export default function App() {
     if (location.reportId) {
       const jur = detectJurisdictionFromReportId(location.reportId);
       if (jur !== 'cen') return jur;
-      return 'cen';
+      return isCenReportAffectedByAnyBasis(location.reportId)
+        ? 'cen'
+        : activeRegion;
     }
     return activeRegion;
   }, [activeRegion, location]);
@@ -1356,8 +1403,97 @@ export default function App() {
               ? (LIBRARY_ROUTE_INDEX.changesPathById.get(report.id) ??
                 `/calc/${encodeURIComponent(report.id)}/changes`)
               : undefined;
+            const activeBasisChip = (() => {
+              if (!report) return null;
+              const canonicalPath = LIBRARY_ROUTE_INDEX.pathById.get(report.id);
+              if (canonicalPath?.startsWith('/geometry/')) return null;
+
+              const effectiveBasis: DesignBasisId =
+                activeReportBasis ?? activeRegion;
+              const reportJur = detectJurisdictionFromReportId(report.id);
+
+              if (reportJur === 'uk') {
+                return (
+                  <span
+                    data-slot="active-basis-chip"
+                    data-basis="uk"
+                    data-basis-mode="dedicated"
+                    title={DESIGN_BASES.uk.description}
+                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2 font-mono text-[11px] font-medium text-primary"
+                  >
+                    UK NA · BS EN 1993
+                  </span>
+                );
+              }
+              if (reportJur === 'de') {
+                return (
+                  <span
+                    data-slot="active-basis-chip"
+                    data-basis="de"
+                    data-basis-mode="dedicated"
+                    title={DESIGN_BASES.de.description}
+                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2 font-mono text-[11px] font-medium text-primary"
+                  >
+                    DE · DIN EN 1993 NA
+                  </span>
+                );
+              }
+
+              const ndpChips = formatBasisNdpChips(
+                report.id,
+                effectiveBasis,
+                location.kind === 'report' ? location.inputs : undefined,
+              );
+              if (effectiveBasis !== 'cen' && ndpChips.length > 0) {
+                const ndpText = ndpChips
+                  .map((chip) =>
+                    chip.custom
+                      ? `${chip.label} = ${chip.value} (custom)`
+                      : `${chip.label} = ${chip.value}`,
+                  )
+                  .join(' · ');
+                return (
+                  <span
+                    data-slot="active-basis-chip"
+                    data-basis={effectiveBasis}
+                    data-basis-mode="scalar-ndp"
+                    title={DESIGN_BASES[effectiveBasis].description}
+                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2 font-mono text-[11px] font-medium text-primary tabular-nums"
+                  >
+                    {DESIGN_BASES[effectiveBasis].shortLabel} · {ndpText}
+                  </span>
+                );
+              }
+
+              if (effectiveBasis !== 'cen') {
+                return (
+                  <span
+                    data-slot="active-basis-chip"
+                    data-basis={effectiveBasis}
+                    data-basis-mode="cen-identical"
+                    title={`No ${DESIGN_BASES[effectiveBasis].shortLabel} scalar NDP differs for this calculation; uses CEN recommended parameters.`}
+                    className="inline-flex h-7 items-center rounded-none border border-border bg-muted/50 px-2 font-mono text-[11px] text-muted-foreground"
+                  >
+                    {effectiveBasis.toUpperCase()} · CEN identical
+                  </span>
+                );
+              }
+
+              return (
+                <span
+                  data-slot="active-basis-chip"
+                  data-basis="cen"
+                  data-basis-mode="cen"
+                  title={DESIGN_BASES.cen.description}
+                  className="inline-flex h-7 items-center rounded-none border border-border bg-muted/50 px-2 font-mono text-[11px] text-muted-foreground"
+                >
+                  CEN
+                </span>
+              );
+            })();
             return (
               <div className="flex flex-wrap items-center gap-2">
+                {activeBasisChip}
                 {lastTableReturn && (() => {
                   const returnModeMeta = resolveTableModeMeta(
                     lastTableReturn.mode,

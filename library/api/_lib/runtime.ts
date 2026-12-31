@@ -32,6 +32,10 @@ import {
   verifyExecution,
 } from '@cs-object/core';
 import {
+  type DesignBasisId,
+  resolveDifferingScalarNdpsForReport,
+} from '../../src/tables/table-config.ts';
+import {
   getCompiledStyleCss,
   getHostedRuntimeVersion,
   getPrecomputedSeriesProperties,
@@ -318,26 +322,128 @@ export function deterministicHostedRunId(
   };
 }
 
-export function buildDefaultInputs(definition: CalculationDefinition):
+export function applyBasisScalarNdpsToInputs(
+  reportId: string,
+  definition: CalculationDefinition,
+  basis: DesignBasisId | undefined,
+  inputs: Readonly<Record<string, number>>,
+  inputTokens: Readonly<Record<string, string>>,
+): {
+  readonly inputs: Record<string, number>;
+  readonly inputTokens: Record<string, string>;
+} {
+  if (!basis || basis === 'cen') {
+    return {
+      inputs: { ...inputs },
+      inputTokens: { ...inputTokens },
+    };
+  }
+  const differing = resolveDifferingScalarNdpsForReport(reportId, basis);
+  if (Object.keys(differing).length === 0) {
+    return {
+      inputs: { ...inputs },
+      inputTokens: { ...inputTokens },
+    };
+  }
+  const paramByName = new Map(
+    definition.inputs.map((input) => [input.name, input]),
+  );
+  const nextInputs: Record<string, number> = { ...inputs };
+  const nextTokens: Record<string, string> = { ...inputTokens };
+  for (const [key, value] of Object.entries(differing)) {
+    if (Object.hasOwn(nextInputs, key)) continue;
+    const param = paramByName.get(key);
+    if (!param) continue;
+    nextInputs[key] = value;
+    nextTokens[key] = canonicalizeNumericToken(value, param.numericType);
+  }
+  return { inputs: nextInputs, inputTokens: nextTokens };
+}
+
+export function applyBasisScalarNdpsToBatch(
+  reportId: string,
+  definition: CalculationDefinition,
+  basis: DesignBasisId | undefined,
+  batch: ParsedDevBatchRequest,
+): ParsedDevBatchRequest {
+  if (!basis || basis === 'cen') return batch;
+  const differing = resolveDifferingScalarNdpsForReport(reportId, basis);
+  if (Object.keys(differing).length === 0) return batch;
+  const paramByName = new Map(
+    definition.inputs.map((input) => [input.name, input]),
+  );
+  const basisEntries: [string, number, string][] = [];
+  for (const [key, value] of Object.entries(differing)) {
+    const param = paramByName.get(key);
+    if (!param) continue;
+    basisEntries.push([
+      key,
+      value,
+      canonicalizeNumericToken(value, param.numericType),
+    ]);
+  }
+  if (basisEntries.length === 0) return batch;
+  return {
+    ...batch,
+    validRows: batch.validRows.map((row) => {
+      const nextInputs: Record<string, number> = Object.assign(
+        Object.create(null),
+        row.inputs,
+      );
+      const nextTokens: Record<string, string> = Object.assign(
+        Object.create(null),
+        row.inputTokens,
+      );
+      for (const [key, value, token] of basisEntries) {
+        if (!Object.hasOwn(nextInputs, key)) {
+          nextInputs[key] = value;
+          nextTokens[key] = token;
+        }
+      }
+      return {
+        ...row,
+        inputs: nextInputs,
+        inputTokens: nextTokens,
+      };
+    }),
+  };
+}
+
+export function buildDefaultInputs(
+  definition: CalculationDefinition,
+  options?: {
+    readonly reportId?: string;
+    readonly basis?: DesignBasisId;
+  },
+):
   | {
       readonly inputs: Record<string, number>;
       readonly inputTokens: Record<string, string>;
     }
   | undefined {
+  const differing =
+    options?.reportId && options?.basis && options.basis !== 'cen'
+      ? resolveDifferingScalarNdpsForReport(options.reportId, options.basis)
+      : {};
   const inputs: Record<string, number> = {};
   const inputTokens: Record<string, string> = {};
   for (const param of definition.inputs) {
-    if (param.default === undefined || !Number.isFinite(param.default)) {
+    const basisOverride = differing[param.name];
+    const resolvedValue = basisOverride ?? param.default;
+    if (resolvedValue === undefined || !Number.isFinite(resolvedValue)) {
       return undefined;
     }
-    const numericKind = param.defaultNumericKind ?? param.numericType;
-    if (numericKind === 'int' && !Number.isSafeInteger(param.default)) {
+    const numericKind =
+      basisOverride !== undefined
+        ? param.numericType
+        : (param.defaultNumericKind ?? param.numericType);
+    if (numericKind === 'int' && !Number.isSafeInteger(resolvedValue)) {
       return undefined;
     }
-    const rawToken = canonicalizeNumericToken(param.default, numericKind);
+    const rawToken = canonicalizeNumericToken(resolvedValue, numericKind);
     const checked = validateJsonInputNumber(
       param.name,
-      param.default,
+      resolvedValue,
       rawToken,
       param.numericType,
     );
