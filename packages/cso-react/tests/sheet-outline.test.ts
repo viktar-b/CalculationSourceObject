@@ -1,9 +1,16 @@
-import { SheetDocumentSchema } from '@cs-object/core';
+import {
+  CalculationSourceObjectSchema,
+  PreparedDocumentSchema,
+  prepareLegacyDocument,
+  SheetDocumentSchema,
+} from '@cs-object/core';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { FormulaSheet } from '../src/FormulaSheet.tsx';
+import { PreparedFormulaSheet } from '../src/PreparedFormulaSheet.tsx';
 import {
+  extractSheetInvocations,
   extractSheetOutline,
   KEY_RESULTS_OUTLINE_ID,
   resolveActiveOutlineId,
@@ -443,5 +450,197 @@ describe('sheet outline extraction and scrollspy', () => {
     expect(menuHtml).toContain('id="sheet-outline-trigger"');
     expect(menuHtml).toContain('>1.1<');
     expect(menuHtml).toContain('Material properties');
+  });
+
+  test('extracts invocation metadata in outline entries and parses cso-invocations template JSON', () => {
+    const s1 = fakeElement({ tag: 'section', id: 'cso-section-1' });
+    const s2 = fakeElement({ tag: 'section', id: 'cso-section-2' });
+    const doc = fakeDocument(
+      [
+        fakeElement({
+          tag: 'h2',
+          text: '1 Assembly',
+          titleChild: 'Assembly',
+          attrs: { 'data-section-depth': '0', 'data-section-number': '1' },
+          parentSection: s1,
+        }),
+        fakeElement({
+          tag: 'h3',
+          text: '1.1 Web yield strength',
+          titleChild: 'Web yield strength',
+          attrs: {
+            'data-section-depth': '1',
+            'data-section-number': '1.1',
+            'data-invocation-id': 'root/web_material',
+            'data-invocation-label': 'yield_strength()',
+          },
+          parentSection: s2,
+        }),
+      ],
+      false,
+    );
+
+    const outline = extractSheetOutline(doc);
+    expect(outline).toEqual([
+      {
+        id: 'cso-section-1',
+        kind: 'section',
+        title: 'Assembly',
+        number: '1',
+        depth: 0,
+      },
+      {
+        id: 'cso-section-2',
+        kind: 'section',
+        title: 'Web yield strength',
+        number: '1.1',
+        depth: 1,
+        invocationId: 'root/web_material',
+        invocationLabel: 'yield_strength()',
+      },
+    ]);
+
+    const railHtml = renderToStaticMarkup(
+      createElement(SheetOutlineRail, {
+        entries: outline,
+        activeId: 'cso-section-2',
+        onSelect: () => {},
+      }),
+    );
+    expect(railHtml).toContain('Reusable function: yield_strength()');
+    expect(railHtml.match(/>f\(x\)</g)).toHaveLength(1);
+
+    const templatePayload = JSON.stringify([
+      {
+        id: 'root/web_material',
+        parentInvocationId: 'root',
+        callBindingName: 'web_material',
+        moduleId: 'clauses/yield_strength.cso.py',
+        function: 'calculate',
+        label: 'yield_strength()',
+        sourceHash: 'a'.repeat(64),
+        callIndex: 1,
+        totalCalls: 2,
+        sectionAnchorId: 'cso-section-2',
+        sectionNumber: '1.1',
+        sectionTitle: 'Web yield strength',
+        inputs: { thickness: 10, steel_grade: 355, ignored: 'bad' },
+      },
+      { invalid: true },
+    ]);
+    const templateDoc = {
+      getElementById(id: string) {
+        if (id !== 'cso-invocations') return null;
+        return { content: { textContent: templatePayload } };
+      },
+    } as unknown as Document;
+
+    expect(extractSheetInvocations(templateDoc)).toEqual([
+      {
+        id: 'root/web_material',
+        parentInvocationId: 'root',
+        callBindingName: 'web_material',
+        moduleId: 'clauses/yield_strength.cso.py',
+        function: 'calculate',
+        label: 'yield_strength()',
+        sourceHash: 'a'.repeat(64),
+        callIndex: 1,
+        totalCalls: 2,
+        sectionAnchorId: 'cso-section-2',
+        sectionNumber: '1.1',
+        sectionTitle: 'Web yield strength',
+        inputs: { thickness: 10, steel_grade: 355 },
+      },
+    ]);
+
+    const brokenDoc = {
+      getElementById: () => ({ textContent: '{not-json' }),
+    } as unknown as Document;
+    expect(extractSheetInvocations(brokenDoc)).toEqual([]);
+  });
+
+  test('PreparedFormulaSheet renders under-heading function bars and cso-invocations island for composed documents', () => {
+    const hashA = 'a'.repeat(64);
+    const hashB = 'b'.repeat(64);
+    const hashC = 'c'.repeat(64);
+    const cso = CalculationSourceObjectSchema.parse({
+      schemaVersion: '1.0.0',
+      title: 'Composed sheet',
+      source: { id: 'composed', metadata: {} },
+      rootSectionIds: ['sec-root'],
+      sections: [
+        {
+          id: 'sec-root',
+          title: 'Assembly',
+          items: [
+            { kind: 'section', id: 'sec-props' },
+            { kind: 'section', id: 'sec-web' },
+            { kind: 'section', id: 'sec-flange' },
+          ],
+        },
+        { id: 'sec-props', title: 'Gross properties', items: [] },
+        { id: 'sec-web', title: 'Web yield strength', items: [] },
+        { id: 'sec-flange', title: 'Flange yield strength', items: [] },
+      ],
+    });
+    const baseDoc = prepareLegacyDocument({
+      cso,
+      fixtureId: 'composed',
+      fixtureSha256: hashA,
+      assets: [],
+      manifest: { manifestVersion: '1', entries: [] },
+    });
+    const composed = PreparedDocumentSchema.parse({
+      ...baseDoc,
+      invocations: [
+        {
+          id: 'root/props',
+          parentInvocationId: 'root',
+          callBindingName: 'props',
+          moduleId: 'profiles/hot_rolled_i/properties.cso.py',
+          function: 'calculate',
+          sourceHash: hashB,
+          rootSectionId: 'sec-props',
+          inputs: { h: 300 },
+        },
+        {
+          id: 'root/web_material',
+          parentInvocationId: 'root',
+          callBindingName: 'web_material',
+          moduleId: 'clauses/yield_strength.cso.py',
+          function: 'calculate',
+          sourceHash: hashC,
+          rootSectionId: 'sec-web',
+          inputs: { thickness: 10 },
+        },
+        {
+          id: 'root/flange_material',
+          parentInvocationId: 'root',
+          callBindingName: 'flange_material',
+          moduleId: 'clauses/yield_strength.cso.py',
+          function: 'calculate',
+          sourceHash: hashC,
+          rootSectionId: 'sec-flange',
+          inputs: { thickness: 16 },
+        },
+      ],
+    });
+
+    const html = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document: composed }),
+    );
+    expect(html.match(/class="cso-section-fn-bar"/g)).toHaveLength(3);
+    expect(html).toContain('hot_rolled_i.properties()');
+    expect(html).toContain('yield_strength()');
+    expect(html).toContain('>1/2<');
+    expect(html).toContain('>2/2<');
+    expect(html).toContain('data-invocation-label="yield_strength()"');
+    expect(html).toContain('<template id="cso-invocations">');
+
+    const singleHtml = renderToStaticMarkup(
+      createElement(PreparedFormulaSheet, { document: baseDoc }),
+    );
+    expect(singleHtml).not.toContain('cso-section-fn-bar');
+    expect(singleHtml).not.toContain('id="cso-invocations"');
   });
 });

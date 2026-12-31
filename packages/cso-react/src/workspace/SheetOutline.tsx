@@ -143,7 +143,25 @@ export function SheetOutlineRail({
                     {entry.number}
                   </span>
                 )}
-                <span className="min-w-0 truncate">{entry.title}</span>
+                <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                {entry.invocationId && (
+                  <span
+                    aria-hidden="true"
+                    title={
+                      entry.invocationLabel
+                        ? `Reusable function: ${entry.invocationLabel}`
+                        : 'Reusable function'
+                    }
+                    className={cn(
+                      'shrink-0 font-serif text-[10px] italic leading-none',
+                      isActive
+                        ? 'text-primary'
+                        : 'text-muted-foreground/75',
+                    )}
+                  >
+                    f(x)
+                  </span>
+                )}
               </a>
             </li>
           );
@@ -239,7 +257,23 @@ export function SheetOutlineMenu({
                   {entry.number}
                 </span>
               )}
-              <span className="min-w-0 truncate">{entry.title}</span>
+              <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+              {entry.invocationId && (
+                <span
+                  aria-hidden="true"
+                  title={
+                    entry.invocationLabel
+                      ? `Reusable function: ${entry.invocationLabel}`
+                      : 'Reusable function'
+                  }
+                  className={cn(
+                    'shrink-0 font-serif text-[10px] italic leading-none',
+                    isActive ? 'text-primary' : 'text-muted-foreground/75',
+                  )}
+                >
+                  f(x)
+                </span>
+              )}
             </DropdownMenuItem>
           );
         })}

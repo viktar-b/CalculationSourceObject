@@ -226,4 +226,26 @@ it('tapered grouping preserves every numerical observation and public output', (
   expect(
     method?.quantities.filter((quantity) => quantity.role !== 'input'),
   ).toHaveLength(21);
+
+  const groupedDoc = prepareExecutionDocument({
+    execution: captures[0],
+    assets: [],
+  });
+  expect(groupedDoc.invocations?.map((inv) => inv.id)).toEqual([
+    'root/property_ratios',
+  ]);
+  const ungroupedDoc = prepareExecutionDocument({
+    execution: captures[1],
+    assets: [],
+  });
+  expect(ungroupedDoc.invocations?.map((inv) => inv.id)).toEqual([
+    'root/baseline_section',
+    'root/candidate_section',
+    'root/property_ratios',
+  ]);
+  expect(
+    ungroupedDoc.invocations?.every(
+      (inv) => Boolean(inv.rootSectionId) && inv.sourceHash.length === 64,
+    ),
+  ).toBe(true);
 });

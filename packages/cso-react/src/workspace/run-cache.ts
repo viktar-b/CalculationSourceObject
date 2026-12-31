@@ -5,7 +5,10 @@ import {
   canonicalWorkspaceInputToken,
   readInputValue,
 } from './inputs.ts';
-import type { SheetOutlineEntry } from './sheet-outline.ts';
+import type {
+  SheetInvocationEntry,
+  SheetOutlineEntry,
+} from './sheet-outline.ts';
 
 export const DEFAULT_MAX_RESOLVE_URL_LENGTH = 2000;
 
@@ -24,6 +27,7 @@ export interface WorkspaceCachedRun {
 export interface WorkspaceCachedPreviewHtml {
   readonly html: string;
   readonly outline: readonly SheetOutlineEntry[];
+  readonly invocations?: readonly SheetInvocationEntry[];
 }
 
 export interface BoundedLruCache<V> {

@@ -66,6 +66,7 @@ import {
 import { SheetOutlineMenu, SheetOutlineRail } from './SheetOutline.tsx';
 import {
   KEY_RESULTS_OUTLINE_ID,
+  type SheetInvocationEntry,
   type SheetOutlineEntry,
 } from './sheet-outline.ts';
 import { Button } from './ui/button.tsx';
@@ -117,6 +118,13 @@ export interface CalculationAppCommittedInputsContext {
   readonly values: Readonly<Record<string, string>>;
   /** Whether the commit came from form submission or programmatic input toolbar apply. */
   readonly source: 'submit' | 'apply';
+}
+
+export interface CalculationAppInvocationLink {
+  readonly reportId?: string;
+  readonly title?: string;
+  readonly shortTitle?: string;
+  readonly href?: string;
 }
 
 export interface CalculationAppProps {
@@ -183,6 +191,10 @@ export interface CalculationAppProps {
   readonly preferDefaultRun?: boolean;
   /** Prefer CDN-cacheable `GET /api/reports/{id}/runs/resolve` for non-default inputs when URL length permits, falling back to `POST /api/reports/{id}/runs`. Defaults to `preferDefaultRun`. */
   readonly preferCacheableGet?: boolean;
+  /** Optional host resolver mapping an invoked child module to a catalog report and standalone route. */
+  readonly resolveInvocationLink?: (
+    invocation: SheetInvocationEntry,
+  ) => CalculationAppInvocationLink | undefined;
   /** Optional className applied to the outer `<CalculationWorkspace>`. */
   readonly className?: string;
 }
@@ -441,6 +453,7 @@ export function CalculationApp({
   liveReload = true,
   preferDefaultRun = false,
   preferCacheableGet,
+  resolveInvocationLink,
   className,
 }: CalculationAppProps) {
   const base = apiBaseUrl.replace(/\/+$/, '');
@@ -497,7 +510,17 @@ export function CalculationApp({
   const [status, setStatus] = useState('Loading calculation…');
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [activeSheet, setActiveSheet] = useState<'inputs' | 'api' | null>(null);
+  const [activeSheet, setActiveSheet] = useState<
+    'inputs' | 'api' | 'functions' | null
+  >(null);
+  const [sheetInvocations, setSheetInvocations] = useState<
+    readonly SheetInvocationEntry[]
+  >([]);
+  const [showFunctionLabels, setShowFunctionLabels] = useState(true);
+  const [selectedInvocationId, setSelectedInvocationId] = useState<string>();
+  const [invocationCopyState, setInvocationCopyState] = useState<
+    'copied' | 'failed' | undefined
+  >();
   const [apiMode, setApiMode] = useState<ApiSnippetMode>('calculate');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -1208,6 +1231,8 @@ export function CalculationApp({
         reportId: currentReport.id,
         definition: cachedDefinition,
       });
+      setSelectedInvocationId(undefined);
+      setInvocationCopyState(undefined);
       setUrlParamIssues([]);
       setWarningDismissed(false);
       setProblem(undefined);
@@ -1218,6 +1243,8 @@ export function CalculationApp({
     }
     setLoadedDefinition(undefined);
     setValues({});
+    setSelectedInvocationId(undefined);
+    setInvocationCopyState(undefined);
     setUrlParamIssues([]);
     setWarningDismissed(false);
     setBusy(true);
@@ -1718,6 +1745,149 @@ export function CalculationApp({
     pageSearchMatchCount > 0
       ? (pageSearchActiveIndex % pageSearchMatchCount) + 1
       : 0;
+  const distinctSheetFunctions = useMemo(() => {
+    const groups: {
+      readonly key: string;
+      readonly moduleId: string;
+      readonly function: string;
+      readonly label: string;
+      readonly sourceHash: string;
+      readonly calls: SheetInvocationEntry[];
+    }[] = [];
+    const byKey = new Map<string, (typeof groups)[number]>();
+    for (const inv of sheetInvocations) {
+      const key = `${inv.moduleId}::${inv.function}`;
+      let group = byKey.get(key);
+      if (!group) {
+        group = {
+          key,
+          moduleId: inv.moduleId,
+          function: inv.function,
+          label: inv.label,
+          sourceHash: inv.sourceHash,
+          calls: [],
+        };
+        byKey.set(key, group);
+        groups.push(group);
+      }
+      group.calls.push(inv);
+    }
+    return groups;
+  }, [sheetInvocations]);
+
+  const activeInvocation = useMemo(() => {
+    if (sheetInvocations.length === 0) return undefined;
+    if (selectedInvocationId) {
+      const found = sheetInvocations.find(
+        (inv) => inv.id === selectedInvocationId,
+      );
+      if (found) return found;
+    }
+    return sheetInvocations[0];
+  }, [selectedInvocationId, sheetInvocations]);
+
+  const activeInvocationGroup = useMemo(() => {
+    if (!activeInvocation) return undefined;
+    return distinctSheetFunctions.find(
+      (g) =>
+        g.moduleId === activeInvocation.moduleId &&
+        g.function === activeInvocation.function,
+    );
+  }, [activeInvocation, distinctSheetFunctions]);
+
+  const handleSelectInvocation = useCallback((invocationId: string) => {
+    setSelectedInvocationId(invocationId);
+    setInvocationCopyState(undefined);
+    setActiveSheet('functions');
+  }, []);
+
+  const openInvocationStandalone = useCallback(
+    (invocation: SheetInvocationEntry) => {
+      const link = resolveInvocationLink?.(invocation);
+      const targetReportId = link?.reportId;
+      if (!targetReportId) return;
+      const stringInputs: Record<string, string> = {};
+      for (const [key, value] of Object.entries(invocation.inputs)) {
+        stringInputs[key] = String(value);
+      }
+      setActiveSheet(null);
+      setSelectedInvocationId(undefined);
+      lastAppliedAnchorRef.current = undefined;
+      setOutlineScrollTarget(undefined);
+      setPageSearchActiveIndex(0);
+      activeRouter.navigate({
+        kind: 'report',
+        reportId: targetReportId,
+        ...(Object.keys(stringInputs).length > 0
+          ? { inputs: stringInputs }
+          : {}),
+      });
+    },
+    [activeRouter, resolveInvocationLink],
+  );
+
+  const buildInvocationHref = useCallback(
+    (invocation: SheetInvocationEntry): string | undefined => {
+      const link = resolveInvocationLink?.(invocation);
+      if (!link?.reportId) return link?.href;
+      const stringInputs: Record<string, string> = {};
+      for (const [key, value] of Object.entries(invocation.inputs)) {
+        stringInputs[key] = String(value);
+      }
+      return activeRouter.buildHref({
+        kind: 'report',
+        reportId: link.reportId,
+        ...(Object.keys(stringInputs).length > 0
+          ? { inputs: stringInputs }
+          : {}),
+      });
+    },
+    [activeRouter, resolveInvocationLink],
+  );
+
+  const handleOpenInvocationById = useCallback(
+    (invocationId: string) => {
+      const found = sheetInvocations.find((inv) => inv.id === invocationId);
+      if (found) {
+        openInvocationStandalone(found);
+      }
+    },
+    [openInvocationStandalone, sheetInvocations],
+  );
+
+  useEffect(() => {
+    if (activeSheet === 'functions' && sheetInvocations.length === 0) {
+      setActiveSheet(null);
+    }
+  }, [activeSheet, sheetInvocations.length]);
+
+  const copyInvocationCurl = useCallback(
+    async (invocation: SheetInvocationEntry) => {
+      const link = resolveInvocationLink?.(invocation);
+      const reportId = link?.reportId;
+      if (!reportId) return;
+      const hasAuthority = /^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(base);
+      const origin =
+        !hasAuthority && typeof window !== 'undefined'
+          ? window.location.origin.replace(/\/+$/, '')
+          : '';
+      const endpoint = `${origin}${reportApiPath(base, reportId, '/api/calculate')}`;
+      const quotedEndpoint = endpoint.replaceAll("'", "'\\''");
+      const quotedBody = JSON.stringify({ inputs: invocation.inputs }).replaceAll(
+        "'",
+        "'\\''",
+      );
+      const command = `curl -sS -X POST '${quotedEndpoint}' -H 'Content-Type: application/json' -d '${quotedBody}'`;
+      try {
+        await navigator.clipboard.writeText(command);
+        setInvocationCopyState('copied');
+      } catch {
+        setInvocationCopyState('failed');
+      }
+    },
+    [base, resolveInvocationLink],
+  );
+
   const hasOutline = outlineEntries.length > 0;
   const mountRightRail = hasOutline && previewFitsRail;
   const railObscured = activeSheet !== null;
@@ -1826,6 +1996,49 @@ export function CalculationApp({
               {typeof checksActions === 'function'
                 ? checksActions(selected)
                 : checksActions}
+              {distinctSheetFunctions.length > 0 && (
+                <div className="inline-flex items-center border border-border bg-background text-[11px]">
+                  <button
+                    type="button"
+                    data-slot="functions-drawer-trigger"
+                    aria-pressed={activeSheet === 'functions'}
+                    onClick={() => {
+                      setInvocationCopyState(undefined);
+                      setActiveSheet((current) =>
+                        current === 'functions' ? null : 'functions',
+                      );
+                    }}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1.5 px-2 py-0.5 font-medium transition-colors hover:bg-muted',
+                      activeSheet === 'functions'
+                        ? 'bg-muted text-foreground'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <span>Functions</span>
+                    <span className="font-mono text-[10px] tabular-nums text-foreground">
+                      {distinctSheetFunctions.length}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-slot="functions-headings-toggle"
+                    aria-pressed={showFunctionLabels}
+                    title="Show or hide inline function names on section headings"
+                    onClick={() =>
+                      setShowFunctionLabels((current) => !current)
+                    }
+                    className={cn(
+                      'cursor-pointer border-l border-border px-1.5 py-0.5 font-mono text-[10px] transition-colors hover:bg-muted',
+                      showFunctionLabels
+                        ? 'text-primary'
+                        : 'text-muted-foreground',
+                    )}
+                  >
+                    {showFunctionLabels ? 'In headings' : 'Hidden'}
+                  </button>
+                </div>
+              )}
             </div>
             <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
               {showSubbarOutline && (
@@ -2027,8 +2240,208 @@ export function CalculationApp({
                   </section>
                 ),
               }
-            : {
-                title: 'Inputs',
+            : activeSheet === 'functions'
+              ? {
+                  title: `Functions (${distinctSheetFunctions.length})`,
+                  content: (() => {
+                    const inv = activeInvocation;
+                    const group = activeInvocationGroup;
+                    const link = inv ? resolveInvocationLink?.(inv) : undefined;
+                    const peerCalls = group?.calls ?? [];
+                    const currentPeerIdx = inv
+                      ? Math.max(
+                          0,
+                          peerCalls.findIndex((c) => c.id === inv.id),
+                        )
+                      : 0;
+                    const stepPeer = (delta: number) => {
+                      if (peerCalls.length <= 1) return;
+                      const next =
+                        peerCalls[
+                          (currentPeerIdx + delta + peerCalls.length) %
+                            peerCalls.length
+                        ];
+                      if (!next) return;
+                      setSelectedInvocationId(next.id);
+                      setInvocationCopyState(undefined);
+                      if (next.sectionAnchorId) {
+                        jumpToOutlineSection(next.sectionAnchorId);
+                      }
+                    };
+                    return (
+                      <section
+                        aria-label="Composed functions"
+                        className="space-y-4 text-xs"
+                      >
+                        {inv && (
+                          <div className="space-y-3 border border-border bg-muted/20 p-3">
+                            <div className="space-y-0.5">
+                              <div className="font-medium text-foreground">
+                                {link?.shortTitle ?? link?.title ?? inv.label}
+                              </div>
+                              <div className="break-all font-mono text-[10.5px] text-muted-foreground">
+                                {link?.reportId ?? inv.moduleId}
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 font-mono text-[10px] text-muted-foreground">
+                              <span className="border border-border bg-background px-1.5 py-0.5">
+                                {inv.label}
+                              </span>
+                              <span className="border border-border bg-background px-1.5 py-0.5">
+                                sha256 {inv.sourceHash.slice(0, 8)}
+                              </span>
+                              {inv.callBindingName && (
+                                <span className="border border-border bg-background px-1.5 py-0.5">
+                                  {inv.callBindingName}
+                                </span>
+                              )}
+                            </div>
+                            {peerCalls.length > 1 && (
+                              <div className="flex items-center justify-between border border-border bg-background px-2 py-1 text-[11px]">
+                                <span className="font-mono text-muted-foreground">
+                                  Call {currentPeerIdx + 1} of{' '}
+                                  {peerCalls.length}
+                                  {inv.sectionNumber
+                                    ? ` (§${inv.sectionNumber})`
+                                    : ''}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => stepPeer(-1)}
+                                  >
+                                    Prev
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => stepPeer(1)}
+                                  >
+                                    Next
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
+                            {Object.keys(inv.inputs).length > 0 && (
+                              <div className="space-y-1">
+                                <p className="font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                  Inputs passed to this call
+                                </p>
+                                <dl className="divide-y divide-border/70 border-y border-border/70 font-mono text-[11px]">
+                                  {Object.entries(inv.inputs).map(
+                                    ([param, val]) => (
+                                      <div
+                                        key={param}
+                                        className="flex items-baseline justify-between gap-2 py-1"
+                                      >
+                                        <dt className="min-w-0 truncate text-muted-foreground">
+                                          {param}
+                                        </dt>
+                                        <dd className="shrink-0 font-medium text-foreground tabular-nums">
+                                          {Number.isInteger(val)
+                                            ? String(val)
+                                            : Number(val.toPrecision(6))}
+                                        </dd>
+                                      </div>
+                                    ),
+                                  )}
+                                </dl>
+                              </div>
+                            )}
+                            {link?.reportId && (
+                              <div className="flex flex-col gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => openInvocationStandalone(inv)}
+                                  className="w-full justify-between"
+                                >
+                                  <span>Open standalone with inputs</span>
+                                  <span aria-hidden="true">→</span>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void copyInvocationCurl(inv)}
+                                  className="w-full justify-between"
+                                >
+                                  <span>
+                                    {invocationCopyState === 'copied'
+                                      ? 'Copied API curl'
+                                      : invocationCopyState === 'failed'
+                                        ? 'Copy failed'
+                                        : 'Copy standalone API curl'}
+                                  </span>
+                                  <span className="font-mono text-[10px]">
+                                    POST
+                                  </span>
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <div className="space-y-1.5">
+                          <p className="font-mono text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                            All reused functions ({distinctSheetFunctions.length}{' '}
+                            functions, {sheetInvocations.length} calls)
+                          </p>
+                          <ul className="divide-y divide-border/70 border-y border-border/70">
+                            {distinctSheetFunctions.map((fnGroup) => {
+                              const firstCall = fnGroup.calls[0];
+                              const fnLink = firstCall
+                                ? resolveInvocationLink?.(firstCall)
+                                : undefined;
+                              const isSelected =
+                                activeInvocation?.moduleId ===
+                                  fnGroup.moduleId &&
+                                activeInvocation?.function === fnGroup.function;
+                              return (
+                                <li key={fnGroup.key}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (!firstCall) return;
+                                      setSelectedInvocationId(firstCall.id);
+                                      setInvocationCopyState(undefined);
+                                      if (firstCall.sectionAnchorId) {
+                                        jumpToOutlineSection(
+                                          firstCall.sectionAnchorId,
+                                        );
+                                      }
+                                    }}
+                                    className={cn(
+                                      'flex w-full cursor-pointer items-baseline justify-between gap-2 px-1.5 py-1.5 text-left transition-colors hover:bg-muted/60',
+                                      isSelected &&
+                                        'bg-primary/5 font-medium text-primary',
+                                    )}
+                                  >
+                                    <span className="min-w-0">
+                                      <span className="block truncate">
+                                        {fnLink?.shortTitle ?? fnGroup.label}
+                                      </span>
+                                      <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                                        {fnGroup.label}
+                                      </span>
+                                    </span>
+                                    <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                                      {fnGroup.calls.length}x
+                                    </span>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      </section>
+                    );
+                  })(),
+                }
+              : {
+                  title: 'Inputs',
                 content: (
                   <>
                     {renderInputToolbar &&
@@ -2092,6 +2505,19 @@ export function CalculationApp({
           onActiveOutlineIdChange={setActiveOutlineId}
           onAnchorSelect={handlePreviewAnchorSelect}
           scrollTarget={outlineScrollTarget}
+          showFunctionLabels={showFunctionLabels}
+          activeInvocationId={
+            activeSheet === 'functions' ? activeInvocation?.id : undefined
+          }
+          activeInvocationModule={
+            activeSheet === 'functions' ? activeInvocation?.moduleId : undefined
+          }
+          buildInvocationHref={
+            resolveInvocationLink ? buildInvocationHref : undefined
+          }
+          onInvocationsChange={setSheetInvocations}
+          onSelectInvocation={handleSelectInvocation}
+          onOpenInvocation={handleOpenInvocationById}
         />
       )}
     </CalculationWorkspace>

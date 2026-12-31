@@ -23,6 +23,7 @@ import { CalcChangesPage } from './history/CalcChangesPage.tsx';
 import { ChangesIndexPage } from './history/ChangesIndexPage.tsx';
 import {
   LIBRARY_REPORT_META_BY_ID,
+  LIBRARY_REPORT_META_BY_MODULE_ID,
   LIBRARY_ROUTE_INDEX,
 } from './lib/browser-route-index.ts';
 import {
@@ -1263,6 +1264,20 @@ export default function App() {
     ],
   );
 
+  const resolveInvocationLink = useCallback(
+    (invocation: { readonly moduleId: string }) => {
+      const meta = LIBRARY_REPORT_META_BY_MODULE_ID.get(invocation.moduleId);
+      if (!meta) return undefined;
+      return {
+        reportId: meta.id,
+        title: meta.title,
+        shortTitle: meta.shortTitle,
+        href: LIBRARY_ROUTE_INDEX.pathById.get(meta.id),
+      };
+    },
+    [],
+  );
+
   const activeReportBasis = useMemo<DesignBasisId | undefined>(() => {
     if (location.kind !== 'report') return undefined;
     const raw = location.inputs?.basis?.trim().toLowerCase();
@@ -1290,6 +1305,7 @@ export default function App() {
           router={router}
           reservedQueryParams={RESERVED_REPORT_QUERY_PARAMS}
           resolveDefaultInputOverrides={resolveDefaultInputOverrides}
+          resolveInvocationLink={resolveInvocationLink}
           onInputsCommitted={handleInputsCommitted}
           buildNavSections={buildNavSections}
           activeSurfaceId={isTablesActive ? 'tables' : undefined}

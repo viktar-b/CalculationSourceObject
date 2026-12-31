@@ -32,6 +32,7 @@ import {
   ModuleIdSchema,
   NonemptyStringSchema,
   PythonIdentifierSchema,
+  ResolvedInputsSchema,
   sameExecutionBinding,
   SourceSpanSchema,
   sha256Bytes,
@@ -587,6 +588,17 @@ const PreparedSectionConditionSchema = z.strictObject({
   reasons: z.array(NonemptyStringSchema).min(1).optional(),
 });
 
+export const PreparedInvocationSchema = z.strictObject({
+  id: NonemptyStringSchema,
+  parentInvocationId: NonemptyStringSchema.optional(),
+  callBindingName: PythonIdentifierSchema.optional(),
+  moduleId: ModuleIdSchema,
+  function: PythonIdentifierSchema,
+  sourceHash: HashSchema,
+  rootSectionId: NonemptyStringSchema.optional(),
+  inputs: ResolvedInputsSchema,
+});
+
 export const PreparedDocumentSectionSchema = z.strictObject({
   id: NonemptyStringSchema,
   title: z.string(),
@@ -792,6 +804,7 @@ export const PreparedDocumentSchema = z
     outputSymbolIds: z.array(NonemptyStringSchema).optional(),
     keyOutputSymbolIds: z.array(NonemptyStringSchema).optional(),
     constantSymbolIds: z.array(NonemptyStringSchema).optional(),
+    invocations: z.array(PreparedInvocationSchema).min(1).optional(),
     assets: z.array(ResolvedAssetSchema),
     historicalReviews: z.array(HistoricalReviewSchema),
   })
@@ -2249,6 +2262,7 @@ export type PreparedInheritedBound = z.infer<
 export type PreparedDocumentSection = z.infer<
   typeof PreparedDocumentSectionSchema
 >;
+export type PreparedInvocation = z.infer<typeof PreparedInvocationSchema>;
 export type PreparedDocument = z.infer<typeof PreparedDocumentSchema>;
 export type BoundPreparedDocument = z.infer<typeof BoundPreparedDocumentSchema>;
 

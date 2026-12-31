@@ -1268,6 +1268,40 @@ export const prepareExecutionDocument = (
         ),
     ),
   ];
+  const sourceHashByModule = new Map(
+    execution.sourceManifest.map((entry) => [entry.moduleId, entry.sha256]),
+  );
+  const sectionIds = new Set(sections.map((section) => section.id));
+  const invocations = execution.invocations
+    .filter(
+      (invocation) =>
+        invocation.id !== 'root' && !replacesInvocation(invocation.id, grouped),
+    )
+    .flatMap((invocation) => {
+      const sourceHash = sourceHashByModule.get(invocation.moduleId);
+      if (!sourceHash) return [];
+      const rootSectionId = rootSectionByInvocation.get(invocation.id);
+      return [
+        {
+          id: invocation.id,
+          ...('parentInvocationId' in invocation &&
+          invocation.parentInvocationId !== undefined
+            ? { parentInvocationId: invocation.parentInvocationId }
+            : {}),
+          ...('callBindingName' in invocation &&
+          invocation.callBindingName !== undefined
+            ? { callBindingName: invocation.callBindingName }
+            : {}),
+          moduleId: invocation.moduleId,
+          function: invocation.function,
+          sourceHash,
+          ...(rootSectionId !== undefined && sectionIds.has(rootSectionId)
+            ? { rootSectionId }
+            : {}),
+          inputs: invocation.resolvedInputs,
+        },
+      ];
+    });
   const { metadata: _sourceMetadata, ...sourceProvenance } = cso.source;
   const document = parseDocument({
     documentVersion: sections.some((section) =>
@@ -1293,6 +1327,7 @@ export const prepareExecutionDocument = (
     ...(outputSymbolIds.length > 0 ? { outputSymbolIds } : {}),
     ...(keyOutputSymbolIds.length > 0 ? { keyOutputSymbolIds } : {}),
     ...(constantSymbolIds.length > 0 ? { constantSymbolIds } : {}),
+    ...(invocations.length > 0 ? { invocations } : {}),
     assets,
     historicalReviews: [
       parseHistoricalReview({
