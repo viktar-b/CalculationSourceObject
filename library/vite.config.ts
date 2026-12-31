@@ -1208,9 +1208,9 @@ export default defineConfig({
             }
           | undefined;
         const getHistory = () => {
-          const now = Date.now();
-          if (!cached || now - cached.builtAt > 5_000) {
-            cached = { builtAt: now, data: buildLibraryHistory(libraryDir) };
+          if (!cached || Date.now() - cached.builtAt > 5_000) {
+            const data = buildLibraryHistory(libraryDir);
+            cached = { builtAt: Date.now(), data };
           }
           return cached.data;
         };

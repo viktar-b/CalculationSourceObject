@@ -4,17 +4,30 @@ import { fileURLToPath } from 'node:url';
 import type { CatalogReportSummary } from '@cs-object/core';
 import type { WorkspaceReportsNavSection } from '@cs-object/react/workspace';
 import { describe, expect, test } from 'vitest';
+import { extractFunctionParamNames } from '../../library/api/_lib/manifest.ts';
+import { listSectionSeries } from '../../library/catalog/index.ts';
 import {
   buildLibraryNavSections,
   extractStickyInputsForProfile,
   filterPreservedInputsForRegionSwitch,
   projectStickyInputsForReport,
+  type RegionScopeFilter,
   STEEL_PROFILES,
 } from '../../library/src/lib/eurocode-catalog.tsx';
 import {
+  CEN_REPORT_SCALAR_NDP_KEYS,
+  classifyReportRegionalStatus,
   type DesignBasisId,
+  formatBasisNdpChips,
+  hasDifferingScalarNdpsForReport,
+  isCenReportAffectedByAnyBasis,
+  isSeriesPrimaryForBasis,
+  orderCompatibleSeriesForBasis,
+  orderSeriesGroupsForBasis,
+  resolveDifferingScalarNdpsForReport,
   resolveReportIdForRegion,
   resolveScalarNdpsForReport,
+  SCALAR_NDP_TRACKED_KEYS,
   UK_CLASS3_OVERLAY_PAIRS,
 } from '../../library/src/tables/table-config.ts';
 
@@ -30,21 +43,27 @@ function buildSectionsForRegion(
   reports: readonly CatalogReportSummary[],
   region: DesignBasisId,
   explicitRouteReportId?: string,
+  options?: {
+    readonly sheetsRegionFilter?: RegionScopeFilter;
+    readonly seriesRegionFilter?: RegionScopeFilter;
+  },
 ) {
   return buildLibraryNavSections({
     reports,
     region,
     onRegionChange: () => {},
+    sheetsRegionFilter: options?.sheetsRegionFilter,
+    onSheetsRegionFilterChange: () => {},
+    seriesRegionFilter: options?.seriesRegionFilter,
+    onSeriesRegionFilterChange: () => {},
     activeReportId: explicitRouteReportId ?? reports[0]?.id,
     explicitRouteReportId,
     isTablesActive: false,
     activeSeriesId: 'ipe',
     activeTableMode: 'properties',
     seriesList: [],
-    buildReportHref: (report, options) =>
-      options?.syncRegion
-        ? `/${report.id}?sync=${options.syncRegion}`
-        : `/${report.id}`,
+    buildReportHref: (report, opts) =>
+      opts?.syncRegion ? `/${report.id}?sync=${opts.syncRegion}` : `/${report.id}`,
     onSelectReport: () => {},
     onSelectSeries: () => {},
     tablesSurface: {
@@ -543,5 +562,313 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
         },
       }),
     ).toEqual({});
+
+    // Unaffected CEN sheets omit noisy ?basis=de / ?basis=uk on region switch
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-section',
+        toReportId: 'en1993-hot-formed-i-section',
+        fromRegion: 'cen',
+        toRegion: 'de',
+        currentInputs: { section_depth: '300' },
+      }),
+    ).toEqual({ section_depth: '300' });
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-bolt-nonpreloaded',
+        toReportId: 'en1993-bolt-nonpreloaded',
+        fromRegion: 'cen',
+        toRegion: 'uk',
+        currentInputs: {},
+      }),
+    ).toEqual({});
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-tension',
+        toReportId: 'en1993-hot-formed-i-tension',
+        fromRegion: 'cen',
+        toRegion: 'de',
+        currentInputs: {},
+      }),
+    ).toEqual({});
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-tension',
+        toReportId: 'en1993-hot-formed-i-tension',
+        fromRegion: 'cen',
+        toRegion: 'uk',
+        currentInputs: {},
+      }),
+    ).toEqual({ basis: 'uk' });
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-capacity-compression',
+        toReportId: 'en1993-hot-formed-i-capacity-compression',
+        fromRegion: 'cen',
+        toRegion: 'de',
+        currentInputs: {},
+      }),
+    ).toEqual({ basis: 'de' });
+    expect(
+      filterPreservedInputsForRegionSwitch({
+        fromReportId: 'en1993-hot-formed-i-capacity-compression',
+        toReportId: 'en1993-hot-formed-i-capacity-compression',
+        fromRegion: 'cen',
+        toRegion: 'uk',
+        currentInputs: {},
+      }),
+    ).toEqual({});
+  });
+
+  test('CEN_REPORT_SCALAR_NDP_KEYS matches every .cso.py calculate() signature with zero drift', () => {
+    const manifest = JSON.parse(
+      readFileSync(join(root, 'library/reports.json'), 'utf8'),
+    ) as readonly {
+      readonly id: string;
+      readonly source: string;
+      readonly function: string;
+    }[];
+
+    const actual: Record<string, string[]> = {};
+    for (const entry of manifest) {
+      if (!entry.source.includes('/cen/')) continue;
+      const pySource = readFileSync(
+        join(root, 'library', entry.source),
+        'utf8',
+      );
+      const paramNames = extractFunctionParamNames(pySource, entry.function);
+      expect(paramNames, `Failed to parse ${entry.source}`).toBeDefined();
+      const matched = SCALAR_NDP_TRACKED_KEYS.filter((key) =>
+        paramNames?.includes(key),
+      );
+      if (matched.length > 0) {
+        actual[entry.id] = [...matched];
+      }
+    }
+
+    expect(CEN_REPORT_SCALAR_NDP_KEYS).toEqual(actual);
+
+    // Exact DE & UK scalar NDP footprints across all 174 reports
+    const deAffected = manifest.filter((entry) =>
+      hasDifferingScalarNdpsForReport(entry.id, 'de'),
+    );
+    const ukNonOverlayScalar = manifest.filter(
+      (entry) =>
+        !UK_CLASS3_OVERLAY_PAIRS.some((pair) => pair.cenReportId === entry.id) &&
+        hasDifferingScalarNdpsForReport(entry.id, 'uk'),
+    );
+    expect(deAffected).toHaveLength(42);
+    expect(ukNonOverlayScalar).toHaveLength(21);
+
+    // Connection reports keep UK gamma_m2 = 1.25 (zero difference from CEN)
+    expect(
+      resolveDifferingScalarNdpsForReport('en1993-bolt-nonpreloaded', 'uk'),
+    ).toEqual({});
+    expect(
+      resolveDifferingScalarNdpsForReport('en1993-fillet-weld', 'uk'),
+    ).toEqual({});
+    expect(isCenReportAffectedByAnyBasis('en1993-bolt-nonpreloaded')).toBe(
+      false,
+    );
+    expect(isCenReportAffectedByAnyBasis('en1993-hot-formed-i-section')).toBe(
+      false,
+    );
+    expect(
+      isCenReportAffectedByAnyBasis('en1993-hot-formed-i-capacity-compression'),
+    ).toBe(true);
+    expect(
+      isCenReportAffectedByAnyBasis('en1993-hot-formed-i-beam-check'),
+    ).toBe(true);
+
+    // Active basis NDP chips reflect defaults and custom explicit overrides
+    expect(
+      formatBasisNdpChips('en1993-hot-formed-i-capacity-compression', 'de'),
+    ).toEqual([{ key: 'gamma_m1', label: 'γ_M1', value: '1.1', custom: false }]);
+    expect(
+      formatBasisNdpChips('en1993-hot-formed-i-shear-web', 'uk'),
+    ).toEqual([{ key: 'eta', label: 'η', value: '1.0', custom: false }]);
+    expect(
+      formatBasisNdpChips('en1993-hot-formed-i-shear-web', 'uk', {
+        eta: '1.15',
+      }),
+    ).toEqual([{ key: 'eta', label: 'η', value: '1.15', custom: true }]);
+    expect(
+      formatBasisNdpChips('en1993-hot-formed-i-tension', 'uk'),
+    ).toEqual([{ key: 'gamma_m2', label: 'γ_M2', value: '1.1', custom: false }]);
+    expect(
+      formatBasisNdpChips('en1993-hot-formed-i-section', 'de'),
+    ).toEqual([]);
+  });
+
+  test('badges Class 1 DE/UK sheets and filters sidebar trees accurately when regional-only scope is active', () => {
+    const reports = loadLibraryCatalog();
+
+    // DE all view: 42 muted DE Class 1 items + 1 accent DE NA clause, 92 unbadged CEN items
+    const deAllSections = buildSectionsForRegion(reports, 'de');
+    const deAllSteel =
+      deAllSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    const deAllMemberItems = (
+      deAllSteel.treeSections?.[0]?.groups ?? []
+    ).flatMap((g) => g.items);
+    const deAllClauseItems = (
+      deAllSteel.treeSections?.[2]?.groups ?? []
+    ).flatMap((g) => g.items);
+
+    const deBadgedMembers = deAllMemberItems.filter((i) => i.badge === 'DE');
+    expect(deBadgedMembers).toHaveLength(38);
+    expect(deBadgedMembers.every((i) => i.badgeTone === 'muted')).toBe(true);
+    expect(
+      deAllMemberItems.find(
+        (i) => i.report.id === 'en1993-hot-formed-i-section',
+      )?.badge,
+    ).toBeUndefined();
+    expect(
+      deAllClauseItems.filter((i) => i.badge === 'DE' && i.badgeTone === 'muted'),
+    ).toHaveLength(4);
+    expect(
+      deAllClauseItems.find(
+        (i) => i.report.id === 'de-en1993-national-annex',
+      ),
+    ).toMatchObject({ badge: 'DE', badgeTone: 'accent' });
+
+    // DE regional-only filter: exactly 43 sheets (38 members + 1 DE NA + 4 clauses), Connections hidden, Clauses auto-open
+    const deDiffSections = buildSectionsForRegion(reports, 'de', undefined, {
+      sheetsRegionFilter: 'regional',
+    });
+    const deDiffSteel =
+      deDiffSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    expect(deDiffSteel.treeSections?.map((t) => t.label)).toEqual([
+      'Members',
+      'Clauses & Data',
+    ]);
+    const deDiffMembers = (
+      deDiffSteel.treeSections?.[0]?.groups ?? []
+    ).flatMap((g) => g.items);
+    const deDiffClauses = (
+      deDiffSteel.treeSections?.[1]?.groups ?? []
+    ).flatMap((g) => g.items);
+    expect(deDiffMembers).toHaveLength(38);
+    expect(deDiffClauses).toHaveLength(5);
+    expect(deDiffSteel.treeSections?.[1]?.id).toBe('ec3-clauses:regional');
+    expect(deDiffSteel.treeSections?.[1]?.defaultOpen).toBe(true);
+
+    // UK all view: 16 accent UK overlays + 19 muted NDP members + 2 accent UK NA clauses + 2 muted NDP clauses
+    const ukAllSections = buildSectionsForRegion(reports, 'uk');
+    const ukAllSteel =
+      ukAllSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    const ukAllMembers = (ukAllSteel.treeSections?.[0]?.groups ?? []).flatMap(
+      (g) => g.items,
+    );
+    const ukAllClauses = (ukAllSteel.treeSections?.[2]?.groups ?? []).flatMap(
+      (g) => g.items,
+    );
+    expect(
+      ukAllMembers.filter((i) => i.badge === 'UK' && i.badgeTone === 'accent'),
+    ).toHaveLength(16);
+    expect(
+      ukAllMembers.filter((i) => i.badge === 'NDP' && i.badgeTone === 'muted'),
+    ).toHaveLength(19);
+    expect(
+      ukAllClauses.filter((i) => i.badge === 'UK' && i.badgeTone === 'accent'),
+    ).toHaveLength(2);
+    expect(
+      ukAllClauses.filter((i) => i.badge === 'NDP' && i.badgeTone === 'muted'),
+    ).toHaveLength(2);
+
+    // UK regional-only filter: exactly 39 sheets (35 members + 4 clauses), Connections hidden, Clauses auto-open
+    const ukDiffSections = buildSectionsForRegion(reports, 'uk', undefined, {
+      sheetsRegionFilter: 'regional',
+    });
+    const ukDiffSteel =
+      ukDiffSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    expect(ukDiffSteel.treeSections?.map((t) => t.label)).toEqual([
+      'Members',
+      'Clauses & Data',
+    ]);
+    const ukDiffMembers = (
+      ukDiffSteel.treeSections?.[0]?.groups ?? []
+    ).flatMap((g) => g.items);
+    const ukDiffClauses = (
+      ukDiffSteel.treeSections?.[1]?.groups ?? []
+    ).flatMap((g) => g.items);
+    expect(ukDiffMembers).toHaveLength(35);
+    expect(ukDiffClauses).toHaveLength(4);
+    expect(ukDiffSteel.treeSections?.[1]?.defaultOpen).toBe(true);
+
+    // classifyReportRegionalStatus sanity checks
+    expect(
+      classifyReportRegionalStatus('uk-en1993-hot-rolled-i-beam-check', 'uk'),
+    ).toBe('class3-overlay');
+    expect(
+      classifyReportRegionalStatus('de-en1993-national-annex', 'de'),
+    ).toBe('region-clause');
+    expect(
+      classifyReportRegionalStatus('en1993-hot-formed-i-shear-web', 'uk'),
+    ).toBe('scalar-ndp');
+    expect(
+      classifyReportRegionalStatus('en1993-hot-formed-i-section', 'de'),
+    ).toBe('none');
+  });
+
+  test('orders and filters section series and unified search series results by design region', () => {
+    const allSeries = listSectionSeries();
+    expect(allSeries).toHaveLength(20);
+
+    expect(orderSeriesGroupsForBasis('cen').map((g) => g.label)).toEqual([
+      'European I & H',
+      'UK Open Sections',
+      'Hollow Sections',
+      'Angles & Tees',
+    ]);
+    expect(orderSeriesGroupsForBasis('uk').map((g) => g.label)).toEqual([
+      'UK Open Sections',
+      'Hollow Sections',
+      'Angles & Tees',
+      'European I & H',
+    ]);
+    expect(orderSeriesGroupsForBasis('de').map((g) => g.label)).toEqual([
+      'European I & H',
+      'Hollow Sections',
+      'Angles & Tees',
+      'UK Open Sections',
+    ]);
+
+    expect(
+      allSeries.filter((s) => isSeriesPrimaryForBasis(s, 'cen')),
+    ).toHaveLength(20);
+    expect(
+      allSeries.filter((s) => isSeriesPrimaryForBasis(s, 'uk')),
+    ).toHaveLength(15);
+    expect(
+      allSeries.filter((s) => isSeriesPrimaryForBasis(s, 'de')),
+    ).toHaveLength(14);
+
+    const iSeries = allSeries.filter((s) => s.shape === 'hot_rolled_i');
+    expect(
+      orderCompatibleSeriesForBasis(iSeries, 'uk').map((s) => s.id),
+    ).toEqual(['ub', 'uc', 'ubp', 'ipe', 'hea', 'heb', 'hem']);
+    expect(
+      orderCompatibleSeriesForBasis(iSeries, 'de').map((s) => s.id),
+    ).toEqual(['ipe', 'hea', 'heb', 'hem', 'ub', 'uc', 'ubp']);
+
+    const channelSeries = allSeries.filter((s) => s.shape === 'pfc');
+    expect(
+      orderCompatibleSeriesForBasis(channelSeries, 'uk').map((s) => s.id),
+    ).toEqual(['pfc', 'upe']);
+
+    // Unified search under UK puts UB/UC/UBP/PFC series results ahead of IPE/HEA/HEB/HEM/UPE
+    const reports = loadLibraryCatalog();
+    const ukSections = buildSectionsForRegion(reports, 'uk');
+    const ukSteel =
+      ukSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+    const ukEnSeries =
+      ukSteel.search?.('EN 10365')?.find((g) => g.id === 'search-series')
+        ?.items ?? [];
+    expect(ukEnSeries.slice(0, 4).map((item) => item.id)).toEqual([
+      'series:ub',
+      'series:uc',
+      'series:ubp',
+      'series:pfc',
+    ]);
   });
 });

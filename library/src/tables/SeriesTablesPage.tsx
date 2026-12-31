@@ -62,6 +62,8 @@ import {
   getReportIdForShapeMode,
   getSupportedModesForShape,
   isDesignBasisId,
+  isSeriesPrimaryForBasis,
+  orderSeriesGroupsForBasis,
   resolveBatchOutputKeys,
   resolveEffectiveFixedInputs,
   resolveModeForReportId,
@@ -216,6 +218,7 @@ export function resolveInitialDesignBasis(
 ): DesignBasisId {
   if (query?.basis) return query.basis;
   if (query?.report?.startsWith('uk-')) return 'uk';
+  if (query?.report?.startsWith('de-')) return 'de';
   return readStoredDesignBasis();
 }
 
@@ -542,6 +545,8 @@ export function useSeriesTablesState({
             setUncontrolledBasisState(query.basis);
           } else if (query.report?.startsWith('uk-')) {
             setUncontrolledBasisState('uk');
+          } else if (query.report?.startsWith('de-')) {
+            setUncontrolledBasisState('de');
           }
         }
         pendingQueryRef.current = query;
@@ -1455,12 +1460,15 @@ export function SeriesTablesSidebar({
   searchInputRef,
   onAfterSelect,
   standalone = false,
+  regionFilter = 'all',
 }: {
   readonly state: SeriesTablesState;
   readonly searchInputRef?: RefObject<HTMLInputElement | null>;
   readonly onAfterSelect?: () => void;
   /** When true (standalone SeriesTablesPage), renders its own header and filter input. */
   readonly standalone?: boolean;
+  /** Optional regional scope filter (`'regional'` shows primary series for the active non-CEN basis). */
+  readonly regionFilter?: 'all' | 'regional';
 }) {
   const searchId = useId();
   const {
@@ -1475,6 +1483,9 @@ export function SeriesTablesSidebar({
     sidebarQuery,
     setSidebarQuery,
   } = state;
+
+  const effectiveRegionFilter: 'all' | 'regional' =
+    designBasis === 'cen' ? 'all' : regionFilter;
 
   const queryTokens = useMemo(
     () =>
@@ -1494,11 +1505,18 @@ export function SeriesTablesSidebar({
       readonly label: string;
       readonly items: readonly SectionSeriesSummaryDto[];
     }[] = [];
-    for (const group of SERIES_GROUPS) {
+    for (const group of orderSeriesGroupsForBasis(designBasis)) {
       const items: SectionSeriesSummaryDto[] = [];
       for (const id of group.ids) {
         const summary = seriesById.get(id);
         if (!summary) continue;
+        if (
+          effectiveRegionFilter === 'regional' &&
+          !isSearching &&
+          !isSeriesPrimaryForBasis(summary, designBasis)
+        ) {
+          continue;
+        }
         if (queryTokens.length > 0) {
           const haystack = [
             SERIES_SHORT_LABELS[id],
@@ -1520,7 +1538,7 @@ export function SeriesTablesSidebar({
       }
     }
     return groups;
-  }, [queryTokens, seriesById]);
+  }, [designBasis, effectiveRegionFilter, isSearching, queryTokens, seriesById]);
 
   const totalMatches = useMemo(
     () => filteredGroups.reduce((sum, group) => sum + group.items.length, 0),

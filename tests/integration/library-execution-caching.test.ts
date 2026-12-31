@@ -19,6 +19,8 @@ import {
 import { buildOpenApiSpec } from '../../library/api/_lib/openapi.ts';
 import { resetRateLimiter } from '../../library/api/_lib/rate-limit.ts';
 import {
+  applyBasisScalarNdpsToBatch,
+  applyBasisScalarNdpsToInputs,
   buildDefaultInputs,
   resetRuntimeCaches,
 } from '../../library/api/_lib/runtime.ts';
@@ -279,6 +281,126 @@ describe('input-addressed execution caching contracts (discovery, OpenAPI, clien
         '200'
       ].headers['Cache-Status'],
     ).toEqual(expectedCacheStatusHeader);
+
+    // Single-report execution endpoints advertise the DesignBasis query parameter
+    const expectedBasisParam = { $ref: '#/components/parameters/DesignBasis' };
+    expect(
+      spec.paths['/api/v1/reports/{id}/default-run'].get.parameters,
+    ).toContainEqual(expectedBasisParam);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs/resolve'].get.parameters,
+    ).toContainEqual(expectedBasisParam);
+    expect(
+      spec.paths['/api/v1/reports/{id}/calculate'].post.parameters,
+    ).toContainEqual(expectedBasisParam);
+    expect(
+      spec.paths['/api/v1/reports/{id}/calculate/batch'].post.parameters,
+    ).toContainEqual(expectedBasisParam);
+    expect(
+      spec.paths['/api/v1/reports/{id}/runs'].post.parameters,
+    ).toContainEqual(expectedBasisParam);
+  });
+
+  test('applyBasisScalarNdpsToInputs, applyBasisScalarNdpsToBatch, and buildDefaultInputs apply DE/UK NDPs below explicit inputs', () => {
+    const sampleDef = {
+      inputs: [
+        { name: 'section_depth', numericType: 'float' as const, default: 300 },
+        { name: 'gamma_m0', numericType: 'float' as const, default: 1.0 },
+        { name: 'gamma_m1', numericType: 'float' as const, default: 1.0 },
+        { name: 'eta', numericType: 'float' as const, default: 1.2 },
+      ],
+    } as unknown as NonNullable<ReturnType<typeof getDefinition>>;
+
+    // DE fills gamma_m1 = 1.1 on shear-web while leaving explicit gamma_m1 untouched
+    expect(
+      applyBasisScalarNdpsToInputs(
+        'en1993-hot-formed-i-shear-web',
+        sampleDef,
+        'de',
+        { section_depth: 450 },
+        { section_depth: '450.0' },
+      ),
+    ).toEqual({
+      inputs: { section_depth: 450, gamma_m1: 1.1 },
+      inputTokens: { section_depth: '450.0', gamma_m1: '1.1' },
+    });
+    expect(
+      applyBasisScalarNdpsToInputs(
+        'en1993-hot-formed-i-shear-web',
+        sampleDef,
+        'de',
+        { gamma_m1: 1.05 },
+        { gamma_m1: '1.05' },
+      ),
+    ).toEqual({
+      inputs: { gamma_m1: 1.05 },
+      inputTokens: { gamma_m1: '1.05' },
+    });
+
+    // UK fills eta = 1.0 on shear-web and leaves unaffected properties untouched
+    expect(
+      applyBasisScalarNdpsToInputs(
+        'en1993-hot-formed-i-shear-web',
+        sampleDef,
+        'uk',
+        {},
+        {},
+      ),
+    ).toEqual({
+      inputs: { eta: 1.0 },
+      inputTokens: { eta: '1.0' },
+    });
+    expect(
+      applyBasisScalarNdpsToInputs(
+        'en1993-hot-formed-i-section',
+        sampleDef,
+        'de',
+        {},
+        {},
+      ),
+    ).toEqual({ inputs: {}, inputTokens: {} });
+
+    // buildDefaultInputs overlays DE gamma_m1 = 1.1 over CEN schema default 1.0
+    const deDefaults = buildDefaultInputs(sampleDef, {
+      reportId: 'en1993-hot-formed-i-shear-web',
+      basis: 'de',
+    });
+    expect(deDefaults?.inputs.gamma_m1).toBe(1.1);
+    expect(deDefaults?.inputTokens.gamma_m1).toBe('1.1');
+    expect(deDefaults?.inputs.eta).toBe(1.2);
+
+    // Batch helper injects DE gamma_m1 = 1.1 into rows missing gamma_m1 while respecting per-row override
+    const batch = applyBasisScalarNdpsToBatch(
+      'en1993-hot-formed-i-shear-web',
+      sampleDef,
+      'de',
+      {
+        totalRows: 2,
+        outputColumns: ['plastic_shear_resistance'],
+        onError: 'collect',
+        prevalidationErrors: [],
+        validRows: [
+          {
+            row: 0,
+            inputs: { section_depth: 300 },
+            inputTokens: { section_depth: '300.0' },
+          },
+          {
+            row: 1,
+            inputs: { section_depth: 400, gamma_m1: 1.2 },
+            inputTokens: { section_depth: '400.0', gamma_m1: '1.2' },
+          },
+        ],
+      },
+    );
+    expect(batch.validRows[0]?.inputs).toEqual({
+      section_depth: 300,
+      gamma_m1: 1.1,
+    });
+    expect(batch.validRows[1]?.inputs).toEqual({
+      section_depth: 400,
+      gamma_m1: 1.2,
+    });
   });
 
   test('stripVercelRewriteParams strips __prefix, __route, and synthetic :path* captures while preserving user inputs and bogus path params', () => {

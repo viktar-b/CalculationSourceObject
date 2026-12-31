@@ -34,6 +34,8 @@ import {
 import { consumeRateLimit, rateLimitPolicyHeader } from './_lib/rate-limit.ts';
 import { signRunToken, verifyRunToken } from './_lib/run-token.ts';
 import {
+  applyBasisScalarNdpsToBatch,
+  applyBasisScalarNdpsToInputs,
   buildDefaultInputs,
   buildEvidencePayload,
   buildStepsPayload,
@@ -69,6 +71,7 @@ import {
 } from './_lib/sections.ts';
 import {
   isTableModeId,
+  parseTableDesignBasis,
   resolveHostedSeriesTable,
 } from './_lib/series-tables.ts';
 import {
@@ -79,6 +82,10 @@ import {
 
 const DISCOVERY_CACHE_CONTROL =
   'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400';
+const SINGLE_REPORT_IGNORED_QUERY_PARAMS = new Set<string>([
+  ...VERCEL_REWRITE_PARAMS,
+  'basis',
+]);
 const SIGNED_ARTIFACT_CACHE_CONTROL =
   'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400';
 
@@ -727,7 +734,11 @@ async function handleRequest(
     if (effectiveMethod !== 'GET') {
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
-    const defaults = buildDefaultInputs(definition);
+    const basis = parseTableDesignBasis(stripVercelRewriteParams(url, route));
+    const defaults = buildDefaultInputs(definition, {
+      reportId: entry.id,
+      basis,
+    });
     if (!defaults) {
       throw new HttpError(
         404,
@@ -785,10 +796,17 @@ async function handleRequest(
     if (effectiveMethod !== 'GET') {
       return methodNotAllowedResponse(['GET', 'HEAD', 'OPTIONS'], origin);
     }
-    const { inputs, inputTokens } = parseDevQueryInputs(
-      stripVercelRewriteParams(url, route),
+    const queryParams = stripVercelRewriteParams(url, route);
+    const basis = parseTableDesignBasis(queryParams);
+    const parsedQuery = parseDevQueryInputs(queryParams, definition, {
+      ignoreParams: SINGLE_REPORT_IGNORED_QUERY_PARAMS,
+    });
+    const { inputs, inputTokens } = applyBasisScalarNdpsToInputs(
+      entry.id,
       definition,
-      { ignoreParams: VERCEL_REWRITE_PARAMS },
+      basis,
+      parsedQuery.inputs,
+      parsedQuery.inputTokens,
     );
     let cacheStatus: CacheOutcome = 'miss';
     const artifacts = await prepareRunArtifacts(
@@ -841,8 +859,16 @@ async function handleRequest(
       return methodNotAllowedResponse(['POST', 'OPTIONS'], origin);
     }
     assertJsonContentType(request);
+    const basis = parseTableDesignBasis(stripVercelRewriteParams(url, route));
     const body = await readUtf8Body(request);
-    const { inputs, inputTokens } = parseDevInputRequest(body, definition);
+    const parsedBody = parseDevInputRequest(body, definition);
+    const { inputs, inputTokens } = applyBasisScalarNdpsToInputs(
+      entry.id,
+      definition,
+      basis,
+      parsedBody.inputs,
+      parsedBody.inputTokens,
+    );
     let cacheStatus: CacheOutcome = 'miss';
     const outputs = await executeOutputsVerified(
       entry,
@@ -864,10 +890,16 @@ async function handleRequest(
       return methodNotAllowedResponse(['POST', 'OPTIONS'], origin);
     }
     assertJsonContentType(request);
+    const basis = parseTableDesignBasis(stripVercelRewriteParams(url, route));
     const body = await readUtf8Body(request, HOSTED_BATCH_MAX_BODY_BYTES);
-    const parsedBatch = parseDevBatchRequest(body, definition, {
-      maxRows: HOSTED_BATCH_MAX_ROWS,
-    });
+    const parsedBatch = applyBasisScalarNdpsToBatch(
+      entry.id,
+      definition,
+      basis,
+      parseDevBatchRequest(body, definition, {
+        maxRows: HOSTED_BATCH_MAX_ROWS,
+      }),
+    );
     let cacheStatus: CacheOutcome = 'miss';
     const result = await executeBatchVerified(
       entry,
@@ -888,8 +920,16 @@ async function handleRequest(
       return methodNotAllowedResponse(['POST', 'OPTIONS'], origin);
     }
     assertJsonContentType(request);
+    const basis = parseTableDesignBasis(stripVercelRewriteParams(url, route));
     const body = await readUtf8Body(request);
-    const { inputs, inputTokens } = parseDevInputRequest(body, definition);
+    const parsedBody = parseDevInputRequest(body, definition);
+    const { inputs, inputTokens } = applyBasisScalarNdpsToInputs(
+      entry.id,
+      definition,
+      basis,
+      parsedBody.inputs,
+      parsedBody.inputTokens,
+    );
     let cacheStatus: CacheOutcome = 'miss';
     const artifacts = await prepareRunArtifacts(
       entry,

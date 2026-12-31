@@ -5,6 +5,11 @@ import {
 } from '@cs-object/cli/server';
 import type { CatalogReportSummary } from '@cs-object/core';
 import {
+  DESIGN_BASIS_IDS,
+  type DesignBasisId,
+  isDesignBasisId,
+} from '../src/tables/table-config.ts';
+import {
   buildMcpServerCard,
   renderMcpGuideHtml,
   renderMcpGuideMarkdown,
@@ -25,6 +30,8 @@ import {
 import { negotiateContentType, prefersMarkdown } from './_lib/negotiate.ts';
 import { consumeRateLimit } from './_lib/rate-limit.ts';
 import {
+  applyBasisScalarNdpsToBatch,
+  applyBasisScalarNdpsToInputs,
   buildStepsPayload,
   executeBatchVerified,
   HOSTED_BATCH_MAX_BODY_BYTES,
@@ -166,8 +173,15 @@ const MCP_TOOLS = [
           type: 'object',
           default: {},
           description:
-            'Map of input parameter names (from cso_get_definition) to finite numbers. Omitted inputs fall back to defaults.',
+            'Map of input parameter names (from cso_get_definition) to finite numbers. Omitted inputs fall back to defaults (or active basis NDPs when basis is supplied).',
           additionalProperties: { type: 'number' },
+        },
+        basis: {
+          type: 'string',
+          enum: [...DESIGN_BASIS_IDS],
+          default: 'cen',
+          description:
+            'Optional Eurocode 3 design basis preset ("cen", "uk", or "de") applying Class 1 scalar NDP defaults (e.g. DE γ_M1 = 1.1, UK cross-section γ_M2 = 1.1 and η = 1.0) below explicit inputs.',
         },
       },
     },
@@ -221,6 +235,13 @@ const MCP_TOOLS = [
           type: 'string',
           enum: ['collect', 'fail-fast'],
           default: 'collect',
+        },
+        basis: {
+          type: 'string',
+          enum: [...DESIGN_BASIS_IDS],
+          default: 'cen',
+          description:
+            'Optional Eurocode 3 design basis preset ("cen", "uk", or "de") applying Class 1 scalar NDP defaults below fixed and row inputs.',
         },
       },
     },
@@ -648,16 +669,46 @@ async function handleToolCall(
         origin,
       );
     }
+    let basis: DesignBasisId = 'cen';
+    if (args.basis !== undefined) {
+      if (typeof args.basis !== 'string' || !args.basis.trim()) {
+        return toolFailure(
+          new HttpError(
+            400,
+            `basis must be one of: ${DESIGN_BASIS_IDS.join(', ')}`,
+          ),
+          origin,
+        );
+      }
+      const normalizedBasis = args.basis.trim().toLowerCase();
+      if (!isDesignBasisId(normalizedBasis)) {
+        return toolFailure(
+          new HttpError(
+            400,
+            `basis must be one of: ${DESIGN_BASIS_IDS.join(', ')}`,
+          ),
+          origin,
+        );
+      }
+      basis = normalizedBasis;
+    }
     try {
       const parsed = parseDevInputRequest(
         JSON.stringify({ inputs: rawInputs }),
         definition,
       );
+      const resolvedInputs = applyBasisScalarNdpsToInputs(
+        entry.id,
+        definition,
+        basis,
+        parsed.inputs,
+        parsed.inputTokens,
+      );
       const prepared = await prepareRunDocument(
         entry,
         definition,
-        parsed.inputs,
-        parsed.inputTokens,
+        resolvedInputs.inputs,
+        resolvedInputs.inputTokens,
       );
       const steps = buildStepsPayload('mcp-run', prepared);
       const engineeringChecks = steps.sections.flatMap(
@@ -732,11 +783,37 @@ async function handleToolCall(
     const onError = args.on_error ?? args.onError;
     if (onError !== undefined) batchBody.onError = onError;
 
+    let batchBasis: DesignBasisId = 'cen';
+    if (args.basis !== undefined) {
+      if (typeof args.basis !== 'string' || !args.basis.trim()) {
+        return toolFailure(
+          new HttpError(
+            400,
+            `basis must be one of: ${DESIGN_BASIS_IDS.join(', ')}`,
+          ),
+          origin,
+        );
+      }
+      const normalizedBasis = args.basis.trim().toLowerCase();
+      if (!isDesignBasisId(normalizedBasis)) {
+        return toolFailure(
+          new HttpError(
+            400,
+            `basis must be one of: ${DESIGN_BASIS_IDS.join(', ')}`,
+          ),
+          origin,
+        );
+      }
+      batchBasis = normalizedBasis;
+    }
     try {
-      const parsedBatch = parseDevBatchRequest(
-        JSON.stringify(batchBody),
+      const parsedBatch = applyBasisScalarNdpsToBatch(
+        entry.id,
         definition,
-        { maxRows: HOSTED_BATCH_MAX_ROWS },
+        batchBasis,
+        parseDevBatchRequest(JSON.stringify(batchBody), definition, {
+          maxRows: HOSTED_BATCH_MAX_ROWS,
+        }),
       );
       const batchResult = await executeBatchVerified(
         entry,

@@ -19,6 +19,7 @@ import { LIBRARY_ROUTE_INDEX } from '../lib/browser-route-index.ts';
 import { detectJurisdictionFromPath } from '../lib/routes.ts';
 import {
   type DesignBasisId,
+  hasDifferingScalarNdpsForReport,
   resolveEffectiveFixedInputs,
   TABLE_MODES,
   type TableModeId,
@@ -1040,7 +1041,11 @@ export function buildReportDrilldownHref(
 
   if (options?.basis && canonicalPath) {
     const pathBasis = detectJurisdictionFromPath(canonicalPath);
-    if (options.basis !== pathBasis) {
+    if (
+      options.basis !== pathBasis &&
+      (pathBasis !== 'cen' ||
+        hasDifferingScalarNdpsForReport(reportId, options.basis))
+    ) {
       params.set('basis', options.basis);
     }
   }

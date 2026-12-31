@@ -18,15 +18,18 @@ import {
   type SectionSeriesSummaryDto,
 } from '../catalog/api.ts';
 import {
+  classifyReportRegionalStatus,
   DESIGN_BASES,
   DESIGN_BASIS_ORDER,
   type DesignBasisId,
   getSupportedModesForShape,
   getUkOverlayForCenReport,
+  hasDifferingScalarNdpsForReport,
   isDesignBasisId,
+  isSeriesPrimaryForBasis,
+  orderSeriesGroupsForBasis,
   REGION_ONLY_CLAUSE_JURISDICTION,
   resolveScalarNdpsForReport,
-  SERIES_GROUPS,
   type TableModeId,
   UK_CLASS3_OVERLAY_BY_CEN_ID,
   UK_CLASS3_OVERLAY_BY_UK_ID,
@@ -269,7 +272,11 @@ export function filterPreservedInputsForRegionSwitch(options: {
   }
 
   const targetJurisdiction = resolveReportJurisdiction({ id: toReportId });
-  if (targetJurisdiction === 'cen' && toRegion !== 'cen') {
+  if (
+    targetJurisdiction === 'cen' &&
+    toRegion !== 'cen' &&
+    hasDifferingScalarNdpsForReport(toReportId, toRegion)
+  ) {
     next.basis = toRegion;
   }
 
@@ -453,52 +460,114 @@ export function renderEurocodeSectionIcon(iconKey: string): ReactNode {
   }
 }
 
+export type RegionScopeFilter = 'all' | 'regional';
+
+export interface RegionFilterToggleConfig {
+  readonly value: RegionScopeFilter;
+  readonly onChange: (next: RegionScopeFilter) => void;
+  readonly allLabel: string;
+  readonly regionalLabel: string;
+  readonly ariaLabel: string;
+}
+
 export function RegionSelector({
   region,
   onChange,
+  summaryText,
+  filterToggle,
 }: {
   readonly region: DesignBasisId;
   readonly onChange: (nextRegion: DesignBasisId) => void;
+  readonly summaryText?: string;
+  readonly filterToggle?: RegionFilterToggleConfig;
 }) {
   const selectId = useId();
   return (
-    <div
-      className="flex min-w-0 items-center gap-1.5"
-      data-slot="region-picker"
-    >
-      <label
-        htmlFor={selectId}
-        className="shrink-0 font-mono text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
-      >
-        Region
-      </label>
-      <div className="relative flex min-w-0 flex-1 items-center">
-        <select
-          id={selectId}
-          data-slot="region-select"
-          aria-label="Design region and National Annex"
-          value={region}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (isDesignBasisId(value)) {
-              onChange(value);
-            }
-          }}
-          className="h-7 w-full min-w-0 cursor-pointer appearance-none truncate rounded-md border border-sidebar-border/90 bg-secondary/70 py-1 pr-6 pl-2 font-sans text-[11.5px] font-semibold text-sidebar-foreground transition-colors outline-none focus-visible:border-sidebar-primary/70 focus-visible:ring-1 focus-visible:ring-sidebar-primary/30"
+    <div className="min-w-0 space-y-1.5" data-slot="region-picker">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <label
+          htmlFor={selectId}
+          className="shrink-0 font-mono text-[9.5px] font-bold tracking-wider text-muted-foreground uppercase"
         >
-          {DESIGN_BASIS_ORDER.map((basisId) => (
-            <option key={basisId} value={basisId}>
-              {DESIGN_BASES[basisId].selectLabel}
-            </option>
-          ))}
-        </select>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute right-2 text-[10px] text-muted-foreground"
-        >
-          ▾
-        </span>
+          Region
+        </label>
+        <div className="relative flex min-w-0 flex-1 items-center">
+          <select
+            id={selectId}
+            data-slot="region-select"
+            aria-label="Design region and National Annex"
+            value={region}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (isDesignBasisId(value)) {
+                onChange(value);
+              }
+            }}
+            className="h-7 w-full min-w-0 cursor-pointer appearance-none truncate rounded-md border border-sidebar-border/90 bg-secondary/70 py-1 pr-6 pl-2 font-sans text-[11.5px] font-semibold text-sidebar-foreground transition-colors outline-none focus-visible:border-sidebar-primary/70 focus-visible:ring-1 focus-visible:ring-sidebar-primary/30"
+          >
+            {DESIGN_BASIS_ORDER.map((basisId) => (
+              <option key={basisId} value={basisId}>
+                {DESIGN_BASES[basisId].selectLabel}
+              </option>
+            ))}
+          </select>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2 text-[10px] text-muted-foreground"
+          >
+            ▾
+          </span>
+        </div>
       </div>
+
+      {region !== 'cen' && filterToggle && (
+        <fieldset
+          data-slot="region-scope-filter"
+          className="grid min-w-0 grid-cols-2 gap-1 border-0 p-0"
+        >
+          <legend className="sr-only">{filterToggle.ariaLabel}</legend>
+          <button
+            type="button"
+            data-filter="all"
+            aria-pressed={filterToggle.value === 'all'}
+            onClick={() => filterToggle.onChange('all')}
+            className={`min-w-0 cursor-pointer rounded border px-1.5 py-0.5 text-center font-sans text-[10.5px] leading-tight transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 ${
+              filterToggle.value === 'all'
+                ? 'border-sidebar-primary/60 bg-sidebar-primary/12 font-semibold text-sidebar-foreground'
+                : 'border-sidebar-border/80 bg-background/60 font-medium text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
+            }`}
+          >
+            <span className="block min-w-0 truncate">
+              {filterToggle.allLabel}
+            </span>
+          </button>
+          <button
+            type="button"
+            data-filter="regional"
+            aria-pressed={filterToggle.value === 'regional'}
+            onClick={() => filterToggle.onChange('regional')}
+            className={`min-w-0 cursor-pointer rounded border px-1.5 py-0.5 text-center font-sans text-[10.5px] leading-tight transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 ${
+              filterToggle.value === 'regional'
+                ? 'border-sidebar-primary/60 bg-sidebar-primary/12 font-semibold text-sidebar-primary'
+                : 'border-sidebar-border/80 bg-background/60 font-medium text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
+            }`}
+          >
+            <span className="block min-w-0 truncate">
+              {filterToggle.regionalLabel}
+            </span>
+          </button>
+        </fieldset>
+      )}
+
+      {region !== 'cen' && summaryText && (
+        <p
+          data-slot="region-basis-summary"
+          title={DESIGN_BASES[region].description}
+          className="min-w-0 truncate font-mono text-[9.5px] leading-tight text-muted-foreground tabular-nums"
+        >
+          {summaryText}
+        </p>
+      )}
     </div>
   );
 }
@@ -507,6 +576,10 @@ export interface BuildLibraryNavSectionsOptions {
   readonly reports: readonly CatalogReportSummary[];
   readonly region: DesignBasisId;
   readonly onRegionChange: (nextRegion: DesignBasisId) => void;
+  readonly sheetsRegionFilter?: RegionScopeFilter;
+  readonly onSheetsRegionFilterChange?: (next: RegionScopeFilter) => void;
+  readonly seriesRegionFilter?: RegionScopeFilter;
+  readonly onSeriesRegionFilterChange?: (next: RegionScopeFilter) => void;
   readonly activeReportId?: string;
   readonly explicitRouteReportId?: string;
   readonly isTablesActive: boolean;
@@ -528,6 +601,23 @@ export interface BuildLibraryNavSectionsOptions {
   >;
 }
 
+function resolveRegionalBadgeForReport(
+  reportId: string,
+  region: DesignBasisId,
+): { readonly badge: string; readonly badgeTone: 'accent' | 'muted' } | undefined {
+  const status = classifyReportRegionalStatus(reportId, region);
+  if (status === 'class3-overlay' || status === 'region-clause') {
+    return { badge: region.toUpperCase(), badgeTone: 'accent' };
+  }
+  if (status === 'scalar-ndp') {
+    return {
+      badge: region === 'uk' ? 'NDP' : region.toUpperCase(),
+      badgeTone: 'muted',
+    };
+  }
+  return undefined;
+}
+
 export function buildLibraryNavSections(
   options: BuildLibraryNavSectionsOptions,
 ): readonly WorkspaceNavSection<CatalogReportSummary>[] {
@@ -535,6 +625,10 @@ export function buildLibraryNavSections(
     reports,
     region,
     onRegionChange,
+    sheetsRegionFilter = 'all',
+    onSheetsRegionFilterChange,
+    seriesRegionFilter = 'all',
+    onSeriesRegionFilterChange,
     activeReportId,
     explicitRouteReportId,
     isTablesActive,
@@ -546,6 +640,11 @@ export function buildLibraryNavSections(
     onSelectSeries,
     tablesSurface,
   } = options;
+
+  const effectiveSheetsFilter: RegionScopeFilter =
+    region === 'cen' ? 'all' : sheetsRegionFilter;
+  const effectiveSeriesFilter: RegionScopeFilter =
+    region === 'cen' ? 'all' : seriesRegionFilter;
 
   const reportsById = new Map(reports.map((report) => [report.id, report]));
   const seriesById = new Map(seriesList.map((series) => [series.id, series]));
@@ -632,69 +731,150 @@ export function buildLibraryNavSections(
     }
   }
 
-  // Build 12 Member profile accordions with stage micro-labels and UK Class 3 in-place swaps.
+  let totalSteelSheets = 0;
+  let regionalDiffSheets = 0;
+
+  // Build 12 Member profile accordions with stage micro-labels, UK Class 3 swaps, and DE/UK Class 1 badges.
   const memberGroups: WorkspaceNavGroup<CatalogReportSummary>[] = [];
   for (const profile of STEEL_PROFILES) {
     const entries = cenAssembliesByProfile.get(profile.key);
     if (!entries || entries.length === 0) continue;
     entries.sort((a, b) => a.stageDisplay.order - b.stageDisplay.order);
-    let hasUkOverlay = false;
-    const items: WorkspaceNavItem<CatalogReportSummary>[] = entries.map(
-      (entry) => {
-        const ukId =
-          region === 'uk'
-            ? getUkOverlayForCenReport(entry.report.id)
-            : undefined;
-        const ukReport = ukId ? reportsById.get(ukId) : undefined;
-        const activeReport = ukReport ?? entry.report;
-        const isUkOverlay = Boolean(ukReport);
-        if (isUkOverlay) hasUkOverlay = true;
-        return {
-          report: activeReport,
-          label: activeReport.shortTitle ?? activeReport.title,
-          ...(entry.stageDisplay.subGroup
-            ? { subGroup: entry.stageDisplay.subGroup }
-            : {}),
-          ...(entry.stageDisplay.separatorBefore
-            ? { separatorBefore: true }
-            : {}),
-          ...(isUkOverlay ? { badge: 'UK', badgeTone: 'accent' as const } : {}),
-          href: buildReportHref(activeReport),
-          onSelect: () => onSelectReport(activeReport),
-        };
-      },
-    );
+    let hasAccentOverlay = false;
+    let hasScalarNdp = false;
+    const items: WorkspaceNavItem<CatalogReportSummary>[] = [];
+
+    for (const entry of entries) {
+      const ukId =
+        region === 'uk'
+          ? getUkOverlayForCenReport(entry.report.id)
+          : undefined;
+      const ukReport = ukId ? reportsById.get(ukId) : undefined;
+      const activeReport = ukReport ?? entry.report;
+      const regionalStatus = classifyReportRegionalStatus(
+        activeReport.id,
+        region,
+      );
+      totalSteelSheets += 1;
+      if (regionalStatus !== 'none') {
+        regionalDiffSheets += 1;
+      }
+      if (effectiveSheetsFilter === 'regional' && regionalStatus === 'none') {
+        continue;
+      }
+      const badgeSpec = resolveRegionalBadgeForReport(activeReport.id, region);
+      if (regionalStatus === 'class3-overlay') {
+        hasAccentOverlay = true;
+      } else if (regionalStatus === 'scalar-ndp') {
+        hasScalarNdp = true;
+      }
+      items.push({
+        report: activeReport,
+        label: activeReport.shortTitle ?? activeReport.title,
+        ...(entry.stageDisplay.subGroup
+          ? { subGroup: entry.stageDisplay.subGroup }
+          : {}),
+        ...(entry.stageDisplay.separatorBefore
+          ? { separatorBefore: true }
+          : {}),
+        ...(badgeSpec
+          ? { badge: badgeSpec.badge, badgeTone: badgeSpec.badgeTone }
+          : {}),
+        href: buildReportHref(activeReport),
+        onSelect: () => onSelectReport(activeReport),
+      });
+    }
+
+    if (items.length === 0) continue;
+
+    const groupBadge = hasAccentOverlay
+      ? { badge: region.toUpperCase(), badgeTone: 'accent' as const }
+      : hasScalarNdp
+        ? {
+            badge: region === 'uk' ? 'NDP' : region.toUpperCase(),
+            badgeTone: 'muted' as const,
+          }
+        : undefined;
+
     memberGroups.push({
       id: `member:${profile.key}`,
       label: profile.label,
       icon: renderEurocodeSectionIcon(profile.key),
-      ...(hasUkOverlay ? { badge: 'UK', badgeTone: 'accent' as const } : {}),
+      ...(groupBadge ?? {}),
       items,
     });
   }
 
-  const connectionItems: WorkspaceNavItem<CatalogReportSummary>[] =
-    connectionReports.map((report) => ({
+  const connectionItems: WorkspaceNavItem<CatalogReportSummary>[] = [];
+  for (const report of connectionReports) {
+    const regionalStatus = classifyReportRegionalStatus(report.id, region);
+    totalSteelSheets += 1;
+    if (regionalStatus !== 'none') {
+      regionalDiffSheets += 1;
+    }
+    if (effectiveSheetsFilter === 'regional' && regionalStatus === 'none') {
+      continue;
+    }
+    const badgeSpec = resolveRegionalBadgeForReport(report.id, region);
+    connectionItems.push({
       report,
       label: report.shortTitle ?? report.title,
+      ...(badgeSpec
+        ? { badge: badgeSpec.badge, badgeTone: badgeSpec.badgeTone }
+        : {}),
       href: buildReportHref(report),
       onSelect: () => onSelectReport(report),
-    }));
+    });
+  }
 
-  const clauseGroups: WorkspaceNavGroup<CatalogReportSummary>[] = [
-    ...clauseBuckets.entries(),
-  ]
-    .sort((a, b) => a[1].order - b[1].order)
-    .map(([key, bucket]) => ({
-      id: `clause:${key}`,
-      label: bucket.label,
-      items: bucket.items.map((report) => ({
+  const clauseGroups: WorkspaceNavGroup<CatalogReportSummary>[] = [];
+  for (const [key, bucket] of [...clauseBuckets.entries()].sort(
+    (a, b) => a[1].order - b[1].order,
+  )) {
+    let hasAccentClause = false;
+    let hasScalarClause = false;
+    const items: WorkspaceNavItem<CatalogReportSummary>[] = [];
+    for (const report of bucket.items) {
+      const regionalStatus = classifyReportRegionalStatus(report.id, region);
+      totalSteelSheets += 1;
+      if (regionalStatus !== 'none') {
+        regionalDiffSheets += 1;
+      }
+      if (effectiveSheetsFilter === 'regional' && regionalStatus === 'none') {
+        continue;
+      }
+      const badgeSpec = resolveRegionalBadgeForReport(report.id, region);
+      if (regionalStatus === 'region-clause') {
+        hasAccentClause = true;
+      } else if (regionalStatus === 'scalar-ndp') {
+        hasScalarClause = true;
+      }
+      items.push({
         report,
         label: report.shortTitle ?? report.title,
+        ...(badgeSpec
+          ? { badge: badgeSpec.badge, badgeTone: badgeSpec.badgeTone }
+          : {}),
         href: buildReportHref(report),
         onSelect: () => onSelectReport(report),
-      })),
-    }));
+      });
+    }
+    if (items.length === 0) continue;
+    const groupBadge = hasAccentClause
+      ? { badge: region.toUpperCase(), badgeTone: 'accent' as const }
+      : hasScalarClause
+        ? {
+            badge: region === 'uk' ? 'NDP' : region.toUpperCase(),
+            badgeTone: 'muted' as const,
+          }
+        : undefined;
+    clauseGroups.push({
+      id: `clause:${key}`,
+      label: bucket.label,
+      ...(groupBadge ?? {}),
+      items,
+    });
+  }
 
   const explicitInConnections = Boolean(
     explicitRouteReportId &&
@@ -707,27 +887,35 @@ export function buildLibraryNavSections(
       ),
   );
 
-  const ec3TreeSections: readonly WorkspaceNavTreeSection<CatalogReportSummary>[] =
-    [
-      {
-        id: 'ec3-members',
-        label: 'Members',
-        defaultOpen: true,
-        groups: memberGroups,
-      },
-      {
-        id: 'ec3-connections',
-        label: 'Connections · 1-8',
-        defaultOpen: explicitInConnections,
-        items: connectionItems,
-      },
-      {
-        id: 'ec3-clauses',
-        label: 'Clauses & Data',
-        defaultOpen: explicitInClauses,
-        groups: clauseGroups,
-      },
-    ];
+  const ec3TreeSections: WorkspaceNavTreeSection<CatalogReportSummary>[] = [];
+  if (memberGroups.length > 0) {
+    ec3TreeSections.push({
+      id: 'ec3-members',
+      label: 'Members',
+      defaultOpen: true,
+      groups: memberGroups,
+    });
+  }
+  if (connectionItems.length > 0) {
+    ec3TreeSections.push({
+      id: 'ec3-connections',
+      label: 'Connections · 1-8',
+      defaultOpen: explicitInConnections,
+      items: connectionItems,
+    });
+  }
+  if (clauseGroups.length > 0) {
+    ec3TreeSections.push({
+      id:
+        effectiveSheetsFilter === 'regional'
+          ? 'ec3-clauses:regional'
+          : 'ec3-clauses',
+      label: 'Clauses & Data',
+      defaultOpen:
+        effectiveSheetsFilter === 'regional' ? true : explicitInClauses,
+      groups: clauseGroups,
+    });
+  }
 
   // Build Geometry groups (Solid Shapes, Hollow Sections, Open Profiles, Geometry Helpers)
   const geoBuckets = new Map<
@@ -790,7 +978,7 @@ export function buildLibraryNavSections(
     };
 
     const matchedSeries: WorkspaceNavSearchResult[] = [];
-    for (const group of SERIES_GROUPS) {
+    for (const group of orderSeriesGroupsForBasis(region)) {
       for (const seriesId of group.ids) {
         const summary = seriesById.get(seriesId);
         const shortLabel = SERIES_SHORT_LABELS[seriesId];
@@ -890,14 +1078,13 @@ export function buildLibraryNavSections(
           onSelect: () => onSelectReport(report, { syncRegion: targetRegion }),
         });
       } else {
+        const badgeSpec = resolveRegionalBadgeForReport(report.id, region);
         primarySheets.push({
           id: `sheet:${report.id}`,
           label: rowLabel,
           href: buildReportHref(report),
-          badge:
-            reportJur === 'uk' ? 'UK' : reportJur === 'de' ? 'DE' : undefined,
-          badgeTone:
-            reportJur === 'uk' || reportJur === 'de' ? 'accent' : 'muted',
+          badge: badgeSpec?.badge,
+          badgeTone: badgeSpec?.badgeTone ?? 'muted',
           subtext: scopeSubtext,
           active: !isTablesActive && activeReportId === report.id,
           title: report.title,
@@ -931,8 +1118,70 @@ export function buildLibraryNavSections(
     return resultGroups;
   };
 
-  const regionHeader = (
-    <RegionSelector region={region} onChange={onRegionChange} />
+  const sheetsSummaryText =
+    region === 'de'
+      ? 'γ_M1 = 1.1 · 42 sheets + 1 NA'
+      : region === 'uk'
+        ? '16 LTB · γ_M2 = 1.1, η = 1.0'
+        : undefined;
+
+  const sheetsRegionHeader = (
+    <RegionSelector
+      region={region}
+      onChange={onRegionChange}
+      summaryText={sheetsSummaryText}
+      filterToggle={
+        region !== 'cen' && onSheetsRegionFilterChange
+          ? {
+              value: effectiveSheetsFilter,
+              onChange: onSheetsRegionFilterChange,
+              allLabel: `All (${totalSteelSheets})`,
+              regionalLabel: `${region.toUpperCase()} diffs (${regionalDiffSheets})`,
+              ariaLabel: 'Filter calculations by regional changes',
+            }
+          : undefined
+      }
+    />
+  );
+
+  const totalSeriesCount =
+    seriesList.length > 0 ? seriesList.length : (tablesSurface.count ?? 20);
+  const regionalSeriesCount =
+    seriesList.length > 0
+      ? seriesList.filter((item) => isSeriesPrimaryForBasis(item, region))
+          .length
+      : region === 'uk'
+        ? 15
+        : region === 'de'
+          ? 14
+          : totalSeriesCount;
+  const tablesSummaryText =
+    region === 'de'
+      ? 'γ_M1 = 1.1 · EU/DIN first'
+      : region === 'uk'
+        ? 'UK LTB · UB/UC/PFC first'
+        : undefined;
+
+  const tablesRegionHeader = (
+    <RegionSelector
+      region={region}
+      onChange={onRegionChange}
+      summaryText={tablesSummaryText}
+      filterToggle={
+        region !== 'cen' && onSeriesRegionFilterChange
+          ? {
+              value: effectiveSeriesFilter,
+              onChange: onSeriesRegionFilterChange,
+              allLabel: `All (${totalSeriesCount})`,
+              regionalLabel:
+                region === 'uk'
+                  ? `UK series (${regionalSeriesCount})`
+                  : `EU / DIN (${regionalSeriesCount})`,
+              ariaLabel: 'Filter section series by design region',
+            }
+          : undefined
+      }
+    />
   );
 
   const ec3Section: WorkspaceNavSection<CatalogReportSummary> = {
@@ -942,7 +1191,7 @@ export function buildLibraryNavSections(
     shortLabel: 'Sheets',
     railCode: 'EC3',
     code: 'EN 1993',
-    headerSlot: regionHeader,
+    headerSlot: sheetsRegionHeader,
     searchPlaceholder: 'Search sheets, clauses, series…',
     search: unifiedSearch,
     treeSections: ec3TreeSections,
@@ -966,7 +1215,7 @@ export function buildLibraryNavSections(
     id: 'tables',
     parentId: 'steel',
     ...tablesSurface,
-    headerSlot: regionHeader,
+    headerSlot: tablesRegionHeader,
     searchPlaceholder: 'Filter 20 series or all sheets…',
     search: unifiedSearch,
   };

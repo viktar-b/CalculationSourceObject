@@ -903,7 +903,12 @@ describe('7. Streamable HTTP MCP server, discovery cards, and agent skills index
       params: {},
     });
     const toolsBody = (await toolsRes.json()) as {
-      result: { tools: { name: string }[] };
+      result: {
+        tools: {
+          name: string;
+          inputSchema?: { properties?: Record<string, { enum?: string[] }> };
+        }[];
+      };
     };
     expect(toolsBody.result.tools.map((t) => t.name)).toEqual([
       'cso_search_calculations',
@@ -913,6 +918,14 @@ describe('7. Streamable HTTP MCP server, discovery cards, and agent skills index
       'cso_list_section_series',
       'cso_search_sections',
     ]);
+    for (const toolName of ['cso_calculate', 'cso_calculate_batch'] as const) {
+      const tool = toolsBody.result.tools.find((t) => t.name === toolName);
+      expect(tool?.inputSchema?.properties?.basis?.enum).toEqual([
+        'cen',
+        'uk',
+        'de',
+      ]);
+    }
 
     const searchRes = await rpcPost({
       jsonrpc: '2.0',
