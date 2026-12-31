@@ -225,7 +225,7 @@ export async function fetchReportDefinition(
   const existing = definitionCache.get(key);
   if (existing) return existing;
   const promise = fetchImpl(
-    `${base}/api/v1/reports/${encodeURIComponent(reportId)}/definition`,
+    `${base}/api/reports/${encodeURIComponent(reportId)}/definition`,
   )
     .then(async (response) => {
       if (!response.ok) {

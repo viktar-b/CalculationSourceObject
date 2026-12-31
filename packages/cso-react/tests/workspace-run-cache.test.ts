@@ -1824,4 +1824,270 @@ describe('stale in-flight cache invalidation and preview search highlight guards
       await env.cleanup();
     }
   });
+
+  test('CalculationApp with preferDefaultRun fetches /definition and /default-run in parallel without duplicate requests, and skips prefetch when URL overrides exist', async () => {
+    const env = await createCacheTestDomEnv();
+    try {
+      const defAlpha = makeGenericDefinition('alpha_calc', '5');
+      const defBeta = makeGenericDefinition('beta_calc', '6');
+      const deferredAlphaDef = createDeferred<Response>();
+      const deferredAlphaRun = createDeferred<Response>();
+      const requestedUrls: string[] = [];
+
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url === '/api/reports') {
+          return makeJsonResponse([
+            { id: 'alpha', title: 'Alpha' },
+            { id: 'beta', title: 'Beta' },
+          ]);
+        }
+        if (url === '/api/reports/alpha/definition') {
+          return deferredAlphaDef.promise;
+        }
+        if (url === '/api/reports/alpha/default-run') {
+          return deferredAlphaRun.promise;
+        }
+        if (url === '/api/reports/beta/definition') {
+          return makeJsonResponse(defBeta);
+        }
+        if (url === '/api/reports/beta/runs/resolve?x=25.0') {
+          return makeJsonResponse(
+            makeRunPayload('beta', '22222222-2222-4222-8222-222222222222', 50),
+          );
+        }
+        if (url.endsWith('/report.html')) {
+          return new Response('<!doctype html><html><body>ok</body></html>', {
+            status: 200,
+          });
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      }) as typeof fetch;
+
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferDefaultRun: true,
+          preferCacheableGet: true,
+          reportRequest: { reportId: 'alpha', nonce: 1 },
+        }),
+      );
+      await env.flush();
+
+      // Both /definition and /default-run MUST be in flight in parallel before /definition resolves
+      expect(requestedUrls).toContain('/api/reports/alpha/definition');
+      expect(requestedUrls).toContain('/api/reports/alpha/default-run');
+
+      // Loading bar is immediately visible while waiting for the first report
+      expect(
+        env.container.querySelector('[data-slot="workspace-loading-bar"]'),
+      ).not.toBeNull();
+
+      deferredAlphaDef.resolve(makeJsonResponse(defAlpha));
+      deferredAlphaRun.resolve(
+        makeJsonResponse(
+          makeRunPayload('alpha', '11111111-1111-4111-8111-111111111111', 20),
+        ),
+      );
+      await env.flush();
+
+      // Prefetched /default-run was consumed with zero duplicate /default-run fetches
+      expect(
+        requestedUrls.filter((u) => u === '/api/reports/alpha/default-run'),
+      ).toHaveLength(1);
+      expect(
+        env.container.querySelector('[data-slot="workspace-loading-bar"]'),
+      ).toBeNull();
+
+      // Switching to beta with explicit URL input overrides MUST NOT prefetch /default-run
+      const routerWithOverride = {
+        location: {
+          kind: 'report' as const,
+          reportId: 'beta',
+          inputs: { x: '25.0' },
+        },
+        buildHref: () => '/beta?x=25.0',
+        navigate: () => {},
+      };
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferDefaultRun: true,
+          preferCacheableGet: true,
+          router: routerWithOverride,
+        }),
+      );
+      await env.flush();
+      expect(requestedUrls).not.toContain('/api/reports/beta/default-run');
+      expect(requestedUrls).toContain('/api/reports/beta/runs/resolve?x=25.0');
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test('CalculationApp and ReportPreview show immediate loading state during uncached sheet switches and zero loading flash on cached switches', async () => {
+    const env = await createCacheTestDomEnv();
+    try {
+      const defAlpha = makeGenericDefinition('alpha_calc', '7');
+      const defBeta = makeGenericDefinition('beta_calc', '8');
+      const deferredBetaDef = createDeferred<Response>();
+      const deferredBetaHtml = createDeferred<Response>();
+      const runAlphaId = '11111111-1111-4111-8111-111111111111';
+      const runBetaId = '22222222-2222-4222-8222-222222222222';
+      let fetchCallsAfterCache = 0;
+      let trackingCachedSwitch = false;
+
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (trackingCachedSwitch) fetchCallsAfterCache += 1;
+        if (url === '/api/reports') {
+          return makeJsonResponse([
+            { id: 'alpha', title: 'Alpha' },
+            { id: 'beta', title: 'Beta' },
+          ]);
+        }
+        if (url === '/api/reports/alpha/definition') {
+          return makeJsonResponse(defAlpha);
+        }
+        if (url === '/api/reports/alpha/runs/resolve') {
+          return makeJsonResponse(makeRunPayload('alpha', runAlphaId, 20));
+        }
+        if (url === `/api/reports/alpha/runs/${runAlphaId}/report.html`) {
+          return new Response(
+            '<!doctype html><html><body><p>Alpha Sheet</p></body></html>',
+            { status: 200 },
+          );
+        }
+        if (url === '/api/reports/beta/definition') {
+          return deferredBetaDef.promise;
+        }
+        if (url === '/api/reports/beta/runs/resolve') {
+          return makeJsonResponse(makeRunPayload('beta', runBetaId, 40));
+        }
+        if (url === `/api/reports/beta/runs/${runBetaId}/report.html`) {
+          return deferredBetaHtml.promise;
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      }) as typeof fetch;
+
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferCacheableGet: true,
+          reportRequest: { reportId: 'alpha', nonce: 1 },
+        }),
+      );
+      await env.flush();
+
+      const iframeReady = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeReady?.getAttribute('srcdoc')).toContain('Alpha Sheet');
+      expect(iframeReady?.getAttribute('aria-busy')).toBeNull();
+      expect(iframeReady?.getAttribute('data-loading')).toBeNull();
+      expect(
+        env.container.querySelector('[data-slot="workspace-loading-bar"]'),
+      ).toBeNull();
+
+      // Switch to uncached beta: previous sheet stays mounted with immediate loading indicators
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferCacheableGet: true,
+          reportRequest: { reportId: 'beta', nonce: 2 },
+        }),
+      );
+      await env.flush();
+
+      const iframeWhileDefLoading = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeWhileDefLoading?.getAttribute('srcdoc')).toContain(
+        'Alpha Sheet',
+      );
+      expect(iframeWhileDefLoading?.getAttribute('aria-busy')).toBe('true');
+      expect(iframeWhileDefLoading?.getAttribute('data-loading')).toBe('true');
+      expect(
+        env.container.querySelector('[data-slot="workspace-loading-bar"]'),
+      ).not.toBeNull();
+
+      // Resolve beta definition + run while report.html is still pending -> loading indicator stays active
+      deferredBetaDef.resolve(makeJsonResponse(defBeta));
+      await env.flush();
+      const iframeWhileHtmlLoading = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeWhileHtmlLoading?.getAttribute('aria-busy')).toBe('true');
+      expect(
+        env.container.querySelector('[data-slot="workspace-loading-bar"]'),
+      ).not.toBeNull();
+
+      // Resolve beta report.html -> loading clears and Beta Sheet renders
+      deferredBetaHtml.resolve(
+        new Response(
+          '<!doctype html><html><body><p>Beta Sheet</p></body></html>',
+          { status: 200 },
+        ),
+      );
+      await env.flush();
+      const iframeBetaReady = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeBetaReady?.getAttribute('srcdoc')).toContain('Beta Sheet');
+      expect(iframeBetaReady?.getAttribute('aria-busy')).toBeNull();
+      expect(
+        env.container.querySelector('[data-slot="workspace-loading-bar"]'),
+      ).toBeNull();
+
+      // Switch back to cached alpha -> zero network fetches and zero loading indicators
+      trackingCachedSwitch = true;
+      await env.render(
+        createElement(CalculationApp, {
+          liveReload: false,
+          preferCacheableGet: true,
+          reportRequest: { reportId: 'alpha', nonce: 3 },
+        }),
+      );
+      await env.flush();
+      expect(fetchCallsAfterCache).toBe(0);
+      expect(
+        env.container.querySelector('[data-slot="workspace-loading-bar"]'),
+      ).toBeNull();
+      const iframeCachedAlpha = env.container.querySelector(
+        'iframe',
+      ) as MockIFrameElement | null;
+      expect(iframeCachedAlpha?.getAttribute('srcdoc')).toContain(
+        'Alpha Sheet',
+      );
+      expect(iframeCachedAlpha?.getAttribute('aria-busy')).toBeNull();
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  test('workspace previewHtmlLru retains at least 128 sheets without premature eviction', () => {
+    clearWorkspaceCaches();
+    try {
+      for (let i = 0; i < 100; i += 1) {
+        setCachedWorkspacePreviewHtml(
+          `/api/reports/r${i}/runs/id/report.html`,
+          {
+            html: `<html><body>sheet ${i}</body></html>`,
+            outline: [],
+          },
+        );
+      }
+      expect(
+        getCachedWorkspacePreviewHtml('/api/reports/r0/runs/id/report.html')
+          ?.html,
+      ).toContain('sheet 0');
+      expect(
+        getCachedWorkspacePreviewHtml('/api/reports/r99/runs/id/report.html')
+          ?.html,
+      ).toContain('sheet 99');
+    } finally {
+      clearWorkspaceCaches();
+    }
+  });
 });

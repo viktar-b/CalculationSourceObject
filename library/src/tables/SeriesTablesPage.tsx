@@ -1623,6 +1623,7 @@ export function SeriesTablesSidebar({
                     <li key={summary.id} className="min-w-0">
                       <a
                         href={seriesHref}
+                        draggable={false}
                         data-slot="series-sidebar-item"
                         data-series-id={summary.id}
                         aria-current={isActive ? 'true' : undefined}
@@ -1633,7 +1634,7 @@ export function SeriesTablesSidebar({
                             handleSelect(summary.id);
                           }
                         }}
-                        className={`flex w-full min-w-0 cursor-pointer flex-col rounded-r-md border-l-2 py-1 pl-2 pr-1.5 text-left transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset ${
+                        className={`flex w-full min-w-0 cursor-pointer select-none flex-col rounded-r-md border-l-2 py-1 pl-2 pr-1.5 text-left transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset ${
                           isActive
                             ? 'border-sidebar-primary bg-sidebar-primary/10 text-sidebar-foreground'
                             : 'border-transparent text-muted-foreground hover:border-sidebar-border hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
@@ -2266,6 +2267,7 @@ export function SeriesTablesWorkspaceView({
                     <td className="px-3 py-2 font-medium whitespace-nowrap">
                       <a
                         href={drilldownHref}
+                        draggable={false}
                         onClick={(event) => {
                           event.stopPropagation();
                           if (isPlainLeftClick(event)) {
