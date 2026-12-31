@@ -48,10 +48,10 @@ export const HOSTED_BATCH_MAX_BODY_BYTES = 256 * 1024;
 
 const RUNTIME_CACHE_TTL_MS = 15 * 60_000;
 const MAX_VERIFIED_CACHE_ENTRIES = 256;
-const MAX_DOCUMENT_CACHE_ENTRIES = 64;
-const MAX_ARTIFACTS_CACHE_ENTRIES = 32;
+const MAX_DOCUMENT_CACHE_ENTRIES = 256;
+const MAX_ARTIFACTS_CACHE_ENTRIES = 256;
 const MAX_VERIFIED_ROW_CACHE_ENTRIES = 4096;
-const MAX_WARM_RUN_CACHE_ENTRIES = 24;
+const MAX_WARM_RUN_CACHE_ENTRIES = 256;
 
 export interface CachedWarmRun {
   readonly id: string;
@@ -101,6 +101,9 @@ const verifiedRowCache = createVerifiedRowCache({
 const warmRunCache = new Map<string, CachedWarmRun>();
 const hydratedPrecomputedReports = new Map<string, number>();
 const precomputedRowKeys = new Set<string>();
+const inFlightExecutions = new Map<string, Promise<VerifiedExecutionBundle>>();
+const inFlightArtifacts = new Map<string, Promise<PreparedRunArtifacts>>();
+let runtimeCacheEpoch = 0;
 
 export function cacheWarmRun(run: Omit<CachedWarmRun, 'expiresAt'>): void {
   const now = Date.now();
@@ -134,6 +137,8 @@ export function getWarmRun(
     warmRunCache.delete(key);
     return undefined;
   }
+  warmRunCache.delete(key);
+  warmRunCache.set(key, entry);
   return entry;
 }
 
@@ -266,6 +271,7 @@ export function hydratePrecomputedRowsForReport(
 }
 
 export function resetRuntimeCaches(): void {
+  runtimeCacheEpoch += 1;
   verifiedExecutionCache.clear();
   preparedDocumentCache.clear();
   preparedArtifactsCache.clear();
@@ -273,6 +279,8 @@ export function resetRuntimeCaches(): void {
   warmRunCache.clear();
   hydratedPrecomputedReports.clear();
   precomputedRowKeys.clear();
+  inFlightExecutions.clear();
+  inFlightArtifacts.clear();
 }
 
 export function deterministicDefaultRunId(
@@ -387,113 +395,137 @@ export async function executeAndVerify(
     return cached;
   }
 
-  const executionBytes = await invokePythonExecute(
-    entry.id,
-    inputs,
-    inputTokens,
-  );
-  let parsedRaw: unknown;
+  const existingInFlight = inFlightExecutions.get(cacheKey);
+  if (existingInFlight) {
+    const bundle = await existingInFlight;
+    onCacheStatus?.('hit');
+    return bundle;
+  }
+
+  const epoch = runtimeCacheEpoch;
+  const runPromise = (async (): Promise<VerifiedExecutionBundle> => {
+    const executionBytes = await invokePythonExecute(
+      entry.id,
+      inputs,
+      inputTokens,
+    );
+    let parsedRaw: unknown;
+    try {
+      parsedRaw = parseStrictJson(
+        new TextDecoder('utf-8', { fatal: true }).decode(executionBytes),
+      );
+    } catch (error) {
+      throw new HttpError(
+        502,
+        error instanceof Error
+          ? `Invalid execution JSON: ${error.message}`
+          : 'Invalid execution JSON',
+      );
+    }
+
+    const parsedResponse = parseExecutionResponse(parsedRaw);
+    if (!parsedResponse.success) {
+      throw new HttpError(
+        422,
+        'Invalid execution payload from Python runtime',
+        contractIssuesToDiagnostics(parsedResponse.error.issues),
+      );
+    }
+    if (!parsedResponse.data.ok) {
+      const diagnostics = parsedResponse.data.diagnostics;
+      const isUsage =
+        diagnostics.length > 0 && diagnostics.every((d) => d.stage === 'usage');
+      const isPrecondition =
+        diagnostics.length > 0 &&
+        diagnostics.every((d) => d.code === 'INPUT_PRECONDITION_FAILED');
+      throw new HttpError(
+        isUsage || isPrecondition ? 400 : 422,
+        isPrecondition
+          ? (diagnostics[0]?.message ?? 'Input precondition failed')
+          : isUsage
+            ? 'Invalid calculation inputs'
+            : 'Calculation failed verification',
+        diagnostics,
+      );
+    }
+
+    const execution = parsedResponse.data.execution;
+    if (
+      execution.entry.moduleId !== definition.entryModuleId ||
+      execution.entry.sourceHash !== definition.entrySourceHash ||
+      execution.sourceClosureHash !== definition.sourceClosureHash ||
+      execution.entry.function !== definition.function
+    ) {
+      throw new HttpError(
+        409,
+        'Calculation source changed during the request; calculate again',
+      );
+    }
+
+    const verification = verifyExecution({ execution });
+    if (!verification.ok) {
+      throw new HttpError(
+        422,
+        'Calculation failed verification',
+        verification.diagnostics,
+      );
+    }
+    if (!execution.authoring) {
+      throw new HttpError(422, 'Public output evidence is required');
+    }
+
+    const outputs = Object.fromEntries(
+      execution.authoring.outputs
+        .filter(
+          (output) => output.invocationId === execution.entry.invocationId,
+        )
+        .map((output) => [output.name, output.value]),
+    );
+
+    const checks: CommandReport['checks'] = {
+      ...verification.checks,
+      documentContent: { status: 'not_applicable' },
+      rendering: { status: 'not_applicable' },
+      visualInspection: { status: 'not_applicable' },
+    };
+
+    const bundle: VerifiedExecutionBundle = {
+      execution,
+      executionBytes,
+      verification,
+      outputs,
+      checks,
+    };
+    if (runtimeCacheEpoch === epoch) {
+      writeLru(
+        verifiedExecutionCache,
+        cacheKey,
+        bundle,
+        MAX_VERIFIED_CACHE_ENTRIES,
+      );
+      verifiedRowCache.set(cacheKey, {
+        outputs: { ...outputs },
+        matchedReference:
+          verification.checks.independentReferenceAgreement.status === 'passed',
+        formulaConsistency: verification.checks.formulaConsistency.status,
+        ...(verification.externalCoverage === undefined
+          ? {}
+          : { externalCoverage: verification.externalCoverage }),
+      });
+    }
+    return bundle;
+  })();
+
+  inFlightExecutions.set(cacheKey, runPromise);
   try {
-    parsedRaw = parseStrictJson(
-      new TextDecoder('utf-8', { fatal: true }).decode(executionBytes),
-    );
-  } catch (error) {
-    throw new HttpError(
-      502,
-      error instanceof Error
-        ? `Invalid execution JSON: ${error.message}`
-        : 'Invalid execution JSON',
-    );
+    const bundle = await runPromise;
+    onCacheStatus?.('miss');
+    return bundle;
+  } finally {
+    if (inFlightExecutions.get(cacheKey) === runPromise) {
+      inFlightExecutions.delete(cacheKey);
+    }
   }
-
-  const parsedResponse = parseExecutionResponse(parsedRaw);
-  if (!parsedResponse.success) {
-    throw new HttpError(
-      422,
-      'Invalid execution payload from Python runtime',
-      contractIssuesToDiagnostics(parsedResponse.error.issues),
-    );
-  }
-  if (!parsedResponse.data.ok) {
-    const diagnostics = parsedResponse.data.diagnostics;
-    const isUsage =
-      diagnostics.length > 0 && diagnostics.every((d) => d.stage === 'usage');
-    const isPrecondition =
-      diagnostics.length > 0 &&
-      diagnostics.every((d) => d.code === 'INPUT_PRECONDITION_FAILED');
-    throw new HttpError(
-      isUsage || isPrecondition ? 400 : 422,
-      isPrecondition
-        ? (diagnostics[0]?.message ?? 'Input precondition failed')
-        : isUsage
-          ? 'Invalid calculation inputs'
-          : 'Calculation failed verification',
-      diagnostics,
-    );
-  }
-
-  const execution = parsedResponse.data.execution;
-  if (
-    execution.entry.moduleId !== definition.entryModuleId ||
-    execution.entry.sourceHash !== definition.entrySourceHash ||
-    execution.sourceClosureHash !== definition.sourceClosureHash ||
-    execution.entry.function !== definition.function
-  ) {
-    throw new HttpError(
-      409,
-      'Calculation source changed during the request; calculate again',
-    );
-  }
-
-  const verification = verifyExecution({ execution });
-  if (!verification.ok) {
-    throw new HttpError(
-      422,
-      'Calculation failed verification',
-      verification.diagnostics,
-    );
-  }
-  if (!execution.authoring) {
-    throw new HttpError(422, 'Public output evidence is required');
-  }
-
-  const outputs = Object.fromEntries(
-    execution.authoring.outputs
-      .filter((output) => output.invocationId === execution.entry.invocationId)
-      .map((output) => [output.name, output.value]),
-  );
-
-  const checks: CommandReport['checks'] = {
-    ...verification.checks,
-    documentContent: { status: 'not_applicable' },
-    rendering: { status: 'not_applicable' },
-    visualInspection: { status: 'not_applicable' },
-  };
-
-  const bundle: VerifiedExecutionBundle = {
-    execution,
-    executionBytes,
-    verification,
-    outputs,
-    checks,
-  };
-  writeLru(
-    verifiedExecutionCache,
-    cacheKey,
-    bundle,
-    MAX_VERIFIED_CACHE_ENTRIES,
-  );
-  verifiedRowCache.set(cacheKey, {
-    outputs: { ...outputs },
-    matchedReference:
-      verification.checks.independentReferenceAgreement.status === 'passed',
-    formulaConsistency: verification.checks.formulaConsistency.status,
-    ...(verification.externalCoverage === undefined
-      ? {}
-      : { externalCoverage: verification.externalCoverage }),
-  });
-  onCacheStatus?.('miss');
-  return bundle;
 }
 
 export async function executeOutputsVerified(
@@ -612,28 +644,49 @@ export async function prepareRunArtifacts(
     return cached;
   }
 
-  const preparedDoc = await prepareRunDocument(
-    entry,
-    definition,
-    inputs,
-    inputTokens,
-    onCacheStatus,
-  );
-  const html = Buffer.from(
-    buildPreparedHtml(preparedDoc.document, { css: getCompiledStyleCss() }),
-    'utf8',
-  );
-  const artifacts: PreparedRunArtifacts = {
-    ...preparedDoc,
-    html,
-  };
-  writeLru(
-    preparedArtifactsCache,
-    cacheKey,
-    artifacts,
-    MAX_ARTIFACTS_CACHE_ENTRIES,
-  );
-  return artifacts;
+  const existingInFlight = inFlightArtifacts.get(cacheKey);
+  if (existingInFlight) {
+    const artifacts = await existingInFlight;
+    onCacheStatus?.('hit');
+    return artifacts;
+  }
+
+  const epoch = runtimeCacheEpoch;
+  const artifactsPromise = (async (): Promise<PreparedRunArtifacts> => {
+    const preparedDoc = await prepareRunDocument(
+      entry,
+      definition,
+      inputs,
+      inputTokens,
+      onCacheStatus,
+    );
+    const html = Buffer.from(
+      buildPreparedHtml(preparedDoc.document, { css: getCompiledStyleCss() }),
+      'utf8',
+    );
+    const artifacts: PreparedRunArtifacts = {
+      ...preparedDoc,
+      html,
+    };
+    if (runtimeCacheEpoch === epoch) {
+      writeLru(
+        preparedArtifactsCache,
+        cacheKey,
+        artifacts,
+        MAX_ARTIFACTS_CACHE_ENTRIES,
+      );
+    }
+    return artifacts;
+  })();
+
+  inFlightArtifacts.set(cacheKey, artifactsPromise);
+  try {
+    return await artifactsPromise;
+  } finally {
+    if (inFlightArtifacts.get(cacheKey) === artifactsPromise) {
+      inFlightArtifacts.delete(cacheKey);
+    }
+  }
 }
 
 export function executeBatchVerified(

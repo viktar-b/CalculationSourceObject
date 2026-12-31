@@ -374,7 +374,7 @@ const NavRow = memo(function NavRow({
   onActivate,
 }: NavRowProps) {
   const rowClassName = cn(
-    'flex w-full min-w-0 cursor-pointer flex-col justify-center rounded-r-md border-l-2 py-1 pl-2 pr-1.5 text-left text-xs leading-snug transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset',
+    'flex w-full min-w-0 cursor-pointer select-none flex-col justify-center rounded-r-md border-l-2 py-1 pl-2 pr-1.5 text-left text-xs leading-snug transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/60 focus-visible:ring-inset',
     active
       ? 'border-sidebar-primary bg-sidebar-primary/10 font-medium text-sidebar-foreground'
       : 'border-transparent text-muted-foreground hover:border-sidebar-border hover:bg-sidebar-accent/70 hover:text-sidebar-foreground',
@@ -412,6 +412,7 @@ const NavRow = memo(function NavRow({
       <li className="min-w-0">
         <a
           href={href}
+          draggable={false}
           aria-current={active ? 'page' : undefined}
           title={title ?? label}
           onClick={(event) => {
@@ -490,7 +491,7 @@ function WorkspaceRail<Report extends WorkspaceReportItem>({
     const ariaLabel = `${section.label}${codeSuffix}${countSuffix}`;
 
     const buttonClassName = cn(
-      'flex w-full min-w-0 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[6px] border px-0.5 py-[5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/70',
+      'flex w-full min-w-0 shrink-0 cursor-pointer select-none flex-col items-center justify-center gap-0.5 rounded-[6px] border px-0.5 py-[5px] transition-colors outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring/70',
       isActive
         ? 'border-sidebar-primary/45 bg-sidebar-primary/12 text-sidebar-primary shadow-2xs'
         : 'border-transparent bg-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
@@ -517,6 +518,7 @@ function WorkspaceRail<Report extends WorkspaceReportItem>({
         <a
           key={section.id}
           href={section.href}
+          draggable={false}
           data-slot="rail-section-button"
           data-section-id={section.id}
           aria-current={isActive ? 'page' : undefined}

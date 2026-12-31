@@ -48,6 +48,7 @@ export interface CalculationWorkspaceProps {
   readonly banner?: ReactNode;
   readonly status?: ReactNode;
   readonly problem?: string;
+  readonly busy?: boolean;
   readonly className?: string;
 }
 
@@ -71,7 +72,7 @@ export function WorkspaceReportMenu<
   const resolveHref =
     buildReportHref ?? ((report: Report) => reportHashHref(report.id));
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         render={
           <Button
@@ -98,6 +99,7 @@ export function WorkspaceReportMenu<
             render={
               <a
                 href={resolveHref(report)}
+                draggable={false}
                 onClick={(event) => {
                   if (isPlainLeftClick(event)) {
                     event.preventDefault();
@@ -135,6 +137,7 @@ export function CalculationWorkspace({
   banner,
   status,
   problem,
+  busy = false,
   className,
 }: CalculationWorkspaceProps) {
   const panelId = useId();
@@ -162,8 +165,18 @@ export function CalculationWorkspace({
       {sidebar ? (
         <section
           ref={previewRef}
-          className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted/40"
+          className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-muted/40"
         >
+          {busy && (
+            <div
+              role="progressbar"
+              aria-label="Loading calculation"
+              data-slot="workspace-loading-bar"
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-primary/15 print:hidden"
+            >
+              <div className="cso-workspace-loading-bar-fill h-full w-1/3 bg-primary" />
+            </div>
+          )}
           <section
             className={cn(
               'cso-workspace-preview min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-auto overscroll-contain',
@@ -180,7 +193,7 @@ export function CalculationWorkspace({
         <section
           ref={previewRef}
           className={cn(
-            'cso-workspace-preview min-w-0 bg-muted/40',
+            'cso-workspace-preview relative min-w-0 bg-muted/40',
             outline
               ? 'min-h-[calc(100dvh-4rem)] overflow-x-clip'
               : 'min-h-[calc(100dvh-4rem)] overflow-x-auto',
@@ -192,6 +205,16 @@ export function CalculationWorkspace({
           )}
           aria-label={previewLabel ?? 'Formula sheet preview'}
         >
+          {busy && (
+            <div
+              role="progressbar"
+              aria-label="Loading calculation"
+              data-slot="workspace-loading-bar"
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-primary/15 print:hidden"
+            >
+              <div className="cso-workspace-loading-bar-fill h-full w-1/3 bg-primary" />
+            </div>
+          )}
           {children}
           {outline}
         </section>

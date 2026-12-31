@@ -113,6 +113,7 @@ export function SheetOutlineRail({
               <a
                 ref={isActive ? activeItemRef : undefined}
                 href={resolveHref(entry.id)}
+                draggable={false}
                 tabIndex={obscured ? -1 : undefined}
                 aria-current={isActive ? 'location' : undefined}
                 title={
@@ -125,7 +126,7 @@ export function SheetOutlineRail({
                   }
                 }}
                 className={cn(
-                  '-ml-px flex w-full cursor-pointer items-baseline gap-1.5 border-l-2 py-1 pr-2 text-left leading-snug transition-colors',
+                  '-ml-px flex w-full cursor-pointer select-none items-baseline gap-1.5 border-l-2 py-1 pr-2 text-left leading-snug transition-colors',
                   indentClass(entry.depth, RAIL_INDENT_CLASS),
                   isActive
                     ? 'border-primary bg-primary/5 font-medium text-foreground'
@@ -187,7 +188,7 @@ export function SheetOutlineMenu({
   const resolveHref = buildHref ?? defaultOutlineHref;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         render={
           <Button
@@ -232,6 +233,7 @@ export function SheetOutlineMenu({
               render={
                 <a
                   href={resolveHref(entry.id)}
+                  draggable={false}
                   onClick={(event) => {
                     if (isPlainLeftClick(event)) {
                       event.preventDefault();

@@ -166,9 +166,9 @@ export function buildWorkspaceResolveRunUrl(
   return full;
 }
 
-const definitionLru = createBoundedLruCache<CalculationDefinition>(64);
-const runLru = createBoundedLruCache<WorkspaceCachedRun>(64);
-const previewHtmlLru = createBoundedLruCache<WorkspaceCachedPreviewHtml>(32);
+const definitionLru = createBoundedLruCache<CalculationDefinition>(256);
+const runLru = createBoundedLruCache<WorkspaceCachedRun>(128);
+const previewHtmlLru = createBoundedLruCache<WorkspaceCachedPreviewHtml>(128);
 
 let globalCacheEpoch = 0;
 let previewGlobalCacheEpoch = 0;

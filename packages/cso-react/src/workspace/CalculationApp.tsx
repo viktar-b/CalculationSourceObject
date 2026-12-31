@@ -510,6 +510,7 @@ export function CalculationApp({
   const [status, setStatus] = useState('Loading calculation…');
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [activeSheet, setActiveSheet] = useState<
     'inputs' | 'api' | 'functions' | null
   >(null);
@@ -624,6 +625,21 @@ export function CalculationApp({
   selectedIdRef.current = effectiveSelectedId;
   const valuesRef = useRef(values);
   valuesRef.current = values;
+  const preferDefaultRunRef = useRef(preferDefaultRun);
+  preferDefaultRunRef.current = preferDefaultRun;
+  const defaultRunPrefetchRef = useRef<
+    | {
+        readonly base: string;
+        readonly reportId: string;
+        readonly cacheEpoch: number;
+        readonly controller: AbortController;
+        readonly settled: Promise<
+          | { readonly ok: true; readonly response: Response }
+          | { readonly ok: false; readonly error: unknown }
+        >;
+      }
+    | undefined
+  >(undefined);
 
   const resolvedNav = resolveNavigationMode(reports, navigation);
   const isSidebarMode =
@@ -993,9 +1009,34 @@ export function CalculationApp({
       activeDefinition,
       activeValues,
     );
+    const cacheEpoch = getWorkspaceCacheEpoch(base);
+    const pendingPrefetch = defaultRunPrefetchRef.current;
+    let prefetchedDefaultRun:
+      | {
+          readonly controller: AbortController;
+          readonly settled: Promise<
+            | { readonly ok: true; readonly response: Response }
+            | { readonly ok: false; readonly error: unknown }
+          >;
+        }
+      | undefined;
+    if (pendingPrefetch) {
+      defaultRunPrefetchRef.current = undefined;
+      if (
+        pendingPrefetch.base === base &&
+        pendingPrefetch.reportId === report.id &&
+        pendingPrefetch.cacheEpoch === cacheEpoch
+      ) {
+        prefetchedDefaultRun = pendingPrefetch;
+      } else {
+        pendingPrefetch.controller.abort();
+      }
+    }
+
     if (cacheKey !== undefined) {
       const cached = getCachedWorkspaceRun(cacheKey);
       if (cached !== undefined && cached.checks.rendering.status !== 'failed') {
+        prefetchedDefaultRun?.controller.abort();
         revision.current += 1;
         setRun(cached);
         setProblem(undefined);
@@ -1006,7 +1047,6 @@ export function CalculationApp({
     }
 
     const started = ++revision.current;
-    const cacheEpoch = getWorkspaceCacheEpoch(base);
     setBusy(true);
     setStatus('Calculating…');
     setProblem(undefined);
@@ -1017,9 +1057,16 @@ export function CalculationApp({
         areWorkspaceInputsAllDefault(activeDefinition, activeValues)
       ) {
         try {
-          const defaultResponse = await fetch(
-            reportApiPath(base, report.id, '/api/default-run'),
-          );
+          let defaultResponse: Response;
+          if (prefetchedDefaultRun) {
+            const settled = await prefetchedDefaultRun.settled;
+            if (!settled.ok) throw settled.error;
+            defaultResponse = settled.response;
+          } else {
+            defaultResponse = await fetch(
+              reportApiPath(base, report.id, '/api/default-run'),
+            );
+          }
           if (defaultResponse.ok) {
             next = parseRun(await readJson(defaultResponse));
           } else if (
@@ -1033,6 +1080,8 @@ export function CalculationApp({
             throw error;
           }
         }
+      } else {
+        prefetchedDefaultRun?.controller.abort();
       }
 
       if (next === undefined && useCacheableGet) {
@@ -1251,12 +1300,49 @@ export function CalculationApp({
     setStatus(`Loading ${currentReport.title}…`);
     setProblem(undefined);
     const cacheEpoch = getWorkspaceCacheEpoch(base);
+    const defController = new AbortController();
+    const hasLocationInputs =
+      locationInputsRef.current !== undefined &&
+      Object.keys(locationInputsRef.current).length > 0;
+    const hasPendingSeed =
+      pendingSeededInputsRef.current?.reportId === currentReport.id;
+    const shouldPrefetchDefaultRun =
+      preferDefaultRunRef.current &&
+      !activeSurfaceRef.current &&
+      !hasLocationInputs &&
+      !hasPendingSeed;
+    let prefetchEntry:
+      | NonNullable<typeof defaultRunPrefetchRef.current>
+      | undefined;
+    if (defaultRunPrefetchRef.current) {
+      defaultRunPrefetchRef.current.controller.abort();
+      defaultRunPrefetchRef.current = undefined;
+    }
+    if (shouldPrefetchDefaultRun) {
+      const prefetchController = new AbortController();
+      const settled = fetch(
+        reportApiPath(base, currentReport.id, '/api/default-run'),
+        { signal: prefetchController.signal },
+      ).then(
+        (response) => ({ ok: true as const, response }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+      prefetchEntry = {
+        base,
+        reportId: currentReport.id,
+        cacheEpoch,
+        controller: prefetchController,
+        settled,
+      };
+      defaultRunPrefetchRef.current = prefetchEntry;
+    }
     void (async () => {
       try {
         const parsed = CalculationDefinitionSchema.parse(
           await readJson(
             await fetch(
               reportApiPath(base, currentReport.id, '/api/definition'),
+              { signal: defController.signal },
             ),
           ),
         );
@@ -1267,6 +1353,13 @@ export function CalculationApp({
         setLoadedDefinition({ reportId: currentReport.id, definition: parsed });
       } catch (error) {
         if (active && started === revision.current) {
+          if (
+            prefetchEntry &&
+            defaultRunPrefetchRef.current === prefetchEntry
+          ) {
+            defaultRunPrefetchRef.current = undefined;
+            prefetchEntry.controller.abort();
+          }
           const message =
             error instanceof Error ? error.message : 'Cannot load calculation';
           setRun(undefined);
@@ -1279,6 +1372,11 @@ export function CalculationApp({
     return () => {
       active = false;
       revision.current += 1;
+      defController.abort();
+      if (prefetchEntry && defaultRunPrefetchRef.current === prefetchEntry) {
+        defaultRunPrefetchRef.current = undefined;
+        prefetchEntry.controller.abort();
+      }
     };
   }, [base, effectiveSelectedId, sheetActivated]);
 
@@ -1898,6 +1996,7 @@ export function CalculationApp({
       brand={brand}
       leadingNav={leadingNav}
       sidebar={sidebar}
+      busy={!activeSurface && (busy || previewLoading)}
       previewRef={previewRef}
       previewLabel={activeSurface ? activeSurface.label : undefined}
       previewClassName={
@@ -2492,6 +2591,8 @@ export function CalculationApp({
         <ReportPreview
           htmlUrl={run ? resolveApiAsset(base, run.html) : undefined}
           title={selected?.title}
+          loading={busy}
+          onLoadingChange={setPreviewLoading}
           iframeRef={previewIframeRef}
           searchQuery={pageSearchQuery}
           activeMatchIndex={pageSearchActiveIndex}
