@@ -775,6 +775,45 @@ export function isSeriesPrimaryForBasis(
 }
 
 /**
+ * Map a section series ID to its equivalent series in `basis` when switching
+ * Region in Series Tables (e.g. IPE/HEA/HEB/HEM <-> UB, UPE <-> PFC).
+ */
+export function resolveSeriesForBasis(
+  seriesId: SectionSeriesId,
+  basis: DesignBasisId,
+): SectionSeriesId {
+  if (basis === 'cen') return seriesId;
+  if (basis === 'uk') {
+    if (
+      seriesId === 'ipe' ||
+      seriesId === 'hea' ||
+      seriesId === 'heb' ||
+      seriesId === 'hem'
+    ) {
+      return 'ub';
+    }
+    if (seriesId === 'upe') {
+      return 'pfc';
+    }
+    return seriesId;
+  }
+  // DE · DIN EN 1993 NA
+  if (
+    seriesId === 'ub' ||
+    seriesId === 'uc' ||
+    seriesId === 'ubp' ||
+    seriesId === 'tee-ub' ||
+    seriesId === 'tee-uc'
+  ) {
+    return 'ipe';
+  }
+  if (seriesId === 'pfc') {
+    return 'upe';
+  }
+  return seriesId;
+}
+
+/**
  * Order compatible section series so the active design basis's primary profiles
  * appear first (e.g. UB/UC/UBP before IPE/HEA/HEB/HEM and PFC before UPE under UK NA).
  */
@@ -792,6 +831,22 @@ export function orderCompatibleSeriesForBasis<
     }
   }
   return [...ukPrimary, ...rest];
+}
+
+/**
+ * Filter compatible section series to the active design basis's regional catalog,
+ * falling back to all compatible series if the catalog has no primary series for
+ * that shape in the selected region (e.g. split tees under DE).
+ */
+export function filterCompatibleSeriesForBasis<
+  T extends { readonly regions: readonly SectionRegion[] },
+>(series: readonly T[], basis: DesignBasisId): readonly T[] {
+  const ordered = orderCompatibleSeriesForBasis(series, basis);
+  if (basis === 'cen') return ordered;
+  const regional = ordered.filter((item) =>
+    isSeriesPrimaryForBasis(item, basis),
+  );
+  return regional.length > 0 ? regional : ordered;
 }
 
 export const QUICK_SERIES_IDS: readonly SectionSeriesId[] = [

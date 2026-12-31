@@ -2695,13 +2695,13 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .waitFor({ timeout: 10_000 });
       await picker
         .getByLabel('Search standard section presets')
-        .fill('IPE 300');
-      await picker.getByRole('option', { name: /IPE 300/ }).click();
+        .fill('305x165x54');
+      await picker.getByRole('option', { name: /305x165x54 UB/ }).click();
       expect(await page.locator('#input-section_depth').inputValue()).toBe(
-        '300.0',
+        '310.4',
       );
       expect(await page.locator('#input-section_width').inputValue()).toBe(
-        '150.0',
+        '166.9',
       );
       await page
         .getByRole('status')
@@ -2792,7 +2792,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(
         (await page.locator('[data-slot="active-basis-chip"]').textContent()) ??
           '',
-      ).toContain('UK · CEN identical');
+      ).toContain('UK NA');
       expect(
         await page.locator('[data-slot="url-param-warning"]').count(),
       ).toBe(0);
@@ -3029,17 +3029,17 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       await backToTableLink.waitFor({ state: 'visible' });
-      // Visit Tables via rail, switch to IPE, return to Steel via rail, then click "← Back to UB Table"
+      // Visit Tables via rail, switch to UC (UK series), return to Steel via rail, then click "← Back to UB Table"
       await tablesRailLink.click();
       await page.waitForFunction(
         () => window.location.pathname === '/tables/en/ub/beam-check',
       );
       await page.getByLabel('Filter sections by designation').fill('');
-      await seriesSidebar.locator('[data-series-id="ipe"]').click();
+      await seriesSidebar.locator('[data-series-id="uc"]').click();
       await page.waitForFunction(
-        () => window.location.pathname === '/tables/en/ipe/beam-check',
+        () => window.location.pathname === '/tables/en/uc/beam-check',
       );
-      await page.getByText('IPE 300').waitFor({ timeout: 30_000 });
+      await page.getByText('203x203x46 UC').waitFor({ timeout: 30_000 });
       await steelRailBtn.click();
       await backToTableLink.waitFor({ state: 'visible' });
       await backToTableLink.click();
@@ -3360,8 +3360,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       const errorPageUncaught: string[] = [];
       errorPage.on('pageerror', (err) => errorPageUncaught.push(err.message));
 
+      // Intercept same-reportId table call on basis switch cen -> de with HTTP 429 (use IPE so DE stays on IPE)
       await errorPage.goto(
-        `${server.origin}/tables/en/ub/beam-check?basis=cen`,
+        `${server.origin}/tables/en/ipe/beam-check?basis=cen`,
         { waitUntil: 'domcontentloaded' },
       );
       await errorPage
@@ -3372,9 +3373,8 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
       expect(await errorPage.locator('tbody a').count()).toBeGreaterThan(0);
 
-      // Intercept same-reportId table call on basis switch cen -> de with HTTP 429
       await errorPage.route(
-        '**/api/v1/sections/en/ub/tables/beam-check*',
+        '**/api/v1/sections/en/ipe/tables/beam-check*',
         async (route) => {
           await route.fulfill({
             status: 429,
@@ -3415,9 +3415,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
       expect(await errorPage.locator('#export-xlsx').isDisabled()).toBe(false);
 
       // Intercept load update on same basis & reportId with HTTP 500
-      await errorPage.unroute('**/api/v1/sections/en/ub/tables/beam-check*');
+      await errorPage.unroute('**/api/v1/sections/en/ipe/tables/beam-check*');
       await errorPage.route(
-        '**/api/v1/sections/en/ub/tables/beam-check*',
+        '**/api/v1/sections/en/ipe/tables/beam-check*',
         async (route) => {
           await route.fulfill({
             status: 500,
@@ -4117,20 +4117,12 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .click();
         await assertSidebarZeroOverflow(`${width}x${height}:sheets-longest`);
 
-        // Switch Region to UK and DE (both All and regional-diffs filter) so all badges & filter pills are overflow-tested
+        // Switch Region across UK and DE so all region trees are overflow-tested
         const regionPicker = scope.locator('[data-slot="region-select"]');
         await regionPicker.selectOption('uk');
-        await assertSidebarZeroOverflow(`${width}x${height}:sheets-uk-all`);
-        await scope
-          .locator('[data-slot="region-scope-filter"] [data-filter="regional"]')
-          .click();
-        await assertSidebarZeroOverflow(`${width}x${height}:sheets-uk-diffs`);
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-uk`);
         await regionPicker.selectOption('de');
-        await assertSidebarZeroOverflow(`${width}x${height}:sheets-de-diffs`);
-        await scope
-          .locator('[data-slot="region-scope-filter"] [data-filter="all"]')
-          .click();
-        await assertSidebarZeroOverflow(`${width}x${height}:sheets-de-all`);
+        await assertSidebarZeroOverflow(`${width}x${height}:sheets-de`);
         await regionPicker.selectOption('cen');
 
         // Search "1993"
@@ -4227,7 +4219,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
     }
   });
 
-  test('surfaces DE/UK active-basis chips, filters sidebar sheets and series tables by region, and prioritizes region presets (issue #351)', {
+  test('enforces uniform sub-bar button standard and direct region-only filtering across Sheets, Preset Picker, and Series Tables', {
     timeout: 120_000,
   }, async () => {
     const context = await browser.newContext({
@@ -4246,7 +4238,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         '[data-slot="region-select"]',
       );
 
-      // 1. DE · DIN EN 1993 NA active-basis chip, sidebar badges, and DE diffs filter
+      // 1. Uniform sub-bar standard: See Changes and Functions share identical h-7 (28px) height,
+      //    heading toggle lives inside Functions drawer (never shrinking the bar button),
+      //    and Region selector has zero confusing diff toggles or per-calc DE badges.
       await redesignPage.goto(
         `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/compression`,
         { waitUntil: 'domcontentloaded' },
@@ -4259,12 +4253,34 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         '[data-slot="active-basis-chip"]',
       );
       await activeBasisChip.waitFor({ state: 'visible' });
-      expect((await activeBasisChip.textContent())?.trim()).toBe('CEN');
-      expect(
-        await redesignSidebar.locator('[data-slot="region-scope-filter"]').count(),
-      ).toBe(0);
+      expect((await activeBasisChip.textContent())?.trim()).toBe('BasisCEN');
 
-      // Switch CEN -> DE on compression: chip surfaces DE (DIN NA) · γ_M1 = 1.1, sidebar shows DE badges & filter toggle
+      const seeChangesBox = await redesignPage
+        .getByRole('link', { name: 'See Changes' })
+        .boundingBox();
+      const functionsBtn = redesignPage.locator(
+        '[data-slot="functions-drawer-trigger"]',
+      );
+      await functionsBtn.waitFor({ state: 'visible' });
+      const functionsBox = await functionsBtn.boundingBox();
+      expect(seeChangesBox?.height).toBeCloseTo(28, 0);
+      expect(functionsBox?.height).toBeCloseTo(
+        seeChangesBox?.height ?? 28,
+        0,
+      );
+      // Heading toggle is NOT in the top bar; it appears inside the Functions drawer when opened
+      expect(
+        await redesignPage
+          .locator('[data-slot="functions-headings-toggle"]')
+          .count(),
+      ).toBe(0);
+      await functionsBtn.click();
+      await redesignPage
+        .locator('[data-slot="functions-headings-toggle"]')
+        .waitFor({ state: 'visible' });
+      await functionsBtn.click();
+
+      // Switch CEN -> DE on compression: clean flat Basis metadata, zero diff toggles or summary spam
       await regionSelect.selectOption('de');
       await redesignPage.waitForFunction(
         () =>
@@ -4276,41 +4292,16 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
-      expect(await activeBasisChip.getAttribute('data-basis-mode')).toBe(
-        'scalar-ndp',
-      );
-      expect((await activeBasisChip.textContent())?.trim()).toBe(
-        'DE (DIN NA) · γ_M1 = 1.1',
-      );
-      const regionSummary = redesignSidebar.locator(
-        '[data-slot="region-basis-summary"]',
-      );
-      await regionSummary.waitFor({ state: 'visible' });
-      expect((await regionSummary.textContent())?.trim()).toContain(
-        'γ_M1 = 1.1',
-      );
-
-      // Click DE diffs (43) filter: Hot-rolled I & H hides unaffected Gross properties, Connections hides, Clauses auto-opens with DE National Annex
-      const sheetsFilterBar = redesignSidebar.locator(
-        '[data-slot="region-scope-filter"]',
-      );
-      await sheetsFilterBar.locator('[data-filter="regional"]').click();
+      expect(await activeBasisChip.getAttribute('data-basis')).toBe('de');
+      expect((await activeBasisChip.textContent())?.trim()).toBe('BasisDIN NA');
       expect(
-        await redesignSidebar
-          .locator('a[href^="/standards/en1993/gen1/cen/hot-rolled-i/properties"]')
-          .count(),
+        await redesignSidebar.locator('[data-slot="region-scope-filter"]').count(),
       ).toBe(0);
       expect(
-        await redesignSidebar
-          .getByRole('button', { name: /Connections · 1-8/ })
-          .count(),
+        await redesignSidebar.locator('[data-slot="region-basis-summary"]').count(),
       ).toBe(0);
-      await redesignSidebar
-        .getByRole('button', { name: /DE National Annex/ })
-        .waitFor({ state: 'visible' });
 
-      // Restore All (135) and open unaffected Gross properties: URL stays clean (no ?basis=de), Region stays DE, chip says DE · CEN identical
-      await sheetsFilterBar.locator('[data-filter="all"]').click();
+      // Open unaffected Gross properties under DE: clean URL (no ?basis=de), Region stays DE, clean Basis DIN NA
       await redesignSidebar
         .locator('a[href="/standards/en1993/gen1/cen/hot-rolled-i/properties"]')
         .click();
@@ -4325,12 +4316,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       expect(await regionSelect.inputValue()).toBe('de');
-      expect(await activeBasisChip.getAttribute('data-basis-mode')).toBe(
-        'cen-identical',
-      );
-      expect((await activeBasisChip.textContent())?.trim()).toBe(
-        'DE · CEN identical',
-      );
+      expect((await activeBasisChip.textContent())?.trim()).toBe('BasisDIN NA');
 
       // Reloading unaffected properties preserves DE from localStorage
       await redesignPage.reload({ waitUntil: 'domcontentloaded' });
@@ -4339,11 +4325,24 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
       expect(await regionSelect.inputValue()).toBe('de');
-      expect((await activeBasisChip.textContent())?.trim()).toBe(
-        'DE · CEN identical',
-      );
+      expect((await activeBasisChip.textContent())?.trim()).toBe('BasisDIN NA');
 
-      // 2. UK Class 1 scalar NDP chip (default η = 1.0 and custom override η = 1.15) + unaffected bolt connection
+      // DE Preset Picker shows ONLY EU/DIN series (IPE/HEA/HEB/HEM — no UB/UC/UBP)
+      await redesignPage.getByRole('button', { name: 'Inputs' }).click();
+      const dePresetPicker = redesignPage.locator(
+        '[data-slot="section-preset-picker"]',
+      );
+      await dePresetPicker.waitFor({ state: 'visible' });
+      await dePresetPicker
+        .getByLabel('Search standard section presets')
+        .fill('457x191');
+      expect(await dePresetPicker.getByRole('option').count()).toBe(0);
+      await dePresetPicker
+        .getByLabel('Search standard section presets')
+        .fill('IPE 300');
+      expect(await dePresetPicker.getByRole('option').count()).toBe(1);
+
+      // 2. UK Class 1 scalar NDP basis metadata stays concise (no factor clutter)
       await redesignPage.goto(
         `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web?basis=uk`,
         { waitUntil: 'domcontentloaded' },
@@ -4352,9 +4351,8 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
-      expect((await activeBasisChip.textContent())?.trim()).toBe(
-        'UK NA · η = 1.0',
-      );
+      expect(await activeBasisChip.getAttribute('data-basis')).toBe('uk');
+      expect((await activeBasisChip.textContent())?.trim()).toBe('BasisUK NA');
       await redesignPage.goto(
         `${server.origin}/standards/en1993/gen1/cen/hot-rolled-i/shear-web?basis=uk&eta=1.15`,
         { waitUntil: 'domcontentloaded' },
@@ -4363,11 +4361,9 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
-      expect((await activeBasisChip.textContent())?.trim()).toBe(
-        'UK NA · η = 1.15 (custom)',
-      );
+      expect((await activeBasisChip.textContent())?.trim()).toBe('BasisUK NA');
 
-      // 3. UK Class 3 overlay chip + Preset Picker UK ordering & quick-filter + Open tables -> UB (not IPE!)
+      // 3. UK Class 3 overlay + UK-only Preset Picker (UB/UC/UBP only, no IPE, Open tables -> UB)
       await redesignPage.goto(
         `${server.origin}/standards/en1993/gen1/uk/hot-rolled-i/beam-check`,
         { waitUntil: 'domcontentloaded' },
@@ -4376,12 +4372,7 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         .getByRole('status')
         .filter({ hasText: 'Report ready' })
         .waitFor({ timeout: 30_000 });
-      expect(await activeBasisChip.getAttribute('data-basis-mode')).toBe(
-        'dedicated',
-      );
-      expect((await activeBasisChip.textContent())?.trim()).toBe(
-        'UK NA · BS EN 1993',
-      );
+      expect((await activeBasisChip.textContent())?.trim()).toBe('BasisUK NA');
       await redesignPage.getByRole('button', { name: 'Inputs' }).click();
       const ukPresetPicker = redesignPage.locator(
         '[data-slot="section-preset-picker"]',
@@ -4392,47 +4383,38 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
           .getByRole('link', { name: /Open tables/i })
           .getAttribute('href'),
       ).toBe('/tables/en/ub/beam-check?basis=uk');
+      expect(
+        await ukPresetPicker.locator('[data-slot="preset-region-filter"]').count(),
+      ).toBe(0);
       const firstUkPresetText =
         (await ukPresetPicker.getByRole('option').first().textContent()) ?? '';
       expect(firstUkPresetText).toContain('UB');
-      const ukPresetRegionBtn = ukPresetPicker.locator(
-        '[data-slot="preset-region-filter"]',
-      );
-      await ukPresetRegionBtn.waitFor({ state: 'visible' });
-      expect((await ukPresetRegionBtn.textContent()) ?? '').toContain('UK');
-      await ukPresetRegionBtn.click();
       await ukPresetPicker
         .getByLabel('Search standard section presets')
         .fill('IPE 300');
       expect(await ukPresetPicker.getByRole('option').count()).toBe(0);
 
-      // 4. Series Tables regional group ordering and UK (15) / EU-DIN (14) filtering
+      // 4. Series Tables direct region-only filtering + automatic series mapping (UK 15 -> DE 14 -> CEN 20)
       await redesignSidebar
         .getByRole('link', { name: /Series Tables \(EN 1993\)/ })
         .click();
-      await redesignPage.waitForFunction(() =>
-        window.location.pathname.startsWith('/tables/'),
+      await redesignPage.waitForFunction(
+        () =>
+          window.location.pathname === '/tables/en/ub/properties' &&
+          new URLSearchParams(window.location.search).get('basis') === 'uk',
       );
       await redesignSidebar
         .locator('[data-slot="series-sidebar-item"]')
         .first()
         .waitFor({ state: 'visible', timeout: 30_000 });
 
-      // Under UK: UK Open Sections is first group and UK series (15) hides IPE/HEA/HEB/HEM/UPE
+      // Under UK: ONLY 15 UK series shown (UK Open Sections first, IPE absent)
       expect(
         await redesignSidebar
           .locator('[data-slot="series-tables-sidebar"] section')
           .first()
           .getAttribute('aria-label'),
       ).toBe('UK Open Sections');
-      expect(
-        await redesignSidebar
-          .locator('[data-slot="series-sidebar-item"]')
-          .count(),
-      ).toBe(20);
-      await redesignSidebar
-        .locator('[data-slot="region-scope-filter"] [data-filter="regional"]')
-        .click();
       expect(
         await redesignSidebar
           .locator('[data-slot="series-sidebar-item"]')
@@ -4445,10 +4427,12 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         await redesignSidebar.locator('[data-series-id="ub"]').count(),
       ).toBe(1);
 
-      // Under DE: European I & H is first group, UK Open Sections moves to last, and EU / DIN (14) hides UB/UC/UBP/PFC/Tees
+      // Switch Region UK -> DE: auto-maps UB -> IPE and shows ONLY 14 EU/DIN series
       await regionSelect.selectOption('de');
       await redesignPage.waitForFunction(
-        () => new URLSearchParams(window.location.search).get('basis') === 'de',
+        () =>
+          window.location.pathname === '/tables/en/ipe/properties' &&
+          new URLSearchParams(window.location.search).get('basis') === 'de',
       );
       expect(
         await redesignSidebar
@@ -4468,21 +4452,16 @@ describe('6. Live Playwright smoke test: EC3 rail tables surface, 20 series, Des
         await redesignSidebar.locator('[data-series-id="ipe"]').count(),
       ).toBe(1);
 
-      // Switching back to All (20) shows UK Open Sections at the bottom under DE
-      await redesignSidebar
-        .locator('[data-slot="region-scope-filter"] [data-filter="all"]')
-        .click();
+      // Switch Region DE -> CEN: restores all 20 EN series
+      await regionSelect.selectOption('cen');
+      await redesignPage.waitForFunction(
+        () => new URLSearchParams(window.location.search).get('basis') === 'cen',
+      );
       expect(
         await redesignSidebar
           .locator('[data-slot="series-sidebar-item"]')
           .count(),
       ).toBe(20);
-      expect(
-        await redesignSidebar
-          .locator('[data-slot="series-tables-sidebar"] section')
-          .last()
-          .getAttribute('aria-label'),
-      ).toBe('UK Open Sections');
 
       expect(redesignErrors).toEqual([]);
     } finally {

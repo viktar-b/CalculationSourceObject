@@ -11,13 +11,13 @@ import {
   extractStickyInputsForProfile,
   filterPreservedInputsForRegionSwitch,
   projectStickyInputsForReport,
-  type RegionScopeFilter,
   STEEL_PROFILES,
 } from '../../library/src/lib/eurocode-catalog.tsx';
 import {
   CEN_REPORT_SCALAR_NDP_KEYS,
   classifyReportRegionalStatus,
   type DesignBasisId,
+  filterCompatibleSeriesForBasis,
   formatBasisNdpChips,
   hasDifferingScalarNdpsForReport,
   isCenReportAffectedByAnyBasis,
@@ -27,6 +27,7 @@ import {
   resolveDifferingScalarNdpsForReport,
   resolveReportIdForRegion,
   resolveScalarNdpsForReport,
+  resolveSeriesForBasis,
   SCALAR_NDP_TRACKED_KEYS,
   UK_CLASS3_OVERLAY_PAIRS,
 } from '../../library/src/tables/table-config.ts';
@@ -43,19 +44,11 @@ function buildSectionsForRegion(
   reports: readonly CatalogReportSummary[],
   region: DesignBasisId,
   explicitRouteReportId?: string,
-  options?: {
-    readonly sheetsRegionFilter?: RegionScopeFilter;
-    readonly seriesRegionFilter?: RegionScopeFilter;
-  },
 ) {
   return buildLibraryNavSections({
     reports,
     region,
     onRegionChange: () => {},
-    sheetsRegionFilter: options?.sheetsRegionFilter,
-    onSheetsRegionFilterChange: () => {},
-    seriesRegionFilter: options?.seriesRegionFilter,
-    onSeriesRegionFilterChange: () => {},
     activeReportId: explicitRouteReportId ?? reports[0]?.id,
     explicitRouteReportId,
     isTablesActive: false,
@@ -274,18 +267,17 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
       item.report.id.startsWith('uk-'),
     );
     expect(ukSwappedItems).toHaveLength(16);
-    for (const item of ukSwappedItems) {
-      expect(item.badge).toBe('UK');
-      expect(item.badgeTone).toBe('accent');
-    }
 
-    // Only the 4 profiles with Class 3 overlays get the group UK badge
-    expect(ukMembers.filter((g) => g.badge === 'UK').map((g) => g.id)).toEqual([
-      'member:hot-rolled-i',
-      'member:welded-i',
-      'member:pfc',
-      'member:rhs',
-    ]);
+    // Zero noisy region badges next to sidebar calculations in UK or DE trees
+    for (const item of [
+      ...ukMemberItems,
+      ...ukClauses.flatMap((g) => g.items),
+    ]) {
+      expect(item.badge, item.report.id).toBeUndefined();
+    }
+    for (const group of [...ukMembers, ...ukClauses]) {
+      expect(group.badge, group.id).toBeUndefined();
+    }
 
     // UK National Annex (2) appears at top of Clauses & Data under UK
     expect(ukClauses[0]?.label).toBe('UK National Annex');
@@ -700,102 +692,34 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
     ).toEqual([]);
   });
 
-  test('badges Class 1 DE/UK sheets and filters sidebar trees accurately when regional-only scope is active', () => {
+  test('keeps sidebar clean without per-row DE/UK/NDP badges and exposes only active-region clauses', () => {
     const reports = loadLibraryCatalog();
 
-    // DE all view: 42 muted DE Class 1 items + 1 accent DE NA clause, 92 unbadged CEN items
-    const deAllSections = buildSectionsForRegion(reports, 'de');
-    const deAllSteel =
-      deAllSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
-    const deAllMemberItems = (
-      deAllSteel.treeSections?.[0]?.groups ?? []
-    ).flatMap((g) => g.items);
-    const deAllClauseItems = (
-      deAllSteel.treeSections?.[2]?.groups ?? []
-    ).flatMap((g) => g.items);
+    for (const region of ['cen', 'uk', 'de'] as const) {
+      const sections = buildSectionsForRegion(reports, region);
+      const steel =
+        sections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
+      const tables = sections[1];
+      expect(tables?.count).toBe(
+        region === 'uk' ? 15 : region === 'de' ? 14 : 20,
+      );
+      const allItems = [
+        ...(steel.treeSections?.[0]?.groups ?? []).flatMap((g) => g.items),
+        ...(steel.treeSections?.[1]?.items ?? []),
+        ...(steel.treeSections?.[2]?.groups ?? []).flatMap((g) => g.items),
+      ];
+      for (const item of allItems) {
+        expect(item.badge, `${region}:${item.report.id}`).toBeUndefined();
+      }
+      for (const group of [
+        ...(steel.treeSections?.[0]?.groups ?? []),
+        ...(steel.treeSections?.[2]?.groups ?? []),
+      ]) {
+        expect(group.badge, `${region}:${group.id}`).toBeUndefined();
+      }
+    }
 
-    const deBadgedMembers = deAllMemberItems.filter((i) => i.badge === 'DE');
-    expect(deBadgedMembers).toHaveLength(38);
-    expect(deBadgedMembers.every((i) => i.badgeTone === 'muted')).toBe(true);
-    expect(
-      deAllMemberItems.find(
-        (i) => i.report.id === 'en1993-hot-formed-i-section',
-      )?.badge,
-    ).toBeUndefined();
-    expect(
-      deAllClauseItems.filter((i) => i.badge === 'DE' && i.badgeTone === 'muted'),
-    ).toHaveLength(4);
-    expect(
-      deAllClauseItems.find(
-        (i) => i.report.id === 'de-en1993-national-annex',
-      ),
-    ).toMatchObject({ badge: 'DE', badgeTone: 'accent' });
-
-    // DE regional-only filter: exactly 43 sheets (38 members + 1 DE NA + 4 clauses), Connections hidden, Clauses auto-open
-    const deDiffSections = buildSectionsForRegion(reports, 'de', undefined, {
-      sheetsRegionFilter: 'regional',
-    });
-    const deDiffSteel =
-      deDiffSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
-    expect(deDiffSteel.treeSections?.map((t) => t.label)).toEqual([
-      'Members',
-      'Clauses & Data',
-    ]);
-    const deDiffMembers = (
-      deDiffSteel.treeSections?.[0]?.groups ?? []
-    ).flatMap((g) => g.items);
-    const deDiffClauses = (
-      deDiffSteel.treeSections?.[1]?.groups ?? []
-    ).flatMap((g) => g.items);
-    expect(deDiffMembers).toHaveLength(38);
-    expect(deDiffClauses).toHaveLength(5);
-    expect(deDiffSteel.treeSections?.[1]?.id).toBe('ec3-clauses:regional');
-    expect(deDiffSteel.treeSections?.[1]?.defaultOpen).toBe(true);
-
-    // UK all view: 16 accent UK overlays + 19 muted NDP members + 2 accent UK NA clauses + 2 muted NDP clauses
-    const ukAllSections = buildSectionsForRegion(reports, 'uk');
-    const ukAllSteel =
-      ukAllSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
-    const ukAllMembers = (ukAllSteel.treeSections?.[0]?.groups ?? []).flatMap(
-      (g) => g.items,
-    );
-    const ukAllClauses = (ukAllSteel.treeSections?.[2]?.groups ?? []).flatMap(
-      (g) => g.items,
-    );
-    expect(
-      ukAllMembers.filter((i) => i.badge === 'UK' && i.badgeTone === 'accent'),
-    ).toHaveLength(16);
-    expect(
-      ukAllMembers.filter((i) => i.badge === 'NDP' && i.badgeTone === 'muted'),
-    ).toHaveLength(19);
-    expect(
-      ukAllClauses.filter((i) => i.badge === 'UK' && i.badgeTone === 'accent'),
-    ).toHaveLength(2);
-    expect(
-      ukAllClauses.filter((i) => i.badge === 'NDP' && i.badgeTone === 'muted'),
-    ).toHaveLength(2);
-
-    // UK regional-only filter: exactly 39 sheets (35 members + 4 clauses), Connections hidden, Clauses auto-open
-    const ukDiffSections = buildSectionsForRegion(reports, 'uk', undefined, {
-      sheetsRegionFilter: 'regional',
-    });
-    const ukDiffSteel =
-      ukDiffSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
-    expect(ukDiffSteel.treeSections?.map((t) => t.label)).toEqual([
-      'Members',
-      'Clauses & Data',
-    ]);
-    const ukDiffMembers = (
-      ukDiffSteel.treeSections?.[0]?.groups ?? []
-    ).flatMap((g) => g.items);
-    const ukDiffClauses = (
-      ukDiffSteel.treeSections?.[1]?.groups ?? []
-    ).flatMap((g) => g.items);
-    expect(ukDiffMembers).toHaveLength(35);
-    expect(ukDiffClauses).toHaveLength(4);
-    expect(ukDiffSteel.treeSections?.[1]?.defaultOpen).toBe(true);
-
-    // classifyReportRegionalStatus sanity checks
+    // classifyReportRegionalStatus remains accurate for active-basis metadata
     expect(
       classifyReportRegionalStatus('uk-en1993-hot-rolled-i-beam-check', 'uk'),
     ).toBe('class3-overlay');
@@ -810,7 +734,7 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
     ).toBe('none');
   });
 
-  test('orders and filters section series and unified search series results by design region', () => {
+  test('orders, filters, and maps section series strictly by selected design region', () => {
     const allSeries = listSectionSeries();
     expect(allSeries).toHaveLength(20);
 
@@ -843,32 +767,56 @@ describe('library sidebar taxonomy, regional overlays, sticky inputs, and unifie
       allSeries.filter((s) => isSeriesPrimaryForBasis(s, 'de')),
     ).toHaveLength(14);
 
+    // Region-switch series mapping (IPE/HEA/HEB/HEM <-> UB, UPE <-> PFC)
+    expect(resolveSeriesForBasis('ipe', 'uk')).toBe('ub');
+    expect(resolveSeriesForBasis('upe', 'uk')).toBe('pfc');
+    expect(resolveSeriesForBasis('ub', 'de')).toBe('ipe');
+    expect(resolveSeriesForBasis('pfc', 'de')).toBe('upe');
+    expect(resolveSeriesForBasis('chs-hf', 'uk')).toBe('chs-hf');
+    expect(resolveSeriesForBasis('chs-hf', 'de')).toBe('chs-hf');
+
     const iSeries = allSeries.filter((s) => s.shape === 'hot_rolled_i');
     expect(
       orderCompatibleSeriesForBasis(iSeries, 'uk').map((s) => s.id),
     ).toEqual(['ub', 'uc', 'ubp', 'ipe', 'hea', 'heb', 'hem']);
     expect(
-      orderCompatibleSeriesForBasis(iSeries, 'de').map((s) => s.id),
+      filterCompatibleSeriesForBasis(iSeries, 'uk').map((s) => s.id),
+    ).toEqual(['ub', 'uc', 'ubp']);
+    expect(
+      filterCompatibleSeriesForBasis(iSeries, 'de').map((s) => s.id),
+    ).toEqual(['ipe', 'hea', 'heb', 'hem']);
+    expect(
+      filterCompatibleSeriesForBasis(iSeries, 'cen').map((s) => s.id),
     ).toEqual(['ipe', 'hea', 'heb', 'hem', 'ub', 'uc', 'ubp']);
 
     const channelSeries = allSeries.filter((s) => s.shape === 'pfc');
     expect(
-      orderCompatibleSeriesForBasis(channelSeries, 'uk').map((s) => s.id),
-    ).toEqual(['pfc', 'upe']);
+      filterCompatibleSeriesForBasis(channelSeries, 'uk').map((s) => s.id),
+    ).toEqual(['pfc']);
+    expect(
+      filterCompatibleSeriesForBasis(channelSeries, 'de').map((s) => s.id),
+    ).toEqual(['upe']);
 
-    // Unified search under UK puts UB/UC/UBP/PFC series results ahead of IPE/HEA/HEB/HEM/UPE
+    // Unified search under UK puts only UK series in Series Tables and non-UK series under Other Regions
     const reports = loadLibraryCatalog();
     const ukSections = buildSectionsForRegion(reports, 'uk');
     const ukSteel =
       ukSections[0] as WorkspaceReportsNavSection<CatalogReportSummary>;
-    const ukEnSeries =
-      ukSteel.search?.('EN 10365')?.find((g) => g.id === 'search-series')
-        ?.items ?? [];
-    expect(ukEnSeries.slice(0, 4).map((item) => item.id)).toEqual([
+    const ukEnSearch = ukSteel.search?.('EN 10365') ?? [];
+    const ukSeriesItems =
+      ukEnSearch.find((g) => g.id === 'search-series')?.items ?? [];
+    const ukOtherItems =
+      ukEnSearch.find((g) => g.id === 'search-other-regions')?.items ?? [];
+    expect(ukSeriesItems.map((item) => item.id)).toEqual([
       'series:ub',
       'series:uc',
       'series:ubp',
       'series:pfc',
+      'series:tee-ub',
+      'series:tee-uc',
     ]);
+    expect(ukOtherItems.some((item) => item.id === 'other-series:ipe')).toBe(
+      true,
+    );
   });
 });

@@ -6,8 +6,7 @@ import {
 } from '../lib/routes.ts';
 import {
   type DesignBasisId,
-  isSeriesPrimaryForBasis,
-  orderCompatibleSeriesForBasis,
+  filterCompatibleSeriesForBasis,
   resolveModeForReportId,
 } from '../tables/table-config.ts';
 import {
@@ -48,9 +47,9 @@ export function SectionPresetPicker({
   const [seriesList, setSeriesList] = useState<
     readonly SectionSeriesSummaryDto[]
   >([]);
-  const [selectedSeries, setSelectedSeries] = useState<
-    SectionSeriesId | 'all' | 'regional'
-  >('all');
+  const [selectedSeries, setSelectedSeries] = useState<SectionSeriesId | 'all'>(
+    'all',
+  );
   const [sectionsBySeries, setSectionsBySeries] = useState<
     Readonly<
       Partial<Record<SectionSeriesId, readonly SectionCatalogEntryDto[]>>
@@ -91,27 +90,12 @@ export function SectionPresetPicker({
 
   const compatibleSeries = useMemo(
     () =>
-      orderCompatibleSeriesForBasis(
+      filterCompatibleSeriesForBasis(
         findCompatibleSeries(seriesList, reportId),
         sheetBasis,
       ),
     [seriesList, reportId, sheetBasis],
   );
-
-  const primaryRegionalSeries = useMemo(
-    () =>
-      sheetBasis === 'cen'
-        ? []
-        : compatibleSeries.filter((item) =>
-            isSeriesPrimaryForBasis(item, sheetBasis),
-          ),
-    [compatibleSeries, sheetBasis],
-  );
-
-  const showRegionalPresetFilter =
-    sheetBasis !== 'cen' &&
-    primaryRegionalSeries.length > 1 &&
-    primaryRegionalSeries.length < compatibleSeries.length;
 
   useEffect(() => {
     setAppliedPreset(undefined);
@@ -123,31 +107,15 @@ export function SectionPresetPicker({
     }
   }, [reportId, compatibleSeries]);
 
-  useEffect(() => {
-    if (selectedSeries === 'regional' && !showRegionalPresetFilter) {
-      setSelectedSeries('all');
-    }
-  }, [selectedSeries, showRegionalPresetFilter]);
-
   const seriesToLoad = useMemo<readonly SectionSeriesId[]>(() => {
     if (compatibleSeries.length === 0) return [];
     if (selectedSeries === 'all') {
       return compatibleSeries.map((item) => item.id);
     }
-    if (selectedSeries === 'regional') {
-      return showRegionalPresetFilter
-        ? primaryRegionalSeries.map((item) => item.id)
-        : compatibleSeries.map((item) => item.id);
-    }
     return compatibleSeries.some((item) => item.id === selectedSeries)
       ? [selectedSeries]
       : [compatibleSeries[0].id];
-  }, [
-    compatibleSeries,
-    primaryRegionalSeries,
-    selectedSeries,
-    showRegionalPresetFilter,
-  ]);
+  }, [compatibleSeries, selectedSeries]);
 
   useEffect(() => {
     if (seriesToLoad.length === 0) {
@@ -211,10 +179,8 @@ export function SectionPresetPicker({
   const defaultTablesSeriesObj =
     selectedSeries === 'all'
       ? compatibleSeries[0]
-      : selectedSeries === 'regional'
-        ? (primaryRegionalSeries[0] ?? compatibleSeries[0])
-        : (compatibleSeries.find((item) => item.id === selectedSeries) ??
-          compatibleSeries[0]);
+      : (compatibleSeries.find((item) => item.id === selectedSeries) ??
+        compatibleSeries[0]);
   const defaultTablesMode = resolveModeForReportId(
     defaultTablesSeriesObj.shape,
     reportId,
@@ -291,22 +257,6 @@ export function SectionPresetPicker({
           >
             All ({compatibleSeries.reduce((sum, s) => sum + s.count, 0)})
           </button>
-          {showRegionalPresetFilter && (
-            <button
-              type="button"
-              data-slot="preset-region-filter"
-              aria-pressed={selectedSeries === 'regional'}
-              onClick={() => setSelectedSeries('regional')}
-              className={`cursor-pointer border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
-                selectedSeries === 'regional'
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-primary/40 bg-primary/10 text-primary hover:bg-primary/15'
-              }`}
-            >
-              {sheetBasis === 'uk' ? 'UK' : 'EU / DIN'} (
-              {primaryRegionalSeries.reduce((sum, s) => sum + s.count, 0)})
-            </button>
-          )}
           {compatibleSeries.map((series) => {
             const active = selectedSeries === series.id;
             return (
