@@ -37,11 +37,11 @@
     "pretest": "npm run build"
   },
   "devDependencies": {
-    "tsdown": "^0.23.11",
+    "tsdown": "^0.23.12",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "@types/node": "^26",
-    "@biomejs/biome": "2.6.11"
+    "@biomejs/biome": "2.6.12"
   },
   "dependencies": {
     "@noble/hashes": "2.5.1",
