@@ -18,10 +18,12 @@ import {
   setCachedWorkspacePreviewHtml,
 } from './run-cache.ts';
 import {
+  extractSheetInvocations,
   extractSheetOutline,
   findOutlineTarget,
   type OutlinePosition,
   resolveActiveOutlineId,
+  type SheetInvocationEntry,
   type SheetOutlineEntry,
 } from './sheet-outline.ts';
 
@@ -42,6 +44,17 @@ export interface ReportPreviewProps {
   readonly onActiveOutlineIdChange?: (id: string | undefined) => void;
   readonly onAnchorSelect?: (id: string) => void;
   readonly scrollTarget?: ReportPreviewScrollTarget;
+  readonly showFunctionLabels?: boolean;
+  readonly activeInvocationId?: string;
+  readonly activeInvocationModule?: string;
+  readonly buildInvocationHref?: (
+    invocation: SheetInvocationEntry,
+  ) => string | undefined;
+  readonly onInvocationsChange?: (
+    invocations: readonly SheetInvocationEntry[],
+  ) => void;
+  readonly onSelectInvocation?: (invocationId: string) => void;
+  readonly onOpenInvocation?: (invocationId: string) => void;
 }
 
 const searchHighlightStyles = `
@@ -67,6 +80,65 @@ const searchHighlightStyles = `
       background: #fde047;
       outline: 2px solid #ca8a04;
       outline-offset: 2px;
+    }
+    html[data-cso-functions-lens="off"] [data-formula-sheet] .cso-section-fn-bar {
+      display: none !important;
+    }
+    html[data-cso-functions-lens="off"] [data-formula-sheet] .cso-section-heading[data-invocation-id] {
+      margin-bottom: 2mm;
+    }
+    html[data-cso-preview="embedded"] [data-formula-sheet] .cso-section-fn-inspect {
+      display: inline;
+      cursor: pointer;
+      transition: color 120ms ease;
+    }
+    html[data-cso-preview="embedded"] [data-formula-sheet] .cso-section-fn-inspect:hover {
+      color: #1d4ed8;
+      text-decoration: underline;
+    }
+    [data-formula-sheet] a.cso-section-fn {
+      cursor: pointer;
+      color: #334155;
+      border-bottom: 1px dotted rgba(51, 65, 85, 0.35);
+      transition: color 120ms ease, border-color 120ms ease;
+    }
+    [data-formula-sheet] a.cso-section-fn::after {
+      content: " ↗";
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      font-size: 9px;
+      opacity: 0.65;
+    }
+    [data-formula-sheet] a.cso-section-fn:hover {
+      color: #1d4ed8;
+      border-bottom-color: rgba(29, 78, 216, 0.65);
+    }
+    [data-formula-sheet] a.cso-section-fn:hover::after,
+    [data-formula-sheet] a.cso-section-fn:hover .cso-section-fn-index {
+      color: #1d4ed8;
+      opacity: 1;
+    }
+    [data-formula-sheet] .cso-section-heading[data-cso-peer-state="peer"],
+    [data-formula-sheet] .cso-section-fn-bar[data-cso-peer-state="peer"] {
+      background: rgba(29, 78, 216, 0.045);
+      margin-left: -6px;
+      margin-right: -6px;
+      padding-left: 6px;
+      padding-right: 6px;
+      border-radius: 2px;
+    }
+    [data-formula-sheet] .cso-section-heading[data-cso-peer-state="focused"],
+    [data-formula-sheet] .cso-section-fn-bar[data-cso-peer-state="focused"] {
+      background: rgba(29, 78, 216, 0.09);
+      margin-left: -6px;
+      margin-right: -6px;
+      padding-left: 6px;
+      padding-right: 6px;
+      border-radius: 2px;
+    }
+    [data-formula-sheet] .cso-section-fn-bar[data-cso-peer-state] .cso-section-fn,
+    [data-formula-sheet] .cso-section-fn-bar[data-cso-peer-state] .cso-section-fn-index,
+    [data-formula-sheet] .cso-section-fn-bar[data-cso-peer-state] .cso-section-fn-glyph {
+      color: #1d4ed8;
     }
   }
 `;
@@ -132,6 +204,20 @@ function scrollElementIntoPreview(
   window.scrollTo({ top: Math.max(0, nextTop), behavior });
 }
 
+function eventTargetElement(target: EventTarget | null): Element | null {
+  if (!target || typeof target !== 'object') return null;
+  if ('closest' in target && typeof target.closest === 'function') {
+    return target as Element;
+  }
+  if ('parentElement' in target) {
+    const parent = (target as { parentElement?: Element | null }).parentElement;
+    if (parent && typeof parent.closest === 'function') {
+      return parent;
+    }
+  }
+  return null;
+}
+
 export function ReportPreview({
   htmlUrl,
   title,
@@ -143,12 +229,20 @@ export function ReportPreview({
   onActiveOutlineIdChange,
   onAnchorSelect,
   scrollTarget,
+  showFunctionLabels = true,
+  activeInvocationId,
+  activeInvocationModule,
+  buildInvocationHref,
+  onInvocationsChange,
+  onSelectInvocation,
+  onOpenInvocation,
 }: ReportPreviewProps) {
   const [html, setHtml] = useState<string | undefined>(() =>
     htmlUrl ? getCachedWorkspacePreviewHtml(htmlUrl)?.html : undefined,
   );
   const [error, setError] = useState<string>();
-  const [frameReady, setFrameReady] = useState(false);
+  const [frameLoadId, setFrameLoadId] = useState(0);
+  const frameReady = frameLoadId > 0;
   const [frameHeight, setFrameHeight] = useState<number>();
   const renderedHtmlRef = useRef<string | undefined>(undefined);
   renderedHtmlRef.current = html;
@@ -167,6 +261,16 @@ export function ReportPreview({
   onActiveOutlineRef.current = onActiveOutlineIdChange;
   const onAnchorSelectRef = useRef(onAnchorSelect);
   onAnchorSelectRef.current = onAnchorSelect;
+  const onInvocationsRef = useRef(onInvocationsChange);
+  onInvocationsRef.current = onInvocationsChange;
+  const onSelectInvocationRef = useRef(onSelectInvocation);
+  onSelectInvocationRef.current = onSelectInvocation;
+  const onOpenInvocationRef = useRef(onOpenInvocation);
+  onOpenInvocationRef.current = onOpenInvocation;
+  const buildInvocationHrefRef = useRef(buildInvocationHref);
+  buildInvocationHrefRef.current = buildInvocationHref;
+  const invocationsRef = useRef<readonly SheetInvocationEntry[]>([]);
+  const [hoveredModule, setHoveredModule] = useState<string | undefined>();
 
   const publishActiveOutline = useCallback((id: string | undefined) => {
     if (lastActiveOutlineIdRef.current === id) return;
@@ -215,12 +319,15 @@ export function ReportPreview({
     if (!htmlUrl) {
       setHtml(undefined);
       setError(undefined);
-      setFrameReady(false);
+      setFrameLoadId(0);
       setFrameHeight(undefined);
       matchesRef.current = [];
       outlineRef.current = [];
+      invocationsRef.current = [];
+      setHoveredModule(undefined);
       onCountRef.current?.(0);
       onOutlineRef.current?.([]);
+      onInvocationsRef.current?.([]);
       publishActiveOutline(undefined);
       return;
     }
@@ -228,12 +335,15 @@ export function ReportPreview({
     if (cached !== undefined) {
       setError(undefined);
       if (renderedHtmlRef.current !== cached.html) {
-        setFrameReady(false);
+        setFrameLoadId(0);
+        setHoveredModule(undefined);
         matchesRef.current = [];
         onCountRef.current?.(0);
       }
       outlineRef.current = cached.outline;
+      invocationsRef.current = cached.invocations ?? [];
       onOutlineRef.current?.(cached.outline);
+      onInvocationsRef.current?.(cached.invocations ?? []);
       publishActiveOutline(cached.outline[0]?.id);
       setHtml(cached.html);
       return;
@@ -242,12 +352,15 @@ export function ReportPreview({
     const cacheEpoch = getWorkspacePreviewCacheEpoch(htmlUrl);
     setError(undefined);
     if (renderedHtmlRef.current === undefined) {
-      setFrameReady(false);
+      setFrameLoadId(0);
       setFrameHeight(undefined);
       matchesRef.current = [];
       outlineRef.current = [];
+      invocationsRef.current = [];
+      setHoveredModule(undefined);
       onCountRef.current?.(0);
       onOutlineRef.current?.([]);
+      onInvocationsRef.current?.([]);
       publishActiveOutline(undefined);
     }
     void (async () => {
@@ -264,6 +377,7 @@ export function ReportPreview({
         // is laid out on frame 1 with zero post-load horizontal shift (which
         // triggers stale 512px compositor tiles in Safari/WebKit).
         const extracted = extractSheetOutline(doc);
+        const extractedInvocations = extractSheetInvocations(doc);
         doc.documentElement.setAttribute('data-cso-preview', 'embedded');
         doc.body?.setAttribute('data-cso-preview', 'embedded');
         const style = doc.createElement('style');
@@ -275,26 +389,31 @@ export function ReportPreview({
           setCachedWorkspacePreviewHtml(htmlUrl, {
             html: preparedHtml,
             outline: extracted,
+            invocations: extractedInvocations,
           });
         }
         if (renderedHtmlRef.current !== preparedHtml) {
-          setFrameReady(false);
+          setFrameLoadId(0);
+          setHoveredModule(undefined);
           matchesRef.current = [];
           onCountRef.current?.(0);
         }
         outlineRef.current = extracted;
+        invocationsRef.current = extractedInvocations;
         onOutlineRef.current?.(extracted);
+        onInvocationsRef.current?.(extractedInvocations);
         publishActiveOutline(extracted[0]?.id);
         setHtml(preparedHtml);
       } catch (cause) {
         if (!controller.signal.aborted) {
           setHtml(undefined);
-          setFrameReady(false);
+          setFrameLoadId(0);
           setFrameHeight(undefined);
           matchesRef.current = [];
           outlineRef.current = [];
           onCountRef.current?.(0);
           onOutlineRef.current?.([]);
+          onInvocationsRef.current?.([]);
           publishActiveOutline(undefined);
           setError(cause instanceof Error ? cause.message : 'Preview failed');
         }
@@ -335,13 +454,47 @@ export function ReportPreview({
     window.addEventListener('resize', scheduleSpy, { passive: true });
 
     const onAnchorClick = (event: MouseEvent) => {
-      const origin = event.target as {
-        closest?: (selector: string) => Element | null;
-      } | null;
-      const anchor =
-        origin && typeof origin.closest === 'function'
-          ? origin.closest('a[href^="#"]')
-          : null;
+      const origin = eventTargetElement(event.target);
+      const openLink = origin?.closest('a[data-cso-invocation-open]') ?? null;
+      if (openLink) {
+        const invocationId = openLink.getAttribute('data-cso-invocation-open');
+        const href = openLink.getAttribute('href');
+        const isModified =
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey;
+        if (isModified) {
+          if (href) {
+            event.preventDefault();
+            window.open(href, '_blank', 'noopener,noreferrer');
+          }
+          return;
+        }
+        event.preventDefault();
+        if (invocationId && onOpenInvocationRef.current) {
+          onOpenInvocationRef.current(invocationId);
+        } else if (href && typeof window !== 'undefined') {
+          window.location.assign(href);
+        } else if (invocationId) {
+          onSelectInvocationRef.current?.(invocationId);
+        }
+        return;
+      }
+      const invocationTrigger =
+        origin?.closest('[data-cso-invocation-trigger]') ?? null;
+      if (invocationTrigger) {
+        const invocationId = invocationTrigger.getAttribute(
+          'data-cso-invocation-trigger',
+        );
+        if (invocationId) {
+          event.preventDefault();
+          onSelectInvocationRef.current?.(invocationId);
+        }
+        return;
+      }
+      const anchor = origin?.closest('a[href^="#"]') ?? null;
       if (!anchor) return;
       const rawHash = anchor.getAttribute('href')?.slice(1);
       if (!rawHash) return;
@@ -358,7 +511,18 @@ export function ReportPreview({
       scrollElementIntoPreview(iframe, destination, 'top');
       onAnchorSelectRef.current?.(hashId);
     };
-    doc.addEventListener('click', onAnchorClick);
+    const onMouseOver = (event: MouseEvent) => {
+      const origin = eventTargetElement(event.target);
+      const trigger = origin?.closest('[data-cso-invocation-module]') ?? null;
+      const mod = trigger?.getAttribute('data-cso-invocation-module') || undefined;
+      setHoveredModule(mod);
+    };
+    const onMouseLeave = () => {
+      setHoveredModule(undefined);
+    };
+    doc.addEventListener('click', onAnchorClick, true);
+    doc.addEventListener('mouseover', onMouseOver);
+    doc.addEventListener('mouseleave', onMouseLeave);
 
     let active = true;
     const fonts = doc.fonts;
@@ -375,10 +539,12 @@ export function ReportPreview({
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       scrollTargetEl.removeEventListener('scroll', scheduleSpy);
       window.removeEventListener('resize', scheduleSpy);
-      doc.removeEventListener('click', onAnchorClick);
+      doc.removeEventListener('click', onAnchorClick, true);
+      doc.removeEventListener('mouseover', onMouseOver);
+      doc.removeEventListener('mouseleave', onMouseLeave);
       observer?.disconnect();
     };
-  }, [frameReady, syncFrameHeight, syncScrollSpy]);
+  }, [frameLoadId, frameReady, syncFrameHeight, syncScrollSpy]);
 
   useEffect(() => {
     if (!frameReady || !scrollTarget) return;
@@ -512,6 +678,93 @@ export function ReportPreview({
 
   useEffect(() => {
     if (!frameReady) return;
+    const doc = iframeRef.current?.contentDocument;
+    if (!doc) return;
+    const resolver = buildInvocationHrefRef.current;
+    const invocations = invocationsRef.current;
+    if (!resolver || invocations.length === 0) return;
+    const byId = new Map(invocations.map((inv) => [inv.id, inv]));
+    const nodes = doc.querySelectorAll('[data-cso-invocation-link]');
+    for (const node of nodes) {
+      const invId = node.getAttribute('data-cso-invocation-link');
+      if (!invId) continue;
+      const inv = byId.get(invId);
+      if (!inv) continue;
+      const href = resolver(inv);
+      if (!href) continue;
+      if (node.tagName.toLowerCase() === 'a') {
+        node.setAttribute('href', href);
+        node.setAttribute('target', '_blank');
+        node.setAttribute('rel', 'noopener noreferrer');
+        continue;
+      }
+      const anchor = doc.createElement('a');
+      anchor.className = node.className;
+      anchor.setAttribute('href', href);
+      anchor.setAttribute('target', '_blank');
+      anchor.setAttribute('rel', 'noopener noreferrer');
+      anchor.setAttribute('data-cso-invocation-open', inv.id);
+      anchor.setAttribute('data-cso-invocation-link', inv.id);
+      anchor.setAttribute('data-cso-invocation-module', inv.moduleId);
+      anchor.setAttribute(
+        'title',
+        `Open ${inv.label} standalone with these inputs (${inv.moduleId})`,
+      );
+      while (node.firstChild) {
+        anchor.appendChild(node.firstChild);
+      }
+      node.replaceWith(anchor);
+    }
+  }, [frameLoadId, frameReady, iframeRef, buildInvocationHref]);
+
+  useEffect(() => {
+    if (!frameReady) return;
+    const doc = iframeRef.current?.contentDocument;
+    if (!doc) return;
+    doc.documentElement.setAttribute(
+      'data-cso-functions-lens',
+      showFunctionLabels ? 'on' : 'off',
+    );
+    syncFrameHeight();
+  }, [frameLoadId, frameReady, iframeRef, showFunctionLabels, syncFrameHeight]);
+
+  useEffect(() => {
+    if (!frameReady) return;
+    const doc = iframeRef.current?.contentDocument;
+    if (!doc) return;
+    const targetModule = hoveredModule ?? activeInvocationModule;
+    const targets = doc.querySelectorAll(
+      '.cso-section-heading[data-invocation-module], .cso-section-fn-bar[data-cso-invocation-module]',
+    );
+    for (const el of targets) {
+      const mod =
+        el.getAttribute('data-invocation-module') ??
+        el.getAttribute('data-cso-invocation-module');
+      const id =
+        el.getAttribute('data-invocation-id') ??
+        el.getAttribute('data-cso-invocation-bar');
+      if (targetModule && mod === targetModule) {
+        el.setAttribute(
+          'data-cso-peer-state',
+          !hoveredModule && activeInvocationId && id === activeInvocationId
+            ? 'focused'
+            : 'peer',
+        );
+      } else {
+        el.removeAttribute('data-cso-peer-state');
+      }
+    }
+  }, [
+    frameLoadId,
+    frameReady,
+    iframeRef,
+    hoveredModule,
+    activeInvocationId,
+    activeInvocationModule,
+  ]);
+
+  useEffect(() => {
+    if (!frameReady) return;
     runSearch(searchQuery);
   }, [frameReady, searchQuery, runSearch]);
 
@@ -525,13 +778,32 @@ export function ReportPreview({
       ref={iframeRef}
       id="report"
       title={title || 'Formula sheet'}
-      sandbox="allow-same-origin allow-modals"
+      sandbox="allow-same-origin allow-modals allow-popups allow-popups-to-escape-sandbox"
       scrolling="no"
       data-report-src={htmlUrl}
       srcDoc={html}
       onLoad={() => {
+        let frameHref: string | undefined;
+        try {
+          frameHref = iframeRef.current?.contentWindow?.location?.href;
+        } catch {
+          frameHref = undefined;
+        }
+        if (
+          frameHref &&
+          frameHref !== 'about:srcdoc' &&
+          frameHref !== 'about:blank'
+        ) {
+          if (
+            typeof window !== 'undefined' &&
+            frameHref.startsWith(window.location.origin)
+          ) {
+            window.location.assign(frameHref);
+          }
+          return;
+        }
         syncFrameHeight();
-        setFrameReady(true);
+        setFrameLoadId((n) => n + 1);
       }}
       style={
         frameHeight !== undefined

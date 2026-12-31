@@ -6,6 +6,102 @@ export interface SheetOutlineEntry {
   readonly title: string;
   readonly number?: string;
   readonly depth: number;
+  readonly invocationId?: string;
+  readonly invocationLabel?: string;
+}
+
+export interface SheetInvocationEntry {
+  readonly id: string;
+  readonly parentInvocationId?: string;
+  readonly callBindingName?: string;
+  readonly moduleId: string;
+  readonly function: string;
+  readonly label: string;
+  readonly sourceHash: string;
+  readonly callIndex: number;
+  readonly totalCalls: number;
+  readonly sectionAnchorId?: string;
+  readonly sectionNumber?: string;
+  readonly sectionTitle?: string;
+  readonly inputs: Readonly<Record<string, number>>;
+}
+
+export function extractSheetInvocations(
+  doc: Document,
+): readonly SheetInvocationEntry[] {
+  const template =
+    typeof doc.getElementById === 'function'
+      ? doc.getElementById('cso-invocations')
+      : doc.querySelector('#cso-invocations');
+  if (!template) return [];
+  const content =
+    'content' in template
+      ? (template as { content?: { textContent?: string | null } }).content
+      : undefined;
+  const raw = (
+    typeof content?.textContent === 'string'
+      ? content.textContent
+      : template.textContent
+  )?.trim();
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const results: SheetInvocationEntry[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null) continue;
+      const rec = item as Record<string, unknown>;
+      if (
+        typeof rec.id !== 'string' ||
+        typeof rec.moduleId !== 'string' ||
+        typeof rec.function !== 'string' ||
+        typeof rec.label !== 'string' ||
+        typeof rec.sourceHash !== 'string' ||
+        typeof rec.callIndex !== 'number' ||
+        typeof rec.totalCalls !== 'number'
+      ) {
+        continue;
+      }
+      const inputs: Record<string, number> = {};
+      if (typeof rec.inputs === 'object' && rec.inputs !== null) {
+        for (const [k, v] of Object.entries(
+          rec.inputs as Record<string, unknown>,
+        )) {
+          if (typeof v === 'number' && Number.isFinite(v)) {
+            inputs[k] = v;
+          }
+        }
+      }
+      results.push({
+        id: rec.id,
+        ...(typeof rec.parentInvocationId === 'string'
+          ? { parentInvocationId: rec.parentInvocationId }
+          : {}),
+        ...(typeof rec.callBindingName === 'string'
+          ? { callBindingName: rec.callBindingName }
+          : {}),
+        moduleId: rec.moduleId,
+        function: rec.function,
+        label: rec.label,
+        sourceHash: rec.sourceHash,
+        callIndex: rec.callIndex,
+        totalCalls: rec.totalCalls,
+        ...(typeof rec.sectionAnchorId === 'string'
+          ? { sectionAnchorId: rec.sectionAnchorId }
+          : {}),
+        ...(typeof rec.sectionNumber === 'string'
+          ? { sectionNumber: rec.sectionNumber }
+          : {}),
+        ...(typeof rec.sectionTitle === 'string'
+          ? { sectionTitle: rec.sectionTitle }
+          : {}),
+        inputs,
+      });
+    }
+    return results;
+  } catch {
+    return [];
+  }
 }
 
 export interface OutlinePosition {
@@ -65,12 +161,18 @@ export function extractSheetOutline(
     const explicitDepth = parseSectionDepth(
       heading.getAttribute('data-section-depth'),
     );
+    const invocationId =
+      heading.getAttribute('data-invocation-id')?.trim() || undefined;
+    const invocationLabel =
+      heading.getAttribute('data-invocation-label')?.trim() || undefined;
     sections.push({
       id,
       kind: 'section',
       title,
       number,
       depth: explicitDepth ?? outlineIndentDepth(number),
+      ...(invocationId !== undefined ? { invocationId } : {}),
+      ...(invocationLabel !== undefined ? { invocationLabel } : {}),
     });
   }
 

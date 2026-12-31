@@ -22,3 +22,13 @@ export const LIBRARY_ROUTE_INDEX: LibraryRouteIndex = buildLibraryRouteIndex(
 
 export const LIBRARY_REPORT_META_BY_ID: ReadonlyMap<string, LibraryReportMeta> =
   new Map(typedReports.map((report) => [report.id, report]));
+
+export const LIBRARY_REPORT_META_BY_MODULE_ID: ReadonlyMap<
+  string,
+  LibraryReportMeta
+> = new Map(
+  typedReports.map((report) => [
+    report.source.replace(/^calculations\//u, ''),
+    report,
+  ]),
+);

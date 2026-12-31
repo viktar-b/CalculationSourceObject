@@ -359,6 +359,7 @@ export {
   type PreparedDocumentSection,
   type PreparedFunctionIdentity,
   type PreparedInheritedBound,
+  type PreparedInvocation,
   type PreparedMethodContent,
   type PreparedMethodHelper,
   type ResolvedAsset,

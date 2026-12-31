@@ -14,6 +14,7 @@ export {
   type CalculationAppCommittedInputsContext,
   type CalculationAppDefaultInputContext,
   type CalculationAppInputToolbarContext,
+  type CalculationAppInvocationLink,
   type CalculationAppProps,
   type CalculationAppReportRequest,
 } from './CalculationApp.tsx';
@@ -105,6 +106,7 @@ export {
   KEY_RESULTS_OUTLINE_ID,
   type OutlinePosition,
   resolveActiveOutlineId,
+  type SheetInvocationEntry,
   type SheetOutlineEntry,
 } from './sheet-outline.ts';
 export {

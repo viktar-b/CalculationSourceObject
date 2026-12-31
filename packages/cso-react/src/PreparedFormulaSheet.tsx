@@ -42,6 +42,7 @@ import {
   ReportQuantity,
   ReportQuantityHeader,
   ReportSection,
+  type ReportSectionInvocation,
   ReportSheet,
   ReportText,
 } from './formula-sheet/ReportSheet.tsx';
@@ -118,6 +119,21 @@ const createNotationRenderer = (
   };
 };
 type Notation = ReturnType<typeof createNotationRenderer>;
+
+const formatInvocationCallLabel = (moduleId: string, fn: string): string => {
+  const parts = moduleId
+    .replace(/\.cso\.py$/u, '')
+    .split('/')
+    .filter(Boolean);
+  const stem = parts.at(-1) ?? fn;
+  const parent = parts.at(-2);
+  const base =
+    (stem === 'calculate' || stem === 'properties' || stem === 'index') &&
+    parent
+      ? `${parent}.${stem}`
+      : stem;
+  return fn === 'calculate' || fn === stem ? `${base}()` : `${base}.${fn}()`;
+};
 
 const readableName = (name: string): string =>
   name
@@ -1458,6 +1474,93 @@ export const PreparedFormulaSheet = ({
     methodPlans,
     footerTarget,
   } = plan;
+  const { invocationByRootSectionId, serializedInvocations } = useMemo(() => {
+    const rawInvocations = document.invocations ?? [];
+    if (rawInvocations.length === 0) {
+      return {
+        invocationByRootSectionId: new Map<string, ReportSectionInvocation>(),
+        serializedInvocations: [] as readonly Record<string, unknown>[],
+      };
+    }
+    const sectionInfoById = new Map<
+      string,
+      {
+        readonly anchorId: string;
+        readonly number?: string;
+        readonly title: string;
+      }
+    >();
+    const walkNodes = (nodes: readonly RenderNode[]): void => {
+      for (const node of nodes) {
+        if (node.kind === 'authored') {
+          sectionInfoById.set(node.section.id, {
+            anchorId: node.anchorId,
+            number: node.number,
+            title: node.section.title,
+          });
+          walkNodes(node.children);
+        }
+      }
+    };
+    walkNodes(rootNodes);
+    const totalByKey = new Map<string, number>();
+    for (const inv of rawInvocations) {
+      const key = `${inv.moduleId}::${inv.function}`;
+      totalByKey.set(key, (totalByKey.get(key) ?? 0) + 1);
+    }
+    const seenByKey = new Map<string, number>();
+    const bySection = new Map<string, ReportSectionInvocation>();
+    const serialized: Record<string, unknown>[] = [];
+    for (const inv of rawInvocations) {
+      const key = `${inv.moduleId}::${inv.function}`;
+      const callIndex = (seenByKey.get(key) ?? 0) + 1;
+      seenByKey.set(key, callIndex);
+      const totalCalls = totalByKey.get(key) ?? 1;
+      const label = formatInvocationCallLabel(inv.moduleId, inv.function);
+      const sectionInfo = inv.rootSectionId
+        ? sectionInfoById.get(inv.rootSectionId)
+        : undefined;
+      if (inv.rootSectionId) {
+        bySection.set(inv.rootSectionId, {
+          id: inv.id,
+          moduleId: inv.moduleId,
+          function: inv.function,
+          label,
+          callIndex,
+          totalCalls,
+        });
+      }
+      serialized.push({
+        id: inv.id,
+        ...(inv.parentInvocationId !== undefined
+          ? { parentInvocationId: inv.parentInvocationId }
+          : {}),
+        ...(inv.callBindingName !== undefined
+          ? { callBindingName: inv.callBindingName }
+          : {}),
+        moduleId: inv.moduleId,
+        function: inv.function,
+        label,
+        sourceHash: inv.sourceHash,
+        callIndex,
+        totalCalls,
+        ...(sectionInfo
+          ? {
+              sectionAnchorId: sectionInfo.anchorId,
+              ...(sectionInfo.number !== undefined
+                ? { sectionNumber: sectionInfo.number }
+                : {}),
+              sectionTitle: sectionInfo.title,
+            }
+          : {}),
+        inputs: inv.inputs,
+      });
+    }
+    return {
+      invocationByRootSectionId: bySection,
+      serializedInvocations: serialized,
+    };
+  }, [document.invocations, rootNodes]);
   const shouldCompactSymbol = (
     item: Extract<PreparedDocumentItem, { kind: 'symbol' | 'symbolRef' }>,
     symbol: SheetSymbol,
@@ -2763,6 +2866,7 @@ export const PreparedFormulaSheet = ({
         sectionNumber={node.number}
         title={section.title}
         note={node.note}
+        invocation={invocationByRootSectionId.get(section.id)}
         placement={section.sourcePlacementId}
         depth={node.depth}
         constantsBand={node.constantsOnly}
@@ -2943,6 +3047,11 @@ export const PreparedFormulaSheet = ({
         : null}
       {renderedBody}
       {footerTarget.kind === 'standalone' ? footerNode : null}
+      {serializedInvocations.length > 0 ? (
+        <template id="cso-invocations">
+          {JSON.stringify(serializedInvocations)}
+        </template>
+      ) : null}
     </ReportSheet>
   );
 };

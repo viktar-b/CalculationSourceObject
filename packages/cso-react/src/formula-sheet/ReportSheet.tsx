@@ -35,12 +35,22 @@ export function ReportSheet({
   );
 }
 
+export interface ReportSectionInvocation {
+  readonly id: string;
+  readonly moduleId: string;
+  readonly function: string;
+  readonly label: string;
+  readonly callIndex: number;
+  readonly totalCalls: number;
+}
+
 export function ReportSection({
   id,
   anchorId,
   sectionNumber,
   title,
   note,
+  invocation,
   placement,
   depth = 0,
   constantsBand = false,
@@ -51,6 +61,7 @@ export function ReportSection({
   sectionNumber?: string;
   title: string;
   note?: string;
+  invocation?: ReportSectionInvocation;
   placement?: string;
   depth?: number;
   constantsBand?: boolean;
@@ -72,17 +83,57 @@ export function ReportSection({
     title
   );
   return (
-    <section id={anchorId} data-section-id={id} className="cso-section">
+    <section
+      id={anchorId}
+      data-section-id={id}
+      data-invocation-id={invocation?.id}
+      data-invocation-module={invocation?.moduleId}
+      className="cso-section"
+    >
       <HeadingTag
         data-source-placement={placement}
         data-section-depth={normalizedDepth}
         data-section-number={sectionNumber}
         data-constants-band={constantsBand || undefined}
+        data-invocation-id={invocation?.id}
+        data-invocation-module={invocation?.moduleId}
+        data-invocation-label={invocation?.label}
         className="cso-section-heading"
       >
         {headingLabel}
         {note ? <span className="cso-section-note">{note}</span> : null}
       </HeadingTag>
+      {invocation ? (
+        <div
+          className="cso-section-fn-bar"
+          data-cso-invocation-bar={invocation.id}
+          data-cso-invocation-module={invocation.moduleId}
+        >
+          <span className="cso-section-fn-glyph" aria-hidden="true">
+            f(x)
+          </span>
+          <span
+            className="cso-section-fn"
+            data-cso-invocation-link={invocation.id}
+            data-cso-invocation-module={invocation.moduleId}
+            title={`${invocation.moduleId}::${invocation.function}`}
+          >
+            <span className="cso-section-fn-label">{invocation.label}</span>
+            {invocation.totalCalls > 1 ? (
+              <span className="cso-section-fn-index">
+                {invocation.callIndex}/{invocation.totalCalls}
+              </span>
+            ) : null}
+          </span>
+          <span
+            className="cso-section-fn-inspect"
+            data-cso-invocation-trigger={invocation.id}
+            data-cso-invocation-module={invocation.moduleId}
+          >
+            · inspect
+          </span>
+        </div>
+      ) : null}
       {children}
     </section>
   );

@@ -303,9 +303,15 @@ mover:has(> .cso-overbar-rule) {
 [data-formula-sheet] .cso-document-header + .cso-root-body > .cso-section:first-child > .cso-section-heading[data-section-depth="0"],
 [data-formula-sheet] .cso-engineering-context--header + .cso-section > .cso-section-heading[data-section-depth="0"],
 [data-formula-sheet] .cso-engineering-context--header + .cso-root-body > .cso-section:first-child > .cso-section-heading[data-section-depth="0"] { margin-top: 0; }
+[data-formula-sheet] .cso-section-heading[data-invocation-id] { margin-bottom: 0.5mm; }
 [data-formula-sheet] .cso-section-number { flex-shrink: 0; font-variant-numeric: tabular-nums; font-weight: 600; color: #64748b; }
 [data-formula-sheet] .cso-section-title { min-width: 0; }
 [data-formula-sheet] .cso-section-note { margin-left: auto; padding-left: 8px; flex-shrink: 0; font-weight: 400; color: #64748b; font-size: 10px; }
+[data-formula-sheet] .cso-section-fn-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; margin: 0 0 2mm; padding: 0; font-size: 10px; line-height: 1.35; color: #64748b; break-after: avoid; page-break-after: avoid; }
+[data-formula-sheet] .cso-section-fn-glyph { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 10.5px; color: #94a3b8; user-select: none; }
+[data-formula-sheet] .cso-section-fn { display: inline-flex; align-items: baseline; gap: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; font-weight: 400; color: #475569; text-decoration: none; max-width: 100%; overflow-wrap: anywhere; }
+[data-formula-sheet] .cso-section-fn-index { font-size: 9.5px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+[data-formula-sheet] .cso-section-fn-inspect { display: none; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; font-size: 10px; color: #94a3b8; }
 .cso-text { position: relative; max-width: 100%; font-size: var(--cso-font-size-prose); line-height: 1.5; color: #475467; padding: 2px 2px; margin: 2.5mm 0; border-left: 0; background: transparent; overflow-wrap: anywhere; text-wrap: pretty; orphans: 3; widows: 3; }
 .cso-text > .sr-only { top: 0; left: 0; white-space: normal; overflow-wrap: anywhere; }
 .cso-prose-body p { margin: 0; }
