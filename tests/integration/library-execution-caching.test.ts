@@ -681,7 +681,12 @@ describe.skipIf(!hasGeneratedArtifacts)(
         );
         expect(htmlRes.status).toBe(200);
         expect(htmlRes.headers.get('cache-status')).toBe('cso; hit');
-        expect(htmlRes.headers.get('cache-control')).toContain('s-maxage=3600');
+        expect(htmlRes.headers.get('cache-control')).toContain(
+          's-maxage=86400',
+        );
+        expect(htmlRes.headers.get('cache-control')).toContain(
+          'stale-while-revalidate=86400',
+        );
         expect(spy.calls).toHaveLength(2);
 
         // Forged ?t= token on warm-cached GET /runs/{runId} MUST be rejected (not served from warm cache!)
@@ -707,7 +712,10 @@ describe.skipIf(!hasGeneratedArtifacts)(
         expect(warmSignedRunRes.status).toBe(200);
         expect(warmSignedRunRes.headers.get('cache-status')).toBe('cso; hit');
         expect(warmSignedRunRes.headers.get('cache-control')).toContain(
-          's-maxage=3600',
+          's-maxage=86400',
+        );
+        expect(warmSignedRunRes.headers.get('cache-control')).toContain(
+          'stale-while-revalidate=86400',
         );
         expect(warmSignedRunRes.headers.get('ratelimit-remaining')).toBeNull();
 
@@ -788,6 +796,42 @@ describe.skipIf(!hasGeneratedArtifacts)(
           area: 100,
         });
         expect(spy.calls).toHaveLength(3);
+      } finally {
+        process.env.CSO_PYTHON_INTERNAL_URL = prevUrl;
+        process.env.CSO_INTERNAL_SECRET = prevSecret;
+        await spy.close();
+      }
+    }, 60_000);
+
+    test('concurrent cold GET /default-run requests coalesce into a single Python execution', async () => {
+      const spy = await startSpyPythonServer();
+      const prevUrl = process.env.CSO_PYTHON_INTERNAL_URL;
+      const prevSecret = process.env.CSO_INTERNAL_SECRET;
+      process.env.CSO_PYTHON_INTERNAL_URL = spy.url;
+      process.env.CSO_INTERNAL_SECRET = spy.secret;
+      try {
+        resetRuntimeCaches();
+        const [resA, resB] = await Promise.all([
+          gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/v1/reports/square-section-properties/default-run',
+              { headers: { 'x-forwarded-for': '203.0.113.41' } },
+            ),
+          ),
+          gateway.GET(
+            new Request(
+              'https://library.cs-object.com/api/v1/reports/square-section-properties/default-run',
+              { headers: { 'x-forwarded-for': '203.0.113.42' } },
+            ),
+          ),
+        ]);
+        expect(resA.status).toBe(200);
+        expect(resB.status).toBe(200);
+        const bodyA = (await resA.json()) as { id: string; html: string };
+        const bodyB = (await resB.json()) as { id: string; html: string };
+        expect(bodyA.id).toBe(bodyB.id);
+        expect(bodyA.html).toBe(bodyB.html);
+        expect(spy.calls).toHaveLength(1);
       } finally {
         process.env.CSO_PYTHON_INTERNAL_URL = prevUrl;
         process.env.CSO_INTERNAL_SECRET = prevSecret;

@@ -26,6 +26,7 @@ import {
   type SheetInvocationEntry,
   type SheetOutlineEntry,
 } from './sheet-outline.ts';
+import { cn } from './ui/cn.ts';
 
 export interface ReportPreviewScrollTarget {
   readonly id: string;
@@ -36,6 +37,8 @@ export interface ReportPreviewScrollTarget {
 export interface ReportPreviewProps {
   readonly htmlUrl?: string;
   readonly title?: string;
+  readonly loading?: boolean;
+  readonly onLoadingChange?: (loading: boolean) => void;
   readonly iframeRef?: RefObject<HTMLIFrameElement | null>;
   readonly searchQuery?: string;
   readonly activeMatchIndex?: number;
@@ -221,6 +224,8 @@ function eventTargetElement(target: EventTarget | null): Element | null {
 export function ReportPreview({
   htmlUrl,
   title,
+  loading = false,
+  onLoadingChange,
   iframeRef: externalIframeRef,
   searchQuery = '',
   activeMatchIndex = 0,
@@ -241,6 +246,7 @@ export function ReportPreview({
     htmlUrl ? getCachedWorkspacePreviewHtml(htmlUrl)?.html : undefined,
   );
   const [error, setError] = useState<string>();
+  const [fetchingHtml, setFetchingHtml] = useState(false);
   const [frameLoadId, setFrameLoadId] = useState(0);
   const frameReady = frameLoadId > 0;
   const [frameHeight, setFrameHeight] = useState<number>();
@@ -271,6 +277,19 @@ export function ReportPreview({
   buildInvocationHrefRef.current = buildInvocationHref;
   const invocationsRef = useRef<readonly SheetInvocationEntry[]>([]);
   const [hoveredModule, setHoveredModule] = useState<string | undefined>();
+  const onLoadingChangeRef = useRef(onLoadingChange);
+  onLoadingChangeRef.current = onLoadingChange;
+
+  useEffect(() => {
+    onLoadingChangeRef.current?.(fetchingHtml);
+  }, [fetchingHtml]);
+
+  useEffect(
+    () => () => {
+      onLoadingChangeRef.current?.(false);
+    },
+    [],
+  );
 
   const publishActiveOutline = useCallback((id: string | undefined) => {
     if (lastActiveOutlineIdRef.current === id) return;
@@ -317,6 +336,7 @@ export function ReportPreview({
 
   useEffect(() => {
     if (!htmlUrl) {
+      setFetchingHtml(false);
       setHtml(undefined);
       setError(undefined);
       setFrameLoadId(0);
@@ -333,6 +353,7 @@ export function ReportPreview({
     }
     const cached = getCachedWorkspacePreviewHtml(htmlUrl);
     if (cached !== undefined) {
+      setFetchingHtml(false);
       setError(undefined);
       if (renderedHtmlRef.current !== cached.html) {
         setFrameLoadId(0);
@@ -350,6 +371,7 @@ export function ReportPreview({
     }
     const controller = new AbortController();
     const cacheEpoch = getWorkspacePreviewCacheEpoch(htmlUrl);
+    setFetchingHtml(true);
     setError(undefined);
     if (renderedHtmlRef.current === undefined) {
       setFrameLoadId(0);
@@ -404,8 +426,10 @@ export function ReportPreview({
         onInvocationsRef.current?.(extractedInvocations);
         publishActiveOutline(extracted[0]?.id);
         setHtml(preparedHtml);
+        setFetchingHtml(false);
       } catch (cause) {
         if (!controller.signal.aborted) {
+          setFetchingHtml(false);
           setHtml(undefined);
           setFrameLoadId(0);
           setFrameHeight(undefined);
@@ -773,6 +797,8 @@ export function ReportPreview({
     highlightActive(activeMatchIndex);
   }, [frameReady, activeMatchIndex, highlightActive]);
 
+  const isLoading = Boolean(loading) || fetchingHtml;
+
   return html ? (
     <iframe
       ref={iframeRef}
@@ -780,6 +806,8 @@ export function ReportPreview({
       title={title || 'Formula sheet'}
       sandbox="allow-same-origin allow-modals allow-popups allow-popups-to-escape-sandbox"
       scrolling="no"
+      aria-busy={isLoading || undefined}
+      data-loading={isLoading ? 'true' : undefined}
       data-report-src={htmlUrl}
       srcDoc={html}
       onLoad={() => {
@@ -810,12 +838,15 @@ export function ReportPreview({
           ? { height: `${frameHeight}px`, aspectRatio: 'auto' }
           : undefined
       }
-      className="cso-workspace-paper"
+      className={cn(
+        'cso-workspace-paper transition-opacity duration-150',
+        isLoading && 'opacity-55',
+      )}
     />
   ) : (
     <WorkspaceEmpty>
       {error ??
-        (htmlUrl
+        (htmlUrl || loading
           ? 'Loading formula sheet…'
           : 'Calculate to preview the report.')}
     </WorkspaceEmpty>

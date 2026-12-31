@@ -150,6 +150,27 @@
     overscroll-behavior: none;
   }
 
+  /* Smooth indeterminate top loading bar for slow/uncached sheet switches. */
+  @keyframes cso-workspace-loading-slide {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(350%);
+    }
+  }
+
+  .cso-workspace-loading-bar-fill {
+    animation: cso-workspace-loading-slide 1.1s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cso-workspace-loading-bar-fill {
+      animation: none;
+      width: 100%;
+    }
+  }
+
   /* A4 preview, shared by the HTML iframe and the interactive report. */
   .cso-workspace-paper {
     display: block;

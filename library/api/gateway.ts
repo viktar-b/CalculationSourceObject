@@ -79,7 +79,8 @@ import {
 
 const DISCOVERY_CACHE_CONTROL =
   'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400';
-const SIGNED_ARTIFACT_CACHE_CONTROL = 'public, max-age=300, s-maxage=3600';
+const SIGNED_ARTIFACT_CACHE_CONTROL =
+  'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400';
 
 type ApiPrefix = '/api' | '/api/v1';
 

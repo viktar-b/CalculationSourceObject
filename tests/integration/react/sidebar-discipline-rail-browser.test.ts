@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { type Browser, chromium } from 'playwright';
@@ -381,6 +382,154 @@ describe('WorkspaceSidebar unified rail and zero-overflow browser interaction', 
       expect(await tablesButton.getAttribute('aria-pressed')).toBe('false');
     } finally {
       await page.close();
+    }
+  });
+
+  test('navigates on a single click despite 6px trackpad micro-drag on sidebar links or an open SheetOutlineMenu', async () => {
+    const css = readFileSync(
+      new URL(import.meta.resolve('@cs-object/react/workspace.css')),
+      'utf8',
+    );
+    const workspaceEntry = fileURLToPath(
+      new URL(import.meta.resolve('@cs-object/react/workspace')),
+    );
+    const bundled = esbuild.buildSync({
+      stdin: {
+        contents: `
+          import { createElement, useState } from 'react';
+          import { createRoot } from 'react-dom/client';
+          import { SheetOutlineMenu, WorkspaceSidebar } from ${JSON.stringify(workspaceEntry)};
+
+          const reports = [
+            { id: 'steel-summary', title: 'Summary', group: 'Hot-rolled I', kind: 'report' },
+            { id: 'steel-properties', title: 'Section properties', group: 'Hot-rolled I', kind: 'report' },
+            { id: 'steel-compression', title: 'Compression buckling', group: 'Hot-rolled I', kind: 'report' },
+          ];
+
+          const outlineEntries = [
+            { id: 'sec-1', number: '1', title: 'Inputs', depth: 0, kind: 'section' },
+            { id: 'sec-2', number: '2', title: 'Design checks', depth: 0, kind: 'section' },
+          ];
+
+          function Harness() {
+            const [selected, setSelected] = useState(reports[0]);
+            const sections = [
+              {
+                kind: 'reports',
+                id: 'steel',
+                label: 'Steel',
+                shortLabel: 'Sheets',
+                railCode: 'EC3',
+                code: 'EN 1993',
+                treeSections: [
+                  {
+                    id: 'members',
+                    label: 'Members',
+                    defaultOpen: true,
+                    groups: [
+                      {
+                        id: 'hot-rolled-i',
+                        label: 'Hot-rolled I',
+                        items: reports.map((report) => ({
+                          report,
+                          label: report.title,
+                          href: '/calc/' + report.id,
+                        })),
+                      },
+                    ],
+                  },
+                ],
+                ownsReport: () => true,
+              },
+            ];
+
+            return createElement(
+              'div',
+              { style: { display: 'flex', height: '720px', width: '100%' } },
+              createElement(WorkspaceSidebar, {
+                reports,
+                selected,
+                onSelect: setSelected,
+                sections,
+              }),
+              createElement(
+                'div',
+                { style: { padding: '16px', flex: 1 } },
+                createElement(SheetOutlineMenu, {
+                  entries: outlineEntries,
+                  activeId: 'sec-1',
+                  onSelect: () => {},
+                }),
+                createElement('div', { id: 'selected-id' }, selected.id),
+              ),
+            );
+          }
+
+          createRoot(document.getElementById('root')).render(createElement(Harness));
+        `,
+        resolveDir: fileURLToPath(new URL('../../..', import.meta.url)),
+        loader: 'js',
+      },
+      bundle: true,
+      write: false,
+      format: 'iife',
+      platform: 'browser',
+      define: { 'process.env.NODE_ENV': '"production"' },
+    });
+    const script = bundled.outputFiles[0]?.text;
+    if (!script) throw new Error('Missing click harness bundle');
+
+    // Serve over HTTP so Chromium enables real native <a href> drag behavior
+    // (about:blank suppresses link dragstart and would mask missing draggable=false).
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(html);
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', () => resolve()),
+    );
+    const address = server.address();
+    const port =
+      typeof address === 'object' && address !== null ? address.port : 0;
+
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+    });
+    try {
+      await page.goto(`http://127.0.0.1:${port}/`, {
+        waitUntil: 'domcontentloaded',
+      });
+      const sidebar = page.locator('.cso-workspace-sidebar');
+      await sidebar.waitFor({ state: 'visible' });
+
+      // 1. 6px pointer micro-drag on a sidebar <a href> must still navigate on the 1st click
+      const propsLink = sidebar.getByRole('link', {
+        name: 'Section properties',
+      });
+      expect(await propsLink.getAttribute('draggable')).toBe('false');
+      const propsBox = await propsLink.boundingBox();
+      if (!propsBox) throw new Error('Missing propsLink box');
+      const startX = propsBox.x + propsBox.width / 2;
+      const startY = propsBox.y + propsBox.height / 2;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(startX + 6, startY + 2, { steps: 3 });
+      await page.mouse.up();
+      expect(await page.locator('#selected-id').textContent()).toBe(
+        'steel-properties',
+      );
+
+      // 2. Open SheetOutlineMenu, then single-click another sidebar link -> must navigate on 1st click
+      await page.locator('#sheet-outline-trigger').click();
+      await page.locator('#sheet-outline-menu').waitFor({ state: 'visible' });
+      await sidebar.getByRole('link', { name: 'Compression buckling' }).click();
+      expect(await page.locator('#selected-id').textContent()).toBe(
+        'steel-compression',
+      );
+    } finally {
+      await page.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 });
