@@ -34,7 +34,6 @@ import {
   isReportManufacturingProcessSupported,
   isReportSteelGradeSupported,
   projectStickyInputsForReport,
-  type RegionScopeFilter,
   STEEL_PROFILE_BY_KEY,
   type SteelProfileKey,
 } from './lib/eurocode-catalog.tsx';
@@ -65,7 +64,6 @@ import {
 import {
   DESIGN_BASES,
   type DesignBasisId,
-  formatBasisNdpChips,
   getSupportedModesForShape,
   hasDifferingScalarNdpsForReport,
   isCenReportAffectedByAnyBasis,
@@ -73,6 +71,7 @@ import {
   REGION_ONLY_CLAUSE_JURISDICTION,
   resolveDifferingScalarNdpsForReport,
   resolveReportIdForRegion,
+  resolveSeriesForBasis,
   resolveTableModeMeta,
   type TableModeId,
 } from './tables/table-config.ts';
@@ -374,10 +373,6 @@ export default function App() {
   const [activeRegion, setActiveRegion] = useState<DesignBasisId>(
     () => resolveUrlExplicitRegion(location) ?? readStoredDesignBasis(),
   );
-  const [sheetsRegionFilter, setSheetsRegionFilter] =
-    useState<RegionScopeFilter>('all');
-  const [seriesRegionFilter, setSeriesRegionFilter] =
-    useState<RegionScopeFilter>('all');
   const [lastTableReturn, setLastTableReturn] = useState<TableReturnContext>();
   const [stickySection, setStickySection] = useState<StickyProfileSection>();
   const [cachedSeriesList, setCachedSeriesList] = useState<
@@ -430,14 +425,6 @@ export default function App() {
       live = false;
     };
   }, []);
-
-  // Reset regional scope filters whenever returning to the CEN base standard.
-  useEffect(() => {
-    if (activeRegion === 'cen') {
-      setSheetsRegionFilter('all');
-      setSeriesRegionFilter('all');
-    }
-  }, [activeRegion]);
 
   // Sync activeRegion when the URL changes (initial load, Back/Forward, direct links).
   // Does NOT overwrite a user's manual Region switch while viewing a region-only clause.
@@ -601,14 +588,18 @@ export default function App() {
         const parsed = location.path
           ? parseTablePathname(location.path)
           : undefined;
+        const currentSeries = parsed?.series ?? DEFAULT_TABLE_SERIES;
+        const nextSeries = resolveSeriesForBasis(currentSeries, nextRegion);
+        const requestedMode = parsed?.mode ?? DEFAULT_TABLE_MODE;
+        const supported = getSupportedModesForShape(getSeriesShape(nextSeries));
+        const nextMode = supported.some((m) => m.id === requestedMode)
+          ? requestedMode
+          : (supported[0]?.id ?? DEFAULT_TABLE_MODE);
         router.navigate(
           {
             kind: 'surface',
             surfaceId: 'tables',
-            path: buildCanonicalTablePath(
-              parsed?.series ?? DEFAULT_TABLE_SERIES,
-              parsed?.mode ?? DEFAULT_TABLE_MODE,
-            ),
+            path: buildCanonicalTablePath(nextSeries, nextMode),
             query: {
               ...(location.query ?? {}),
               basis: nextRegion,
@@ -899,10 +890,27 @@ export default function App() {
   const handleSelectSurface = useCallback(
     (surfaceId: string | undefined) => {
       if (surfaceId === 'tables') {
-        const nextLocation = libraryRouterCodec.parse(
-          parseHrefToUrlParts(tablesState.currentTableHref),
+        const targetSeries = resolveSeriesForBasis(
+          tablesState.selectedSeriesId,
+          activeRegionRef.current,
         );
-        router.navigate(nextLocation, { replace: false });
+        const supported = getSupportedModesForShape(
+          getSeriesShape(targetSeries),
+        );
+        const targetMode = supported.some(
+          (m) => m.id === tablesState.selectedMode,
+        )
+          ? tablesState.selectedMode
+          : (supported[0]?.id ?? DEFAULT_TABLE_MODE);
+        router.navigate(
+          {
+            kind: 'surface',
+            surfaceId: 'tables',
+            path: buildCanonicalTablePath(targetSeries, targetMode),
+            query: { basis: activeRegionRef.current },
+          },
+          { replace: false },
+        );
         return;
       }
       const prev = lastReportLocationRef.current ?? { kind: 'report' as const };
@@ -968,7 +976,7 @@ export default function App() {
 
       router.navigate(prev, { replace: false });
     },
-    [router, tablesState.currentTableHref],
+    [router, tablesState.selectedMode, tablesState.selectedSeriesId],
   );
 
   const buildSidebarReportLocation = useCallback(
@@ -1083,7 +1091,15 @@ export default function App() {
   );
 
   const handleSidebarSeriesSelect = useCallback(
-    (seriesId: SectionSeriesId) => {
+    (
+      seriesId: SectionSeriesId,
+      options?: { readonly syncRegion?: DesignBasisId },
+    ) => {
+      const targetRegion = options?.syncRegion ?? activeRegion;
+      if (options?.syncRegion) {
+        writeStoredDesignBasis(options.syncRegion);
+        setActiveRegion(options.syncRegion);
+      }
       const supported = getSupportedModesForShape(getSeriesShape(seriesId));
       const targetMode = supported.some(
         (mode) => mode.id === tablesState.selectedMode,
@@ -1096,7 +1112,7 @@ export default function App() {
           kind: 'surface',
           surfaceId: 'tables',
           path: nextPath,
-          query: { basis: activeRegion },
+          query: { basis: targetRegion },
         },
         { replace: false },
       );
@@ -1251,15 +1267,24 @@ export default function App() {
   ]);
 
   const buildNavSections = useCallback(
-    (reports: readonly CatalogReportSummary[]) =>
-      buildLibraryNavSections({
+    (reports: readonly CatalogReportSummary[]) => {
+      const railTableSeries = resolveSeriesForBasis(
+        tablesState.selectedSeriesId,
+        activeRegion,
+      );
+      const railSupportedModes = getSupportedModesForShape(
+        getSeriesShape(railTableSeries),
+      );
+      const railTableMode = railSupportedModes.some(
+        (mode) => mode.id === tablesState.selectedMode,
+      )
+        ? tablesState.selectedMode
+        : (railSupportedModes[0]?.id ?? DEFAULT_TABLE_MODE);
+      const railTableHref = `${buildCanonicalTablePath(railTableSeries, railTableMode)}?basis=${activeRegion}`;
+      return buildLibraryNavSections({
         reports,
         region: activeRegion,
         onRegionChange: handleRegionChange,
-        sheetsRegionFilter,
-        onSheetsRegionFilterChange: setSheetsRegionFilter,
-        seriesRegionFilter,
-        onSeriesRegionFilterChange: setSeriesRegionFilter,
         activeReportId,
         explicitRouteReportId:
           location.kind === 'report' ? location.reportId : undefined,
@@ -1275,7 +1300,7 @@ export default function App() {
           shortLabel: 'Tables',
           railCode: '⊞',
           code: 'EN 1993',
-          href: tablesState.currentTableHref,
+          href: railTableHref,
           count: tablesState.seriesList.length || TOTAL_SECTION_SERIES_COUNT,
           breadcrumb: 'Steel / Series Tables',
           title: tablesState.activeSeries
@@ -1287,12 +1312,12 @@ export default function App() {
               state={tablesState}
               searchInputRef={ctx.searchInputRef}
               onAfterSelect={ctx.closeMobileNav}
-              regionFilter={seriesRegionFilter}
             />
           ),
           renderMain: () => <SeriesTablesWorkspaceView state={tablesState} />,
         },
-      }),
+      });
+    },
     [
       activeRegion,
       activeReportId,
@@ -1303,8 +1328,6 @@ export default function App() {
       handleSidebarSeriesSelect,
       isTablesActive,
       location,
-      seriesRegionFilter,
-      sheetsRegionFilter,
       tablesState,
     ],
   );
@@ -1403,7 +1426,7 @@ export default function App() {
               ? (LIBRARY_ROUTE_INDEX.changesPathById.get(report.id) ??
                 `/calc/${encodeURIComponent(report.id)}/changes`)
               : undefined;
-            const activeBasisChip = (() => {
+            const activeBasisMeta = (() => {
               if (!report) return null;
               const canonicalPath = LIBRARY_ROUTE_INDEX.pathById.get(report.id);
               if (canonicalPath?.startsWith('/geometry/')) return null;
@@ -1411,89 +1434,40 @@ export default function App() {
               const effectiveBasis: DesignBasisId =
                 activeReportBasis ?? activeRegion;
               const reportJur = detectJurisdictionFromReportId(report.id);
-
-              if (reportJur === 'uk') {
-                return (
-                  <span
-                    data-slot="active-basis-chip"
-                    data-basis="uk"
-                    data-basis-mode="dedicated"
-                    title={DESIGN_BASES.uk.description}
-                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2 font-mono text-[11px] font-medium text-primary"
-                  >
-                    UK NA · BS EN 1993
-                  </span>
-                );
-              }
-              if (reportJur === 'de') {
-                return (
-                  <span
-                    data-slot="active-basis-chip"
-                    data-basis="de"
-                    data-basis-mode="dedicated"
-                    title={DESIGN_BASES.de.description}
-                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2 font-mono text-[11px] font-medium text-primary"
-                  >
-                    DE · DIN EN 1993 NA
-                  </span>
-                );
-              }
-
-              const ndpChips = formatBasisNdpChips(
-                report.id,
-                effectiveBasis,
-                location.kind === 'report' ? location.inputs : undefined,
-              );
-              if (effectiveBasis !== 'cen' && ndpChips.length > 0) {
-                const ndpText = ndpChips
-                  .map((chip) =>
-                    chip.custom
-                      ? `${chip.label} = ${chip.value} (custom)`
-                      : `${chip.label} = ${chip.value}`,
-                  )
-                  .join(' · ');
-                return (
-                  <span
-                    data-slot="active-basis-chip"
-                    data-basis={effectiveBasis}
-                    data-basis-mode="scalar-ndp"
-                    title={DESIGN_BASES[effectiveBasis].description}
-                    className="inline-flex h-7 items-center rounded-none border border-primary/40 bg-primary/10 px-2 font-mono text-[11px] font-medium text-primary tabular-nums"
-                  >
-                    {DESIGN_BASES[effectiveBasis].shortLabel} · {ndpText}
-                  </span>
-                );
-              }
-
-              if (effectiveBasis !== 'cen') {
-                return (
-                  <span
-                    data-slot="active-basis-chip"
-                    data-basis={effectiveBasis}
-                    data-basis-mode="cen-identical"
-                    title={`No ${DESIGN_BASES[effectiveBasis].shortLabel} scalar NDP differs for this calculation; uses CEN recommended parameters.`}
-                    className="inline-flex h-7 items-center rounded-none border border-border bg-muted/50 px-2 font-mono text-[11px] text-muted-foreground"
-                  >
-                    {effectiveBasis.toUpperCase()} · CEN identical
-                  </span>
-                );
-              }
+              const basisLabel =
+                reportJur === 'uk'
+                  ? 'UK NA'
+                  : reportJur === 'de'
+                    ? 'DIN NA'
+                    : effectiveBasis === 'uk'
+                      ? 'UK NA'
+                      : effectiveBasis === 'de'
+                        ? 'DIN NA'
+                        : 'CEN';
 
               return (
-                <span
+                <div
                   data-slot="active-basis-chip"
-                  data-basis="cen"
-                  data-basis-mode="cen"
-                  title={DESIGN_BASES.cen.description}
-                  className="inline-flex h-7 items-center rounded-none border border-border bg-muted/50 px-2 font-mono text-[11px] text-muted-foreground"
+                  data-basis={effectiveBasis}
+                  title={DESIGN_BASES[effectiveBasis].description}
+                  className="mr-1 inline-flex items-baseline gap-1.5 border-l border-border pl-3 text-xs"
                 >
-                  CEN
-                </span>
+                  <span className="text-muted-foreground">Basis</span>
+                  <span
+                    className={
+                      effectiveBasis !== 'cen'
+                        ? 'font-medium text-primary'
+                        : 'font-medium text-foreground'
+                    }
+                  >
+                    {basisLabel}
+                  </span>
+                </div>
               );
             })();
             return (
               <div className="flex flex-wrap items-center gap-2">
-                {activeBasisChip}
+                {activeBasisMeta}
                 {lastTableReturn && (() => {
                   const returnModeMeta = resolveTableModeMeta(
                     lastTableReturn.mode,

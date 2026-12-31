@@ -1460,15 +1460,12 @@ export function SeriesTablesSidebar({
   searchInputRef,
   onAfterSelect,
   standalone = false,
-  regionFilter = 'all',
 }: {
   readonly state: SeriesTablesState;
   readonly searchInputRef?: RefObject<HTMLInputElement | null>;
   readonly onAfterSelect?: () => void;
   /** When true (standalone SeriesTablesPage), renders its own header and filter input. */
   readonly standalone?: boolean;
-  /** Optional regional scope filter (`'regional'` shows primary series for the active non-CEN basis). */
-  readonly regionFilter?: 'all' | 'regional';
 }) {
   const searchId = useId();
   const {
@@ -1483,9 +1480,6 @@ export function SeriesTablesSidebar({
     sidebarQuery,
     setSidebarQuery,
   } = state;
-
-  const effectiveRegionFilter: 'all' | 'regional' =
-    designBasis === 'cen' ? 'all' : regionFilter;
 
   const queryTokens = useMemo(
     () =>
@@ -1511,7 +1505,7 @@ export function SeriesTablesSidebar({
         const summary = seriesById.get(id);
         if (!summary) continue;
         if (
-          effectiveRegionFilter === 'regional' &&
+          designBasis !== 'cen' &&
           !isSearching &&
           !isSeriesPrimaryForBasis(summary, designBasis)
         ) {
@@ -1538,7 +1532,7 @@ export function SeriesTablesSidebar({
       }
     }
     return groups;
-  }, [designBasis, effectiveRegionFilter, isSearching, queryTokens, seriesById]);
+  }, [designBasis, isSearching, queryTokens, seriesById]);
 
   const totalMatches = useMemo(
     () => filteredGroups.reduce((sum, group) => sum + group.items.length, 0),

@@ -2065,8 +2065,8 @@ export function CalculationApp({
       }
       checks={
         activeSurface ? undefined : (
-          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b px-4 py-2 text-xs sm:px-6">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2 text-xs sm:px-6">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <dl
                 id="checks"
                 aria-label="Verification status"
@@ -2096,47 +2096,28 @@ export function CalculationApp({
                 ? checksActions(selected)
                 : checksActions}
               {distinctSheetFunctions.length > 0 && (
-                <div className="inline-flex items-center border border-border bg-background text-[11px]">
-                  <button
-                    type="button"
-                    data-slot="functions-drawer-trigger"
-                    aria-pressed={activeSheet === 'functions'}
-                    onClick={() => {
-                      setInvocationCopyState(undefined);
-                      setActiveSheet((current) =>
-                        current === 'functions' ? null : 'functions',
-                      );
-                    }}
-                    className={cn(
-                      'inline-flex cursor-pointer items-center gap-1.5 px-2 py-0.5 font-medium transition-colors hover:bg-muted',
-                      activeSheet === 'functions'
-                        ? 'bg-muted text-foreground'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    <span>Functions</span>
-                    <span className="font-mono text-[10px] tabular-nums text-foreground">
-                      {distinctSheetFunctions.length}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    data-slot="functions-headings-toggle"
-                    aria-pressed={showFunctionLabels}
-                    title="Show or hide inline function names on section headings"
-                    onClick={() =>
-                      setShowFunctionLabels((current) => !current)
-                    }
-                    className={cn(
-                      'cursor-pointer border-l border-border px-1.5 py-0.5 font-mono text-[10px] transition-colors hover:bg-muted',
-                      showFunctionLabels
-                        ? 'text-primary'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    {showFunctionLabels ? 'In headings' : 'Hidden'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  data-slot="functions-drawer-trigger"
+                  aria-pressed={activeSheet === 'functions'}
+                  onClick={() => {
+                    setInvocationCopyState(undefined);
+                    setActiveSheet((current) =>
+                      current === 'functions' ? null : 'functions',
+                    );
+                  }}
+                  className={cn(
+                    'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-none border border-border px-2.5 text-xs font-medium transition-colors',
+                    activeSheet === 'functions'
+                      ? 'bg-muted text-foreground'
+                      : 'bg-background text-foreground hover:bg-muted',
+                  )}
+                >
+                  <span>Functions</span>
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {distinctSheetFunctions.length}
+                  </span>
+                </button>
               )}
             </div>
             <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
@@ -2372,6 +2353,27 @@ export function CalculationApp({
                         aria-label="Composed functions"
                         className="space-y-4 text-xs"
                       >
+                        <div className="flex items-center justify-between gap-2 border border-border bg-muted/20 px-3 py-2">
+                          <span className="font-sans text-xs text-foreground">
+                            Function labels in headings
+                          </span>
+                          <button
+                            type="button"
+                            data-slot="functions-headings-toggle"
+                            aria-pressed={showFunctionLabels}
+                            onClick={() =>
+                              setShowFunctionLabels((current) => !current)
+                            }
+                            className={cn(
+                              'inline-flex h-6 cursor-pointer items-center border px-2 font-mono text-[11px] transition-colors',
+                              showFunctionLabels
+                                ? 'border-primary/40 bg-primary/10 font-medium text-primary'
+                                : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                            )}
+                          >
+                            {showFunctionLabels ? 'Shown' : 'Hidden'}
+                          </button>
+                        </div>
                         {inv && (
                           <div className="space-y-3 border border-border bg-muted/20 p-3">
                             <div className="space-y-0.5">
