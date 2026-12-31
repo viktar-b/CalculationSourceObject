@@ -248,6 +248,7 @@ describe('@cs-object/core pure document preparation (zero React dependency)', ()
     expect(
       BoundPreparedDocumentSchema.safeParse({ execution, document }).success,
     ).toBe(true);
+    expect(document.invocations).toBeUndefined();
     expect(document.context).toEqual([
       {
         label: 'Purpose',
@@ -408,5 +409,339 @@ describe('@cs-object/core pure document preparation (zero React dependency)', ()
         },
       ]),
     ).toBe('co');
+  });
+
+  test('emits prepared invocations for composed child calls with source hashes, root sections, and resolved inputs', () => {
+    const childHash = 'b'.repeat(64);
+    const childModuleId = 'clauses/yield_strength.cso.py';
+    const childSpan = (line: number) => ({
+      moduleId: childModuleId,
+      start: { line, column: 0 },
+      end: { line, column: 16 },
+    });
+    const rootSection = namespacedId('section', 'root', 'main');
+    const webSection = namespacedId('section', 'root/web_mat', 'yield');
+    const flangeSection = namespacedId('section', 'root/flange_mat', 'yield');
+    const xId = namespacedId('symbol', 'root', 'x');
+    const webFyId = namespacedId('symbol', 'root/web_mat', 'fy');
+    const flangeFyId = namespacedId('symbol', 'root/flange_mat', 'fy');
+    const manifest = [
+      { moduleId, sha256: hash },
+      { moduleId: childModuleId, sha256: childHash },
+    ];
+    const execution = ExecutionPayloadSchema.parse({
+      cso: {
+        schemaVersion: '1.0.0',
+        title: 'Composed Beam Check',
+        source: { id: 'composed-check', metadata: {} },
+        rootSectionIds: [rootSection],
+        sections: [
+          {
+            id: rootSection,
+            title: 'Assembly',
+            metadata: {
+              invocationId: 'root',
+              localId: 'main',
+              location: span(1),
+            },
+            items: [
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: xId,
+                  glyph: 't',
+                  description: 'Thickness',
+                  unit: 'mm',
+                  metadata: {
+                    invocationId: 'root',
+                    localId: 'x',
+                    location: span(2),
+                  },
+                  valueTree: {
+                    rootKey: 'x0',
+                    result: { kind: 'number', value: 10, numericKind: 'int' },
+                    nodes: [
+                      {
+                        key: 'x0',
+                        mode: 'LITERAL',
+                        literal: {
+                          kind: 'number',
+                          value: 10,
+                          numericKind: 'int',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+              { kind: 'section', id: webSection },
+              { kind: 'section', id: flangeSection },
+            ],
+          },
+          {
+            id: webSection,
+            title: 'Web yield strength',
+            metadata: {
+              invocationId: 'root/web_mat',
+              localId: 'yield',
+              location: childSpan(1),
+            },
+            items: [
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: webFyId,
+                  glyph: 'f_{y,w}',
+                  description: 'Web yield strength',
+                  unit: 'MPa',
+                  metadata: {
+                    invocationId: 'root/web_mat',
+                    localId: 'fy',
+                    location: childSpan(2),
+                  },
+                  valueTree: {
+                    rootKey: 'w0',
+                    result: { kind: 'number', value: 355, numericKind: 'int' },
+                    nodes: [
+                      {
+                        key: 'w0',
+                        mode: 'LITERAL',
+                        literal: {
+                          kind: 'number',
+                          value: 355,
+                          numericKind: 'int',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+          {
+            id: flangeSection,
+            title: 'Flange yield strength',
+            metadata: {
+              invocationId: 'root/flange_mat',
+              localId: 'yield',
+              location: childSpan(1),
+            },
+            items: [
+              {
+                kind: 'symbol',
+                symbol: {
+                  id: flangeFyId,
+                  glyph: 'f_{y,f}',
+                  description: 'Flange yield strength',
+                  unit: 'MPa',
+                  metadata: {
+                    invocationId: 'root/flange_mat',
+                    localId: 'fy',
+                    location: childSpan(2),
+                  },
+                  valueTree: {
+                    rootKey: 'f0',
+                    result: { kind: 'number', value: 345, numericKind: 'int' },
+                    nodes: [
+                      {
+                        key: 'f0',
+                        mode: 'LITERAL',
+                        literal: {
+                          kind: 'number',
+                          value: 345,
+                          numericKind: 'int',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+      entry: {
+        moduleId,
+        function: 'calc',
+        sourceHash: hash,
+        invocationId: 'root',
+        resolvedInputs: { thickness: 10 },
+        resolvedInputKinds: { thickness: 'int' },
+      },
+      sourceManifest: manifest,
+      sourceClosureHash: sourceClosureHash(manifest),
+      invocations: [
+        {
+          id: 'root',
+          moduleId,
+          function: 'calc',
+          resolvedInputs: { thickness: 10 },
+          resolvedInputKinds: { thickness: 'int' },
+          inputBindings: [
+            {
+              kind: 'entrySupplied',
+              parameterName: 'thickness',
+              parameterLocation: span(1),
+              value: 10,
+              numericKind: 'int',
+            },
+          ],
+          symbols: [
+            {
+              kind: 'input',
+              symbolId: xId,
+              localId: 'x',
+              variableName: 'thickness',
+              definitionLocation: span(2),
+              givenSource: { kind: 'parameter', parameterName: 'thickness' },
+            },
+          ],
+        },
+        {
+          id: 'root/web_mat',
+          parentInvocationId: 'root',
+          callBindingName: 'web_mat',
+          callSite: span(4),
+          moduleId: childModuleId,
+          function: 'calculate',
+          resolvedInputs: { thickness: 10, steel_grade: 355 },
+          resolvedInputKinds: { thickness: 'int', steel_grade: 'int' },
+          inputBindings: [
+            {
+              kind: 'callerLiteral',
+              parameterName: 'thickness',
+              parameterLocation: childSpan(1),
+              callerLocation: span(4),
+              value: 10,
+              numericKind: 'int',
+            },
+            {
+              kind: 'callerLiteral',
+              parameterName: 'steel_grade',
+              parameterLocation: childSpan(1),
+              callerLocation: span(4),
+              value: 355,
+              numericKind: 'int',
+            },
+          ],
+          symbols: [
+            {
+              kind: 'constant',
+              symbolId: webFyId,
+              localId: 'fy',
+              variableName: 'fy',
+              definitionLocation: childSpan(2),
+              literal: {
+                value: 355,
+                numericKind: 'int',
+                location: childSpan(2),
+              },
+            },
+          ],
+        },
+        {
+          id: 'root/flange_mat',
+          parentInvocationId: 'root',
+          callBindingName: 'flange_mat',
+          callSite: span(5),
+          moduleId: childModuleId,
+          function: 'calculate',
+          resolvedInputs: { thickness: 16, steel_grade: 355 },
+          resolvedInputKinds: { thickness: 'int', steel_grade: 'int' },
+          inputBindings: [
+            {
+              kind: 'callerLiteral',
+              parameterName: 'thickness',
+              parameterLocation: childSpan(1),
+              callerLocation: span(5),
+              value: 16,
+              numericKind: 'int',
+            },
+            {
+              kind: 'callerLiteral',
+              parameterName: 'steel_grade',
+              parameterLocation: childSpan(1),
+              callerLocation: span(5),
+              value: 355,
+              numericKind: 'int',
+            },
+          ],
+          symbols: [
+            {
+              kind: 'constant',
+              symbolId: flangeFyId,
+              localId: 'fy',
+              variableName: 'fy',
+              definitionLocation: childSpan(2),
+              literal: {
+                value: 345,
+                numericKind: 'int',
+                location: childSpan(2),
+              },
+            },
+          ],
+        },
+      ],
+      observations: [
+        {
+          symbolId: xId,
+          invocationId: 'root',
+          kind: 'input',
+          definitionLocation: span(2),
+          value: 10,
+          numericKind: 'int',
+        },
+        {
+          symbolId: webFyId,
+          invocationId: 'root/web_mat',
+          kind: 'constant',
+          definitionLocation: childSpan(2),
+          value: 355,
+          numericKind: 'int',
+        },
+        {
+          symbolId: flangeFyId,
+          invocationId: 'root/flange_mat',
+          kind: 'constant',
+          definitionLocation: childSpan(2),
+          value: 345,
+          numericKind: 'int',
+        },
+      ],
+      assets: [],
+      versions: {
+        pythonPackage: '1.2.0',
+        pythonInterpreter: 'python3',
+        pythonVersion: '3.12.0',
+      },
+    });
+
+    const document = prepareExecutionDocument({ execution, assets: [] });
+    expect(PreparedDocumentSchema.safeParse(document).success).toBe(true);
+    expect(
+      BoundPreparedDocumentSchema.safeParse({ execution, document }).success,
+    ).toBe(true);
+    expect(document.invocations).toEqual([
+      {
+        id: 'root/web_mat',
+        parentInvocationId: 'root',
+        callBindingName: 'web_mat',
+        moduleId: childModuleId,
+        function: 'calculate',
+        sourceHash: childHash,
+        rootSectionId: webSection,
+        inputs: { thickness: 10, steel_grade: 355 },
+      },
+      {
+        id: 'root/flange_mat',
+        parentInvocationId: 'root',
+        callBindingName: 'flange_mat',
+        moduleId: childModuleId,
+        function: 'calculate',
+        sourceHash: childHash,
+        rootSectionId: flangeSection,
+        inputs: { thickness: 16, steel_grade: 355 },
+      },
+    ]);
   });
 });
